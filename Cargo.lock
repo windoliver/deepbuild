@@ -2312,6 +2312,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-canvas-scene3d",
  "deep-effects-render",
+ "deep-fonts",
  "deep-gpu",
  "deep-images",
  "deep-local-socket",
@@ -2383,6 +2384,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-scene3d",
+ "deep-fonts",
  "naga 30.0.1",
  "serde_json",
 ]
@@ -2394,6 +2396,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
  "deep-canvas-motion",
+ "deep-fonts",
  "deep-text",
  "serde_json",
 ]
@@ -2412,6 +2415,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-motion",
+ "deep-fonts",
  "serde_json",
 ]
 
@@ -2422,6 +2426,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-motion",
  "deep-canvas-scene3d",
+ "deep-fonts",
  "serde_json",
 ]
 
@@ -2431,6 +2436,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-drawn",
+ "deep-fonts",
  "deep-text",
  "serde_json",
  "sha2 0.10.9",
@@ -2444,6 +2450,7 @@ name = "deep-canvas-media"
 version = "0.0.0"
 dependencies = [
  "deep-canvas",
+ "deep-fonts",
  "serde_json",
  "sha2 0.10.9",
  "unicode-normalization",
@@ -2455,6 +2462,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
+ "deep-fonts",
  "serde_json",
 ]
 
@@ -2502,6 +2510,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-canvas-media",
  "deep-canvas-motion",
+ "deep-fonts",
  "deep-text",
  "serde_json",
  "sha2 0.10.9",
@@ -2522,6 +2531,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
+ "deep-fonts",
  "serde_json",
 ]
 
@@ -2540,6 +2550,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
+ "deep-fonts",
  "roxmltree 0.21.1",
  "serde_json",
 ]
@@ -2600,6 +2611,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-fonts"
+version = "0.0.0"
+dependencies = [
+ "ctor",
+ "deep-text",
+ "memmap2",
+]
+
+[[package]]
 name = "deep-gpu"
 version = "0.0.0"
 dependencies = [
@@ -2641,6 +2661,7 @@ dependencies = [
  "deep-canvas-vector",
  "deep-codecs",
  "deep-effects-render",
+ "deep-fonts",
  "deep-gpu",
  "deep-groups-render",
  "deep-logic",
@@ -2718,6 +2739,7 @@ name = "deep-input"
 version = "0.0.0"
 dependencies = [
  "deep-canvas-input",
+ "deep-fonts",
  "serde_json",
 ]
 
@@ -2785,6 +2807,7 @@ name = "deep-marks-gpui"
 version = "0.0.0"
 dependencies = [
  "deep-canvas-marks",
+ "deep-fonts",
  "gpui-kit",
 ]
 
@@ -2813,6 +2836,7 @@ dependencies = [
  "deep-canvas-seams",
  "deep-canvas-vector",
  "deep-codecs",
+ "deep-fonts",
  "deep-gpu",
  "deep-images",
  "deep-marks-gpui",
@@ -2839,6 +2863,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
+ "deep-fonts",
  "serde_json",
  "vello_cpu 0.3.0",
 ]
@@ -2850,6 +2875,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
  "deep-canvas-motion",
+ "deep-fonts",
  "deep-text",
  "serde_json",
 ]
@@ -2868,6 +2894,7 @@ name = "deep-panel-host"
 version = "0.0.0"
 dependencies = [
  "deep-app",
+ "deep-fonts",
  "gpui-kit",
  "gpui-shell",
  "quickjs-jit-runtime",
@@ -2884,6 +2911,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-canvas-physics",
  "deep-canvas-scene3d",
+ "deep-fonts",
  "rapier2d",
  "rapier3d",
  "serde_json",
@@ -2992,6 +3020,7 @@ dependencies = [
  "deep-canvas-input",
  "deep-canvas-marks",
  "deep-canvas-motion",
+ "deep-fonts",
  "deep-gpu",
  "deep-logic",
  "deep-marks-raster",
@@ -3033,6 +3062,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-canvas-motion",
  "deep-canvas-scene3d",
+ "deep-fonts",
  "deep-gpu",
  "meshopt",
  "naga 30.0.1 (registry+https://github.com/rust-lang/crates.io-index)",
@@ -3071,6 +3101,7 @@ dependencies = [
  "deep-codecs",
  "deep-dieline-reader",
  "deep-effects-render",
+ "deep-fonts",
  "deep-gpu",
  "deep-groups-render",
  "deep-images",
@@ -3136,12 +3167,14 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-seams",
+ "deep-fonts",
  "fearless_simd 0.7.0",
  "icu_properties",
  "icu_segmenter",
  "parley",
  "parley_data",
  "parley_engine",
+ "sha2 0.11.1",
  "skrifa 0.44.0",
  "unicode-security",
  "vello_cpu 0.3.0",
@@ -3153,6 +3186,7 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
+ "deep-fonts",
  "deep-text",
  "gpui-kit",
 ]
@@ -3161,6 +3195,7 @@ dependencies = [
 name = "deep-text-lines"
 version = "0.0.0"
 dependencies = [
+ "deep-fonts",
  "deep-text",
  "serde_json",
 ]
@@ -3169,6 +3204,7 @@ dependencies = [
 name = "deep-text-render"
 version = "0.0.0"
 dependencies = [
+ "deep-fonts",
  "deep-replica",
  "deep-text",
  "deep-text-gpui",

@@ -5,9 +5,10 @@
 //! face ships under the SIL Open Font License, its text beside it (fonts/LICENSE-*.txt), and its
 //! own embedding bits allow embedding (Look `look@1`: `fonts`).
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use parley::fontique::Blob;
+use sha2::{Digest, Sha256};
 
 /// A font role of the look (canvas primitives: Look `look@1`, `roles`). `body` is Text's default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -50,52 +51,116 @@ impl Role {
     }
 }
 
-/// One bundled face: its family, its weight, its file name under `fonts/`, its license (an SPDX
-/// ID) with the file under `fonts/` that holds its text, and its bytes. In the web player (#172)
-/// the faces travel as the bundle's own files, by hash, so the player's bytes hold none: each
-/// face's bytes are those the page gives [`provide`] before the first text is set.
+/// One bundled face: its family, its weight, its file in the font folder, its license (an SPDX ID)
+/// with the file under `fonts/` that holds its text, and its file's SHA-256 (docs/adr/0069).
 pub struct Face {
     pub family: &'static str,
     pub weight: u16,
     pub file: &'static str,
     pub license: &'static str,
     pub license_file: &'static str,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
-    bytes: &'static [u8],
+    pub sha256: &'static str,
 }
 
-/// A face's bytes in this build: compiled in. Each face names its file in its own literal
-/// `include_bytes!`, so the canvas lint reads that the file is the crate's.
-#[cfg(not(target_arch = "wasm32"))]
-macro_rules! face_bytes {
-    ($bytes:expr) => {
-        $bytes
-    };
+/// A face file's bytes by its name, kept for the process's life; `None` when the file isn't there.
+pub type Reader = fn(&str) -> Option<&'static [u8]>;
+
+/// A clock in milliseconds, which the binary hands in with its reader to time each face's load.
+pub type Clock = fn() -> f64;
+
+/// One face read and verified: its file and the milliseconds reading and hashing it took.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Loaded {
+    pub file: &'static str,
+    pub ms: f64,
 }
 
-/// In the web player, none compiled in: the `include_bytes!` is never expanded, and the bundle's
-/// file arrives through [`provide`].
-#[cfg(target_arch = "wasm32")]
-macro_rules! face_bytes {
-    ($bytes:expr) => {
-        &[]
-    };
+/// #4394 AC3's planted loader, set only by a binary's planted input.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Planted {
+    /// A face's bytes are taken as read, never checked against its digest.
+    pub skips_digest: bool,
 }
 
-#[cfg(target_arch = "wasm32")]
-static PROVIDED: std::sync::Mutex<Vec<(&'static str, &'static [u8])>> =
-    std::sync::Mutex::new(Vec::new());
+#[derive(Clone, Copy)]
+enum Slot {
+    Unread,
+    Verified(&'static [u8]),
+    Refused,
+}
 
-/// The web player's face `file`, as the bundle carries it, kept for the page's life; a name no
-/// face has is ignored. Faces given twice keep the first bytes, so a face's bytes have one address.
+struct Loader {
+    read: Option<(Reader, Clock)>,
+    planted: Planted,
+    slots: Vec<Slot>,
+    loaded: Vec<Loaded>,
+    refused: Vec<&'static str>,
+}
+
+impl Loader {
+    fn refuse(&mut self, file: &'static str) {
+        if !self.refused.contains(&file) {
+            self.refused.push(file);
+        }
+    }
+}
+
+// cache: entries 11, bytes 15_146_600
+static LOADER: Mutex<Loader> = Mutex::new(Loader {
+    read: None,
+    planted: Planted {
+        skips_digest: false,
+    },
+    slots: Vec::new(),
+    loaded: Vec::new(),
+    refused: Vec::new(),
+});
+
+fn loader() -> MutexGuard<'static, Loader> {
+    let mut held = LOADER.lock().unwrap_or_else(|e| e.into_inner());
+    if held.slots.len() < FACES.len() {
+        held.slots.resize(FACES.len(), Slot::Unread);
+    }
+    held
+}
+
+/// Reads the faces through `read`, timed by `clock`, from now on: the binary's font folder.
+pub fn set_reader(read: Reader, clock: Clock) {
+    loader().read = Some((read, clock));
+}
+
+/// Sets the process's planted loader; faces already read keep the bytes they were read with.
+pub fn plant(planted: Planted) {
+    loader().planted = planted;
+}
+
+/// The faces read since the last take, each once, in the order they were read.
+pub fn take_loaded() -> Vec<Loaded> {
+    std::mem::take(&mut loader().loaded)
+}
+
+/// The faces a text needed since the last take that are missing or miss their digest, each once.
+pub fn take_refused() -> Vec<&'static str> {
+    std::mem::take(&mut loader().refused)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn verified(face: &Face, bytes: &[u8]) -> bool {
+    hex(&Sha256::digest(bytes)) == face.sha256
+}
+
+/// The web player's face `file` as its bundle carries it; faces given twice keep the first bytes.
 #[cfg(target_arch = "wasm32")]
 pub fn provide(file: &str, bytes: Vec<u8>) {
-    let Some(face) = FACES.iter().find(|f| f.file == file) else {
+    let Some(at) = FACES.iter().position(|f| f.file == file) else {
         return;
     };
-    let mut given = PROVIDED.lock().unwrap_or_else(|e| e.into_inner());
-    if !given.iter().any(|(f, _)| *f == face.file) {
-        given.push((face.file, Box::leak(bytes.into_boxed_slice())));
+    let mut held = loader();
+    if !matches!(held.slots[at], Slot::Verified(_)) {
+        held.slots[at] = Slot::Verified(Box::leak(bytes.into_boxed_slice()));
     }
 }
 
@@ -134,24 +199,44 @@ pub const LICENSES: &[(&str, &str)] = &[
 ];
 
 impl Face {
-    /// The face's bytes: compiled in, or in the web player the bundle's file given to [`provide`]
-    /// (none before it arrives).
-    pub fn bytes(&self) -> &'static [u8] {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let given = PROVIDED.lock().unwrap_or_else(|e| e.into_inner());
-            return given
-                .iter()
-                .find(|(f, _)| *f == self.file)
-                .map_or(&[][..], |(_, b)| *b);
+    /// The face's bytes, read and verified the first time they're asked for; `None` once refused.
+    pub fn bytes(&self) -> Option<&'static [u8]> {
+        let at = FACES.iter().position(|f| f.file == self.file)?;
+        let mut held = loader();
+        match held.slots[at] {
+            Slot::Verified(bytes) => return Some(bytes),
+            Slot::Refused => {
+                held.refuse(FACES[at].file);
+                return None;
+            }
+            Slot::Unread => {}
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        self.bytes
+        let Some((read, clock)) = held.read else {
+            held.refuse(FACES[at].file);
+            return None;
+        };
+        let started = clock();
+        let skips = held.planted.skips_digest;
+        match read(self.file).filter(|bytes| skips || verified(self, bytes)) {
+            Some(bytes) => {
+                held.slots[at] = Slot::Verified(bytes);
+                let ms = clock() - started;
+                held.loaded.push(Loaded {
+                    file: FACES[at].file,
+                    ms,
+                });
+                Some(bytes)
+            }
+            None => {
+                held.slots[at] = Slot::Refused;
+                held.refuse(FACES[at].file);
+                None
+            }
+        }
     }
 }
 
-/// Every bundled face, in the order they register: one static, so a face's bytes have one
-/// address wherever they are read.
+/// Every bundled face, in the order they register.
 // cache: entries 11, bytes 15_146_600
 pub static FACES: &[Face] = &[
     Face {
@@ -160,7 +245,7 @@ pub static FACES: &[Face] = &[
         file: "Inter-Regular.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-Inter.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/Inter-Regular.ttf")),
+        sha256: "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
     },
     Face {
         family: "Inter",
@@ -168,7 +253,7 @@ pub static FACES: &[Face] = &[
         file: "Inter-Medium.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-Inter.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/Inter-Medium.ttf")),
+        sha256: "97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872",
     },
     Face {
         family: "Inter",
@@ -176,7 +261,7 @@ pub static FACES: &[Face] = &[
         file: "Inter-SemiBold.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-Inter.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/Inter-SemiBold.ttf")),
+        sha256: "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3",
     },
     // #496, #1484: the variable face, an optical size axis from 14 to 32 and a weight axis from
     // 100 to 900, which every text in Inter is set on (`shaped_in`); the static faces above stay
@@ -187,7 +272,7 @@ pub static FACES: &[Face] = &[
         file: "InterVariable.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-Inter.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/InterVariable.ttf")),
+        sha256: "4989b125924991b90d05b2d16e0e388c48f7d5bb8b30539bbf9c755278d0ccaf",
     },
     Face {
         family: "JetBrains Mono",
@@ -195,7 +280,7 @@ pub static FACES: &[Face] = &[
         file: "JetBrainsMono-Regular.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-JetBrainsMono.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/JetBrainsMono-Regular.ttf")),
+        sha256: "a0bf60ef0f83c5ed4d7a75d45838548b1f6873372dfac88f71804491898d138f",
     },
     Face {
         family: "JetBrains Mono",
@@ -203,7 +288,7 @@ pub static FACES: &[Face] = &[
         file: "JetBrainsMono-Medium.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-JetBrainsMono.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/JetBrainsMono-Medium.ttf")),
+        sha256: "31c92d01a8a08528b718a43addf0ad3df0af2ca4b7b3290a452f70f358e14d3d",
     },
     Face {
         family: "STIX Two Math",
@@ -211,7 +296,7 @@ pub static FACES: &[Face] = &[
         file: "STIXTwoMath-Regular.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-STIXTwoMath.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/STIXTwoMath-Regular.ttf")),
+        sha256: "562551b15b836e6e01d1b7350909baf3c8c8d83260c1190fbf4544333e6936de",
     },
     Face {
         family: "Caveat",
@@ -219,7 +304,7 @@ pub static FACES: &[Face] = &[
         file: "Caveat-Regular.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-Caveat.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/Caveat-Regular.ttf")),
+        sha256: "0bdb6b660482d31531b3945849fba5916b3ef8695da7024a9e6b9ee3c4157988",
     },
     Face {
         family: "Noto Sans SC",
@@ -227,7 +312,7 @@ pub static FACES: &[Face] = &[
         file: "NotoSansSC-Regular.otf",
         license: "OFL-1.1",
         license_file: "LICENSE-NotoSansSC.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/NotoSansSC-Regular.otf")),
+        sha256: "faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9",
     },
     Face {
         family: "Noto Sans Arabic",
@@ -235,7 +320,7 @@ pub static FACES: &[Face] = &[
         file: "NotoSansArabic-Regular.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-NotoSansArabic.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/NotoSansArabic-Regular.ttf")),
+        sha256: "bdff3e5659d67e67def05b33f749683b9376ae819d65d3dd62ac4640b3aaef48",
     },
     Face {
         family: "Noto Emoji",
@@ -243,7 +328,7 @@ pub static FACES: &[Face] = &[
         file: "NotoEmoji-Regular.ttf",
         license: "OFL-1.1",
         license_file: "LICENSE-NotoEmoji.txt",
-        bytes: face_bytes!(include_bytes!("../fonts/NotoEmoji-Regular.ttf")),
+        sha256: "de6c18832938afc99caf132b39d6a30a19bac7f2e812e28db2535b4608d27551",
     },
 ];
 
@@ -269,30 +354,60 @@ pub fn static_weight(family: &str, weight: u16) -> u16 {
 }
 
 /// A face's bytes as the blob the font collection and the rasterizer share.
-pub fn blob(face: &Face) -> Blob<u8> {
-    Blob::new(Arc::new(face.bytes()))
+pub fn blob(face: &Face) -> Option<Blob<u8>> {
+    Some(Blob::new(Arc::new(face.bytes()?)))
 }
 
-/// The bundled face a shaped glyph's font is, by its bytes.
+/// The bundled face a shaped glyph's font is, by its bytes, among the faces already read.
 pub fn face_of(font: &parley::FontData) -> Option<&'static Face> {
     let data = font.data.data();
-    // By address first: a run's glyphs are read every frame, and comparing a face's bytes costs
-    // a pass over the whole file. Then by value, for bytes that came from elsewhere.
-    FACES
-        .iter()
-        .find(|f| std::ptr::eq(f.bytes(), data))
-        .or_else(|| {
-            FACES
-                .iter()
-                .find(|f| f.bytes().len() == data.len() && f.bytes() == data)
+    let held = loader();
+    let read = || {
+        FACES.iter().zip(&held.slots).filter_map(|(face, slot)| match slot {
+            Slot::Verified(bytes) => Some((face, *bytes)),
+            _ => None,
         })
+    };
+    read()
+        .find(|(_, bytes)| std::ptr::eq(*bytes, data))
+        .or_else(|| read().find(|(_, bytes)| *bytes == data))
+        .map(|(face, _)| face)
 }
 
 #[cfg(test)]
 mod tests {
+    fn checkout(file: &str) -> Option<&'static [u8]> {
+        Some(match file {
+            "Inter-Regular.ttf" => include_bytes!("../fonts/Inter-Regular.ttf"),
+            "Inter-Medium.ttf" => include_bytes!("../fonts/Inter-Medium.ttf"),
+            "Inter-SemiBold.ttf" => include_bytes!("../fonts/Inter-SemiBold.ttf"),
+            "InterVariable.ttf" => include_bytes!("../fonts/InterVariable.ttf"),
+            "JetBrainsMono-Regular.ttf" => include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
+            "JetBrainsMono-Medium.ttf" => include_bytes!("../fonts/JetBrainsMono-Medium.ttf"),
+            "STIXTwoMath-Regular.ttf" => include_bytes!("../fonts/STIXTwoMath-Regular.ttf"),
+            "Caveat-Regular.ttf" => include_bytes!("../fonts/Caveat-Regular.ttf"),
+            "NotoSansSC-Regular.otf" => include_bytes!("../fonts/NotoSansSC-Regular.otf"),
+            "NotoSansArabic-Regular.ttf" => include_bytes!("../fonts/NotoSansArabic-Regular.ttf"),
+            "NotoEmoji-Regular.ttf" => include_bytes!("../fonts/NotoEmoji-Regular.ttf"),
+            _ => return None,
+        })
+    }
+
     #[test]
-    fn the_faces_are_the_eleven_files_their_declared_bound_counts() {
-        let bytes: usize = super::FACES.iter().map(|f| f.bytes().len()).sum();
-        assert_eq!((super::FACES.len(), bytes), (11, 15_146_600));
+    fn the_faces_are_the_eleven_files_their_declared_bound_counts_each_verified_by_its_digest() {
+        super::set_reader(checkout, || 0.);
+        let bytes: Option<usize> = super::FACES.iter().map(|f| Some(f.bytes()?.len())).sum();
+        assert_eq!((super::FACES.len(), bytes), (11, Some(15_146_600)));
+        assert_eq!(super::take_refused(), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_face_whose_bytes_miss_its_digest_is_refused_by_name() {
+        let face = &super::FACES[0];
+        assert!(super::verified(face, checkout(face.file).unwrap()));
+        let mut tampered = checkout(face.file).unwrap().to_vec();
+        let at = tampered.len() / 2;
+        tampered[at] ^= 0xff;
+        assert!(!super::verified(face, &tampered));
     }
 }
