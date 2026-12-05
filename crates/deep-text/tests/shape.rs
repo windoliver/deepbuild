@@ -2,6 +2,7 @@
 //! column, each glyph rasterized once, and a full atlas starting over. The fit check and tabular
 //! figures are proven through the CLI in tests/acceptance/390.
 
+use deep_fonts as _;
 use deep_text::{raster_size, Atlas, Role, Shaper, Spec, PAGES};
 
 #[test]

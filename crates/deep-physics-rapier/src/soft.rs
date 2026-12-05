@@ -253,13 +253,18 @@ impl Softs {
 
     /// Steps `world` once with its soft bodies, under its contact hook `hooks` (#2241), and the
     /// `tear` rows its tears wrote.
-    pub(crate) fn step(&mut self, world: &mut PhysicsWorld, hooks: &dyn PhysicsHooks) -> Vec<Raw> {
+    pub(crate) fn step(
+        &mut self,
+        world: &mut PhysicsWorld,
+        hooks: &dyn PhysicsHooks,
+        spent: &mut std::time::Duration,
+    ) -> Vec<Raw> {
         if self.bodies.is_empty() {
-            world.step_with_events(hooks, &());
+            crate::timed(spent, || world.step_with_events(hooks, &()));
             return Vec::new();
         }
         let tears = Tears::default();
-        world.step_with_events(hooks, &tears);
+        crate::timed(spent, || world.step_with_events(hooks, &tears));
         let events = tears.0.into_inner().unwrap_or_default();
         let mut touched = BTreeSet::new();
         for e in &events {
@@ -648,8 +653,9 @@ mod ours {
             &mut self,
             world: &mut PhysicsWorld,
             hooks: &dyn PhysicsHooks,
+            spent: &mut std::time::Duration,
         ) -> Vec<Raw> {
-            world.step_with_events(hooks, &());
+            crate::timed(spent, || world.step_with_events(hooks, &()));
             let n = world.integration_parameters.num_solver_iterations.max(1);
             let h = world.integration_parameters.dt / n as f32;
             let g = world.gravity;

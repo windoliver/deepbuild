@@ -29,6 +29,7 @@ mod sensors;
 mod small;
 mod soft;
 mod speeds;
+mod still;
 mod tilted;
 mod turns;
 mod vehicles;
