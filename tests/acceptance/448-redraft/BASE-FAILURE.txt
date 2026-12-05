@@ -1,0 +1,48 @@
+# #448's blind redraft at 2dbca067f: the base 2d3d772a4 (Merge pull request #4831) plus ../448, before any implementation.
+#
+#   DEEP_LEASE_WAIT=600 PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<this tree's own target> \
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+#   node node_modules/vitest/vitest.mjs run --root tests/acceptance/448-redraft --no-file-parallelism --testTimeout=600000
+#
+# Apple M-series Mac, one run, started 13:20 local at load 20.5 28.1 31.9, ended 14:11 at load 96.0 92.8 72.0. The first
+# file's scripts/lease build of deep-gpu waited 39 minutes for its grant (granted 14:00) and built in about 10; every test
+# then ran in seconds.
+#
+# Outcome: 4 files failed, 6 tests failed, 2 passed (exit 1).
+#
+# AC3 #448.b2d43c5b
+#   FAIL  two panes tint the floor by their product ...: `shadow: colored` is refused at the base:
+#         colored call 0 was answered, not refused: {"code":"out_of_range","reason":"items/mat_a/params/shadow"}
+#   FAIL  colored parts in the map's depth, no colored depth, and a map key without the panes' colors each fail ...:
+#         deep-gpu run --planted colored_into_depth exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; exit 2
+#
+# AC4 #448.a80cc996
+#   FAIL  a checker filter throws 10,000 and 2,500 lx ...: `shadow: colored` is refused at the base:
+#         caustic call 0 was answered, not refused: {"code":"out_of_range","reason":"items/glass/params/shadow"}
+#   FAIL  a filter applied in the color pass and an unclamped filter each fail ...:
+#         deep-gpu run --planted shadow_filter_in_color_pass exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; exit 2
+#
+# AC7 #448.f0497754
+#   PASS  a 0.5 m rect light of 800 lm 1 m up gives 235.1 lx under its centre ... (1.7 s): the base already shades area
+#         lights (../448/README.md, What the base already does), and read scene-referred its floor meets the closed forms
+#         235.1, 158.5 and 64.9 lx and the disk's 239.7 lx within 2%, and 0 lx behind either plane. The first suite's
+#         reading through LUX_SCALE gave 1,000 times these.
+#   FAIL  a rect light shaded as a point of the same flux reads 254.6 lx at the centre and fails:
+#         deep-gpu run --planted area_light_as_point exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; exit 2
+#
+# AC9 #448.c63c10d9
+#   PASS  ambient_top white and ambient_low black give a white diffuse sphere of size 2 (radius 1) π, π ÷ 2 and 0 ...
+#         (1.5 s): the base's sky ambient already follows the normal; with the sphere sized by `size` its pixels within 2°
+#         of up, horizontal and down meet π (1 + n_y) ÷ 2 within 1% of π.
+#   FAIL  an ambient that ignores the normal reads π ÷ 2 at the top and fails:
+#         deep-gpu run --planted ambient_ignores_normal exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; exit 2
+#
+# So every failure is for the expected reason: `shadow: colored` refused out_of_range at items/<material>/params/shadow,
+# and each new planted name refused bad_input. The two passes are the base's own area lights and sky ambient, read with
+# the two facts this redraft fixes; they show the fixed readings meet the issue's values on a program that has them.
+#
+# Not run at the base, because the base refuses the name before drawing: colored_no_depth, colored_key_omits_color and
+# shadow_filter_unclamped (each test stops at the first refused planted name). Each twin's failing reading on a program
+# that accepts it is still owed, on the implementation.
+#
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/448-redraft/tsconfig.json: exit 0.

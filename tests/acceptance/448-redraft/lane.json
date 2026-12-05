@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device, as tests/acceptance/448/ does, whose helpers it imports", "slow": ["ac3-colored-shadows.test.ts"] }
