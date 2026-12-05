@@ -1,0 +1,2 @@
+BASE-RUN not captured by this job: the Mac was at load 180-240, and npm run build --workspaces plus cargo build for deep-show had not finished.
+The run script /private/tmp/claude-501/s/434647201936/scratchpad/run4791.sh (terminal tab c1) writes its vitest output to /private/tmp/claude-501/s/434647201936/scratchpad/base-run.txt when the builds end.
