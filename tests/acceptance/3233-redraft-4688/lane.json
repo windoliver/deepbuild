@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs times the three panel@1 rules on each update of a 500-node panel in the release deep-app panel-bench, one warm-up and five runs, each run's median update against 1 ms, judged by judgeLimit on each run's idle cores with the one-minute load planted above the cores", "timed": ["budget.test.mjs"] }
