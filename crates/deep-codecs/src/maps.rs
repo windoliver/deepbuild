@@ -16,7 +16,7 @@ mod cutout;
 use serde_json::{json, Value};
 
 /// The transcoder a block map's key names.
-pub const TRANSCODER: &str = "basisu_c_sys 0.9.1";
+pub const TRANSCODER: &str = "basisu 0.1.0";
 
 /// What a map is for: its role decides its format and how its texels decode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -148,50 +148,51 @@ fn transcode(
     cutoff: Option<f32>,
     blocks: Blocks,
 ) -> Result<Ready, String> {
-    use basisu_c_sys::extra::{
-        basisu_transcoder_init, BasisuTranscoder, ChannelType, SupportedTextureCompression,
-    };
-    use basisu_c_sys::TranscodeTargetFormat as T;
-    basisu_transcoder_init();
-    let t = BasisuTranscoder::new(data, SupportedTextureCompression::all(), ChannelType::Auto)
-        .map_err(|e| format!("a KTX2 the transcoder can't read: {e}"))?;
-    let info = t.get_info();
-    let whole = info.width % 4 == 0 && info.height % 4 == 0;
-    let chain = info.levels == full_chain(info.width, info.height);
+    use basisu::TargetFormat as T;
+    let t = basisu::Transcoder::new(data).map_err(unreadable)?;
+    if t.layer_count() > 1 || t.face_count() > 1 || t.is_video() {
+        return Err("a KTX2 map with layers, faces or frames".into());
+    }
+    let (width, height) = t.base_dimensions();
+    let levels = t.level_count();
+    let whole = width % 4 == 0 && height % 4 == 0;
+    let chain = levels == full_chain(width, height);
+    let levels = levels - u32::from(planted("transcoder_drops_mips") && levels > 1);
+    let swaps = role == Role::Normal && planted("transcoder_swaps_normal_channels");
     let srgb = role.srgb();
     // ASTC keeps a map's own channels, and no ASTC view swizzles: a normal map whose y is in
     // alpha decodes, its x and y laid in red and green as RGBA8.
     let swizzled = blocks == Blocks::Astc && role == Role::Normal && xy_in_red_alpha(data);
     if blocks == Blocks::None || !(whole && chain) || swizzled {
-        let img = t
-            .transcode(Some(T::RGBA32), Some(false))
-            .map_err(|e| format!("a KTX2 the transcoder can't read: {e}"))?;
         // Its top level alone; the mips are made here, as for a PNG.
-        let top = (info.width * info.height * 4) as usize;
-        let mut px = img.data;
-        px.truncate(top);
+        let mut px = texels(&t, data, T::Rgba32, 1, false)?;
         if swizzled {
             for p in px.as_chunks_mut::<4>().0 {
                 *p = [p[0], p[3], 0, 255];
+                if swaps {
+                    p.swap(0, 1);
+                }
             }
         }
-        return Ok(rgba8(info.width, info.height, px, role, cutoff));
+        return Ok(rgba8(width, height, px, role, cutoff));
     }
+    let ready = |format, data| Ready {
+        format,
+        size: [width, height],
+        mips: levels,
+        data,
+        kept: None,
+    };
     if blocks == Blocks::Astc {
-        let img = t
-            .transcode(Some(T::AstcLdr4x4Rgba), Some(srgb))
-            .map_err(|e| format!("a KTX2 the transcoder can't read: {e}"))?;
-        return Ok(Ready {
-            format: if srgb {
-                "astc-4x4-unorm-srgb"
-            } else {
-                "astc-4x4-unorm"
-            },
-            size: [info.width, info.height],
-            mips: info.levels,
-            data: img.data,
-            kept: None,
-        });
+        let format = if srgb {
+            "astc-4x4-unorm-srgb"
+        } else {
+            "astc-4x4-unorm"
+        };
+        return Ok(ready(
+            format,
+            texels(&t, data, T::Astc4x4Rgba, levels, false)?,
+        ));
     }
     let (target, format) = match role {
         Role::BaseColor | Role::Color => (T::Bc7Rgba, "bc7-rgba-unorm-srgb"),
@@ -199,42 +200,222 @@ fn transcode(
         Role::Single => (T::Bc4R, "bc4-r-unorm"),
         Role::Data => (T::Bc7Rgba, "bc7-rgba-unorm"),
     };
-    // Basis Universal's BC5 takes x from red and y from alpha, its own normal-map layout (UASTC's
-    // RRRG, or ETC1S with an alpha slice). A normal map that keeps y in green, as its data format
-    // descriptor says, is decoded and its red and green encoded as BC5 here.
-    if role == Role::Normal && !xy_in_red_alpha(data) {
-        let img = t
-            .transcode(Some(T::RGBA32), Some(false))
-            .map_err(|e| format!("a KTX2 the transcoder can't read: {e}"))?;
-        let mut out = Vec::new();
-        let mut at = 0;
-        for level in 0..info.levels {
-            let (w, h) = ((info.width >> level).max(1), (info.height >> level).max(1));
-            let len = (w * h * 4) as usize;
-            let px = img
-                .data
-                .get(at..at + len)
-                .ok_or("a KTX2 level past its data")?;
-            bc5(px, w, h, &mut out);
-            at += len;
-        }
-        return Ok(Ready {
-            format,
-            size: [info.width, info.height],
-            mips: info.levels,
-            data: out,
-            kept: None,
-        });
+    // Basis Universal's BC5 takes x from red and y from alpha (UASTC's RRRG, ETC1S's alpha slice).
+    // A normal map with y in green, as its data format descriptor says, takes BC5 from red and green:
+    // per block from UASTC, and from ETC1S's blocks, each holding four values a channel.
+    let green = role == Role::Normal && !xy_in_red_alpha(data);
+    let uastc = t.source_format() == basisu::SourceFormat::UastcLdr;
+    if green && !uastc {
+        return Ok(ready(format, etc1s_bc5(&t, levels, swaps)?));
     }
-    let img = t
-        .transcode(Some(target), Some(srgb))
-        .map_err(|e| format!("a KTX2 the transcoder can't read: {e}"))?;
-    Ok(Ready {
-        format,
-        size: [info.width, info.height],
-        mips: info.levels,
-        data: img.data,
-        kept: None,
+    let mut out = texels(&t, data, target, levels, green)?;
+    if swaps {
+        for b in out.as_chunks_mut::<16>().0 {
+            let (x, y) = b.split_at_mut(8);
+            x.swap_with_slice(y);
+        }
+    }
+    Ok(ready(format, out))
+}
+
+fn planted(name: &str) -> bool {
+    std::env::var("DEEP_CODECS_PLANT").is_ok_and(|p| p == name)
+}
+
+fn unreadable(e: basisu::Error) -> String {
+    format!("a KTX2 the transcoder can't read: {e:?}")
+}
+
+fn texels(
+    t: &basisu::Transcoder,
+    data: &[u8],
+    target: basisu::TargetFormat,
+    levels: u32,
+    green: bool,
+) -> Result<Vec<u8>, String> {
+    if t.source_format() != basisu::SourceFormat::UastcLdr {
+        let each = (0..levels)
+            .map(|level| move || t.transcode(level, target, basisu::DecodeFlags::NONE))
+            .collect();
+        return Ok(in_parallel(each)
+            .into_iter()
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(unreadable)?
+            .concat());
+    }
+    let header = basisu::ktx2::Ktx2Header::parse(data).ok_or("a KTX2 the transcoder can't read")?;
+    let sizes = (0..levels)
+        .map(|level| t.output_size(level, target))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(unreadable)?;
+    let mut out = vec![0u8; sizes.iter().sum()];
+    let rows: u32 = (0..levels).map(|l| (height_at(t, l)).div_ceil(4)).sum();
+    let per_band = rows.div_ceil(cores()).max(1);
+    let alpha = header.has_alpha;
+    let mut rest = out.as_mut_slice();
+    let read = std::thread::scope(|s| {
+        let (mut done, mut running) = (Vec::new(), Vec::new());
+        for (level, l) in header.levels[..levels as usize].iter().enumerate() {
+            let (w, h) = (width_at(t, level as u32), height_at(t, level as u32));
+            let (bx, by) = (w.div_ceil(4), h.div_ceil(4));
+            let (mut left, after) = std::mem::take(&mut rest).split_at_mut(sizes[level]);
+            rest = after;
+            let mut source = uastc_level(data, header.supercompression, l)?;
+            let mut row = 0;
+            while row < by {
+                let n = per_band.min(by - row);
+                let ph = (h - row * 4).min(n * 4);
+                let len = sizes[level] * n as usize / by as usize;
+                let len = if target == basisu::TargetFormat::Rgba32 {
+                    (w * ph * 4) as usize
+                } else {
+                    len
+                };
+                let (band, after) = std::mem::take(&mut left).split_at_mut(len);
+                left = after;
+                let mut blocks = vec![0u8; (n * bx * 16) as usize];
+                source
+                    .read_exact(&mut blocks)
+                    .map_err(|e| format!("a KTX2 level that doesn't inflate: {e}"))?;
+                let mut job = move || match green {
+                    true => blocks
+                        .as_chunks::<16>()
+                        .0
+                        .iter()
+                        .zip(band.as_chunks_mut::<16>().0)
+                        .try_for_each(|(b, o)| {
+                            *o = basisu::uastc::bc3_bc5::transcode_uastc_to_bc5(b, false, 0, 1)?;
+                            Some(())
+                        }),
+                    false => basisu::dispatch::transcode_uastc(
+                        &blocks,
+                        alpha,
+                        bx,
+                        n,
+                        w,
+                        ph,
+                        target as i32,
+                        0,
+                        band,
+                    ),
+                };
+                match cfg!(target_arch = "wasm32") {
+                    true => done.push(job()),
+                    false => running.push(s.spawn(job)),
+                }
+                row += n;
+            }
+        }
+        done.extend(
+            running
+                .into_iter()
+                .map(|r| r.join().expect("a transcode thread")),
+        );
+        Ok::<_, String>(done.into_iter().all(|b| b.is_some()))
+    })?;
+    match read {
+        true => Ok(out),
+        false => Err("a KTX2 with a block the transcoder can't read".into()),
+    }
+}
+
+fn etc1s_bc5(t: &basisu::Transcoder, levels: u32, swaps: bool) -> Result<Vec<u8>, String> {
+    let each = (0..levels)
+        .map(|level| {
+            move || {
+                t.transcode(
+                    level,
+                    basisu::TargetFormat::Etc1Rgb,
+                    basisu::DecodeFlags::NONE,
+                )
+            }
+        })
+        .collect();
+    let etc1 = in_parallel(each)
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(unreadable)?;
+    let total: u32 = (0..levels).map(|l| height_at(t, l).div_ceil(4)).sum();
+    let per = total.div_ceil(cores()).max(1);
+    let mut jobs = Vec::new();
+    for (level, blocks) in etc1.iter().enumerate() {
+        let (w, h) = (width_at(t, level as u32), height_at(t, level as u32));
+        let across = w.div_ceil(4) as usize;
+        let rows = blocks.as_chunks::<8>().0.chunks(across);
+        for (first, band) in rows.collect::<Vec<_>>().chunks(per as usize).enumerate() {
+            let band = band.to_vec();
+            let first = first * per as usize;
+            jobs.push(move || {
+                let mut out = Vec::new();
+                for (by, row) in band.iter().enumerate() {
+                    for (bx, b) in row.iter().enumerate() {
+                        let left = (w - bx as u32 * 4, h - (first + by) as u32 * 4);
+                        out.extend(etc1_bc5(b, left.0, left.1, swaps));
+                    }
+                }
+                out
+            });
+        }
+    }
+    Ok(in_parallel(jobs).concat())
+}
+
+fn etc1_bc5(b: &[u8; 8], w: u32, h: u32, swaps: bool) -> [u8; 16] {
+    let colors = basisu::etc::block::DecoderEtcBlock { m_bytes: *b }.get_block_colors(0);
+    let planes = u32::from_be_bytes([b[4], b[5], b[6], b[7]]);
+    let picks: [usize; 16] = std::array::from_fn(|k| {
+        let p = (k as u32 % 4).min(w - 1) * 4 + (k as u32 / 4).min(h - 1);
+        [2, 3, 1, 0][((planes >> (16 + p) & 1) << 1 | (planes >> p & 1)) as usize]
+    });
+    let mut out = [0u8; 16];
+    for (half, c) in out.as_chunks_mut::<8>().0.iter_mut().zip(match swaps {
+        false => [0, 1],
+        true => [1, 0],
+    }) {
+        *half = bc4(colors.map(|x| x.c[c]), &picks);
+    }
+    out
+}
+
+fn width_at(t: &basisu::Transcoder, level: u32) -> u32 {
+    (t.base_dimensions().0 >> level).max(1)
+}
+
+fn height_at(t: &basisu::Transcoder, level: u32) -> u32 {
+    (t.base_dimensions().1 >> level).max(1)
+}
+
+fn uastc_level<'a>(
+    data: &'a [u8],
+    scheme: u32,
+    l: &basisu::ktx2::LevelIndex,
+) -> Result<Box<dyn ruzstd::io::Read + 'a>, String> {
+    let stored = data
+        .get(l.byte_offset as usize..(l.byte_offset + l.byte_length) as usize)
+        .ok_or("a KTX2 level past its data")?;
+    match scheme {
+        0 => Ok(Box::new(stored)),
+        2 => Ok(Box::new(ruzstd::StreamingDecoder::new(stored).map_err(
+            |e| format!("a KTX2 level that doesn't inflate: {e}"),
+        )?)),
+        n => Err(format!("a KTX2 with supercompression scheme {n}")),
+    }
+}
+
+fn cores() -> u32 {
+    std::thread::available_parallelism().map_or(1, |n| n.get() as u32)
+}
+
+fn in_parallel<T: Send, F: FnOnce() -> T + Send>(jobs: Vec<F>) -> Vec<T> {
+    if cfg!(target_arch = "wasm32") || jobs.len() < 2 {
+        return jobs.into_iter().map(|j| j()).collect();
+    }
+    std::thread::scope(|s| {
+        let running: Vec<_> = jobs.into_iter().map(|j| s.spawn(j)).collect();
+        running
+            .into_iter()
+            .map(|r| r.join().expect("a transcode thread"))
+            .collect()
     })
 }
 
@@ -257,51 +438,33 @@ fn xy_in_red_alpha(data: &[u8]) -> bool {
     }
 }
 
-/// One BC4 block of 16 values: its two endpoints and 3-bit indices into the 8 values between
-/// them, each value's nearest.
-fn bc4(v: &[u8; 16], out: &mut Vec<u8>) {
-    let (hi, lo) = (*v.iter().max().unwrap(), *v.iter().min().unwrap());
-    let palette: Vec<f32> = (0..8)
-        .map(|i| match i {
-            0 => f32::from(hi),
-            1 => f32::from(lo),
-            i => ((8 - i) as f32 * f32::from(hi) + (i - 1) as f32 * f32::from(lo)) / 7.0,
-        })
-        .collect();
-    let mut bits = 0u64;
-    for (k, x) in v.iter().enumerate() {
-        let best = if hi == lo {
-            0
-        } else {
-            (0..8)
-                .min_by(|a, b| {
-                    (palette[*a] - f32::from(*x))
-                        .abs()
-                        .total_cmp(&(palette[*b] - f32::from(*x)).abs())
-                })
-                .unwrap()
-        };
-        bits |= (best as u64) << (3 * k);
-    }
-    out.push(hi);
-    out.push(lo);
-    out.extend_from_slice(&bits.to_le_bytes()[..6]);
-}
-
-/// RGBA8 texels' red and green as BC5 blocks, edge texels repeated to fill a block.
-fn bc5(px: &[u8], w: u32, h: u32, out: &mut Vec<u8>) {
-    for by in 0..h.div_ceil(4) {
-        for bx in 0..w.div_ceil(4) {
-            for c in 0..2 {
-                let v: [u8; 16] = std::array::from_fn(|k| {
-                    let x = (bx * 4 + k as u32 % 4).min(w - 1);
-                    let y = (by * 4 + k as u32 / 4).min(h - 1);
-                    px[((y * w + x) * 4) as usize + c]
-                });
-                bc4(&v, out);
-            }
-        }
-    }
+fn bc4(values: [u8; 4], picks: &[usize; 16]) -> [u8; 8] {
+    let (hi, lo) = (
+        picks.iter().map(|&p| values[p]).max().unwrap(),
+        picks.iter().map(|&p| values[p]).min().unwrap(),
+    );
+    let palette: [f32; 8] = std::array::from_fn(|i| match i {
+        0 => f32::from(hi),
+        1 => f32::from(lo),
+        i => ((8 - i) as f32 * f32::from(hi) + (i - 1) as f32 * f32::from(lo)) / 7.0,
+    });
+    let nearest = values.map(|x| match hi == lo {
+        true => 0,
+        false => (0..8)
+            .min_by(|a, b| {
+                (palette[*a] - f32::from(x))
+                    .abs()
+                    .total_cmp(&(palette[*b] - f32::from(x)).abs())
+            })
+            .unwrap() as u64,
+    });
+    let bits = picks
+        .iter()
+        .enumerate()
+        .fold(0u64, |bits, (k, &p)| bits | nearest[p] << (3 * k));
+    let mut out = [hi, lo, 0, 0, 0, 0, 0, 0];
+    out[2..].copy_from_slice(&bits.to_le_bytes()[..6]);
+    out
 }
 
 fn to_linear(c: u8) -> f32 {

@@ -288,9 +288,9 @@ fn value_at(array: &Value, t: i64) -> Value {
 /// skin's item is drawn at `t` too (#524: skin.rs), and (#2248) each readout an output's `to`
 /// names takes the value it writes at `t` as its `value`, which its template's slot `{value}`
 /// shows, or `{value/<i>}` its part i.
-pub fn write(form: &mut Value, t: i64) {
+pub fn write(form: &mut Value, t: i64, drawn: Option<&mut crate::plot::Drawn>) {
     crate::skin::write(form, t);
-    crate::plot::write(form, t);
+    crate::plot::write(form, t, drawn);
     readouts(form, t);
     let mut cols = Vec::new();
     for (id, oid, item, each) in outputs(form) {
@@ -351,7 +351,7 @@ mod tests {
             let arrays = arrays("rig", &w, &form, &reply);
             assert_eq!(arrays.keys().collect::<Vec<_>>(), ["rig.fall.value"]);
             form["arrays"] = Value::Object(arrays);
-            write(&mut form, t);
+            write(&mut form, t, None);
             assert_eq!(form["items"]["other"]["params"], json!({}));
             form["items"]["vy"]["params"]["value"].clone()
         };
