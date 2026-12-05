@@ -165,7 +165,7 @@
   "crates/deep-show/src/serve.rs": 154,
   "crates/deep-show/src/shaper.rs": 13,
   "crates/deep-show/src/shared.rs": 138,
-  "crates/deep-show/src/shared/calls.rs": 120,
+  "crates/deep-show/src/shared/calls.rs": 118,
   "crates/deep-show/src/shared/calls/paths.rs": 8,
   "crates/deep-show/src/shared/minted.rs": 44,
   "crates/deep-show/src/sizes.rs": 15,

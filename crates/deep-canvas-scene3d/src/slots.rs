@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas::camera::Vec3;
+use deep_canvas::columns::baked::Arrays;
 use deep_canvas::columns::Mapped;
 use deep_canvas::document::Issue;
 use deep_canvas::schedule::{HashVersion, Hasher};
@@ -69,7 +70,7 @@ pub(crate) fn params(mut params: Vec<P>) -> Vec<P> {
 }
 
 /// Whether an instancer's `params` read a logic array.
-pub(crate) fn fed(params: &Value) -> bool {
+fn fed(params: &Value) -> bool {
     COLUMNS.iter().any(|c| arrays::is_array(&params[*c]))
         || params["attrs"]
             .as_object()
@@ -352,14 +353,14 @@ impl Unit {
 
 /// Each column of a fed instancer folded at `t`, by name.
 fn folded(
-    map: &Map<String, Value>,
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
     id: &str,
     params: &Value,
     t: i64,
 ) -> Result<BTreeMap<String, Mapped>, Refused> {
     readers(id, params)
         .iter()
-        .map(|r| Ok((r.name.clone(), arrays::at(map, r, t)?)))
+        .map(|r| Ok((r.name.clone(), arrays::at(map, logic, r, t)?)))
         .collect()
 }
 
@@ -372,12 +373,27 @@ fn value<'m>(cols: &'m BTreeMap<String, Mapped>, name: &str, slot: usize) -> Opt
 /// A fed instancer's slot count and the units its live slots hold at `t`, whether or not they
 /// draw (`drawn`: live, not hidden, and every column in range).
 pub(crate) fn units(
-    map: &Map<String, Value>,
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
     id: &str,
     params: &Value,
     t: i64,
 ) -> Result<(usize, Vec<(Unit, bool)>), Refused> {
-    let cols = folded(map, id, params, t)?;
+    let mut out = Vec::new();
+    let n = each_unit((map, logic), id, params, t, |n| {
+        out.reserve(n);
+        Ok(|unit, shown| out.push((unit, shown)))
+    })?;
+    Ok((n, out))
+}
+
+fn each_unit<V: FnMut(Unit, bool)>(
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
+    id: &str,
+    params: &Value,
+    t: i64,
+    ready: impl FnOnce(usize) -> Result<V, Refused>,
+) -> Result<usize, Refused> {
+    let cols = folded((map, logic), id, params, t)?;
     let missing = |c: &str| Refused {
         code: "bad_column",
         path: format!("items/{id}/params/{c}"),
@@ -403,7 +419,7 @@ pub(crate) fn units(
     };
     // #290's planted hidden view keeps each row `seen` hides, for its own pass alone.
     let keeps = map.get("planted").and_then(Value::as_str) == Some(crate::hidden::IGNORES_SEEN);
-    let mut out = Vec::new();
+    let mut visit = ready(n)?;
     for slot in 0..n {
         let seen = match (one("seen", slot), me) {
             (Some(bits), Some(me)) => (bits as i64) >> (me - 1) & 1 == 1,
@@ -451,9 +467,9 @@ pub(crate) fn units(
             unseen: !seen,
             cycle: [one("cycle.phase", slot), one("cycle.rate", slot)],
         };
-        out.push((unit, shown));
+        visit(unit, shown);
     }
-    Ok((n, out))
+    Ok(n)
 }
 
 /// The seed of the element in `slot` at generation `gen`: hash@1 of the document's seed, the
@@ -484,102 +500,107 @@ type Sink<'s, 'a> = (
 /// matrix in place of its rest one.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn place<'a>(
-    map: &Map<String, Value>,
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
     id: &'a str,
     params: &Value,
     t: i64,
     (at, of, from, assets): (&Affine3, &[String], &[Affine3], Option<Assets<'_>>),
     protos: &BTreeMap<String, Vec<Solid>>,
     (batches_all, layer, bounds, placed): Sink<'_, 'a>,
-) -> Result<(), Refused> {
-    let (n, units) = units(map, id, params, t)?;
-    let path = format!("items/{id}/params/of");
-    let posed = parts(params);
-    let mut rigs: Vec<Option<Rig>> = Vec::with_capacity(of.len());
-    for p in of {
-        rigs.push(if posed.is_empty() {
-            None
-        } else {
-            rig_of(map, assets, p)
-        });
+) -> Result<bool, Refused> {
+    if !fed(params) {
+        return Ok(false);
     }
-    if let Some((node, ..)) = posed
-        .iter()
-        .find(|(node, ..)| !rigs.iter().flatten().any(|r| r.contains_key(node)))
-    {
-        return Err(Refused {
-            code: "ref_unresolved",
-            path: format!("items/{id}/params/parts/{node}"),
-        });
-    }
-    let seed = deep_canvas::document::seed(map);
-    let cycle = crate::cycle::Spec::read(id, params, seed)?;
-    let mut batch_of: Vec<Vec<u32>> = Vec::with_capacity(of.len());
-    for p in of {
-        let solids = protos.get(p).ok_or_else(|| Refused {
-            code: "ref_unresolved",
-            path: path.clone(),
-        })?;
-        let mut ids = Vec::with_capacity(solids.len());
-        for s in solids {
-            batches_all.push((id, s.shape, s.material));
-            ids.push(batches_all.len() as u32);
-        }
-        batch_of.push(ids);
-    }
-    layer.solids.reserve(
-        units
-            .iter()
-            .filter(|(_, shown)| *shown)
-            .map(|(unit, _)| batch_of.get(unit.proto).map_or(0, Vec::len))
-            .sum(),
-    );
-    for (unit, _) in units.iter().filter(|(_, shown)| *shown) {
-        let (Some(solids), Some(batches)) = (protos.get(&of[unit.proto]), batch_of.get(unit.proto))
-        else {
-            continue;
-        };
-        let place = matmul(&matmul(at, &unit.at), &from[unit.proto]);
-        let own = unit.id(id, None);
-        let rig = rigs[unit.proto].as_ref().filter(|_| !unit.poses.is_empty());
-        for (s, &batch) in solids.iter().zip(batches) {
-            if let Some(frames) = s.mesh.as_ref().and_then(|m| m.cycle.as_ref()) {
-                let Some(at) = cycle.row(&own, unit.slot as usize, unit.cycle) else {
-                    continue;
-                };
-                crate::cycle::of(&mut layer.cycles, batch, frames).set(unit.slot as usize, at);
-            }
-            let mut s = s.clone();
-            // A part's node: its rest matrix in the file undone, its posed one applied.
-            let node = s.id.split_once('#').map(|(_, n)| n);
-            if let Some((rig, node)) = rig.zip(node) {
-                let rest = chained(rig, node, &BTreeMap::new(), false);
-                let now = chained(rig, node, &unit.poses, false);
-                if let (Some(rest), Some(now)) = (rest, now) {
-                    s.model = matmul(&s.model, &matmul(&crate::cut::inverse(&rest), &now));
-                }
-            }
-            s.id = own.clone();
-            s.row = unit.slot;
-            s.batch = batch;
-            s.model = matmul(&place, &s.model);
-            s.op = None;
-            // The planted row no pass draws but the hidden view's (crate::hidden::IGNORES_SEEN).
-            if unit.unseen {
-                (s.cast_only, s.cast_shadow) = (true, false);
+    each_unit((map, logic), id, params, t, |n| {
+        let path = format!("items/{id}/params/of");
+        let posed = parts(params);
+        let mut rigs: Vec<Option<Rig>> = Vec::with_capacity(of.len());
+        for p in of {
+            rigs.push(if posed.is_empty() {
+                None
             } else {
-                match &s.mesh {
-                    Some(mesh) => placed.push((s.model, mesh.clone())),
-                    None => bounds.extend(s.points()),
-                }
-            }
-            layer.solids.push(s);
+                rig_of(map, assets, p)
+            });
         }
-    }
-    layer
-        .fed
-        .extend(batch_of.into_iter().flatten().map(|b| (b, n as u32)));
-    Ok(())
+        if let Some((node, ..)) = posed
+            .iter()
+            .find(|(node, ..)| !rigs.iter().flatten().any(|r| r.contains_key(node)))
+        {
+            return Err(Refused {
+                code: "ref_unresolved",
+                path: format!("items/{id}/params/parts/{node}"),
+            });
+        }
+        let seed = deep_canvas::document::seed(map);
+        let cycle = crate::cycle::Spec::read(id, params, seed)?;
+        let mut batch_of: Vec<Vec<u32>> = Vec::with_capacity(of.len());
+        for p in of {
+            let solids = protos.get(p).ok_or_else(|| Refused {
+                code: "ref_unresolved",
+                path: path.clone(),
+            })?;
+            let mut ids = Vec::with_capacity(solids.len());
+            for s in solids {
+                batches_all.push((id, s.shape, s.material.as_deref().copied()));
+                ids.push(batches_all.len() as u32);
+            }
+            batch_of.push(ids);
+        }
+        let most = |meshed: bool| {
+            (of.iter().filter_map(|p| protos.get(p)))
+                .map(|solids| solids.iter().filter(|s| s.mesh.is_some() == meshed).count())
+                .max()
+                .unwrap_or(0)
+        };
+        layer.solids.reserve(n * (most(true) + most(false)));
+        placed.reserve(n * most(true));
+        bounds.reserve(8 * n * most(false));
+        layer
+            .fed
+            .extend(batch_of.iter().flatten().map(|&b| (b, n as u32)));
+        Ok(move |unit: Unit, shown: bool| {
+            let (true, Some(solids), Some(batches)) =
+                (shown, protos.get(&of[unit.proto]), batch_of.get(unit.proto))
+            else {
+                return;
+            };
+            let place = matmul(&matmul(at, &unit.at), &from[unit.proto]);
+            let own = unit.id(id, None);
+            let rig = rigs[unit.proto].as_ref().filter(|_| !unit.poses.is_empty());
+            for (s, &batch) in solids.iter().zip(batches) {
+                if let Some(frames) = s.mesh.as_ref().and_then(|m| m.cycle.as_ref()) {
+                    let Some(at) = cycle.row(&own, unit.slot as usize, unit.cycle) else {
+                        continue;
+                    };
+                    crate::cycle::of(&mut layer.cycles, batch, frames).set(unit.slot as usize, at);
+                }
+                let mut s = s.clone();
+                let node = s.id.split_once('#').map(|(_, n)| n);
+                if let Some((rig, node)) = rig.zip(node) {
+                    let rest = chained(rig, node, &BTreeMap::new(), false);
+                    let now = chained(rig, node, &unit.poses, false);
+                    if let (Some(rest), Some(now)) = (rest, now) {
+                        s.model = matmul(&s.model, &matmul(&crate::cut::inverse(&rest), &now));
+                    }
+                }
+                s.id = own.clone();
+                s.row = unit.slot;
+                s.batch = batch;
+                s.model = matmul(&place, &s.model);
+                s.op = None;
+                if unit.unseen {
+                    (s.cast_only, s.cast_shadow) = (true, false);
+                } else {
+                    match &s.mesh {
+                        Some(mesh) => placed.push((s.model, mesh.clone())),
+                        None => crate::scene::corners_into(&s.model, bounds),
+                    }
+                }
+                layer.solids.push(s);
+            }
+        })
+    })?;
+    Ok(true)
 }
 
 /// #537: fed instancer `id`'s reading at `t`, as a proof surface evaluates it: `elements`, each
@@ -588,7 +609,7 @@ pub(crate) fn place<'a>(
 /// `None` for another field or an instancer that reads no array. `planted`: a wrong program's
 /// name, the slot-alone address or the pose in the file's axes.
 pub fn reading(
-    doc: &Value,
+    (doc, logic): (&Value, Option<&Arrays>),
     t: i64,
     (id, field): (&str, &str),
     assets: Option<Assets<'_>>,
@@ -604,7 +625,7 @@ pub fn reading(
     if !fed(params) {
         return Ok(None);
     }
-    let (n, mut units) = units(map, id, params, t)?;
+    let (n, mut units) = units((map, logic), id, params, t)?;
     units.retain(|(u, _)| !u.unseen);
     if field == "elements" {
         let doc_seed = deep_canvas::document::seed(map);
@@ -670,7 +691,7 @@ pub fn plant_slot_alone(solids: &mut [Solid]) {
 /// columns); the entries dropped. The planted instancer that addresses elements by slot alone
 /// names a slot, which it keeps while the slot is live, whatever unit holds it.
 pub fn drop_stale(
-    doc: &Value,
+    (doc, logic): (&Value, Option<&Arrays>),
     t: i64,
     selection: &mut Vec<String>,
     planted: Option<&str>,
@@ -686,7 +707,7 @@ pub fn drop_stale(
         };
         let live = held.entry(item.to_string()).or_insert_with(|| {
             let params = map.get("items")?.get(item)?.get("params")?;
-            let (_, units) = units(map, item, params, t).ok().filter(|_| fed(params))?;
+            let (_, units) = (units((map, logic), item, params, t).ok()).filter(|_| fed(params))?;
             let seen = units.iter().filter(|(u, _)| !u.unseen);
             Some(seen.map(|(u, _)| (u.slot, u.gen)).collect())
         });
@@ -748,15 +769,15 @@ mod tests {
             "units#3.1".to_string(),
             "other".to_string(),
         ];
-        assert!(drop_stale(&doc, 9, &mut held, None).is_empty());
-        let dropped = drop_stale(&doc, 10, &mut held, None);
+        assert!(drop_stale((&doc, None), 9, &mut held, None).is_empty());
+        let dropped = drop_stale((&doc, None), 10, &mut held, None);
         assert_eq!(
             dropped,
             vec!["units#1.2".to_string(), "units#3.1".to_string()]
         );
         assert_eq!(held, vec!["other".to_string()]);
         let mut by_slot = vec!["units#1".to_string()];
-        assert!(drop_stale(&doc, 10, &mut by_slot, Some(SLOT_ALONE)).is_empty());
+        assert!(drop_stale((&doc, None), 10, &mut by_slot, Some(SLOT_ALONE)).is_empty());
     }
 
     /// A barrel on a turret on a hull: the turret's yaw carries the barrel round with it, its

@@ -23,7 +23,7 @@ pub(crate) use deep_effects_render::docops::item_seed;
 pub(crate) use deep_effects_render::scene::{gpu_strokes, item_pos, linear_of, settings, Seeding};
 
 use crate::frames::hex;
-use crate::view3d::write_named;
+use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
 /// How a frame's noise is keyed: by its items' seeds, or (planted) by the session's frame counter
@@ -603,8 +603,8 @@ fn reference_of(
         .map_err(|e| refused("bad_input", format!("reference: {e}")))?;
     Ok(json!({
         "size": size,
-        "gpu": crate::view3d::write_named(out, &gpu, "f32")?,
-        "cpu": crate::view3d::write_named(out, &cpu, "f32")?,
+        "gpu": crate::view3d_reply::write_named(out, &gpu, "f32")?,
+        "cpu": crate::view3d_reply::write_named(out, &cpu, "f32")?,
     }))
 }
 

@@ -410,7 +410,7 @@ fn bakes(
     let replies = deep_play::worlds::bakes(Some((pool as &dyn Pool, threads)), &calls);
     let mut out = Map::new();
     let mut refused = None;
-    for (id, r) in ids.iter().zip(replies) {
+    for (id, (r, _)) in ids.iter().zip(replies) {
         let kept = r["key"]
             .as_str()
             .and_then(|key| std::fs::read(store.join(id).join(format!("{key}.json"))).ok());

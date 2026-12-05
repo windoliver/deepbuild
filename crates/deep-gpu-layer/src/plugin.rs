@@ -23,7 +23,7 @@ use serde_json::{json, Value};
 #[cfg(target_os = "macos")]
 use crate::frames::{self, Args};
 #[cfg(target_os = "macos")]
-use crate::{refused, view3d, App, Planted};
+use crate::{refused, view3d_args, view3d_reply, App, Planted};
 
 /// The plug-in's panel, copied out to a folder of its own (the runtime writes its typings beside
 /// an application it loads). The planted runtime runs it with a global `deepGpu` holding the GPU
@@ -275,8 +275,8 @@ fn in_panel(
             let image = win
                 .capture(&mut app.cx)
                 .map_err(|e| refused("no_capture", e))?;
-            let png = view3d::png(image.as_raw(), [image.width(), image.height()])?;
-            return view3d::write_named(out, &png, "png").map(Some);
+            let png = view3d_reply::png(image.as_raw(), [image.width(), image.height()])?;
+            return view3d_reply::write_named(out, &png, "png").map(Some);
         };
         let size = match app.planted {
             Some(Planted::HostUnclipped) => {
@@ -288,7 +288,7 @@ fn in_panel(
             std::env::temp_dir().join(format!("deep-gpu-plugin-doc-{}.json", std::process::id()));
         std::fs::write(&path, doc.to_string())
             .map_err(|e| refused("not_written", e.to_string()))?;
-        let reply = view3d::call(
+        let reply = view3d_args::call(
             app,
             out,
             &json!({

@@ -1,8 +1,10 @@
 use super::*;
 use crate::states::{keys_unchanged, taken_for_creates};
+use entries::entry_deletes;
 pub use paths::paths_of;
 use paths::{merge_paths, written_paths};
 
+mod entries;
 mod history;
 mod paths;
 
@@ -74,7 +76,9 @@ impl Hub<'_> {
 
     fn patch_shared(&mut self, call: &PatchCall, arrived: Option<i64>, checked: i64) -> Value {
         let mut reply = Map::new();
+        let started = Instant::now();
         let outcome = self.check_patch(call, checked, &mut reply);
+        let apply_ms = started.elapsed().as_secs_f64() * 1000.0;
         let current_rev = self.shared.get(&call.doc).map_or(0, |s| s.current().rev);
         let zero = json!({"created": {}, "updated": 0, "deleted": {}, "unchanged": true});
         let (name, rev, achieved, undo, issues, ids, current) = match outcome {
@@ -165,6 +169,9 @@ impl Hub<'_> {
             reply.insert("cost_delta".into(), none);
         }
         reply.insert("undo".into(), json!(undo));
+        if call.timed {
+            reply.insert("timing".into(), json!({"apply_ms": apply_ms}));
+        }
         // The expansions of the revision current after the patch (#306), as its check made them.
         if let Some(expansions) = self.expansions.get(&call.doc) {
             crate::packs::reply(expansions, None, false, &mut reply);
@@ -599,9 +606,10 @@ impl Hub<'_> {
         // #935: a strip or spawn template naming a generated sound's asset before its audio.gen
         // passes; only a document that declares `sounds` is read again.
         if shared.doc.get("sounds").is_some() {
-            let now = shared.doc.clone();
+            let now = std::mem::take(&mut shared.doc);
             let unpassed = self.unpassed_sounds(&now);
             let shared = self.shared.get_mut(&call.doc).expect("open");
+            shared.doc = now;
             if !unpassed.is_empty() {
                 take_back(shared, &patched);
                 return Outcome::Refused(unpassed);
@@ -724,7 +732,9 @@ impl Hub<'_> {
                         (fields, owners)
                     })
                 }),
-            issues: Rc::new(issues),
+            issues: Some(Rc::clone(&last))
+                .filter(|l| **l == issues)
+                .unwrap_or_else(|| Rc::new(issues)),
             // The check ran before the writer's layer was migrated and stored: `read` takes the
             // stored revision's notices when asked.
             notices: OnceCell::new(),
@@ -1290,7 +1300,9 @@ impl Hub<'_> {
         self.open_shared();
         let calls = &self.scenario.calls;
         let Some(clock) = self.scenario.clock else {
-            return calls.iter().map(|c| self.call(c)).collect();
+            let written: Vec<String> = calls.iter().map(|c| self.call(c).to_string()).collect();
+            let read = |text: &String| serde_json::from_str(text).unwrap_or(Value::Null);
+            return written.iter().map(read).collect();
         };
         let mut replies = vec![Value::Null; calls.len()];
         let mut order: Vec<usize> = (0..calls.len()).collect();
@@ -1461,34 +1473,4 @@ impl Hub<'_> {
             "current": null,
         })
     }
-}
-
-/// #1801: the patch less its `delete` ops that name no item but an entry of another map keyed
-/// by ID (`constraints`, `drivers` and the rest), and those entries as `(map, ID)`, in op order.
-fn entry_deletes(mut patch: Value, doc: &Value) -> (Value, Vec<(String, String)>) {
-    let mut entries = Vec::new();
-    if let Some(ops) = patch.get_mut("ops").and_then(Value::as_array_mut) {
-        ops.retain(|op| {
-            if op.get("op").and_then(Value::as_str) != Some("delete") {
-                return true;
-            }
-            let Some(id) = op.get("id").and_then(Value::as_str) else {
-                return true;
-            };
-            if doc["items"].get(id).is_some() {
-                return true;
-            }
-            match ID_MAPS
-                .iter()
-                .find(|m| doc.get(**m).and_then(|x| x.get(id)).is_some())
-            {
-                Some(map) => {
-                    entries.push((map.to_string(), id.to_string()));
-                    false
-                }
-                None => true,
-            }
-        });
-    }
-    (patch, entries)
 }
