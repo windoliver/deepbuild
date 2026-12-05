@@ -551,6 +551,11 @@ fn run_view(
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
             args.look.lens = views::lensed(&mut pictures, &args, n, &composed, &mut scene)?;
+            crate::emission::attach_insets(
+                &mut scene,
+                &composed,
+                crate::axes::plant_name(app.planted),
+            )?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).
