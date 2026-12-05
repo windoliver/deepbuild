@@ -171,12 +171,13 @@ impl Run {
             t.step(0, b.met(&mut state));
         }
         let (mut depth, mut stretched) = (0.0f64, 0.0f64);
+        let motors = motor::Motors::of(&w, self.falls);
         for k in 1..=steps {
             let targets = scene
                 .as_ref()
                 .map_or_else(Targets::default, |s| s.targets(k));
             let inputs = track.by_step.get(&(k - 1)).map_or(&[][..], Vec::as_slice);
-            if let Err(r) = motor::step(&mut b, &w, self.falls, inputs, &targets) {
+            if let Err(r) = motor::step(&mut b, &w, motors, inputs, &targets) {
                 return Some(json!({"ok": false, "issues": [issue(&r)]}));
             }
             if !coming.is_empty() {
