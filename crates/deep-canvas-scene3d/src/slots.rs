@@ -351,15 +351,14 @@ fn rig_of(
         .pointer("/node/scene")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    crate::gltf::rig(&bytes, scene as usize)
-        .map(Some)
-        .map_err(|fault| Refused {
-            code: crate::gltf::code(&fault),
-            path: format!(
-                "items/{proto}/{}",
-                fault.split(':').next().unwrap_or(&fault)
-            ),
-        })
+    match crate::gltf::rig(&bytes, scene as usize) {
+        Ok(rig) => Ok(Some(rig)),
+        Err(fault) if crate::gltf::code(&fault) == "node_two_parents" => Err(Refused {
+            code: "node_two_parents",
+            path: format!("items/{proto}/{fault}"),
+        }),
+        Err(_) => Ok(None),
+    }
 }
 
 impl Unit {
