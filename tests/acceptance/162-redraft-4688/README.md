@@ -34,8 +34,10 @@ benchmarks do (`cargo build --locked --release -p deep-show --bin deep-show` in 
   export: outcome `exported`, the file written, holding layers.
 - **Import:** the import job's Lottie tool as the job API runs it, `node packages/jobs/import/tool/lottie.mjs` with one
   `{params: {from: lottie, look: generated}, inputs: {file}}` request on stdin. The readings are the process's wall
-  time and peak RSS (`/usr/bin/time` through `measureOnce`). The run is checked to have written a document with an item
-  per layer or more.
+  time and peak RSS (`/usr/bin/time` through `measureOnce`). Its answer line, base64 document, report and look, runs
+  past the 32 MiB `measureOnce` captures from a pipe, so the shell sends the tool's stdout to a file in the run's
+  scratch folder, read after the run; stderr is still captured. The run is checked to have written a document with an
+  item per layer or more.
 - **Judge:** `judgeLimit` imported from `scripts/benchmark.mjs`, with `{limit, runs, fingerprint, loads, idle}`;
   `fingerprint()` and `references` from the same module. Each run is one `measureOnce(..., follow = false)` call, so its
   `idle` is `run.idle` (`idleMark()` before, `idleSince(mark)` after) and its `loads` entry `{start: run.loadStart, end:

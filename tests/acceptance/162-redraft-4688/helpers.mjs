@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprint, judgeLimit, measureOnce, references } from '../../../scripts/benchmark.mjs';
 
@@ -160,11 +160,15 @@ export function importRequest(dir) {
 }
 
 export function importOnce(request, layers) {
-  const run = measured(['/bin/sh', '-c', 'exec "$0" "$1" < "$2"', process.execPath, IMPORT_TOOL, request], 120_000); // deadline: one import of a 1 MB Lottie file, whose budget is 2 s
+  const answerFile = join(dirname(request), 'answer.json');
+  const run = measured(['/bin/sh', '-c', 'exec "$0" "$1" < "$2" > "$3"', process.execPath, IMPORT_TOOL, request, answerFile],
+    // deadline: one import of a 1 MB Lottie file, whose budget is 2 s
+    120_000);
+  const answer = existsSync(answerFile) ? readFileSync(answerFile, 'utf8') : '';
   let outputs;
-  try { outputs = JSON.parse(run.stdout.trim().split('\n').pop() ?? '').outputs; } catch { throw Error(`BLOCKED: the import tool printed no answer: ${run.output.slice(-2000)}`); }
+  try { outputs = JSON.parse(answer.trim().split('\n').pop() ?? '').outputs; } catch { throw Error(`BLOCKED: the import tool printed no answer: ${answer.slice(-1000)}${run.output.slice(-1000)}`); }
   let document;
-  try { document = JSON.parse(Buffer.from(String(outputs?.document ?? ''), 'base64').toString('utf8')); } catch { throw Error(`BLOCKED: the import wrote no document: ${run.stdout.slice(0, 2000)}`); }
+  try { document = JSON.parse(Buffer.from(String(outputs?.document ?? ''), 'base64').toString('utf8')); } catch { throw Error(`BLOCKED: the import wrote no document: ${answer.slice(0, 2000)}`); }
   const items = Object.keys(document?.items ?? {}).length;
   if (items < layers) throw Error(`BLOCKED: the imported document holds ${items} items for ${layers} layers`);
   return { elapsedMs: run.elapsedMs, peakBytes: run.peakBytes, idle: run.idle, loads: { start: run.loadStart, end: run.loadEnd }, items };
