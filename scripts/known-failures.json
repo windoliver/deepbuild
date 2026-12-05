@@ -55,6 +55,13 @@
   "timing": [],
   "skips": [
     {
+      "id": "tests/acceptance/1689-transcripts/ac2-transcripts.test.mjs › #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has a session whose rollout is under the facts' transcripts home checked against it, as Codex's is, and one whose rollout is outside it recorded unverified, as Codex's is",
+      "note": "",
+      "reason": "retired by #1689's two blind redrafts of the transcript-reading criterion: the first draft's Codex control reads an event field unverified, and events.read writes verified: true or false, so its control fails on the merge base and at every head and the test can never pass; tests/acceptance/1689-transcripts-redraft/ and tests/acceptance/1689-transcripts-redraft-2/ are its tests (each fails on the merge base at its fake adapter's assertion and passes at its head, Spark runs b1689t and r1689t). It still runs and reads as LISTED.",
+      "approval": "#1689, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/1689-transcripts-redraft/"
+    },
+    {
       "id": "tests/acceptance/3389/states.test.mjs › #3389 every state and row is the one a whole pass gives › #3389.63db82fc after each append that names another session, and one of every session, the newest session.state of each session and the rows table are those a hub started afresh on a copy of that record gives",
       "note": "",
       "reason": "retired by #3389's blind redrafts: the first draft's \"an ask answered\" step answers through a cli hello from a process under the agent its own tool hello names, and since dc562371d (Part of #3915) the hub takes a cli hello's peer from the OS, finds that agent above it and refuses the answer (code role), as #1606 says a command inside an agent's tree must be; tests/acceptance/3389-redraft-63db82fc/ and tests/acceptance/3389-redraft2-63db82fc/ are its tests (each passes at its head and its twin touches-own-session-only fails it). It still runs and reads as LISTED.",
