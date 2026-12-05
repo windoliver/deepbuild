@@ -46,7 +46,7 @@ pub(crate) use parse::*;
 
 use captured::captured;
 use in_look::in_look_status;
-use reports::{fill_lights, ground_reports, light_reports};
+use reports::{cull_report, fill_lights, ground_reports, light_reports};
 use window3::Window3;
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
@@ -132,11 +132,8 @@ fn run_view(
         return Err(json!({"code": "refused", "issues": broken}));
     }
     // #506: insets and view overlays the check refuses, each naming its items.
-    let broken = deep_canvas_scene3d::inset::refusals(&args.doc);
-    if !broken.is_empty() {
-        return Err(json!({"code": "refused", "issues": broken}));
-    }
-    let broken = deep_canvas_scene3d::probe::refusals(&args.doc);
+    let mut broken = deep_canvas_scene3d::inset::refusals(&args.doc);
+    broken.extend(deep_canvas_scene3d::probe::refusals(&args.doc));
     if !broken.is_empty() {
         return Err(json!({"code": "refused", "issues": broken}));
     }
@@ -700,10 +697,7 @@ fn run_view(
             crate::trails::plant(&mut scene, app.planted, t);
             crate::trails::plant_wake(&mut scene, app.planted, t);
             let trails = crate::trails::report(&scene, &call["trails"]);
-            let probes_shown = bakes.shade(&mut scene)?;
-            if probes_shown.settling {
-                frame_extra.insert("settling".into(), json!(true));
-            }
+            let probes_shown = bakes.shade(&mut scene, &mut frame_extra)?;
             let scene = Arc::new(scene);
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
@@ -1902,40 +1896,14 @@ fn run_view(
                 &choices,
             );
             if args.cull_report && capture && !noop {
-                let mut rows = Vec::new();
-                for r in session3::kept(app) {
-                    let bytes: Vec<u8> = r.ids.iter().flat_map(|w| w.to_le_bytes()).collect();
-                    let kept = write_named(out, &bytes, "u32")?;
-                    rows.push(json!({
-                        "item": r.item, "view": r.view, "batch": r.batch,
-                        "count": r.ids.len(), "kept": kept,
-                    }));
-                }
-                frame.insert("cull".into(), json!(rows));
-                // #1637: the whole items each pass drew.
-                let mut items = Vec::new();
-                for (view, kept) in session3::kept_items(app) {
-                    let file =
-                        write_named(out, &serde_json::to_vec(&kept).unwrap_or_default(), "json")?;
-                    items.push(json!({"view": view, "count": kept.len(), "kept": file}));
-                }
-                frame.insert("kept_items".into(), json!(items));
+                cull_report(&mut frame, app, out)?;
             }
             if args.light_cut {
                 frame.insert("light_cut".into(), crate::lod::cut_json(&evaluated, &cut));
             }
             light_reports(&mut frame, app, out, &args, &drawn, &choices, capture, noop)?;
-            let mut rows = crate::probes::reflection_rows(app);
-            if rows.iter().any(|r| r["ready"] == json!(false)) {
-                frame.insert("settling".into(), json!(true));
-            }
-            if args.probes {
-                rows.extend(probes_shown.rows.iter().cloned());
-                frame.insert("probes".into(), json!(rows));
-            }
-            if let Some(at) = &args.probe_points {
-                frame.insert("probe_points".into(), crate::probes::points(app, &evaluated, at)?);
-            }
+            let asked = (args.probes, args.probe_points.as_deref());
+            crate::probes::report(app, &mut frame, asked, &probes_shown, &evaluated)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 frame.insert("gpu_ms".into(), json!(gpu_ms));
                 frame.insert("cpu_ms".into(), json!(cpu_ms));

@@ -1,20 +1,26 @@
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::bake::{CELL, Ready};
+use deep_canvas_scene3d::bake::{Ready, CELL};
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
-pub(crate) const CELLS: u32 = 25;
-pub(crate) const HEADS: u32 = 26;
+pub(crate) const CELLS: u32 = 18;
+const WIDTH: u32 = 2048;
+pub(crate) const HEADS: u32 = 6;
 const MOST: usize = 4;
 
 pub(crate) fn entries() -> [wgpu::BindGroupLayoutEntry; 2] {
     [
-        crate::buffer_entry(
-            CELLS,
-            wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
-            wgpu::BufferBindingType::Storage { read_only: true },
-        ),
+        wgpu::BindGroupLayoutEntry {
+            binding: CELLS,
+            visibility: wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        },
         crate::buffer_entry(
             HEADS,
             wgpu::ShaderStages::FRAGMENT | wgpu::ShaderStages::COMPUTE,
@@ -43,7 +49,8 @@ struct Head {
 }
 
 pub struct Store {
-    pub cells: wgpu::Buffer,
+    cells: wgpu::Texture,
+    pub view: wgpu::TextureView,
     pub heads: wgpu::Buffer,
     held: Vec<String>,
     no_visibility: bool,
@@ -99,13 +106,23 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
     }
 }
 
-fn cells_buffer(d: &deep_gpu::counted::Wgpu, floats: usize) -> wgpu::Buffer {
-    d.create_buffer(&wgpu::BufferDescriptor {
+fn cells_texture(d: &deep_gpu::counted::Wgpu, rows: u32) -> (wgpu::Texture, wgpu::TextureView) {
+    let t = d.create_texture(&wgpu::TextureDescriptor {
         label: Some("scene3d probe grids"),
-        size: (floats.max(4) * 4) as u64,
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
+        size: wgpu::Extent3d {
+            width: WIDTH,
+            height: rows.max(1),
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba32Float,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let view = t.create_view(&Default::default());
+    (t, view)
 }
 
 impl Store {
@@ -116,8 +133,10 @@ impl Store {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let (cells, view) = cells_texture(d, 1);
         Store {
-            cells: cells_buffer(d, 0),
+            cells,
+            view,
             heads,
             held: Vec::new(),
             no_visibility,
@@ -126,10 +145,15 @@ impl Store {
     }
 
     pub fn upload(&mut self, device: &Device, scene: &Scene) -> bool {
-        let grids: Vec<&Ready> = scene.grids.iter().take(MOST).map(|g| g.as_ref()).collect();
+        let grids: Vec<(&Ready, f32)> = scene
+            .grids
+            .iter()
+            .take(MOST)
+            .map(|(g, w)| (g.as_ref(), *w))
+            .collect();
         let held: Vec<String> = grids
             .iter()
-            .map(|g| format!("{}:{}", g.id, g.sha))
+            .map(|(g, w)| format!("{}:{}:{}", g.id, g.sha, w.to_bits()))
             .collect();
         if held == self.held {
             return false;
@@ -137,11 +161,11 @@ impl Store {
         let mut u = Heads::zeroed();
         u.count = [grids.len() as u32, u32::from(self.no_visibility), 0, 0];
         let mut floats: Vec<f32> = Vec::new();
-        for (slot, g) in grids.iter().enumerate() {
+        for (slot, (g, share)) in grids.iter().enumerate() {
             let lo = g.grid.lo.map(|v| v as f32);
             let hi = g.grid.hi.map(|v| v as f32);
             u.heads[slot] = Head {
-                lo: [lo[0], lo[1], lo[2], 0.0],
+                lo: [lo[0], lo[1], lo[2], *share],
                 hi: [hi[0], hi[1], hi[2], g.bias as f32],
                 cells: [
                     g.grid.cells[0],
@@ -152,15 +176,29 @@ impl Store {
             };
             floats.extend_from_slice(&g.cells);
         }
-        let remade = (floats.len() * 4) as u64 > self.cells.size();
+        let row = 4 * WIDTH as usize;
+        let rows = floats.len().div_ceil(row) as u32;
+        floats.resize(rows as usize * row, 0.0);
+        let remade = rows > self.cells.height();
         if remade {
-            self.cells = cells_buffer(&device.device, floats.len());
+            (self.cells, self.view) = cells_texture(&device.device, rows);
         }
         deep_gpu::alloc::outside(|| {
-            if !floats.is_empty() {
-                device
-                    .queue
-                    .write_buffer(&self.cells, 0, bytemuck::cast_slice(&floats));
+            if rows > 0 {
+                device.queue.write_texture(
+                    self.cells.as_image_copy(),
+                    bytemuck::cast_slice(&floats),
+                    wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(WIDTH * 16),
+                        rows_per_image: Some(rows),
+                    },
+                    wgpu::Extent3d {
+                        width: WIDTH,
+                        height: rows,
+                        depth_or_array_layers: 1,
+                    },
+                );
             }
             device
                 .queue
@@ -209,7 +247,7 @@ impl Store {
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: CELLS,
-                    resource: self.cells.as_entire_binding(),
+                    resource: wgpu::BindingResource::TextureView(&self.view),
                 },
                 wgpu::BindGroupEntry {
                     binding: HEADS,

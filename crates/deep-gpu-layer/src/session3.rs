@@ -21,6 +21,15 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
+pub(crate) const PLANTED: [&str; 6] = [
+    "shafts_ignore_shadow",
+    "shafts_offset_from_frames_drawn",
+    "probe_key_influence_only",
+    "probe_key_omits_lights",
+    "probe_capture_ignores_far",
+    "probe_parallax_none",
+];
+
 pub use deep_scene3d_render::status::lock;
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
@@ -75,8 +84,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             ignores_occlusion: p == Some(Planted::FlareIgnoresOcclusion),
         },
         shafts: deep_scene3d_render::shafts::Planted {
-            ignores_shadow: p == Some(Planted::ShaftsIgnoreShadow),
-            offset_from_frames_drawn: p == Some(Planted::ShaftsOffsetFromFramesDrawn),
+            ignores_shadow: p == Some(Planted::Named(PLANTED[0])),
+            offset_from_frames_drawn: p == Some(Planted::Named(PLANTED[1])),
         },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
@@ -122,7 +131,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             after_status: p == Some(Planted::HiddenViewAfterStatus),
         },
         cuts_color_only: p == Some(Planted::CutsColorOnly),
-        probe_grid_no_visibility: p == Some(Planted::Named(deep_canvas_scene3d::bake::NO_VISIBILITY)),
+        probe_grid_no_visibility: p
+            == Some(Planted::Named(deep_canvas_scene3d::bake::NO_VISIBILITY)),
         local: deep_scene3d_render::local::Planted {
             stale: p == Some(Planted::LocalMapStale),
             ignores_t: p == Some(Planted::LocalMapIgnoresT),
@@ -140,10 +150,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             tile_key_without_size: p == Some(Planted::TileKeyWithoutSize),
         },
         captures: deep_scene3d_render::captures::Planted {
-            influence_only: p == Some(Planted::ProbeKeyInfluenceOnly),
-            omits_lights: p == Some(Planted::ProbeKeyOmitsLights),
-            ignores_far: p == Some(Planted::ProbeCaptureIgnoresFar),
-            parallax_none: p == Some(Planted::ProbeParallaxNone),
+            influence_only: p == Some(Planted::Named(PLANTED[2])),
+            omits_lights: p == Some(Planted::Named(PLANTED[3])),
+            ignores_far: p == Some(Planted::Named(PLANTED[4])),
+            parallax_none: p == Some(Planted::Named(PLANTED[5])),
         },
         fill: deep_scene3d_render::fill::Planted {
             top_32: p == Some(Planted::FillTop32),

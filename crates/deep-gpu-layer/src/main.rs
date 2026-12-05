@@ -262,8 +262,6 @@ pub enum Planted {
     FlareFixedGhosts,
     /// #465: the flare built as if nothing covered its light.
     FlareIgnoresOcclusion,
-    ShaftsIgnoreShadow,
-    ShaftsOffsetFromFramesDrawn,
     /// #2691's wrong programs (tests/acceptance/2691/README.md: Planted programs): the mirror's
     /// pass at half of half the internal size; a plain mirror's lookup by the pixel's place over
     /// the frame's full size.
@@ -444,10 +442,6 @@ pub enum Planted {
     CutsColorOnly,
     SoftNoiseFromFrame,
     LocalMapStale,
-    ProbeKeyInfluenceOnly,
-    ProbeKeyOmitsLights,
-    ProbeCaptureIgnoresFar,
-    ProbeParallaxNone,
     /// #2034's twins: slots in arrival order, the fixed caps kept, hysteresis, a filter in the
     /// tile's texels, a tile's key without its size.
     TileArrivalOrder,
@@ -820,8 +814,6 @@ impl Planted {
             "coc_linear_in_distance" => Planted::CocLinearInDistance,
             "dof_reads_shared_before_write" => Planted::DofReadsSharedBeforeWrite,
             "flare_ignores_occlusion" => Planted::FlareIgnoresOcclusion,
-            "shafts_ignore_shadow" => Planted::ShaftsIgnoreShadow,
-            "shafts_offset_from_frames_drawn" => Planted::ShaftsOffsetFromFramesDrawn,
             "water_foam_keeps_state" => Planted::WaterFoamKeepsState,
             "shore_field_from_centre" => Planted::ShoreFieldFromCentre,
             "shore_calm_ignores_field" => Planted::ShoreCalmIgnoresField,
@@ -963,10 +955,6 @@ impl Planted {
             "cut_color_only" => Planted::CutsColorOnly,
             "soft_noise_from_frame" => Planted::SoftNoiseFromFrame,
             "local_map_stale" => Planted::LocalMapStale,
-            "probe_key_influence_only" => Planted::ProbeKeyInfluenceOnly,
-            "probe_key_omits_lights" => Planted::ProbeKeyOmitsLights,
-            "probe_capture_ignores_far" => Planted::ProbeCaptureIgnoresFar,
-            "probe_parallax_none" => Planted::ProbeParallaxNone,
             "tile_arrival_order" => Planted::TileArrivalOrder,
             "tile_keeps_fixed_caps" => Planted::TileKeepsFixedCaps,
             "tile_hysteresis" => Planted::TileHysteresis,
@@ -1102,6 +1090,7 @@ impl Planted {
                         .chain(worker::PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
+                        .chain(session3::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }

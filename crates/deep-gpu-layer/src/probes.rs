@@ -7,11 +7,11 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{Irradiance, Probe};
 use deep_canvas_scene3d::scene::{Labels, Scene};
 use deep_gpu::device::Backend;
-use serde_json::{Map, Value, json};
+use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
 use crate::session3::lock;
-use crate::{App, Planted, refused};
+use crate::{refused, App, Planted};
 
 fn omits_content(app: &App) -> bool {
     app.planted == Some(Planted::Named(bake::OMITS_CONTENT))
@@ -45,6 +45,12 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Value> {
         v => v.clone(),
     };
     let look = Look3::read(&look_json).map_err(|e| bad(&format!("look: {e}")))?;
+    let time = match &call["time"] {
+        Value::Null => 0,
+        v => v
+            .as_u64()
+            .ok_or_else(|| bad("time is an index into the probe's times"))? as usize,
+    };
     let scene = deep_canvas_scene3d::scene::evaluate(&doc, 0, &look, &mut Labels::new())
         .map_err(|r| refused(r.code, r.path))?;
     let p = scene
@@ -52,9 +58,11 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Value> {
         .iter()
         .find(|p| p.id == id)
         .ok_or_else(|| refused("ref_unresolved", format!("probe: {id}")))?;
+    let (scene, p) = deep_canvas_scene3d::probe::at_time(&scene, p, time)
+        .ok_or_else(|| refused("out_of_range", format!("items/{id}/params/times/{time}")))?;
     let g =
         irradiance(p).ok_or_else(|| refused("out_of_range", format!("items/{id}/params/type")))?;
-    let inputs = bake::inputs(&scene, p, g, omits_content(app));
+    let inputs = bake::inputs(scene, p, g, omits_content(app));
     Ok(json!({
         "key": inputs.key,
         "scene": write(out, &inputs.scene, "glb")?,
@@ -64,7 +72,7 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Value> {
 }
 
 pub struct Bakes {
-    by_job: BTreeMap<String, (String, String)>,
+    by_job: BTreeMap<String, Vec<(String, String)>>,
     assets: BTreeMap<String, PathBuf>,
     out: PathBuf,
     held: BTreeMap<(String, String, String), Arc<Ready>>,
@@ -73,7 +81,6 @@ pub struct Bakes {
 
 pub struct Shown {
     pub rows: Vec<Value>,
-    pub settling: bool,
 }
 
 impl Bakes {
@@ -86,13 +93,19 @@ impl Bakes {
         let mut by_job = BTreeMap::new();
         if let Some(m) = call["bakes"].as_object() {
             for (job, b) in m {
-                let (Some(inputs), Some(grid)) = (b["inputs"].as_str(), b["grid"].as_str()) else {
-                    return Err(refused(
-                        "bad_input",
-                        format!("bakes/{job} names its inputs key and grid"),
-                    ));
-                };
-                by_job.insert(job.clone(), (inputs.to_string(), grid.to_string()));
+                let list = b.as_array().map_or_else(|| vec![b], |a| a.iter().collect());
+                let mut bakes = Vec::new();
+                for b in list {
+                    let (Some(inputs), Some(grid)) = (b["inputs"].as_str(), b["grid"].as_str())
+                    else {
+                        return Err(refused(
+                            "bad_input",
+                            format!("bakes/{job} names its inputs key and grid"),
+                        ));
+                    };
+                    bakes.push((inputs.to_string(), grid.to_string()));
+                }
+                by_job.insert(job.clone(), bakes);
             }
         }
         Ok(Bakes {
@@ -120,7 +133,11 @@ impl Bakes {
         Ok(bytes)
     }
 
-    pub fn shade(&mut self, scene: &mut Scene) -> Result<Shown, Value> {
+    pub fn shade(
+        &mut self,
+        scene: &mut Scene,
+        frame: &mut Map<String, Value>,
+    ) -> Result<Shown, Value> {
         let mut rows = Vec::new();
         let mut grids = Vec::new();
         let mut settling = false;
@@ -128,15 +145,33 @@ impl Bakes {
             let Some(g) = irradiance(p) else {
                 continue;
             };
-            let key = bake::key(scene, p, g, self.omit);
-            let bake = g.bake.as_ref().and_then(|job| self.by_job.get(job));
-            let ready = bake.filter(|(inputs, _)| *inputs == key);
-            let mut grid = Value::Null;
-            if let Some((_, sha)) = ready {
-                let at = (p.id.clone(), key.clone(), sha.clone());
+            let (a, b, w) = p.blend;
+            let mut shares = vec![(a, 1.0 - w)];
+            if a != b && w > 0.0 {
+                shares.push((b, w));
+            }
+            let job = g.bake.as_ref().and_then(|job| self.by_job.get(job));
+            let mut keys = Vec::new();
+            let mut ready = true;
+            let mut first = Value::Null;
+            for (i, share) in shares {
+                let Some((s, q)) = deep_canvas_scene3d::probe::at_time(scene, p, i) else {
+                    continue;
+                };
+                let Some(qg) = irradiance(q) else {
+                    continue;
+                };
+                let key = bake::key(s, q, qg, self.omit);
+                let found = job.and_then(|bakes| bakes.iter().find(|(inputs, _)| *inputs == key));
+                keys.push(key.clone());
+                let Some((_, sha)) = found else {
+                    ready = false;
+                    continue;
+                };
+                let at = (p.id.clone(), key, sha.clone());
                 if !self.held.contains_key(&at) {
                     let bytes = self.grid(sha)?;
-                    let r = bake::ready(scene, p, g, sha, &bytes).map_err(|e| {
+                    let r = bake::ready(s, q, qg, sha, &bytes).map_err(|e| {
                         refused(
                             "bad_input",
                             format!("items/{}/params/irradiance/bake: {e}", p.id),
@@ -144,22 +179,48 @@ impl Bakes {
                     })?;
                     self.held.insert(at.clone(), Arc::new(r));
                 }
-                grids.push(self.held[&at].clone());
-                grid = json!(sha);
+                if first.is_null() {
+                    first = json!(sha);
+                }
+                grids.push((self.held[&at].clone(), share as f32));
             }
-            settling |= ready.is_none();
+            settling |= !ready;
             rows.push(json!({
-                "id": p.id, "type": "irradiance", "key": key, "captured": false,
-                "ready": ready.is_some(), "stale": ready.is_none() && bake.is_some(),
-                "pixel_hash": null, "grid": grid,
+                "id": p.id, "type": "irradiance", "key": keys.first(), "captured": false,
+                "ready": ready, "stale": !ready && job.is_some(),
+                "pixel_hash": null, "grid": first,
             }));
         }
         scene.grids = grids;
-        Ok(Shown { rows, settling })
+        if settling {
+            frame.insert("settling".into(), json!(true));
+        }
+        Ok(Shown { rows })
     }
 }
 
-pub(crate) fn reflection_rows(app: &App) -> Vec<Value> {
+pub(crate) fn report(
+    app: &App,
+    frame: &mut Map<String, Value>,
+    (probes, at): (bool, Option<&[[f64; 2]]>),
+    shown: &Shown,
+    scene: &Scene,
+) -> Result<(), Value> {
+    let mut rows = reflection_rows(app);
+    if rows.iter().any(|r| r["ready"] == json!(false)) {
+        frame.insert("settling".into(), json!(true));
+    }
+    if probes {
+        rows.extend(shown.rows.iter().cloned());
+        frame.insert("probes".into(), json!(rows));
+    }
+    if let Some(at) = at {
+        frame.insert("probe_points".into(), points(app, scene, at)?);
+    }
+    Ok(())
+}
+
+fn reflection_rows(app: &App) -> Vec<Value> {
     if app.backend == Backend::Noop {
         return Vec::new();
     }

@@ -163,11 +163,11 @@ fn env_dir(d: vec3<f32>) -> vec3<f32> {
 // The prefiltered radiance along `d` at mip `lod`, mixed toward the second environment by `by`.
 fn env_radiance(d: vec3<f32>, lod: f32) -> vec3<f32> {
     let e = env_dir(d);
-    let a = textureSampleLevel(env_cube, env_sampler, e, lod).rgb;
+    let a = textureSampleLevel(env_cube, env_sampler, e, 0, lod).rgb;
     if env.m.x <= 0.0 {
         return a;
     }
-    return mix(a, textureSampleLevel(env_cube_to, env_sampler, e, lod).rgb, env.m.x);
+    return mix(a, textureSampleLevel(env_cube, env_sampler, e, 1, lod).rgb, env.m.x);
 }
 
 // The irradiance ÷ π a surface facing `n` gets, from the nine coefficients.

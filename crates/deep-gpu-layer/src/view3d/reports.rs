@@ -197,3 +197,27 @@ fn cover_points(scene: &Scene, item: &str, at: &[[f64; 2]], planted: Option<Plan
     });
     Value::Array(rows.collect())
 }
+
+pub(super) fn cull_report(
+    frame: &mut Map<String, Value>,
+    app: &mut App,
+    out: &str,
+) -> Result<(), Value> {
+    let mut rows = Vec::new();
+    for r in session3::kept(app) {
+        let bytes: Vec<u8> = r.ids.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let kept = write_named(out, &bytes, "u32")?;
+        rows.push(json!({
+            "item": r.item, "view": r.view, "batch": r.batch,
+            "count": r.ids.len(), "kept": kept,
+        }));
+    }
+    frame.insert("cull".into(), json!(rows));
+    let mut items = Vec::new();
+    for (view, kept) in session3::kept_items(app) {
+        let file = write_named(out, &serde_json::to_vec(&kept).unwrap_or_default(), "json")?;
+        items.push(json!({"view": view, "count": kept.len(), "kept": file}));
+    }
+    frame.insert("kept_items".into(), json!(items));
+    Ok(())
+}

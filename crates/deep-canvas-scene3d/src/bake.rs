@@ -1,5 +1,5 @@
 use deep_canvas::camera::Vec3;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::light::LightKind;

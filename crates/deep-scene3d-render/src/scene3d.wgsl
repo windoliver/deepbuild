@@ -236,12 +236,9 @@ struct Env {
     air_light: vec4<f32>,
 };
 
-@group(1) @binding(3) var env_cube: texture_cube<f32>;
+@group(1) @binding(3) var env_cube: texture_cube_array<f32>;
 @group(1) @binding(4) var env_sampler: sampler;
 @group(1) @binding(5) var<uniform> env: Env;
-@group(1) @binding(6) var env_cube_to: texture_cube<f32>;
-// The blurred background's own cubes (#426), from and to: one mip at the blur's roughness.
-@group(1) @binding(18) var env_bg: texture_cube_array<f32>;
 @group(1) @binding(19) var air: texture_2d<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
@@ -1870,140 +1867,6 @@ fn fill_at(px: vec2<f32>, world: vec3<f32>) -> u32 {
 fn fill_row(at: u32) -> vec4<f32> {
     return vec4<f32>(bitcast<f32>(light_grid[at]), bitcast<f32>(light_grid[at + 1u]),
         bitcast<f32>(light_grid[at + 2u]), bitcast<f32>(light_grid[at + 3u]));
-}
-
-// The illuminance an area light (a one-sided Lambertian rect or disk) gives at `p` on a surface
-// facing `n`, exactly: Lambert's polygon formula over its face (a disk as a 12-gon of the same
-// area) clipped to the surface's horizon.
-fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) -> vec3<f32> {
-    let c = li.pos.xyz - p;
-    let r = li.right.xyz;
-    let u = li.up.xyz;
-    var poly: array<vec3<f32>, 12>;
-    var count = 4u;
-    if abs(li.right.w - 1.0) < 0.5 {
-        count = 12u;
-        // A 12-gon's circumradius whose area is the disk's: √(2π ÷ (12 sin 30°)).
-        let k = 1.0233267;
-        for (var i = 0u; i < 12u; i++) {
-            let t = f32(i) * PI / 6.0;
-            poly[i] = c + (r * cos(t) + u * sin(t)) * k;
-        }
-    } else {
-        poly[0] = c - r - u;
-        poly[1] = c + r - u;
-        poly[2] = c + r + u;
-        poly[3] = c - r + u;
-    }
-    var clipped: array<vec3<f32>, 16>;
-    var m = 0u;
-    for (var i = 0u; i < count; i++) {
-        let a = poly[i];
-        let b = poly[(i + 1u) % count];
-        let da = dot(a, n);
-        let db = dot(b, n);
-        if da > 0.0 {
-            clipped[m] = a;
-            m++;
-        }
-        if (da > 0.0) != (db > 0.0) {
-            clipped[m] = a + (b - a) * (da / (da - db));
-            m++;
-        }
-    }
-    var sum = 0.0;
-    for (var i = 0u; i < m; i++) {
-        let a = normalize(clipped[i]);
-        let b = normalize(clipped[(i + 1u) % m]);
-        let x = cross(a, b);
-        let len = length(x);
-        if len > 1e-7 {
-            sum += acos(clamp(dot(a, b), -1.0, 1.0)) * dot(x / len, n);
-        }
-    }
-    return radiance * (0.5 * abs(sum));
-}
-
-// What an area light adds: its exact irradiance on the diffuse lobe, and the specular lobes at
-// the point of its face nearest the mirror ray, widened by the face's size with the lobe's
-// energy kept (Karis's representative point).
-fn emission_level(layer: i32, uv: vec2<f32>, k: u32, size: vec2<f32>) -> vec3<f32> {
-    let w = max(floor(size / exp2(f32(k))), vec2<f32>(1.0));
-    var ox = 0.0;
-    for (var j = 0u; j < k; j++) {
-        ox += max(floor(size.x / exp2(f32(j))), 1.0);
-    }
-    let px = clamp(uv * w, vec2<f32>(0.5), w - 0.5) + vec2<f32>(ox, 0.0);
-    let page = vec2<f32>(256.0, 128.0);
-    return vec3<f32>(
-        textureSampleLevel(ies_tables, ies_sampler, px / page, layer, 0.0).r,
-        textureSampleLevel(ies_tables, ies_sampler, (px + vec2<f32>(128.0, 0.0)) / page, layer, 0.0).r,
-        textureSampleLevel(ies_tables, ies_sampler, (px + vec2<f32>(0.0, 64.0)) / page, layer, 0.0).r,
-    );
-}
-
-fn emission_at(li: Light, st: vec2<f32>, footprint: f32) -> vec3<f32> {
-    if li.right.w < 1.5 {
-        return vec3<f32>(1.0);
-    }
-    let layer = i32(li.right.w - 2.0 + 0.5);
-    let size = vec2<f32>(
-        textureLoad(ies_tables, vec2<i32>(128, 64), layer, 0).r,
-        textureLoad(ies_tables, vec2<i32>(129, 64), layer, 0).r,
-    );
-    let last = floor(log2(max(max(size.x, size.y), 1.0)));
-    let texel = 2.0 * length(li.right.xyz) / max(size.x, 1.0);
-    let lod = clamp(log2(max(footprint / texel, 1.0)), 0.0, last);
-    let uv = vec2<f32>(0.5 - 0.5 * st.x, 0.5 - 0.5 * st.y);
-    let k = u32(floor(lod));
-    let a = emission_level(layer, uv, k, size);
-    let b = emission_level(layer, uv, min(k + 1u, u32(last)), size);
-    return mix(a, b, lod - f32(k));
-}
-
-fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
-    let dir = li.dir.xyz;
-    let depth = dot(p - li.pos.xyz, dir);
-    if depth <= 0.0 {
-        return vec3<f32>(0.0);
-    }
-    let hx = length(li.right.xyz);
-    let hy = length(li.up.xyz);
-    let disk = abs(li.right.w - 1.0) < 0.5;
-    let area = select(4.0 * hx * hy, PI * hx * hy, disk);
-    // A one-sided Lambertian face of Φ lumens has radiance Φ ÷ (π A); `color` holds Φ ÷ 4π.
-    let radiance = li.color.rgb * 4.0 / area;
-    let below = p - dir * depth - li.pos.xyz;
-    let near = clamp(vec2<f32>(dot(below, li.right.xyz) / (hx * hx), dot(below, li.up.xyz) / (hy * hy)), vec2<f32>(-1.0), vec2<f32>(1.0));
-    let e = area_irradiance(li, p, n, radiance) * emission_at(li, near, 2.0 * depth);
-    var out = lobes(n, v, n, s, a2, dfg_v).diffuse * e;
-    let rr = reflect(-v, n);
-    let toward = dot(rr, dir);
-    var q = p - dir * dot(p - li.pos.xyz, dir);
-    if toward < -1e-4 {
-        q = p + rr * (dot(li.pos.xyz - p, dir) / toward);
-    }
-    var st = vec2<f32>(dot(q - li.pos.xyz, li.right.xyz) / (hx * hx), dot(q - li.pos.xyz, li.up.xyz) / (hy * hy));
-    if disk {
-        st = st / max(length(st), 1.0);
-    } else {
-        st = clamp(st, vec2<f32>(-1.0), vec2<f32>(1.0));
-    }
-    let at = li.pos.xyz + li.right.xyz * st.x + li.up.xyz * st.y;
-    let d = at - p;
-    let d2 = max(dot(d, d), 1e-8);
-    let l = d * inverseSqrt(d2);
-    let nl = dot(n, l);
-    let facing = dot(-l, dir);
-    if nl > 0.0 && facing > 0.0 {
-        let a = sqrt(sqrt(a2));
-        let wide = clamp(a + 0.5 * sqrt(area / PI) * inverseSqrt(d2), 0.0, 1.0);
-        let a2w = wide * wide * wide * wide;
-        let energy = a2 / max(a2w, 1e-8);
-        let seen = emission_at(li, st, 2.0 * a * sqrt(d2));
-        out += lobes(n, v, l, s, a2w, dfg_v).spec * energy * radiance * seen * area * facing / d2 * nl;
-    }
-    return out;
 }
 
 // A seeded integer hash to [0, 1).

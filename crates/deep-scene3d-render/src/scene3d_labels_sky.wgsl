@@ -287,8 +287,9 @@ fn background(d: vec3<f32>) -> vec3<f32> {
     }
     if env.bg.y > 0.0 {
         let e = env_dir(dir);
-        let a = textureSampleLevel(env_bg, env_sampler, e, 0, 0.0).rgb;
-        let b = textureSampleLevel(env_bg, env_sampler, e, 1, 0.0).rgb;
+        let k = floor(env.bg.y * env.k.y);
+        let a = textureSampleLevel(env_cube, env_sampler, e, 2, k).rgb;
+        let b = textureSampleLevel(env_cube, env_sampler, e, 3, k).rgb;
         return select(a, mix(a, b, env.m.x), env.m.x > 0.0) * env.k.z * env.range.z;
     }
     return env_radiance(dir, 0.0) * env.k.z * env.range.z;

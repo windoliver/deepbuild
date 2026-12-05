@@ -1,4 +1,4 @@
-use crate::{EnvState, bind_group, local, oit};
+use crate::{bind_group, local, oit, EnvState};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn lights_bind(
@@ -16,8 +16,6 @@ pub(crate) fn lights_bind(
     (probe_cubes, probes): (&wgpu::TextureView, &wgpu::Buffer),
     grids: &crate::grids::Store,
 ) -> wgpu::BindGroup {
-    let cube = env.cube.as_ref().map_or(&env.stub, |c| &c.view);
-    let to = env.to.as_ref().map_or(&env.stub, |c| &c.view);
     bind_group(
         d,
         "scene3d lights",
@@ -26,10 +24,10 @@ pub(crate) fn lights_bind(
             lights.as_entire_binding(),
             dfg.as_entire_binding(),
             wgpu::BindingResource::TextureView(cascades),
-            wgpu::BindingResource::TextureView(cube),
+            wgpu::BindingResource::TextureView(env.pair.as_ref().unwrap_or(&env.pair_stub)),
             wgpu::BindingResource::Sampler(&env.sampler),
             env.buffer.as_entire_binding(),
-            wgpu::BindingResource::TextureView(to),
+            grids.heads.as_entire_binding(),
             wgpu::BindingResource::Sampler(&env.compare),
             adjusts.as_entire_binding(),
             oit.heads.as_entire_binding(),
@@ -41,15 +39,13 @@ pub(crate) fn lights_bind(
             wgpu::BindingResource::TextureView(&ies.view),
             wgpu::BindingResource::Sampler(&ies.sampler),
             grid.as_entire_binding(),
-            wgpu::BindingResource::TextureView(env.bg_pair.as_ref().unwrap_or(&env.pair_stub)),
+            wgpu::BindingResource::TextureView(&grids.view),
             wgpu::BindingResource::TextureView(env.air.view()),
             tints.as_entire_binding(),
             insets.as_entire_binding(),
             covers.as_entire_binding(),
             wgpu::BindingResource::TextureView(probe_cubes),
             probes.as_entire_binding(),
-            grids.cells.as_entire_binding(),
-            grids.heads.as_entire_binding(),
         ],
     )
 }

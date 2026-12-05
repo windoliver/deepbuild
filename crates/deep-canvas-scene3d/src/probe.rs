@@ -279,16 +279,24 @@ pub fn bracket(times: &[i64], mix: Mix, t: i64) -> (usize, usize, f64) {
     (end, end, 0.0)
 }
 
+pub fn at_time<'a>(
+    scene: &'a crate::scene::Scene,
+    p: &'a Probe,
+    i: usize,
+) -> Option<(&'a crate::scene::Scene, &'a Probe)> {
+    if i >= p.times.len() {
+        return None;
+    }
+    let s = p.at_times.get(i).map_or(scene, |s| &**s);
+    Some((s, s.probes.iter().find(|q| q.id == p.id)?))
+}
+
 pub fn at_times(
     scene: &mut crate::scene::Scene,
     mut evaluate: impl FnMut(i64) -> Result<crate::scene::Scene, Refused>,
 ) -> Result<(), Refused> {
     let mut by_time: BTreeMap<i64, Arc<crate::scene::Scene>> = BTreeMap::new();
-    for p in scene
-        .probes
-        .iter_mut()
-        .filter(|p| p.kind == ProbeKind::Reflection)
-    {
+    for p in scene.probes.iter_mut() {
         let mut at = Vec::with_capacity(p.times.len());
         for &time in &p.times {
             let s = match by_time.get(&time) {
@@ -1080,6 +1088,21 @@ mod tests {
         let plain = room(serde_json::json!({"type": "reflection", "size": [3, 3, 3]}));
         let p = &evaluated(&plain, 3 * SECOND).probes[0];
         assert!(crate_x(&p.at_times[0]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn an_irradiance_probe_sees_the_document_at_each_of_its_times() {
+        let doc = room(serde_json::json!({"type": "irradiance", "size": [3, 3, 3],
+            "times": ["1s", "3s"]}));
+        let scene = evaluated(&doc, 0);
+        let p = &scene.probes[0];
+        let at = |i| at_time(&scene, p, i).map(|(s, q)| (crate_x(s), q.id.clone()));
+        let one = at(0).expect("its first time");
+        let three = at(1).expect("its second time");
+        assert!((one.0 - 1.0).abs() < 1e-6, "{}", one.0);
+        assert!((three.0 - 3.0).abs() < 1e-6, "{}", three.0);
+        assert_eq!(three.1, "p");
+        assert!(at(2).is_none(), "a probe has two times here");
     }
 
     #[test]

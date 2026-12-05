@@ -513,17 +513,18 @@ impl Prefilter {
         })
     }
 
-    pub fn paired(device: &Device, cubes: [Option<&Cube>; 2]) -> Option<wgpu::TextureView> {
-        let first = cubes.iter().flatten().next()?;
+    pub fn layered(device: &Device, cubes: [(Option<&Cube>, u32); 4]) -> Option<wgpu::TextureView> {
+        let first = cubes[0].0?;
         let size = first.texture.width();
+        let mips = first.texture.mip_level_count();
         let pair = device.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("scene3d env background pair"),
+            label: Some("scene3d env layers"),
             size: wgpu::Extent3d {
                 width: size,
                 height: size,
-                depth_or_array_layers: 12,
+                depth_or_array_layers: 24,
             },
-            mip_level_count: 1,
+            mip_level_count: mips,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: FORMAT,
@@ -533,61 +534,46 @@ impl Prefilter {
         let mut encoder = device
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("scene3d env background pair"),
+                label: Some("scene3d env layers"),
             });
-        for (i, c) in cubes.iter().enumerate() {
+        for (i, (c, at)) in cubes.into_iter().enumerate() {
             let Some(c) = c else { continue };
-            encoder.copy_texture_to_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &c.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::TexelCopyTextureInfo {
-                    texture: &pair,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d {
-                        x: 0,
-                        y: 0,
-                        z: 6 * i as u32,
+            for mip in 0..c.texture.mip_level_count() {
+                let to = at + mip;
+                let side = (size >> to).max(1);
+                if to >= mips || (c.texture.width() >> mip).max(1) != side {
+                    continue;
+                }
+                encoder.copy_texture_to_texture(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &c.texture,
+                        mip_level: mip,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
                     },
-                    aspect: wgpu::TextureAspect::All,
-                },
-                wgpu::Extent3d {
-                    width: size,
-                    height: size,
-                    depth_or_array_layers: 6,
-                },
-            );
+                    wgpu::TexelCopyTextureInfo {
+                        texture: &pair,
+                        mip_level: to,
+                        origin: wgpu::Origin3d {
+                            x: 0,
+                            y: 0,
+                            z: 6 * i as u32,
+                        },
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::Extent3d {
+                        width: side,
+                        height: side,
+                        depth_or_array_layers: 6,
+                    },
+                );
+            }
         }
         device.queue.submit([encoder.finish()]);
         Some(pair.create_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::CubeArray),
             ..Default::default()
         }))
-    }
-
-    /// A black 1 px cube with one mip, for frames with no environment.
-    pub fn stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
-        d.create_texture(&wgpu::TextureDescriptor {
-            label: Some("scene3d env stub"),
-            size: wgpu::Extent3d {
-                width: 1,
-                height: 1,
-                depth_or_array_layers: 6,
-            },
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING,
-            view_formats: &[],
-        })
-        .create_view(&wgpu::TextureViewDescriptor {
-            dimension: Some(wgpu::TextureViewDimension::Cube),
-            ..Default::default()
-        })
     }
 }
 

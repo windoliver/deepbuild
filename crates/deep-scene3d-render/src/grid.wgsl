@@ -9,30 +9,35 @@ struct ProbeGrids {
     heads: array<ProbeGridHead, 4>,
 }
 
-@group(1) @binding(25) var<storage, read> probe_cells: array<f32>;
-@group(1) @binding(26) var<uniform> probe_grids: ProbeGrids;
+@group(1) @binding(18) var probe_cells: texture_2d<f32>;
+@group(1) @binding(6) var<uniform> probe_grids: ProbeGrids;
 
 const PROBE_CELL: u32 = 20u;
+
+fn probe_cell(i: u32) -> f32 {
+    let t = i / 4u;
+    return textureLoad(probe_cells, vec2<u32>(t % 2048u, t / 2048u), 0)[i % 4u];
+}
 
 fn probe_cell_irradiance(at: u32, n: vec3<f32>) -> vec3<f32> {
     var out = vec3<f32>(0.0);
     for (var c = 0u; c < 3u; c++) {
         let b = at + c * 4u;
-        out[c] = 3.14159265 * 0.282095 * probe_cells[b]
+        out[c] = 3.14159265 * 0.282095 * probe_cell(b)
             + (2.0 * 3.14159265 / 3.0) * 0.488603
-            * (probe_cells[b + 1u] * n.y + probe_cells[b + 2u] * n.z + probe_cells[b + 3u] * n.x);
+            * (probe_cell(b + 1u) * n.y + probe_cell(b + 2u) * n.z + probe_cell(b + 3u) * n.x);
     }
     return out;
 }
 
 fn probe_cell_sees(at: u32, o: vec3<f32>) -> bool {
     let v = at + 12u;
-    if probe_cells[v + 6u] < 0.5 {
+    if probe_cell(v + 6u) < 0.5 {
         return false;
     }
-    return o.x <= probe_cells[v] && -o.x <= probe_cells[v + 1u]
-        && o.y <= probe_cells[v + 2u] && -o.y <= probe_cells[v + 3u]
-        && o.z <= probe_cells[v + 4u] && -o.z <= probe_cells[v + 5u];
+    return o.x <= probe_cell(v) && -o.x <= probe_cell(v + 1u)
+        && o.y <= probe_cell(v + 2u) && -o.y <= probe_cell(v + 3u)
+        && o.z <= probe_cell(v + 4u) && -o.z <= probe_cell(v + 5u);
 }
 
 fn probe_grid_irradiance(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
@@ -64,7 +69,7 @@ fn probe_grid_irradiance(p: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
             weight += tw;
         }
         if weight > 1e-6 {
-            out += sum / weight;
+            out += h.lo.w * sum / weight;
         }
     }
     return out;

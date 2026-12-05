@@ -2,8 +2,8 @@
 
 pub mod arrays;
 pub mod atmosphere;
-pub mod bake;
 pub mod attrs;
+pub mod bake;
 pub mod bevel;
 pub mod bind;
 pub mod build;

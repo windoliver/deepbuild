@@ -65,8 +65,8 @@ fn a_grid_holds_its_size_over_its_spacing_and_its_cells_see_up_to_the_wall_from_
 }
 
 #[test]
-fn growing_an_included_item_changes_the_key_unless_the_key_omits_content_and_the_stray_box_stays_out()
- {
+fn growing_an_included_item_changes_the_key_unless_the_key_omits_content_and_the_stray_box_stays_out(
+) {
     let small = rooms([0.8, 0.8, 0.8]);
     let grown = rooms([0.8, 1.6, 0.8]);
     let (p, g) = probe(&small);
