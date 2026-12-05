@@ -9,9 +9,10 @@ Status: accepted (#2888).
 
 ## A local map's depth
 
-- **A local map stores the light's distance over its far plane, not a perspective depth.** The shadow passes' fragment stages (`shadow_fs`, `shadow_mask_fs`, `op_shadow_fs`) return `cast_depth`: under a local face's frame, which carries the light's place in `light.xyz` and its far plane's bits in `cut_info.w`, the fragment's distance from the light over that far plane; under the sun's, `cut_info.w` is 0 and it returns the rasterized depth unchanged. `local_tap` and `cube_tap` compare the same distance, and `local_distance` reads it back.
+- **A local map stores the light's distance over its far plane, not a perspective depth.** A local map's depth passes draw through their own fragment stages (`local_shadow_fs`, `local_shadow_mask_fs`, `op_local_shadow_fs`), which return `local_depth`: the fragment's distance from the light over the map's far plane, read from the face's frame, which carries the light's place in `light.xyz` and the far plane's bits in `cut_info.w`. `local_tap` and `cube_tap` compare the same distance, and `local_distance` reads it back. The renderer makes a caster kind's local pipeline only when a frame draws a local map, beside the sun's.
 - **Why.** A perspective depth with the local maps' 1 cm near plane steps by about 1.5e-3 × d² m at 16 bits: 2.4 cm at 4 m and 39 cm at 16 m from the light, wider than a wall the light must not pass. Distance over the far plane steps by the far plane ÷ 65,535 everywhere: 0.3 mm for a 20 m range. The near plane stays where it was; it still clips what lies behind the light.
 - **Why not a varying or a matrix.** A distance can't be written through the clip matrix: depth is interpolated linearly across the screen, and a distance isn't, so a large face such as a floor would hold the wrong depth between its corners.
+- **Why the sun keeps its own stages.** A fragment stage that writes depth leaves the GPU's depth test until after it runs. The sun's maps are orthographic, so their rasterized depth is already linear; their stages write none, and the cascades, which redraw as the camera moves, keep the early test. On the castle at 1080p, one stage for both read 2.5% slower than the merge base, under load.
 
 ## The biases in depth steps
 

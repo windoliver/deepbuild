@@ -35,7 +35,7 @@ fn run_op(in: MeshOut) -> MatOut {
 // A shadow pass's fragment under a material operator (#446): the operator's alpha below the mask's
 // cutoff lets the light through, as shadow_fs lets a cut or a band's mask.
 @fragment
-fn op_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+fn op_shadow_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
         discard;
@@ -44,7 +44,19 @@ fn op_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
     if (o.wrote.x & 2u) != 0u && o.base.w < ALPHA_CUTOFF {
         discard;
     }
-    return cast_depth(in);
+}
+
+@fragment
+fn op_local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        discard;
+    }
+    let o = run_op_with(in, in.tangent);
+    if (o.wrote.x & 2u) != 0u && o.base.w < ALPHA_CUTOFF {
+        discard;
+    }
+    return local_depth(in);
 }
 
 // The outputs whose values live in the part's lobe entry (#486): sheen, sheen roughness,

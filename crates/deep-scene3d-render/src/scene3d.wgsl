@@ -2840,18 +2840,23 @@ fn mesh_cut_fs(in: MeshOut, @builtin(front_facing) front: bool) -> CutTargets {
 // The shadow passes' fragment stage: what a cutaway removes casts nothing (#424), and a band
 // inside its margin casts only its mask's texels (#425).
 @fragment
-fn shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+fn shadow_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
         discard;
     }
-    return cast_depth(in);
 }
 
-fn cast_depth(in: MeshOut) -> f32 {
-    if frame.cut_info.w == 0u {
-        return in.pos.z;
+@fragment
+fn local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        discard;
     }
+    return local_depth(in);
+}
+
+fn local_depth(in: MeshOut) -> f32 {
     return length(in.world - frame.light.xyz) / bitcast<f32>(frame.cut_info.w);
 }
 
@@ -2873,13 +2878,22 @@ fn occluder_fs(in: MeshOut, @builtin(front_facing) front: bool) {
 // A mask-alpha caster's fragment stage (#432: a caster kind of its own): what its alpha test
 // removes in the view casts nothing either.
 @fragment
-fn shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+fn shadow_mask_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
         || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
         discard;
     }
-    return cast_depth(in);
+}
+
+@fragment
+fn local_shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
+        discard;
+    }
+    return local_depth(in);
 }
 
 // The ao prepass (#418): an opaque solid's world normal; its depth goes to the prepass's own
