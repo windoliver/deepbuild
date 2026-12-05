@@ -346,6 +346,7 @@ struct Trace {
     particles: Map<String, Value>,
     /// #191: the lint physics.fast_body over the run.
     fast: deep_canvas_physics::fast::FastBodies,
+    limits: Vec<Value>,
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
@@ -500,12 +501,6 @@ impl Run {
             Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
-            Some("acceleration_over_frame") => {
-                run.acceleration = deep_canvas_physics::reading::Planted::OverFrame
-            }
-            Some("acceleration_across_launch") => {
-                run.acceleration = deep_canvas_physics::reading::Planted::AcrossInputs
-            }
             Some(name)
                 if !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
@@ -769,6 +764,10 @@ impl Run {
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
             change: deep_canvas_physics::reading::Change::new(self.acceleration, frame),
+            limits: deep_canvas_physics::limits::issues(&deep_canvas_physics::limits::past(
+                &w,
+                &b.joints(),
+            )),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
@@ -902,8 +901,9 @@ impl Run {
                     }
                 }
                 done(self.bake(call, &world, &plan).map(|(key, t, record)| {
+                    let issues = [t.fast.issues(), t.limits].concat();
                     let mut reply = json!({"ok": true, "key": key, "bodies": t.bodies, "particles": t.particles,
-                                           "issues": t.fast.issues(),
+                                           "issues": issues,
                                            "step_hashes": t.step_hashes, "outputs": record["outputs"],
                                            "occurrences": record["occurrences"],
                                            "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});

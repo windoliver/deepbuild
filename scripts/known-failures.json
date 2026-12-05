@@ -9,7 +9,6 @@
     "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": 1,
     "clippy: tests/acceptance/4398/seek.rs this operation has no effect": 1,
     "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": 1,
-    "twins: tests/acceptance/4478/twins/panel-no-breaker: holds a whole file, crates/deep-app/src/panel_check.rs": 1,
     "loads: tests/acceptance/1015-redraft-4644a/helpers.ts: judgeLimit gives no loads": 2,
     "twins: tests/acceptance/4586/twins/as-coded: holds a whole file, packages/hub/src/promote.ts": 1,
     "twins: tests/acceptance/4586/twins/restore-keeps-nothing: holds a whole file, packages/hub/src/promote.ts": 1,
@@ -23,7 +22,6 @@
     "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
     "clippy: tests/acceptance/4398/seek.rs this operation has no effect": "#4398's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
     "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": "#4416's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
-    "twins: tests/acceptance/4478/twins/panel-no-breaker: holds a whole file, crates/deep-app/src/panel_check.rs": "#4478's blind twin, which no agent edits; its lines.json conversion awaits a blind redraft (#4724, added 2026-12-03)",
     "loads: tests/acceptance/1015-redraft-4644a/helpers.ts: judgeLimit gives no loads": "#1015's blind redraft 4644a, which no agent edits; its loads await a blind redraft (#4762, added 2026-12-04)",
     "twins: tests/acceptance/4586/twins/as-coded: holds a whole file, packages/hub/src/promote.ts": "#4586's blind twin, which no agent edits; its lines.json conversion awaits a blind redraft (#4762, added 2026-12-04)",
     "twins: tests/acceptance/4586/twins/restore-keeps-nothing: holds a whole file, packages/hub/src/promote.ts": "#4586's blind twin, which no agent edits; its lines.json conversion awaits a blind redraft (#4762, added 2026-12-04)",
@@ -201,6 +199,34 @@
       "reason": "retired by #4278's blind redraft: the first draft holds testsRun to 4 x 20 = 80, and under #4278 a band is read from its Wilson interval, so the descender's 20 of 20 (0.839 to 1) crosses its band [0.9, 1] and it plays a look more, each added run counted in testsRun (#4278 criterion 6); tests/acceptance/555-redraft-4278/ is its test. It still runs and reads as LISTED.",
       "approval": "#4278, the owner's choice in its session on 2026-12-04 (\"Blind redraft of #555\") to redraft, blind, #555 criterion 1's test for #4278's added looks",
       "redraft": "tests/acceptance/555-redraft-4278/"
+    },
+    {
+      "id": "tests/acceptance/4291/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each › #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call",
+      "note": "",
+      "reason": "retired by #4291's second blind redraft: this first draft judges its timings without each run's idle cores, which the timing judge in scripts/benchmark.mjs needs since dec2f2f2e (#4609), and pins its merge base to bb228c4b5, so the lab's ratio also counts what main landed since. tests/acceptance/4291-redraft2-merge-base/ is its test: the same two budgets with idle cores, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
+      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
+    },
+    {
+      "id": "tests/acceptance/4291/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each › #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's",
+      "note": "",
+      "reason": "retired by #4291's second blind redraft: this first draft judges its timings without each run's idle cores, which the timing judge in scripts/benchmark.mjs needs since dec2f2f2e (#4609), and pins its merge base to bb228c4b5, so the lab's ratio also counts what main landed since. tests/acceptance/4291-redraft2-merge-base/ is its test: the same two budgets with idle cores, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
+      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
+    },
+    {
+      "id": "tests/acceptance/4291-redraft-4609/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores › #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call",
+      "note": "",
+      "reason": "retired by #4291's second blind redraft: this first redraft pins its merge base to bb228c4b5, and on PR 4752's branch merged with main 4746e2084 it read the 10 s lab at 1.36 to 1.39 of bb228c4b5 (FAIL), where the same tree reads 0.82 to 1.11 against its real merge base 4746e2084; main's own slowdown is #4777. tests/acceptance/4291-redraft2-merge-base/ is its test, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
+      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
+    },
+    {
+      "id": "tests/acceptance/4291-redraft-4609/ac6-budgets.test.ts › #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores › #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's",
+      "note": "",
+      "reason": "retired by #4291's second blind redraft: this first redraft pins its merge base to bb228c4b5, and on PR 4752's branch merged with main 4746e2084 it read the 10 s lab at 1.36 to 1.39 of bb228c4b5 (FAIL), where the same tree reads 0.82 to 1.11 against its real merge base 4746e2084; main's own slowdown is #4777. tests/acceptance/4291-redraft2-merge-base/ is its test, against git merge-base HEAD origin/main. It still runs and reads as LISTED.",
+      "approval": "#4291, the owner's words typed in its session on 2026-12-04 (\"close the gaps that we can clsoe the issue, ingore load related blocker\"), after the parent reported the redrafts in place of these files",
+      "redraft": "tests/acceptance/4291-redraft2-merge-base/"
     }
   ]
 }

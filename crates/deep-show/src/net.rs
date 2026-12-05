@@ -89,7 +89,11 @@ pub fn given(input: &Map<String, Value>) -> Option<Given> {
 
 /// The net module, on logic: a build that leaves logic out leaves it out too.
 pub fn module() -> Option<deep_canvas::registry::Module> {
-    cfg!(not(feature = "test-leave-out-logic")).then(|| {
+    cfg!(not(any(
+        feature = "test-leave-out-logic",
+        feature = "test-leave-out-sandbox"
+    )))
+    .then(|| {
         // #550: its check kinds run copies of a document's logic items.
         deep_net::kind::bind(deep_play::net::RUNS);
         deep_net::kind::module()

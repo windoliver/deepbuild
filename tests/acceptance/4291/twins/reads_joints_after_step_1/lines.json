@@ -1,0 +1,33 @@
+{
+  "crates/deep-physics-rapier/src/runner/audit.rs": [
+    {
+      "find": [
+        "        let starts = limits::past(&w, &b.joints());",
+        "        for p in &starts {",
+        "            failures.push(json!({\"rule\": \"limit\", \"id\": p.joint, \"step\": 0, \"measured\": p.coordinate, \"limit\": p.limit,",
+        "                \"what\": p.what(), \"fix\": p.fix()}));",
+        "        }",
+        "        let mut coming: Vec<&str> = starts.iter().map(|p| p.joint.as_str()).collect();"
+      ],
+      "wrong": [
+        "        let mut coming: Vec<&str> = w.joints.keys().map(String::as_str).collect();"
+      ]
+    },
+    {
+      "find": [
+        "            if !coming.is_empty() {",
+        "                settling.push(k - 1);"
+      ],
+      "wrong": [
+        "            if k == 1 {",
+        "                for p in limits::past(&w, &b.joints()) {",
+        "                    failures.push(json!({\"rule\": \"limit\", \"id\": p.joint, \"step\": k, \"measured\": p.coordinate, \"limit\": p.limit,",
+        "                        \"what\": p.what(), \"fix\": p.fix()}));",
+        "                }",
+        "            }",
+        "            if !coming.is_empty() {",
+        "                settling.push(k - 1);"
+      ]
+    }
+  ]
+}

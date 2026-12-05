@@ -13,6 +13,7 @@ pub mod fast;
 pub mod golden;
 pub mod inertia;
 pub mod kit;
+pub mod limits;
 pub mod module;
 pub mod motor;
 pub mod nav;

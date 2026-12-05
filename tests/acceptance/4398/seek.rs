@@ -70,7 +70,7 @@ fn player_through_shaper(oversample: u32) -> Player {
 
 fn seek_equals_play(oversample: u32) {
     let frames = 3 * RATE as usize;
-    let from = 1 * RATE as usize + 20_123;
+    let from = RATE as usize + 20_123;
     let mut player = player_through_shaper(oversample);
     player.seek(0);
     let mut played = vec![0f32; 2 * frames];

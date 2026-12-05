@@ -36,6 +36,14 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
             run.kit_planted = Planted::CountsExcludedPassed;
             return true;
         }
+        "acceleration_over_frame" => {
+            run.acceleration = deep_canvas_physics::reading::Planted::OverFrame;
+            return true;
+        }
+        "acceleration_across_launch" => {
+            run.acceleration = deep_canvas_physics::reading::Planted::AcrossInputs;
+            return true;
+        }
         "slope_limit_ignored" => Twin::SlopeIgnored,
         "checkpoint_drops_vertical" => Twin::CheckpointWithoutVertical,
         "character_as_kinematic" => Twin::PlainKinematic,
