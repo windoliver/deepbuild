@@ -99,6 +99,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         drops_clouds: p == Some(Planted::DropsClouds),
         cascade_cache_keeps_stale: p == Some(Planted::CascadeCacheKeepsStale),
         prefilter_over_frames: p == Some(Planted::PrefilterOverFrames),
+        prefilter_fast_always: p == Some(Planted::Named("prefilter_fast_always")),
+        atmosphere_tables_every_frame: p == Some(Planted::Named("atmosphere_tables_every_frame")),
         video_background_prefiltered: p == Some(Planted::VideoBackgroundPrefiltered),
         add_writes_depth: p == Some(Planted::AddWritesDepth),
         add_without_depth_test: p == Some(Planted::AddWithoutDepthTest),

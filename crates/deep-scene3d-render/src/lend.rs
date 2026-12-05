@@ -76,8 +76,8 @@ impl Renderer {
             views: [
                 cube(&self.env.cube),
                 cube(&self.env.to),
-                cube(&self.env.bg[0]),
-                cube(&self.env.bg[1]),
+                self.env.bg_pair.clone(),
+                self.env.air.view_made(),
                 Some(self.ies.view.clone()),
             ],
         }

@@ -39,6 +39,7 @@ pub struct Environment {
     /// A second HDR and how far toward it, 0..1.
     pub mix: Option<(Source, f64)>,
     pub sun_from: Option<SunFrom>,
+    pub moving: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -160,8 +161,9 @@ fn shafts(v: &Value, bad: &dyn Fn(&str) -> Refused) -> Result<Option<Shafts>, Re
     }))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct AirSun {
+    pub id: String,
     pub toward: Vec3,
     pub light: Vec3,
     pub tint: Vec3,
@@ -397,7 +399,7 @@ pub fn parse(
                             .filter(|a| *a > 0.0 && *a < 90.0)
                             .ok_or_else(|| bad("environment/sun_from/angle"))?,
                     };
-                    if !matches!(from, Source::Asset(..)) {
+                    if !matches!(from, Source::Asset(..)) || mix.is_some() {
                         return Err(bad("environment/sun_from"));
                     }
                     Some(SunFrom { threshold, angle })
@@ -410,6 +412,7 @@ pub fn parse(
                 size,
                 mix,
                 sun_from,
+                moving: false,
             })
         }
     };

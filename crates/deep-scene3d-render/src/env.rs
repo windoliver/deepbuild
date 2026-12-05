@@ -3,9 +3,9 @@
 //! roughness m ÷ (mips − 1) (env.wgsl), and projected into nine irradiance coefficients. The
 //! solids read both through the lights' bind group; nothing here is rebuilt while the key holds.
 
+use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::atmosphere::{self, Tables};
 use deep_canvas_scene3d::sky::AirSun;
-use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::sky::{Sky, Source};
 use deep_gpu::device::Device;
 
@@ -16,6 +16,7 @@ const SHADER: &str = include_str!("env.wgsl");
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// Samples per texel for every mip above the first.
 const SAMPLES: u32 = 256;
+const FAST_SAMPLES: u32 = 32;
 /// The smallest mip's face, in px.
 const SMALLEST: u32 = 8;
 
@@ -175,11 +176,14 @@ struct Params {
 /// The prefiltered cube and what it was made from.
 pub struct Cube {
     pub key: u64,
+    pub texture: wgpu::Texture,
     pub view: wgpu::TextureView,
     pub mips: u32,
     /// How many of its mips hold their lobe (all, but for a planted wrong program).
     pub filled: u32,
     pub sh: [[f32; 4]; 9],
+    pub fast: bool,
+    pub hash: Option<u64>,
 }
 
 /// The prefilter's pipeline and the cubes it made.
@@ -304,6 +308,7 @@ impl Prefilter {
         size: u32,
         filled: Option<u32>,
         blur: Option<f32>,
+        fast: bool,
     ) -> Cube {
         let d = &device.device;
         // The source with its mips, as half floats.
@@ -373,7 +378,9 @@ impl Prefilter {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: FORMAT,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
         let mut encoder = d.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -395,7 +402,12 @@ impl Prefilter {
                 // Lighting's lookups keep #422's level bias of 1; the background's take none,
                 // since a wider lookup widens the lobe it shows (#426).
                 let params = Params {
-                    at: [face, m, u32::from(blur.is_none()), SAMPLES],
+                    at: [
+                        face,
+                        m,
+                        u32::from(blur.is_none()),
+                        if fast { FAST_SAMPLES } else { SAMPLES },
+                    ],
                     k: [
                         rough,
                         px as f32,
@@ -454,16 +466,106 @@ impl Prefilter {
         device.queue.submit([encoder.finish()]);
         drop(keep);
         self.builds += u32::from(blur.is_none());
+        let hash = blur
+            .is_none()
+            .then(|| texels_hash(device, &cube, size, mips))
+            .flatten();
         Cube {
             key,
+            texture: cube.clone(),
             view: cube.create_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::Cube),
                 ..Default::default()
             }),
             mips,
             filled,
+            fast,
+            hash,
             sh: sh9(&levels[levels.iter().position(|l| l.size[0] <= 128).unwrap_or(0)]),
         }
+    }
+
+    pub fn stub_of(
+        d: &deep_gpu::counted::Wgpu,
+        dimension: wgpu::TextureViewDimension,
+    ) -> wgpu::TextureView {
+        let layers = match dimension {
+            wgpu::TextureViewDimension::CubeArray => 12,
+            _ => 1,
+        };
+        d.create_texture(&wgpu::TextureDescriptor {
+            label: Some("scene3d air stub"),
+            size: wgpu::Extent3d {
+                width: 1,
+                height: 1,
+                depth_or_array_layers: layers,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+        .create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(dimension),
+            ..Default::default()
+        })
+    }
+
+    pub fn paired(device: &Device, cubes: [Option<&Cube>; 2]) -> Option<wgpu::TextureView> {
+        let first = cubes.iter().flatten().next()?;
+        let size = first.texture.width();
+        let pair = device.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("scene3d env background pair"),
+            size: wgpu::Extent3d {
+                width: size,
+                height: size,
+                depth_or_array_layers: 12,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: FORMAT,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let mut encoder = device
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("scene3d env background pair"),
+            });
+        for (i, c) in cubes.iter().enumerate() {
+            let Some(c) = c else { continue };
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &c.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyTextureInfo {
+                    texture: &pair,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d {
+                        x: 0,
+                        y: 0,
+                        z: 6 * i as u32,
+                    },
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::Extent3d {
+                    width: size,
+                    height: size,
+                    depth_or_array_layers: 6,
+                },
+            );
+        }
+        device.queue.submit([encoder.finish()]);
+        Some(pair.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::CubeArray),
+            ..Default::default()
+        }))
     }
 
     /// A black 1 px cube with one mip, for frames with no environment.
@@ -587,27 +689,79 @@ pub fn source(sky: &Sky, from: &Source) -> Equirect {
         Source::Sky => Equirect::from_fn([512, 256], |d| sky_radiance(sky, d)),
         Source::Studio => Equirect::from_fn([512, 256], studio),
         Source::Asset(_, bytes) => {
-            bytes
+            let mut e = bytes
                 .as_deref()
                 .and_then(|b| hdr(b))
                 .unwrap_or_else(|| Equirect {
                     size: [2, 1],
                     rgb: vec![[0.0; 3]; 2],
-                })
+                });
+            if let Some(f) = sun_from(sky, from) {
+                deep_canvas_scene3d::hdr::clipped(&mut e.rgb, f.threshold);
+            }
+            e
         }
     }
 }
 
-pub fn air(tables: &Tables, sun: Option<&AirSun>) -> (Equirect, Vec<[f64; 3]>) {
+fn texels_hash(device: &Device, cube: &wgpu::Texture, size: u32, mips: u32) -> Option<u64> {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    for m in 0..mips {
+        let px = (size >> m).max(1);
+        let row = px * 8;
+        let padded = row.div_ceil(256) * 256;
+        let bytes = crate::read_back(
+            device,
+            "scene3d env texels",
+            u64::from(padded * px * 6),
+            |encoder, staging| {
+                encoder.copy_texture_to_buffer(
+                    wgpu::TexelCopyTextureInfo {
+                        texture: cube,
+                        mip_level: m,
+                        origin: wgpu::Origin3d::ZERO,
+                        aspect: wgpu::TextureAspect::All,
+                    },
+                    wgpu::TexelCopyBufferInfo {
+                        buffer: staging,
+                        layout: wgpu::TexelCopyBufferLayout {
+                            offset: 0,
+                            bytes_per_row: Some(padded),
+                            rows_per_image: Some(px),
+                        },
+                    },
+                    wgpu::Extent3d {
+                        width: px,
+                        height: px,
+                        depth_or_array_layers: 6,
+                    },
+                );
+            },
+        )?;
+        for r in bytes.chunks(padded as usize) {
+            r[..row as usize].hash(&mut h);
+        }
+    }
+    Some(h.finish())
+}
+
+pub fn air(tables: &Tables, sun: Option<&AirSun>) -> Equirect {
     let Some(s) = sun else {
-        return (Equirect::from_fn([4, 2], |_| [0.0; 3]), Vec::new());
+        return Equirect::from_fn([4, 2], |_| [0.0; 3]);
     };
-    let view = atmosphere::sky_view(tables, s.height, s.toward);
-    let e = Equirect::from_fn([512, 256], |d| {
-        let c = atmosphere::sky_view_at(&view, d);
+    let view = atmosphere::sky_view(tables, s.height, s.toward, 0.0);
+    Equirect::from_fn([512, 256], |d| {
+        let c = atmosphere::sky_view_at(&view, d, 0.0);
         [0, 1, 2].map(|k| c[k] * s.light[k])
-    });
-    (e, view)
+    })
+}
+
+fn sun_from(sky: &Sky, from: &Source) -> Option<deep_canvas_scene3d::sky::SunFrom> {
+    sky.environment
+        .as_ref()
+        .filter(|e| &e.from == from)
+        .and_then(|e| e.sun_from)
 }
 
 /// The key a cube is prefiltered by: what its source reads and its size.
@@ -638,6 +792,9 @@ pub fn key(sky: &Sky, from: &Source, size: u32) -> u64 {
         Source::Asset(sha, _) => {
             2u8.hash(&mut h);
             sha.hash(&mut h);
+            sun_from(sky, from)
+                .map(|f| f.threshold.to_bits())
+                .hash(&mut h);
         }
     }
     h.finish()
@@ -645,69 +802,7 @@ pub fn key(sky: &Sky, from: &Source, size: u32) -> u64 {
 
 /// A Radiance HDR (RGBE, flat or run-length encoded, `-Y h +X w`) as linear radiance.
 pub fn hdr(bytes: &[u8]) -> Option<Equirect> {
-    let text_end = bytes.windows(2).position(|w| w == b"\n\n")? + 2;
-    let header = std::str::from_utf8(&bytes[..text_end]).ok()?;
-    if !header.starts_with("#?") {
-        return None;
-    }
-    let res_end = text_end + bytes[text_end..].iter().position(|b| *b == b'\n')?;
-    let res = std::str::from_utf8(&bytes[text_end..res_end]).ok()?;
-    let parts: Vec<&str> = res.split_whitespace().collect();
-    let (h, w) = match parts.as_slice() {
-        ["-Y", h, "+X", w] => (h.parse::<u32>().ok()?, w.parse::<u32>().ok()?),
-        _ => return None,
-    };
-    let mut at = res_end + 1;
-    let mut rgb = Vec::with_capacity((w * h) as usize);
-    let mut line = vec![[0u8; 4]; w as usize];
-    for _ in 0..h {
-        let rle = (8..32768).contains(&w)
-            && bytes.get(at..at + 4)?[0] == 2
-            && bytes[at + 1] == 2
-            && (u32::from(bytes[at + 2]) << 8 | u32::from(bytes[at + 3])) == w;
-        if rle {
-            at += 4;
-            for ch in 0..4 {
-                let mut x = 0usize;
-                while x < w as usize {
-                    let n = *bytes.get(at)? as usize;
-                    at += 1;
-                    if n > 128 {
-                        let v = *bytes.get(at)?;
-                        at += 1;
-                        for _ in 0..n - 128 {
-                            line.get_mut(x)?[ch] = v;
-                            x += 1;
-                        }
-                    } else {
-                        for _ in 0..n {
-                            line.get_mut(x)?[ch] = *bytes.get(at)?;
-                            at += 1;
-                            x += 1;
-                        }
-                    }
-                }
-            }
-        } else {
-            for px in line.iter_mut() {
-                px.copy_from_slice(bytes.get(at..at + 4)?);
-                at += 4;
-            }
-        }
-        for px in &line {
-            let f = if px[3] == 0 {
-                0.0
-            } else {
-                2f32.powi(i32::from(px[3]) - 136)
-            };
-            rgb.push([
-                f32::from(px[0]) * f,
-                f32::from(px[1]) * f,
-                f32::from(px[2]) * f,
-            ]);
-        }
-    }
-    Some(Equirect { size: [w, h], rgb })
+    deep_canvas_scene3d::hdr::decode(bytes).map(|(size, rgb)| Equirect { size, rgb })
 }
 
 #[cfg(test)]

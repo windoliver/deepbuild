@@ -9,7 +9,7 @@ pub const TRANSMITTANCE: [usize; 2] = [256, 64];
 pub const MULTI: [usize; 2] = [32, 32];
 pub const SKY_VIEW: [usize; 2] = [192, 104];
 pub const AERIAL: [usize; 3] = [32, 32, 16];
-const AERIAL_FAR: f64 = 32_000.0;
+pub const AERIAL_FAR: f64 = 32_000.0;
 const OZONE_WIDTH_PLANTED: f64 = 0.5;
 pub const PLANTED: &str = "ozone_half_width";
 
@@ -95,9 +95,10 @@ pub fn parse(params: &Value, path: &str, planted: bool) -> Result<Option<Atmosph
         None | Some(Value::Null) => return Ok(None),
         Some(Value::String(s)) if s == "none" => return Ok(None),
         Some(Value::String(s)) if s == "physical" => params,
-        Some(v @ Value::Object(o)) if o.get("physical").is_some() => {
-            v.get("physical").filter(|p| p.is_object()).unwrap_or(params)
-        }
+        Some(v @ Value::Object(o)) if o.get("physical").is_some() => v
+            .get("physical")
+            .filter(|p| p.is_object())
+            .unwrap_or(params),
         Some(_) => return Err(bad("atmosphere")),
     };
     let mut a = Atmosphere::default();
@@ -242,8 +243,8 @@ impl Atmosphere {
         self.optical_depth(r, mu, 2_000).map(|t| exp(-t))
     }
 
-    pub fn sun_tint(&self, toward: Vec3) -> Vec3 {
-        self.transmittance_to_top(0.0, toward[1].clamp(-1.0, 1.0))
+    pub fn sun_tint(&self, toward: Vec3, altitude: f64) -> Vec3 {
+        self.transmittance_to_top(altitude, toward[1].clamp(-1.0, 1.0))
             .map(|t| t.clamp(0.0, 1.0))
     }
 }
@@ -389,16 +390,13 @@ impl Tables {
                     let n_s = (up[0] * sun[0] + up[1] * sun[1] + up[2] * sun[2]).max(0.0);
                     let ts = self.transmittance(rp, n_s);
                     for k in 0..3 {
-                        lum[k] += through[k]
-                            * ts[k]
-                            * n_s
-                            * a.ground_albedo[k]
-                            / core::f64::consts::PI;
+                        lum[k] +=
+                            through[k] * ts[k] * n_s * a.ground_albedo[k] / core::f64::consts::PI;
                     }
                 }
-                let w = sin(theta) * core::f64::consts::PI / DIRS as f64 * 2.0
-                    * core::f64::consts::PI
-                    / DIRS as f64;
+                let w =
+                    sin(theta) * core::f64::consts::PI / DIRS as f64 * 2.0 * core::f64::consts::PI
+                        / DIRS as f64;
                 for k in 0..3 {
                     l2[k] += lum[k] * w * iso;
                     fms[k] += f[k] * w * iso;
@@ -410,13 +408,8 @@ impl Tables {
 
     fn multi(&self, altitude: f64, mu_s: f64) -> Vec3 {
         let a = &self.atmosphere;
-        bilinear(
-            &self.multi,
-            MULTI,
-            0.5 * (mu_s + 1.0),
-            altitude / a.top,
-        )
-        .map(|v| v * a.multi_scattering)
+        bilinear(&self.multi, MULTI, 0.5 * (mu_s + 1.0), altitude / a.top)
+            .map(|v| v * a.multi_scattering)
     }
 
     pub fn march(&self, eye: Vec3, d: Vec3, sun: Vec3, limit: f64, steps: usize) -> (Vec3, Vec3) {
@@ -466,31 +459,48 @@ impl Tables {
     }
 }
 
-pub fn sky_view_dir(i: usize, j: usize) -> Vec3 {
+pub fn sky_view_dir(i: usize, j: usize, azimuth: f64) -> Vec3 {
     let u = (i as f64 + 0.5) / SKY_VIEW[0] as f64;
     let v = (j as f64 + 0.5) / SKY_VIEW[1] as f64;
     let c = 2.0 * v - 1.0;
     let lat = c * c.abs() * 0.5 * core::f64::consts::PI;
-    let lon = 2.0 * core::f64::consts::PI * u;
+    let lon = 2.0 * core::f64::consts::PI * (u - 0.5) + azimuth;
     [cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon)]
 }
 
-pub fn sky_view(t: &Tables, height: f64, sun: Vec3) -> Vec<Vec3> {
+pub fn azimuth(d: Vec3) -> f64 {
+    d[0].atan2(-d[2])
+}
+
+pub fn sky_view(t: &Tables, height: f64, sun: Vec3, azimuth: f64) -> Vec<Vec3> {
     (0..SKY_VIEW[1])
         .flat_map(|j| (0..SKY_VIEW[0]).map(move |i| (i, j)))
-        .map(|(i, j)| t.sky(height, sky_view_dir(i, j), sun))
+        .map(|(i, j)| t.sky(height, sky_view_dir(i, j, azimuth), sun))
         .collect()
 }
 
-pub fn sky_view_at(table: &[Vec3], d: Vec3) -> Vec3 {
+pub fn sky_view_at(table: &[Vec3], d: Vec3, azimuth: f64) -> Vec3 {
     let lat = d[1].clamp(-1.0, 1.0).asin() / (0.5 * core::f64::consts::PI);
     let c = lat.signum() * lat.abs().sqrt();
     let v = 0.5 * (c + 1.0);
-    let mut u = d[0].atan2(-d[2]) / (2.0 * core::f64::consts::PI);
-    if u < 0.0 {
-        u += 1.0;
-    }
-    bilinear(table, SKY_VIEW, u, v)
+    let turn = (self::azimuth(d) - azimuth) / (2.0 * core::f64::consts::PI) + 0.5;
+    bilinear_wrapped(table, SKY_VIEW, turn - turn.floor(), v)
+}
+
+fn bilinear_wrapped(table: &[Vec3], size: [usize; 2], u: f64, v: f64) -> Vec3 {
+    let x = u * size[0] as f64 - 0.5;
+    let y = (v.clamp(0.0, 1.0) * size[1] as f64 - 0.5).clamp(0.0, (size[1] - 1) as f64);
+    let (xf, y0) = (x.floor(), y.floor() as usize);
+    let wrap = |i: f64| (i.rem_euclid(size[0] as f64)) as usize;
+    let (x0, x1) = (wrap(xf), wrap(xf + 1.0));
+    let y1 = (y0 + 1).min(size[1] - 1);
+    let (fx, fy) = (x - xf, y - y0 as f64);
+    let at = |i: usize, j: usize| table[j * size[0] + i];
+    [0, 1, 2].map(|k| {
+        let a = at(x0, y0)[k] * (1.0 - fx) + at(x1, y0)[k] * fx;
+        let b = at(x0, y1)[k] * (1.0 - fx) + at(x1, y1)[k] * fx;
+        a * (1.0 - fy) + b * fy
+    })
 }
 
 pub struct Aerial {
@@ -508,7 +518,7 @@ pub fn aerial(t: &Tables, eye: Vec3, dirs: &dyn Fn(f64, f64) -> Vec3, sun: Vec3)
         far: AERIAL_FAR,
     };
     for k in 0..AERIAL[2] {
-        let slice = AERIAL_FAR * (k as f64 + 1.0) / AERIAL[2] as f64;
+        let slice = AERIAL_FAR * (k as f64 + 0.5) / AERIAL[2] as f64;
         for j in 0..AERIAL[1] {
             for i in 0..AERIAL[0] {
                 let d = dirs(
@@ -535,7 +545,9 @@ mod tests {
     use serde_json::json;
 
     fn close(a: Vec3, b: Vec3, rel: f64) -> bool {
-        a.iter().zip(&b).all(|(x, y)| (x - y).abs() <= rel * y.abs())
+        a.iter()
+            .zip(&b)
+            .all(|(x, y)| (x - y).abs() <= rel * y.abs())
     }
 
     #[test]
@@ -553,8 +565,8 @@ mod tests {
     #[test]
     fn a_low_sun_is_redder_than_a_high_one() {
         let a = Atmosphere::default();
-        let high = a.sun_tint([0.0, 1.0, 0.0]);
-        let low = a.sun_tint([0.0, 0.05, sqrt(1.0 - 0.0025)]);
+        let high = a.sun_tint([0.0, 1.0, 0.0], 0.0);
+        let low = a.sun_tint([0.0, 0.05, sqrt(1.0 - 0.0025)], 0.0);
         assert!(low[2] / low[0] < high[2] / high[0], "{low:?} {high:?}");
     }
 

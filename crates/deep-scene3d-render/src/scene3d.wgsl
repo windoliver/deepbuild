@@ -232,6 +232,8 @@ struct Env {
     under: vec4<f32>,
     // The color deep water takes; w: 1 for the planted tint by the depth below the surface.
     under_color: vec4<f32>,
+    air: vec4<f32>,
+    air_light: vec4<f32>,
 };
 
 @group(1) @binding(3) var env_cube: texture_cube<f32>;
@@ -239,8 +241,8 @@ struct Env {
 @group(1) @binding(5) var<uniform> env: Env;
 @group(1) @binding(6) var env_cube_to: texture_cube<f32>;
 // The blurred background's own cubes (#426), from and to: one mip at the blur's roughness.
-@group(1) @binding(18) var env_bg: texture_cube<f32>;
-@group(1) @binding(19) var env_bg_to: texture_cube<f32>;
+@group(1) @binding(18) var env_bg: texture_cube_array<f32>;
+@group(1) @binding(19) var air: texture_2d<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
 

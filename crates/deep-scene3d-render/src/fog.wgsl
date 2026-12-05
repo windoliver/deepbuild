@@ -6,7 +6,22 @@
 // distance fog by its curve, over the distance from the eye whatever the curve, and the mist
 // below the height fog's top along the ray's length beneath it, mixed toward the fog's color or
 // what the background shows along the ray.
-fn fogged(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+fn aerial(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    if env.air.z < 0.5 {
+        return c;
+    }
+    let clip = frame.clip * vec4<f32>(world, 1.0);
+    let ndc = clip.xy / max(clip.w, 1e-6);
+    let dist = distance(world, env.eye.xyz);
+    let first = 0.5 * env.air.y / AIR_SLICES;
+    let uv = clamp(vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
+    let a = air_volume(uv, max(dist, first) / env.air.y);
+    let k = min(dist / first, 1.0);
+    return c * mix(1.0, a.a, k) + a.rgb * env.air_light.rgb * k;
+}
+
+fn fogged(lit: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
+    let c = aerial(lit, world);
     let ramp = env.fog.y > 1.5;
     if env.low.w < 0.5 || (env.fog.x <= 0.0 && env.fog.w <= 0.0 && !ramp) {
         return drowned(c, world);

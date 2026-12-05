@@ -34,6 +34,7 @@ pub use deep_canvas_marks::finish;
 pub mod geom;
 pub mod gltf;
 pub mod gpu;
+pub mod hdr;
 pub mod hidden;
 pub mod history;
 pub mod hit;

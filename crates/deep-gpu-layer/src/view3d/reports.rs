@@ -32,6 +32,35 @@ pub(super) fn light_reports(
             .collect();
         frame.insert("clusters".into(), json!(rows));
     }
+    if args.atmosphere {
+        let counts = &drawn.counts;
+        let names = [
+            "transmittance",
+            "multiple_scattering",
+            "sky_view",
+            "aerial_perspective",
+        ];
+        let tables: Map<String, Value> = (counts.air.iter())
+            .flat_map(|t| names.iter().zip(t))
+            .map(|(name, (key, built))| {
+                (
+                    name.to_string(),
+                    json!({"key": format!("{key:016x}"), "built": built}),
+                )
+            })
+            .collect();
+        let sun = (counts.air_sun.as_ref()).map(|(light, transmittance, illuminance)| {
+            json!({"light": light, "transmittance": transmittance, "illuminance": illuminance})
+        });
+        frame.insert("atmosphere".into(), json!({"tables": tables, "sun": sun}));
+    }
+    if args.environment {
+        let e = drawn.counts.environment.map(|(key, fast, built, hash)| {
+            json!({"key": format!("{key:016x}"), "filter": if fast { "fast" } else { "ggx" },
+                   "built": built, "pixel_hash": hash.map(|h| format!("{h:016x}"))})
+        });
+        frame.insert("environment".into(), json!(e));
+    }
     if args.masks && capture && !noop {
         let mut rows = Vec::new();
         for c in choices.iter().filter(|c| c.bands.len() == 2) {

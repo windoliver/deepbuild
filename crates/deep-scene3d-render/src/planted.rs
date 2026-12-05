@@ -91,6 +91,8 @@ pub struct Planted {
     pub cascade_cache_keeps_stale: bool,
     /// #422: the environment prefiltered one roughness mip per frame from the session's first.
     pub prefilter_over_frames: bool,
+    pub prefilter_fast_always: bool,
+    pub atmosphere_tables_every_frame: bool,
     /// #503: a video background's frame prefiltered into the environment, keyed per frame.
     pub video_background_prefiltered: bool,
     /// #1174: screen-size labels draw in the geometry pass at the internal size, before the

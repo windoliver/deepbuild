@@ -2320,7 +2320,13 @@ pub(crate) fn evaluate_compiled(
                     });
                 }
                 "sky@1" if sky.is_none() => {
-                    sky = Some(crate::sky::parse(id, params, look, assets, outlines.planted)?);
+                    sky = Some(crate::sky::parse(
+                        id,
+                        params,
+                        look,
+                        assets,
+                        outlines.planted,
+                    )?);
                 }
                 k if light::KINDS.contains(&k) => {
                     let m = world(&items, id);
@@ -2744,8 +2750,8 @@ pub(crate) fn evaluate_compiled(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
-    if let Some(k) = sky.as_mut().filter(|k| k.atmosphere.is_some()) {
-        air(k, sun.as_ref(), &mut lights, camera.eye[1]);
+    if let Some(k) = sky.as_mut() {
+        air(k, sun.as_mut(), &mut lights, camera.eye[1], (map, &kept));
     }
     let probes = probes(map, probe_items, &lights, &layers, sky.as_ref())?;
     // #149: a drawing look lights its marks from its own light, with no Light item.
@@ -2881,11 +2887,28 @@ pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t:
     world(&items, id)
 }
 
-fn air(sky: &mut crate::sky::Sky, sun: Option<&Sun>, lights: &mut [light::Light], eye_y: f64) {
-    let Some(a) = sky.atmosphere.as_ref() else {
-        return;
+fn air(
+    sky: &mut crate::sky::Sky,
+    mut sun: Option<&mut Sun>,
+    lights: &mut [light::Light],
+    eye_y: f64,
+    (map, memo): (&Map<String, Value>, &Memo),
+) {
+    let written = |id: &str| {
+        let prefix = format!("items/{id}/");
+        ["channels", "drivers"].iter().any(|section| {
+            map.get(*section)
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .any(|(_, c)| {
+                    c.get("target")
+                        .and_then(Value::as_str)
+                        .is_some_and(|t| t.starts_with(&prefix))
+                })
+        })
     };
-    if sky.environment.is_none() {
+    if sky.atmosphere.is_some() && sky.environment.is_none() {
         sky.environment = Some(crate::sky::Environment {
             from: crate::sky::Source::Sky,
             intensity: 1.0,
@@ -2893,26 +2916,64 @@ fn air(sky: &mut crate::sky::Sky, sun: Option<&Sun>, lights: &mut [light::Light]
             size: 128,
             mix: None,
             sun_from: None,
+            moving: false,
         });
     }
-    let named = sky.sun.as_deref().or(sun.map(|s| s.id.as_str()));
-    let Some(l) = named.and_then(|id| {
+    let named = sky.sun.clone().or(sun.as_ref().map(|s| s.id.clone()));
+    let key = named.as_deref().and_then(|id| {
         lights
             .iter_mut()
             .find(|l| l.id == id && l.kind == light::LightKind::Sun)
-    }) else {
-        return;
-    };
-    let toward = l.dir.map(|v| -v);
-    let tint = a.sun_tint(toward);
-    sky.air_sun = Some(crate::sky::AirSun {
-        toward,
-        light: l.color.map(|c| c * l.intensity),
-        tint,
-        angle: l.angle,
-        height: eye_y.max(0.0).round(),
     });
-    l.color = [0, 1, 2].map(|k| l.color[k] * tint[k]);
+    let moving =
+        written(&sky.id) || (sky.atmosphere.is_some() && named.as_deref().is_some_and(written));
+    if let Some(e) = sky.environment.as_mut() {
+        e.moving = moving;
+    }
+    match (&sky.atmosphere, sky.environment.as_ref(), key) {
+        (Some(a), _, Some(l)) => {
+            let toward = l.dir.map(|v| -v);
+            let height = eye_y.max(0.0);
+            let tint = a.sun_tint(toward, height);
+            sky.air_sun = Some(crate::sky::AirSun {
+                id: l.id.clone(),
+                toward,
+                light: l.color.map(|c| c * l.intensity),
+                tint,
+                angle: l.angle,
+                height,
+            });
+            l.color = [0, 1, 2].map(|k| l.color[k] * tint[k]);
+        }
+        (None, Some(e), Some(l)) => {
+            let (Some(from), crate::sky::Source::Asset(sha, Some(bytes))) = (e.sun_from, &e.from)
+            else {
+                return;
+            };
+            let at = (sha.clone(), [from.threshold, e.rotation].map(f64::to_bits));
+            let mut seen = memo.suns.lock().unwrap_or_else(|e| e.into_inner());
+            let found = seen
+                .entry(at)
+                .or_insert_with(|| {
+                    crate::hdr::decode(bytes).and_then(|(size, rgb)| {
+                        crate::hdr::sun(size, &rgb, from.threshold, e.rotation)
+                    })
+                })
+                .map(|(toward, e_rgb)| (toward, e_rgb.map(|v| v * e.intensity)));
+            if let Some((toward, e_rgb)) = found {
+                let lux = crate::hdr::luminance(e_rgb);
+                l.dir = toward.map(|v| -v);
+                l.color = e_rgb.map(|v| v / lux);
+                l.intensity = lux;
+                l.angle = from.angle;
+                if let Some(s) = sun.as_mut().filter(|s| s.id == l.id) {
+                    s.toward = toward;
+                    s.illuminance = lux;
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 /// The document's light probes, each captured or baked from what it sees (#427). Figures and

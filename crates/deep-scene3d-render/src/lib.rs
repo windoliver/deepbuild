@@ -7,6 +7,7 @@
 //! object-ID and depth targets and replays every batch's bundle; the output pass reads the linear
 //! target and writes the slot.
 
+pub mod air;
 mod albedo;
 pub mod ao;
 mod backdrop;
@@ -36,7 +37,6 @@ pub mod local_tone;
 pub mod maps;
 mod mesh;
 pub mod mirror;
-pub mod shafts;
 mod module;
 mod motion;
 mod oit;
@@ -51,6 +51,7 @@ mod records;
 mod set;
 mod shader_layout;
 pub mod shadow;
+pub mod shafts;
 pub mod sss;
 pub mod status;
 pub mod surface;
@@ -524,6 +525,8 @@ struct EnvUniform {
     /// #3034: a frame under water, and the color deep water takes ([`water::under`]).
     under: [f32; 4],
     under_color: [f32; 4],
+    air: [f32; 4],
+    air_light: [f32; 4],
 }
 }
 
@@ -1445,9 +1448,9 @@ struct EnvState {
     to: Option<env::Cube>,
     /// The blurred background's cubes (#426), from and to: one mip at the blur's roughness.
     bg: [Option<env::Cube>; 2],
-    air: Option<deep_canvas_scene3d::atmosphere::Tables>,
-    air_builds: u32,
-    sky_view_builds: u32,
+    bg_pair: Option<wgpu::TextureView>,
+    pair_stub: wgpu::TextureView,
+    air: air::Air,
 }
 
 /// A camera as the effects read it: world to clip (column-major), the eye and the near plane.
@@ -1533,7 +1536,23 @@ fn instance(
     }
 }
 
-/// A fragment-stage layout entry for a filterable cube texture.
+/// A fragment-stage layout entry for a filterable float texture of the given dimension.
+fn air_entry(
+    binding: u32,
+    view_dimension: wgpu::TextureViewDimension,
+) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+            view_dimension,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
 fn cube_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
@@ -2146,8 +2165,8 @@ impl Renderer {
                 uniform(5, wgpu::ShaderStages::FRAGMENT),
                 cube_entry(6),
                 // The blurred background's own cubes (#426), from and to.
-                cube_entry(18),
-                cube_entry(19),
+                air_entry(18, wgpu::TextureViewDimension::CubeArray),
+                air_entry(19, wgpu::TextureViewDimension::D2),
                 wgpu::BindGroupLayoutEntry {
                     binding: 7,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -2248,9 +2267,9 @@ impl Renderer {
         });
         let env = EnvState {
             prefilter: env::Prefilter::new(d),
-            air: None,
-            air_builds: 0,
-            sky_view_builds: 0,
+            bg_pair: None,
+            pair_stub: env::Prefilter::stub_of(d, wgpu::TextureViewDimension::CubeArray),
+            air: air::Air::new(d),
             buffer: uniform_buffer("scene3d env", std::mem::size_of::<EnvUniform>()),
             sampler: d.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("scene3d env"),
@@ -3311,35 +3330,41 @@ impl Renderer {
         u.moon[3] = 2.0;
         // #503's planted video_background_prefiltered: the video's frame is the source.
         let video = backdrop::planted_source(self.planted.video_background_prefiltered, scene);
+        let fast_always = self.planted.prefilter_fast_always;
         let wanted = scene.sky.as_ref().and_then(|s| {
             let e = s.environment.as_ref()?;
-            let key = video.map_or_else(|| env::key(s, &e.from, e.size), |v| v.0);
-            Some((key, e))
+            let fast = e.moving || fast_always;
+            let key = video.map_or_else(|| env::key(s, &e.from, e.size), |v| v.0)
+                ^ u64::from(fast).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            Some((key, e, fast))
         });
-        let mut rebuilt = false;
+        let inv = ao::invert(camera);
+        let mut rebuilt = self.env.air.prepare(
+            device,
+            scene.sky.as_ref(),
+            (&inv, scene.camera.eye),
+            self.planted.atmosphere_tables_every_frame,
+        );
+        let mut built = false;
+        let mut paired = false;
         match wanted {
             None => {
-                rebuilt = self.env.cube.take().is_some() | self.env.to.take().is_some();
+                rebuilt |= self.env.cube.take().is_some() | self.env.to.take().is_some();
                 for slot in &mut self.env.bg {
-                    rebuilt |= slot.take().is_some();
+                    paired |= slot.take().is_some();
                 }
             }
-            Some((key, e)) => {
+            Some((key, e, fast)) => {
                 let sky = scene.sky.as_ref().expect("an environment is a sky's");
                 // #422's planted prefilter_over_frames fills one more roughness mip each frame.
                 let partial = self.planted.prefilter_over_frames;
                 let behind = self.env.cube.as_ref().is_some_and(|c| c.filled < c.mips);
                 if self.env.cube.as_ref().map(|c| c.key) != Some(key) || (partial && behind) {
-                    let source = match (&e.from, &sky.atmosphere, video) {
-                        (deep_canvas_scene3d::sky::Source::Sky, Some(a), None) => {
-                            if self.env.air.as_ref().map(|t| t.key) != Some(a.key()) {
-                                self.env.air =
-                                    Some(deep_canvas_scene3d::atmosphere::Tables::build(a));
-                                self.env.air_builds += 1;
-                            }
-                            let tables = self.env.air.as_ref().expect("built above");
-                            self.env.sky_view_builds += u32::from(sky.air_sun.is_some());
-                            env::air(tables, sky.air_sun.as_ref()).0
+                    let source = match (&e.from, &self.env.air.tables, video) {
+                        (deep_canvas_scene3d::sky::Source::Sky, Some(t), None)
+                            if sky.atmosphere.is_some() =>
+                        {
+                            env::air(t, sky.air_sun.as_ref())
                         }
                         _ => (video.map(|v| backdrop::equirect(v.1)))
                             .unwrap_or_else(|| env::source(sky, &e.from)),
@@ -3352,9 +3377,10 @@ impl Renderer {
                     self.env.cube = Some(
                         self.env
                             .prefilter
-                            .build(device, key, &source, e.size, filled, None),
+                            .build(device, key, &source, e.size, filled, None, fast),
                     );
                     rebuilt = true;
+                    built = true;
                 }
                 let to_key = e.mix.as_ref().map(|(to, _)| env::key(sky, to, e.size));
                 if self.env.to.as_ref().map(|c| c.key) != to_key {
@@ -3362,7 +3388,7 @@ impl Renderer {
                         let source = env::source(sky, to);
                         self.env
                             .prefilter
-                            .build(device, k, &source, e.size, None, None)
+                            .build(device, k, &source, e.size, None, None, fast)
                     });
                     rebuilt = true;
                 }
@@ -3378,11 +3404,17 @@ impl Renderer {
                     if slot.as_ref().map(|c| c.key) != k {
                         *slot = k.zip(from).map(|(k, from)| {
                             let source = env::source(sky, from);
-                            self.env
-                                .prefilter
-                                .build(device, k, &source, e.size, None, Some(blur))
+                            self.env.prefilter.build(
+                                device,
+                                k,
+                                &source,
+                                e.size,
+                                None,
+                                Some(blur),
+                                fast,
+                            )
                         });
-                        rebuilt = true;
+                        paired = true;
                     }
                 }
                 let cube = self.env.cube.as_ref().expect("built above");
@@ -3401,14 +3433,26 @@ impl Renderer {
                 u.bg[1] = blur;
             }
         }
-        if rebuilt {
+        if paired {
+            self.env.bg_pair =
+                env::Prefilter::paired(device, [self.env.bg[0].as_ref(), self.env.bg[1].as_ref()]);
+        }
+        if rebuilt || paired {
             self.rebind_lights(device);
         }
         self.counts.env_builds = self.env.prefilter.builds;
-        self.counts.air_builds = self.env.air_builds;
-        self.counts.sky_view_builds = self.env.sky_view_builds;
+        self.counts.environment = (self.env.cube.as_ref()).map(|c| (c.key, c.fast, built, c.hash));
+        self.counts.air = self.env.air.report;
+        self.counts.air_sun = (scene.sky.as_ref())
+            .and_then(|k| k.air_sun.as_ref())
+            .map(|s| {
+                (
+                    s.id.clone(),
+                    s.tint,
+                    [0, 1, 2].map(|c| s.light[c] * s.tint[c]),
+                )
+            });
         if let Some(sky) = &scene.sky {
-            let inv = ao::invert(camera);
             for c in 0..4 {
                 for r in 0..4 {
                     u.inv[c][r] = inv[c * 4 + r] as f32;
@@ -3454,14 +3498,18 @@ impl Renderer {
             u.sun[3] = 2.0;
             if let (Some(a), Some(s)) = (&sky.atmosphere, &sky.air_sun) {
                 u.bg[0] = 2.0;
+                u.air = [
+                    air::Air::forward_azimuth(&inv, scene.camera.eye) as f32,
+                    deep_canvas_scene3d::atmosphere::AERIAL_FAR as f32,
+                    1.0,
+                    0.0,
+                ];
+                u.air_light = v4(s.light, 0.0);
                 if a.sun_disk {
                     let radius = (s.angle.max(0.01) / 2.0).to_radians();
                     let omega = std::f64::consts::TAU * (1.0 - radius.cos());
                     u.sun = v4(s.toward, radius.cos());
-                    u.sun_color = v4(
-                        [0, 1, 2].map(|k| s.light[k] * s.tint[k] / omega),
-                        0.0,
-                    );
+                    u.sun_color = v4([0, 1, 2].map(|k| s.light[k] * s.tint[k] / omega), 0.0);
                 }
             } else if let Some(l) = sky.sun.as_ref().and_then(|id| {
                 scene

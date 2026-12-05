@@ -104,8 +104,9 @@ pub struct Counts {
     pub cascades_drawn: Vec<u32>,
     /// How many environment cubes the renderer has prefiltered (#422).
     pub env_builds: u32,
-    pub air_builds: u32,
-    pub sky_view_builds: u32,
+    pub environment: Option<(u64, bool, bool, Option<u64>)>,
+    pub air: Option<[(u64, bool); 4]>,
+    pub air_sun: Option<(String, [f64; 3], [f64; 3])>,
     /// This frame's cascade split distances along the view axis, from the near plane to the
     /// last cascade's far end (#422).
     pub cascade_splits: Vec<f64>,
