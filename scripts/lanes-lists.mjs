@@ -1224,3 +1224,14 @@ byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
 redrafted['tests/acceptance/238/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
 redrafted['tests/acceptance/238-redraft-4663-b/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
 byHand.push('tests/acceptance/238/budgets.test.ts', 'tests/acceptance/238-redraft-4663-b/budgets.test.ts');
+const redrafted4688b9 = [
+  ['3017', 'budget.test.ts', true], ['3033', 'budgets.test.ts', true], ['3218', 'budgets.test.ts'], ['3224', 'ac7-budget.test.ts', true],
+  ['3225', 'ac7-budget.test.ts', true], ['3233', 'budgets.test.ts'], ['3235', 'ac9-budget.test.ts'], ['3236', 'ac9-budgets.test.ts'],
+  ['3237', 'budget.test.ts'], ['3256', 'ac7-budget.test.mjs'], ['3258', 'ac6-budget.test.ts'], ['3263', 'ac06-budget.test.ts'],
+  ['3264', 'ac06-budget.test.ts'], ['3266', 'ac7-budget.test.ts', true], ['3443', 'ac6-goldens-and-budget.test.ts'],
+];
+for (const [n, file, helpers] of redrafted4688b9) {
+  redrafted[`tests/acceptance/${n}/${file}`] = `tests/acceptance/${n}-redraft-4688/`;
+  if (helpers) redrafted[`tests/acceptance/${n}/helpers.ts`] = `tests/acceptance/${n}-redraft-4688/`;
+  byHand.push(`tests/acceptance/${n}/${file}`);
+}
