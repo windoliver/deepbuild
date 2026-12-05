@@ -154,7 +154,9 @@ impl Hub<'_> {
         threads: usize,
         planted: Option<Planted>,
     ) -> Result<Value, Value> {
-        let run = Run::new(None).expect("the unplanted runner");
+        let run = Run::new(None)
+            .expect("the unplanted runner")
+            .planting(self.physics_planted());
         let mut listed: Vec<(&String, &Value)> =
             doc["worlds"].as_object().into_iter().flatten().collect();
         listed.sort_by(|a, b| a.0.cmp(b.0));
@@ -310,7 +312,7 @@ impl Hub<'_> {
             "wall_ns": wall,
         });
         if s.bake {
-            out["bakes"] = bakes(doc, &ids, s.steps, pool, threads)?;
+            out["bakes"] = bakes(doc, &ids, s.steps, pool, threads, self.physics_planted())?;
         }
         Ok(out)
     }
@@ -397,6 +399,7 @@ fn bakes(
     steps: u64,
     pool: &Workers,
     threads: usize,
+    planted: deep_canvas_physics::Planted,
 ) -> Result<Value, Value> {
     let store = std::env::temp_dir().join(format!("deep-steps-bakes-{}", std::process::id()));
     let calls: Vec<Value> = ids
@@ -407,7 +410,7 @@ fn bakes(
             json!({"call": "bake", "scene": doc, "world": id, "steps": steps, "store": dir})
         })
         .collect();
-    let replies = deep_play::worlds::bakes(Some((pool as &dyn Pool, threads)), &calls);
+    let replies = deep_play::worlds::bakes(Some((pool as &dyn Pool, threads)), &calls, planted);
     let mut out = Map::new();
     let mut refused = None;
     for (id, r) in ids.iter().zip(replies) {

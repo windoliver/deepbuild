@@ -274,7 +274,7 @@ impl Rapier {
         let mut out = Vec::new();
         let h = self.step_flicks;
         let t0 = (self.step as i64 - 1) * h;
-        let at_step = deep_canvas_physics::planted("joint_velocity_crossing_at_step");
+        let at_step = self.module.is("joint_velocity_crossing_at_step");
         for (((output, o), r0), r1) in self.watched.iter().zip(before).zip(&after) {
             let (Some(r0), Some(r1)) = (r0, r1) else {
                 continue;
@@ -388,12 +388,11 @@ impl Rapier {
     }
 
     fn planted_speeds(&self, all: &mut [JointState]) {
-        let planted = deep_canvas_physics::planted;
         let (coordinate, zero) = (
-            planted("joint_velocity_reads_coordinate"),
-            planted("joint_velocity_reads_zero"),
+            self.module.is("joint_velocity_reads_coordinate"),
+            self.module.is("joint_velocity_reads_zero"),
         );
-        let from_last_step = planted("joint_velocity_from_last_step");
+        let from_last_step = self.module.is("joint_velocity_from_last_step");
         let rate = 1.0 / f64::from(self.world.integration_parameters.dt);
         for s in all.iter_mut().filter(|s| s.velocity.is_some()) {
             let last = self.last_coordinates.iter().find(|(id, _)| *id == s.id);
@@ -409,7 +408,7 @@ impl Rapier {
     }
 
     pub(crate) fn hold_coordinates_after_step(&mut self) {
-        if deep_canvas_physics::planted("joint_velocity_from_last_step") {
+        if self.module.is("joint_velocity_from_last_step") {
             let states = self.joint_states().into_iter();
             self.coordinates_after_step =
                 states.filter_map(|s| Some((s.id, s.coordinate?))).collect();

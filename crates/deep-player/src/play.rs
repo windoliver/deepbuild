@@ -485,7 +485,13 @@ impl Played {
             out.insert(name, v);
         }
         let paths = self.paths();
-        if let Value::Object(read) = deep_play::read::values(&self.sched, &self.session, &paths) {
+        if let Value::Object(read) = deep_play::read::values(
+            &self.sched,
+            &self.session,
+            &paths,
+            None,
+            &mut Default::default(),
+        ) {
             out.extend(read);
         }
         for (id, c) in self
@@ -917,7 +923,7 @@ fn worlds(
                         .join("; ")
                 ))
             })?;
-        let kept = deep_play::derive::kept(form, id, &w, track, &[], false)
+        let kept = deep_play::derive::kept(form, id, &w, track, &[], false, Default::default())
             .map_err(|r| refusal(format!("the world {id}'s inputs are refused: {}", r.what)))?;
         let step = step_flicks(&w);
         steps.push(step);

@@ -226,6 +226,7 @@ pub struct Rapier {
     step_flicks: i64,
     /// #523's planted twin, if any.
     pub twin: Twin,
+    pub module: deep_canvas_physics::Planted,
     last_coordinates: Vec<(String, f64)>,
     coordinates_after_step: Vec<(String, f64)>,
     motors: Vec<(String, ImpulseJointHandle, JointKind, Motor)>,
