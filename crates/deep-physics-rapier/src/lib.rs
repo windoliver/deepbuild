@@ -222,6 +222,7 @@ pub struct Rapier {
     jams: Vec<String>,
     /// #523: each output watching levels on a joint's reading: (output, joint, read, levels).
     watched: Vec<(String, Output)>,
+    pushes_read: bool,
     /// The world's step length, flicks, which a crossing's time counts in.
     step_flicks: i64,
     /// #523's planted twin, if any.
@@ -841,6 +842,7 @@ impl Backend for Rapier {
             .filter(|(_, o)| !o.crossings.is_empty())
             .map(|(id, o)| (id.clone(), o.clone()))
             .collect();
+        self.pushes_read = w.outputs.values().any(joints::reads_pushes);
         self.step_flicks = deep_canvas_physics::occurrence::step_flicks(w);
         self.last.clear();
         self.shapes = w.shapes.clone();
