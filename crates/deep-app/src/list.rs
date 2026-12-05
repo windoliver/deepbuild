@@ -579,6 +579,7 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
             let (word, entry) = table.row(&id, now);
             Session {
                 hooks: table.hooks(&id),
+                doing: with_landing(&table, &id, None),
                 id,
                 title,
                 project: None,
@@ -587,7 +588,6 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
                 since: None,
                 unread: false,
                 why: String::new(),
-                doing: with_landing(&table, &id, None),
                 flag: None,
             }
         })
