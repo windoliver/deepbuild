@@ -2506,7 +2506,7 @@ impl Live {
                     };
                     if let Some(bgra) = view.pixels() {
                         if let Ok(name) =
-                            crate::view3d::write_final(&self.args.out, &bgra, view.size)
+                            crate::view3d_reply::write_final(&self.args.out, &bgra, view.size)
                         {
                             finals.insert(v.session.to_string(), json!(name));
                         }
@@ -2554,7 +2554,7 @@ impl Live {
             if rung == Rung::Placeholder && self.args.capture.contains(&frame) {
                 let size = self.sessions[s].size.unwrap_or([1, 1]);
                 let bgra = crate::liveview::placeholder_picture(size);
-                if let Ok(name) = crate::view3d::write_final(&self.args.out, &bgra, size) {
+                if let Ok(name) = crate::view3d_reply::write_final(&self.args.out, &bgra, size) {
                     finals.insert(s.to_string(), json!(name));
                 }
             }

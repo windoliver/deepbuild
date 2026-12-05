@@ -39,6 +39,7 @@ mod fix;
 mod fixtures;
 mod flat;
 mod flows2d;
+mod frame_guard;
 mod frames;
 mod full_lane;
 mod golden;
@@ -56,6 +57,7 @@ mod liveview;
 mod lod;
 mod look_ops;
 mod marks2d;
+mod marks2d_call;
 mod material_at;
 mod op_transition;
 mod opframe;
@@ -69,6 +71,7 @@ mod print2d;
 mod probes;
 mod records;
 mod reference;
+mod refusal;
 mod regions;
 mod relation;
 mod reseed;
@@ -93,6 +96,8 @@ mod trails;
 mod validation;
 mod video;
 mod view3d;
+mod view3d_args;
+mod view3d_reply;
 mod waiver;
 mod warm;
 #[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
@@ -584,6 +589,8 @@ pub enum Planted {
     ReaderCountsEveryProcess,
     JudgeIgnoresGpuOthers,
     ReaderZeroWhenUnread,
+    JudgesTimeAlone,
+    CountsClearAsWritten,
     /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
     TimesEachPassAlone,
     TakesFirstMeasurementAsLimit,
@@ -1064,6 +1071,8 @@ impl Planted {
             "reader_counts_every_process" => Planted::ReaderCountsEveryProcess,
             "judge_ignores_gpu_others" => Planted::JudgeIgnoresGpuOthers,
             "reader_zero_when_unread" => Planted::ReaderZeroWhenUnread,
+            "judges_time_alone" => Planted::JudgesTimeAlone,
+            "counts_clear_as_written" => Planted::CountsClearAsWritten,
             "times_each_pass_alone" => Planted::TimesEachPassAlone,
             "takes_first_measurement_as_limit" => Planted::TakesFirstMeasurementAsLimit,
             "holds_input" => Planted::HoldsInput,
