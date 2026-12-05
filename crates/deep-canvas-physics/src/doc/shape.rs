@@ -1,6 +1,7 @@
 #[derive(Clone, Debug, PartialEq)]
 pub struct Material {
     pub friction: f64,
+    pub friction_static: Option<f64>,
     pub restitution: f64,
     pub density: Option<f64>,
     pub rolling_resistance: f64,

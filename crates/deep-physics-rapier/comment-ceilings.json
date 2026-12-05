@@ -6,7 +6,7 @@
   "crates/deep-physics-rapier/src/cast.rs": 43,
   "crates/deep-physics-rapier/src/channels.rs": 28,
   "crates/deep-physics-rapier/src/character.rs": 101,
-  "crates/deep-physics-rapier/src/dim2.rs": 31,
+  "crates/deep-physics-rapier/src/dim2.rs": 30,
   "crates/deep-physics-rapier/src/forces.rs": 12,
   "crates/deep-physics-rapier/src/fp.rs": 16,
   "crates/deep-physics-rapier/src/inputs.rs": 59,
