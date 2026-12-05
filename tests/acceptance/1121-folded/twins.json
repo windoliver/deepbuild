@@ -12,7 +12,7 @@
     "chrome-batch-dropped"
   ],
   "#1121.b19c4794": [
-    "load-before-tracked"
+    "load-untracked-slow-scan"
   ],
   "#1121.8a098019": [
     "load-untracked-slow-scan"

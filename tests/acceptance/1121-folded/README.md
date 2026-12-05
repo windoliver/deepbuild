@@ -26,7 +26,7 @@ needs. `lane.json` puts the folder in `alone` (it runs other suites' hubs, hosts
 | `#1121.2bf6e9e2` 348 jsonrpc AC4 tests pass, same machine | `python.test.mjs` › `#1121.2bf6e9e2 on the same machine…` | The Spark (Linux) | `distro-python-hidden` |
 | `#1121.571f23e3` no install grant for an interpreter under home or holding the package | `grant.test.mjs` › `#1121.571f23e3 …` | The Spark and a reference Mac (any Linux or macOS) | `home-install-granted` |
 | `#1121.b5b700b7` macOS scene still yields `PrimitiveBatch::Chrome`; #1434's suites pass | `chrome.test.mjs` › headless (ac1-ac5, redraft-ac4) and live (ac6-ac8, by hand) | macOS with Metal; the live half a reference Mac's screen with `DEEP_1434_LIVE=1` | `chrome-batch-dropped` |
-| `#1121.b19c4794` Linux: on `loaded`, the package's process is tracked | `tracked.test.mjs` › `#1121.b19c4794 …` | The Spark (Linux) | `load-before-tracked` |
+| `#1121.b19c4794` Linux: on `loaded`, the package's process is tracked | `tracked.test.mjs` › `#1121.b19c4794 …` | The Spark (Linux) | `load-untracked-slow-scan` |
 | `#1121.8a098019` 348 places passes on Linux, unchanged | `tracked.test.mjs` › `#1121.8a098019 …` | The Spark (Linux) | `load-untracked-slow-scan` |
 | `#1121.fb8be588` off macOS `lists_1477`'s memory verdict INCONCLUSIVE/BLOCKED naming the platform | `lists-linux.test.mjs` | The Spark (Linux), with a display | `footprint-off-mac` |
 | `#1121.57264dc8` on macOS `lists_1477` judges as today; #1477's tests pass | `lists-mac.test.mjs` | A reference Mac, quiet (timed) | `mac-footprint-unread` |
@@ -67,8 +67,7 @@ the list"), so that list is unchanged. No twin edits a file under the test paths
 |---|---|---|---|
 | `distro-python-hidden` | `packages/supervisor/src/bubblewrap.ts` | the Linux sandbox binds `/dev/null` over the distribution's python3 | the JSON-RPC example and pycheck on Linux |
 | `home-install-granted` | `packages/extension-host/src/package-process.ts` | `interpreter()` grants any install three folders deep, home and package folder included | grant |
-| `load-before-tracked` | `packages/extension-host/src/package-process.ts` | the Linux load no longer waits for `supervisor.lives(run)` | tracked |
-| `load-untracked-slow-scan` | `packages/extension-host/src/package-process.ts`, `packages/supervisor/src/supervisor.ts` | the Linux load no longer waits for `supervisor.lives(run)`, and the supervisor scans for new processes once a minute | places on Linux |
+| `load-untracked-slow-scan` | `packages/extension-host/src/package-process.ts`, `packages/supervisor/src/supervisor.ts` | the Linux load no longer waits for `supervisor.lives(run)`, and the supervisor scans for new processes once a minute | tracked and places on Linux |
 | `chrome-batch-dropped` | `vendor/gpui-pre/src/scene.rs` | the batch iterator skips a chrome primitive on macOS too | #1434's suites |
 | `footprint-off-mac` | `crates/deep-app/lists_1477.rs` | off macOS the working set reads 0, so the arm reads measured | lists-linux |
 | `mac-footprint-unread` | `crates/deep-app/lists_1477.rs` | on macOS the footprint is never read | #1477's tests |
@@ -89,6 +88,6 @@ the list"), so that list is unchanged. No twin edits a file under the test paths
   criterion stays open.
 - **`#1121.57264dc8`, "#1477's tests"**: the lane-run files, `built.test.ts` and `redraft/record.test.ts`;
   `record.test.ts` is by hand behind its redraft.
-- **`#1121.b19c4794`'s twin** depends on the scan not having tracked the package by the time `load` returns; expected,
-  not shown.
+- **`#1121.b19c4794`'s twin** is `load-untracked-slow-scan`: `load-before-tracked` alone let the test pass on that
+  twin under load (z1121x), since the 100 ms scan tracks the process before `load` returns.
 - `lane.json` is new here; whoever lands the folder may move its entries into `scripts/lanes-lists.mjs` instead.
