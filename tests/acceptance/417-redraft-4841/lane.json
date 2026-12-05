@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: both files build deep-text and deep-canvas-render with cargo, as the first draft in tests/acceptance/417 builds deep-canvas-render, deep-motion and deep-text and runs alone, and fallback.test.ts rasters the caption fixture with them" }
