@@ -1,0 +1,16 @@
+{
+  "issue": 1051,
+  "criterion": "#1051.5d64e78e",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-04T17:17:07Z",
+  "screenshots": {
+    "flat-low.png": "48d701eca84cc2744bdfe8a847cb9fb1b11eee24e306efaddde2d1f9611ff3f8",
+    "flat-high.png": "544f47ff895c6f6e14e57e4010c8b658287582ce0bb85ca92353afd0474748d8",
+    "round-low.png": "83245447cf5a6976ad2c99374d4857ffa03eb90bfba2d5b630cc17b942e3008a",
+    "round-high.png": "8bbeba6e9a59dde3b9159b4b5d0d38b8b884bc295b3da648bddac2c979374a1f",
+    "dashes.apng": "948225e523b9535d21e22993c0425e1e8f17af76fe762d03d686d1244ab5f5e2"
+  },
+  "note": "Checked each against the issue. flat-low.png and flat-high.png: the flat ribbon stands upright in the plane of its course and arcs from the kettle's spout to the jar's mouth, grey with blue dashes; at 1.75 s it is visibly wider than at 0.25 s, and the kettle has moved toward the camera with the ribbon's start still on its spout. round-low.png and round-high.png: the round tube on the same course, thicker at the higher value, its dashes clear. dashes.apng: 30 flat frames in which the dashes march from the kettle to the jar. An earlier draw with the flat strip lying horizontal read as a hairline from this camera and was called not right; the strip was stood upright before this call.",
+  "maker": {"agent":{"model":"Opus 5.5","session":null}}
+}

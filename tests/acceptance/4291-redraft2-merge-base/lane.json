@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and timing: ac6-budgets.test.ts builds the release deep-physics with cargo into this checkout's target/ and the merge base of HEAD and origin/main's in its own checkout and CARGO_TARGET_DIR, then times audits, judged on each run's idle cores", "timed": ["ac6-budgets.test.ts"] }

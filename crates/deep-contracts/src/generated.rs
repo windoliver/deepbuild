@@ -11680,6 +11680,41 @@ deep_contracts::record!(LeaseStale {
 } [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
 } {}}
 
+deep_contracts::hub! {{
+#[derive(Debug, Clone, PartialEq)]
+pub struct MachineSleptKind;
+
+impl Contract for MachineSleptKind {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        deep_contracts::constant(node, at, "\"machine.slept\"").map(|()| Self)
+    }
+    fn write_json(&self, out: &mut String) {
+        out.push_str("\"machine.slept\"");
+    }
+}
+
+deep_contracts::record!(MachineSleptData {
+    pub from: i64 => req, RULE_4;
+    pub to: i64 => req, RULE_4;
+    pub slept_ms: i64 => req, RULE_4;
+} [req from, req slept_ms, req to]);
+
+deep_contracts::record!(MachineSlept {
+    pub v: AcceptanceStateV => req;
+    pub id: String => req, RULE_0;
+    pub kind: MachineSleptKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: MachineSleptData => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
 deep_contracts::hook! {{
 deep_contracts::enumeration!(McpHandshakeProtocolVersion ["2025-06-18" => Ok(Self::V20250618), "2025-11-25" => Ok(Self::V20251125)]);
 
@@ -19842,6 +19877,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "lease.released@1" => deep_contracts::hub!({deep_contracts::encode::<LeaseReleased>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "lease.released@2" => deep_contracts::hub!({deep_contracts::encode::<LeaseReleasedV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "lease.stale@1" => deep_contracts::hub!({deep_contracts::encode::<LeaseStale>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "machine.slept@1" => deep_contracts::hub!({deep_contracts::encode::<MachineSlept>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "mcp.handshake@1" => deep_contracts::hook!({deep_contracts::encode::<McpHandshake>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "mcp.meta@1" => deep_contracts::hook!({deep_contracts::encode::<McpMeta>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "mcp.remote_called@1" => deep_contracts::hook!({deep_contracts::encode::<McpRemoteCalled>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
