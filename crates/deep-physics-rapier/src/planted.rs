@@ -69,6 +69,7 @@ pub enum Kit {
     WholeUnderwater,
     InflateDropped,
     TearsLate,
+    TearsEarly,
 }
 
 /// What a planted restore leaves out of the checkpoint it loads.

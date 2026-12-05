@@ -417,13 +417,14 @@ fn over(s: &State, w: &World, soft: &str, strain: f64) -> Option<[u32; 2]> {
 }
 
 pub(super) fn tear_of(t: &Trace, w: &World, soft: &str, strain: f64) -> Reading {
-    let stretched =
-        (1..t.states.len()).find_map(|k| over(&t.states[k], w, soft, strain).map(|e| (k, e)));
     let torn = t
         .rows
         .iter()
         .find(|r| kind_is(r, "tear") && r.raw.a == soft)
         .map(|r| r.step as usize);
+    let before_the_tear = torn.map_or(t.states.len(), |k| (k + 1).min(t.states.len()));
+    let stretched =
+        (1..before_the_tear).find_map(|k| over(&t.states[k], w, soft, strain).map(|e| (k, e)));
     let addressed = |e: [u32; 2]| {
         let named = w.soft.get(soft).map(|s| &s.addresses);
         e.map(|i| named.and_then(|a| a.get(i as usize)).cloned())
@@ -435,8 +436,11 @@ pub(super) fn tear_of(t: &Trace, w: &World, soft: &str, strain: f64) -> Reading 
     if let Some((k, _)) = stretched {
         r.extra.insert("answer".into(), json!(k as f64));
     } else {
-        let say = torn.map_or_else(|| "no step".into(), |k| format!("step {k}"));
-        r.broke = Some(format!("{soft}'s tear occurrence is at {say}, and the kit measures no edge of it past {} × its rest length at any step", 1.0 + strain));
+        let (say, by) = torn.map_or_else(
+            || ("no step".into(), "at any step".into()),
+            |k| (format!("step {k}"), format!("by step {k}")),
+        );
+        r.broke = Some(format!("{soft}'s tear occurrence is at {say}, and the kit measures no edge of it past {} × its rest length {by}", 1.0 + strain));
     }
     r
 }

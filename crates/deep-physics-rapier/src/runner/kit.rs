@@ -148,7 +148,7 @@ pub fn test_backend(name: &str) -> Option<&'static TestBackend> {
 
 /// The planted programs this file runs: two planted kits, two planted backend wrappers over Rapier
 /// and the planted recipe.
-pub const PLANTED: [&str; 13] = [
+pub const PLANTED: [&str; 14] = [
     "kit_runs_excluded",
     "kit_without_soft_body_fixtures",
     "soft_never_steps",
@@ -157,6 +157,7 @@ pub const PLANTED: [&str; 13] = [
     "buoyancy_whole_sphere",
     "balloon_drops_inflate",
     "tear_at_twice_strain",
+    "tear_at_half_strain",
     "spring_held_over_substeps",
     "kit_admits_unfixtured",
     "pair_filter_default",
@@ -179,6 +180,7 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "buoyancy_whole_sphere" => run.twin = Twin::Kit(Kit::WholeUnderwater),
         "balloon_drops_inflate" => run.twin = Twin::Kit(Kit::InflateDropped),
         "tear_at_twice_strain" => run.twin = Twin::Kit(Kit::TearsLate),
+        "tear_at_half_strain" => run.twin = Twin::Kit(Kit::TearsEarly),
         "spring_held_over_substeps" => run.twin = Twin::Kit(Kit::SpringHeld),
         _ => return false,
     }
