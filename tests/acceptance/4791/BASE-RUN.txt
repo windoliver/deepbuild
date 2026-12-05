@@ -1,11 +1,14 @@
-# NO_COLOR=1 npx vitest run tests/acceptance/4791/ --testTimeout=600000 --no-file-parallelism --reporter=verbose (Node 24.22.0)
-# base 28494ca9a plus tests/acceptance/4791; deep-show, deep-hook, deep-evidence built at base; load about 150
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/4791/ --testTimeout=600000 --no-file-parallelism --reporter=verbose
+Base commit: 28494ca9a
+Node: v24.22.0
+Load: 13:38  up 11 days,  7:28, 2 users, load averages: 14.46 11.52 7.67
 
- RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/agent-a4795c100c4a76959
 
- × tests/acceptance/4791/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 63677ms
+ RUN  v5.0.5 ~/private/deepbuild-core/.claude/worktrees/agent-a4795c100c4a76959
+
+ × tests/acceptance/4791/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 27079ms
    → exit 0, stdout "", stderr "", png 140 bytes: expected +0 not to be +0 // Object.is equality
- ✓ tests/acceptance/4791/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 66395ms
+ ✓ tests/acceptance/4791/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 888ms
 
 ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
 
@@ -24,6 +27,6 @@ AssertionError: exit 0, stdout "", stderr "", png 140 bytes: expected +0 not to 
 
  Test Files  1 failed (1)
       Tests  1 failed | 1 passed (2)
-   Start at  23:59:33
-   Duration  145.52s (tests 100%)
+   Start at  13:37:52
+   Duration  37.26s (tests 100%)
 
