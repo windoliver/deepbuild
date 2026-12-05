@@ -151,6 +151,14 @@ export function claudeSession(hub, id) {
   return (event, extra = {}, options = {}) => hook(hub, 'claude-code', event, { session_id: id, transcript_path: transcript, cwd: hub.work, hook_event_name: event, ...extra }, options);
 }
 
+export function boundClaudeSession(hub, id) {
+  const folder = join(hub.home, '.claude', 'projects', hub.work.replace(/[^0-9A-Za-z]/g, '-'));
+  mkdirSync(folder, { recursive: true });
+  const transcript = join(folder, `${id}.jsonl`);
+  writeFileSync(transcript, '');
+  return (event, extra = {}, options = {}) => hook(hub, 'claude-code', event, { session_id: id, transcript_path: transcript, cwd: hub.work, hook_event_name: event, ...extra }, options);
+}
+
 export function codexSession(hub, agent, id) {
   const tag = id.slice(0, 8);
   return (event, extra = {}, options = {}) => hook(hub, agent, event, { session_id: id, transcript_path: null, cwd: hub.work, hook_event_name: event, model: 'gpt-test', permission_mode: 'default', ...(event === 'SessionStart' ? {} : { turn_id: `turn-${tag}` }), ...extra }, options);

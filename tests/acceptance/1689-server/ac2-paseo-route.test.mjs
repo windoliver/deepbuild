@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AC2, acked, claudeSession, FAKES, paseoSession, relayedOwner, said, startHub, stdoutOf, unheld } from './helpers.mjs';
+import { AC2, acked, boundClaudeSession, FAKES, paseoSession, relayedOwner, said, startHub, stdoutOf, unheld } from './helpers.mjs';
 
 const FAKE = FAKES.paseoCopy.name;
 
 test(`${AC2} AC2: a fake adapter with paseo's facts and parts has its line on a session Claude Code's hooks bound relayed with the owner named, as paseo's is`, async (t) => {
   const hub = await startHub(t);
   const session = 'aaaaaaaa-1689-4d00-8000-000000000001';
-  const start = await claudeSession(hub, session)('SessionStart', { source: 'startup' });
+  const start = await boundClaudeSession(hub, session)('SessionStart', { source: 'startup' });
   t.diagnostic(`claude-code: ${said(start)}`);
   assert.ok(acked(start), `the hub refused Claude Code's SessionStart: ${said(start)}`);
   const paseo = await paseoSession(hub, 'paseo', session, 'p0aseo01')('agent.turn.before', { turn_id: 'turn-p1' });

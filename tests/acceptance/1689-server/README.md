@@ -114,8 +114,13 @@ export is the shipped adapter's parts (`shipped().get('<agent>')` from `packages
 - `drevantic`: Codex's facts and parts.
 
 No session here needs verifying: every decision driven is read from the acknowledgement or the reply, which the hub
-writes before the core verifies anything, so no transcript or rollout is placed for any agent (Codex's lines carry
-`transcript_path: null`, which its schema allows; Claude Code's name an empty file under the home).
+writes before the core verifies anything, so no transcript or rollout is placed for those agents (Codex's lines carry
+`transcript_path: null`, which its schema allows; Claude Code's in test 3 name an empty file at the home's top). The
+one exception is test 1's Claude Code session: paseo's owner relay names a session's agent only once the core has
+established that session (`session-state.ts` `verify`), and a Claude Code session is established only when its
+transcript lies under `~/.claude/projects` of the hub's home. So that session's transcript is an empty file at
+`<home>/.claude/projects/<work with each non-alphanumeric character as ->/<session>.jsonl`, where Claude Code's facts
+(`transcripts.path`) and the base look for it.
 
 ## The world
 
@@ -129,7 +134,7 @@ acknowledgement has no `error` and `hold_until_ms` is a number later than its se
 
 ## The tests
 
-1. **`ac2-paseo-route`, the owner relay (593).** A Claude Code session starts. paseo (control), then `quillomere`, each
+1. **`ac2-paseo-route`, the owner relay (593).** A Claude Code session starts, its transcript where the base verifies it. paseo (control), then `quillomere`, each
    sends `agent.turn.before` for that same session: paseo's reply's stdout is `{"owner":"<the session's agent>"}`,
    unheld. The fake must be acknowledged with no error, unheld, and relayed naming the same owner.
 2. **`ac2-paseo-route`, the app answer (593).** paseo (control) sends `agent.permission.after` in a session of its own
@@ -149,7 +154,11 @@ line on a session it bound itself would be relayed to itself.
 
 ## At the base
 
-Not run by this job (no build, no test; only `node --check` on each file). Expected, from the base's code:
+Not run by this job (no build, no test; only `node --check` on each file). The coordinator's base run of the first
+draft failed tests 2 to 4 at the fake's assertion, as expected, and test 1 at its paseo control: paseo's line got the
+empty reply, since the Claude Code session's transcript lay outside `~/.claude/projects`, the core never established
+the session, and `paseoOwner` found no owner. The redraft places that transcript where the base looks (see "The
+fakes"); the other three tests are unchanged. Expected, from the base's code:
 
 1. Fails at `relayedOwner(fake)`: the fake's line goes to `hook`, which records it and answers the empty reply
    (`{"v":1,"exit":0,"stdout":"","stderr":""}`), so no owner is named.
