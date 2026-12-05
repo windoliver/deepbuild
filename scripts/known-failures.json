@@ -241,6 +241,32 @@
       "reason": "retired by #4723's blind redrafts: the first draft accepts a document only when deep show --check exits 0, and since #1723 (#1723's criterion: a presented document with no run never reads PASS) a presented document with no recorded run reads INCONCLUSIVE and exits 3, so this test fails on main however the pack is bound; tests/acceptance/1820-redraft-4723/ and tests/acceptance/1820-redraft2-4723/ are its tests (each passes at main 4746e2084 and on #4723's branch, and its twins fail it). It still runs and reads as LISTED.",
       "approval": "#4723, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; two blind redrafts written from #1820, #3525, the design and base 4746e2084 both pass",
       "redraft": "tests/acceptance/1820-redraft-4723/"
+    },
+    {
+      "id": "tests/acceptance/4395/budget.test.mjs › AC1: on a 30-day record of 100k events, 5k claims and 2k asks, inbox.read and sessions.read execute in < 2 ms p95 and >= 10x faster than unindexed scans",
+      "note": "",
+      "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04, since on the 30-day record both reads' cost sits in the primary keys and the events indexes an unindexed reading keeps (1.0-1.1x with every read a SEARCH); this first draft holds the < 2 ms p95 and the 10x in one test, and tests/acceptance/4395-redraft-ac1/ holds the < 2 ms p95 alone. It still runs and reads as LISTED.",
+      "approval": "#4395, the owner's choice in the #4395 session on 2026-12-04 (\"Drop the 10x clause\"); the issue body's Amendments section records it",
+      "redraft": "tests/acceptance/4395-redraft-ac1/"
+    },
+    {
+      "id": "tests/acceptance/4395-redraft-ac1/latency.test.mjs › #4395 criterion 1: inbox.read and sessions.read on a 30-day record › inbox.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped",
+      "note": "",
+      "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04; this blind redraft's other test for the method, under 2 ms at p95, is the criterion's. It still runs and reads as LISTED.",
+      "approval": "#4395, the owner's choice in the #4395 session on 2026-12-04 (\"Drop the 10x clause\"); the issue body's Amendments section records it"
+    },
+    {
+      "id": "tests/acceptance/4395-redraft-ac1/latency.test.mjs › #4395 criterion 1: inbox.read and sessions.read on a 30-day record › sessions.read is at least 10x faster than the same read with the projection tables' secondary indexes dropped",
+      "note": "",
+      "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04; this blind redraft's other test for the method, under 2 ms at p95, is the criterion's. It still runs and reads as LISTED.",
+      "approval": "#4395, the owner's choice in the #4395 session on 2026-12-04 (\"Drop the 10x clause\"); the issue body's Amendments section records it"
+    },
+    {
+      "id": "tests/acceptance/4395/plans.test.mjs › AC1: a planted schema omitting the asks(status, deadline) index fails the query-plan check",
+      "note": "",
+      "reason": "retired by #4395's blind redrafts: in a whole-file run this first draft's planted test reads the record the file's first test seeded, which that test's t.after has already removed, so it fails with \"Cannot open database because the directory does not exist\" (it passes run alone). tests/acceptance/4395-redraft-planted/ and tests/acceptance/4395-redraft2-planted/ are its tests: each seeds its own record, and each passes at its head and fails at base 5aee25592. It still runs and reads as LISTED.",
+      "approval": "#4395, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/4395-redraft-planted/"
     }
   ]
 }
