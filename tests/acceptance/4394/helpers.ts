@@ -338,6 +338,7 @@ export class Replica {
   }
   private next(ms: number): Promise<Obj> {
     return new Promise((resolve) => {
+      // deadline: cleared by the replica's next reply line, so a hang becomes a result
       const timer = setTimeout(() => resolve({ timedOut: ms }), ms);
       this.waiting.push((line) => { clearTimeout(timer); resolve(line); });
     });
@@ -388,6 +389,7 @@ export class RasterProcess {
     this.lines += 1;
     const png = join(this.dir, `l${this.lines}.png`);
     const answer = new Promise<Obj>((resolve) => {
+      // deadline: cleared by the raster process's reply line, so a hang becomes a result
       const timer = setTimeout(() => resolve({ timedOut: true }), 600_000);
       this.waiting.push((line) => { clearTimeout(timer); resolve(line); });
     });
