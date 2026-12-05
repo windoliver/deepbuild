@@ -36,7 +36,7 @@
   "crates/deep-gpu-layer/src/interp_suite/gen.rs": 51,
   "crates/deep-gpu-layer/src/interp_suite/mod.rs": 32,
   "crates/deep-gpu-layer/src/levels.rs": 27,
-  "crates/deep-gpu-layer/src/live.rs": 220,
+  "crates/deep-gpu-layer/src/live.rs": 210,
   "crates/deep-gpu-layer/src/live/canonical.rs": 2,
   "crates/deep-gpu-layer/src/liveview.rs": 138,
   "crates/deep-gpu-layer/src/liveview/history.rs": 26,

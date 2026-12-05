@@ -72,7 +72,14 @@ const KINDS: [(&str, &[(&str, Field)]); 15] = [
             ("impulse_per_length", Field::Num(0.0, f64::MIN)),
         ],
     ),
-    ("drive", &[("force", Field::Num(0.0, f64::MIN))]),
+    (
+        "drive",
+        &[
+            ("force", Field::Num(0.0, f64::MIN)),
+            ("stall", Field::Line),
+            ("free_speed", Field::Line),
+        ],
+    ),
     ("steer", &[("angle", Field::Num(0.0, f64::MIN))]),
     ("brake", &[("force", Field::Num(0.0, 0.0))]),
 ];
@@ -99,6 +106,7 @@ enum Field {
     /// #2371: where a poke lands in place of its point, a body's anchor written `ID#anchor`.
     Address,
     Ray,
+    Line,
 }
 
 /// Where a derived input comes from (Input track entries: `on`).
@@ -249,6 +257,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
         Field::Path => v == "strength",
         Field::Address => v.as_str().and_then(anchor_of).is_some(),
         Field::Ray => v.get("origin").is_some_and(three) && v.get("dir").is_some_and(three),
+        Field::Line => v.as_f64().is_some_and(|x| x > 0.0 && x.is_finite()),
     };
     if ok {
         Ok(v.clone())
@@ -265,6 +274,7 @@ fn field(kind: &str, key: &str, v: &Value, path: &str) -> Result<Value, Box<Refu
             Field::Path => "strength, the field of a force a set sets".into(),
             Field::Address => "a body's anchor, written ID#anchor".into(),
             Field::Ray => "a ray {origin, dir}, three numbers each".into(),
+            Field::Line => "a number above 0".into(),
         };
         Err(bad(path.into(), v, format!("{path} must be {want}")))
     }
@@ -311,6 +321,7 @@ fn own(kind: &str) -> Map<String, Value> {
         // A poke's fields have no default: it takes the point or address, the impulse or push
         // and the radius it is written with.
         .filter(|_| kind != "poke")
+        .filter(|(_, f)| !matches!(f, Field::Line))
         // #182: a launch's vertical, a jump's height and a place's pose have no default (a jump
         // without a height takes its body's own), nor a move's velocity beside a grab's `to`.
         .filter(|(n, _)| {
@@ -326,7 +337,9 @@ fn own(kind: &str) -> Map<String, Value> {
                 Field::Bool(b) => json!(b),
                 Field::Plane => json!("view"),
                 Field::Path => json!("strength"),
-                Field::From | Field::Pose | Field::Address | Field::Ray => Value::Null,
+                Field::From | Field::Pose | Field::Address | Field::Ray | Field::Line => {
+                    Value::Null
+                }
             };
             ((*n).to_string(), v)
         })

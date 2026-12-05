@@ -30,10 +30,12 @@
 //! chassis keeps its wheels as they are and writes no wheel occurrence, and wakes on the step a
 //! body under one of its wheels moves or wakes.
 
+use std::collections::BTreeMap;
 use std::f32::consts::PI;
 
 use deep_canvas_physics::backend::{
-    about_x, Canonical, ShapeRef, VehicleState, WheelState, HELD_FIELDS, WHEEL_FIELDS,
+    about_x, Canonical, ShapeRef, VehicleState, WheelState, HELD_FIELDS, HELD_LINE_FIELDS,
+    WHEEL_FIELDS,
 };
 use deep_canvas_physics::doc::{self, World};
 use deep_canvas_physics::occurrence::{self, Payload, Raw};
@@ -46,6 +48,7 @@ use crate::v3;
 
 /// The tag that starts the vehicles a checkpoint carries after the world's bytes.
 const TAG: &[u8] = b"deep.vehicles@1";
+const LINE_TAG: &[u8] = b"deep.vehicle-lines@1";
 
 /// #251's planted wrong programs, each one criterion's.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -100,6 +103,8 @@ struct Car {
     brake: f32,
     turned: Vec<f32>,
     touch: Vec<Option<ColliderHandle>>,
+    free: f32,
+    pushes: f32,
 }
 
 /// What a checkpoint carries of one body: its controller, held inputs, spin rates and contacts.
@@ -393,6 +398,8 @@ impl Vehicles {
                     brake: 0.0,
                     touch: vec![None; turned.len()],
                     turned,
+                    free: 0.0,
+                    pushes: 0.0,
                 })
             })
             .collect();
@@ -412,11 +419,23 @@ impl Vehicles {
     pub(crate) fn hold(&mut self, id: &str, kind: &str, value: f64) -> bool {
         let Some(c) = self.car(id) else { return false };
         match kind {
-            "drive" => c.drive = value as f32,
+            "drive" => (c.drive, c.free) = (value as f32, 0.0),
             "steer" => c.steer = value as f32,
             _ => c.brake = value as f32,
         }
         true
+    }
+
+    pub(crate) fn hold_line(&mut self, id: &str, stall: f64, free: f64) -> bool {
+        let Some(c) = self.car(id) else { return false };
+        (c.drive, c.free) = (stall as f32, free as f32);
+        true
+    }
+
+    pub(crate) fn aim(&mut self, caps: &BTreeMap<String, f64>) {
+        for c in self.cars.iter_mut().filter(|c| c.free > 0.0) {
+            c.pushes = caps.get(&c.id).map_or(c.drive, |f| *f as f32);
+        }
     }
 
     /// A place's reset of body `id`'s wheels: each wheel's spin, spin rate and suspension back at
@@ -647,8 +666,8 @@ impl Vehicles {
             let mut pushed = n * load;
             rb.add_force_at_point(pushed, p, false);
             // A drive pushes each touching driving wheel along its heading by its share.
-            if c.brake <= 0.0 && spec.drives && c.drive != 0.0 {
-                let drive = forward * (c.drive / drives);
+            if c.brake <= 0.0 && spec.drives && c.force() != 0.0 {
+                let drive = forward * (c.force() / drives);
                 rb.add_force_at_point(drive, p, false);
                 pushed += drive;
             }
@@ -774,6 +793,7 @@ impl Vehicles {
                     drive: f64::from(c.drive),
                     steer: f64::from(c.steer),
                     brake: f64::from(c.brake),
+                    free_speed: (c.free > 0.0).then_some(f64::from(c.free)),
                 }
             })
             .collect()
@@ -784,10 +804,17 @@ impl Vehicles {
     pub(crate) fn canonical(&self) -> Vec<Canonical> {
         let mut out = Vec::new();
         for c in &self.cars {
+            let mut values = vec![c.drive, c.steer, c.brake];
+            let names: &'static [&'static str] = if c.free > 0.0 {
+                values.push(c.free);
+                &HELD_LINE_FIELDS
+            } else {
+                &HELD_FIELDS
+            };
             out.push(Canonical {
                 id: c.id.clone(),
-                values: vec![c.drive, c.steer, c.brake],
-                names: &HELD_FIELDS,
+                values,
+                names,
             });
             let wheels = c
                 .ctl
@@ -826,7 +853,19 @@ impl Vehicles {
             })
             .collect();
         let body = bincode::serialize(&held).expect("vehicles serialize");
-        [TAG, &(body.len() as u64).to_le_bytes(), &body].concat()
+        let out = [TAG, &(body.len() as u64).to_le_bytes(), &body].concat();
+        if self.cars.iter().all(|c| c.free == 0.0) {
+            return out;
+        }
+        let free: Vec<f32> = self.cars.iter().map(|c| c.free).collect();
+        let lines = bincode::serialize(&free).expect("vehicle lines serialize");
+        [
+            out,
+            LINE_TAG.to_vec(),
+            (lines.len() as u64).to_le_bytes().to_vec(),
+            lines,
+        ]
+        .concat()
     }
 
     /// Loads the vehicles a checkpoint's bytes after the world carry; the rest of them.
@@ -844,12 +883,31 @@ impl Vehicles {
             if self.plant == Plant::DropSteer {
                 c.steer = 0.0;
             }
+            c.free = 0.0;
+        }
+        let Some(lines) = after.strip_prefix(LINE_TAG) else {
+            return after;
+        };
+        let (len, lines) = lines.split_at(8.min(lines.len()));
+        let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
+        let (body, after) = lines.split_at(len.min(lines.len()));
+        let free: Vec<f32> = bincode::deserialize(body).unwrap_or_default();
+        for (c, free) in self.cars.iter_mut().zip(free) {
+            c.free = free;
         }
         after
     }
 }
 
 impl Car {
+    fn force(&self) -> f32 {
+        if self.free > 0.0 {
+            self.pushes
+        } else {
+            self.drive
+        }
+    }
+
     /// #2307's planted wrappers: the backend's controller as it is. Its springs, its brake, its
     /// drive and its grip push the chassis as impulses before the step, from the velocities the
     /// last step left, and the step then adds gravity; a wheel whose spring carries no load
@@ -861,7 +919,7 @@ impl Car {
             self.spec.wheels.values().filter(|w| f(w)).count().max(1) as f32
         };
         let (drive, brake) = (
-            self.drive / share(|w| w.drives),
+            self.force() / share(|w| w.drives),
             self.brake / share(|w| w.brakes),
         );
         let braked = self.brake > 0.0;
