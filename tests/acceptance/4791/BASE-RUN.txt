@@ -1,2 +1,18 @@
-BASE-RUN not captured by this job: the Mac was at load 180-240, and npm run build --workspaces plus cargo build for deep-show had not finished.
-The run script /private/tmp/claude-501/s/434647201936/scratchpad/run4791.sh (terminal tab c1) writes its vitest output to /private/tmp/claude-501/s/434647201936/scratchpad/base-run.txt when the builds end.
+# NO_COLOR=1 npx vitest run tests/acceptance/4791/ --testTimeout=600000 --no-file-parallelism --reporter=verbose (Node 24.22.0)
+# base 28494ca9a plus tests/acceptance/4791; target/debug/deep-show and deep-hook built at this commit
+# Fri Dec 04 23:56 PST 2026, load averages about 150
+
+ FAIL  tests/acceptance/4791/cross-version.test.ts [ tests/acceptance/4791/cross-version.test.ts ]
+Error: BLOCKED: deep install of a url-listed pack did not install it (no such route at base): exit 3
+  acme/tiles@1.0.0
+  Assets fetch only on first use after an authority ask or your standing rule.
+ the hub closed the connection before it answered
+ ❯ installOrBlock tests/acceptance/1820/scope/world.ts:110:27
+ ❯ tilesWorld tests/acceptance/4791/world.ts:31:3
+
+ Test Files  1 failed (1)
+      Tests  2 skipped (2)
+
+# Control: tests/acceptance/1820-redraft2-4723/ (the existing suite, same world) at the same base, same build and Node,
+# fails the same way: BLOCKED at installOrBlock, "the hub closed the connection before it answered" (exit 3).
+# Neither test of this suite reached its assertions here.
