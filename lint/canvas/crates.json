@@ -5,7 +5,7 @@
   "serde_derive": { "version": "1.0.229", "class": "compile time only", "why": "The proc macro behind serde's derives: runs in the compiler and ships no code of its own; the code it generates calls serde_core." },
   "proc-macro2": { "version": "1.0.107", "class": "compile time only", "why": "Token handling for serde_derive; runs in the compiler only." },
   "quote": { "version": "1.0.47", "class": "compile time only", "why": "Token quoting for serde_derive; runs in the compiler only." },
-  "syn": { "version": "3.0.9", "class": "compile time only", "why": "Rust parsing for serde_derive; runs in the compiler only." },
+  "syn": { "versions": ["2.0.119", "3.0.9"], "class": "compile time only", "why": "Rust parsing for serde_derive (3) and zeroize_derive (2, #4394); runs in the compiler only." },
   "unicode-ident": { "version": "1.0.27", "class": "compile time only", "why": "Identifier tables for proc-macro2; runs in the compiler only." },
   "serde_json": { "version": "1.0.154", "class": "display only", "why": "Parses and prints documents; its float formatting is shortest-round-trip (exact), and a check reads the parsed values, never the text's layout." },
   "zmij": { "version": "1.0.23", "class": "display only", "why": "serde_json's float printer: the shortest text that reads back to the same f64, exact by construction; a check never reads the text." },
