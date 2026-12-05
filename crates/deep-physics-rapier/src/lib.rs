@@ -70,6 +70,18 @@ fn tally(_method: &'static str) {
     }
 }
 
+fn timed(spent: &mut std::time::Duration, solve: impl FnOnce()) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let at = std::time::Instant::now();
+    solve();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        *spent += at.elapsed();
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = spent;
+}
+
 /// The code of a checkpoint refused at restore.
 pub const CHECKPOINT_REFUSED: &str = "physics.checkpoint_refused";
 
@@ -273,6 +285,9 @@ pub struct Rapier {
     flat: Option<dim2::World2>,
     /// #2098: the triangles a wind pushes, by body, in the body's frame.
     aero: BTreeMap<String, Vec<deep_canvas_physics::wind::Triangle>>,
+    found: occurrences::Before,
+    pub rebuild_uses: bool,
+    solved: std::time::Duration,
 }
 
 /// #189's test builds of the physics implementation: a document's every world built as if it
@@ -741,8 +756,13 @@ impl Rapier {
         }
     }
 
+    pub fn solved(&self) -> std::time::Duration {
+        self.flat.as_ref().map_or(self.solved, |f| f.solved)
+    }
+
     fn handle_of(&self, id: &str) -> Option<RigidBodyHandle> {
-        self.bodies.iter().find(|(b, _)| b == id).map(|(_, h)| *h)
+        let at = self.bodies.binary_search_by(|(b, _)| b.as_str().cmp(id));
+        at.ok().map(|i| self.bodies[i].1)
     }
 
     /// #523: body `id`'s mass as its shapes give it, density × volume, kg.
@@ -1015,6 +1035,7 @@ impl Backend for Rapier {
             handles.insert(id.clone(), h);
             self.bodies.push((id.clone(), h));
         }
+        tally("uses");
         self.aero = forces::aero(w);
         // #2310: an articulated joint is a link of the engine's articulation; in kinematic mode
         // the solve places every body, so it is built as any other.
@@ -1103,13 +1124,14 @@ impl Backend for Rapier {
         if std::mem::take(&mut self.cold) {
             self.world.integration_parameters.warmstart_coefficient = 0.0;
         }
-        let torn = self.soft.step(&mut self.world, &belts);
+        let torn = self.soft.step(&mut self.world, &belts, &mut self.solved);
         self.world.integration_parameters.warmstart_coefficient = warm;
         self.spring_half_kicks(targets);
         self.step += 1;
         self.vehicles.rouse(&mut self.world, &resting);
         self.last = self.gather(&before);
         self.last.extend(flips);
+        self.keep(before);
         self.last.append(&mut self.walked);
         let turned = self.turned(&start);
         self.last.extend(turned);
@@ -1158,7 +1180,7 @@ impl Backend for Rapier {
             .map(|(id, h)| {
                 let rb = &self.world.bodies[*h];
                 let q = rb.rotation();
-                let (impulse, pushes) = self.pushes(rb);
+                let (impulse, pushes, contacts) = self.pushes(rb);
                 BodyState {
                     id: id.clone(),
                     pos: back(rb.translation()),
@@ -1173,6 +1195,7 @@ impl Backend for Rapier {
                     contact_impulse: f64::from(impulse.length()),
                     pushes,
                     sleeping: rb.is_sleeping(),
+                    contacts,
                     ..self.measured(rb)
                 }
             })

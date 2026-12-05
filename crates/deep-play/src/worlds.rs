@@ -327,7 +327,7 @@ fn row_bytes(row: &Value, bodies: &[&String]) -> Vec<u8> {
     let index_of = |id: &Value| {
         let at = id
             .as_str()
-            .and_then(|id| bodies.iter().position(|b| *b == id));
+            .and_then(|id| bodies.binary_search_by(|b| b.as_str().cmp(id)).ok());
         at.map_or(u32::MAX, |i| i as u32)
     };
     let kinds = deep_canvas_physics::occurrence::KINDS;
