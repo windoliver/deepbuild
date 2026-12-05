@@ -1,5 +1,6 @@
 {
   "failures": {
-    "cargo -p deep-replica --test acceptance_1425 › #1425.3d839088 the view each panel registers in a slot draws the merge base's tree, byte for byte": "fails on main b6317234f: four 338-* needs-you trees show ask 25 where the base trees show ask 24, the set-for-later ask #1462 moves to the end (after #1461 made that Later core-written). A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
+    "cargo -p deep-replica --test acceptance_1425 › #1425.3d839088 the view each panel registers in a slot draws the merge base's tree, byte for byte": "fails on main b6317234f: four 338-* needs-you trees show ask 25 where the base trees show ask 24, the set-for-later ask #1462 moves to the end (after #1461 made that Later core-written). A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
+    "tests/acceptance/1425-redraft-4375/imports.test.mjs › #1425.3d839088 the view each panel registers in a slot holds the merge base's kinds and texts, node for node": "the blind redraft of acceptance_1425's slot test for #4375's runtime inherits the same four 338-* needs-you diffs: ask 25 where the base trees show ask 24, the set-for-later ask #1462 moves to the end. Every other node of the 12 slot views matches. It waits on the same owner's ruling (#3149, added 2026-12-05)"
   }
 }

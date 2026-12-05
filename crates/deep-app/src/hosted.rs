@@ -24,6 +24,7 @@ pub(crate) struct Drawn<'a> {
     pub(crate) bounds: &'a Rc<RefCell<Vec<Option<Rect>>>>,
     pub(crate) press: Option<&'a Press>,
     pub(crate) inputs: Option<&'a HashMap<u32, Entity<InputState>>>,
+    pub(crate) stops: Option<&'a HashMap<u32, FocusHandle>>,
 }
 
 pub(crate) fn element(node: &Node, drawn: &Drawn, at: &mut usize) -> AnyElement {
@@ -40,7 +41,7 @@ pub(crate) fn element(node: &Node, drawn: &Drawn, at: &mut usize) -> AnyElement 
     children.push(measured(text, index, drawn.bounds));
     match node.kind {
         "Button" => button(node, index, children, drawn.press),
-        "Badge" => interactive(node, index, badge(node).children(children), drawn.press),
+        "Badge" => interactive(node, index, badge(node).children(children), drawn),
         "Canvas" => {
             styled(node)
                 .relative()
@@ -57,9 +58,9 @@ pub(crate) fn element(node: &Node, drawn: &Drawn, at: &mut usize) -> AnyElement 
             if let Some(field) = field {
                 el = el.child(Input::new(field));
             }
-            interactive(node, index, el.children(children), drawn.press)
+            interactive(node, index, el.children(children), drawn)
         }
-        _ => interactive(node, index, styled(node).children(children), drawn.press),
+        _ => interactive(node, index, styled(node).children(children), drawn),
     }
 }
 
@@ -320,7 +321,15 @@ fn position(at: Point<Pixels>) -> serde_json::Value {
     json!({ "position": { "x": f32::from(at.x), "y": f32::from(at.y) } })
 }
 
-pub(crate) fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
+fn interactive(node: &Node, index: usize, mut el: Div, drawn: &Drawn) -> AnyElement {
+    let stop = node
+        .op("track_focus")
+        .and_then(number)
+        .and_then(|handle| drawn.stops?.get(&(handle as u32)));
+    if let Some(stop) = stop {
+        el = el.track_focus(stop);
+    }
+    let press = drawn.press;
     let Some(name) = name_of(node, index) else {
         return el.into_any_element();
     };
@@ -479,6 +488,7 @@ pub struct Hosted {
     ticking: bool,
     slots: Vec<String>,
     inputs: HashMap<u32, Entity<InputState>>,
+    stops: HashMap<u32, FocusHandle>,
     typed: Vec<Subscription>,
 }
 
@@ -577,6 +587,7 @@ impl Hosted {
             ticking: false,
             slots: Vec::new(),
             inputs: HashMap::new(),
+            stops: HashMap::new(),
             typed: Vec::new(),
         }
     }
@@ -719,8 +730,15 @@ impl Hosted {
 
     fn fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut wanted = Vec::new();
+        let mut stops = Vec::new();
         if let Some(tree) = &self.tree {
             fields_of(tree, &mut wanted);
+            stops_of(tree, &mut stops);
+        }
+        for (handle, stop) in stops {
+            self.stops
+                .entry(handle)
+                .or_insert_with(|| cx.focus_handle().tab_stop(stop));
         }
         for (input, placeholder, value) in wanted {
             if self.inputs.contains_key(&input) {
@@ -877,6 +895,7 @@ impl Render for Hosted {
                 bounds: &self.bounds,
                 press: Some(&press),
                 inputs: Some(&self.inputs),
+                stops: Some(&self.stops),
             };
             panel = panel.child(element(tree, &drawn, &mut 0));
         }
@@ -905,6 +924,15 @@ fn fields_of(node: &Node, found: &mut Vec<(u32, String, String)>) {
     }
     for child in &node.children {
         fields_of(child, found);
+    }
+}
+
+fn stops_of(node: &Node, found: &mut Vec<(u32, bool)>) {
+    if let Some(handle) = node.op("track_focus").and_then(number) {
+        found.push((handle as u32, node.op("tab_stop") != Some(&Value::Flag(false))));
+    }
+    for child in &node.children {
+        stops_of(child, found);
     }
 }
 

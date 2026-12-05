@@ -1,3 +1,5 @@
+pub mod rules;
+
 use std::fmt;
 
 #[repr(C)]

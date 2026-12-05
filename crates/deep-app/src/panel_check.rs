@@ -70,6 +70,7 @@ impl Render for Window358 {
                 bounds: &self.bounds,
                 press: None,
                 inputs: None,
+                stops: None,
             };
             panel = panel.child(element(tree, &drawn, &mut 0));
         }
@@ -190,6 +191,7 @@ pub(crate) struct Check {
     card: Option<Rect>,
     question: Option<String>,
     unclipped: bool,
+    held: bool,
 }
 
 impl Check {
@@ -299,6 +301,7 @@ impl Check {
             card,
             question,
             unclipped,
+            held: true,
         })
     }
 
@@ -488,6 +491,7 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         write("fail", &[], &found)?;
         return Ok(1);
     }
+    check.held = crate::panel_rules::held_to(&panel) >= crate::panel_rules::REVISION;
     if let Err(why) = crate::admit(&panel) {
         let found = [json!({ "kind": "refused_at_load", "update": 0, "why": format!("{why:#}") })];
         eprintln!("deep-app panel-check: {why:#}");
@@ -708,7 +712,9 @@ fn checked_tree(
     } else {
         violations(update, &bounds, check.area, check.card)?
     };
-    found.extend(unreadable(update, tree));
+    if check.held {
+        found.extend(unreadable(update, tree));
+    }
     Ok((to_json(tree, &bounds), found))
 }
 

@@ -2356,6 +2356,7 @@ name = "deep-panel-runtime"
 version = "0.0.0"
 dependencies = [
  "cc",
+ "deep-canvas-marks",
  "flate2",
  "serde_json",
 ]

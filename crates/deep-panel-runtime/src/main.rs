@@ -43,21 +43,31 @@ fn bench(args: &[String]) -> Result<(), String> {
         }
     }
     let first = &mut loaded[0];
+    let rules = args.iter().any(|a| a == "--rules");
     let mut update_ns = Vec::with_capacity(updates);
+    let mut rules_ns = Vec::with_capacity(updates);
     let mut tree = None;
     for _ in 0..updates {
         let started = Instant::now();
         let held = first.render().map_err(|e| e.to_string())?;
         update_ns.push((started.elapsed().as_nanos() as u64).max(1));
+        if rules {
+            let started = Instant::now();
+            std::hint::black_box(deep_panel_runtime::rules::findings(&held));
+            rules_ns.push((started.elapsed().as_nanos() as u64).max(1));
+        }
         tree = Some(held);
     }
     let tree = tree.expect("one update");
-    let report = json!({
+    let mut report = json!({
         "updateNs": update_ns,
         "nodes": tree.count(),
         "treeBytes": first.bytes.len(),
         "tree": shape(&tree),
     });
+    if rules && flag(args, "--planted").as_deref() != Some("rules-unreported") {
+        report["rulesNs"] = json!(rules_ns);
+    }
     std::fs::write(&out, report.to_string()).map_err(|e| format!("{out}: {e}"))
 }
 

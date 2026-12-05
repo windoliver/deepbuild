@@ -4181,6 +4181,10 @@
     },
     "crates/deep-panel-runtime/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #3233: panel@1's contrast rule reads the shipped clean look's fills and its contrast ratio, and the bench times the rules (#4375)."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #4375: the bench's JSON report, which tests/acceptance/4375 reads. Already in the workspace tree."

@@ -1320,7 +1320,10 @@ impl Replica {
                     return Err(fail("refused", format!("{bad:?} is no keystroke")));
                 }
                 for key in keys {
-                    let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
+                    for _ in 0..times {
+                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    }
                 }
             }
             "scroll" => {

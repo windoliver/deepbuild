@@ -9,6 +9,7 @@ publish = false
 # time to C by wasm2c (scripts/panel-guest.mjs), so the app maps no JIT pages; a panel's tree comes back as panel.tree@1.
 
 [dependencies]
+deep-canvas-marks = { path = "../deep-canvas-marks" }
 serde_json = "1"
 
 [build-dependencies]

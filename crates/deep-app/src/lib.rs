@@ -439,8 +439,8 @@ pub(crate) fn admit(dir: &Path) -> anyhow::Result<()> {
     if let Some(dependency) = fetched_dependency(dir) {
         anyhow::bail!("{}", fetch_refusal(&dependency));
     }
-    // #1425's planted loader skips the module check, as the merge base's did.
-    if !plain::planted("panel-load-unchecked") {
+    // #1425's planted loader skips the module check, as the merge base's did, and so does #326's planted kit.
+    if !plain::planted("panel-load-unchecked") && !plain::planted("panel-kit-overlays-unchecked") {
         panel_module::check(dir).map_err(anyhow::Error::msg)?;
     }
     Ok(())
