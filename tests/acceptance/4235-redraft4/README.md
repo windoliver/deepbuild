@@ -33,6 +33,10 @@ radius 0.1 m at y = 30 m with nothing under it, so it falls freely through the 2
 `fall` reads `velocity` (every frame) and `pace` reads `speed` with `sample: 12`. No output reads `acceleration`
 or `acceleration_size` (the test asserts so).
 
+In `bytes.rs`, `free_fall()` builds this world, and `machine()` gives the name a machine's value is recorded under
+(below). The file holds no comments, as the comment lint requires of files under tests/acceptance/; this README
+is where its notes are.
+
 ## Fixture design, and why
 
 The record a store keeps holds its bake key (`"key": …`), and `bake::key` hashes, besides the documents, the

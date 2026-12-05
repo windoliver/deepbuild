@@ -1,12 +1,3 @@
-// Issue #4235, criterion 6 (its bytes part): "A world with no such output gives bake bytes equal
-// to the merge base's". A free-fall world whose outputs read `velocity` and a sampled `speed`, and
-// no `acceleration` or `acceleration_size`, is baked 240 steps at frame rate 60/1 into a store
-// through `deep_physics_rapier::runner::Run`; the sha256 of the whole record the store keeps,
-// `<store>/<key>.json`, must equal the one recorded for this machine at the merge base
-// (merge-base-bytes.json beside this file). The record holds its bake key, and the key names the
-// target triple and rustc (Bake and golden), so the value is recorded per machine: a machine with
-// no recorded value fails, never passes. See README.md.
-
 use std::path::PathBuf;
 
 use deep_canvas::canon::sha256_hex;
@@ -15,8 +6,6 @@ use serde_json::{json, Value};
 
 const FIXTURE: &str = include_str!("merge-base-bytes.json");
 
-/// A 1 kg ball falling from rest under gravity, with nothing under it, read as `velocity` every
-/// frame and as a `speed` sampled every 12 steps, and with no acceleration output.
 fn free_fall() -> Value {
     json!({
         "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
@@ -36,8 +25,6 @@ fn free_fall() -> Value {
     })
 }
 
-/// The name this machine's value is recorded under: what the bake key binds of the machine, its
-/// target triple and its rustc.
 fn machine() -> String {
     let b = deep_physics_rapier::build();
     format!("{} | {}", b.target, b.rustc)
