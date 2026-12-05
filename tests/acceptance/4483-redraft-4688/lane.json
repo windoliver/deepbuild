@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts builds the release deep-supervisor with cargo, times six reads through its long-lived serve helper as p95 latency per run, and judges each against its limit with judgeLimit on five runs by each run's idle cores, with the one-minute load pinned above the cores", "timed": ["budgets.test.ts"] }

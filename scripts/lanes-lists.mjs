@@ -1304,3 +1304,14 @@ for (const [old, folder] of [
 }
 byHand.push('tests/acceptance/2135-redraft-4375/ac2-views.test.ts', 'tests/acceptance/3299-redraft-4375/');
 redrafted['tests/proof/1355/panel.test.ts'] = 'tests/proof/1355/redraft-4375/';
+const redrafted4688b10 = [
+  ['tests/acceptance/3476/heavy/gain.test.ts', '3476'], ['tests/acceptance/3476/heavy/first.test.ts', '3476'],
+  ['tests/acceptance/3507/ac3-timing.test.mjs', '3507'], ['tests/acceptance/3530/ac3-writes.test.ts', '3530'], ['tests/acceptance/3530/ac4-metering.test.ts', '3530'],
+  ['tests/acceptance/3604/ac15-budget.test.ts', '3604'], ['tests/acceptance/3617/ac2-onepass.test.ts', '3617'], ['tests/acceptance/3821/ac3-step-time.test.ts', '3821'],
+  ['tests/acceptance/3975/ac1-budget.test.ts', '3975'], ['tests/acceptance/3976/ac3-overhead.test.ts', '3976'], ['tests/acceptance/4305/ac4-budgets.test.ts', '4305'],
+  ['tests/acceptance/4483-redraft-0b77cdca/latency.test.ts', '4483'], ['tests/acceptance/4483/latency.test.ts', '4483'],
+].map(([path, n]) => [path, `tests/acceptance/${n}-redraft-4688/`]);
+Object.assign(redrafted, Object.fromEntries(redrafted4688b10));
+byHand.push(...redrafted4688b10.map(([path]) => path).filter((path) => !byHand.includes(path)));
+for (const [path, n] of [['3476/heavy/run.ts', '3476'], ['3507/judge.mjs', '3507'], ['3530/judges.ts', '3530'], ['3617/helpers.ts', '3617'], ['4305/helpers.ts', '4305']]) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${n}-redraft-4688/`;
+

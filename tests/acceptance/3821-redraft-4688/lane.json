@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times the release deep-show stepping a piece of four 200-body worlds at 1 and 4 pool threads, five runs after a warm-up, and judges the step-time ratio against 0.4 by scripts/benchmark.mjs's judgeLimit on each run's idle cores; another suite beside it would take the cores it times", "timed": ["budget.test.ts"] }
