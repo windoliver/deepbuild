@@ -7128,6 +7128,8 @@ For: physics labs (a beam that snaps at its weakest bond, a tower that gives way
 
 **Lands:** R6, with `breakable@1`
 
+**As built (#132):** The solve treats the pieces as an elastic lattice, each whole bond a spring across its shared face, solved by exactly `iterations` block-preconditioned conjugate-gradient iterations from the last step's piece shifts; the checkpoint holds those shifts, 12 B a piece, from which every bond force follows, and a world with breakables checkpoints its state as a delta against its state as built. Under either loading a body's contacts that it reaches later in the step than its first give their impulse to the piece it reaches first. Decisions: `docs/adr/0080-breakables-solve-an-elastic-lattice.md`.
+
 #### Contact material
 
 **Fields**

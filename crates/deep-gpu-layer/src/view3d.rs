@@ -142,14 +142,13 @@ fn run_view(
         Some(_) => Vec::new(),
     };
     let mut drawn_k = 0usize;
-    // #508: a film effect's params out of range refuse the call, naming the field; a plume's and
-    // an airflow's particles are written beside them, drawn as any particles item.
+    // #508: a film effect's params out of range refuse the call, naming the field.
     let broken = deep_canvas_effects::effect::issues(&args.doc);
     if !broken.is_empty() {
         return Err(json!({"code": "refused", "issues": broken}));
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
-    crate::physics::bake(&mut args.doc, &call["tracks"], &args.assets)?;
+    let breakables = crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, call["evidence"].as_str().map(std::path::Path::new))?;
     let operators = crate::particles::refuse(app, call, &mut args.doc)?;
     crate::trails::refuse(&args.doc)?;
     // The frames the call draws and how each is reached (#173), the ones logic runs at first.
@@ -1627,6 +1626,7 @@ fn run_view(
             let mut frame = Map::new();
             frame.extend(frame_extra);
             frame.insert("frame".into(), json!(n));
+            crate::physics::report(&breakables, t, &mut frame);
             frame.insert("settled".into(), json!(settled));
             // What each stepped operator's carried output holds as this frame drew (#252).
             let fx2 = fx.clone();

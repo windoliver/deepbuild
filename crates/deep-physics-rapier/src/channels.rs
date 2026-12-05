@@ -77,20 +77,21 @@ fn keyed<V: Into<Value>>(
     values: Vec<V>,
     at_cuts: Vec<(String, i64, V)>,
 ) -> Value {
+    let interp = if ty == "bool" { "hold" } else { "linear" };
     let mut keys: Map<String, Value> = values
         .into_iter()
         .enumerate()
         .map(|(f, v)| {
             (
                 format!("f{f}"),
-                json!({"t": format!("{f}f"), "value": v.into(), "interp": "linear"}),
+                json!({"t": format!("{f}f"), "value": v.into(), "interp": interp}),
             )
         })
         .collect();
     for (name, flick, v) in at_cuts {
         keys.insert(
             name,
-            json!({"t": flick, "value": v.into(), "interp": "linear"}),
+            json!({"t": flick, "value": v.into(), "interp": interp}),
         );
     }
     json!({"target": target, "type": ty, "keys": keys})
@@ -212,6 +213,65 @@ pub fn output_channels(
         }
     }
     Ok(())
+}
+
+pub fn breakables(
+    id: &str,
+    w: &World,
+    reply: &Value,
+    frames: &[i64],
+    items: &mut Map<String, Value>,
+    out: &mut Map<String, Value>,
+) -> Map<String, Value> {
+    let step = step_flicks(w);
+    let mut drawn = Map::new();
+    for (bid, b) in &w.breakables {
+        let report = &reply["breakables"][bid];
+        let shown: Vec<bool> = report["drawn"].as_array().into_iter().flatten().map(|d| d == "pieces").collect();
+        let at_frame = |t: i64| shown.get((t / step) as usize).copied().unwrap_or(false);
+        let slots = report["slots"].as_array().cloned().unwrap_or_default();
+        let states: Vec<Vec<Value>> = (0..=report["pool"].as_u64().unwrap_or(0) as usize)
+            .map(|k| {
+                let poses = deep_canvas_physics::written::poses(reply, &crate::breakable::slot_name(bid, k));
+                poses.unwrap_or_default().iter().map(|p| json!({"pos": &p[..3], "rot": &p[3..]})).collect()
+            })
+            .collect();
+        let name = format!("{id}.{bid}");
+        let mut place = |item: &str, slot_at: &dyn Fn(i64) -> usize, visible: &dyn Fn(i64) -> bool| {
+            let poses: Vec<_> = frames
+                .iter()
+                .map(|t| pose_at(&states[slot_at(*t)], *t, step, true, &BTreeSet::new()).unwrap_or(([0.0; 3], [0.0, 0.0, 0.0, 1.0])))
+                .collect();
+            let key = |part: &str| format!("physics-{id}-{item}-{part}");
+            let pos = poses.iter().map(|p| p.0).collect();
+            out.insert(key("pos"), keyed(format!("items/{item}/at/pos"), "vec3", pos, Vec::new()));
+            let rot = poses.iter().map(|p| euler(p.1)).collect();
+            out.insert(key("rot"), keyed(format!("items/{item}/at/rot"), "vec3", rot, Vec::new()));
+            let seen = frames.iter().map(|t| visible(*t)).collect();
+            out.insert(key("visible"), keyed(format!("items/{item}/visible"), "bool", seen, Vec::new()));
+            poses.first().map(|p| json!({"pos": p.0, "rot": euler(p.1)}))
+        };
+        if let Some(sha) = &b.fracture.source {
+            let at = place(&name, &|_| 0, &|t| !at_frame(t));
+            items.insert(name.clone(), json!({"id": name, "name": name, "order": format!("~{name}"), "kind": "mesh.asset@1", "params": {"sha256": sha, "node": 0}, "at": at}));
+        }
+        for (k, piece) in b.fracture.pieces.iter().enumerate() {
+            let item = format!("{name}.{}", piece.name);
+            let slot_at = |t: i64| {
+                let state = (t / step) as u64;
+                slots
+                    .iter()
+                    .filter(|m| m[1].as_u64() == Some(k as u64) && m[0].as_u64().is_some_and(|s| s <= state))
+                    .last()
+                    .and_then(|m| m[2].as_u64())
+                    .unwrap_or(0) as usize
+            };
+            let at = place(&item, &slot_at, &at_frame);
+            items.insert(item.clone(), json!({"id": item, "name": item, "order": format!("~{item}"), "kind": "hull@1", "params": {"points": piece.hull, "shade": "flat"}, "at": at, "visible": false}));
+        }
+        drawn.insert(name, json!({"step": step, "pieces": b.fracture.pieces.len(), "states": shown}));
+    }
+    drawn
 }
 
 #[cfg(test)]

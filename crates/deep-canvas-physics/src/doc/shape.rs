@@ -7,6 +7,7 @@ pub struct Material {
     pub tangent_speed: f64,
     /// Such as "wood": a hit carries both sides' tags (#1918).
     pub tag: Option<String>,
+    pub strength: Option<super::Modes>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

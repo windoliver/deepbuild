@@ -5,6 +5,7 @@
 
 pub mod backend;
 pub mod bake;
+pub mod breakable;
 pub mod caps;
 pub mod check;
 pub mod cut;
