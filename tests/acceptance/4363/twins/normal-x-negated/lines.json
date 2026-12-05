@@ -1,5 +1,5 @@
 {
-  "crates/deep-physics-rapier/src/lib.rs": [
+  "crates/deep-physics-rapier/src/hits.rs": [
     {
       "find": [
         "                    normal: f(normal),"

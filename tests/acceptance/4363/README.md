@@ -85,3 +85,5 @@ normal's x. Both fail both criterion 1 tests at the base (see BASE-FAILURE.txt).
 Nothing to wire: `crates/deep-physics-rapier/tests/acceptance_4363.rs` holds the `#[path]` module and is in this
 commit. The tests use only `Rapier::hits`, `Backend::{build, step}`, `Query::Ray`, `Hit`, `Targets::default()`,
 `doc::read` and `deep_canvas::canon::sha256_hex`, as at the base.
+
+Note: the planted twins were retargeted from lib.rs to hits.rs at BASE (Rapier::hits moved there).
