@@ -390,6 +390,7 @@ class DeepPlayer extends HTMLElement {
     }
     p.stopped = this.#stopped;
     p.pointer_lock = this.#lock;
+    this.#gpuRaised();
     p.raised = [...this.#raised];
     p.backend = this.#backend;
     p.adapter = this.#adapter;
@@ -494,6 +495,15 @@ class DeepPlayer extends HTMLElement {
     p.audio = { underruns: heard.underruns, sample_rate: sound.rate, files: sound.files };
     if (ask.pcm) p.pcm = { ...ask.pcm, channels: sound.files[ask.pcm.file]?.channels, f32le: base64(heard.f32le) };
     if (ask.mix) p.mix = heard.f32le ? { ...ask.mix, f32le: base64(heard.f32le) } : null;
+  }
+
+  #gpuRaised() {
+    for (const r of JSON.parse(this.#player.gpu_raised())) {
+      const error = String(r.error).split('\n')[0];
+      if (this.#raised.some((x) => x.gpu === r.gpu && x.error === error)) continue;
+      if (!this.#raised.some((x) => x.gpu)) this.#notice(`The browser's GPU failed to draw this piece (${r.gpu}): ${error}`, 'gpu_error');
+      this.#raised.push({ gpu: r.gpu, error });
+    }
   }
 
   /** A notice the page shows, marked with its kind when it has one. */
@@ -968,6 +978,7 @@ class DeepPlayer extends HTMLElement {
     this.#adapter = gpu.adapter;
     player.attach(gpu);
     this.#player = player;
+    window.addEventListener('deep-gpu-raised', () => this.#gpuRaised());
     this.#keepTree();
     this.#duration = player.duration();
     this.#step = player.step();

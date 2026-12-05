@@ -8,6 +8,7 @@ use crate::kinds::Registry;
 use crate::show::{held, Diff};
 
 pub const KIND: &str = "document.changes";
+pub const DESCRIPTION: &str = "Compares the document with a revision named by since: any item changed or removed outside the items within names, or one created where created says refuse, is raised by name.";
 pub const CHANGED_OUTSIDE: &str = "document.changed_outside";
 
 const ITEMS: &str = "items";

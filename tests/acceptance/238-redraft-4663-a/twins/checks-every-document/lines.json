@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/sandbox.rs": [
+    {
+      "find": [
+        "        let mut provided = Vec::new();"
+      ],
+      "wrong": [
+        "        let mut provided = Vec::new();",
+        "        self.checks += 1;"
+      ]
+    }
+  ]
+}

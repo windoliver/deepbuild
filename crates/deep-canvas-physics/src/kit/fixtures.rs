@@ -585,6 +585,7 @@ pub fn all() -> Vec<Fixture> {
     out.extend(super::walks::all());
     out.extend(super::vehicles::all());
     out.extend(super::centres::all());
+    out.push(super::tilted::cross_coupling());
     // #2310: the loaded chain and the swing, and the pendulum, here its ball of 1 kg, the hinge
     // limit and the hinge motor a second time, each on articulated joints.
     out.extend(super::chains::all());
@@ -597,6 +598,7 @@ pub fn all() -> Vec<Fixture> {
     ]);
     out.extend(super::frames::all());
     out.extend(super::laws::all());
+    out.extend(super::rolls::all());
     out.extend(super::scales::all());
     out
 }

@@ -14,6 +14,21 @@ const SPREAD: usize = 23;
 const INPUT: f32 = 0.015;
 const ALLPASS_FEEDBACK: f32 = 0.5;
 const RUN: usize = 128;
+const FLUSH_BELOW: f32 = 1e-20;
+
+fn flush(x: f32) -> f32 {
+    if x.abs() < FLUSH_BELOW {
+        0.0
+    } else {
+        x
+    }
+}
+
+fn flush4(x: f32x4) -> f32x4 {
+    x.abs()
+        .simd_lt(f32x4::splat(FLUSH_BELOW))
+        .bitselect(f32x4::ZERO, x)
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct Spec {
@@ -94,7 +109,7 @@ impl State {
         let mut lines = Vec::new();
         for _ in 0..combs.checked_add(allpasses)? {
             let (len, at) = (word(&mut b)? as usize, word(&mut b)? as usize);
-            let store = f32::from_bits(word(&mut b)?);
+            let store = Some(f32::from_bits(word(&mut b)?)).filter(|x| x.is_finite())?;
             (at < len && b.len() / 4 >= len).then_some(())?;
             let (samples, rest) = b.split_at(len * 4);
             b = rest;
@@ -102,9 +117,9 @@ impl State {
                 .as_chunks::<4>()
                 .0
                 .iter()
-                .map(|w| f32::from_le_bytes(*w));
+                .map(|w| Some(f32::from_le_bytes(*w)).filter(|x| x.is_finite()));
             lines.push(Line {
-                buf: buf.collect(),
+                buf: buf.collect::<Option<_>>()?,
                 at,
                 store,
             });
@@ -220,7 +235,7 @@ impl Reverb {
                 };
                 for (b, o) in buf.iter_mut().zip(&mut out[..n]) {
                     let old = *b;
-                    *b = *o + old * ALLPASS_FEEDBACK;
+                    *b = flush(*o + old * ALLPASS_FEEDBACK);
                     *o = old - *o;
                 }
                 match fits {
@@ -279,8 +294,8 @@ impl Reverb {
             for j in 0..4 {
                 let i = f32x4::splat(input[4 * q + j]);
                 for g in 0..4 {
-                    stores[g] = heard[g][j] * keep + stores[g] * damp;
-                    written[g][j] = i + stores[g] * feedback[g];
+                    stores[g] = flush4(heard[g][j] * keep + stores[g] * damp);
+                    written[g][j] = flush4(i + stores[g] * feedback[g]);
                 }
             }
             for (g, w) in written.into_iter().enumerate() {
@@ -295,8 +310,8 @@ impl Reverb {
                 for y in heard.as_array() {
                     out[g / 2][t] += *y;
                 }
-                *store = heard * keep + *store * damp;
-                let written = f32x4::splat(input[t]) + *store * feedback[g];
+                *store = flush4(heard * keep + *store * damp);
+                let written = flush4(f32x4::splat(input[t]) + *store * feedback[g]);
                 for (k, w) in written.as_array().iter().enumerate() {
                     lines[4 * g + k][t] = *w;
                 }
@@ -333,15 +348,15 @@ mod tests {
                 let mut out = 0.0f32;
                 for (c, line) in r.state.combs[ch * 8..ch * 8 + 8].iter_mut().enumerate() {
                     let y = line.buf[line.at];
-                    line.store = y * (1.0 - damp) + line.store * damp;
-                    line.buf[line.at] = input + line.store * r.feedback[ch * 8 + c];
+                    line.store = flush(y * (1.0 - damp) + line.store * damp);
+                    line.buf[line.at] = flush(input + line.store * r.feedback[ch * 8 + c]);
                     line.at = (line.at + 1) % line.buf.len();
                     out += y;
                 }
                 for line in r.state.allpasses[ch * 4..ch * 4 + 4].iter_mut() {
                     let b = line.buf[line.at];
                     let y = b - out;
-                    line.buf[line.at] = out + b * ALLPASS_FEEDBACK;
+                    line.buf[line.at] = flush(out + b * ALLPASS_FEEDBACK);
                     line.at = (line.at + 1) % line.buf.len();
                     out = y;
                 }

@@ -35,8 +35,8 @@ mod regions;
 mod terminal;
 use decided_page::decided_page;
 pub use layout::Layout;
-pub use regions::Regions;
 use read::read;
+pub use regions::Regions;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -2530,7 +2530,7 @@ impl Render for Shipped {
                                 this.grid_pointer("up", e.position, 0, cx)
                             }),
                         )
-                        .child(terminal_view(tab, chrome))
+                        .child(terminal::terminal_view(tab, chrome))
                         .children(crate::select::grid_outline(&tab.outline, chrome.focus))
                         .children(crate::find::grid(tab.screen.as_ref(), chrome.focus))
                 });
@@ -2954,24 +2954,6 @@ impl Render for Shipped {
         }
         drawn
     }
-}
-
-/// A session's Terminal tab: its rows through the cell grid, or the line saying where it runs.
-fn terminal_view(tab: &TerminalTab, chrome: &chrome::Chrome) -> AnyElement {
-    let Some(screen) = tab.screen.clone() else {
-        return label("terminal-words", tab.words.clone()).into_any_element();
-    };
-    // The planted tab writes its rows with the chrome's text, outside the grid.
-    if cfg!(feature = "plant-tab-text") {
-        return div()
-            .id("terminal-text")
-            .text_color(chrome.ink_primary)
-            .children(screen.rows.into_iter().map(|row| div().child(row.text)))
-            .into_any_element();
-    }
-    cells::cells(cells::TERMINAL, screen)
-        .flex_none()
-        .into_any_element()
 }
 
 /// The title bar with the mark, the small cut, drawn 24 px with the D at 18 px: the kit's Ink on the light bar, the

@@ -261,7 +261,8 @@ fn within_one_percent(
 ) -> Result<(), String> {
     for k in steps {
         let v = read.get(k).copied().unwrap_or(f64::NAN);
-        if !((v - answer).abs() <= 0.01 * answer) {
+        let within = (v - answer).abs().partial_cmp(&(0.01 * answer));
+        if !matches!(within, Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)) {
             return Err(format!(
                 "{fixture}: {oid} reads {v:.3} N at step {k}, where the answer is {answer:.3} N within 1%"
             ));

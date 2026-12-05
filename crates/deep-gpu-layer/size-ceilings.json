@@ -1,5 +1,5 @@
 {
   "crates/deep-gpu-layer/src/interp_suite/bound.rs": 1907,
-  "crates/deep-gpu-layer/src/live.rs": 3111,
-  "crates/deep-gpu-layer/src/view3d.rs": 2104
+  "crates/deep-gpu-layer/src/live.rs": 2934,
+  "crates/deep-gpu-layer/src/view3d.rs": 2101
 }

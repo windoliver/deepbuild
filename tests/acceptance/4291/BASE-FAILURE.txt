@@ -1,0 +1,216 @@
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4291-177da5/agent-a104241682350effc/tests/acceptance/4291
+
+stdout | ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each > #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call
+the step-0 reading, ms a call: five runs 0.0000, 1.0644, 0.1107, 0.0000, 0.0000 against 1, 1-minute loads 30.3–30.3, 30.3–30.3, 30.3–30.3, 30.3–30.3, 30.3–28.9: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 30.34375 at a run's start or end is above the 18 cores)
+
+stdout | ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each > #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's
+the 10 s lab's audit, this build over the merge base: five runs 1.0363, 1.0629, 0.9571, 1.0217, 0.9696 against 1.02, 1-minute loads 28.9–28.9, 28.9–28.9, 28.9–27.6, 27.6–27.6, 27.6–27.6: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 28.87451171875 at a run's start or end is above the 18 cores)
+
+ ❯ ac6-budgets.test.ts (2 tests | 2 failed) 617932ms
+   ❯ #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each (2)
+     × #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call 259583ms
+     × #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's 6493ms
+ ❯ ac2-articulated.test.ts (2 tests | 2 failed) 1147ms
+   ❯ #4291.f0d8c013 an articulated hinge written past its limit fails the same way, and a chain's patch carries the body below (2)
+     × #4291.f0d8c013 the bar on an articulated hinge fails at step 0 naming pin, 0° and 10°, with a patch that turns it 10° about the hinge 312ms
+     × #4291.f0d8c013 in a chain of two articulated hinges whose first is written 10° past its limit, the patch turns both bodies, every joint's anchors meet within 1 mm and the elbow still reads 20° 8ms
+ ❯ ac3-slider-and-passes.test.ts (2 tests | 1 failed) 725ms
+   ❯ #4291.aa5767bc a slider written 10 mm under its travel fails at step 0; hinges at, inside, without or a hair past their limits pass (2)
+     × #4291.aa5767bc the 5 kg body on a vertical slider with limits 0.01 to 0.06 m, written at 0, fails at step 0 naming 0 m against 0.01 m, with a patch that slides it 10 mm 318ms
+ ❯ ac5-refusals.test.ts (2 tests | 2 failed) 924ms
+   ❯ #4291.902d657e reversed limits are refused, and a channel-placed body's fix is text (2)
+     × #4291.902d657e a joint with limits {min: 60, max: 10} is refused at check, naming the joint 317ms
+     × #4291.902d657e a hinge whose second body a channel places fails at step 0 with its fix as text, no patch, saying a channel places it 10ms
+ ❯ ac4-lint.test.ts (1 test | 1 failed) 796ms
+   ❯ #4291.fe5bc367 the lint physics.limit_start in a bake's issues (1)
+     × #4291.fe5bc367 the first criterion's bake lists physics.limit_start as a warning naming pin, 0°, 10° and the audit's patch, and its patched twin's bake lists none 306ms
+ ❯ ac1-bar.test.ts (2 tests | 2 failed) 845ms
+   ❯ #4291.be662f95 a bar hinged to the world, written at 0° with limits 10° to 60°, fails the audit at step 0 with a patch (2)
+     × #4291.be662f95 the audit over 2 s holds one limit failure at step 0 naming pin, 0° and 10°, and no energy or joint-error failure for the solver's turn 319ms
+     × #4291.be662f95 the failure's patch turns the bar 10° about the hinge, after which the audit passes and the bar turns less than 0.01° in 2 s 6ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-bar.test.ts > #4291.be662f95 a bar hinged to the world, written at 0° with limits 10° to 60°, fails the audit at step 0 with a patch > #4291.be662f95 the audit over 2 s holds one limit failure at step 0 naming pin, 0° and 10°, and no energy or joint-error failure for the solver's turn
+AssertionError: the unpatched bar: the audit's verdict is PASS, not FAIL
+the unpatched bar: the audit holds 0 limit failures, not one: []
+the unpatched bar: no limit failure
+all failures: []: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the unpatched bar: the audit's verdict is PASS, not FAIL",
++   "the unpatched bar: the audit holds 0 limit failures, not one: []",
++   "the unpatched bar: no limit failure",
++ ]
+
+ ❯ ac1-bar.test.ts:15:83
+     13|     const a = auditOf(hingedBar(), TWO_SECONDS);
+     14|     const failures = oneLimitFailure(a, EXPECTED, 'the unpatched bar');
+     15|     expect(failures, `${failures.join('\n')}\nall failures: ${show(a.f…
+       |                                                                                   ^
+     16|   }, TIMEOUT);
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  ac1-bar.test.ts > #4291.be662f95 a bar hinged to the world, written at 0° with limits 10° to 60°, fails the audit at step 0 with a patch > #4291.be662f95 the failure's patch turns the bar 10° about the hinge, after which the audit passes and the bar turns less than 0.01° in 2 s
+AssertionError: the limit failure's fix is a patch: its fix is not a patch, an array of ops: undefined; failure undefined: expected 'string' not to be 'string' // Object.is equality
+ ❯ ac1-bar.test.ts:22:125
+     20|     const f = limitFailures(auditOf(w, TWO_SECONDS))[0];
+     21|     const ops = patchOf(f);
+     22|     expect(typeof ops, `the limit failure's fix is a patch: ${typeof o…
+       |                                                                                                                             ^
+     23|     const patched = applied(w, ops as Exclude<typeof ops, string>);
+     24|     const failures = turnedAboutFailures(w, patched, BAR, [0, 0, 0], 1…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  ac2-articulated.test.ts > #4291.f0d8c013 an articulated hinge written past its limit fails the same way, and a chain's patch carries the body below > #4291.f0d8c013 the bar on an articulated hinge fails at step 0 naming pin, 0° and 10°, with a patch that turns it 10° about the hinge
+AssertionError: the articulated bar: the audit's verdict is PASS, not FAIL
+the articulated bar: the audit holds 0 limit failures, not one: []
+the articulated bar: no limit failure
+the articulated bar: its fix is not a patch, an array of ops: undefined
+all failures: []: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the articulated bar: the audit's verdict is PASS, not FAIL",
++   "the articulated bar: the audit holds 0 limit failures, not one: []",
++   "the articulated bar: no limit failure",
++   "the articulated bar: its fix is not a patch, an array of ops: undefined",
++ ]
+
+ ❯ ac2-articulated.test.ts:18:83
+     16|     if (typeof ops === 'string') failures.push(`the articulated bar: $…
+     17|     else failures.push(...turnedAboutFailures(w, applied(w, ops), BAR,…
+     18|     expect(failures, `${failures.join('\n')}\nall failures: ${show(a.f…
+       |                                                                                   ^
+     19|   }, TIMEOUT);
+     20|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  ac2-articulated.test.ts > #4291.f0d8c013 an articulated hinge written past its limit fails the same way, and a chain's patch carries the body below > #4291.f0d8c013 in a chain of two articulated hinges whose first is written 10° past its limit, the patch turns both bodies, every joint's anchors meet within 1 mm and the elbow still reads 20°
+AssertionError: the chain's limit failure carries a patch: its fix is not a patch, an array of ops: undefined; failures [{"rule":"energy","id":"lower","step":120,"measured":0.8110971708071135,"limit":0.01,"what":"the world's energy grew 81.11% of its own in the second to step 120, past energy.max_gain 0.01","fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected 'string' not to be 'string' // Object.is equality
+ ❯ ac2-articulated.test.ts:26:142
+     24|     const failures = failureFailures(limitFailures(a)[0], { joint: SHO…
+     25|     const ops = patchOf(limitFailures(a)[0]);
+     26|     expect(typeof ops, `the chain's limit failure carries a patch: ${t…
+       |                                                                                                                                              ^
+     27|     const patched = applied(w, ops as Exclude<typeof ops, string>);
+     28|     failures.push(...gapFailures(patched, [SHOULDER, ELBOW]));
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  ac3-slider-and-passes.test.ts > #4291.aa5767bc a slider written 10 mm under its travel fails at step 0; hinges at, inside, without or a hair past their limits pass > #4291.aa5767bc the 5 kg body on a vertical slider with limits 0.01 to 0.06 m, written at 0, fails at step 0 naming 0 m against 0.01 m, with a patch that slides it 10 mm
+AssertionError: the slider: no limit failure
+the slider: its fix is not a patch, an array of ops: undefined
+all failures: [{"rule":"energy","id":"carriage","step":120,"measured":1,"limit":0.01,"what":"the world's energy grew 100.00% of its own in the second to step 120, past energy.max_gain 0.01","fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ Array(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the slider: no limit failure",
++   "the slider: its fix is not a patch, an array of ops: undefined",
++ ]
+
+ ❯ ac3-slider-and-passes.test.ts:27:83
+     25|       failures.push(...coordinateFailures(bakeOf(patched, 1, [SLIDE]),…
+     26|     }
+     27|     expect(failures, `${failures.join('\n')}\nall failures: ${show(a.f…
+       |                                                                                   ^
+     28|   }, TIMEOUT);
+     29|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  ac4-lint.test.ts > #4291.fe5bc367 the lint physics.limit_start in a bake's issues > #4291.fe5bc367 the first criterion's bake lists physics.limit_start as a warning naming pin, 0°, 10° and the audit's patch, and its patched twin's bake lists none
+AssertionError: the audit's limit failure carries a patch: its fix is not a patch, an array of ops: undefined; failure undefined: expected 'string' not to be 'string' // Object.is equality
+ ❯ ac4-lint.test.ts:14:132
+     12|     const f = limitFailures(auditOf(w, TWO_SECONDS))[0];
+     13|     const ops = patchOf(f);
+     14|     expect(typeof ops, `the audit's limit failure carries a patch: ${t…
+       |                                                                                                                                    ^
+     15|     const lints = bakeOf(w, TWO_SECONDS, [PIN]).issues.filter((i) => i…
+     16|     const failures: string[] = [];
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  ac5-refusals.test.ts > #4291.902d657e reversed limits are refused, and a channel-placed body's fix is text > #4291.902d657e a joint with limits {min: 60, max: 10} is refused at check, naming the joint
+AssertionError: the check refuses the reversed limits naming wrist; its issues: []: expected 0 to be greater than 0
+ ❯ ac5-refusals.test.ts:15:115
+     13|     const issues = Array.isArray(reply?.['issues']) ? reply['issues'].…
+     14|     const refusals = issues.filter((i) => i['severity'] === 'error' &&…
+     15|     expect(refusals.length, `the check refuses the reversed limits nam…
+       |                                                                                                                   ^
+     16|   }, TIMEOUT);
+     17|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  ac5-refusals.test.ts > #4291.902d657e reversed limits are refused, and a channel-placed body's fix is text > #4291.902d657e a hinge whose second body a channel places fails at step 0 with its fix as text, no patch, saying a channel places it
+AssertionError: the channel-placed hinge: no limit failure
+its fix is undefined, not text
+all failures: []: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the channel-placed hinge: no limit failure",
++   "its fix is undefined, not text",
++ ]
+
+ ❯ ac5-refusals.test.ts:25:83
+     23|     if (typeof fix !== 'string') failures.push(`its fix is ${show(fix)…
+     24|     else if (!fix.includes('channel') && !fix.includes(CHANNEL)) failu…
+     25|     expect(failures, `${failures.join('\n')}\nall failures: ${show(a.f…
+       |                                                                                   ^
+     26|   }, TIMEOUT);
+     27| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each > #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call
+Error: INCONCLUSIVE: the step-0 reading, ms a call: five runs 0.0000, 1.0644, 0.1107, 0.0000, 0.0000 against 1, 1-minute loads 30.3–30.3, 30.3–30.3, 30.3–30.3, 30.3–30.3, 30.3–28.9: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 30.34375 at a run's start or end is above the 18 cores); this is not a pass
+ ❯ judged ac6-budgets.test.ts:70:34
+     68|   console.log(told);
+     69|   expect(v.status, told).not.toBe('FAIL');
+     70|   if (v.status !== 'PASS') throw Error(`INCONCLUSIVE: ${told}; this is…
+       |                                  ^
+     71|   return told;
+     72| }
+ ❯ ac6-budgets.test.ts:79:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each > #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's
+Error: INCONCLUSIVE: the 10 s lab's audit, this build over the merge base: five runs 1.0363, 1.0629, 0.9571, 1.0217, 0.9696 against 1.02, 1-minute loads 28.9–28.9, 28.9–28.9, 28.9–27.6, 27.6–27.6, 27.6–27.6: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): load 28.87451171875 at a run's start or end is above the 18 cores); this is not a pass
+ ❯ judged ac6-budgets.test.ts:70:34
+     68|   console.log(told);
+     69|   expect(v.status, told).not.toBe('FAIL');
+     70|   if (v.status !== 'PASS') throw Error(`INCONCLUSIVE: ${told}; this is…
+       |                                  ^
+     71|   return told;
+     72| }
+ ❯ ac6-budgets.test.ts:85:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  6 failed (6)
+      Tests  10 failed | 1 passed (11)
+   Start at  21:29:31
+   Duration  623.39s (tests 100%)
+
