@@ -5,7 +5,7 @@
   "crates/deep-show/src/ask.rs": 47,
   "crates/deep-show/src/audio.rs": 75,
   "crates/deep-show/src/bake.rs": 32,
-  "crates/deep-show/src/canvas_side.rs": 67,
+  "crates/deep-show/src/canvas_side.rs": 66,
   "crates/deep-show/src/caption_design.rs": 29,
   "crates/deep-show/src/capture.rs": 76,
   "crates/deep-show/src/clip.rs": 63,

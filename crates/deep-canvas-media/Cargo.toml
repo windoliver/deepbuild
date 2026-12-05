@@ -17,3 +17,7 @@ sha2 = "0.10"
 unicode-normalization = "0.1"
 # #4380: the reverb's comb lanes, four at a time (NEON, SSE, or plain arrays on the web player).
 wide = "1.7.1"
+
+[dev-dependencies]
+# Issue #4394: the font folder's reader for the tests that shape text.
+deep-fonts = { path = "../deep-fonts" }

@@ -3,7 +3,9 @@ members = ["crates/deep-contracts", "crates/deep-canvas-seams", "crates/deep-rel
 resolver = "2"
 # #205: deep-canvas-effects takes the carried naga by path; a path dependency under this folder would
 # otherwise join the workspace, its tests and clippy (docs/adr/0041: a carried tree is no member).
-exclude = ["vendor/naga"]
+# #4394: deep-fonts reads files and the clock for deep-text, outside the canvas lint's scope, so it is no
+# member either: clippy then lints it as a dependency, not with the scope's forbidden lints.
+exclude = ["vendor/naga", "crates/deep-fonts"]
 
 # Issue #518: the test AV1 tool encodes the 60 s fixture film in the dev binary the tests run.
 [profile.dev.package.rav1e]
