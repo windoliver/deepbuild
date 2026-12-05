@@ -9,10 +9,12 @@ use serde_json::{json, Value};
 
 use super::{dims, Run};
 
+#[cfg(not(target_arch = "wasm32"))]
 fn mm(v: f64) -> i32 {
     (v.signum() * (v.abs() * 1000.0 + 0.5).floor()) as i32
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn plate_source(plate: &Value) -> Result<String, String> {
     let params = plate.get("params").unwrap_or(&Value::Null);
     let t = deep_canvas_scene3d::terrain::build(params, false)
@@ -26,6 +28,11 @@ fn plate_source(plate: &Value) -> Result<String, String> {
         out.extend_from_slice(&mm(*h).to_le_bytes());
     }
     Ok(sha256_hex(&out))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn plate_source(_: &Value) -> Result<String, String> {
+    Err("the wasm32 runner doesn't link the scene module that builds a terrain plate@1; #2466 brings it".into())
 }
 
 impl Run {
