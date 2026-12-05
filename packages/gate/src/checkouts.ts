@@ -9,9 +9,9 @@ import { basename, dirname, isAbsolute, join, normalize } from 'node:path';
 import type { CheckResult, CheckRunnerFill, CheckSpec, Failure } from '@deepbuild/conformance';
 import type { LeaseTable } from '@deepbuild/leases';
 import type { Supervisor } from '@deepbuild/supervisor';
-import { approvedByYou, globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
+import { globMatch, moreRuns, verdict, type BaseResult, type Result, type Run, type Waiver } from '@deepbuild/verdicts';
 import { gitEnv } from './env.js';
-import { addedSilencers, bared, silences, type Added } from './silencers.js';
+import { addedSilencers, bared, hiddenReasons, silences, unhidden, waivedByYou, type Added, type Silenced } from './silencers.js';
 
 export type CheckoutPlant =
   | 'base-in-command-check' | 'any-nonzero-base-exit' | 'any-failure-of-collected-test' | 'snapshot-through-index' | 'snapshot-into-repo' | 'keeps-skip-worktree'
@@ -43,7 +43,6 @@ export interface StandIn { check: string; kind: string; hash: string; port?: num
 export interface BaseCheckout extends TempCheckout { standIns: StandIn[] }
 interface ClaimCheckInput { check: string; spec: CheckSpec; deadline: number; on_base: 'fails' | 'passes'; own: string[]; asserts?: string[] }
 export interface ClaimInput { claim: string; worktree: string; onto: string; checks: ClaimCheckInput[]; dependencies?: string[]; baseDependencies?: string[]; earlier?: ClaimRun[]; waivers?: Waiver[] }
-interface Silenced { file: string; line: number; directive: string; hid: string[] }
 interface BaseRun extends CheckResult { checkout: string; on_assertion: boolean }
 interface ClaimCheckRun { check: string; digest: string; carried: boolean; head: CheckResult; base: BaseRun | null; directives?: Silenced[] }
 export interface ClaimRun { claim: string; snapshot: string; verdict: Result; reasons: string[]; smallest: string | null; checks: ClaimCheckRun[]; directives?: Silenced[] }
@@ -56,6 +55,8 @@ export interface Checkouts {
   baseCheckout(r: { worktree: string; onto: string; claim: string; own: string[]; dependencies?: string[]; surfaces?: DeclaredSurface[]; runs: string[] }): Promise<BaseCheckout>;
   ended(checkout: TempCheckout, run: string): Promise<void>;
   runClaim(claim: ClaimInput): Promise<ClaimRun>;
+  silencers(r: { worktree: string; onto: string; commit: string; dir: string }): Promise<(runner: string) => Added[]>;
+  bare(dir: string, directives: Added[]): Promise<Map<string, string>>;
   prune(cited: Cited): Promise<{ removed: string[] }>;
   close(): Promise<void>;
 }
@@ -495,7 +496,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
     return null;
   };
 
-  const diffOf = async (claim: ClaimInput, commit: string): Promise<string> => {
+  const diffOf = async (claim: Pick<ClaimInput, 'worktree' | 'onto'>, commit: string): Promise<string> => {
     const worktree = await topOf(claim.worktree);
     const env = await repoEnv(worktree);
     const base = await git(worktree, ['merge-base', commit, claim.onto], env);
@@ -507,18 +508,22 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
     try { scripts = (JSON.parse(text('package.json') ?? '{}') as { scripts?: Record<string, unknown> }).scripts ?? {}; } catch { scripts = {}; }
     return addedSilencers(diff, text).filter((d) => silences(runner, d, scripts));
   };
-  const unsilenced = async (dir: string, directives: Added[], run: () => Promise<CheckResult>): Promise<CheckResult> => {
+  const bare: Checkouts['bare'] = async (dir, directives) => {
     const texts = new Map([...new Set(directives.map((d) => d.file))].map((file) => [file, readFileSync(join(dir, file), 'utf8')]));
+    for (const [file, text] of texts) await writeFile(join(dir, file), bared(text, directives.filter((d) => d.file === file)));
+    return texts;
+  };
+  const unsilenced = async (dir: string, directives: Added[], run: () => Promise<CheckResult>): Promise<CheckResult> => {
+    const texts = await bare(dir, directives);
     try {
-      for (const [file, text] of texts) await writeFile(join(dir, file), bared(text, directives.filter((d) => d.file === file)));
       return await run();
     } finally {
       for (const [file, text] of texts) await writeFile(join(dir, file), text);
     }
   };
-  const waivedByYou = (claim: ClaimInput, check: string, error: string): boolean => {
-    const same = (text: string): string => text.replace(/\s+/g, ' ').trim();
-    return (claim.waivers ?? []).some((w) => w.check === check && approvedByYou(w) && ('date' in w.ends ? w.ends.date > o.now() : !w.ends.met) && same(w.error) === same(error));
+  const silencers: Checkouts['silencers'] = async (r) => {
+    const diff = await diffOf(r, r.commit);
+    return (runner) => (diff ? silencedIn(r.dir, diff, runner) : []);
   };
 
   const runClaim: Checkouts['runClaim'] = async (claim) => {
@@ -567,17 +572,13 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
           let directives: Silenced[] | undefined;
           if (mine.length) {
             const bare = await unsilenced(head.dir, mine, () => runOne(c, head.dir));
-            const texts = bare.outcome === 'passed' ? [] : bare.failures.map((f) => ((f.test === '(run)' ? f.stack : null) ?? f.message).split(`${head.dir}/`).join(''));
-            const names = (t: string, file: string): boolean => new RegExp(`(?<![\\w./-])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(t);
-            const hidBy = (d: Added): string[] => texts.filter((t) => names(t, d.file) || !mine.some((x) => names(t, x.file)));
-            directives = mine.map((d) => ({ file: d.file, line: d.line, directive: d.directive, hid: hidBy(d) }));
-            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && texts.length && texts.every((t) => waivedByYou(claim, c.check, t)))) {
-              const named = mine.map((d) => `${d.file}:${d.line} ${d.directive}`).join(', ');
-              const over = (t: string): Added => mine.find((d) => hidBy(d).includes(t)) ?? mine[0]!;
-              r = { ...bare, failures: bare.failures.map((f, i) => ({ ...f, test: named, file: over(texts[i]!).file, line: over(texts[i]!).line, message: texts[i]! })) };
+            const un = unhidden(mine, bare.outcome === 'passed' ? [] : bare.failures, head.dir);
+            directives = un.directives;
+            if (bare.outcome !== 'passed' && !(bare.outcome === 'failed' && un.texts.length && un.texts.every((t) => waivedByYou(claim.waivers ?? [], c.check, t, o.now())))) {
+              r = { ...bare, failures: un.failures };
               records.length = first;
               record(c, r, 1);
-              for (const d of directives) hidden.push(`${c.check}: ${d.directive} at ${d.file}:${d.line} hid ${d.hid.join('; ').slice(0, 2000) || `a run that ended ${bare.outcome}`}`);
+              hidden.push(...hiddenReasons(c.check, directives, bare.outcome));
             }
           }
           let base: BaseRun | null = null;
@@ -643,7 +644,7 @@ export async function openCheckouts(o: CheckoutsOptions): Promise<Checkouts> {
   };
 
   return {
-    budget, snapshot, checkout, baseCheckout, ended, runClaim, prune,
+    budget, snapshot, checkout, baseCheckout, ended, runClaim, silencers, bare, prune,
     close: async () => { await Promise.all([...live.values()].map(remove)); await Promise.all([...turns.values(), pruning]); },
   };
 }

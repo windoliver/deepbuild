@@ -292,6 +292,7 @@ impl RenderModule for Module2 {
             order: 0,
             reads: Vec::new(),
             writes: vec!["slot"],
+            keeps: Vec::new(),
             resolution: Resolution::Full,
             ns_per_px: 0.02,
             determinism: Determinism::SameMachine,

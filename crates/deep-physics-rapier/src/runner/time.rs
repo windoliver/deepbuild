@@ -20,10 +20,11 @@ impl Run {
         };
         let (mut ms, mut solver_ms) = (Vec::new(), Vec::new());
         let mut top = Vec::new();
+        let motors = motor::Motors::of(&w, self.falls);
         for k in 0..steps? {
             let inputs = track.by_step.get(&k).map_or(&[][..], Vec::as_slice);
             let (at, solved) = (std::time::Instant::now(), b.solved());
-            let stepped = motor::step(&mut b, &w, self.falls, inputs, &Targets::default());
+            let stepped = motor::step(&mut b, &w, motors, inputs, &Targets::default());
             ms.push(at.elapsed().as_secs_f64() * 1e3);
             solver_ms.push((b.solved() - solved).as_secs_f64() * 1e3);
             if let Err(r) = stepped {
