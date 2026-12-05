@@ -5,6 +5,7 @@
 //! `unwrap`, `timing`, `order` and `constraints` the #489 one's, and `run`'s `view` and `pans`
 //! the #1487 one's.
 
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 
 use deep_canvas::canon::revision_hash;

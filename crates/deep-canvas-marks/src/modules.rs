@@ -1327,7 +1327,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     .applies(|_, _, item| {
         !(item.get("kind").and_then(Value::as_str)).is_some_and(|k| k.starts_with("light."))
     })
-    .run(frame);
+    .run(crate::inert::frame);
     r.code(
         "bad_doc",
         "An item missing a field the marks module draws it from, or holding one it can't read.",
@@ -1793,7 +1793,7 @@ fn warp_time(v: &mut View<'_>) -> Result<(), OpError> {
 }
 
 /// The frame's draw list from every item's evaluated fields and transform.
-fn frame(v: &mut View<'_>) -> Result<(), OpError> {
+pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     let doc = v.document()?;
     let envelope = envelope_of(v, doc)?;
     if let Some(drawing) = replaced(v, envelope)? {

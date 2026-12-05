@@ -550,6 +550,21 @@ test('host state through std::io and std::os is refused, and the streams stay in
   assert.doesNotMatch(output, /^FAIL canvas-lint: deep-canvas-planted\/src\/main\.rs:/m, output);
 });
 
+test("a binary root's reply clock and scoped worker pool are let through; a clock beside the root, a wall clock, a spawned thread and the pool's size in the library are refused", (t) => {
+  const lib = `${TWIN}\npub fn cores() -> usize {\n    std::thread::available_parallelism().map_or(1, |n| n.get()) // plant: pool size in the library\n}\n`;
+  const main = 'mod beside;\n\nfn main() {\n    let started = std::time::Instant::now(); // twin: the reply clock\n    let cores = std::thread::available_parallelism().map_or(1, |n| n.get()); // twin: the pool size\n    std::thread::scope(|scope| {\n        scope.spawn(|| cores);\n    }); // twin: the scoped pool\n    let wall = std::time::SystemTime::now(); // plant: a wall clock in the root\n    let _ = std::thread::spawn(|| ()).join(); // plant: a spawned thread in the root\n    println!("{} {:?} {}", started.elapsed().as_nanos(), wall, beside::ticks());\n}\n';
+  const beside = 'pub fn ticks() -> u128 {\n    std::time::Instant::now().elapsed().as_nanos() // plant: a clock beside the root\n}\n';
+  const at = (text, mark) => text.split('\n').findIndex((line) => line.includes(mark)) + 1;
+  const { status, output } = lint(t, lib, { extra: { 'src/main.rs': main, 'src/beside.rs': beside } });
+  assert.equal(status, 1, output);
+  assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/lib\\.rs:${at(lib, '// plant: pool size in the library')}:\\d+ the thread module`, 'm'), output);
+  assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/main\\.rs:${at(main, '// plant: a wall clock in the root')}:\\d+ .*SystemTime`, 'm'), output);
+  assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/main\\.rs:${at(main, '// plant: a spawned thread in the root')}:\\d+ the thread module`, 'm'), output);
+  assert.match(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/beside\\.rs:${at(beside, '// plant: a clock beside the root')}:\\d+ .*Instant`, 'm'), output);
+  for (const mark of ['// twin: the reply clock', '// twin: the pool size', 'std::thread::scope']) assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/main\\.rs:${at(main, mark)}:`, 'm'), `${mark}\n${output}`);
+  assert.doesNotMatch(output, new RegExp(`^FAIL canvas-lint: deep-canvas-planted/src/main\\.rs:${at(main, 'println!')}:`, 'm'), output);
+});
+
 test('the compile-time environment macros are refused, since the building machine would pick a value', (t) => {
   // `env!` and `option_env!` read the compiler's process environment at build time: no `std::env`
   // path, no clippy item, yet the value differs per build host. `concat!` and `stringify!` are
@@ -836,6 +851,16 @@ test('a path dependency outside the workspace is linted like the crate that reac
   const { status, output } = lint(t, lib, { helper });
   assert.equal(status, 1, output);
   assert.match(output, /^FAIL canvas-lint: stubs\/helper\/src\/lib\.rs:2:\d+ .*Instant::now/m, output);
+});
+
+test('the font folder reader is out of scope and only test code or a binary root may name it (#4394)', (t) => {
+  const reader = { 'deep-fonts': 'pub fn started() -> u64 {\n    std::time::Instant::now().elapsed().as_nanos() as u64\n}\n' };
+  const tested = lint(t, `${TWIN}\n#[cfg(test)]\nuse deep_fonts as _;\n`, { stubs: reader });
+  assert.equal(tested.status, 0, tested.output);
+  const named = lint(t, `${TWIN}\nuse deep_fonts as _;\n`, { stubs: reader });
+  assert.equal(named.status, 1, named.output);
+  assert.match(named.output, /^FAIL canvas-lint: deep-canvas-planted\/src\/lib\.rs:\d+:\d+ deep-fonts outside a binary root or test code/m, named.output);
+  assert.doesNotMatch(named.output, /stubs\/deep-fonts/, named.output);
 });
 
 test('a symlinked module file that leaves the crate fails the canvas lint', (t) => {

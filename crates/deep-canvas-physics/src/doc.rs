@@ -240,6 +240,7 @@ mod heightfield;
 mod inputs;
 mod laws;
 mod line;
+mod materials;
 mod reads;
 mod soft;
 mod solver;
@@ -555,6 +556,7 @@ impl Reader {
         );
         let defaults = Material {
             friction: self.num(d, "friction", "defaults", 0.5, 0.0, f64::MAX),
+            friction_static: None,
             restitution: self.num(d, "restitution", "defaults", 0.0, 0.0, f64::MAX),
             density: None,
             rolling_resistance: 0.0,
@@ -562,40 +564,7 @@ impl Reader {
             tag: None,
         };
         let default_damping = self.num(d, "damping", "defaults", 0.0, 0.0, f64::MAX);
-        let mut materials = BTreeMap::new();
-        for (id, v) in self.map(m, "contact_materials") {
-            let p = format!("contact_materials/{id}");
-            let c = &self.obj(
-                v,
-                &p,
-                &[
-                    "friction",
-                    "restitution",
-                    "density",
-                    "rolling_resistance",
-                    "tangent_speed",
-                    "tag",
-                ],
-            );
-            materials.insert(
-                id.clone(),
-                Material {
-                    friction: self.num(c, "friction", &p, defaults.friction, 0.0, f64::MAX),
-                    restitution: self.num(
-                        c,
-                        "restitution",
-                        &p,
-                        defaults.restitution,
-                        0.0,
-                        f64::MAX,
-                    ),
-                    density: self.opt_num(c, "density", &p, 0.0),
-                    rolling_resistance: self.num(c, "rolling_resistance", &p, 0.0, 0.0, f64::MAX),
-                    tangent_speed: self.num(c, "tangent_speed", &p, 0.0, f64::MIN, f64::MAX),
-                    tag: self.text(c, "tag", &p),
-                },
-            );
-        }
+        let materials = self.materials(m, &defaults);
         let (checkpoint_every, checkpoint_budget) = self.checkpoint(m);
         let budget = &self.obj(
             m.get("budget").unwrap_or(&Value::Null),

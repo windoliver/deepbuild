@@ -98,6 +98,9 @@ fn corner(vi: u32) -> vec2<f32> {
 }
 
 const OFF: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+const SHADOW_STEP: f32 = 1.0 / 65535.0;
+const SUN_BIAS_STEPS: f32 = 7.0;
+const LOCAL_BIAS_STEPS: f32 = 2.0;
 
 // ---- objects: unit meshes under their instance's 3×4 world matrix
 
@@ -1566,10 +1569,7 @@ fn cube_tap(l: Local, world: vec3<f32>) -> Tap {
     } else if d.x <= 0.0 {
         face = 1;
     }
-    let near = l.info.x;
-    let far = l.pos.w;
-    let z = far / (far - near) * (1.0 - near / max(m, near));
-    return Tap(st / max(m, 1e-6) * vec2<f32>(0.5, -0.5) + 0.5, z, i32(l.info.y) + face);
+    return Tap(st / max(m, 1e-6) * vec2<f32>(0.5, -0.5) + 0.5, length(o) / l.pos.w, i32(l.info.y) + face);
 }
 
 // A local map's tap of `world`.
@@ -1581,14 +1581,16 @@ fn local_tap(l: Local, world: vec3<f32>) -> Tap {
     if c.w <= 0.0 {
         return Tap(vec2<f32>(-1.0), 0.0, i32(l.info.y));
     }
-    return Tap(c.xy / c.w * vec2<f32>(0.5, -0.5) + 0.5, c.z / c.w, i32(l.info.y));
+    return Tap(c.xy / c.w * vec2<f32>(0.5, -0.5) + 0.5, length(world - l.pos.xyz) / l.pos.w, i32(l.info.y));
 }
 
 // The distance along a local map's axis that its depth `z` stands for.
 fn local_distance(l: Local, z: f32) -> f32 {
-    let near = l.info.x;
-    let far = l.pos.w;
-    return near * far / max(far - z * (far - near), 1e-6);
+    return z * l.pos.w;
+}
+
+fn local_bias(l: Local, texel: f32) -> f32 {
+    return max(ceil(0.5 * texel / l.pos.w / SHADOW_STEP), LOCAL_BIAS_STEPS) * SHADOW_STEP;
 }
 
 fn cascade_tap(i: u32, world: vec3<f32>) -> Tap {
@@ -1654,7 +1656,7 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
         return 1.0;
     }
     let size = f32(textureDimensions(shadow_map).x);
-    let z = t.z - 1e-4;
+    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;
     if lights.soft.x > 1.5 {
         return cascade_pcss(i, p, n, t, size, px);
     }
@@ -1690,7 +1692,7 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
         let q = cascade_tap(i, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
         let at = clamp(vec2<i32>(q.uv * size), vec2<i32>(0), vec2<i32>(i32(size) - 1));
         let d = textureLoad(shadow_map, at, i, 0);
-        if d < q.z - 1e-4 {
+        if d < q.z - SUN_BIAS_STEPS * SHADOW_STEP {
             sum += q.z - d;
             found += 1.0;
         }
@@ -1711,7 +1713,7 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
             lit += 1.0;
             continue;
         }
-        lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, q.z - 1e-4);
+        lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, q.z - SUN_BIAS_STEPS * SHADOW_STEP);
     }
     return lit / f32(count);
 }
@@ -1733,7 +1735,7 @@ fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     if !inside_map(t) {
         return 1.0;
     }
-    let bias = l.info.x * l.pos.w / (l.pos.w - l.info.x) / pow(local_distance(l, t.z), 2.0) * 0.5 * texel;
+    let bias = local_bias(l, texel);
     var lit = 1.0;
     if lights.soft.x > 0.5 && lights.soft.x < 1.5 {
         lit = castano(local_maps, t.uv, t.z - bias, t.layer, size);
@@ -2751,6 +2753,19 @@ fn shadow_fs(in: MeshOut) {
     }
 }
 
+@fragment
+fn local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        discard;
+    }
+    return local_depth(in);
+}
+
+fn local_depth(in: MeshOut) -> f32 {
+    return length(in.world - frame.light.xyz) / bitcast<f32>(frame.cut_info.w);
+}
+
 // The occlusion prepass (#1637): an occluder's depth, for the camera's pyramid. It writes depth
 // only where the opaque pass surely does, so the pyramid never holds a nearer depth than the
 // frame: whatever a cutaway touches, a mask-alpha part and what a band's mask leaves out write
@@ -2775,6 +2790,16 @@ fn shadow_mask_fs(in: MeshOut) {
         || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
         discard;
     }
+}
+
+@fragment
+fn local_shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
+        discard;
+    }
+    return local_depth(in);
 }
 
 // The ao prepass (#418): an opaque solid's world normal; its depth goes to the prepass's own
