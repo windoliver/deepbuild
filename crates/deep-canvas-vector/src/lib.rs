@@ -2,6 +2,8 @@
 //! canvas primitives: Vector and formula `vector@1`): SVG imported as static paths whose colors
 //! map to roles and whose ids become parts a channel can key, drawn as marks2d's own items.
 
+#[cfg(test)]
+use deep_fonts as _;
 use std::collections::BTreeMap;
 
 use deep_canvas::document::Issue;

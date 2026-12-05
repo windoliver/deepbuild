@@ -1,0 +1,12 @@
+{
+  "benchmarks/env.mjs": [
+    {
+      "find": [
+        "if (mode !== 'up' && mode !== 'down') throw Error('usage: node benchmarks/env.mjs up|down');"
+      ],
+      "wrong": [
+        "if (mode === 'up' || mode === 'down') throw Error('usage: node benchmarks/env.mjs up|down');"
+      ]
+    }
+  ]
+}

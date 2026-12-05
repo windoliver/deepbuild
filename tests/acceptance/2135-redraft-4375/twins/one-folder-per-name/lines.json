@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/installed.rs": [
+    {
+      "find": [
+        "    let folder = format!(\"{}+{name}\", extension.replace('/', \"+\"));"
+      ],
+      "wrong": [
+        "    let (_, folder) = (extension, name.to_owned());"
+      ]
+    }
+  ]
+}

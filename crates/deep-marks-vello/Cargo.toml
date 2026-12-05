@@ -11,6 +11,8 @@ rust-version = "1.95"
 # OKLab ramp as sRGB stops, outlines flattened finer than Vello's own 0.25 px, and the scopes a
 # mark draws inside (scissors, alpha and luminance masks, group opacity). It draws no text.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline"] }

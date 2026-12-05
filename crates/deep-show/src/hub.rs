@@ -52,6 +52,7 @@ pub enum Planted {
     RefsReadOneLayer,
     /// #1801: `cost` leaves out the assets, which items share by their hash.
     CostWithoutSharedAssets,
+    PricesPixelsAlone,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
@@ -708,7 +709,7 @@ mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use job::Job;
-use machine::machine_factor;
+use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
@@ -763,6 +764,7 @@ pub struct Hub<'a> {
     pub(crate) inset_pictures: BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
     /// #903: the tour pointer's anchors of the played form last asked for, by control and time.
     pub(crate) tour_anchors: crate::tour::Anchors,
+    pub(crate) shown_before: BTreeMap<String, crate::played::ShownBefore>,
     /// The scheduler every document session shares, with its content-key cache (#387).
     pub sched: Scheduler<'a>,
     /// The scenario's background jobs' progress (#857).
@@ -914,6 +916,7 @@ impl<'a> Hub<'a> {
             forms: BTreeMap::new(),
             inset_pictures: BTreeMap::new(),
             tour_anchors: Default::default(),
+            shown_before: BTreeMap::new(),
             renderer: Renderer::new().turning_about_corner(
                 scenario.module_planted.as_deref() == Some("turns_about_corner"),
             ),
@@ -1771,16 +1774,9 @@ impl<'a> Hub<'a> {
                 // #1801: the meter holds each asset's bytes on the device and a mesh's vertices.
                 let sizes = self.asset_sizes(&doc);
                 let started = Instant::now();
-                let result = match self.scenario.planted {
-                    Some(Planted::EstimatesOnThisMachine) => {
-                        let coefficients = self
-                            .startup
-                            .sealed
-                            .costs
-                            .scaled(machine_factor(self.scenario.machine.as_ref()));
-                        check_costed(&doc, &self.startup.sealed, &coefficients)
-                    }
-                    _ => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
+                let result = match planted_costs(&self.scenario, &self.startup.sealed.costs) {
+                    Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
+                    None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
                 let check_ms = started.elapsed().as_secs_f64() * 1000.0;
                 let timing = show.include.iter().any(|i| matches!(i, Include::Timing));

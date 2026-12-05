@@ -197,7 +197,10 @@ mod tests {
 
     #[test]
     fn a_heavily_overdamped_spring_decays_slowly_and_integrates_finitely() {
-        let s = Spring { w0: 10.0, zeta: 1e8 };
+        let s = Spring {
+            w0: 10.0,
+            zeta: 1e8,
+        };
         let m = s.at(1.0, 0.0, 0.5);
         assert!((m.e - 1.0).abs() < 1e-6, "{m:?}");
         assert!((m.rate + 5e-8).abs() < 1e-10, "{m:?}");
@@ -218,12 +221,18 @@ mod tests {
         springs.push(from_mass);
         for s in springs {
             let reference = if s.w0 == from_mass.w0 {
-                Spring { w0: s.w0, zeta: 1.0 }
+                Spring {
+                    w0: s.w0,
+                    zeta: 1.0,
+                }
             } else {
                 critical
             };
             let (m, r) = (s.at(e0, v0, t), reference.at(e0, v0, t));
-            assert!((m.e - r.e).abs() < 1e-6 && (m.rate - r.rate).abs() < 1e-6, "{s:?}");
+            assert!(
+                (m.e - r.e).abs() < 1e-6 && (m.rate - r.rate).abs() < 1e-6,
+                "{s:?}"
+            );
             let (a, b) = (s.integral(e0, v0, t), reference.integral(e0, v0, t));
             assert!((a - b).abs() < 1e-6, "{s:?}");
             let slope = (s.at(e0, v0, t + h).e - s.at(e0, v0, t - h).e) / (2.0 * h);
@@ -243,7 +252,10 @@ mod tests {
     fn a_spring_with_no_stiffness_never_returns_nan() {
         for s in [Spring::from_decay(0.0, 0.0), Spring { w0: 0.0, zeta: 2.0 }] {
             let m = s.at(1.0, 2.0, 0.5);
-            assert!((m.e - 2.0).abs() < 1e-12 && (m.rate - 2.0).abs() < 1e-12, "{s:?} {m:?}");
+            assert!(
+                (m.e - 2.0).abs() < 1e-12 && (m.rate - 2.0).abs() < 1e-12,
+                "{s:?} {m:?}"
+            );
             let area = s.integral(1.0, 2.0, 0.5);
             assert!((area - 0.75).abs() < 1e-12, "{s:?} {area}");
             for t in s.extremes(1.0, 2.0, 1.0).into_iter().flatten() {

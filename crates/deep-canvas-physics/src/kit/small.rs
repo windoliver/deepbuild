@@ -47,6 +47,17 @@ fn stack() -> Fixture {
     fixture("small_stack", w, 1440, m, 0.0, Tolerance::M(0.02 * SIDE))
 }
 
+pub(super) fn stack_beside_still() -> Fixture {
+    let mut f = stack();
+    f.name = "small_stack_beside_friction_static".into();
+    let mut grip = material(0.5, 0.0);
+    grip["friction_static"] = json!(0.6);
+    f.world["contact_materials"]["grip"] = grip;
+    f.world["shapes"]["pad"] = json!({"kind": "box", "half": [0.05, 0.005, 0.05]});
+    f.world["bodies"]["pad"] = json!({"kind": "static", "shapes": [{"shape": "pad", "contact_material": "grip"}], "pose": {"pos": [1, 0.005, 0]}});
+    f
+}
+
 /// A 1 cm ball of restitution 0.5 dropped with its lowest point 0.1 m above a floor of
 /// restitution 0, under `max`: its first bounce reaches e²h.
 fn bounce() -> Fixture {
