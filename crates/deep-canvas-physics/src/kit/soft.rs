@@ -71,8 +71,10 @@ fn rope() -> Fixture {
 
 fn ball_world(radius: f64, density: f64, body: Value, forces: Value) -> Value {
     let stuff = json!({"friction": 0, "restitution": 0, "density": density});
-    world(json!({"contact_materials": {"m": stuff}, "shapes": {"ball": {"kind": "sphere", "radius": radius}},
-                 "bodies": {"body": body}, "forces": forces}))
+    world(
+        json!({"contact_materials": {"m": stuff}, "shapes": {"ball": {"kind": "sphere", "radius": radius}},
+                 "bodies": {"body": body}, "forces": forces}),
+    )
 }
 
 fn drag() -> Fixture {
@@ -301,13 +303,22 @@ fn particles<'a>(s: &'a State, soft: &str) -> Option<&'a [[f64; 3]]> {
     Some(found.positions.as_slice())
 }
 
-pub(super) fn dip_of(t: &Trace, soft: &str, particle: usize, ends: [usize; 2], step: usize) -> Reading {
+pub(super) fn dip_of(
+    t: &Trace,
+    soft: &str,
+    particle: usize,
+    ends: [usize; 2],
+    step: usize,
+) -> Reading {
     let height = t.states.get(step).and_then(|s| {
         let p = particles(s, soft)?;
         let pins = (p.get(ends[0])?[1] + p.get(ends[1])?[1]) / 2.0;
         Some(pins - p.get(particle)?[1])
     });
-    reading(height, json!({"soft": soft, "particle": particle, "step": step}))
+    reading(
+        height,
+        json!({"soft": soft, "particle": particle, "step": step}),
+    )
 }
 
 fn enclosed(points: &[[f64; 3]], triangles: &[[u32; 3]]) -> Option<f64> {
@@ -337,7 +348,12 @@ pub(super) fn ratio_of(t: &Trace, w: &World, soft: &str, step: usize) -> Reading
 fn x_passes(p: &[[f64; 3]], rate: f64) -> Vec<(usize, f64)> {
     (1..p.len())
         .filter(|&k| p[k - 1][0] > 0.0 && p[k][0] <= 0.0)
-        .map(|k| (k, (k as f64 - 1.0 + p[k - 1][0] / (p[k - 1][0] - p[k][0])) / rate))
+        .map(|k| {
+            (
+                k,
+                (k as f64 - 1.0 + p[k - 1][0] / (p[k - 1][0] - p[k][0])) / rate,
+            )
+        })
         .collect()
 }
 
@@ -401,8 +417,8 @@ fn over(s: &State, w: &World, soft: &str, strain: f64) -> Option<[u32; 2]> {
 }
 
 pub(super) fn tear_of(t: &Trace, w: &World, soft: &str, strain: f64) -> Reading {
-    let stretched = (1..t.states.len())
-        .find_map(|k| over(&t.states[k], w, soft, strain).map(|e| (k, e)));
+    let stretched =
+        (1..t.states.len()).find_map(|k| over(&t.states[k], w, soft, strain).map(|e| (k, e)));
     let torn = t
         .rows
         .iter()

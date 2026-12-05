@@ -192,8 +192,8 @@ impl Rapier {
                         medium,
                     } => {
                         let rel = v - v3(*read.unwrap_or(medium));
-                        let drag = -rel * (m * *linear as f32)
-                            - rel * (rel.length() * *quadratic as f32);
+                        let drag =
+                            -rel * (m * *linear as f32) - rel * (rel.length() * *quadratic as f32);
                         drag * substeps
                     }
                     ForceKind::SpringToPoint { .. } if twin == Twin::Kit(Kit::SpringHeld) => {

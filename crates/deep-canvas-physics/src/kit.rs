@@ -1295,7 +1295,10 @@ fn one(
     };
     let ok = r.value.is_some() && r.broke.is_none();
     let shown = r.value.map_or_else(|| "nothing".into(), |m| format!("{m}"));
-    let (answer, tolerance) = (answer_of(&r).unwrap_or(f.answer), tolerance_text(f.tolerance));
+    let (answer, tolerance) = (
+        answer_of(&r).unwrap_or(f.answer),
+        tolerance_text(f.tolerance),
+    );
     let what = if ok {
         format!("{name} passes {}: its {} read {shown} against the interface's answer {answer} within {tolerance}", f.name, named_measure(&f.measure))
     } else {
