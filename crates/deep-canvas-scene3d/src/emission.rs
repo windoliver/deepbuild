@@ -113,6 +113,7 @@ pub fn page(
         sha: key(sha, side, centre),
         lumens: 0.0,
         table,
+        rgb: Vec::new(),
     }
 }
 

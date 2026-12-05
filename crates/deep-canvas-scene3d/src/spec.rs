@@ -658,7 +658,6 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(true),
             ),
             flicker(),
-            // #446: Light: receivers, casters, IES distribution.
             p(
                 "receivers",
                 "collection | [collection] | all",
@@ -696,6 +695,7 @@ fn base_scene3d(kind: &str) -> Option<Spec> {
                 json!(90),
             ),
         ];
+        params.extend(crate::light_fn::function_params());
         if kind != "light.area@1" {
             // #1634: a fill light, which its clusters shade and which casts no shadow.
             params.push(p(

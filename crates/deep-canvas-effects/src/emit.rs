@@ -246,8 +246,8 @@ pub use input_bytes::*;
 mod options;
 pub use options::Options;
 mod procedural;
+pub mod vertex;
 
-/// A uniform slot's value as its declared type.
 fn unslot(expr: &str, t: &Ty) -> String {
     match t {
         Ty::V(_, 1) => format!("{expr}.x"),

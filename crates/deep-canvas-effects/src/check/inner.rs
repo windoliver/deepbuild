@@ -87,6 +87,7 @@ fn check_iterating(op: &Operator, options: CheckOptions) -> Result<Checked, Vec<
             },
         );
         let body = Operator {
+            offset_max: None,
             id: key.clone(),
             kind: Kind::Pass,
             about: op.about.clone(),
@@ -450,8 +451,9 @@ fn check_inner(
         return Err(issues);
     }
     let mut scope = BTreeSet::new();
-    // A light response runs inside the light loop, where pixels diverge (#485).
-    let answers = op.inputs.values().any(|i| i.from == From::Port);
+    // A light response runs in the light loop, where pixels diverge (#485); a filter doesn't (#487).
+    let answers =
+        !op.outputs.contains_key("filter") && op.inputs.values().any(|i| i.from == From::Port);
     let order = ctx
         .graph(&op.steps, &mut scope, 0, 1, answers)
         .map_err(|e| vec![e])?;
@@ -568,6 +570,13 @@ fn check_inner(
             "operator_type",
             "outputs/color",
             "a pass writes color",
+        ));
+    }
+    if op.outputs.contains_key("vertex_offset") && op.offset_max.is_none() {
+        issues.push(Issue::at_path(
+            "operator.offset_max_missing",
+            "offset_max",
+            format!("{} writes vertex_offset with no offset_max, which bounds it and grows its item's bounds", op.id),
         ));
     }
     if !issues.is_empty() {

@@ -72,7 +72,6 @@ fn run_view(
     let mut args = parse(call, app.planted)?;
     // #462: the looks shots and regions name, and the document's shots that name them.
     let mut named = crate::regions::looks_of(call, Some(&args.theme))?;
-    // #462: under reduced motion every look's motifs hold still.
     let reduced_motion = call["reduced_motion"] == true;
     args.look.reduced_motion = reduced_motion;
     for n in named.values_mut() {
@@ -126,18 +125,15 @@ fn run_view(
     // A document that names packs draws as the check lowers it, the call's packs installed
     // first (#429).
     let packs = install(&args.packs)?;
-    // A material operator bound where it can't run is refused before anything draws (#431).
     let broken = deep_canvas_effects::module::binding_refusals(&args.doc);
     if !broken.is_empty() {
         return Err(json!({"code": "refused", "issues": broken}));
     }
-    // #506: insets and view overlays the check refuses, each naming its items.
     let mut broken = deep_canvas_scene3d::inset::refusals(&args.doc);
     broken.extend(deep_canvas_scene3d::probe::refusals(&args.doc));
     if !broken.is_empty() {
         return Err(json!({"code": "refused", "issues": broken}));
     }
-    // #506: each view overlay drawn by its own run before this view opens.
     let shown = match sub {
         None => views::run_all(app, out, call, &args.doc, args.size, &args.look)?,
         Some(_) => Vec::new(),
@@ -214,7 +210,6 @@ fn run_view(
     // The core targets the document's operators read, built only then (#431); the planted core
     // builds both for every frame.
     let builds_all = app.planted == Some(Planted::BuildsUnreadTargets);
-    // #458: naming the velocity target in `targets` is a read of it.
     let want = deep_scene3d_render::targets::Want {
         velocity: builds_all
             || args.targets.contains("velocity")
@@ -226,7 +221,6 @@ fn run_view(
     let opening = opening.elapsed();
     let mut build_ms = None;
     let (ui, fx) = (opened.ui.clone(), opened.fx.clone());
-    // What the view compiled as it opened, before its first frame (#854).
     let mut cold = args.cold.then(|| (session3::pipelines(app), Value::Null));
     let mut text = status::Text::default();
     let mut report = (Value::Array(Vec::new()), Value::Array(Vec::new()));
@@ -254,7 +248,6 @@ fn run_view(
     labels.fixed_em = app.planted == Some(Planted::LabelMask);
     let mut frames = Vec::new();
     let mut strokes = false;
-    // Held slots, each with the frame whose present releases it.
     let mut held: Vec<(u64, usize)> = Vec::new();
     let wants_targets = [
         "linear",
@@ -293,6 +286,9 @@ fn run_view(
         };
         std::fs::read(assets.get(sha)?).ok()
     };
+    let planted_name = crate::axes::plant_name(app.planted);
+    let fn_rows = crate::particles::light_fn::check(&args.doc, &read, planted_name)?;
+    let fn_rows = (call["light_functions"] == true).then(|| json!(fn_rows));
     // Each import's report; every image's path by hash for the decode worker and paper (#1871).
     let mut map_paths = args.assets.clone();
     let paper = Map::from_iter(args.assets.iter().map(|(k, p)| (k.clone(), json!(p))));
@@ -395,7 +391,6 @@ fn run_view(
                 session3::lose_device(app);
                 device_losses += 1;
             }
-            // A seek applies every patch up to the frame it opens at.
             let mut patched = false;
             for (k, (frame, writer, ops)) in args.patches.iter().enumerate() {
                 if *frame == n || (n == args.from && *frame < n) {
@@ -1193,7 +1188,6 @@ fn run_view(
                             false,
                         )?),
                     ));
-                    // Shown and passed over, so its slot frees for the next.
                     let _ = ui.latch();
                 }
             }
@@ -1201,14 +1195,12 @@ fn run_view(
             let mut others: Vec<(crate::regions::Key, Vec<u8>)> = Vec::new();
             // #463: what the other sides' renders spent on the GPU, by look, counted in the frame.
             let mut others_ms: BTreeMap<String, f64> = BTreeMap::new();
-            // Their passes, each by look, for the frame's report.
             let mut others_passes: BTreeMap<String, f64> = BTreeMap::new();
             let keep: Vec<[f64; 4]> = opened
                 .stage
                 .as_ref()
                 .and_then(|st| lock(st).layer.as_ref().map(|l| l.covers.clone()))
                 .unwrap_or_default();
-            // A frame's CPU: its evaluation, up to handing the scene to the render side.
             let cpu_ms = frame_started.elapsed().as_secs_f64() * 1e3;
             // #506's planted cores: a view overlay drawn after the main view in the same frame,
             // keeping the backdrop copy or the mirror's picture that one left.
@@ -1798,14 +1790,19 @@ fn run_view(
                     .expect("a list")
                     .push(json!({"code": "fragments_capped", "fragments": drawn.counts.fragments}));
             }
-            // A light response's negative or non-finite return, once per operator and time (#485).
-            for (op, t) in &drawn.counts.light_response_range {
-                frame
-                    .entry("notices")
-                    .or_insert_with(|| json!([]))
-                    .as_array_mut()
-                    .expect("a list")
-                    .push(json!({"code": "light_response.range", "op": op, "t": t}));
+            let c = &drawn.counts;
+            for (code, list) in [
+                ("light_response.range", &c.light_response_range),
+                ("operator.offset_clamped", &c.offset_clamped),
+            ] {
+                for (op, t) in list {
+                    frame
+                        .entry("notices")
+                        .or_insert_with(|| json!([]))
+                        .as_array_mut()
+                        .expect("a list")
+                        .push(json!({"code": code, "op": op, "t": t}));
+                }
             }
             // Lights the budget left out, and shadows it dropped, reported once per change.
             let c = &drawn.counts;
@@ -1836,6 +1833,9 @@ fn run_view(
                         .expect("a list")
                         .push(json!({"code": "cluster_over_budget", "clusters": clusters, "dropped": dropped}));
                 }
+            }
+            if let Some(rows) = &fn_rows {
+                frame.insert("light_functions".into(), rows.clone());
             }
             if args.counts {
                 let c = &drawn.counts;

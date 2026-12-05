@@ -100,6 +100,7 @@ pub struct Counts {
     /// this frame, with the time it drew at, once per operator and time (#485:
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
+    pub offset_clamped: Vec<(String, f64)>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     /// How many environment cubes the renderer has prefiltered (#422).

@@ -19,6 +19,8 @@ const INPUTS_BINDING: u32 = 1 + 2 * crate::maps::SLOTS as u32;
 /// A group no layout holds: the operator's frame there becomes a private the entry fills.
 const FRAME_GROUP: u32 = 9;
 const ENTRY: &str = include_str!("op.wgsl");
+const MOVED: &str = include_str!("op_vertex.wgsl");
+const STILL: &str = "fn op_note_clamped(in: MeshOut) {}\n";
 
 /// What one of a material operator's texture inputs binds (#431): an image by its hash, decoded
 /// as a map is with its mips, or the copy of the opaque scene `backdrop` reads.
@@ -54,6 +56,8 @@ pub(crate) struct MatOp {
     /// With a light response (#485): the flag its returns raise when one is negative or not
     /// finite, bound after its textures.
     pub range: Option<wgpu::Buffer>,
+    pub offset_max: Option<f64>,
+    clamped: Option<wgpu::Buffer>,
 }
 
 impl MatOp {
@@ -75,32 +79,50 @@ impl MatOp {
                 resource: wgpu::BindingResource::TextureView(v),
             });
         }
-        if let Some(range) = &self.range {
-            out.push(wgpu::BindGroupEntry {
-                binding: INPUTS_BINDING + 2 + self.textures.len() as u32,
-                resource: range.as_entire_binding(),
-            });
+        let at = INPUTS_BINDING + 2 + self.textures.len() as u32;
+        for (k, b) in [&self.range, &self.clamped].into_iter().enumerate() {
+            if let Some(b) = b {
+                out.push(wgpu::BindGroupEntry {
+                    binding: at + k as u32,
+                    resource: b.as_entire_binding(),
+                });
+            }
         }
         out
     }
 
+    pub fn reports(&self) -> bool {
+        self.range.is_some() || self.clamped.is_some()
+    }
+
+    pub fn grows(&self, planted: &crate::Planted) -> Option<f64> {
+        let g = self.offset_max?;
+        Some(if planted.cull_ignores_offset_max {
+            0.0
+        } else {
+            g
+        })
+    }
+
     /// Clears its light responses' range flag before a frame (#485).
     pub fn clear_range(&self, queue: &wgpu::Queue) {
-        if let Some(range) = &self.range {
-            deep_gpu::alloc::outside(|| queue.write_buffer(range, 0, &[0; 4]));
+        for b in [&self.range, &self.clamped].into_iter().flatten() {
+            deep_gpu::alloc::outside(|| queue.write_buffer(b, 0, &[0; 4]));
         }
     }
 
     /// Whether a light response of its returned a negative or non-finite value in the frame
     /// just drawn: its flag, read back.
     pub fn range_raised(&self, device: &deep_gpu::device::Device) -> bool {
-        let Some(range) = &self.range else {
-            return false;
-        };
-        crate::read_back(device, "scene3d light response range", 4, |e, staging| {
-            e.copy_buffer_to_buffer(range, 0, staging, 0, 4);
-        })
-        .is_some_and(|b| b[..4] != [0; 4])
+        raised(device, self.range.as_ref(), "scene3d light response range")
+    }
+
+    pub fn clamped_raised(&self, device: &deep_gpu::device::Device) -> bool {
+        raised(
+            device,
+            self.clamped.as_ref(),
+            "scene3d vertex offset clamped",
+        )
     }
 
     /// Whether it reads the opaque scene's copy.
@@ -149,6 +171,16 @@ impl MatOp {
     }
 }
 
+fn raised(device: &deep_gpu::device::Device, flag: Option<&wgpu::Buffer>, label: &str) -> bool {
+    let Some(flag) = flag else {
+        return false;
+    };
+    crate::read_back(device, label, 4, |e, staging| {
+        e.copy_buffer_to_buffer(flag, 0, staging, 0, 4);
+    })
+    .is_some_and(|b| b[..4] != [0; 4])
+}
+
 pub const SCENE_FRAGMENT_SAMPLED_TEXTURES: u32 = 16;
 pub const SCENE_FRAGMENT_STORAGE_BUFFERS: u32 = 8;
 
@@ -159,10 +191,11 @@ pub struct FragmentBindings {
 }
 
 impl FragmentBindings {
-    fn with(textures: usize, answers_light: bool) -> FragmentBindings {
+    fn with(textures: usize, flags: [bool; 2]) -> FragmentBindings {
         FragmentBindings {
             sampled_textures: SCENE_FRAGMENT_SAMPLED_TEXTURES + textures as u32,
-            storage_buffers: SCENE_FRAGMENT_STORAGE_BUFFERS + u32::from(answers_light),
+            storage_buffers: SCENE_FRAGMENT_STORAGE_BUFFERS
+                + flags.map(u32::from).iter().sum::<u32>(),
         }
     }
 
@@ -176,7 +209,14 @@ pub fn fragment_bindings(op: &SolidOp) -> Option<FragmentBindings> {
     let item = module::operator_of(&op.id, &op.item)?;
     let checked = graph::read(&item).and_then(|o| check::check(&o)).ok()?;
     (checked.op.kind == graph::Kind::Material)
-        .then(|| FragmentBindings::with(checked.textures.len(), !checked.responses.is_empty()))
+        .then(|| FragmentBindings::with(checked.textures.len(), flags(&checked)))
+}
+
+fn flags(c: &check::Checked) -> [bool; 2] {
+    [
+        !c.responses.is_empty(),
+        c.op.outputs.contains_key(emit::vertex::OUTPUT),
+    ]
 }
 
 /// What a solid's operator is keyed by: its item as the operator check reads it, so equal
@@ -308,7 +348,7 @@ pub(crate) fn compile(
     d: &deep_gpu::counted::Wgpu,
     scene: &str,
     groups: [&wgpu::BindGroupLayout; 3],
-    forward_z: bool,
+    planted: &crate::Planted,
     options: emit::Options,
     samples: u32,
     op: &SolidOp,
@@ -349,7 +389,9 @@ pub(crate) fn compile(
         .iter()
         .filter_map(|n| texture_of(&checked.op.inputs[n].from))
         .collect();
-    let needs = FragmentBindings::with(textures.len(), !checked.responses.is_empty());
+    let forward_z = planted.forward_z;
+    let [responds, moves] = flags(&checked);
+    let needs = FragmentBindings::with(textures.len(), [responds, moves]);
     let limits = d.limits();
     if needs.past(&limits) {
         return Err(format!(
@@ -390,23 +432,40 @@ pub(crate) fn compile(
     let answers = emit::responses(&checked, options, &snippet);
     let range_at = INPUTS_BINDING + 2 + textures.len() as u32;
     let scene = answering(scene, &checked, range_at)?;
-    let source = format!("{scene}\n{snippet}\n{answers}\n{ENTRY}");
+    let moved = match emit::vertex::offset(&checked, options) {
+        Some(f) => format!(
+            "@group({INPUTS_GROUP}) @binding({}) var<storage, read_write> op_clamped: atomic<u32>;\nconst OP_OFFSET_MAX: f32 = {:?};\nconst OP_AT_REST: bool = {};\n{f}{MOVED}",
+            range_at + 1,
+            checked.op.offset_max.unwrap_or(0.0) as f32,
+            planted.ids_without_offset
+        ),
+        None => STILL.into(),
+    };
+    let scene = match moves {
+        true => scene.replacen("fn mesh_vs(", "fn rest_mesh_vs(", 1),
+        false => scene,
+    };
+    let source = format!("{scene}\n{snippet}\n{answers}\n{ENTRY}\n{moved}");
+    let seen = match moves {
+        true => wgpu::ShaderStages::VERTEX_FRAGMENT,
+        false => wgpu::ShaderStages::FRAGMENT,
+    };
     let mut entries = crate::maps::layout_entries();
     entries.push(buffer_entry(
         INPUTS_BINDING,
-        wgpu::ShaderStages::FRAGMENT,
+        seen,
         wgpu::BufferBindingType::Uniform,
     ));
     entries.push(wgpu::BindGroupLayoutEntry {
         binding: INPUTS_BINDING + 1,
-        visibility: wgpu::ShaderStages::FRAGMENT,
+        visibility: seen,
         ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         count: None,
     });
     for k in 0..textures.len() as u32 {
         entries.push(wgpu::BindGroupLayoutEntry {
             binding: INPUTS_BINDING + 2 + k,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility: seen,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Float { filterable: true },
                 view_dimension: wgpu::TextureViewDimension::D2,
@@ -415,12 +474,14 @@ pub(crate) fn compile(
             count: None,
         });
     }
-    if !checked.responses.is_empty() {
-        entries.push(buffer_entry(
-            range_at,
-            wgpu::ShaderStages::FRAGMENT,
-            wgpu::BufferBindingType::Storage { read_only: false },
-        ));
+    for (k, on) in [responds, moves].into_iter().enumerate() {
+        if on {
+            entries.push(buffer_entry(
+                range_at + k as u32,
+                wgpu::ShaderStages::FRAGMENT,
+                wgpu::BufferBindingType::Storage { read_only: false },
+            ));
+        }
     }
     let inputs_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some("scene3d material operator"),
@@ -462,7 +523,7 @@ pub(crate) fn compile(
     let cuts = |o: &graph::Operator| {
         o.outputs.contains_key("alpha") || o.steps.values().any(|s| s.op == "discard_if@1")
     };
-    let shadow = cuts(&checked.op).then(|| {
+    let shadow = (cuts(&checked.op) || moves).then(|| {
         let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene3d material operator shadow"),
             bind_group_layouts: &[Some(groups[0]), None, None, Some(&inputs_layout)],
@@ -494,18 +555,22 @@ pub(crate) fn compile(
         mipmap_filter: wgpu::MipmapFilterMode::Linear,
         ..Default::default()
     });
-    let range = (!checked.responses.is_empty()).then(|| {
-        d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("scene3d light response range"),
-            size: 4,
-            usage: wgpu::BufferUsages::STORAGE
-                | wgpu::BufferUsages::COPY_DST
-                | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
+    let flag = |on: bool| {
+        on.then(|| {
+            d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("scene3d material operator flag"),
+                size: 4,
+                usage: wgpu::BufferUsages::STORAGE
+                    | wgpu::BufferUsages::COPY_DST
+                    | wgpu::BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            })
         })
-    });
+    };
     Ok(MatOp {
-        range,
+        range: flag(responds),
+        clamped: flag(moves),
+        offset_max: checked.op.offset_max.filter(|_| moves),
         pipeline,
         blend,
         blend_late,
@@ -520,6 +585,14 @@ pub(crate) fn compile(
         buffer,
         sampler,
     })
+}
+
+pub(crate) fn grows(
+    made: &BTreeMap<u64, Result<MatOp, String>>,
+    op: u64,
+    planted: &crate::Planted,
+) -> Option<f64> {
+    made.get(&op)?.as_ref().ok()?.grows(planted)
 }
 
 /// An error scope's result, which resolves at once on a device whose work is polled. In the web

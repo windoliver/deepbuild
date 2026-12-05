@@ -5,10 +5,10 @@
 
 var<private> op_frame: OpFrame;
 
-// The operator's outputs at a fragment: this target's camera and size, and the solid's own time
+// What the operator reads at a fragment or a vertex: this target's camera and size, and the solid's own time
 // and seed, over its normal in its mesh's space, the world's, and the view's (x right, y up, z to
 // the eye), and its tangent frame `tangent`.
-fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
+fn op_geom(in: MeshOut, tangent: vec4<f32>) -> MatGeom {
     let size = frame.viewport.xy;
     op_frame = OpFrame(
         frame.clip,
@@ -21,7 +21,11 @@ fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
     let world = normalize(in.normal);
     let toward = cross(frame.right.xyz, frame.up.xyz);
     let view = vec3<f32>(dot(world, frame.right.xyz), dot(world, frame.up.xyz), dot(world, toward));
-    return op_material(MatGeom(in.pos, normalize(in.object_n), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5));
+    return MatGeom(in.pos, normalize(in.object_n), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5);
+}
+
+fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
+    return op_material(op_geom(in, tangent));
 }
 
 // The operator's outputs over the mesh's tangent, or under the planted bump_ignores_handedness
@@ -142,6 +146,7 @@ fn op_mesh(in: MeshOut, front: bool) -> Targets {
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
     let m = op_overlay(in, run_op(in));
+    op_note_clamped(in);
     // With no light, no sky and no environment it takes the view's key light.
     return shade(m, front, local_n, g, true);
 }

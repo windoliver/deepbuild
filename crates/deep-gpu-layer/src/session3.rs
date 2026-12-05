@@ -21,13 +21,16 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 6] = [
+pub(crate) const PLANTED: [&str; 9] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
     "probe_key_omits_lights",
     "probe_capture_ignores_far",
     "probe_parallax_none",
+    crate::particles::light_fn::BY_MAX,
+    "cull_ignores_offset_max",
+    "ids_without_offset",
 ];
 
 pub use deep_scene3d_render::status::lock;
@@ -56,6 +59,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         exposure_after_tone_map: p == Some(Planted::ExposureAfterToneMap),
         absolute_positions: p == Some(Planted::AbsoluteF32WorldPositions),
         sample_grad_implicit: p == Some(Planted::SampleGradImplicit),
+        cull_ignores_offset_max: p == Some(Planted::Named(PLANTED[7])),
+        ids_without_offset: p == Some(Planted::Named(PLANTED[8])),
         backdrop_after_see_through: p == Some(Planted::BackdropAfterSeeThrough),
         encodes_twice: p == Some(Planted::EncodesTwice),
         skips_encode: p == Some(Planted::SkipsEncode),

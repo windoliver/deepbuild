@@ -5,7 +5,7 @@
   "crates/deep-canvas-effects/src/chrome_fx.rs": 60,
   "crates/deep-canvas-effects/src/dirt.rs": 8,
   "crates/deep-canvas-effects/src/effect.rs": 62,
-  "crates/deep-canvas-effects/src/emit.rs": 96,
+  "crates/deep-canvas-effects/src/emit.rs": 95,
   "crates/deep-canvas-effects/src/emit/input_bytes.rs": 2,
   "crates/deep-canvas-effects/src/emit/options.rs": 12,
   "crates/deep-canvas-effects/src/fusion.rs": 39,

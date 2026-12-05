@@ -552,6 +552,7 @@ pub struct Operator {
     /// operator of its own over its ports and the operator's value inputs. A default named, or
     /// none, leaves the core's own shading.
     pub responses: BTreeMap<String, Operator>,
+    pub offset_max: Option<f64>,
 }
 
 /// The fields an operator may carry; anything else is refused, and a field that carries code is
@@ -582,6 +583,7 @@ const FIELDS: &[&str] = &[
     // A material's light responses (#485).
     "light",
     "ambient",
+    "offset_max",
 ];
 /// Fields that hold a program's text in other engines' formats.
 const CODE_FIELDS: &[&str] = &[

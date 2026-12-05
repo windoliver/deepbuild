@@ -48,6 +48,7 @@ pub mod inset;
 pub mod label;
 pub mod lens;
 pub mod light;
+pub mod light_fn;
 pub mod lod;
 pub mod logic_mesh;
 pub mod look;
