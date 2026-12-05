@@ -1,10 +1,3 @@
-// #4797's readings on this Mac's own GPU: #1903's every-pass scene at two sizes the showpiece class admits, through the
-// `envelope` call, 3 s runs and no first frame wait. Run from the checkout root:
-//
-//   cargo build --locked --release --bin deep-gpu
-//   node docs/evidence/4797/run.mts target/release/deep-gpu
-//
-// It writes `readings.json` beside this file: each size's scene fixture, its device peak and the check's estimate.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';

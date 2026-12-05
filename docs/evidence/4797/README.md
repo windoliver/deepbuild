@@ -3,7 +3,12 @@
 Made on 2026-12-05 on a Mac17,10 (Apple M5 Max), from a release `deep-gpu` built at `a51120bde`, with
 [`run.mts`](run.mts): #1903's every-pass scene through the `envelope` call on Metal at two sizes the showpiece class
 admits, 3 s runs and no first frame wait. The Mac was shared and loaded (load average about 7); byte counts don't depend
-on load. [`readings.json`](readings.json) holds each size's scene fixture.
+on load. [`readings.json`](readings.json) holds each size's scene fixture. To take them again, from the checkout root:
+
+```
+cargo build --locked --release --bin deep-gpu
+node docs/evidence/4797/run.mts target/release/deep-gpu
+```
 
 ## What the device held
 
