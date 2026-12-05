@@ -11,6 +11,7 @@ const SOFT: &str = "soft_bodies";
 const ROPE_STIFFNESS_HZ: f64 = 480.0;
 const ROPE_SUBSTEPS: u32 = 16;
 const STRIP_PAST_STRAIN_STEP: f64 = 52.0;
+const SCENE_BALL_DETAIL_2_PARTICLES: usize = 92;
 
 fn with_particles(mut w: Value, particles: usize) -> Value {
     w["capacity"]["particles"] = json!(particles);
@@ -248,7 +249,8 @@ fn balloon() -> Fixture {
     let balloon = json!({"shape": "balloon", "center": center, "radius": radius, "inflate": 1.2, "mesh": mesh});
     let mut w = world(json!({"soft": {"balloon": balloon}}));
     w["gravity"] = json!([0, 0, 0]);
-    volume_fixture("balloon_volume", with_particles(w, n), "balloon")
+    let most = n.max(SCENE_BALL_DETAIL_2_PARTICLES);
+    volume_fixture("balloon_volume", with_particles(w, most), "balloon")
 }
 
 fn soft_volume() -> Fixture {
