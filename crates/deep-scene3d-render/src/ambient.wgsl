@@ -20,7 +20,7 @@ fn sky_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     var spec = mix(e * (1.0 + f0 * (1.0 / albedo - 1.0)), metal * (1.0 + s.base * (1.0 / albedo - 1.0)), s.metallic);
     let r = reflect(-v, n);
     // A rough lobe sees the sky's average over the hemisphere, as a diffuse one does.
-    let reflected = mix(sky_at(r), sky_at(n), rough * rough);
+    let reflected = probe_radiance(in.world, r, rough, mix(sky_at(r), sky_at(n), rough * rough), in.color);
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
     return diffuse * sky_at(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) + spec * reflected;
 }
@@ -51,7 +51,7 @@ fn env_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
     let r = reflect(-v, n);
     let lod = rough * env.k.y;
-    return (diffuse * env_irradiance(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) + spec * env_radiance(r, lod)) * env.k.z;
+    return diffuse * env_irradiance(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) * env.k.z + spec * probe_radiance(in.world, r, rough, env_radiance(r, lod) * env.k.z, in.color);
 }
 
 // The ambient light along `d` at roughness `rough`: the environment's prefiltered radiance, or
@@ -136,7 +136,7 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     }
     diffuse = diffuse * occlusion(in.pos.xy, in.world, normalize(in.normal), rho) * sss_keep;
     let sp = spec_on();
-    var out = diffuse + spec * ambient_along(r, n, rough, from_env) * sp;
+    var out = diffuse + spec * probe_radiance(in.world, r, rough, ambient_along(r, n, rough, from_env), in.color) * sp;
     let sheen = L[0];
     if max3(sheen.rgb) > 0.0 {
         let a = s.sheen_ev;
@@ -163,11 +163,11 @@ fn env_dir(d: vec3<f32>) -> vec3<f32> {
 // The prefiltered radiance along `d` at mip `lod`, mixed toward the second environment by `by`.
 fn env_radiance(d: vec3<f32>, lod: f32) -> vec3<f32> {
     let e = env_dir(d);
-    let a = textureSampleLevel(env_cube, env_sampler, e, lod).rgb;
+    let a = textureSampleLevel(env_cube, env_sampler, e, 0, lod).rgb;
     if env.m.x <= 0.0 {
         return a;
     }
-    return mix(a, textureSampleLevel(env_cube_to, env_sampler, e, lod).rgb, env.m.x);
+    return mix(a, textureSampleLevel(env_cube, env_sampler, e, 1, lod).rgb, env.m.x);
 }
 
 // The irradiance ÷ π a surface facing `n` gets, from the nine coefficients.
@@ -197,4 +197,15 @@ fn env_irradiance(n: vec3<f32>) -> vec3<f32> {
 // The sky's ambient light along `d`, from below to above.
 fn sky_at(d: vec3<f32>) -> vec3<f32> {
     return mix(frame.sky_low.rgb, frame.sky_top.rgb, d.y * 0.5 + 0.5);
+}
+
+fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
+    let e = probe_grid_irradiance(in.world, n);
+    if all(e == vec3<f32>(0.0)) {
+        return e;
+    }
+    let v = select(normalize(lights.view.xyz), normalize(lights.view.xyz - in.world), lights.view.w > 0.5);
+    let dfg_v = dfg_at(max(dot(n, v), 1e-4), clamp(s.rough, 0.045, 1.0));
+    let spec = dielectric_f0(s) * dfg_v.x + dielectric_f90(s) * dfg_v.y;
+    return s.base * (1.0 - s.metallic) * (1.0 - spec) * e / 3.14159265;
 }

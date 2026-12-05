@@ -1,0 +1,29 @@
+# Each planted twin, run on base 4746e2084 plus this folder (Fri Dec 04 2026, 15:51 and 15:52 PST). Trimmed to the summary and the assertion lines.
+
+## PLANT_4723=version-blind NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/1820-redraft2-4723/ --testTimeout=600000 --no-file-parallelism --reporter=verbose
+
+ RUN  v5.0.5 <worktree>
+ × tests/acceptance/1820-redraft2-4723/reuse.test.ts > #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes > two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names 43001ms
+ ✓ tests/acceptance/1820-redraft2-4723/reuse.test.ts > #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes > a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED 486ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: a document naming acme/reuse@1.0.0 was accepted with acme/reuse@1.1.0's bytes: exit 3, outcome presented, result INCONCLUSIVE, code undefined, issues [], assets [{"item":"prop","asset":"1b5260391baa8669c8d1e6aaee6eefce6174fc69a04a9765c0ea5d010a5d3357","license":{"id":"CC0-1.0","terms":"https://127.0.0.1:<port>/terms/reuse-1.1.0","shareable":true,"credit":null},"upstream":{"url":"https://127.0.0.1:<port>/acme/reuse@1.1.0/r/a.bin","version":"1.1.0","modified":"2026-01-01T00:00:00Z"},"pack":"acme/reuse@1.1.0"}],stderr "": expected true to be false // Object.is equality
+ ❯ tests/acceptance/1820-redraft2-4723/reuse.test.ts:29:115
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  15:51:21
+   Duration  47.78s (tests 100%)
+
+## PLANT_4723=keeps-nothing NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/1820-redraft2-4723/ --testTimeout=600000 --no-file-parallelism --reporter=verbose
+
+ RUN  v5.0.5 <worktree>
+ × tests/acceptance/1820-redraft2-4723/reuse.test.ts > #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes > two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names 754ms
+ × tests/acceptance/1820-redraft2-4723/reuse.test.ts > #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes > a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED 39086ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+AssertionError: the store's file for ec1a886fa97746b0acea2670a9bf091ce212800a1880bb8c8bea2f106e2ae5cf (acme/reuse@1.0.0) holds other bytes or none: expected undefined to be 'ec1a886fa97746b0acea2670a9bf091ce2128…' // Object.is equality
+ ❯ tests/acceptance/1820-redraft2-4723/reuse.test.ts:21:102
+AssertionError: the first re-export of acme/reuse@1.0.0 with the network gone was BLOCKED: exit 1, outcome refused, result undefined, code asset_blocked, issues [{"severity":"error","code":"asset.blocked","ids":["r/a.bin"],"message":"BLOCKED: {\"status\":\"BLOCKED\",\"cause\":\"pack:acme/reuse@1.0.0 can't be reached\",\"ask\":\"ask:01M91QKGGXX2ARB0HKNTAZH5GV\"}"}], assets [],stderr "": expected true to be false // Object.is equality
+ ❯ tests/acceptance/1820-redraft2-4723/reuse.test.ts:46:110
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  15:52:19
+   Duration  44.02s (tests 100%)

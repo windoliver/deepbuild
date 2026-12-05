@@ -1,0 +1,50 @@
+ac6-budgets.test.ts run once at 4735b9988 (origin/main, no #4291 implementation) on 2026-12-04, 09:27 to 09:42 PST, on this Mac (Mac17,10, 18 cores), with: PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs timed --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4291-redraft-4609 --no-file-parallelism --testTimeout=1200000 (exit 1). Both budgets read INCONCLUSIVE for the thermal state alone; every run's idle cores were read (8.49 to 10.91 cores) beside one-minute loads of 25.6 to 28.6.
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/4291-redraft-4609
+
+stdout | ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores > #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call
+the step-0 reading, ms a call: five runs 0.0000, 0.0786, 0.1573, 0.0000, 0.0536 against 1, cores idle over each 9.28, 9.05, 8.98, 9.46, 9.93, 1-minute loads 28.6–26.9, 26.9–26.9, 26.9–26.9, 26.9–26.9, 26.9–26.9: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal")
+
+stdout | ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores > #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's
+the 10 s lab's audit, this build over the merge base: five runs 0.9529, 1.0274, 1.0095, 0.9191, 1.0162 against 1.02, cores idle over each 9.38, 9.97, 10.49, 8.49, 10.91, 1-minute loads 26.9–25.6, 25.6–25.6, 25.6–25.6, 25.6–25.6, 25.6–25.6: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal")
+
+ ❯ ac6-budgets.test.ts (2 tests | 2 failed) 130469ms
+   ❯ #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores (2)
+     × #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call 72916ms
+     × #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's 5010ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores > #4291.dc0f4ee8 the reading at step 0 of a world of 800 bodies and 400 joints takes under 1 ms: this build's audit at step 0 over the merge base's, per call
+Error: INCONCLUSIVE: the step-0 reading, ms a call: five runs 0.0000, 0.0786, 0.1573, 0.0000, 0.0536 against 1, cores idle over each 9.28, 9.05, 8.98, 9.46, 9.93, 1-minute loads 28.6–26.9, 26.9–26.9, 26.9–26.9, 26.9–26.9, 26.9–26.9: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"); this is not a pass
+ ❯ judged ac6-budgets.test.ts:90:34
+     88|   console.log(told);
+     89|   expect(v.status, told).not.toBe('FAIL');
+     90|   if (v.status !== 'PASS') throw Error(`INCONCLUSIVE: ${told}; this is…
+       |                                  ^
+     91|   return told;
+     92| }
+ ❯ ac6-budgets.test.ts:99:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac6-budgets.test.ts > #4291.dc0f4ee8 the step-0 reading's time and the audit's time against the merge base, one reading each, judged on each run's idle cores > #4291.dc0f4ee8 the audit of a 10 s lab takes within 2% of the merge base's
+Error: INCONCLUSIVE: the 10 s lab's audit, this build over the merge base: five runs 0.9529, 1.0274, 1.0095, 0.9191, 1.0162 against 1.02, cores idle over each 9.38, 9.97, 10.49, 8.49, 10.91, 1-minute loads 26.9–25.6, 25.6–25.6, 25.6–25.6, 25.6–25.6, 25.6–25.6: INCONCLUSIVE (a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"); this is not a pass
+ ❯ judged ac6-budgets.test.ts:90:34
+     88|   console.log(told);
+     89|   expect(v.status, told).not.toBe('FAIL');
+     90|   if (v.status !== 'PASS') throw Error(`INCONCLUSIVE: ${told}; this is…
+       |                                  ^
+     91|   return told;
+     92| }
+ ❯ ac6-budgets.test.ts:105:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  09:40:37
+   Duration  130.64s (tests 100%)
+
