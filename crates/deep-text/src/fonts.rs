@@ -105,7 +105,7 @@ impl Loader {
     }
 }
 
-// cache: entries 11, bytes 15_146_600
+// cache: entries 8, bytes 13_897_916
 static LOADER: Mutex<Loader> = Mutex::new(Loader {
     read: None,
     planted: Planted {
@@ -237,37 +237,10 @@ impl Face {
 }
 
 /// Every bundled face, in the order they register.
-// cache: entries 11, bytes 15_146_600
+// cache: entries 8, bytes 13_897_916
 pub static FACES: &[Face] = &[
     Face {
         family: "Inter",
-        weight: 400,
-        file: "Inter-Regular.ttf",
-        license: "OFL-1.1",
-        license_file: "LICENSE-Inter.txt",
-        sha256: "40d692fce188e4471e2b3cba937be967878f631ad3ebbbdcd587687c7ebe0c82",
-    },
-    Face {
-        family: "Inter",
-        weight: 500,
-        file: "Inter-Medium.ttf",
-        license: "OFL-1.1",
-        license_file: "LICENSE-Inter.txt",
-        sha256: "97ad806f526e41546d46365bb3a393145f75b7b1568913db74549ad8b8dba872",
-    },
-    Face {
-        family: "Inter",
-        weight: 600,
-        file: "Inter-SemiBold.ttf",
-        license: "OFL-1.1",
-        license_file: "LICENSE-Inter.txt",
-        sha256: "78a843fade9d4612a5567302fb595b56976eb5fcebf4fea5a5912d638bafcde3",
-    },
-    // #496, #1484: the variable face, an optical size axis from 14 to 32 and a weight axis from
-    // 100 to 900, which every text in Inter is set on (`shaped_in`); the static faces above stay
-    // the files a look names its role by.
-    Face {
-        family: "Inter Variable",
         weight: 400,
         file: "InterVariable.ttf",
         license: "OFL-1.1",
@@ -332,25 +305,32 @@ pub static FACES: &[Face] = &[
     },
 ];
 
-/// #1484: the family a text set in `family` is shaped in: its variable twin when the bundled
-/// faces hold one, so its optical size follows its size and every weight draws as asked (#496:
-/// never snapped to a static face), else `family` itself.
-pub fn shaped_in(family: &str) -> &str {
-    match family {
-        "Inter" => "Inter Variable",
-        _ => family,
-    }
-}
-
-/// #496's planted snapping build: the weight of `family`'s static face nearest `weight`, the
-/// lighter on a tie; `weight` itself for a family with no static face.
+/// #496's planted snapping build: the weight nearest `weight` among `family`'s static faces, the
+/// lighter on a tie, Inter's being the 400, 500 and 600 it shipped before #4841; `weight` itself
+/// for a family with no static face.
 pub fn static_weight(family: &str, weight: u16) -> u16 {
-    FACES
-        .iter()
-        .filter(|f| f.family == family)
-        .map(|f| f.weight)
+    let weights: Vec<u16> = match family {
+        "Inter" => vec![400, 500, 600],
+        _ => FACES
+            .iter()
+            .filter(|f| f.family == family)
+            .map(|f| f.weight)
+            .collect(),
+    };
+    weights
+        .into_iter()
         .min_by_key(|w| (w.abs_diff(weight), *w))
         .unwrap_or(weight)
+}
+
+/// #4841: the bundled face a look's font `file` names, the static Inter files a look written
+/// before them naming Inter's variable face.
+pub fn named(file: &str) -> Option<&'static Face> {
+    let file = match file {
+        "Inter-Regular.ttf" | "Inter-Medium.ttf" | "Inter-SemiBold.ttf" => "InterVariable.ttf",
+        _ => file,
+    };
+    FACES.iter().find(|f| f.file == file)
 }
 
 /// A face's bytes as the blob the font collection and the rasterizer share.
@@ -381,9 +361,6 @@ pub fn face_of(font: &parley::FontData) -> Option<&'static Face> {
 mod tests {
     fn checkout(file: &str) -> Option<&'static [u8]> {
         Some(match file {
-            "Inter-Regular.ttf" => include_bytes!("../fonts/Inter-Regular.ttf"),
-            "Inter-Medium.ttf" => include_bytes!("../fonts/Inter-Medium.ttf"),
-            "Inter-SemiBold.ttf" => include_bytes!("../fonts/Inter-SemiBold.ttf"),
             "InterVariable.ttf" => include_bytes!("../fonts/InterVariable.ttf"),
             "JetBrainsMono-Regular.ttf" => include_bytes!("../fonts/JetBrainsMono-Regular.ttf"),
             "JetBrainsMono-Medium.ttf" => include_bytes!("../fonts/JetBrainsMono-Medium.ttf"),
@@ -397,10 +374,10 @@ mod tests {
     }
 
     #[test]
-    fn the_faces_are_the_eleven_files_their_declared_bound_counts_each_verified_by_its_digest() {
+    fn the_faces_are_the_eight_files_their_declared_bound_counts_each_verified_by_its_digest() {
         super::set_reader(checkout, || 0.);
         let bytes: Option<usize> = super::FACES.iter().map(|f| Some(f.bytes()?.len())).sum();
-        assert_eq!((super::FACES.len(), bytes), (11, Some(15_146_600)));
+        assert_eq!((super::FACES.len(), bytes), (8, Some(13_897_916)));
         assert_eq!(super::take_refused(), Vec::<&str>::new());
     }
 

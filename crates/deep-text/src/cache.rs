@@ -147,14 +147,12 @@ impl Key {
 }
 
 /// The hash of the bundled faces a run picks from: its family's by weight, then each fallback
-/// family's in order (#417), each set in its variable twin where one is bundled (#1484), with the
-/// language it is shaped in.
+/// family's in order (#417), with the language it is shaped in.
 fn font_hash(family: &str, fallback: &[&str], lang: Option<&str>) -> u64 {
     let mut h = DefaultHasher::new();
     for name in std::iter::once(&family).chain(fallback) {
         name.hash(&mut h);
-        let shaped = crate::fonts::shaped_in(name);
-        for face in FACES.iter().filter(|face| face.family == shaped) {
+        for face in FACES.iter().filter(|face| face.family == *name) {
             (face.weight, face.sha256).hash(&mut h);
         }
     }

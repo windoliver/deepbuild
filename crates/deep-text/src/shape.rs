@@ -157,8 +157,7 @@ pub enum Align {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec<'a> {
     pub text: &'a str,
-    /// The bundled family the run is set in: a font role's face, as the look names it (#1484: set
-    /// in its variable twin where one is bundled, `fonts::shaped_in`).
+    /// The bundled family the run is set in: a font role's face, as the look names it.
     pub family: &'a str,
     /// #417: bundled families in order; a grapheme the family lacks is set in the first that has it.
     pub fallback: &'a [&'a str],
@@ -583,7 +582,6 @@ impl Shaper {
         for family in lists {
             let list: Vec<&str> = std::iter::once(family)
                 .chain(spec.fallback.iter().copied())
-                .map(fonts::shaped_in)
                 .collect();
             self.register(&list, text);
         }
@@ -599,10 +597,10 @@ impl Shaper {
         // Lines break at UAX #14's opportunities at the pinned Unicode version (17.0.0).
         builder.set_line_break_override(Some(&*decide));
         // The family first, then the fallback families in order: parley sets each cluster in the
-        // first family of the list whose face maps it. #1484: each in its variable twin.
+        // first family of the list whose face maps it.
         let families: Vec<FontFamilyName<'_>> = std::iter::once(spec.family)
             .chain(spec.fallback.iter().copied())
-            .map(|f| FontFamilyName::named(fonts::shaped_in(f)))
+            .map(FontFamilyName::named)
             .collect();
         builder.push_default(StyleProperty::FontFamily(FontFamily::List(families.into())));
         if let Some(lang) = spec.lang {
@@ -640,7 +638,7 @@ impl Shaper {
             if span.family.is_some() {
                 let families: Vec<FontFamilyName<'_>> = std::iter::once(family)
                     .chain(spec.fallback.iter().copied())
-                    .map(|f| FontFamilyName::named(fonts::shaped_in(f)))
+                    .map(FontFamilyName::named)
                     .collect();
                 builder.push(
                     StyleProperty::FontFamily(FontFamily::List(families.into())),

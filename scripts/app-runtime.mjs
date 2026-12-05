@@ -135,7 +135,7 @@ try {
   if (plant === 'checkout-font') {
     // In the canvas core's place beside the hub's module, a core that first reads a font from this checkout: it draws
     // on a machine holding the checkout, and nowhere else.
-    const font = join(realpathSync(REPO), 'crates', 'deep-text', 'fonts', 'Inter-Regular.ttf');
+    const font = join(realpathSync(REPO), 'crates', 'deep-text', 'fonts', 'InterVariable.ttf');
     const core = join(staged, 'packages', 'hub', 'dist', 'deep-show');
     rmSync(core, { force: true });
     writeFileSync(core, `#!/bin/sh\nfont='${font}'\n/bin/cat "$font" >/dev/null 2>&1 || { echo "deep-show: can't read the font $font, outside this runtime" >&2; exit 70; }\nexec "\${0%/*}/../../../node_modules/${hookPackage}/bin/deep-show" "$@"\n`, { mode: 0o755 });
