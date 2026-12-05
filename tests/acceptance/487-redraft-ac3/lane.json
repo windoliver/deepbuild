@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: brings the debug deep-gpu and deep-show builds up to date with cargo through scripts/lease, draws the grass on the Metal device and runs the geometry audit through deep-show", "slow": ["ac3-bounds.test.ts"] }

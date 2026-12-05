@@ -1,0 +1,19 @@
+Base commit: 2d3d772a4 ("Merge pull request #4831 …"), run 2026-12-05 15:43 to 15:51, vitest 5.0.5, darwin-arm64.
+Machine: 1-minute load 31.57 before, 32.28 after.
+Command: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=600 NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/487-redraft-ac3 --no-file-parallelism --testTimeout=600000 --reporter=verbose
+Run once; trimmed to the failing lines. Run folder: ~/dev/claude-worktrees/github-issue-487-a1a31d/agent-a5cfbdc7ba2a3afc3.
+Expected reason: the base reads no offset_max or vertex_offset, so its operator check refuses the field's sway
+operator before anything draws.
+
+ × ac3-bounds.test.ts > AC3 #487.291d31a7 the vertex offset grows bounds, and checks read the shape without it (blind redraft: the clamp read at the tip) > AC3 #487.291d31a7 a blade whose base is 0.25 m outside the frustum and whose tip sways in draws, 0.5 m draws its tip clamped at 0.3 m with operator.offset_clamped, no offset_max is refused at check, the geometry audit finds no interpenetration where a tip sways into a wall, and a culling that ignores offset_max fails naming the element 3630ms
+   → the field was answered, not refused: {"code":"operator_compile","reason":"sway: the operator check refuses it: operator_type: not a field of an operator"}: expected 'operator_compile' to be undefined
+
+ ❯ answered ../487/helpers.ts:195:79
+ ❯ frames ../487/helpers.ts:204:3
+ ❯ only ../487/helpers.ts:208:13
+ ❯ boundsFailures ac3-bounds.test.ts:43:22
+ ❯ ac3-bounds.test.ts:84:10
+
+      Tests  1 failed (1)
+   Duration  520.86s (tests 100%)
+exit 1
