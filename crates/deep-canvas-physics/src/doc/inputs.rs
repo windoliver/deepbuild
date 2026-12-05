@@ -337,7 +337,9 @@ fn own(kind: &str) -> Map<String, Value> {
                 Field::Bool(b) => json!(b),
                 Field::Plane => json!("view"),
                 Field::Path => json!("strength"),
-                Field::From | Field::Pose | Field::Address | Field::Ray | Field::Line => Value::Null,
+                Field::From | Field::Pose | Field::Address | Field::Ray | Field::Line => {
+                    Value::Null
+                }
             };
             ((*n).to_string(), v)
         })

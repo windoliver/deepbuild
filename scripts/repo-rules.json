@@ -24,6 +24,12 @@
     ],
     "exceptions": [
       {
+        "package": "opuscule",
+        "version": "0.2.2",
+        "license": "MPL-2.0",
+        "why": "Issue #294: the web player's Opus decoder, linked into deep-codecs unchanged from crates.io; its license covers its own files."
+      },
+      {
         "package": "option-ext",
         "version": "0.2.0",
         "license": "MPL-2.0",
@@ -1535,6 +1541,10 @@
           "spec": "* package=deep-pixels path=../deep-pixels",
           "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
+        "rusqlite": {
+          "spec": "^0.43",
+          "why": "Issue #4395: the record a terminal's readings are written to and its events read from, with bound parameters in place of the sqlite3 CLI and SQL quoted by hand; SQLite bundled."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #393: the deep-show CLI's JSON lines and the documents it stamps. Already in the workspace tree."
@@ -1714,6 +1724,10 @@
         "serde": {
           "spec": "^1",
           "why": "Issue #3887: a decode reply read straight into its typed conversion. Already in the tree."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: the front end this host lends the effects module at the seal, and its asset reader and op table."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2020,6 +2034,10 @@
         "deep-groups-render": {
           "spec": "* path=../deep-groups-render",
           "why": "Issue #1561: the group compositor and the drawn passes, moved to a render crate so deep-show draws a drawn look's 2D frame through them too."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: the front end this host lends the effects module at the seal, and its asset reader and op table."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2197,10 +2215,6 @@
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
         },
-        "naga": {
-          "spec": "=30.0.1 path=../../vendor/naga",
-          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only. Carried under vendor/naga (docs/adr/0041) so its constant folding calls the pinned libm, diffed against crates.io naga 30.0.1, sha256 a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130 (Cargo.lock's registry entry); the render crates keep the crates.io release."
-        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #380: GPU operators are JSON documents (gpu.step@1); the check reads them and the shipped library writes them."
@@ -2260,6 +2274,32 @@
         "image": {
           "spec": "* package=deep-pixels path=../deep-pixels",
           "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: a sourced operator's lowering and the host's asset reader and op table, which left the canvas crate."
+        }
+      }
+    },
+    "crates/deep-effects-source/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #4299: the graph, the source's types and the operator check a lowered graph runs, through its crate root."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #205: a lowered graph is JSON steps; already in the tree."
+        },
+        "naga": {
+          "spec": "=30.0.1 path=../../vendor/naga",
+          "why": "Issue #205: the WGSL and GLSL front ends that parse a source before it lowers to steps; moved here from deep-canvas-effects for #4299, so the canvas crates link no naga. Carried under vendor/naga (docs/adr/0041) so its constant folding calls the pinned libm, diffed against crates.io naga 30.0.1, sha256 a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130 (Cargo.lock's registry entry); the render crates keep the crates.io release."
+        }
+      },
+      "dev-dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #205: carried_naga checks the carried naga's folded constants against the core's ops, the pinned libm; already in the tree."
         }
       }
     },
@@ -2561,9 +2601,13 @@
           "spec": "^0.18",
           "why": "Issue #1488: a still converted at intake is written as a PNG tagged sRGB; already in the tree (image's PNG codec)."
         },
-        "basisu_c_sys": {
-          "spec": "^0.9.1",
-          "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker."
+        "basisu": {
+          "spec": "=0.1.0",
+          "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC or ASTC in the decode worker. Issue #4380: a pure-Rust port of the reference transcoder with the same output, so no C++ is built; pinned because maps.rs transcodes a UASTC level's rows in bands through its per-block entry."
+        },
+        "ruzstd": {
+          "spec": "^0.7.3",
+          "why": "Issue #4380: inflates a UASTC map's Zstandard levels before they are transcoded in bands; the version basisu uses, already in the tree through it."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -2602,6 +2646,30 @@
         "libc": {
           "spec": "^0.2",
           "why": "Issue #498: sysctlbyname for the platform codecs' version and the sandbox's C strings; already in the tree."
+        }
+      },
+      "target.'cfg(not(any(target_os = \"macos\", target_arch = \"wasm32\")))'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4380: reads the AV1 decoder's try-again code, which is the platform's EAGAIN; already in the tree."
+        },
+        "rav1d": {
+          "spec": "^1.1.0",
+          "why": "Issue #4380: AV1 decoded off macOS in the decode worker, in software and pure Rust, built without its assembly so every target builds it."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Issue #4380: the encode job's AV1 off macOS, in software and pure Rust; already in the tree (deep-show's test encode tools)."
+        }
+      },
+      "dev-dependencies": {
+        "rav1d": {
+          "spec": "^1.1.0",
+          "why": "Issue #4380: the AV1 round trip's unit test runs on macOS too."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Issue #4380: the AV1 round trip's unit test runs on macOS too."
         }
       }
     },
@@ -2932,6 +3000,10 @@
         "unicode-normalization": {
           "spec": "^0.1",
           "why": "Issue #509: normalizer@1's NFKC on both sides of a heard-back comparison; table-driven, already in the tree for deep-canvas."
+        },
+        "wide": {
+          "spec": "^1.7.1",
+          "why": "Issue #4380: the reverb's comb lanes four at a time (NEON, SSE, or plain arrays on the web player) with plain multiplies and adds, so its output stays bit-identical; already in the tree."
         }
       }
     },

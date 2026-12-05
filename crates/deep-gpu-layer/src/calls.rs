@@ -41,6 +41,7 @@ impl App {
             Some("decisions") => compare::decisions(self),
             Some("plugin") => plugin::call(self, out, call),
             Some("view3d") => view3d::call(self, out, call),
+            Some("light_inputs") => crate::probes::light_inputs(self, out, call),
             Some("relation") => relation::call(self, out, call),
             Some("full_lane") => full_lane::call(self, out, call),
             Some("particles") => particles::call(self, out, call),

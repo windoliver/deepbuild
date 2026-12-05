@@ -31,7 +31,7 @@ use crate::liveview::surface_of;
 use crate::particles::evaluate_sourced;
 use crate::session3::{self, lock};
 use crate::status;
-use crate::window::OverlayPicture;
+use crate::window::{OverlayPicture, RenderImage};
 use crate::{blur, effects, refused, App, Planted};
 use deep_scene3d_render::surface::{self, Surface, OUTLINE_PASS, SHARPEN_PASS, UPSCALE_PASS};
 
@@ -46,7 +46,7 @@ pub(crate) use parse::*;
 
 use captured::captured;
 use in_look::in_look_status;
-use reports::{fill_lights, ground_reports, light_reports};
+use reports::{cull_report, fill_lights, ground_reports, light_reports};
 use window3::Window3;
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
@@ -132,7 +132,8 @@ fn run_view(
         return Err(json!({"code": "refused", "issues": broken}));
     }
     // #506: insets and view overlays the check refuses, each naming its items.
-    let broken = deep_canvas_scene3d::inset::refusals(&args.doc);
+    let mut broken = deep_canvas_scene3d::inset::refusals(&args.doc);
+    broken.extend(deep_canvas_scene3d::probe::refusals(&args.doc));
     if !broken.is_empty() {
         return Err(json!({"code": "refused", "issues": broken}));
     }
@@ -387,6 +388,7 @@ fn run_view(
         };
         // #1782: the spans this run holds from frame to frame, for what it reports of them.
         let mut kept_spans = deep_canvas_scene3d::spans::Kept::default();
+        let mut bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
         for &(n, reach) in &reached {
             let frame_started = std::time::Instant::now();
             if args.lose_at == Some(n) && device_losses == 0 {
@@ -465,7 +467,7 @@ fn run_view(
             if !args.hidden.is_empty() {
                 composed = without_layers(&composed, &args.hidden);
             }
-            deep_canvas_physics::written::write(&mut composed, t);
+            deep_canvas_physics::written::write(&mut composed, t, None);
             baked.settle(&mut composed, t, &memo);
             let mut frame_extra = Map::new();
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {
@@ -542,6 +544,11 @@ fn run_view(
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
             args.look.lens = views::lensed(&mut pictures, &args, n, &composed, &mut scene)?;
+            crate::emission::attach_insets(
+                &mut scene,
+                &composed,
+                crate::axes::plant_name(app.planted),
+            )?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).
@@ -690,6 +697,7 @@ fn run_view(
             crate::trails::plant(&mut scene, app.planted, t);
             crate::trails::plant_wake(&mut scene, app.planted, t);
             let trails = crate::trails::report(&scene, &call["trails"]);
+            let probes_shown = bakes.shade(&mut scene, &mut frame_extra)?;
             let scene = Arc::new(scene);
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
@@ -798,9 +806,7 @@ fn run_view(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([crate::window::frame(
-                            frame,
-                        )])),
+                        image: Arc::new(RenderImage::new([crate::window::frame(frame)])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -816,9 +822,7 @@ fn run_view(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(crate::window::RenderImage::new([
-                                    crate::window::frame(image),
-                                ])),
+                                image: Arc::new(RenderImage::new([crate::window::frame(image)])),
                             })
                         }),
                     );
@@ -1892,29 +1896,14 @@ fn run_view(
                 &choices,
             );
             if args.cull_report && capture && !noop {
-                let mut rows = Vec::new();
-                for r in session3::kept(app) {
-                    let bytes: Vec<u8> = r.ids.iter().flat_map(|w| w.to_le_bytes()).collect();
-                    let kept = write_named(out, &bytes, "u32")?;
-                    rows.push(json!({
-                        "item": r.item, "view": r.view, "batch": r.batch,
-                        "count": r.ids.len(), "kept": kept,
-                    }));
-                }
-                frame.insert("cull".into(), json!(rows));
-                // #1637: the whole items each pass drew.
-                let mut items = Vec::new();
-                for (view, kept) in session3::kept_items(app) {
-                    let file =
-                        write_named(out, &serde_json::to_vec(&kept).unwrap_or_default(), "json")?;
-                    items.push(json!({"view": view, "count": kept.len(), "kept": file}));
-                }
-                frame.insert("kept_items".into(), json!(items));
+                cull_report(&mut frame, app, out)?;
             }
             if args.light_cut {
                 frame.insert("light_cut".into(), crate::lod::cut_json(&evaluated, &cut));
             }
             light_reports(&mut frame, app, out, &args, &drawn, &choices, capture, noop)?;
+            let asked = (args.probes, args.probe_points.as_deref());
+            crate::probes::report(app, &mut frame, asked, &probes_shown, &evaluated)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 frame.insert("gpu_ms".into(), json!(gpu_ms));
                 frame.insert("cpu_ms".into(), json!(cpu_ms));

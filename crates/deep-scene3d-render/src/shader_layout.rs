@@ -53,9 +53,13 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
 const SCENE: &[&str] = &[
     "scene3d.wgsl",
     "cycle.wgsl",
+    "area.wgsl",
     "scene3d_labels_sky.wgsl",
     "tiles.wgsl",
     "fog.wgsl",
+    "grid.wgsl",
+    "shafts.wgsl",
+    "reflect_probes.wgsl",
     "ao_shade.wgsl",
     "ambient.wgsl",
     "tint.wgsl",
@@ -96,6 +100,17 @@ pub(crate) fn lane() -> &'static Lane {
                 concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
+            Module::new(
+                &["reflect_probes.wgsl", "probe_points.wgsl"],
+                concat!(
+                    include_str!("reflect_probes.wgsl"),
+                    include_str!("probe_points.wgsl")
+                ),
+            ),
+            Module::new(
+                &["grid.wgsl", "grid_points.wgsl"],
+                concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
+            ),
         ];
         modules.extend(alone![
             "ao.wgsl",

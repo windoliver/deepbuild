@@ -55,15 +55,16 @@ pub fn compile_planted(
     op: &Value,
     assets: &BTreeMap<String, PathBuf>,
     options: Options,
-    planted: check::CheckOptions,
+    mut planted: check::CheckOptions,
 ) -> Result<Compiled, Vec<Issue>> {
+    planted.table = planted.table.or_else(deep_effects_source::op_table);
     let lowered = match deep_canvas_effects::source::asset(op) {
         None => None,
         Some((_, id)) => {
             let text = assets
                 .get(id)
                 .and_then(|p| std::fs::read_to_string(p).ok())
-                .or_else(|| deep_canvas_effects::source::read_asset(id))
+                .or_else(|| deep_effects_source::read_asset(id))
                 .ok_or_else(|| {
                     vec![Issue::at_path(
                         "operator_source",
@@ -71,7 +72,7 @@ pub fn compile_planted(
                         format!("asset {id} isn't there"),
                     )]
                 })?;
-            Some(deep_canvas_effects::source::lower(op, &text, &planted.source)?.op)
+            Some(deep_effects_source::lower(op, &text, &planted.source)?.op)
         }
     };
     let read = graph::read(lowered.as_ref().unwrap_or(op))?;

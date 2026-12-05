@@ -12,7 +12,7 @@ import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, scrubText, type EvidenceStore } from '@deepbuild/evidence';
 import { openExtensionHost, openTrust, type ExtensionHost, type ProjectTrust, type ReleaseEntry } from '@deepbuild/extension-host';
-import { openRecord, RecordError, type Connection, type EventInput, type Message, type RecordStore, type Replaying } from '@deepbuild/record';
+import { openRecord, RecordError, type Connection, type EventInput, type RecordStore, type Replaying } from '@deepbuild/record';
 import { Receiver, type CoreProviders } from './core-providers.js';
 import type { EnvironmentProvider, ComposeResource } from './environment-port.js';
 import { memFree, openCheckouts, type Checkouts, type TaskListFacts } from '@deepbuild/gate';
@@ -36,7 +36,7 @@ import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
 import { addGuards, blocksCall, installedEntries } from './guards.js';
-import { captureRejected, repoFolders, syncRejected } from './memory.js';
+import { repoFolders, syncRejected } from './memory.js';
 import { AskTasks } from './ask-tasks.js';
 import { PromptItems } from './prompt-items.js';
 import { SizeScope } from './scope.js';
@@ -79,6 +79,7 @@ import { ISSUE_LINK, ISSUE_UNREAD, liveFetch, liveGraphql, readIssue, recordedFe
 import { OpenItems } from './open-items.js';
 import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
+import { serverErrorStop } from './server-error.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -106,7 +107,8 @@ import { Hosts } from './hosts.js';
 import { Jobs } from './jobs.js';
 import { Libraries } from './libraries.js';
 
-import { excerpt, historyKey, type Restored } from './waits.js';
+import { excerpt, type Restored } from './waits.js';
+import { waitsFromRecord } from './waits-state.js';
 import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_GONE, MODS_WATCH, overrideWords, pluginDirs, type HomeMods } from './mods.js';
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
@@ -330,8 +332,6 @@ export class Core {
     const landed = append.catch((error: unknown) => { process.stderr.write(`deep hub: ${what} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); }).finally(() => this.after.delete(landed));
     this.after.add(landed);
   }
-  /** What you rejected in a prompt, saved behind its reply, one prompt after another (#111, #2539). */
-  private rejecting: Promise<void> = Promise.resolve();
   private readonly timers: NodeJS.Timeout[] = [];
   /** The background jobs whose beat stops while they have nothing to do, and an event wakes (#2648). */
   private readonly beats = new Beats((name, job) => this.run(name, job), (name) => this.jobs.set(name, null));
@@ -1254,9 +1254,9 @@ export class Core {
 
   // ---- Hooks.
 
-  /** A Claude Code stop whose payload says server_error, under 10 minutes old: the try of the host its API calls go to. */
+  /** A stop whose payload says a server_error its facts read as timed_out, under 10 minutes old: the try of the host its API calls go to. */
   private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {
-    if ((meta.agent !== 'claude-code' && meta.agent !== 'claude') || meta.fields?.error !== 'server_error' || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
+    if (!serverErrorStop(meta.agent, meta.fields) || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
     const host = apiHost();
     const trying = tries.get(host) ?? reachable(host);
     tries.set(host, trying);
@@ -1927,52 +1927,7 @@ export class Core {
    */
   async waitsState(): Promise<{ history: [string, number][]; sessions: Restored[] }> {
     await this.ready;
-    // One read of the recent events, paired by call in memory: no join the database could not index.
-    const events = (await this.record.raw(`SELECT e.session_id AS session, e.kind, e.ts, e.data, s.agent, s.worktree FROM events e JOIN sessions s ON s.id = e.session_id
-      WHERE e.kind IN ('user.ask', 'agent.stop', 'session.end', 'tool.before', 'tool.after', 'session.reading', 'call.overrun') AND e.log_pos > (SELECT COALESCE(MAX(log_pos), 0) - 20000 FROM events) ORDER BY e.log_pos`)) as { session: string; kind: string; ts: number; data: string | Obj; agent: string | null; worktree: string | null }[];
-    const history: [string, number][] = [];
-    const befores = new Map<string, { ts: number; key: string }>();
-    const state = new Map<string, Restored>();
-    for (const e of events) {
-      const d = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) as Obj;
-      let r = state.get(e.session);
-      if (!r) state.set(e.session, r = { session: e.session, agent: e.agent ?? 'agent', cwd: e.worktree ?? '', lastLine: e.ts, open: [] });
-      const call = typeof d.call === 'string' ? d.call : undefined;
-      switch (e.kind) {
-        case 'user.ask':
-          if (d.from === 'person' || !r.turnStart) { r.ask = excerpt(String(d.text ?? ''), 40) || 'your prompt'; r.turnStart = e.ts; }
-          r.lastLine = e.ts;
-          r.open = [];
-          break;
-        // A child's stop (agent.stop@5 naming the child) ends no turn of the session: its open calls stay open.
-        case 'agent.stop': if (typeof d.child !== 'string') { r.lastLine = e.ts; r.open = []; } break;
-        case 'session.end': state.delete(e.session); break;
-        case 'tool.before':
-          if (call) {
-            const kind = String(d.kind ?? 'unknown');
-            const tool = String(d.tool ?? '');
-            const command = typeof d.command === 'string' ? d.command : null;
-            befores.set(`${e.session}|${call}`, { ts: e.ts, key: historyKey(kind, command, tool) });
-            r.open.push({ call, kind, tool, command, started: e.ts, shown: e.ts });
-          }
-          break;
-        case 'tool.after': {
-          const before = call ? befores.get(`${e.session}|${call}`) : undefined;
-          // A call that ended well teaches the next one its time.
-          if (before && d.outcome === 'ok' && e.ts >= before.ts) history.push([before.key, e.ts - before.ts]);
-          if (call) befores.delete(`${e.session}|${call}`);
-          r.open = r.open.filter((o) => o.call !== call);
-          break;
-        }
-        case 'call.overrun': for (const o of r.open) if (o.call === call) { o.overrun = e.ts; o.shown = e.ts; } break;
-        case 'session.reading':
-          r.lastLine = e.ts;
-          for (const o of r.open) o.shown = e.ts;
-          break;
-        default:
-      }
-    }
-    return { history, sessions: [...state.values()].filter((r) => r.turnStart !== undefined) };
+    return waitsFromRecord((query) => this.record.raw(query));
   }
   /** A line the chat showed of a wait: kept as the session's reading, so the next ten minutes count from it after a restart too. */
   async line(session: string, agent: string, text: string): Promise<void> {
@@ -2106,24 +2061,21 @@ export class Core {
     if (cause === 'timed_out' && meta.network && !meta.network.reached) { data.owner = 'you'; data.signature = signature('stop:network', meta.network.host); }
   }
 
-  /**
-   * What the session has spent so far, as turn.usage (#45), off the hook's path: Claude Code's from its transcript and
-   * its subagents', estimated from the rate card; Codex's from its rollout, by its adapter, unpriced. A stop that reads
-   * nothing records nothing, so that turn's usage reads unknown.
-   */
+  /** What the session has spent so far, as turn.usage (#45), off the hook's path, by its adapter's readUsage; a stop that reads nothing records nothing, so that turn's usage reads unknown. */
   private async recordUsage(meta: HookMeta): Promise<void> {
+    const adapter = FOREIGN.has(meta.agent) ? undefined : adapterOf(meta.agent);
+    if (!adapter?.readUsage) return;
     let usage: Obj | undefined, v = 1;
-    if (meta.agent === 'claude-code') {
+    if (((adapter.facts as Obj).usage as Obj | undefined)?.cost === 'reported') {
       const tail = this.state.tails.get(meta.session) ?? new UsageTail();
       this.state.tails.set(meta.session, tail);
       const { tokens, cost, model } = await tail.read(meta.transcript);
       // turn.usage@2 (#3250): the cache writes' two lifetimes apart, inside input as before, and the count's "at least".
       if (model) v = 2, usage = { turn: this.state.live.get(meta.session)?.turnAsk ?? meta.fields?.prompt_id ?? meta.id, model, covers: 'session', tokens: { input: tokens.input + tokens.cache_write, cached: tokens.cache_read, output: tokens.output, exact: true, cache_write_5m: tokens.cache_write_5m, cache_write_1h: tokens.cache_write_1h }, cost };
-    } else if (meta.agent === 'codex') {
+    } else {
       const text = await readFile(meta.transcript, 'utf8').catch(() => '');
       const lines = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as JsonValue]; } catch { return []; } });
-      // The session's total, the last it reads; counted as the growth since the one before.
-      usage = registry().get('codex').readUsage?.(lines).at(-1) as unknown as Obj | undefined;
+      usage = adapter.readUsage(lines).at(-1) as unknown as Obj | undefined;
     }
     if (!usage) return;
     await this.appendCore('turn.usage', usage, { subject: `session:${letters(meta.session)}`, v }, { session: meta.session, agent: meta.agent });
@@ -2269,7 +2221,7 @@ export class Core {
       const brief = await briefing(meta.cwd);
       const answers = own && this.options.plant !== 'ended-answer-at-next-prompt'
         // The planted wrong program gives a new session the answers of every session that worked in its folder.
-        ? await this.queue(async () => this.delivery.deliver(await this.delivery.answers.waitingFor(meta.session, this.options.plant === 'ended-answer-to-worktree' ? `a.session_id IN (SELECT id FROM sessions WHERE worktree = '${sql(meta.cwd)}')` : undefined), 'next_prompt', { session: meta.session, id: meta.id }))
+        ? await this.replyWork(meta, async () => this.delivery.deliver(await this.delivery.answers.waitingFor(meta.session, this.options.plant === 'ended-answer-to-worktree' ? `a.session_id IN (SELECT id FROM sessions WHERE worktree = '${sql(meta.cwd)}')` : undefined), 'next_prompt', { session: meta.session, id: meta.id }))
         : undefined;
       // After a compaction or a resume, the open asks' requirement IDs again, in one short block. The planted wrong
       // programs send them only at startup, or 25 ms late on the hook's path.
@@ -2278,9 +2230,9 @@ export class Core {
       if (this.options.plant === 'slow-brief' && (source === 'compact' || source === 'resume')) await new Promise((done) => setTimeout(done, 25));
       const taste = own ? await this.memory.tasteAt(meta.session, meta.cwd, (await headOf(meta.cwd))?.branch ?? '', true) : undefined;
       // Your rules first (#344): every agent's rule files and the rules you typed, recorded as the set this session runs under.
-      const rules = own ? await this.queue(() => this.memory.startRules(meta)).catch((error: unknown) => { process.stderr.write(`deep hub: no rules for ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; }) : undefined;
+      const rules = own ? await this.replyWork(meta, () => this.memory.startRules(meta)).catch((error: unknown) => { process.stderr.write(`deep hub: no rules for ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; }) : undefined;
       // Who else is in the repo, and on what (#352).
-      const siblings = own ? await this.queue(() => this.siblings.deliver(meta, until)) : undefined;
+      const siblings = own ? await this.replyWork(meta, () => this.siblings.deliver(meta, until)) : undefined;
       const context = await this.fitted(meta, [{ name: 'rules', ...(rules ? { pieces: rules } : {}) }, { name: 'build products', text: await placed }, { name: 'briefing', text: brief }, { name: 'requirement IDs', ...(open ? { pieces: open.text.split('\n').map((text, i) => ({ text, keep: true, ...(i === 0 ? { ids: open.ids } : {}) })) } : {}) }, { name: 'answers', text: answers, keep: true }, { name: 'taste', text: taste }, { name: 'sibling sessions', text: siblings }]);
       return context ? { context } : {};
     }
@@ -2296,7 +2248,8 @@ export class Core {
       // with it, and the status rides beside it where the chat shows it.
       const reply = await this.queue(async (): Promise<{ context?: string; block?: string; message?: string }> => {
         const hasRule = [...prompt.matchAll(TYPED_RULE)].some((m) => m[1]!.trim());
-        const from = hasRule || prompt.includes('rejected:') || isStatusQuestion(prompt) ? await this.promptOrigin(meta) : undefined;
+        const gone = this.abandoned.has(meta.id);
+        const from = hasRule || prompt.includes('rejected:') || (!gone && isStatusQuestion(prompt)) ? await this.promptOrigin(meta) : undefined;
         if (from !== 'person' && hasRule) {
           const reading = `A rule line in a prompt nobody typed was not saved (origin: ${from ?? 'unknown'}).`;
           const said = `${meta.session}\0${reading}`;
@@ -2305,6 +2258,11 @@ export class Core {
           if (!seen) {
             this.unsaved.set(said, this.appendReading(meta.session, meta.agent, reading).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s reading was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); }).finally(() => this.unsaved.delete(said)));
           }
+        }
+        if (gone) {
+          this.memory.captureRejection(meta, prompt, from);
+          if (from === 'person') await this.memory.saveTyped(prompt);
+          return {};
         }
         const held = await loopHoldFor(meta, this.state.live.get(meta.session), this.state.sessions.get(meta.session), this.siblings, this.transcriptReader, (q, p) => this.record.raw(q, p), this.state.sessions, this.options.plant);
         if (held) return { block: held, message: held.split(':')[0]! };
@@ -2342,17 +2300,7 @@ export class Core {
         const notes = this.delivery.takeCarried(meta.session, this.unplaced.get(meta.session)?.drafts);
         const ack = this.acknowledge(meta.session);
         const promised = await this.delivery.promiseCarried(meta.session, 'next_prompt', prompt);
-        // What you reject while a session runs stops it now, not at the next wiki build (#111).
-        // Saved behind the reply, one capture at a time, so each reads the decisions the one before saved: the decision
-        // commits FULL, behind any evidence sync, and the reply never waits for it (#2539).
-        if (from === 'person' && prompt.includes('rejected:')) {
-          const message = { id: meta.id, role: 'user', text: prompt, outside: false } as Message;
-          const unread = [{ session: meta.session.replace(/[^0-9A-Za-z]/g, ''), project: repoOf(meta.cwd) ?? null, messages: [message], from: 0 }];
-          this.rejecting = this.rejecting.then(async () => {
-            await captureRejected(this.record, this.connection('cli'), this.now, unread, true);
-            await syncRejected(this.raw, this.root.dir).catch(() => undefined);
-          }).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s rejection was not saved: ${error instanceof Error ? error.message : String(error)}\n`); });
-        }
+        this.memory.captureRejection(meta, prompt, from);
         // A branch's name may not say which screen a session works on, so its first prompt is read too.
         const first = !this.memory.firstPrompted.has(meta.session);
         this.memory.firstPrompted.add(meta.session);
@@ -2369,6 +2317,9 @@ export class Core {
       });
       return reply;
     }
+  private replyWork<T>(meta: HookMeta, work: () => Promise<T>): Promise<T | undefined> {
+    return this.queue(async () => (this.abandoned.has(meta.id) ? undefined : work()));
+  }
   private async buildReply(meta: HookMeta, until: number): Promise<{ context?: string; block?: string; message?: string }> {
     // Event and reply routing use the same ownership evidence before any session-only side effect.
     await (this.replaying ?? Promise.resolve());
@@ -2378,11 +2329,11 @@ export class Core {
     // A tool call's reply carries a message typed mid-turn and the notices waiting for the session (#340, #352), a
     // failed call's too, so a repeat is told in the third failure's own reply (#2019).
     if (own && (meta.event === 'PreToolUse' || meta.event === 'PostToolUse' || meta.event === 'PostToolUseFailure')) {
-      return this.queue(async () => {
+      return (await this.replyWork(meta, async () => {
         const ack = this.acknowledge(meta.session);
         const context = await this.fitted(meta, [{ name: 'acknowledgement', text: ack.context, keep: true }, { name: 'sibling sessions', text: await this.siblings.deliver(meta, until) }], '\n');
         return { ...ack, ...(context ? { context } : {}) };
-      });
+      })) ?? {};
     }
     if (meta.event === 'SessionStart') return this.startReply(meta, until, own);
     if (!own || (meta.event === 'UserPromptSubmit' && childPrompt(meta))) return {};
@@ -2581,7 +2532,7 @@ export class Core {
     for (const session of [...this.unplaced.keys()]) await this.queue(() => this.placeHeld(session)).catch(() => undefined);
     await this.chain;
     // What replies saved behind themselves, a typed rule or a rejection, lands before the record closes (#2539).
-    await Promise.all([this.rejecting, this.memory.saved(), ...this.unsaved.values(), ...this.after]);
+    await Promise.all([this.memory.saved(), ...this.unsaved.values(), ...this.after]);
     await this.tasks.settled();
     await this.state.flushStates();
     // The pass the stop kept from starting, so the rows a stopped hub's database holds are the list as it stood.

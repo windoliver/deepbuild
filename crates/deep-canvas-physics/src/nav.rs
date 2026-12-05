@@ -180,7 +180,7 @@ pub fn node_under(g: &Graph, p: V3) -> Option<usize> {
     found.map(|(i, _)| i)
 }
 
-fn turn(rot: &Rot) -> [f64; 4] {
+pub(crate) fn turn(rot: &Rot) -> [f64; 4] {
     let about = |axis: usize, deg: f64| {
         let (h, mut q) = (ops::rad(deg) / 2.0, [0.0; 4]);
         (q[axis], q[3]) = (ops::sin(h), ops::cos(h));

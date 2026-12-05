@@ -5,6 +5,7 @@ use serde_json::{json, Value};
 
 use crate::check::fix;
 use crate::doc::{apply, matrix, mul, Body, BodyKind, Shape, World};
+use crate::inertia;
 
 pub const INERTIA_SCALE: &str = "physics.inertia_scale";
 
@@ -160,6 +161,8 @@ pub fn issues(w: &World, planted: Planted) -> Vec<Value> {
         let Some(written) = b.inertia.filter(|_| b.kind == BodyKind::Dynamic) else {
             continue;
         };
+        let [xx, yy, zz, ..] = inertia::tensor(&written);
+        let written = [xx, yy, zz];
         let Some(shapes) = shapes_moments(w, b, planted) else {
             continue;
         };
@@ -330,7 +333,7 @@ mod tests {
             json!({}),
         );
         let mut held = w.clone();
-        held.bodies.get_mut("b").unwrap().inertia = Some([3.48; 3]);
+        held.bodies.get_mut("b").unwrap().inertia = Some(inertia::Principal::diagonal([3.48; 3]));
         assert_eq!(issues(&held, Planted::None), Vec::<Value>::new());
     }
 }

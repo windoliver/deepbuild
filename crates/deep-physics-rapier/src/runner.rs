@@ -20,7 +20,7 @@ use deep_canvas_physics::backend::{
 };
 use deep_canvas_physics::bake::{self, Build, Parts};
 use deep_canvas_physics::caps::{Caps, RAPIER3D};
-use deep_canvas_physics::check::{check, fix, mass_ratios, motor_steps, MASS_RATIO, MOTOR_STEP};
+use deep_canvas_physics::check::fix;
 use deep_canvas_physics::doc::{Read, Refusal, World};
 use deep_canvas_physics::golden;
 use deep_canvas_physics::motor::{self, Falls};
@@ -47,12 +47,15 @@ mod live;
 mod nav;
 pub mod net;
 mod replay;
+mod rows;
 pub mod through;
 mod timeline;
+mod validate_warnings;
 pub mod vehicle;
 pub mod walk;
 
 pub use crate::planted::PLANTED;
+use rows::{pose_row, posed, series};
 
 /// The reply to a line that isn't a call.
 pub const BAD_INPUT: &str = r#"{"ok":false,"code":"bad_input"}"#;
@@ -108,6 +111,8 @@ pub struct Run {
     set_applies_both: bool,
     /// #3258's planted reading of what passed through what.
     through: deep_canvas_physics::through::Planted,
+    module: deep_canvas_physics::Planted,
+    acceleration: deep_canvas_physics::reading::Planted,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::cell::RefCell<BTreeMap<String, live::View>>,
@@ -221,9 +226,9 @@ thread_local! {
 /// is none or the step is refused.
 pub fn timed_step() -> bool {
     TIMED.with(|t| {
-        t.borrow_mut()
-            .as_mut()
-            .is_some_and(|(w, b, _)| motor::step(b, w, Falls::WithSpeed, &[], &Targets::default()).is_ok())
+        t.borrow_mut().as_mut().is_some_and(|(w, b, _)| {
+            motor::step(b, w, Falls::WithSpeed, &[], &Targets::default()).is_ok()
+        })
     })
 }
 
@@ -234,59 +239,6 @@ pub fn timed_note() {
             top.push(most_tested(w, b));
         }
     });
-}
-
-/// The bodies `read` names (every body when absent), as `{ID: [state]}` to fill; and the soft
-/// bodies it names (#524), as `{ID: {addresses, positions: []}}`.
-fn series(call: &Value, b: &Rapier, w: &World) -> Option<(Map<String, Value>, Map<String, Value>)> {
-    let all: Vec<String> = b.read().bodies.into_iter().map(|s| s.id).collect();
-    let named: Option<Vec<&str>> = match call.get("read") {
-        None => None,
-        Some(r) => Some(
-            r.as_array()?
-                .iter()
-                .map(Value::as_str)
-                .collect::<Option<_>>()?,
-        ),
-    };
-    let wants = |id: &str| named.as_ref().is_none_or(|n| n.contains(&id));
-    if named
-        .iter()
-        .flatten()
-        .any(|id| !all.iter().any(|a| a == id) && !w.soft.contains_key(*id))
-    {
-        return None;
-    }
-    let bodies = all
-        .into_iter()
-        .filter(|id| wants(id))
-        .map(|id| (id, json!([])))
-        .collect();
-    let soft = w.soft.iter().filter(|(id, _)| wants(id));
-    let empty =
-        |s: &deep_canvas_physics::doc::Soft| json!({"addresses": s.addresses, "positions": []});
-    Some((bodies, soft.map(|(id, s)| (id.clone(), empty(s))).collect()))
-}
-
-fn posed(call: &Value, b: &Rapier, rows: u64) -> Option<BTreeMap<String, Vec<u8>>> {
-    let Some(named) = call.get("poses") else {
-        return Some(BTreeMap::new());
-    };
-    let all: Vec<String> = b.read().bodies.into_iter().map(|s| s.id).collect();
-    named
-        .as_array()?
-        .iter()
-        .map(|id| {
-            let id = id.as_str().filter(|id| all.iter().any(|a| a == id))?;
-            Some((id.to_string(), Vec::with_capacity(28 * rows as usize)))
-        })
-        .collect()
-}
-
-fn pose_row(s: &BodyState, row: &mut Vec<u8>) {
-    for x in s.pos.iter().chain(&s.rot) {
-        row.extend_from_slice(&(*x as f32).to_le_bytes());
-    }
 }
 
 /// The call's `frame_rate` (60/1 when absent) as `p/q` and its frame in flicks, or its refusal.
@@ -395,6 +347,7 @@ struct Trace {
     particles: Map<String, Value>,
     /// #191: the lint physics.fast_body over the run.
     fast: deep_canvas_physics::fast::FastBodies,
+    limits: Vec<Value>,
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
@@ -403,6 +356,7 @@ struct Trace {
     /// #2035: by body, each state a place's step ended in (cut.rs).
     cuts: deep_canvas_physics::cut::Cuts,
     moved: Vec<Value>,
+    change: deep_canvas_physics::reading::Change,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -506,6 +460,8 @@ impl Run {
             centre: centre::Plant::None,
             set_applies_both: false,
             through: deep_canvas_physics::through::Planted::None,
+            module: deep_canvas_physics::Planted::default(),
+            acceleration: deep_canvas_physics::reading::Planted::None,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::cell::RefCell::default(),
         };
@@ -548,7 +504,8 @@ impl Run {
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
             Some(name)
-                if !kit::planted(name, &mut run)
+                if !speed_planted(name, &mut run)
+                    && !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
                     && !walk::planted(name, &mut run)
                     && !contact::planted(name, &mut run)
@@ -566,38 +523,8 @@ impl Run {
         Some(run)
     }
 
-    /// #523: `physics.mass_ratio` for each joint whose two dynamic bodies' masses, declared or
-    /// density × volume, differ by more than 10:1; the planted check reads declared masses only.
-    fn mass_ratios(&self, w: &World, b: &Rapier) -> Vec<Value> {
-        let mass = |id: &str| {
-            let declared = w.bodies.get(id).and_then(|x| x.mass);
-            if self.declared_masses_only {
-                declared
-            } else {
-                declared.or_else(|| b.shapes_mass(id))
-            }
-        };
-        mass_ratios(w, mass)
-            .into_iter()
-            .map(|(joint, a, b, ratio)| {
-                let what = format!("joint {joint} holds {a} and {b}, whose masses differ by {ratio:.4}:1, more than 10:1, so the chain jitters or blows apart");
-                json!({"check": "document.validate", "code": MASS_RATIO, "severity": "warning",
-                       "ids": [joint, a, b], "path": format!("joints/{joint}"), "actual": ratio,
-                       "ratio": ratio, "t": Value::Null, "what": what, "fix": fix(MASS_RATIO)})
-            })
-            .collect()
-    }
-
-    fn motor_steps(w: &World, b: &Rapier) -> Vec<Value> {
-        motor_steps(w, |j| b.inverse_inertia(j))
-            .into_iter()
-            .map(|(joint, change, free)| {
-                let what = format!("joint {joint}'s motor can change its speed by {change:.4} in one step at its stall, more than a quarter of its free speed {free}, so the step can't follow its line");
-                json!({"check": "document.validate", "code": MOTOR_STEP, "severity": "warning",
-                       "ids": [joint], "path": format!("joints/{joint}/motor"), "actual": change,
-                       "t": Value::Null, "what": what, "fix": fix(MOTOR_STEP)})
-            })
-            .collect()
+    pub fn planting(self, module: deep_canvas_physics::Planted) -> Self {
+        Self { module, ..self }
     }
 
     /// The reply line to one call line.
@@ -610,7 +537,7 @@ impl Run {
 
     fn hash(&self, s: &[Canonical], joints: &[JointState]) -> String {
         if !self.round_hashes {
-            return golden::step_hash(s, joints);
+            return golden::step_hash(s, joints, self.module);
         }
         let rounded: Vec<Canonical> = s
             .iter()
@@ -624,7 +551,7 @@ impl Run {
                 names: b.names,
             })
             .collect();
-        golden::step_hash(&rounded, joints)
+        golden::step_hash(&rounded, joints, self.module)
     }
 
     /// The bake key of `world` at `rate` over `steps`, with what it reads of its scene (`[]` when
@@ -661,6 +588,7 @@ impl Run {
             restore_any_version: self.restore_any_version,
             reverse_pairs: cfg!(feature = "test-reverse-pairs"),
             twin: self.twin,
+            module: self.module,
             test: self.test.map(|t| (t.name, t.caps)),
             ..Rapier::default()
         };
@@ -686,7 +614,12 @@ impl Run {
         let scene = kept.as_deref().unwrap_or(scene);
         let doc = scene.get("worlds")?.get(id)?;
         let read = crate::bound::expand(Some(scene), doc).and_then(|doc| {
-            let w = check(&doc, &self.caps_of(&doc), self.table)?;
+            let w = deep_canvas_physics::check::check_planted(
+                &doc,
+                &self.caps_of(&doc),
+                self.table,
+                self.module,
+            )?;
             let skins = deep_canvas_physics::skin::check(&w, scene);
             if !skins.is_empty() {
                 return Err(skins);
@@ -709,7 +642,7 @@ impl Run {
         let bodies = c.iter().filter(|x| x.values.len() == FIELDS.len());
         t.fast
             .step(k, bodies.map(|x| (x.id.as_str(), x.values.as_slice())));
-        let poses_only = deep_canvas_physics::planted("play_bake_poses_only");
+        let poses_only = self.module.is("play_bake_poses_only");
         for (id, o) in w.outputs.iter().filter(|(_, o)| !o.valued()) {
             let (Some(at), Some(x)) = (o.read.vec3_at(), c.iter().find(|x| x.id == o.from)) else {
                 continue;
@@ -720,7 +653,9 @@ impl Run {
             };
             t.positions.entry(id.clone()).or_default().push(p);
         }
-        let walkers = walk::readings(b, w, &joints, t);
+        let inputs = plan.track.by_step.get(&k.wrapping_sub(1));
+        let inputs = inputs.filter(|_| k > start);
+        let walkers = walk::readings(b, w, (&joints, inputs), t);
         for (id, o) in w.outputs.iter().filter(|(_, o)| o.read.of_joint()) {
             if let Some(j) = joints.iter().find(|j| j.id == o.from && !o.valued()) {
                 let (pair, v) = match o.read {
@@ -736,7 +671,9 @@ impl Run {
         centre::take(self, b, w, &c, t);
         if (k - start).is_multiple_of(plan.every) {
             let read = b.read();
-            let dropped = deep_canvas_physics::planted("play_bake_drops_read_body")
+            let dropped = self
+                .module
+                .is("play_bake_drops_read_body")
                 .then(|| t.poses.keys().next().cloned())
                 .flatten();
             for s in read.bodies {
@@ -841,6 +778,15 @@ impl Run {
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
+            change: deep_canvas_physics::reading::Change::new(
+                self.acceleration,
+                self.module,
+                frame,
+            ),
+            limits: deep_canvas_physics::limits::issues(&deep_canvas_physics::limits::past(
+                &w,
+                &b.joints(),
+            )),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
@@ -906,7 +852,11 @@ impl Run {
                 {
                     Ok((w, b)) => {
                         let (soft, backend) = held::held(&w, &b.held());
-                        let mut lints = [self.mass_ratios(&w, &b), deep_canvas_physics::scale::issues(&w, self.inertia_scale)].concat();
+                        let mut lints = [
+                            self.mass_ratios(&w, &b),
+                            deep_canvas_physics::scale::issues(&w, self.inertia_scale),
+                        ]
+                        .concat();
                         lints.extend(Self::motor_steps(&w, &b));
                         json!({"ok": true, "issues": contact::warned(self, &w, lints), "built": b.built(),
                                "soft": soft, "backend": backend})
@@ -970,8 +920,9 @@ impl Run {
                     }
                 }
                 done(self.bake(call, &world, &plan).map(|(key, t, record)| {
+                    let issues = [t.fast.issues(), t.limits].concat();
                     let mut reply = json!({"ok": true, "key": key, "bodies": t.bodies, "particles": t.particles,
-                                           "issues": t.fast.issues(),
+                                           "issues": issues,
                                            "step_hashes": t.step_hashes, "outputs": record["outputs"],
                                            "occurrences": record["occurrences"],
                                            "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});
@@ -1495,7 +1446,10 @@ impl Run {
             scene,
             rank,
             track: Track::default(),
-            document: track::Document::of(&call["scene"]),
+            document: track::Document {
+                planted: self.module,
+                ..track::Document::of(&call["scene"])
+            },
             steps: 0,
         })
     }
@@ -1563,4 +1517,12 @@ impl Live {
         });
         out
     }
+}
+
+fn speed_planted(name: &str, run: &mut Run) -> bool {
+    let known = deep_canvas_physics::SPEED_PLANTED.contains(&name);
+    if known {
+        run.module = deep_canvas_physics::Planted::module(Some(name));
+    }
+    known
 }
