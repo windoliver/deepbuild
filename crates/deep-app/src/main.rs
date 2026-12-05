@@ -52,6 +52,7 @@
 //! "frames","indicator":{"system"}},"picker","picked","recorded","frames","indicator":{"system"}}`.
 //!
 
+use deep_fonts as _;
 use std::{path::PathBuf, time::Instant};
 
 use deep_app::{commands::Palette, init, menu_bar_line, mount_panel, show::CanvasPanel, views};

@@ -9,6 +9,8 @@ rust-version = "1.95"
 # Issue #358: the process agent-built panels run in, on its main thread, with the JIT off. It needs a GPUI app and
 # window for gpui-shell's view, and no screen, so it takes gpui-kit's headless context.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 deep-app = { path = "../deep-app" }
 gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
 gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["quickjs", "components"] }
