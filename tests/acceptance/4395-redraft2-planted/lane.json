@@ -1,0 +1,1 @@
+{ "alone": true, "why": "each test seeds its own 30-day record (500 sessions, 5,000 claims with a run and a verdict each, 2,000 asks), starts a hub on it with its reads log on, and waits up to 60 s for the hub's asks beat; two of them at once on a loaded machine stretch that wait", "timed": [], "slow": ["plans.test.mjs"] }
