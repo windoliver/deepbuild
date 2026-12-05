@@ -23,7 +23,7 @@ import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps } from './plant.js';
 import { shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
-import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
+import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, sawOnlyOwnFiles, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
 import { agreeing, Audits, chosen, linkedIn, readsIn, said } from './audits.js';
 import { CarryReadings } from './carry-readings.js';
 import type { StackWant } from './stacks.js';
@@ -247,9 +247,7 @@ export class GateRunner {
     if (this.audits.on) this.audits.reads.set(run, await readsIn(key.dir, read));
     const id = key.id ?? keyId(key.stem, paths, await contents(key.dir, paths, key.check));
     const facts: KeyFacts = { id, stem: key.stem, paths, claim: key.claim, session: key.session, base: key.base, withheld: key.withheld, plain: plain(record) };
-    // A head run that read nothing but its check's own files (its script among them) saw none of the code under test, as
-    // a program the tracers can't see into reads nothing they record: its key can't tell a change to that code, so it never carries.
-    const blind = key.paths === undefined && this.o.plant !== 'key-leaves-out-reads' && !paths.some((p) => p !== key.check && !ownRead(p));
+    const blind = key.paths === undefined && this.blind(key.check, facts);
     // What the record holds of the key is read first where it left memory, so this run joins the rest (#1866).
     if (KEPT.has(record.outcome) && !blind) {
       await this.shared.ready(key.check, facts, this.take);
@@ -284,7 +282,7 @@ export class GateRunner {
     const runs: { check: string; run: string; key: KeyFacts; record: RecordedRun }[] = [];
     for (const r of rows) {
       this.keys.add(r.check, r.key, cleanPeak(r.outcome, r.used));
-      if (!KEPT.has(r.outcome)) continue;
+      if (!KEPT.has(r.outcome) || this.blind(r.check, r.key)) continue;
       // A key with a run that isn't whole in the record is read again for none of its runs: those left would decide alone.
       if (!r.key.plain) { this.unread.add(`${r.check}\0${r.key.id}`); continue; }
       const key = { ...r.key, paths: r.key.paths.map(one) };
@@ -302,7 +300,7 @@ export class GateRunner {
   }
   /** One key's rows, read again from the record (#1866), as a restarted hub reads them: none of its runs where one isn't whole there. */
   private readonly take = (rows: KeptRow[]): void => {
-    const kept = rows.filter((r) => KEPT.has(r.outcome));
+    const kept = rows.filter((r) => KEPT.has(r.outcome) && !this.blind(r.check, r.key));
     const first = kept[0];
     if (!first) return;
     const id = `${first.check}\0${first.key.id}`;
@@ -313,6 +311,7 @@ export class GateRunner {
       this.keyOf.set(r.run, this.shared.add(r.check, { ...r.key, paths: key.paths }, r.run).id);
     }
   };
+  private readonly blind = (check: string, key: KeyFacts): boolean => this.o.plant !== 'key-leaves-out-reads' && sawOnlyOwnFiles(check, key);
   private repoOf(cwd: string): Promise<string> {
     let repo = this.repos.get(cwd);
     if (!repo) this.repos.set(cwd, repo = repoOf(cwd));

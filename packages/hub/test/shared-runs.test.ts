@@ -32,6 +32,7 @@ function world(o: {
   depth?: 'unit' | 'integration' | 'journey' | 'live'; stacked?: boolean; variantDirs?: boolean;
   /** A timing check (#352), whose result is the machine's load's as much as its files'. */
   timing?: boolean;
+  rows?: KeptRow[];
 } = {}) {
   const started: { check: string; claim: string }[] = [];
   const finished: { run: string; check: string; key: KeyFacts }[] = [];
@@ -67,7 +68,10 @@ function world(o: {
   };
   let now = 0;
   const gate: GateRunner = new GateRunner({
-    raw: async (q) => (q.includes('FROM runs WHERE id') ? [{ ms: 4000 }] : []), now: () => now, core: {} as GateOptions['core'],
+    raw: async (q, params) => (q.includes('FROM runs WHERE id') ? [{ ms: 4000 }]
+      : q.includes('$.key.id') ? (o.rows ?? []).filter((r) => r.key.id === params[0]).map((r) => ({ data: JSON.stringify(r) }))
+      : q.includes('$.key.stem') ? (o.rows ?? []).filter((r) => r.key.stem === params[0]).map((r) => ({ paths: JSON.stringify(r.key.paths) }))
+      : []), now: () => now, core: {} as GateOptions['core'],
     append: async (_c, e) => { if (e.kind === 'reading.recorded') { const d = e.data as { source: string; value: number; unit: string }; readings.push({ source: d.source, value: d.value, unit: d.unit }); } },
     start: async (r) => {
       started.push({ check: r.check, claim: r.claim });
@@ -254,6 +258,29 @@ describe('#1018 what never carries', () => {
     await w.claim('s1', 1);
     await w.claim('s2', 2);
     expect(w.started.map((s) => s.claim)).toEqual(['claim:1', 'claim:2']);
+  });
+
+  it('a kept run that read only its check\'s own files is never read again after a restart: the next claim runs its own', async () => {
+    const before = world({ read: ['c.sh', 'test/a.test.ts'] });
+    await before.claim('s1', 1);
+    const [ran] = before.finished;
+    const after = world({ dir: before.checkout });
+    after.gate.kept([{ run: ran!.run, check: ran!.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran!.key }]);
+    await after.claim('s2', 2);
+    expect(after.started.map((s) => s.claim)).toEqual(['claim:2']);
+  });
+
+  it('a run that read only its check\'s own files is never carried from the record once its key left memory, where one that read the code under test is', async () => {
+    const startedAfter = async (read: string[]): Promise<string[]> => {
+      const before = world({ read });
+      await before.claim('s1', 1);
+      const [ran] = before.finished;
+      const after = world({ dir: before.checkout, rows: [{ run: ran!.run, check: ran!.check, outcome: 'passed', tests_run: 1, findings: [], evidence: [SHA, SHA], key: ran!.key }] });
+      await after.claim('s2', 2);
+      return after.started.map((s) => s.claim);
+    };
+    expect(await startedAfter(['c.sh', 'src/a.ts'])).toEqual([]);
+    expect(await startedAfter(['c.sh', 'test/a.test.ts'])).toEqual(['claim:2']);
   });
 
   it('a run on a script that has since lost its exec bit never carries: the next claim runs its own (#3895)', async () => {
@@ -443,6 +470,18 @@ describe('keys let go (#1866)', () => {
       return found.map((g) => runs.group(g.id)?.runs.map((r) => r.run));
     });
     expect(runsWhileWeighed).toEqual([['run-weighed']]);
+  });
+  it("a key in memory is found though its stem's path sets left memory before the record held its run", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'held-key-'));
+    dirs.push(dir);
+    mkdirSync(join(dir, 'src'));
+    writeFileSync(join(dir, 'src/a.ts'), 'export const a = 1;\n');
+    const id = keyId('stem-0', ['src/a.ts'], await contents(dir, ['src/a.ts'], 'done/a'));
+    const runs = new SharedRuns({ used: (group) => group === `done/a\0${id}`, read: { key: async () => [], paths: async () => [] } });
+    runs.add('done/a', { ...facts(0), id }, 'run-0');
+    for (let n = 1; n <= 200; n++) runs.add('done/a', facts(n), `run-${n}`);
+    const found = await runs.find('done/a', 'stem-0', dir, () => undefined);
+    expect(found.map((g) => g.runs.map((r) => r.run))).toEqual([['run-0']]);
   });
   it("a key whose runs the record can't give carries none of them", async () => {
     const lost: string[] = [];
