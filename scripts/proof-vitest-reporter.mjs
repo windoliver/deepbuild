@@ -46,6 +46,7 @@ export default class {
   // only after everything before it, so a report without one may be missing a result.
   onTestRunEnd(modules, unhandled) {
     for (const module of modules ?? []) for (const source of [module, ...module.children.allSuites()]) for (const error of source.errors()) this.write({ type: 'fail', file: module.moduleId, name: nameOf(source) || '(file)', error: shown(error) });
+    for (const module of modules ?? []) { const { collectDuration, duration } = module.diagnostic(); this.write({ type: 'file', file: module.moduleId, ms: collectDuration + duration }); }
     for (const error of unhandled ?? []) this.write({ type: 'unhandled', message: `${error?.name ?? 'Error'}: ${error?.message ?? error}` });
     this.write({ type: 'end' });
     if (this.unwritten.length) throw new Error(`${process.env.DEEP_PROOF_VITEST_REPORT} lost ${this.unwritten.length} bytes of results it couldn't write`);
