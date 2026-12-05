@@ -1306,6 +1306,8 @@ byHand.push('tests/acceptance/2135-redraft-4375/ac2-views.test.ts', 'tests/accep
 redrafted['tests/proof/1355/panel.test.ts'] = 'tests/proof/1355/redraft-4375/';
 redrafted['tests/acceptance/1489/ui-thread.test.ts'] = 'tests/acceptance/1489-redraft-4688/';
 byHand.push('tests/acceptance/1489/ui-thread.test.ts');
+redrafted['tests/acceptance/1491-redraft-4375/timed.test.mjs'] = 'tests/acceptance/1491-redraft-4688/';
+byHand.push('tests/acceptance/1491-redraft-4375/timed.test.mjs');
 redrafted['tests/acceptance/1500/ac08-join-time.test.ts'] = 'tests/acceptance/1500-redraft-4688/';
 redrafted['tests/acceptance/1500/helpers.ts'] = 'tests/acceptance/1500-redraft-4688/';
 byHand.push('tests/acceptance/1500/ac08-join-time.test.ts');
