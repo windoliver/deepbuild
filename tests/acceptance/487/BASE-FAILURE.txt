@@ -1,0 +1,36 @@
+# #487 acceptance suite at the base, 2d3d772a4 (Merge pull request #4831), before any implementation.
+#
+# INCONCLUSIVE: the suite never reached a test. Every file waits on scripts/lease for its build grant, and the grant
+# never came within the hour AGENTS.md allows a test run, so the run was stopped by PID and no criterion was judged.
+#
+#   PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<this tree's own target> \
+#   DEEP_LEASE_WAIT=120 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+#   node node_modules/vitest/vitest.mjs run --root tests/acceptance/487 --no-file-parallelism --testTimeout=600000
+#
+# What happened, on an Apple M-series Mac, 18 cores, the screen locked (offscreen view3d draws need no window):
+#
+#   1. Before the run, `scripts/lease cargo build --locked --bin deep-gpu` was run once from this tree into its own
+#      target folder: about 50 minutes waiting for a build grant, then 162 minutes compiling under the grant at a load
+#      of 5 to 13 (`Finished dev profile [unoptimized] target(s) in 162m 02s`, exit 0). So the base builds.
+#   2. The suite run: ac1's beforeAll asked scripts/lease for a grant to bring that build up to date (a no-op once
+#      granted). It waited 60 minutes at a one-minute load of 6 to 7, behind about twenty other sessions' build and
+#      test grants, several waiting two to four hours. At the hour its vitest, the test worker and its throttle wait
+#      were stopped by PID (exit 143). No test started, so nothing passed and nothing failed.
+#
+# Not run, so not proven here: each criterion's failure at the base. What the base lacks, by reading the code at
+# 2d3d772a4 (README: What the base already does):
+#
+#   ac1, ac2  no `function` or `normalize` on a light is read and view3d has no `light_functions` report, so ac1 fails
+#             at "the frame's light_functions report is an array" and ac2 at "the pulsing spot is refused with a code"
+#             (it draws) or its code not being light_function.unstable.
+#   ac3       nothing reads `vertex_offset` or `offset_max`: grass_edge stays culled, grass_far draws at rest, no
+#             operator.offset_clamped, sway_free isn't refused for its missing offset_max; the click at the rest
+#             position picks grass_pick.
+#   ac4       test 1 draws the cel house on both builds (#485 is in the base), so it reads a timing; it is judged by
+#             judgeLimit and may read PASS, FAIL or INCONCLUSIVE at the base. Test 2 fails at the light_functions report.
+#   ac5       the star image's spot draws plain and the grass doesn't sway; with no TASTE.json it is INCONCLUSIVE.
+#   planted   `--planted normalize_by_max`, `cull_ignores_offset_max` and `ids_without_offset` aren't in `Planted`
+#             (crates/deep-gpu-layer/src/main.rs), whose parse answers an unknown name `{"ok": false, "code":
+#             "bad_input"}`; read, not run.
+#
+# node node_modules/typescript/bin/tsc -p tests/acceptance/487/tsconfig.json: exit 0.
