@@ -49,12 +49,16 @@ struct Window358 {
     /// The tree shown is the last good one: the update after it failed.
     stale: bool,
     panes: Option<Panes>,
+    clipped: bool,
 }
 
 impl Render for Window358 {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         let [x, y, w, h] = self.area.map(|value| px(value as f32));
-        let mut panel = div().absolute().left(x).top(y).w(w).h(h).overflow_hidden();
+        let mut panel = div().absolute().left(x).top(y).w(w).h(h);
+        if self.clipped {
+            panel = panel.overflow_hidden();
+        }
         if let (Some(panes), Some(tree)) = (&self.panes, &self.tree) {
             panel = panel.child(panes.element(tree));
         } else if let Some(tree) = &self.tree {
@@ -185,6 +189,7 @@ pub(crate) struct Check {
     area: Rect,
     card: Option<Rect>,
     question: Option<String>,
+    unclipped: bool,
 }
 
 impl Check {
@@ -192,6 +197,7 @@ impl Check {
         let area = rect(&flag(args, "--panel-area").ok_or("--panel-area x,y,w,h")?)?;
         let card = flag(args, "--card").map(|text| rect(&text)).transpose()?;
         let question = flag(args, "--question");
+        let unclipped = flag(args, "--planted").as_deref() == Some(UNCLIPPED);
         if question.is_some() != card.is_some() {
             return Err(
                 "--card and --question go together: a card that isn't drawn can't be checked"
@@ -238,6 +244,7 @@ impl Check {
                         bounds: shared,
                         stale: false,
                         panes: None,
+                        clipped: !unclipped,
                     })
                 })
             })
@@ -265,6 +272,7 @@ impl Check {
             area,
             card,
             question,
+            unclipped,
         })
     }
 
@@ -487,6 +495,14 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         let guest = Guest::start(files, asked, told_as(&events, 0))?;
         let mut last = None;
         for update in 0..updates {
+            if update > 0 {
+                guest.ask(Ask::Ask(json!({ "advance": FRAME_MS })))?;
+                match inbox.recv() {
+                    Ok(Event::Guest(_, Told::Answered(Ok(_)))) => {}
+                    Ok(Event::Guest(_, Told::Answered(Err(fault)))) => return Err(fault.to_string()),
+                    _ => return Err("the panel's guest didn't answer its timers".to_owned()),
+                }
+            }
             guest.ask(Ask::Render)?;
             let tree = match inbox.recv() {
                 Ok(Event::Guest(_, Told::Tree(Ok(tree)))) => tree,
@@ -648,10 +664,20 @@ fn checked_tree(
         return Ok((to_json(tree, &[]), vec![found]));
     }
     let bounds = check.lay_out(tree.clone())?;
-    let mut found = violations(update, &bounds, check.area, check.card)?;
+    let mut found = if check.unclipped {
+        Vec::new()
+    } else {
+        violations(update, &bounds, check.area, check.card)?
+    };
     found.extend(unreadable(update, tree));
     Ok((to_json(tree, &bounds), found))
 }
+
+/// The time a panel's timers move between two of the check's updates: one frame.
+const FRAME_MS: f64 = 16.;
+
+/// The wrong program that neither clips a panel to its area nor flags what leaves it.
+const UNCLIPPED: &str = "unclipped";
 
 /// A report's result when a served tree couldn't be checked.
 const UNTOLD: &str = "inconclusive";

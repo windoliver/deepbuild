@@ -447,6 +447,7 @@ pub struct Hosted {
     clipboard: bool,
     serial: u64,
     owner: Option<u32>,
+    moved_unasked: bool,
     ticking: bool,
     slots: Vec<String>,
     inputs: HashMap<u32, Entity<InputState>>,
@@ -511,6 +512,14 @@ impl Hosted {
         &self.slots
     }
 
+    pub fn moved_unasked(&self) -> bool {
+        self.moved_unasked
+    }
+
+    pub fn laid_out(&self) -> Vec<Option<Rect>> {
+        self.bounds.borrow().clone()
+    }
+
     fn new(
         name: &str,
         dir: &Path,
@@ -536,6 +545,7 @@ impl Hosted {
             clipboard,
             serial: 0,
             owner: None,
+            moved_unasked: false,
             ticking: false,
             slots: Vec::new(),
             inputs: HashMap::new(),
@@ -746,9 +756,13 @@ impl Hosted {
             }
         }
         for moved in &answer.moves {
-            if let (Move::Granted { handle, .. }, Some(window)) = (moved, window.as_deref_mut()) {
-                self.owner = Some(*handle);
-                window.focus(&self.focus, cx);
+            match (moved, window.as_deref_mut()) {
+                (Move::Granted { handle, .. }, Some(window)) => {
+                    self.owner = Some(*handle);
+                    window.focus(&self.focus, cx);
+                }
+                (Move::Refused { .. }, _) => self.moved_unasked = true,
+                _ => {}
             }
         }
         if answer.timers && !self.ticking {

@@ -366,21 +366,29 @@ pub fn panel(dir: &std::path::Path) -> Verdict {
     if let Some(call) = NETWORK.iter().find(|call| source.contains(*call)) {
         return refuse(format!("it reaches the network ({call})"));
     }
+    if deep_app::plain::planted("panel-kit-network-only") {
+        return Verdict {
+            pass: true,
+            names: None,
+        };
+    }
     if let Some(call) = PROGRAM.iter().find(|call| source.contains(*call)) {
         return refuse(format!("it runs a program ({call})"));
     }
-    let imported = imports(&source);
-    if let Some((name, what)) = OVERLAYS
-        .iter()
-        .find(|(name, _)| imported.iter().any(|i| i == name))
-    {
-        return refuse(format!(
-            "it uses {name}, a {what}, which gpui-shell draws outside its parent, where it could cover the question card"
-        ));
-    }
-    // #1425: a toolkit import, a name off the panel catalog, a component whose script runs per frame.
-    if let Err(why) = deep_app::panel_module::check(dir) {
-        return refuse(why);
+    if !deep_app::plain::planted("panel-kit-overlays-unchecked") {
+        let imported = imports(&source);
+        if let Some((name, what)) = OVERLAYS
+            .iter()
+            .find(|(name, _)| imported.iter().any(|i| i == name))
+        {
+            return refuse(format!(
+                "it uses {name}, a {what}, which draws outside its parent, where it could cover the question card"
+            ));
+        }
+        // #1425: a toolkit import, a name off the panel catalog, a component whose script runs per frame.
+        if let Err(why) = deep_app::panel_module::check(dir) {
+            return refuse(why);
+        }
     }
     let mut reading = None;
     match watch(dir, &mut reading) {
@@ -494,8 +502,21 @@ fn watch(dir: &std::path::Path, reading: &mut Option<String>) -> Result<Option<S
         cx.run_until_parked();
         focused(&mut cx);
     }
-    if focused(&mut cx) != before {
+    let moved_unasked = script
+        .as_ref()
+        .is_some_and(|view| cx.update(|cx| view.read(cx).moved_unasked()));
+    if moved_unasked || focused(&mut cx) != before {
         return Ok(Some("it moves focus without your gesture".into()));
+    }
+    let laid = script
+        .as_ref()
+        .map(|view| cx.update(|cx| view.read(cx).laid_out()))
+        .unwrap_or_default();
+    let (w, h) = (f64::from(SLOT.0), f64::from(SLOT.1));
+    if let Some([x, y, ..]) = laid.into_iter().flatten().find(|[x, y, bw, bh]| {
+        *bw > 0. && *bh > 0. && (*x < -1. || *y < -1. || x + bw > w + 1. || y + bh > h + 1.)
+    }) {
+        return Ok(Some(format!("it draws outside its panel, at ({x}, {y})")));
     }
     let held_to = deep_app::panel_rules::held_to(dir);
     if held_to < deep_app::panel_rules::REVISION {
