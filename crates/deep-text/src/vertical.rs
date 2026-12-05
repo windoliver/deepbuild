@@ -48,8 +48,6 @@ pub struct Columns {
     /// `box.h`: the column's length, which columns break at and the fit check reads; `None` is
     /// auto, so only a hard break starts a column.
     pub height: Option<f32>,
-    /// #1215's planted vertical shaper, none but on a binary's `planted` input; its runs are
-    /// cached apart from honest ones.
     pub planted: Planted,
 }
 

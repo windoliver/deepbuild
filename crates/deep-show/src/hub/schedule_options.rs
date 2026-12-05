@@ -21,6 +21,7 @@ pub(super) fn schedule_options(scenario: &Scenario, startup: &Startup) -> Option
         runs_every_node: scenario.planted == Some(Planted::RunsEveryNode),
         forgets_changes: scenario.planted == Some(Planted::RebuildsDrawList),
         module: crate::logic::planted_module(scenario.module_planted.clone()),
+        scope: 0,
     };
     Options {
         access_log: startup.test_build,
@@ -36,12 +37,5 @@ pub(super) fn schedule_options(scenario: &Scenario, startup: &Startup) -> Option
 pub(super) fn scope_document(options: &mut Options, doc: &str) {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     std::hash::Hash::hash(doc, &mut h);
-    let scope = std::hash::Hasher::finish(&h) | 1;
-    let module = &mut options.planted.module;
-    if module
-        .as_ref()
-        .is_none_or(|m| m.starts_with("run_per_document:"))
-    {
-        *module = Some(format!("run_per_document:{scope}"));
-    }
+    options.planted.scope = std::hash::Hasher::finish(&h) | 1;
 }

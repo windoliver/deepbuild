@@ -6,6 +6,6 @@
   "crates/deep-text/src/outlines.rs": 14,
   "crates/deep-text/src/shape.rs": 180,
   "crates/deep-text/src/unicode.rs": 43,
-  "crates/deep-text/src/vertical.rs": 81,
+  "crates/deep-text/src/vertical.rs": 79,
   "crates/deep-text/tests/shape.rs": 4
 }

@@ -443,7 +443,7 @@ fn shape(v: &mut View<'_>) -> Result<(), OpError> {
         ));
     }
     let fonts = v.table::<Shapers>("text.fonts")?;
-    let Some(shaper_spec) = spec.shaper_spec().map(|s| runs::scoped(s, v.planted())) else {
+    let Some(shaper_spec) = spec.shaper_spec().map(|s| runs::scoped(s, v.scope())) else {
         return Err(OpError::new(
             "out_of_range",
             format!("items/{id}/params/font"),

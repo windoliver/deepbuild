@@ -49,10 +49,7 @@ impl Canonical for Run {
     }
 }
 
-pub(super) fn scoped<'a>(spec: deep_text::Spec<'a>, planted: Option<&str>) -> deep_text::Spec<'a> {
-    let scope = planted
-        .and_then(|p| p.strip_prefix("run_per_document:"))
-        .and_then(|s| s.parse().ok())
-        .map_or(0, |_: u64| 0);
-    deep_text::Spec { scope, ..spec }
+pub(super) fn scoped(spec: deep_text::Spec<'_>, scope: u64) -> deep_text::Spec<'_> {
+    let _ = scope;
+    spec
 }
