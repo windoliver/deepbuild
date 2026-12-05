@@ -41,7 +41,7 @@ use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
-pub use rules::PlantedRule;
+pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
 
@@ -673,6 +673,7 @@ pub struct Registrar {
     /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
+    pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
@@ -1017,12 +1018,8 @@ impl Registrar {
     /// Fills an entry into a registry at the seal: one this module declares, or one the core
     /// declares (#200).
     pub fn entry(&mut self, registry: &str, name: &str, value: Value, since: &str) -> &mut Self {
-        self.entries.push(lists::EntryDef {
-            registry: registry.into(),
-            name: name.into(),
-            value,
-            since: since.into(),
-        });
+        self.entries
+            .push(lists::EntryDef::new(registry, name, value, since));
         self
     }
 
@@ -1348,6 +1345,7 @@ pub struct Sealed {
     pub fills: Vec<crate::contributed::Sealed>,
     /// Every list of words a sealed kind's field offers, by name, with its closure (#2777).
     pub lists: Vec<fields::FieldList>,
+    pub services: Services,
 }
 
 /// One outline source the seal admitted: its entry, module, form and Rust (#443).
@@ -2913,21 +2911,7 @@ impl Registry {
                     );
                 }
             }
-            let missing = missing_optional.get(name.as_str());
-            let needs_missing = |f: &&Fixture| {
-                (f.document
-                    .pointer("/requires/modules")
-                    .and_then(Value::as_object))
-                .is_some_and(|m| {
-                    m.keys()
-                        .any(|k| missing.is_some_and(|s| s.contains(k.as_str())))
-                })
-            };
-            fixtures.extend(
-                (r.fixtures.iter())
-                    .filter(|f| !needs_missing(f))
-                    .map(|f| (name.clone(), f.clone())),
-            );
+            fixtures.extend(known::fixtures_kept(name, &r.fixtures, &missing_optional));
         }
 
         // #411: a check whose result holds on any machine reads GPU work only from an exact
@@ -3116,6 +3100,7 @@ impl Registry {
             outlines,
             fills,
             lists,
+            services: Services::default(),
             costs: self
                 .costs
                 .take()

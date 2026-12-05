@@ -22,10 +22,12 @@ mod chains;
 mod fixtures;
 mod frames;
 mod laws;
+mod rolls;
 mod scales;
 pub mod scan;
 mod sensors;
 mod small;
+mod tilted;
 mod turns;
 mod vehicles;
 pub mod walks;
@@ -220,6 +222,17 @@ pub enum Measure {
     /// that leaves it farthest from the answer; a fail names the first step that leaves it past
     /// the tolerance.
     Rides { body: &'static str },
+    Spinning { body: &'static str },
+    Momentum {
+        body: &'static str,
+        inertia: [f64; 3],
+        turn: bool,
+    },
+    Kept {
+        mover: &'static str,
+        sensor: &'static str,
+        asleep: usize,
+    },
     Force {
         output: &'static str,
         from: usize,
@@ -911,6 +924,17 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             between,
         } => laws::gyration_of(t, body, (*speed, *band), *between, room(f, t.rate)),
         Measure::Apart { a, b, step } => laws::apart_of(t, a, b, *step),
+        Measure::Spinning { body } => rolls::spinning(t, body, f.answer),
+        Measure::Momentum {
+            body,
+            inertia,
+            turn,
+        } => rolls::conserved(t, body, *inertia, *turn, f.answer),
+        Measure::Kept {
+            mover,
+            sensor,
+            asleep,
+        } => rolls::kept(t, mover, sensor, *asleep),
     }
 }
 
@@ -1020,6 +1044,18 @@ fn named_measure(m: &Measure) -> String {
         }
         Measure::Rides { body } => {
             format!("distance of {body}'s centre from the axis after the step that leaves it farthest from the answer, m")
+        }
+        Measure::Spinning { body } => {
+            format!("turn rate of {body} after the step that leaves it farthest from the answer, deg/s")
+        }
+        Measure::Momentum {
+            body, turn: true, ..
+        } => format!("angle {body}'s angular momentum swings from its start's, deg"),
+        Measure::Momentum { body, .. } => {
+            format!("size of {body}'s angular momentum after the step that leaves it farthest from the answer, kg·m²/s")
+        }
+        Measure::Kept { mover, sensor, .. } => {
+            format!("count of sensor_exit rows of {mover} from {sensor}")
         }
     }
 }

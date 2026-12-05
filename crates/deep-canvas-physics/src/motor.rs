@@ -37,7 +37,11 @@ pub fn step(
     if !lined(w) && !cars {
         return b.step(inputs, targets);
     }
-    let held = if cars { held(&b.vehicles(), inputs) } else { Vec::new() };
+    let held = if cars {
+        held(&b.vehicles(), inputs)
+    } else {
+        Vec::new()
+    };
     if !lined(w) && held.is_empty() {
         return b.step(inputs, targets);
     }
@@ -72,8 +76,7 @@ fn held(cars: &[VehicleState], inputs: &[Input]) -> Vec<(String, Line)> {
             .map(|(stall, free_speed)| Line { stall, free_speed });
         held.insert(i.target.clone(), line);
     }
-    held
-        .into_iter()
+    held.into_iter()
         .filter_map(|(id, line)| Some((id, line?)))
         .collect()
 }
@@ -90,7 +93,11 @@ pub fn aim(w: &World, s: &State, falls: Falls, t: &mut Targets) {
 }
 
 fn speed(j: &Joint, s: &State) -> f64 {
-    let body = |e: &End| e.body.as_ref().and_then(|b| s.bodies.iter().find(|x| &x.id == b));
+    let body = |e: &End| {
+        e.body
+            .as_ref()
+            .and_then(|b| s.bodies.iter().find(|x| &x.id == b))
+    };
     let (a, b) = (body(&j.a), body(&j.b));
     let axis = a.map_or(j.a.axis, |x| rotate(x.rot, j.a.axis));
     let length = deep_canvas::ops::sqrt(dot(axis, axis));
