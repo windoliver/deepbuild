@@ -7,6 +7,7 @@
 //! a weight outside 1..=1000 is `bad_input`. Off macOS every line answers
 //! `{"ok":false,"code":"unsupported_platform"}`.
 
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 
 use serde_json::{json, Map, Value};
