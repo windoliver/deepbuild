@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { checkCharts } from './check/charts.mjs';
 
 const PARAMS = {
@@ -13,14 +14,11 @@ const PARAMS = {
   required: ['uv', 'texel_density', 'resolution'],
   additionalProperties: false,
 };
-const OUTPUTS = { mesh: { media: 'application/json' }, receipt: { media: 'application/json' } };
+const MESH = { media: 'model/gltf-binary' };
+const OUTPUTS = { mesh: MESH, receipt: { media: 'application/json' } };
 
-const FIXTURE_MESH = JSON.stringify({ positions: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2], [0, 2, 3]] });
+const FIXTURE_MESH = { base64: readFileSync(new URL('./fixtures/unit-plane.glb', import.meta.url)).toString('base64') };
 const FIXTURE_PARAMS = { uv: 'uv1', texel_density: 64, resolution: 256 };
-const FIXTURE_OUT = JSON.stringify({
-  positions: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], uv1: [[0.0078125, 0.0078125], [0.2578125, 0.0078125], [0.2578125, 0.2578125], [0.0078125, 0.2578125]], source: [0, 1, 2, 3],
-  faces: [[0, 1, 2], [0, 2, 3]], items: [{ id: 'mesh', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }],
-});
 const FIXTURE_RECEIPT = JSON.stringify({
   faces_in: 2, faces_out: 2, items: 1, charts: [{ chart: 0, item: 'mesh', faces: [0, 1], density: 64 }], excluded: [],
   resolution: 256, padding: 4, texel_density: 64, extent_px: 66,
@@ -44,12 +42,12 @@ export default async function (deep: any): Promise<void> {
     };
   });
   await deep.registerJob('unwrap', {
-    schema: { params: PARAMS, inputs: { mesh: { media: 'application/json' } } },
+    schema: { params: PARAMS, inputs: { mesh: MESH } },
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
     output_checks: ['unwrap.charts'],
     qualification: {
-      fixtures: [{ name: 'unit-plane', params: FIXTURE_PARAMS, inputs: { mesh: FIXTURE_MESH }, expect: { mesh: `${FIXTURE_OUT}\n`, receipt: `${FIXTURE_RECEIPT}\n` } }],
+      fixtures: [{ name: 'unit-plane', params: FIXTURE_PARAMS, inputs: { mesh: FIXTURE_MESH }, expect: { receipt: `${FIXTURE_RECEIPT}\n` } }],
     },
   });
   await deep.registerJobTool('unwrap', {

@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/bake",
   "version": "1.0.0",
-  "digest": "d1:901e6bc2e6ab05267414cdeb1955983a7c93e3d28487a7eaa82a02e6f456caa5",
+  "digest": "d1:b6d719b24943b0e90207f54a74155aa5f7bf657a7b5fd26177863e172ac01fa4",
   "checks": [
     "bake.texels",
     "bake.wrap",

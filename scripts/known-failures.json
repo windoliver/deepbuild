@@ -241,6 +241,104 @@
       "reason": "retired by #4723's blind redrafts: the first draft accepts a document only when deep show --check exits 0, and since #1723 (#1723's criterion: a presented document with no run never reads PASS) a presented document with no recorded run reads INCONCLUSIVE and exits 3, so this test fails on main however the pack is bound; tests/acceptance/1820-redraft-4723/ and tests/acceptance/1820-redraft2-4723/ are its tests (each passes at main 4746e2084 and on #4723's branch, and its twins fail it). It still runs and reads as LISTED.",
       "approval": "#4723, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"; two blind redrafts written from #1820, #3525, the design and base 4746e2084 both pass",
       "redraft": "tests/acceptance/1820-redraft-4723/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac1-overlap-flip-stretch.test.ts › AC1 #1911.16e33ce2 A stub unwrap that overlaps two of the chest's charts and flips a triangle fails naming both charts and the triangle, storing nothing; one past the stretch bound fails naming the chart; their twin passes › the right tool unwraps the chest into its coplanar charts with no overlap, flip, stretch, density or padding fault, and a rerun is a cache hit on the same hashes",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac1-overlap-flip-stretch.test.ts › AC1 #1911.16e33ce2 A stub unwrap that overlaps two of the chest's charts and flips a triangle fails naming both charts and the triangle, storing nothing; one past the stretch bound fails naming the chart; their twin passes › the planted overlap-and-flip unwrap fails unwrap.charts naming charts 0 and 1 and chart 1's flipped first face, and stores nothing",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac1-overlap-flip-stretch.test.ts › AC1 #1911.16e33ce2 A stub unwrap that overlaps two of the chest's charts and flips a triangle fails naming both charts and the triangle, storing nothing; one past the stretch bound fails naming the chart; their twin passes › the planted stretched unwrap fails unwrap.charts naming chart 1 past the 0.25 stretch bound, and stores nothing",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac2-padding.test.ts › AC2 #1911.dfe357f7 A stub unwrap whose charts touch fails the padding rule naming both charts; its 4 px twin passes › the right tool at padding 4 leaves every pair of the chest's charts at least 4 px apart at 1024 px",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac2-padding.test.ts › AC2 #1911.dfe357f7 A stub unwrap whose charts touch fails the padding rule naming both charts; its 4 px twin passes › the planted charts-touch unwrap fails unwrap.charts on padding, naming two of the chest's charts",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac3-density.test.ts › AC3 #1911.906be65b Three planes of 1, 2 and 4 m unwrapped together at 64 px/m get texel densities within 1% of each other; a planted unwrap at each chart's own scale fails naming the chart and its density › the right tool gives the three planes three charts whose texel densities agree within 1%",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac3-density.test.ts › AC3 #1911.906be65b Three planes of 1, 2 and 4 m unwrapped together at 64 px/m get texel densities within 1% of each other; a planted unwrap at each chart's own scale fails naming the chart and its density › the planted own-scale unwrap fails unwrap.charts naming charts 1 and 2 with the densities their own scale gives them",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac4-items.test.ts › AC4 #1911.ac513cce One mesh placed four times, once mirrored and once scaled non-uniformly, gets four sets of charts with none overlapping in uv1; a planted unwrap reusing the shared charts fails naming both items › the right tool gives each of the four placed copies its own set of charts, none overlapping another",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac4-items.test.ts › AC4 #1911.ac513cce One mesh placed four times, once mirrored and once scaled non-uniformly, gets four sets of charts with none overlapping in uv1; a planted unwrap reusing the shared charts fails naming both items › the planted shares-charts unwrap fails unwrap.charts with overlaps naming charts of two different items",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac5-fit.test.ts › AC5 #1911.d27350da When the charts at the declared density can't fit resolution with padding, the job fails naming the smallest resolution that fits, stores nothing, and the input's hash is unchanged › the chest at one pixel under its layout's extent fails naming the smallest resolution that fits, keeps nothing, leaves the input's hash, and passes at that resolution",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac6-degenerate.test.ts › AC6 #1911.9d566ffb A mesh with 10 zero-area faces and a non-manifold edge finishes, keeps every face in order, lists the 10 as excluded; a planted tool dropping them fails on the face count; split vertices carry their source's attributes bit for bit › the right tool finishes the degenerate mesh with every face in its order, the 10 zero-area faces excluded, and every split vertex its source's attributes bit for bit",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1911/ac6-degenerate.test.ts › AC6 #1911.9d566ffb A mesh with 10 zero-area faces and a non-manifold edge finishes, keeps every face in order, lists the 10 as excluded; a planted tool dropping them fails on the face count; split vertices carry their source's attributes bit for bit › the planted drops-degenerate unwrap fails unwrap.charts on the face count",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF (.glb, uv1 as TEXCOORD_1), and this first draft writes its meshes as JSON, which the unwrap now refuses (\"unwrap: the mesh is no binary glTF (.glb) file\"); tests/acceptance/1911-redraft-4615/ is its test, the same six criteria and plants with .glb meshes (12 of 12 pass on #4615's branch, and its padding-only twin fails it). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1911-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1912/ac3-padding.test.ts › AC3 #1912.a3450a66 A bake's padding holds across the treasure chest's UV seams at mips 0 to 3 › AC3 #1912.a3450a66 every texel within padding outside a chart equals its nearest chart texel, the base colour across each seam at mips 0 to 3 differs no more than across a non-seam edge, and a rerun is a cache hit on the same hashes",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF and the bake's atlas mode reads the unwrap's stored .glb, and this first draft hands the unwrap a JSON chest and reads its output as JSON; tests/acceptance/1912-redraft-4615/ is its test, AC3 with the chest as a .glb through unwrap and bake (2 of 2 pass on #4615's branch). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1912-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/1912/ac3-padding.test.ts › AC3 #1912.a3450a66 A bake's padding holds across the treasure chest's UV seams at mips 0 to 3 › AC3 #1912.a3450a66 the planted no-padding bake bleeds the background across the seams and fails bake.padding naming the map and the edge, storing nothing",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap job reads and writes binary glTF and the bake's atlas mode reads the unwrap's stored .glb, and this first draft hands the unwrap a JSON chest and reads its output as JSON; tests/acceptance/1912-redraft-4615/ is its test, AC3 with the chest as a .glb through unwrap and bake (2 of 2 pass on #4615's branch). It still runs and reads as LISTED.",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"; the bake's chained mesh follows from its \"A bake chained after an import → unwrap needs one mesh format through the pipeline\"",
+      "redraft": "tests/acceptance/1912-redraft-4615/"
     }
   ]
 }
