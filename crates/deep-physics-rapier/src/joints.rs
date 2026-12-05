@@ -199,6 +199,26 @@ impl Rapier {
         }
     }
 
+    pub(crate) fn speed(
+        &self,
+        (b1, b2): (RigidBodyHandle, RigidBodyHandle),
+        data: &GenericJoint,
+        kind: JointKind,
+    ) -> Option<f64> {
+        let (r1, r2) = (self.world.bodies.get(b1)?, self.world.bodies.get(b2)?);
+        let f1 = *r1.position() * data.local_frame1;
+        let axis = f1.rotation * Vector::X;
+        match kind {
+            JointKind::Hinge => Some(f64::from((r2.angvel() - r1.angvel()).dot(axis)).to_degrees()),
+            JointKind::Slider => {
+                let f2 = *r2.position() * data.local_frame2;
+                let v = r2.velocity_at_point(f2.translation) - r1.velocity_at_point(f1.translation);
+                Some(f64::from(v.dot(axis)))
+            }
+            _ => None,
+        }
+    }
+
     /// The planted twin's restore: every hinge's turn count dropped.
     pub(crate) fn drop_turns(&mut self) {
         for (_, h, _) in &self.joints {
@@ -208,7 +228,7 @@ impl Rapier {
         }
     }
 
-    /// Each watched output's reading now: a joint's coordinate, or its force.
+    /// Each watched output's reading now: a joint's coordinate, its speed, or its force.
     pub(crate) fn readings(&self) -> Vec<Option<f64>> {
         if self.watched.is_empty() {
             return Vec::new();
@@ -226,11 +246,26 @@ impl Rapier {
                 let s = states.iter().find(|s| s.id == o.from)?;
                 match o.read {
                     Read::JointCoordinate => s.coordinate,
+                    Read::JointVelocity => s.velocity,
                     Read::MotorForce => Some(s.motor),
                     _ => Some(s.force),
                 }
             })
             .collect()
+    }
+
+    pub(crate) fn speeds_before_inputs(
+        &self,
+        mut now: Vec<Option<f64>>,
+        before_inputs: Vec<Option<f64>>,
+    ) -> Vec<Option<f64>> {
+        let watched = self.watched.iter().zip(&mut now).zip(before_inputs);
+        for (((_, o), reading), before) in watched {
+            if o.read == Read::JointVelocity {
+                *reading = before;
+            }
+        }
+        now
     }
 
     /// The crossings the step just run wrote: each watched level its output's reading passed
@@ -240,6 +275,7 @@ impl Rapier {
         let mut out = Vec::new();
         let h = self.step_flicks;
         let t0 = (self.step as i64 - 1) * h;
+        let at_step = deep_canvas_physics::planted("joint_velocity_crossing_at_step");
         for (((output, o), r0), r1) in self.watched.iter().zip(before).zip(&after) {
             let (Some(r0), Some(r1)) = (r0, r1) else {
                 continue;
@@ -252,7 +288,10 @@ impl Rapier {
                 } else {
                     continue;
                 };
-                let at = (level - r0) / (r1 - r0) * h as f64;
+                let at = match at_step && o.read == Read::JointVelocity {
+                    true => h as f64,
+                    false => (level - r0) / (r1 - r0) * h as f64,
+                };
                 out.push(Raw {
                     kind: code("crossing").expect("a physics kind"),
                     a: o.from.clone(),
@@ -321,11 +360,17 @@ impl Rapier {
                     .get(*h)
                     .map_or(0, |j| j.data.user_data);
                 let (force, torque) = self.load(*h).unwrap_or_default();
+                let velocity = self
+                    .world
+                    .impulse_joints
+                    .get(*h)
+                    .and_then(|j| self.speed((j.body1(), j.body2()), &j.data, *kind));
                 JointState {
                     id: id.clone(),
                     turns: turns(u),
                     past: past(u),
                     coordinate: self.coordinate(*h, *kind),
+                    velocity,
                     force: f64::from(force),
                     torque: f64::from(torque),
                     motor: f64::from(self.motor_load(*h, *kind)),
@@ -337,6 +382,36 @@ impl Rapier {
             all.extend(self.link_states());
             all.sort_by(|a, b| a.id.cmp(&b.id));
         }
+        self.planted_speeds(&mut all);
         all
+    }
+
+    fn planted_speeds(&self, all: &mut [JointState]) {
+        let planted = deep_canvas_physics::planted;
+        let (coordinate, zero) = (
+            planted("joint_velocity_reads_coordinate"),
+            planted("joint_velocity_reads_zero"),
+        );
+        let from_last_step = planted("joint_velocity_from_last_step");
+        let rate = 1.0 / f64::from(self.world.integration_parameters.dt);
+        for s in all.iter_mut().filter(|s| s.velocity.is_some()) {
+            let last = self.last_coordinates.iter().find(|(id, _)| *id == s.id);
+            if coordinate {
+                s.velocity = s.coordinate;
+            } else if zero {
+                s.velocity = Some(0.0);
+            } else if from_last_step {
+                let before = last.map_or(0.0, |(_, c)| *c);
+                s.velocity = s.coordinate.map(|c| (c - before) * rate);
+            }
+        }
+    }
+
+    pub(crate) fn hold_coordinates_after_step(&mut self) {
+        if deep_canvas_physics::planted("joint_velocity_from_last_step") {
+            let states = self.joint_states().into_iter();
+            self.coordinates_after_step =
+                states.filter_map(|s| Some((s.id, s.coordinate?))).collect();
+        }
     }
 }

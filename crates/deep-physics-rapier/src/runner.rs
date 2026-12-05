@@ -509,7 +509,8 @@ impl Run {
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
             Some(name)
-                if !kit::planted(name, &mut run)
+                if !speed_planted(name)
+                    && !kit::planted(name, &mut run)
                     && !vehicle::planted(name, &mut run)
                     && !walk::planted(name, &mut run)
                     && !contact::planted(name, &mut run)
@@ -1484,4 +1485,12 @@ impl Live {
         });
         out
     }
+}
+
+fn speed_planted(name: &str) -> bool {
+    let known = deep_canvas_physics::SPEED_PLANTED.contains(&name);
+    if known {
+        deep_canvas_physics::plant(Some(name));
+    }
+    known
 }
