@@ -427,6 +427,7 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
         characters: vec![b.characters()],
         vehicles: vec![b.vehicles()],
     };
+    let motors = crate::motor::Motors::of(w, crate::motor::Falls::WithSpeed);
     for k in 1..=f.steps {
         let inputs: Vec<Input> = by_step
             .get(&(k - 1))
@@ -466,8 +467,7 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
             let target = to * k.min(*steps) as f64 / *steps as f64;
             targets.motors.insert((*joint).into(), target);
         }
-        crate::motor::step(b, w, crate::motor::Falls::WithSpeed, &inputs, &targets)
-            .map_err(|r| r.what)?;
+        crate::motor::step(b, w, motors, &inputs, &targets).map_err(|r| r.what)?;
         t.rows
             .extend(occurrence::sorted(k as u32, b.occurrences(), &rank));
         t.states.push(b.read());

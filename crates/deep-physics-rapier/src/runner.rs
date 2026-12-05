@@ -23,7 +23,7 @@ use deep_canvas_physics::caps::{Caps, RAPIER3D};
 use deep_canvas_physics::check::fix;
 use deep_canvas_physics::doc::{Read, Refusal, World};
 use deep_canvas_physics::golden;
-use deep_canvas_physics::motor::{self, Falls};
+use deep_canvas_physics::motor::{self, Falls, Motors};
 use deep_canvas_physics::occurrence;
 use deep_canvas_physics::pairs::{pairs, Brief};
 use deep_canvas_physics::ring::{Kept, Ring};
@@ -227,7 +227,14 @@ thread_local! {
 pub fn timed_step() -> bool {
     TIMED.with(|t| {
         t.borrow_mut().as_mut().is_some_and(|(w, b, _)| {
-            motor::step(b, w, Falls::WithSpeed, &[], &Targets::default()).is_ok()
+            motor::step(
+                b,
+                w,
+                Motors::of(w, Falls::WithSpeed),
+                &[],
+                &Targets::default(),
+            )
+            .is_ok()
         })
     })
 }
@@ -723,6 +730,7 @@ impl Run {
             t.ring.drops_oldest = self.ring_drops_oldest;
         }
         self.take(b, w, plan, t, start, start);
+        let motors = Motors::of(w, self.falls);
         for k in start + 1..=start + plan.steps {
             if plan.ftz_at == Some(k) {
                 fp::flush_to_zero(true);
@@ -739,7 +747,7 @@ impl Run {
                 .by_step
                 .get(&(k - 1))
                 .map_or(&[][..], Vec::as_slice);
-            motor::step(b, w, self.falls, inputs, &targets)
+            motor::step(b, w, motors, inputs, &targets)
                 .map_err(|r| Stop::Refused(json!({"ok": false, "issues": [issue(&r)]})))?;
             if self.engine_order {
                 t.occurrences
@@ -1131,10 +1139,11 @@ impl Run {
                 };
                 let mut ms = Vec::new();
                 let mut top = Vec::new();
+                let motors = Motors::of(&w, self.falls);
                 for k in 0..steps()? {
                     let inputs = track.by_step.get(&k).map_or(&[][..], Vec::as_slice);
                     let at = std::time::Instant::now();
-                    let stepped = motor::step(&mut b, &w, self.falls, inputs, &Targets::default());
+                    let stepped = motor::step(&mut b, &w, motors, inputs, &Targets::default());
                     ms.push(at.elapsed().as_secs_f64() * 1e3);
                     if let Err(r) = stepped {
                         return Some(json!({"ok": false, "issues": [issue(&r)]}));
@@ -1489,7 +1498,8 @@ impl Live {
             .by_step
             .get(&(k - 1))
             .map_or(&[][..], Vec::as_slice);
-        motor::step(&mut self.b, &self.w, Falls::WithSpeed, inputs, &targets)
+        let motors = Motors::of(&self.w, Falls::WithSpeed);
+        motor::step(&mut self.b, &self.w, motors, inputs, &targets)
             .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.steps = k;
         let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);

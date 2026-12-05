@@ -436,7 +436,7 @@ impl Session {
         motor::step(
             &mut self.b,
             &self.w,
-            self.run.falls,
+            motor::Motors::of(&self.w, self.run.falls),
             inputs,
             &Targets::default(),
         )

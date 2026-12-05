@@ -340,6 +340,9 @@ impl Rapier {
                 }
             }
         }
+        if by_body.is_empty() {
+            return (net, Vec::new());
+        }
         by_body.sort_unstable_by_key(|(with, _)| *with);
         let pushes = by_body.into_iter().map(|(with, v)| Push {
             with: with.to_string(),
