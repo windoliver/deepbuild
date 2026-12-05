@@ -427,6 +427,9 @@ fn run_building(v: &mut View<'_>) -> Result<(), OpError> {
 }
 
 fn run_mark(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.marked")? {
+        return v.write("scene3d.marked", last);
+    }
     let item = item_at(v)?;
     let kind = kind_of(&item).to_string();
     let spec = spec_of(&kind).ok_or_else(|| OpError::new("unknown_kind", v.path()))?;
@@ -436,14 +439,12 @@ fn run_mark(v: &mut View<'_>) -> Result<(), OpError> {
         true,
         v.planted(),
     );
-    v.write(
-        "scene3d.marked",
-        Val::typed(Built {
-            kind,
-            resolved,
-            ..Built::default()
-        }),
-    )
+    let out = Val::typed(Built {
+        kind,
+        resolved,
+        ..Built::default()
+    });
+    crate::still::write_seen(v, "scene3d.marked", out)
 }
 
 fn shaded(v: &mut View<'_>) -> Result<Shaded, OpError> {
@@ -459,8 +460,11 @@ fn shaded(v: &mut View<'_>) -> Result<Shaded, OpError> {
 }
 
 fn run_shade_scene3d(v: &mut View<'_>) -> Result<(), OpError> {
+    if let Some(last) = crate::still::unchanged(v, "scene3d.shaded")? {
+        return v.write("scene3d.shaded", last);
+    }
     let out = shaded(v)?;
-    v.write("scene3d.shaded", Val::typed(out))
+    crate::still::write_seen(v, "scene3d.shaded", Val::typed(out))
 }
 
 fn run_shade_building(v: &mut View<'_>) -> Result<(), OpError> {

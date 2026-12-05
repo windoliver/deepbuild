@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use deep_canvas::document::Issue;
 use deep_canvas::registry::Sealed;
 use deep_canvas::schedule::Pool;
+use deep_canvas_physics::bake::read::Poses;
 use deep_canvas_physics::caps::RAPIER3D;
 use deep_canvas_physics::check::check;
 use deep_canvas_physics::doc::World;
@@ -52,17 +53,17 @@ pub fn bakes(
     pool: Option<(&dyn Pool, usize)>,
     calls: &[Value],
     planted: deep_canvas_physics::Planted,
-) -> Vec<Value> {
+) -> Vec<(Value, Poses)> {
     let answer = |call: &Value| {
         let run = Run::new(None)
             .expect("the unplanted runner")
             .planting(planted);
-        run.answer(call).unwrap_or(Value::Null)
+        run.answer_posed(call).unwrap_or_default()
     };
     let Some((pool, threads)) = pool else {
         return calls.iter().map(answer).collect();
     };
-    let out: Vec<Mutex<Value>> = calls.iter().map(|_| Mutex::new(Value::Null)).collect();
+    let out: Vec<Mutex<(Value, Poses)>> = calls.iter().map(|_| Mutex::default()).collect();
     pool.run(threads, calls.len(), &|k, _| {
         *out[k].lock().expect("a bake's own slot") = answer(&calls[k]);
     });
@@ -281,16 +282,18 @@ pub fn inline(
         baking.push((id, w, call));
     }
     let calls: Vec<Value> = baking.iter().map(|(_, _, c)| c.clone()).collect();
-    for ((id, w, _), reply) in baking.iter().zip(bakes(host.pool, &calls, host.planted)) {
+    for ((id, w, _), (reply, poses)) in baking.iter().zip(bakes(host.pool, &calls, host.planted)) {
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
         }
-        let rows = reply["occurrences"].as_array().cloned().unwrap_or_default();
-        lists.insert(format!("{id}.occurrences"), json!(timed(&rows, w)));
-        output_channels(id, w, &reply, &frames, whole, host.planted, &mut channels)
+        let rows = reply["occurrences"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
+        output_channels(id, w, &reply, &poses, &frames, whole, host.planted, &mut channels)
             .map_err(|e| refused(id, e))?;
         arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
-        arrays.extend(written::arrays(id, w, form, &reply));
+        arrays.extend(written::arrays(id, w, form, &reply, &poses));
         sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));
         arrays.extend(deep_canvas_physics::skin::arrays(
             id,

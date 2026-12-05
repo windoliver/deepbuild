@@ -892,11 +892,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         _ => return None,
     };
     if let Some(body) = body {
-        return Some(Call::Patch(Box::new(PatchCall {
-            via,
-            doc: doc()?,
-            body,
-        })));
+        return Some(Call::Patch(Box::new(PatchCall::new(via, doc()?, body, c))));
     }
     let include = match c.get("include") {
         None => vec![Include::Issues],
