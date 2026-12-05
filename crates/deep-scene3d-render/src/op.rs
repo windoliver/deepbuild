@@ -39,7 +39,7 @@ pub(crate) struct MatOp {
     /// A fade's depth pass and its color where that depth is equal, through it (#432).
     pub fade: [wgpu::RenderPipeline; 2],
     /// Its depth pipeline for a shadow map, when it writes its coverage (#446).
-    pub shadow: Option<wgpu::RenderPipeline>,
+    pub shadow: Option<[wgpu::RenderPipeline; 2]>,
     /// Its pipelines as a transmissive part draws it and as a subsurface part's share takes it
     /// (#486), each made the first time a prepared scene holds such a part.
     pub glass: Option<wgpu::RenderPipeline>,
@@ -468,14 +468,16 @@ pub(crate) fn compile(
             bind_group_layouts: &[Some(groups[0]), None, None, Some(&inputs_layout)],
             immediate_size: 0,
         });
-        crate::shadow_pipeline(
-            d,
-            "scene3d material operator shadow",
-            &layout,
-            &module,
-            ("mesh_vs", &crate::mesh_buffers()),
-            "op_shadow_fs",
-        )
+        ["op_shadow_fs", "op_local_shadow_fs"].map(|fs| {
+            crate::shadow_pipeline(
+                d,
+                "scene3d material operator shadow",
+                &layout,
+                &module,
+                ("mesh_vs", &crate::mesh_buffers()),
+                fs,
+            )
+        })
     });
     if let Some(e) = scope.and_then(|s| block_on(s.pop())) {
         return Err(format!("the device rejects its pipeline: {e}"));

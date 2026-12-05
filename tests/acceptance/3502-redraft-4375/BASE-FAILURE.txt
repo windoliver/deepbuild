@@ -1,0 +1,14 @@
+Base run, Fri Dec  4 00:05:22 PST 2026, worktree at 3a263e36f (from origin/main a5b319ce2).
+
+Both pass at the base. The pin judgement dropped only gpui-shell from the toolkit's crates, and the base's gpui-kit pin already holds. The planted twin's three plants are each refused.
+
+✔ AC1 #3502.46a47d8c vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos are one release at or past 0.3.13, and Cargo.lock, the manifests, gpui-kit's one upstream commit and .cargo/config.toml agree with it (10.009292ms)
+✔ AC1 #3502.46a47d8c planted: a second gpui-kit commit, a forked gpui-kit and a tree left behind are each refused, naming it, while the unplanted copy passes (261.148167ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 385.97825
