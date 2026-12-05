@@ -10,7 +10,6 @@ use deep_canvas_physics::backend::{
     Backend, BodyState, Canonical, Checkpoint, Held, Hit, Input, JointState, Query, ShapeRef,
     State, Targets, VehicleState, FIELDS,
 };
-use deep_canvas_physics::bake::{Build, Pin};
 use deep_canvas_physics::caps::{Caps, RAPIER2D, RAPIER3D};
 use deep_canvas_physics::doc::{
     BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Output, Pose as DocPose,
@@ -49,11 +48,13 @@ mod laws;
 mod motor_caps;
 mod occurrences;
 pub mod planted;
+mod resolved;
 pub mod runner;
 pub mod scene;
 mod soft;
 pub mod source;
 mod vehicle;
+pub use resolved::{build, build_2d};
 pub use vehicle::Plant as VehiclePlant;
 
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
@@ -71,55 +72,6 @@ fn tally(_method: &'static str) {
 
 /// The code of a checkpoint refused at restore.
 pub const CHECKPOINT_REFUSED: &str = "physics.checkpoint_refused";
-
-/// `name version f1,f2`, as build.rs writes a resolved crate.
-fn pin(text: &str) -> Pin {
-    let mut w = text.splitn(3, ' ');
-    let mut next = || w.next().unwrap_or_default().to_string();
-    let (name, version, features) = (next(), next(), next());
-    Pin {
-        name,
-        version,
-        features: features
-            .split(',')
-            .filter(|f| !f.is_empty())
-            .map(String::from)
-            .collect(),
-    }
-}
-
-/// This build as cargo resolved it (build.rs): this crate, rapier3d and the crates under it whose
-/// results it depends on, the target triple and rustc.
-pub fn build() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND"),
-        env!("DEEP_PHYSICS_PINS"),
-        env!("DEEP_PHYSICS_CARRIED"),
-    )
-}
-
-/// #2098: this build as a 2D world runs on it: rapier2d and the crates under it, so a 2D world's
-/// bake key and runtime digest name them, and a 3D world's stay what they were.
-pub fn build_2d() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND_2D"),
-        env!("DEEP_PHYSICS_PINS_2D"),
-        env!("DEEP_PHYSICS_CARRIED_2D"),
-    )
-}
-
-fn built(backend: &str, pins: &str, carried: &str) -> Build {
-    let pins_of = |text: &str| text.split(';').filter(|s| !s.is_empty()).map(pin).collect();
-    Build {
-        implementation: env!("CARGO_PKG_NAME").into(),
-        version: env!("CARGO_PKG_VERSION").into(),
-        backend: pin(backend),
-        pins: pins_of(pins),
-        carried: pins_of(carried),
-        target: env!("DEEP_PHYSICS_TARGET").into(),
-        rustc: env!("DEEP_PHYSICS_RUSTC").into(),
-    }
-}
 
 /// `x` moved `ulps` f32 values, toward +∞ when positive.
 fn by_ulps(x: f32, ulps: i64) -> f32 {
@@ -212,6 +164,7 @@ pub enum Twin {
     FlatOnRapier3d,
     WindNoiseFromSin,
     InertiaIgnored,
+    InertiaOffDiagonalDropped,
     /// #2310's wrong wrappers: one that builds every articulated joint as a separate one; one
     /// that drops an articulated joint's limits; and one that leaves every articulated joint at
     /// coordinate 0, whatever its two bodies' poses. And the wrapper under its planted check,
@@ -1036,7 +989,18 @@ impl Backend for Rapier {
             if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));
                 let whole = written.map_or(whole, |i| {
-                    MassProperties::new(whole.local_com, whole.mass(), v3(i))
+                    let i = if self.twin == Twin::InertiaOffDiagonalDropped {
+                        let t = deep_canvas_physics::inertia::tensor(&i);
+                        deep_canvas_physics::inertia::Principal::diagonal([t[0], t[1], t[2]])
+                    } else {
+                        i
+                    };
+                    MassProperties::with_principal_inertia_frame(
+                        whole.local_com,
+                        whole.mass(),
+                        v3(i.moments),
+                        rotation(&Rot::Quat(i.frame)),
+                    )
                 });
                 let whole = if twice { doubled(whole) } else { whole };
                 let rb = &mut self.world.bodies[h];
