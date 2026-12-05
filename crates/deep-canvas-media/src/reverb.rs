@@ -458,4 +458,61 @@ mod tests {
             "a line longer than the bytes"
         );
     }
+
+    #[test]
+    fn packed_state_refuses_a_non_finite_sample_or_store() {
+        let spec = Spec {
+            decay: 0.2,
+            size: 0.1,
+            damping: 0.5,
+            mix: 0.5,
+        };
+        let mut r = Reverb::new(spec, 8_000);
+        r.process(&mut clicks_and_noise(2_000, 3));
+        let bytes = r.state.to_bytes();
+        assert!(State::from_bytes(&bytes).is_some(), "its own finite bytes");
+        let last = bytes.len() - 4;
+        for (at, x) in [
+            (16, f32::NAN),
+            (20, f32::INFINITY),
+            (last, f32::NEG_INFINITY),
+        ] {
+            let mut bad = bytes.clone();
+            bad[at..at + 4].copy_from_slice(&x.to_le_bytes());
+            assert!(State::from_bytes(&bad).is_none(), "{x} at byte {at}");
+            let text = json!(deep_canvas::base64::encode(&bad));
+            assert!(
+                State::from_json(&text).is_none(),
+                "{x} at byte {at} through JSON"
+            );
+        }
+    }
+
+    #[test]
+    fn an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state() {
+        let spec = Spec {
+            decay: 0.2,
+            size: 1.0,
+            damping: 0.5,
+            mix: 0.5,
+        };
+        let mut r = Reverb::new(spec, 44_100);
+        let mut input = vec![0f32; 2 * 5 * 44_100];
+        input[..2].copy_from_slice(&[1.0, 1.0]);
+        let (mut heard, mut held) = (0, 0);
+        for block in input.chunks_mut(2 * 4_096) {
+            r.process(block);
+            heard += block.iter().filter(|x| x.is_subnormal()).count();
+            let lines = r.state.combs.iter().chain(&r.state.allpasses);
+            held += lines
+                .flat_map(|l| l.buf.iter().chain([&l.store]))
+                .filter(|x| x.is_subnormal())
+                .count();
+        }
+        assert_eq!(
+            (heard, held),
+            (0, 0),
+            "subnormals in the output and the state"
+        );
+    }
 }

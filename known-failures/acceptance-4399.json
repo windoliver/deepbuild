@@ -1,0 +1,46 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_comb_store_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4380 AC4 (#4380.a68fe1a1: the reverb checkpoint's JSON holds zero number arrays): this first draft reaches the reverb's state by indexing State::to_json() as combs[i].buf[j] and .store, and since #4380 to_json() is the packed state in base64, so it panics before it checks anything. A blind redraft of #4399's criteria 1 and 3 written at main 9ed09eace (commit 9f8c7e4fc) reads the state the same way and fails here alike. The behaviour stays covered on the packed form by deep-canvas-media's reverb unit tests packed_state_refuses_a_non_finite_sample_or_store and an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state, each failing on its mutant. It still runs and reads as LISTED.",
+      "approval": "#4380, the owner's words typed in its session on 2026-12-04 (\"#4380 wins, retire tests\"), answering whether #4380's no-number-arrays JSON or #4399's arrays stands"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › an_allpass_store_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4380 AC4 (#4380.a68fe1a1: the reverb checkpoint's JSON holds zero number arrays): this first draft reaches the reverb's state by indexing State::to_json() as combs[i].buf[j] and .store, and since #4380 to_json() is the packed state in base64, so it panics before it checks anything. A blind redraft of #4399's criteria 1 and 3 written at main 9ed09eace (commit 9f8c7e4fc) reads the state the same way and fails here alike. The behaviour stays covered on the packed form by deep-canvas-media's reverb unit tests packed_state_refuses_a_non_finite_sample_or_store and an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state, each failing on its mutant. It still runs and reads as LISTED.",
+      "approval": "#4380, the owner's words typed in its session on 2026-12-04 (\"#4380 wins, retire tests\"), answering whether #4380's no-number-arrays JSON or #4399's arrays stands"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_large_but_finite_f32_sample_is_still_restored",
+      "note": "",
+      "reason": "retired by #4380 AC4 (#4380.a68fe1a1: the reverb checkpoint's JSON holds zero number arrays): this first draft reaches the reverb's state by indexing State::to_json() as combs[i].buf[j] and .store, and since #4380 to_json() is the packed state in base64, so it panics before it checks anything. A blind redraft of #4399's criteria 1 and 3 written at main 9ed09eace (commit 9f8c7e4fc) reads the state the same way and fails here alike. The behaviour stays covered on the packed form by deep-canvas-media's reverb unit tests packed_state_refuses_a_non_finite_sample_or_store and an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state, each failing on its mutant. It still runs and reads as LISTED.",
+      "approval": "#4380, the owner's words typed in its session on 2026-12-04 (\"#4380 wins, retire tests\"), answering whether #4380's no-number-arrays JSON or #4399's arrays stands"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_sample_or_store_that_json_writes_as_null_for_nan_or_infinity_is_rejected",
+      "note": "",
+      "reason": "retired by #4380 AC4 (#4380.a68fe1a1: the reverb checkpoint's JSON holds zero number arrays): this first draft reaches the reverb's state by indexing State::to_json() as combs[i].buf[j] and .store, and since #4380 to_json() is the packed state in base64, so it panics before it checks anything. A blind redraft of #4399's criteria 1 and 3 written at main 9ed09eace (commit 9f8c7e4fc) reads the state the same way and fails here alike. The behaviour stays covered on the packed form by deep-canvas-media's reverb unit tests packed_state_refuses_a_non_finite_sample_or_store and an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state, each failing on its mutant. It still runs and reads as LISTED.",
+      "approval": "#4380, the owner's words typed in its session on 2026-12-04 (\"#4380 wins, retire tests\"), answering whether #4380's no-number-arrays JSON or #4399's arrays stands"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › an_allpass_sample_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4380 AC4 (#4380.a68fe1a1: the reverb checkpoint's JSON holds zero number arrays): this first draft reaches the reverb's state by indexing State::to_json() as combs[i].buf[j] and .store, and since #4380 to_json() is the packed state in base64, so it panics before it checks anything. A blind redraft of #4399's criteria 1 and 3 written at main 9ed09eace (commit 9f8c7e4fc) reads the state the same way and fails here alike. The behaviour stays covered on the packed form by deep-canvas-media's reverb unit tests packed_state_refuses_a_non_finite_sample_or_store and an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state, each failing on its mutant. It still runs and reads as LISTED.",
+      "approval": "#4380, the owner's words typed in its session on 2026-12-04 (\"#4380 wins, retire tests\"), answering whether #4380's no-number-arrays JSON or #4399's arrays stands"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_comb_sample_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4380 AC4 (#4380.a68fe1a1: the reverb checkpoint's JSON holds zero number arrays): this first draft reaches the reverb's state by indexing State::to_json() as combs[i].buf[j] and .store, and since #4380 to_json() is the packed state in base64, so it panics before it checks anything. A blind redraft of #4399's criteria 1 and 3 written at main 9ed09eace (commit 9f8c7e4fc) reads the state the same way and fails here alike. The behaviour stays covered on the packed form by deep-canvas-media's reverb unit tests packed_state_refuses_a_non_finite_sample_or_store and an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state, each failing on its mutant. It still runs and reads as LISTED.",
+      "approval": "#4380, the owner's words typed in its session on 2026-12-04 (\"#4380 wins, retire tests\"), answering whether #4380's no-number-arrays JSON or #4399's arrays stands"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_subnormal › reverb_after_an_impulse_and_five_seconds_of_silence_holds_no_subnormal_in_output_or_state",
+      "note": "",
+      "reason": "retired by #4380 AC4 (#4380.a68fe1a1: the reverb checkpoint's JSON holds zero number arrays): this first draft reaches the reverb's state by indexing State::to_json() as combs[i].buf[j] and .store, and since #4380 to_json() is the packed state in base64, so it panics before it checks anything. A blind redraft of #4399's criteria 1 and 3 written at main 9ed09eace (commit 9f8c7e4fc) reads the state the same way and fails here alike. The behaviour stays covered on the packed form by deep-canvas-media's reverb unit tests packed_state_refuses_a_non_finite_sample_or_store and an_impulse_then_five_seconds_of_silence_leaves_no_subnormal_in_output_or_state, each failing on its mutant. It still runs and reads as LISTED.",
+      "approval": "#4380, the owner's words typed in its session on 2026-12-04 (\"#4380 wins, retire tests\"), answering whether #4380's no-number-arrays JSON or #4399's arrays stands"
+    }
+  ]
+}
