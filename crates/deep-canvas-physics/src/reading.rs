@@ -42,16 +42,18 @@ const WRITES_VELOCITY: [&str; 3] = ["launch", "place", "set"];
 pub struct Change {
     linear: BTreeMap<String, [f64; 3]>,
     planted: Planted,
+    module: crate::Planted,
     frame: i64,
 }
 
 pub type Accelerations = BTreeMap<String, [f64; 3]>;
 
 impl Change {
-    pub fn new(planted: Planted, frame: i64) -> Self {
+    pub fn new(planted: Planted, module: crate::Planted, frame: i64) -> Self {
         Change {
             linear: BTreeMap::new(),
             planted,
+            module,
             frame,
         }
     }
@@ -107,6 +109,7 @@ fn raw(
     joints: &[JointState],
     walkers: &[CharacterState],
     change: &Accelerations,
+    planted: crate::Planted,
 ) -> Option<Vec<f64>> {
     let body = || s.bodies.iter().find(|b| b.id == from);
     let joint = || joints.iter().find(|j| j.id == from);
@@ -115,7 +118,7 @@ fn raw(
     Some(match read {
         Read::Position => body()?.pos.to_vec(),
         Read::Velocity => body()?.linear.to_vec(),
-        Read::AngularVelocity if crate::planted("angular_velocity_in_rad") => {
+        Read::AngularVelocity if planted.is("angular_velocity_in_rad") => {
             body()?.angular.map(ops::rad).to_vec()
         }
         Read::AngularVelocity => body()?.angular.to_vec(),
@@ -189,12 +192,13 @@ pub fn value(
     joints: &[JointState],
     walkers: &[CharacterState],
     change: &Accelerations,
+    planted: crate::Planted,
 ) -> Option<Vec<f64>> {
     if let Some(f) = &o.expr {
         let var = |(from, read, with): &(String, Read, Vec<String>)| {
             let v = shown(
                 *read,
-                raw((*read, from, with), w, s, joints, walkers, change)?,
+                raw((*read, from, with), w, s, joints, walkers, change, planted)?,
             );
             Some(match v.as_slice() {
                 [x] => V::S(*x),
@@ -212,7 +216,15 @@ pub fn value(
         });
     }
     let Some(fold) = o.reduce else {
-        return raw((o.read, &o.from, &o.with), w, s, joints, walkers, change);
+        return raw(
+            (o.read, &o.from, &o.with),
+            w,
+            s,
+            joints,
+            walkers,
+            change,
+            planted,
+        );
     };
     let (id, part) = match o.from.split_once('#') {
         Some((id, part)) => (id, Some(part)),
@@ -268,7 +280,8 @@ pub fn take(
         if list.len() as u64 > s.step {
             continue;
         }
-        let v = value(o, w, &s, joints, walkers, &accelerations).unwrap_or_else(|| vec![f64::NAN]);
+        let v = value(o, w, &s, joints, walkers, &accelerations, change.module)
+            .unwrap_or_else(|| vec![f64::NAN]);
         list.push(v);
     }
 }
@@ -420,7 +433,16 @@ mod tests {
             let o = &w.outputs[id];
             shown(
                 o.read,
-                value(o, &w, &s, &[], &[], &Accelerations::new()).expect("a value"),
+                value(
+                    o,
+                    &w,
+                    &s,
+                    &[],
+                    &[],
+                    &Accelerations::new(),
+                    crate::Planted::default(),
+                )
+                .expect("a value"),
             )
         };
         let turn = of("turn");
@@ -513,7 +535,16 @@ mod tests {
             soft: vec![soft],
         };
         let of = |id: &str| {
-            value(&w.outputs[id], &w, &s, &[], &[], &Accelerations::new()).expect("a value")
+            value(
+                &w.outputs[id],
+                &w,
+                &s,
+                &[],
+                &[],
+                &Accelerations::new(),
+                crate::Planted::default(),
+            )
+            .expect("a value")
         };
         assert_eq!(of("sum"), [6.0, 5.5, -1.0]);
         assert_eq!(of("mean"), [1.5, 1.375, -0.25]);

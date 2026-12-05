@@ -1,0 +1,40 @@
+#3527 criterion 6 (#3527.8bb95c4d), blind redraft, at the base 16ebe63b5 on this Mac, 2026-12-05 UTC.
+The [[test]] entry the README names is in crates/deep-canvas-scene3d/Cargo.toml. Built with
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1; every target builds with no warning (cargo's "patch was not
+used" lines from the parent folder's config are left out, as are the Compiling lines).
+
+The hashes were read at this base by a first run with empty pins (each fixture's three hashes printed as failures),
+then pinned in glb_fixture_hashes.rs.
+
+Summary:
+- At the base the test PASSES: all 8 tracked .glb fixtures give the pinned rig, meshes and import hashes.
+- With the twin parent-is-the-node-taken-before laid over gltf.rs, the test FAILS naming small.glb, walker.glb and
+  Duck.glb, each for gltf::rig. gltf.rs was then restored from a saved copy, touched, and cmp'd identical to
+  `git show 16ebe63b5:crates/deep-canvas-scene3d/src/gltf.rs`.
+
+=== cargo test -p deep-canvas-scene3d --test acceptance_3527_redraft_ac6_glb_fixture_hashes, base, 2026-12-05T02:25:52Z
+    Finished `test` profile [unoptimized] target(s) in 9.47s
+     Running ../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs (target/debug/deps/acceptance_3527_redraft_ac6_glb_fixture_hashes-d71134338d05ba6e)
+running 1 test
+test every_glb_fixture_gives_the_merge_bases_rig_meshes_and_import_by_hash ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+exit 0
+
+=== the same command, twin parent-is-the-node-taken-before laid over the base, 2026-12-05T02:31:22Z
+    Finished `test` profile [unoptimized] target(s) in 5m 14s
+     Running ../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs (target/debug/deps/acceptance_3527_redraft_ac6_glb_fixture_hashes-d71134338d05ba6e)
+running 1 test
+test every_glb_fixture_gives_the_merge_bases_rig_meshes_and_import_by_hash ... FAILED
+failures:
+---- every_glb_fixture_gives_the_merge_bases_rig_meshes_and_import_by_hash stdout ----
+thread 'every_glb_fixture_gives_the_merge_bases_rig_meshes_and_import_by_hash' (74529015) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs:187:5:
+#3527.8bb95c4d:
+  packages/jobs/asset-tools/fixtures/small.glb: gltf::rig hashes to bc16b887a3aeec20da5a0e84740cf741a766586757e5cc4b6258a1e53c3fde71, not the merge base's acc9292c2dd59cb484801a1cbf6ab7f9a45871d3a8b1336ebc43ea4b69e7e858
+  packages/jobs/asset-tools/fixtures/walker.glb: gltf::rig hashes to bd08197390c69f42a9c3e675f13b203f25e5fe2aba216482c5c7b92f0077e30e, not the merge base's 49cafcc05bd446710d218542463f701374a2982fe448ad151b072766f1b9cbcd
+  tests/acceptance/1729/fixtures/Duck.glb: gltf::rig hashes to 95da092bc7061d9ac2bbda97743040de1bc5235130fdc571a69085d47c8821f4, not the merge base's bd9860894885e217894da87132a42b4ba5a21ee762b271cb2b1a7181dc95f627
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    every_glb_fixture_gives_the_merge_bases_rig_meshes_and_import_by_hash
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_3527_redraft_ac6_glb_fixture_hashes`
+exit 101

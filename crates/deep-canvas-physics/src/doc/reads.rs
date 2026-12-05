@@ -258,10 +258,15 @@ fn subject(
     }
 }
 
-fn speedless_joint(read: Read, id: &str, joints: &BTreeMap<String, Joint>) -> Option<String> {
+fn speedless_joint(
+    read: Read,
+    id: &str,
+    joints: &BTreeMap<String, Joint>,
+    planted: crate::Planted,
+) -> Option<String> {
     let kind = joints.get(id)?.kind;
     let moving = matches!(kind, JointKind::Hinge | JointKind::Slider);
-    let any = crate::planted("joint_velocity_on_any_joint");
+    let any = planted.is("joint_velocity_on_any_joint");
     (read == Read::JointVelocity && !moving && !any)
         .then(|| {
             let kind = format!("{kind:?}").to_lowercase();
@@ -558,7 +563,7 @@ impl Reader {
                             soft,
                         ) => {}
                 Some(read) if subject(read, from, bodies, joints) => {
-                    if let Some(what) = speedless_joint(read, from, joints) {
+                    if let Some(what) = speedless_joint(read, from, joints, self.planted) {
                         self.refuse("out_of_range", join(&np, "from"), &r["from"], what);
                     }
                     let with = self.with(r, &np, read, from, bodies, soft);
@@ -721,7 +726,7 @@ impl Reader {
             self.refuse("ref_unresolved", join(p, "from"), from, what);
             return None;
         };
-        if let Some(what) = speedless_joint(read, id, joints) {
+        if let Some(what) = speedless_joint(read, id, joints, self.planted) {
             self.refuse("out_of_range", join(p, "from"), from, what);
             return None;
         }
