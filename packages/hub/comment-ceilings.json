@@ -111,7 +111,7 @@
   "packages/hub/src/named.ts": 12,
   "packages/hub/src/numbers.ts": 53,
   "packages/hub/src/open-items.ts": 78,
-  "packages/hub/src/packs.ts": 26,
+  "packages/hub/src/packs.ts": 25,
   "packages/hub/src/panels.ts": 10,
   "packages/hub/src/parser-pool.ts": 15,
   "packages/hub/src/parser.ts": 5,

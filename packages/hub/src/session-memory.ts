@@ -202,7 +202,7 @@ export class SessionMemory {
   }
 
   /** A rule you type, `rule: <text>.`, saved at once as yours; resolves with the targets this prompt typed. */
-  private async saveTyped(prompt: string): Promise<Set<string>> {
+  async saveTyped(prompt: string): Promise<Set<string>> {
     const out = new Set<string>();
     if (prompt.includes('<task-notification>')) return out;
     // This prompt's rules, saved one after another in the order typed, and any it repeats that are still on their way.
