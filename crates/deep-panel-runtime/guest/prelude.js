@@ -397,7 +397,7 @@ globalThis.__panel = {
     const due = timers.filter((t) => t.at <= now && !t.cancelled);
     timers = timers.filter((t) => (t.at > now || t.every) && !t.cancelled);
     for (const t of due) {
-      if (t.every) t.at = now + t.every;
+      if (t.every) t.at += t.every * Math.max(1, Math.ceil((now - t.at + 1) / t.every));
       t.run(cx);
     }
     return notified;

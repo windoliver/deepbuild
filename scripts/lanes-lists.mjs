@@ -1209,3 +1209,14 @@ for (const [old, folder] of [
   redrafted[`tests/acceptance/${old}`] = `tests/acceptance/${folder}/`;
   byHand.push(`tests/acceptance/${old}`);
 }
+Object.assign(redrafted, Object.fromEntries([
+  ...['renders', 'boundary', 'timed', 'applied-ops', 'failed-op', 'limits', 'app-frame', 'same-value', 'value-read'].map((name) => `tests/acceptance/1491/${name}.test.mjs`),
+  'tests/acceptance/1491/harness.mjs', 'tests/acceptance/1491/host-writes.mjs',
+  'tests/acceptance/1491-redraft-r1/applied-ops.test.mjs', 'tests/acceptance/1491-redraft-r2/applied-ops.test.mjs',
+  'tests/acceptance/1491-redraft-r3/limits.test.mjs', 'tests/acceptance/1491-redraft-r4/limits.test.mjs',
+].map((path) => [path, 'tests/acceptance/1491-redraft-4375/'])));
+byHand.push(...Object.keys(redrafted).filter((path) => /^tests\/acceptance\/1491(-redraft-r[1-4])?\/[^/]+\.test\.mjs$/.test(path) && !byHand.includes(path)));
+redrafted['tests/acceptance/1492/panel-host.test.ts'] = 'tests/acceptance/1492-redraft-4375/';
+byHand.push('tests/acceptance/1492/panel-host.test.ts');
+redrafted['tests/acceptance/1491-redraft-4375/limits.test.mjs'] = 'tests/acceptance/1491-redraft-4375-heap/';
+byHand.push('tests/acceptance/1491-redraft-4375/limits.test.mjs');
