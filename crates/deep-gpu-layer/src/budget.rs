@@ -451,7 +451,7 @@ fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Va
         return Ok(payload);
     }
     let sealed = crate::live::sealed();
-    let recipes = crate::view3d::pack_sealed().map_err(|refusal| vec![refusal])?;
+    let recipes = crate::view3d_args::pack_sealed().map_err(|refusal| vec![refusal])?;
     let mut store = pk::Packs::new(pk::Planted::default());
     let mut manifests: Vec<Value> = Vec::new();
     for (id, dir) in packs {

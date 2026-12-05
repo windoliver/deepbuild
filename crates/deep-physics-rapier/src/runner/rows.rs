@@ -1,7 +1,6 @@
-use std::collections::BTreeMap;
-
 use crate::Rapier;
-use deep_canvas_physics::backend::{Backend, BodyState};
+use deep_canvas_physics::backend::Backend;
+use deep_canvas_physics::bake::read::Poses;
 use deep_canvas_physics::doc::World;
 use serde_json::{json, Map, Value};
 
@@ -39,23 +38,18 @@ pub(super) fn series(
     Some((bodies, soft.map(|(id, s)| (id.clone(), empty(s))).collect()))
 }
 
-pub(super) fn posed(call: &Value, b: &Rapier, rows: u64) -> Option<BTreeMap<String, Vec<u8>>> {
+pub(super) fn posed(call: &Value, b: &Rapier) -> Option<Poses> {
     let Some(named) = call.get("poses") else {
-        return Some(BTreeMap::new());
+        return Some(Poses::default());
     };
     let all: Vec<String> = b.read().bodies.into_iter().map(|s| s.id).collect();
-    named
+    let ids: Option<Vec<String>> = named
         .as_array()?
         .iter()
         .map(|id| {
             let id = id.as_str().filter(|id| all.iter().any(|a| a == id))?;
-            Some((id.to_string(), Vec::with_capacity(28 * rows as usize)))
+            Some(id.to_string())
         })
-        .collect()
-}
-
-pub(super) fn pose_row(s: &BodyState, row: &mut Vec<u8>) {
-    for x in s.pos.iter().chain(&s.rot) {
-        row.extend_from_slice(&(*x as f32).to_le_bytes());
-    }
+        .collect();
+    Some(Poses::kept(ids?))
 }

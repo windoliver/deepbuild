@@ -915,7 +915,8 @@ pub fn draw_on(
                 (Some(stage), true) => lock(stage).moved(&device),
                 _ => None,
             };
-            let shared = lock(&s.shared);
+            let mut shared = lock(&s.shared);
+            shared.next = None;
             let r = shared.renderer.as_ref().ok_or("no renderer")?;
             Ok(Drawn {
                 slot: drawn.slot,

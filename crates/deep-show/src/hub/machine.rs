@@ -1,6 +1,19 @@
+use deep_canvas::cost::Coefficients;
 use serde_json::{Map, Value};
 
-pub(super) fn machine_factor(machine: Option<&Map<String, Value>>) -> f64 {
+use super::{Planted, Scenario};
+
+pub(super) fn planted_costs(scenario: &Scenario, costs: &Coefficients) -> Option<Coefficients> {
+    match scenario.planted {
+        Some(Planted::EstimatesOnThisMachine) => {
+            Some(costs.scaled(machine_factor(scenario.machine.as_ref())))
+        }
+        Some(Planted::PricesPixelsAlone) => Some(costs.pixels_alone()),
+        _ => None,
+    }
+}
+
+fn machine_factor(machine: Option<&Map<String, Value>>) -> f64 {
     let model = match machine.and_then(|m| m.get("model")).and_then(Value::as_str) {
         Some(m) => m.to_string(),
         None => std::process::Command::new("sysctl")
