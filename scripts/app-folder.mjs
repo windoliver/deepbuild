@@ -15,7 +15,7 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const [runtime, out = join(REPO, 'target', 'DeepBuild')] = process.argv.slice(2).map((folder) => resolve(folder));
 const launcher = join('bin', 'deep.cmd');
 if (runtime && !existsSync(join(runtime, launcher))) fail(`${runtime} is no runtime folder: it has no ${launcher}; run node scripts/app-runtime.mjs`);
-const PROGRAMS = ['deep-app', 'deep-panel-host'];
+const PROGRAMS = ['deep-app'];
 const DXC = ['dxcompiler.dll', 'dxil.dll'];
 const laidOutBefore = [...PROGRAMS.map((name) => `${name}.exe`), ...DXC, 'fonts', 'runtime'];
 const strangers = existsSync(out) ? readdirSync(out).filter((name) => !laidOutBefore.includes(name)) : [];

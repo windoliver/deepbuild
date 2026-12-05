@@ -24,7 +24,7 @@ pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
 use crate::memo::Memo;
-use crate::{light, look::Look3, trail::frame_interval};
+use crate::{light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +83,7 @@ pub struct Solid {
     pub cast_shadow: bool,
     pub receive_shadow: bool,
     /// The `material@1` it names (#421), which shades it under the lights in place of `color`.
-    pub material: Option<Material>,
+    pub material: Option<Arc<Material>>,
     /// Object: see-through order's `sort_bias`, in m along the view axis (#421).
     pub sort_bias: f64,
     /// Its coverage (#418): its material's alpha (1 opaque, 0 or 1 under a mask) times the item's
@@ -274,26 +274,6 @@ pub struct SolidOp {
     pub t: f64,
     /// The document's seed, which with the solid's ID keys its `seed@1`.
     pub doc_seed: u64,
-}
-
-impl Solid {
-    /// Where it reaches in world space: a builder's mesh's vertices through its model, or the
-    /// unit shape's eight corners (#1162).
-    pub fn points(&self) -> Vec<Vec3> {
-        match &self.mesh {
-            Some(m) => crate::cycle::points(m, &self.model),
-            None => corners(&self.model),
-        }
-    }
-
-    /// Whether it hides what lies behind it (#457's occluded share; #1782's spans): not glass,
-    /// blended or additive, and not drawn below full coverage.
-    pub fn opaque(&self) -> bool {
-        let m = self.material.as_ref();
-        !(self.alpha < 1.0
-            || self.per_pixel
-            || m.is_some_and(|m| m.alpha_mode.see_through() || m.lobes.transmission > 0.0))
-    }
 }
 
 /// An object's outline: its silhouette drawn `width` device px wide in `color`, which a status
@@ -994,7 +974,7 @@ impl Scene {
     pub fn plant_drops_dispersion(&mut self) {
         let solids = self.layers.iter_mut().flat_map(|l| &mut l.solids);
         for m in solids.filter_map(|s| s.material.as_mut()) {
-            m.lobes.dispersion = 0.0;
+            Arc::make_mut(m).lobes.dispersion = 0.0;
         }
     }
 }
@@ -1609,6 +1589,7 @@ mod clamp;
 pub use clamp::{bound, view_values, Edge};
 mod leader;
 mod reach;
+mod solid;
 mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
@@ -1909,7 +1890,7 @@ fn evaluate_one(
                         inset: 0.0,
                         cast_shadow: casts(item, &material),
                         receive_shadow: shadows(item, "receive_shadow"),
-                        material,
+                        material: material.map(Arc::new),
                         sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
                         alpha: surface.alpha,
                         emission: surface.emission,
@@ -2015,7 +1996,7 @@ fn evaluate_one(
                             inset: 0.0,
                             cast_shadow: casts(item, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
-                            material,
+                            material: material.map(Arc::new),
                             sort_bias: 0.0,
                             alpha: surface.alpha,
                             emission: surface.emission,
@@ -2139,7 +2120,7 @@ fn evaluate_one(
                             inset: 0.0,
                             cast_shadow: casts(holder, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
-                            material,
+                            material: material.map(Arc::new),
                             sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
                             alpha: surface.alpha,
                             emission: surface.emission,
@@ -2270,7 +2251,7 @@ fn evaluate_one(
                                 fog(params, true),
                             )
                         }
-                        None => line(&items, id, params, look, (map, t))?,
+                        None => line(&items, id, params, look, (map, outlines.logic, t))?,
                     };
                     let under = strokes(map, id, item, &mut l, look, seconds)?;
                     bounds.extend(crate::points::ends(&l));
@@ -2515,9 +2496,9 @@ fn evaluate_one(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
-        if crate::slots::fed(params) {
-            let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
-            crate::slots::place(map, id, params, t, (&at, &of, &from, assets), &protos, sink)?;
+        let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
+        let fed_at = (&at, &of[..], &from[..], assets);
+        if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
             continue;
         }
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,
@@ -2581,7 +2562,7 @@ fn evaluate_one(
                 }
                 if gpu {
                     s.row = e.row;
-                    let key = (id.as_str(), s.shape, s.material);
+                    let key = (id.as_str(), s.shape, s.material.as_deref().copied());
                     let at = batches.iter().position(|b| *b == key);
                     s.batch = 1 + at.unwrap_or_else(|| {
                         batches.push(key);
@@ -2829,7 +2810,7 @@ fn evaluate_one(
         read_normal: false,
         probes,
         grids: Vec::new(),
-        tints: crate::tints::tints(map, look, t)?,
+        tints: crate::tints::tints((map, outlines.logic), look, t)?,
         covers,
         volumes,
         stroked: BTreeMap::new(),

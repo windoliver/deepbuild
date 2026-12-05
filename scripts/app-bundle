@@ -10,13 +10,11 @@ set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 runtime=${1:-}
 target=${CARGO_TARGET_DIR:-$root/target}
-cargo build --quiet --manifest-path "$root/Cargo.toml" -p deep-app --bin deep-app -p deep-panel-host --bin deep-panel-host
+cargo build --quiet --manifest-path "$root/Cargo.toml" -p deep-app --bin deep-app
 app="$target/DeepBuild.app"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS"
 cp "$target/debug/deep-app" "$app/Contents/MacOS/deep-app"
-cp "$target/debug/deep-panel-host" "$app/Contents/MacOS/deep-panel-host"
-codesign --force --timestamp=none --sign "${DEEP_APP_SIGN:--}" "$app/Contents/MacOS/deep-panel-host"
 cat >"$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

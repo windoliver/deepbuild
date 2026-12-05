@@ -136,7 +136,7 @@ fn load_columns(
         deep_canvas_physics::written::write(shown.to_mut(), columns, drawn);
     }
     if skins {
-        deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), t);
+        deep_canvas_scene3d::logic_mesh::write_skins(shown.to_mut(), None, t);
     }
     if session.document() != Some(shown.as_ref()) {
         session.load(sched, shown.as_ref());

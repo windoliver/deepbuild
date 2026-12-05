@@ -1,0 +1,250 @@
+# Base run: commit d26dfa8e4, before any implementation, on Mac17,10 (Apple M5 Max, 18 cores), loaded: load average about 66-76 during the run.
+# CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/4368 --no-file-parallelism
+# Passing at the base, by design: masks.test.ts's OKLab ramp test (guards against regression; base Vello GPU already holds it),
+# and the two checks shown to catch what they look for (deps: the tree check; shaders: the fork check).
+# After this run, helpers.ts's answers() stopped treating EPIPE as a timeout (the binary exits 2 on an unknown --planted before reading stdin).
+# The rerun of that one test is appended at the end: it now fails on bad_input for the unknown planted name, the expected reason.
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4368-acceptance/tests/acceptance/4368
+
+ ❯ masks.test.ts (5 tests | 4 failed) 12067ms
+   ❯ C1 alpha, luminance and feathered masks draw natively on the GPU and match the Vello CPU goldens (5)
+     × C1 the 2D renderer reports its mask layers on: renderer2d answers mask_layers true from a renderer that is not vello_gpu 2779ms
+     × C1 the live view draws each mask on the GPU layer, never refusing it module_missing, within 1/255 per channel of its Vello CPU golden 155ms
+     × C1 a planted compositor that skips feathering fails the feathered mask's golden 25ms
+     × C1 a planted compositor that takes a luminance mask's alpha fails the luminance golden 23ms
+ ❯ budget.test.ts (2 tests | 2 failed) 91014ms
+   ❯ C3 a 10,000-mark view draws within 0.5 ms GPU and 0.5 ms CPU a frame, allocation-free after warm-up (2)
+     × C3 five runs of 300 frames after warm-up: each p95 within 0.5 ms GPU and CPU, no heap allocation in any frame, and p50 at least twice as fast as the base's vello_gpu 2927ms
+     × C3 a planted renderer that allocates each frame is caught by the per-frame allocation count 25ms
+ ❯ shaders.test.ts (2 tests | 1 failed) 4668ms
+   ❯ C5 one set of WGSL pipelines for every platform, with no platform-specific shader forks (2)
+     × C5 every WGSL source renderer2d lists exists, carries no platform in its name, and no Rust source picks it per platform 2795ms
+ ❯ deps.test.ts (3 tests | 2 failed) 6386ms
+   ❯ C4 vello_gpu is gone from production builds (3)
+     × C4 no production package links vello_gpu or vello_gpu_shaders in its normal or build dependencies 6382ms
+     × C4 Cargo.lock holds neither vello_gpu nor vello_gpu_shaders 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budget.test.ts > C3 a 10,000-mark view draws within 0.5 ms GPU and 0.5 ms CPU a frame, allocation-free after warm-up > C3 five runs of 300 frames after warm-up: each p95 within 0.5 ms GPU and CPU, no heap allocation in any frame, and p50 at least twice as fast as the base's vello_gpu
+AssertionError: frames2d: renderer is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj helpers.ts:18:149
+     16|
+     17| export function obj(value: JsonValue | undefined, what: string): JsonO…
+     18|   expect(typeof value === 'object' && value !== null && !Array.isArray…
+       |                                                                                                                                                     ^
+     19|   return value as JsonObject;
+     20| }
+ ❯ run budget.test.ts:15:14
+ ❯ budget.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  budget.test.ts > C3 a 10,000-mark view draws within 0.5 ms GPU and 0.5 ms CPU a frame, allocation-free after warm-up > C3 a planted renderer that allocates each frame is caught by the per-frame allocation count
+AssertionError: deep-gpu_test-meter run --planted allocates_each_frame ran within its timeout: expected Error: spawnSync /var/folders/nc/jmp2w2vj… { …(5) } to be undefined
+
+- Expected:
+undefined
+
++ Received:
+Error {
+  "message": "spawnSync $TMPDIR/deep-4368-bins-ZFG5Sh/deep-gpu_test-meter EPIPE",
+  "errno": -32,
+  "code": "EPIPE",
+  "syscall": "spawnSync $TMPDIR/deep-4368-bins-ZFG5Sh/deep-gpu_test-meter",
+  "path": "$TMPDIR/deep-4368-bins-ZFG5Sh/deep-gpu_test-meter",
+  "spawnargs": [
+    "run",
+    "--planted",
+    "allocates_each_frame",
+  ],
+}
+
+ ❯ answers helpers.ts:84:56
+
+ ❯ gpuReplies helpers.ts:92:20
+ ❯ run budget.test.ts:14:19
+ ❯ budget.test.ts:53:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  deps.test.ts > C4 vello_gpu is gone from production builds > C4 no production package links vello_gpu or vello_gpu_shaders in its normal or build dependencies
+AssertionError: expected [ …(8) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "deep-show links vello_gpu 0.3.0",
++   "deep-show links vello_gpu_shaders 0.3.0",
++   "deep-marks-render links vello_gpu 0.3.0",
++   "deep-marks-render links vello_gpu_shaders 0.3.0",
++   "deep-gpu-layer links vello_gpu 0.3.0",
++   "deep-gpu-layer links vello_gpu_shaders 0.3.0",
++   "deep-groups-render links vello_gpu 0.3.0",
++   "deep-groups-render links vello_gpu_shaders 0.3.0",
++ ]
+
+ ❯ deps.test.ts:22:19
+     20|   it('C4 no production package links vello_gpu or vello_gpu_shaders in…
+     21|     const found = PRODUCTION.flatMap((p) => retiredIn(normalTree(p)).m…
+     22|     expect(found).toEqual([]);
+       |                   ^
+     23|   }, 1_800_000);
+     24|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  deps.test.ts > C4 vello_gpu is gone from production builds > C4 Cargo.lock holds neither vello_gpu nor vello_gpu_shaders
+AssertionError: expected [ 'vello_gpu 0.3.0', …(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "vello_gpu 0.3.0",
++   "vello_gpu_shaders 0.3.0",
++ ]
+
+ ❯ deps.test.ts:26:79
+     24|
+     25|   it('C4 Cargo.lock holds neither vello_gpu nor vello_gpu_shaders', ()…
+     26|     expect(RETIRED.flatMap((n) => lockedVersions(n).map((v) => `${n} $…
+       |                                                                               ^
+     27|   });
+     28| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  masks.test.ts > C1 alpha, luminance and feathered masks draw natively on the GPU and match the Vello CPU goldens > C1 the 2D renderer reports its mask layers on: renderer2d answers mask_layers true from a renderer that is not vello_gpu
+AssertionError: MASK_LAYERS is true: expected undefined to be true // Object.is equality
+
+- Expected:
+true
+
++ Received:
+undefined
+
+ ❯ masks.test.ts:37:58
+     35|     needsMac();
+     36|     const [reply] = gpuReplies(builds.bin(DEEP_GPU), dir(), [{ call: '…
+     37|     expect(reply!['mask_layers'], 'MASK_LAYERS is true').toBe(true);
+       |                                                          ^
+     38|     expect(str(obj(reply!['renderer'], 'renderer2d: renderer')['name']…
+     39|   }, 1_800_000);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  masks.test.ts > C1 alpha, luminance and feathered masks draw natively on the GPU and match the Vello CPU goldens > C1 the live view draws each mask on the GPU layer, never refusing it module_missing, within 1/255 per channel of its Vello CPU golden
+AssertionError: expected [ …(6) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "alpha: the live view's path is {\"ok\":false,\"code\":\"module_missing\",\"path\":\"items/cut\"}, not gpu_layer",
++   "alpha: the GPU layer refused the mask: {\"ok\":false,\"code\":\"module_missing\",\"path\":\"items/cut\"}",
++   "luminance: the live view's path is {\"ok\":false,\"code\":\"module_missing\",\"path\":\"items/cut\"}, not gpu_layer",
++   "luminance: the GPU layer refused the mask: {\"ok\":false,\"code\":\"module_missing\",\"path\":\"items/cut\"}",
++   "feather: the live view's path is {\"ok\":false,\"code\":\"module_missing\",\"path\":\"items/cut\"}, not gpu_layer",
++   "feather: the GPU layer refused the mask: {\"ok\":false,\"code\":\"module_missing\",\"path\":\"items/cut\"}",
++ ]
+
+ ❯ masks.test.ts:53:22
+     51|       if (m.worst > 1) problems.push(`${k}: ${m.pixels} pixels more th…
+     52|     }
+     53|     expect(problems).toEqual([]);
+       |                      ^
+     54|   }, 1_800_000);
+     55|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  masks.test.ts > C1 alpha, luminance and feathered masks draw natively on the GPU and match the Vello CPU goldens > C1 a planted compositor that skips feathering fails the feathered mask's golden
+AssertionError: deep-gpu run --planted mask_skips_feather exited 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answers helpers.ts:85:117
+     83|   const shown = `${bin.split('/').pop()} ${args.join(' ')}`;
+     84|   expect(run.error, `${shown} ran within its timeout`).toBeUndefined();
+     85|   expect(run.status, `${shown} exited 0; stdout: ${run.stdout.slice(0,…
+       |                                                                                                                     ^
+     86|   const lines = run.stdout.split('\n').filter((l) => l !== '');
+     87|   expect(lines.length, `${shown}: one answer per input line; stdout: $…
+ ❯ gpuReplies helpers.ts:92:20
+ ❯ gpuLayerPictures masks.test.ts:23:19
+ ❯ masks.test.ts:70:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  masks.test.ts > C1 alpha, luminance and feathered masks draw natively on the GPU and match the Vello CPU goldens > C1 a planted compositor that takes a luminance mask's alpha fails the luminance golden
+AssertionError: deep-gpu run --planted mask_luminance_as_alpha exited 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answers helpers.ts:85:117
+     83|   const shown = `${bin.split('/').pop()} ${args.join(' ')}`;
+     84|   expect(run.error, `${shown} ran within its timeout`).toBeUndefined();
+     85|   expect(run.status, `${shown} exited 0; stdout: ${run.stdout.slice(0,…
+       |                                                                                                                     ^
+     86|   const lines = run.stdout.split('\n').filter((l) => l !== '');
+     87|   expect(lines.length, `${shown}: one answer per input line; stdout: $…
+ ❯ gpuReplies helpers.ts:92:20
+ ❯ gpuLayerPictures masks.test.ts:23:19
+ ❯ masks.test.ts:79:32
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  shaders.test.ts > C5 one set of WGSL pipelines for every platform, with no platform-specific shader forks > C5 every WGSL source renderer2d lists exists, carries no platform in its name, and no Rust source picks it per platform
+AssertionError: renderer2d: shaders is an array, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ arr helpers.ts:22:100
+     20| }
+     21| export function arr(value: JsonValue | undefined, what: string): JsonV…
+     22|   expect(Array.isArray(value), `${what} is an array, got ${JSON.string…
+       |                                                                                                    ^
+     23|   return value as JsonValue[];
+     24| }
+ ❯ shaders.test.ts:35:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  9 failed | 3 passed (12)
+   Start at  10:34:44
+   Duration  115.19s (tests 100%)
+
+
+# Rerun after the EPIPE fix: npx vitest run --root tests/acceptance/4368 --no-file-parallelism budget.test.ts -t planted
+ × C3 a planted renderer that allocates each frame is caught by the per-frame allocation count
+AssertionError: deep-gpu_test-meter run --planted allocates_each_frame exited 0; stdout: {"ok":false,"code":"bad_input"}

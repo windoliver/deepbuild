@@ -1,0 +1,12 @@
+Base run of tests/acceptance/1847-redraft-4375 at HEAD 3a263e36f (origin/main, detached; no implementation of #4375), 2026-12-03, macOS, 18 cores, load about 24.
+
+BLOCKED: not run. `imports.rs` runs only as a `[[test]]` target of deep-replica (README, Registration), and this job may not edit Cargo.toml. It also needs a debug build of deep-replica's tests with deep-app. The job's 60-minute timebox was spent once the lease for #1491's run gave no grant in 15 minutes.
+
+Expected at this base, read from the code and not run:
+- AC1_LOAD, AC1_OWNER_LOAD, AC2_LOAD and AC2_SHIPPED fail as BLOCKED. There is no deep-app built with the panel-check feature. If one were built, `deep-app panel-check` with no `--host` exits 2 with `deep-app panel-check: --host PATH` (crates/deep-app/src/panel_check.rs:390) and writes no report, so `load` answers Refused with that text. Every load test then fails: the planted ones because the refusal names no file and line, and the plain and shipped ones because they are refused.
+- AC1_PACK, AC1_OWNER_PACK, AC1_OWNER_SPELLING and AC1_PROPERTY judge `deep_replica::kit::panel` and `deep_app::panel_module::check`, which #4375 doesn't change. They read as they did in tests/acceptance/1847 at this base.
+- AC2_PACK and AC2_PROPERTY: as in tests/acceptance/1847 at this base.
+
+To run it after registration:
+  sh scripts/lease cargo build --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check
+  sh scripts/lease cargo test --locked -p deep-replica --test acceptance_1847_redraft_4375

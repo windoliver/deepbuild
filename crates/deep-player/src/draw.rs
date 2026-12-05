@@ -105,6 +105,7 @@ impl Draw {
             planted: None,
             memo: None,
             clock_ms: None,
+            logic: None,
         };
         let stood = deep_play::popup::lowered(doc, p.t());
         deep_play::scene::evaluate(
