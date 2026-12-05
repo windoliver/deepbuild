@@ -132,5 +132,5 @@ Take it at the base, never at the change: readings taken from an implementation 
 
 ## On the base
 
-See `BASE-FAILURE.txt`: INCONCLUSIVE. This job may not build or run tests on this machine, so `contact_friction.rs` is
-uncompiled and the file gives each test's expected base reading, read from the base's code, not observed.
+See `BASE-FAILURE.txt`: observed in run i4294b at base commit `d9aba5856`, ten criterion tests red for the criterion's
+reason and the nine planted twins green; `base-readings.json` holds that run's `READINGS` line.
