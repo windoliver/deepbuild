@@ -58,7 +58,7 @@ function decide(ctx: TestContext, what: string, r: Reading): void {
 
 describe(`${ID} Budgets, on the reference Mac in the local preflight: a lease with units is granted in under 50 ms, and an ask for four resources is decided in under 1 ms with 1,000 leases held`, () => {
   it(`${ID} a lease of 3 units on a pool is granted in under 50 ms: the mean grant of each of five runs after a warm-up, with 1,000 leases held, judged by judgeLimit on each run's idle cores`, (ctx) => {
-    decide(ctx, 'ms per lease of 3 units on a pool(1000000), granted', measured('grant'));
+    decide(ctx, 'ms per lease of 3 units on a pool(999999), granted', measured('grant'));
   },
   // deadline: one child process that times a warm-up and five runs of lease grants
   600_000);

@@ -32,7 +32,7 @@ try {
   const table = await openLeases({ record, now: () => T0, cores: 4096 });
   await table.declare('redraft', { name: 'redraft.pa', match: 'pool(100000)', cap: 100_000, cooldown: 0, cost: 0 });
   await table.declare('redraft', { name: 'redraft.pb', match: 'pool(2500)', cap: 100_000, cooldown: 0, cost: 0 });
-  await table.declare('redraft', { name: 'redraft.pc', match: 'pool(1000000)', cap: 100_000, cooldown: 0, cost: 0 });
+  await table.declare('redraft', { name: 'redraft.pc', match: 'pool(999999)', cap: 100_000, cooldown: 0, cost: 0 });
   await table.declare('redraft', { name: 'redraft.port', match: 'exact', cap: 100_000, cooldown: 0, cost: 0 });
   const slot = { host: 'local', kind: 'cpu.slot', key: 'slot' };
   const pa = { host: 'local', kind: 'redraft.pa', key: 'pa' };
