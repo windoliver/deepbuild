@@ -79,6 +79,7 @@ import { ISSUE_LINK, ISSUE_UNREAD, liveFetch, liveGraphql, readIssue, recordedFe
 import { OpenItems } from './open-items.js';
 import { isStatusQuestion, newestClaim, statusAnswer } from './verdict-chat.js';
 import { apiHost, networkCheck, reachable, slackThreads } from './reach.js';
+import { serverErrorStop } from './server-error.js';
 import { signInCheck } from './sign-in.js';
 
 import { Answers, OF_PROMPT, readsAnswer } from './answers.js';
@@ -106,7 +107,8 @@ import { Hosts } from './hosts.js';
 import { Jobs } from './jobs.js';
 import { Libraries } from './libraries.js';
 
-import { excerpt, historyKey, type Restored } from './waits.js';
+import { excerpt, type Restored } from './waits.js';
+import { waitsFromRecord } from './waits-state.js';
 import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_GONE, MODS_WATCH, overrideWords, pluginDirs, type HomeMods } from './mods.js';
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
@@ -1254,9 +1256,9 @@ export class Core {
 
   // ---- Hooks.
 
-  /** A Claude Code stop whose payload says server_error, under 10 minutes old: the try of the host its API calls go to. */
+  /** A stop whose payload says a server_error its facts read as timed_out, under 10 minutes old: the try of the host its API calls go to. */
   private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {
-    if ((meta.agent !== 'claude-code' && meta.agent !== 'claude') || meta.fields?.error !== 'server_error' || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
+    if (!serverErrorStop(meta.agent, meta.fields) || this.now() - (drafts[0]?.ts ?? 0) >= 10 * 60_000) return undefined;
     const host = apiHost();
     const trying = tries.get(host) ?? reachable(host);
     tries.set(host, trying);
@@ -1927,52 +1929,7 @@ export class Core {
    */
   async waitsState(): Promise<{ history: [string, number][]; sessions: Restored[] }> {
     await this.ready;
-    // One read of the recent events, paired by call in memory: no join the database could not index.
-    const events = (await this.record.raw(`SELECT e.session_id AS session, e.kind, e.ts, e.data, s.agent, s.worktree FROM events e JOIN sessions s ON s.id = e.session_id
-      WHERE e.kind IN ('user.ask', 'agent.stop', 'session.end', 'tool.before', 'tool.after', 'session.reading', 'call.overrun') AND e.log_pos > (SELECT COALESCE(MAX(log_pos), 0) - 20000 FROM events) ORDER BY e.log_pos`)) as { session: string; kind: string; ts: number; data: string | Obj; agent: string | null; worktree: string | null }[];
-    const history: [string, number][] = [];
-    const befores = new Map<string, { ts: number; key: string }>();
-    const state = new Map<string, Restored>();
-    for (const e of events) {
-      const d = (typeof e.data === 'string' ? JSON.parse(e.data) : e.data) as Obj;
-      let r = state.get(e.session);
-      if (!r) state.set(e.session, r = { session: e.session, agent: e.agent ?? 'agent', cwd: e.worktree ?? '', lastLine: e.ts, open: [] });
-      const call = typeof d.call === 'string' ? d.call : undefined;
-      switch (e.kind) {
-        case 'user.ask':
-          if (d.from === 'person' || !r.turnStart) { r.ask = excerpt(String(d.text ?? ''), 40) || 'your prompt'; r.turnStart = e.ts; }
-          r.lastLine = e.ts;
-          r.open = [];
-          break;
-        // A child's stop (agent.stop@5 naming the child) ends no turn of the session: its open calls stay open.
-        case 'agent.stop': if (typeof d.child !== 'string') { r.lastLine = e.ts; r.open = []; } break;
-        case 'session.end': state.delete(e.session); break;
-        case 'tool.before':
-          if (call) {
-            const kind = String(d.kind ?? 'unknown');
-            const tool = String(d.tool ?? '');
-            const command = typeof d.command === 'string' ? d.command : null;
-            befores.set(`${e.session}|${call}`, { ts: e.ts, key: historyKey(kind, command, tool) });
-            r.open.push({ call, kind, tool, command, started: e.ts, shown: e.ts });
-          }
-          break;
-        case 'tool.after': {
-          const before = call ? befores.get(`${e.session}|${call}`) : undefined;
-          // A call that ended well teaches the next one its time.
-          if (before && d.outcome === 'ok' && e.ts >= before.ts) history.push([before.key, e.ts - before.ts]);
-          if (call) befores.delete(`${e.session}|${call}`);
-          r.open = r.open.filter((o) => o.call !== call);
-          break;
-        }
-        case 'call.overrun': for (const o of r.open) if (o.call === call) { o.overrun = e.ts; o.shown = e.ts; } break;
-        case 'session.reading':
-          r.lastLine = e.ts;
-          for (const o of r.open) o.shown = e.ts;
-          break;
-        default:
-      }
-    }
-    return { history, sessions: [...state.values()].filter((r) => r.turnStart !== undefined) };
+    return waitsFromRecord((query) => this.record.raw(query));
   }
   /** A line the chat showed of a wait: kept as the session's reading, so the next ten minutes count from it after a restart too. */
   async line(session: string, agent: string, text: string): Promise<void> {
@@ -2106,24 +2063,21 @@ export class Core {
     if (cause === 'timed_out' && meta.network && !meta.network.reached) { data.owner = 'you'; data.signature = signature('stop:network', meta.network.host); }
   }
 
-  /**
-   * What the session has spent so far, as turn.usage (#45), off the hook's path: Claude Code's from its transcript and
-   * its subagents', estimated from the rate card; Codex's from its rollout, by its adapter, unpriced. A stop that reads
-   * nothing records nothing, so that turn's usage reads unknown.
-   */
+  /** What the session has spent so far, as turn.usage (#45), off the hook's path, by its adapter's readUsage; a stop that reads nothing records nothing, so that turn's usage reads unknown. */
   private async recordUsage(meta: HookMeta): Promise<void> {
+    const adapter = FOREIGN.has(meta.agent) ? undefined : adapterOf(meta.agent);
+    if (!adapter?.readUsage) return;
     let usage: Obj | undefined, v = 1;
-    if (meta.agent === 'claude-code') {
+    if (((adapter.facts as Obj).usage as Obj | undefined)?.cost === 'reported') {
       const tail = this.state.tails.get(meta.session) ?? new UsageTail();
       this.state.tails.set(meta.session, tail);
       const { tokens, cost, model } = await tail.read(meta.transcript);
       // turn.usage@2 (#3250): the cache writes' two lifetimes apart, inside input as before, and the count's "at least".
       if (model) v = 2, usage = { turn: this.state.live.get(meta.session)?.turnAsk ?? meta.fields?.prompt_id ?? meta.id, model, covers: 'session', tokens: { input: tokens.input + tokens.cache_write, cached: tokens.cache_read, output: tokens.output, exact: true, cache_write_5m: tokens.cache_write_5m, cache_write_1h: tokens.cache_write_1h }, cost };
-    } else if (meta.agent === 'codex') {
+    } else {
       const text = await readFile(meta.transcript, 'utf8').catch(() => '');
       const lines = text.split('\n').flatMap((l) => { try { return [JSON.parse(l) as JsonValue]; } catch { return []; } });
-      // The session's total, the last it reads; counted as the growth since the one before.
-      usage = registry().get('codex').readUsage?.(lines).at(-1) as unknown as Obj | undefined;
+      usage = adapter.readUsage(lines).at(-1) as unknown as Obj | undefined;
     }
     if (!usage) return;
     await this.appendCore('turn.usage', usage, { subject: `session:${letters(meta.session)}`, v }, { session: meta.session, agent: meta.agent });
