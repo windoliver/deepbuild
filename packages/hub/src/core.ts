@@ -125,7 +125,6 @@ import { Transcripts } from './transcripts.js';
 import { SessionState } from './session-state.js';
 import { SessionFlags } from './session-flags.js';
 import { McpOperations } from './mcp-operations.js';
-import { knownFailures } from './unsilenced.js';
 import { HubControl } from './hub-control.js';
 import { loopAt, loopsOfTurn, turnFrom } from './turn-loops.js';
 export type { CallContext } from './session-types.js';
@@ -518,7 +517,7 @@ export class Core {
         },
       } : {}),
       settled: (claim) => this.judging.settled(claim),
-      known: (task) => knownFailures(this.raw, task), silencers: { added: (r) => this.checkouts.silencers(r), bare: (dir, directives) => this.checkouts.bare(dir, directives) }, checkouts: () => this.checkouts, invalid: (claim, commit, reason, outcome) => this.judging.invalid(claim, commit, reason, outcome), stopping: () => this.stopping,
+      silencers: { added: (r) => this.checkouts.silencers(r), bare: (dir, directives) => this.checkouts.bare(dir, directives) }, checkouts: () => this.checkouts, invalid: (claim, commit, reason, outcome) => this.judging.invalid(claim, commit, reason, outcome), stopping: () => this.stopping,
       stoodIn: (r) => this.tasks.stoodIn(this.connection('core'), r),
       kept: async (evidence) => (await Promise.all(evidence.map((sha) => this.store.get(sha)))).every(Boolean),
       slots: () => { const pool = Math.max(1, Math.floor(CORES / 2)); return { free: Math.max(0, pool - this.runs.size), slow: slowSlots(pool) }; },

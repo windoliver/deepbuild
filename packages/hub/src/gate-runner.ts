@@ -15,10 +15,10 @@
 import { expectedMs } from './expected-ms.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
+import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type Added, type Silenced, type StandIn, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
-import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
+import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict, type Waiver } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
 import { plantedKeeps } from './plant.js';
 import { shownOf } from './shown-output.js';
@@ -33,9 +33,7 @@ import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } 
 import { digestsOf, type Spent, type Variant } from './variants.js';
 import { afterSleep, sleptReason, type GateOptions, type RunKey, type Surface } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
-import { judgedBare, listed, type Bare, type BareJudged } from './unsilenced.js';
-import type { Added, Silenced } from '@deepbuild/gate';
-import type { Waiver } from '@deepbuild/verdicts';
+import { bareOf, knownFailures, listed, unsilence, type Bare } from './unsilenced.js';
 
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
 
@@ -124,8 +122,7 @@ export interface Entry {
   readings?: Promise<void>;
   /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
   loaded?: { run: string; idle: number; load: number; cores: number }; slept?: { run: string; ms: number };
-  personOpened?: boolean;
-  bare?: Bare;
+  personOpened?: boolean; bare?: Bare;
 }
 /** Every run an entry's result rests on. */
 const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : []), ...(e.slept ? [e.slept.run] : []), ...(e.bare ? [e.bare.run] : [])];
@@ -581,7 +578,7 @@ export class GateRunner {
         const unread = e.check.source === 'own' || e.check.check === DEFINITION ? undefined : c.changes?.unread;
         const mine = e.check.source === 'own' || unread ? [] : this.ownChanged(c, e);
         const { runs, needed } = this.unspent(c, e, this.runsOf(c, e, carried), spent);
-        const bare = this.bareOf(c, e);
+        const bare = bareOf(this.records, c, e, this.o.now());
         if (bare) { directives.push(...bare.directives); hidden.push(...bare.reasons); }
         if (unread) owns.push(`${e.check.check} counts as the agent's own: what the claim changed couldn't be read (${unread})`);
         if (mine.length) owns.push(`${e.check.check} counts as the agent's own: the claim changed ${mine.join(', ')}, which ${c.host ? `it may load (its run on ${c.host} records no read files)` : 'it loads'}`);
@@ -690,7 +687,7 @@ export class GateRunner {
     if (r.host) return stopOnHost({ claims: this.claims, definition: (c, d, s) => this.definitionEntry(c, d, s), cantStart: (e, error) => this.cantStart(e, error), o: this.o, readMs: Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2) }, { ...r, host: r.host });
     // The snapshot and the checkout share one budget (#31): past it the claim is INCONCLUSIVE, naming the reason and
     // the count of untracked files, and none of its checks runs, in the live worktree or anywhere.
-    const known = this.o.known ? await this.o.known(r.task) : [];
+    const known = this.o.silencers ? await knownFailures(this.o.raw, r.task) : [];
     const budget = this.o.checkouts().budget();
     // What its keys' stems name (#1018), read beside the snapshot and checkout where it can be: its repo, once per
     // worktree; the installs its checkouts clone from the worktree; the names of the files its checkout holds; and the
@@ -869,7 +866,7 @@ export class GateRunner {
         e.running = false;
       }
       // A result carried from another session's failed run fails as the check's own would.
-      if (e.outcome === 'failed' || e.outcome === 'overran' || this.carriedFailure(e) || this.hides(claim, e)) unlocked?.();
+      if (e.outcome === 'failed' || e.outcome === 'overran' || this.carriedFailure(e) || (bareOf(this.records, claim, e, this.o.now())?.counts ?? null) !== null) unlocked?.();
       await this.o.judged?.(r.claim);
       await e.readings;
     });
@@ -915,6 +912,7 @@ export class GateRunner {
     return [...this.claims.values()].flat().some((c) => c.cwd === worktree && [...c.entries.values()].some((e) => e.check.depth === 'journey' && !e.stale && (e.outcome === null || e.running)));
   }
   /** The claim's checkout: the one it holds, or a new one of its snapshot once the last has gone. */
+  private get lent(): Parameters<typeof unsilence>[0] { return { o: this.o, records: this.records, checkoutOf: (c) => this.checkoutOf(c), admitted: (check) => this.admitted(check), hold, dependencies: DEPENDENCIES }; }
   private checkoutOf(c: Claim): Promise<TempCheckout> {
     c.checkout ??= this.o.checkouts().checkout({ worktree: c.cwd, commit: c.snapshot, dependencies: DEPENDENCIES, runs: [c.claim] })
       .then(async (t) => { if (c.state) await hold(t.dir, c.state.files); return t; });
@@ -937,7 +935,7 @@ export class GateRunner {
     // A fix check runs there once it passed, to prove the fix; a spec check once it failed, on its own run or one carried
     // from another session's, so a failure the merge base shares reads as inherited, BLOCKED, never as the claim's own
     // FAIL (design: How runs become one of five verdicts).
-    await this.unsilence(c, e);
+    await unsilence(this.lent, c, e);
     const outcome = this.carriedFailure(e) ? 'failed' : e.outcome;
     if (outcome !== (e.check.on_base === 'fails' ? 'passed' : e.check.source === 'spec' ? 'failed' : null) || e.check.document !== undefined || e.check.review) return;
     const check = e.check.check;
@@ -998,37 +996,6 @@ export class GateRunner {
     }
   }
 
-  private bareOf(c: Claim, e: Entry): BareJudged | undefined {
-    return e.bare && judgedBare(e.check.check, e.bare, this.records.get(e.bare.run) ?? missingRun(e.bare.run, DEFINITION, `${e.check.check}'s run without the claim's silencing directives left no record`), c.known ?? [], this.o.now());
-  }
-  private hides(c: Claim, e: Entry): boolean {
-    return (this.bareOf(c, e)?.counts ?? null) !== null;
-  }
-  private async unsilence(c: Claim, e: Entry): Promise<void> {
-    const check = e.check;
-    if (e.bare || e.outcome !== 'passed' || check.check === DEFINITION || check.commit || check.review || check.document !== undefined || check.timing || check.depth === 'journey' || !this.o.silencers) return;
-    const token = `${e.claim} ${check.check} bare`;
-    let t: TempCheckout | undefined;
-    try {
-      const { dir } = await this.checkoutOf(c);
-      if (c.silencers?.dir !== dir) c.silencers = { dir, of: this.o.silencers.added({ worktree: c.cwd, onto: c.base, commit: c.snapshot, dir }) };
-      const mine = (await c.silencers.of)(check.command);
-      if (!mine.length) return;
-      t = await this.o.checkouts().checkout({ worktree: c.cwd, commit: c.snapshot, dependencies: DEPENDENCIES, runs: [token] });
-      if (c.state) await hold(t.dir, c.state.files);
-      await this.o.silencers.bare(t.dir, mine);
-      const run = await this.o.start({ claim: e.claim, check: check.check, approved: check.approved, command: check.command, commit: e.commit, cwd: t.dir, lane: e.lane, expected_ms: null, deadline_ms: check.deadline_ms ?? null, ...(check.references ? { references: check.references } : {}), memory: await this.admitted(check) });
-      e.bare = { run, mine, dir: t.dir };
-      await this.o.ended(run);
-      if (!this.records.has(run)) throw Error(`${run} left no record`);
-    } catch (error) {
-      const run = `run:${ulid(this.o.now())}`;
-      this.records.set(run, missingRun(run, DEFINITION, `${check.check} never ran without the silencing directives the claim added: ${error instanceof Error ? error.message : String(error)}`));
-      e.bare = { run, mine: e.bare?.mine ?? [], dir: e.bare?.dir ?? '' };
-    } finally {
-      if (t) await this.o.checkouts().ended(t, token).catch(() => undefined);
-    }
-  }
   /**
    * A workspace's drift (#67): these checks of a claim run again on its commit, on the readings now, and the others
    * keep their results; the claim's verdict is made again from them. False for a claim this runner no longer holds,
@@ -1054,7 +1021,7 @@ export class GateRunner {
           e.outcome = await this.alone(e, e.runs.at(-1)!, ended, start);
           // Its held-out variants run again on the new reading too.
           if (KEPT.has(e.outcome)) await this.variants(c, e, undefined, 'slow');
-          await this.unsilence(c, e);
+          await unsilence(this.lent, c, e);
         } catch (error) {
           e.outcome = 'missing';
           if (!e.runs.length) this.cantStart(e, error);

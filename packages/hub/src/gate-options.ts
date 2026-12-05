@@ -8,7 +8,6 @@ import type { Changes } from './claim-changes.js';
 import type { Plant } from './plant.js';
 import type { StackWant } from './stacks.js';
 import type { Spent, Variant } from './variants.js';
-import type { Waiver } from '@deepbuild/verdicts';
 import { ulidTime } from './wire.js';
 
 /** The surface a drafted check declares it enters through (#874): #31's shape, its check the requirement's own. */
@@ -64,7 +63,6 @@ export interface GateOptions {
   kept?(evidence: string[]): Promise<boolean>;
   /** The machine's 1-minute load, a reading only, and the idle cores from now until the reader is called, thousandths of a core (#352, #4609); a runner without them reruns nothing. */
   load?(): { load: number; cores: number };
-  known?(task: string): Promise<Waiver[]>;
   silencers?: { added(r: { worktree: string; onto: string; commit: string; dir: string }): Promise<(runner: string) => Added[]>; bare(dir: string, directives: Added[]): Promise<unknown> };
   slept?(from: number, to: number): number;
   busy?(): number;

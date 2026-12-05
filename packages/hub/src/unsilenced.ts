@@ -1,5 +1,9 @@
-import { hiddenReasons, unhidden, waivedByYou, type Added, type RecordedRun, type Silenced } from '@deepbuild/gate';
+import { hiddenReasons, unhidden, waivedByYou, type Added, type RecordedRun, type Silenced, type TempCheckout } from '@deepbuild/gate';
+import { ulid } from '@deepbuild/record';
 import type { Waiver } from '@deepbuild/verdicts';
+import type { Admission } from './admission.js';
+import type { Claim, Entry, GateOptions } from './gate-runner.js';
+import { missingRun } from './shared-runs.js';
 
 export interface Bare { run: string; mine: Added[]; dir: string }
 export interface BareJudged { directives: Silenced[]; counts: RecordedRun | null; reasons: string[] }
@@ -11,7 +15,7 @@ export const proposalQuestion = (target: string, change: string): string => `App
 export const PROPOSAL_OPTIONS = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
 export const isKnownFailure = (target: string): boolean => target.startsWith(TARGET);
 
-export function judgedBare(check: string, bare: Bare, record: RecordedRun, known: Waiver[], now: number): BareJudged {
+function judgedBare(check: string, bare: Bare, record: RecordedRun, known: Waiver[], now: number): BareJudged {
   if (!bare.mine.length) return { directives: [], counts: record, reasons: record.failures.map((f) => f.message) };
   const failed = record.outcome === 'failed';
   const un = unhidden(bare.mine, failed ? record.failures : [], bare.dir);
@@ -20,6 +24,46 @@ export function judgedBare(check: string, bare: Bare, record: RecordedRun, known
   const approved = failed && un.texts.length > 0 && un.texts.every((t) => waivedByYou(known, check, cut(t), now));
   if (record.outcome === 'passed' || approved) return { directives, counts: null, reasons: [] };
   return { directives, counts: failed ? { ...record, failures: un.failures.map((f) => ({ ...f, message: cut(f.message) })) } : record, reasons: hiddenReasons(check, directives, record.outcome) };
+}
+
+const DEFINITION = 'definition';
+export function bareOf(records: Map<string, RecordedRun>, c: Claim, e: Entry, now: number): BareJudged | undefined {
+  return e.bare && judgedBare(e.check.check, e.bare, records.get(e.bare.run) ?? missingRun(e.bare.run, DEFINITION, `${e.check.check}'s run without the claim's silencing directives left no record`), c.known ?? [], now);
+}
+
+interface Runner {
+  o: Pick<GateOptions, 'silencers' | 'checkouts' | 'start' | 'ended' | 'now'>;
+  records: Map<string, RecordedRun>;
+  checkoutOf(c: Claim): Promise<TempCheckout>;
+  admitted(check: Entry['check']): Promise<Admission>;
+  hold(dir: string, files: Record<string, string>): Promise<void>;
+  dependencies: string[];
+}
+
+export async function unsilence(g: Runner, c: Claim, e: Entry): Promise<void> {
+  const check = e.check;
+  if (e.bare || e.outcome !== 'passed' || check.check === DEFINITION || check.commit || check.review || check.document !== undefined || check.timing || check.depth === 'journey' || !g.o.silencers) return;
+  const token = `${e.claim} ${check.check} bare`;
+  let t: TempCheckout | undefined;
+  try {
+    const { dir } = await g.checkoutOf(c);
+    if (c.silencers?.dir !== dir) c.silencers = { dir, of: g.o.silencers.added({ worktree: c.cwd, onto: c.base, commit: c.snapshot, dir }) };
+    const mine = (await c.silencers.of)(check.command);
+    if (!mine.length) return;
+    t = await g.o.checkouts().checkout({ worktree: c.cwd, commit: c.snapshot, dependencies: g.dependencies, runs: [token] });
+    if (c.state) await g.hold(t.dir, c.state.files);
+    await g.o.silencers.bare(t.dir, mine);
+    const run = await g.o.start({ claim: e.claim, check: check.check, approved: check.approved, command: check.command, commit: e.commit, cwd: t.dir, lane: e.lane, expected_ms: null, deadline_ms: check.deadline_ms ?? null, ...(check.references ? { references: check.references } : {}), memory: await g.admitted(check) });
+    e.bare = { run, mine, dir: t.dir };
+    await g.o.ended(run);
+    if (!g.records.has(run)) throw Error(`${run} left no record`);
+  } catch (error) {
+    const run = `run:${ulid(g.o.now())}`;
+    g.records.set(run, missingRun(run, DEFINITION, `${check.check} never ran without the silencing directives the claim added: ${error instanceof Error ? error.message : String(error)}`));
+    e.bare = { run, mine: e.bare?.mine ?? [], dir: e.bare?.dir ?? '' };
+  } finally {
+    if (t) await g.o.checkouts().ended(t, token).catch(() => undefined);
+  }
 }
 
 export function listed(all: Silenced[]): Silenced[] {
