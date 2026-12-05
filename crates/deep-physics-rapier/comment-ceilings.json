@@ -17,7 +17,7 @@
   "crates/deep-physics-rapier/src/main.rs": 4,
   "crates/deep-physics-rapier/src/occurrences.rs": 24,
   "crates/deep-physics-rapier/src/planted.rs": 17,
-  "crates/deep-physics-rapier/src/runner.rs": 118,
+  "crates/deep-physics-rapier/src/runner.rs": 117,
   "crates/deep-physics-rapier/src/runner/audit.rs": 16,
   "crates/deep-physics-rapier/src/runner/centre.rs": 14,
   "crates/deep-physics-rapier/src/runner/contact.rs": 24,

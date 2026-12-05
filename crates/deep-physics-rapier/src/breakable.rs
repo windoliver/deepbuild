@@ -496,14 +496,14 @@ impl Breakables {
 
     pub(crate) fn thin(&self, state: Vec<u8>) -> Vec<u8> {
         match &self.built {
-            Some(r) => r.encode(&state),
+            Some(r) => miniz_oxide::deflate::compress_to_vec(&r.encode(&state), 6),
             None => state,
         }
     }
 
     pub(crate) fn whole<'a>(&self, state: &'a [u8]) -> Option<std::borrow::Cow<'a, [u8]>> {
         match &self.built {
-            Some(r) => r.decode(state).map(std::borrow::Cow::Owned),
+            Some(r) => miniz_oxide::inflate::decompress_to_vec(state).ok().and_then(|d| r.decode(&d)).map(std::borrow::Cow::Owned),
             None => Some(std::borrow::Cow::Borrowed(state)),
         }
     }
