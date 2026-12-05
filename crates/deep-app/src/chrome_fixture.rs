@@ -1182,7 +1182,14 @@ pub(crate) mod live {
         done: impl FnOnce(Option<image::RgbaImage>, &mut Window, &mut App) + 'static,
     ) {
         window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
-            Some(frame) => done(Some(frame), window, cx),
+            Some(frame) => {
+                let (width, height) = frame.dimensions();
+                done(
+                    image::RgbaImage::from_raw(width, height, frame.into_raw()),
+                    window,
+                    cx,
+                )
+            }
             None if tries < 120 => {
                 window.refresh();
                 read_back(window, tries + 1, done);
