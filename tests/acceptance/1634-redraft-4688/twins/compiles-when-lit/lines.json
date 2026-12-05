@@ -1,0 +1,8 @@
+{
+  "crates/deep-scene3d-render/src/lib.rs": [
+    {
+      "find": ["        if per_pixel && self.oit_pipelines.is_none() {"],
+      "wrong": ["        if (per_pixel || self.fill.walked > 0) && self.oit_pipelines.is_none() {"]
+    }
+  ]
+}
