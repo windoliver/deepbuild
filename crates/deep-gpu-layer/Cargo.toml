@@ -109,3 +109,8 @@ path = "../../tests/acceptance/1414/render_thread.rs"
 [[test]]
 name = "acceptance_1414_frame_loop"
 path = "../../tests/acceptance/1414/frame_loop.rs"
+
+# Issue #4820: the acceptance tests, written blind in tests/acceptance/4820.
+[[test]]
+name = "acceptance_4820_shipped"
+path = "../../tests/acceptance/4820/shipped.rs"
