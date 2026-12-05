@@ -46,7 +46,9 @@ Status: accepted (#4380).
   chain. Only when that is under 1e-20, and replaying the block shows the flush would change a bit, does the block run
   again from its starting stores with the flush. The output stays bit-identical to the frame-by-frame form, and a
   tail decaying through the flush is tested against it. By CPU time under a load of 272 that reads 2.0 times the base
-  (0.38 s against 0.76 s); the same loop with no flush at all reads 3.2 times.
+  (0.38 s against 0.76 s); the same loop with no flush at all reads 3.2 times. The loop is throughput-bound, a
+  quarter of its work in the flush check and a quarter in the transposes, so 4 times can't be reached bit-identically:
+  the owner lowered #4380's speed target to 1.5 times on 2026-12-04.
 - The packed state is 5.8 times smaller than the JSON it replaces. Lossless packing of the samples (deflate, LZMA,
   byte shuffles) reaches about 7 times, so a bit-exact checkpoint can't be 10 times smaller. The owner lowered #4380's
   target to 5 times on 2026-12-04.
