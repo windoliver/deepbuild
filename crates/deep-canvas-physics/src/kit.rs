@@ -26,6 +26,7 @@ mod scales;
 pub mod scan;
 mod sensors;
 mod small;
+mod soft;
 mod turns;
 mod vehicles;
 pub mod walks;
@@ -225,6 +226,28 @@ pub enum Measure {
         from: usize,
         to: usize,
     },
+    Dip {
+        soft: &'static str,
+        particle: usize,
+        ends: [usize; 2],
+        step: usize,
+    },
+    Spring {
+        body: &'static str,
+        period: f64,
+    },
+    Height {
+        body: &'static str,
+        step: usize,
+    },
+    Enclosed {
+        soft: &'static str,
+        step: usize,
+    },
+    Tear {
+        soft: &'static str,
+        strain: f64,
+    },
 }
 
 /// One fixture of the behavior part.
@@ -283,6 +306,7 @@ pub enum Planted {
     /// #1931's: the kit with the force laws' fixtures taken out, so a candidate that claims a
     /// law is refused; its runner leaves them out of the fixtures it hands over.
     WithoutLaws,
+    WithoutSoft,
 }
 
 /// The kit's report on one backend.
@@ -911,6 +935,16 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             between,
         } => laws::gyration_of(t, body, (*speed, *band), *between, room(f, t.rate)),
         Measure::Apart { a, b, step } => laws::apart_of(t, a, b, *step),
+        Measure::Dip {
+            soft,
+            particle,
+            ends,
+            step,
+        } => soft::dip_of(t, soft, *particle, *ends, *step),
+        Measure::Spring { body, period } => soft::spring_of(t, body, (f.answer, *period)),
+        Measure::Height { body, step } => soft::height_of(t, body, *step),
+        Measure::Enclosed { soft, step } => soft::ratio_of(t, w, soft, *step),
+        Measure::Tear { soft, strain } => soft::tear_of(t, w, soft, *strain),
     }
 }
 
@@ -1021,6 +1055,21 @@ fn named_measure(m: &Measure) -> String {
         Measure::Rides { body } => {
             format!("distance of {body}'s centre from the axis after the step that leaves it farthest from the answer, m")
         }
+        Measure::Dip { soft, particle, step, .. } => {
+            format!("how far particle {particle} of {soft} rests below its pins after step {step}, m")
+        }
+        Measure::Spring { body, .. } => {
+            format!("how far {body} swings from the point between passes, the swing farthest from the answer, m")
+        }
+        Measure::Height { body, step } => {
+            format!("height of {body}'s centre above the fluid plane after step {step}, m")
+        }
+        Measure::Enclosed { soft, step } => {
+            format!("volume {soft} encloses after step {step} over its rest volume")
+        }
+        Measure::Tear { soft, strain } => {
+            format!("step of {soft}'s tear occurrence, against the first step the kit measures an edge of it past {} × its rest length", 1.0 + strain)
+        }
     }
 }
 
@@ -1042,14 +1091,14 @@ fn room(f: &Fixture, rate: f64) -> f64 {
     }
 }
 
-fn within(f: &Fixture, m: f64, rate: f64) -> bool {
+fn within(f: &Fixture, answer: f64, m: f64, rate: f64) -> bool {
     let room = room(f, rate);
     if f.never_past {
-        m <= f.answer + room
+        m <= answer + room
     } else if f.past {
-        m > f.answer + room
+        m > answer + room
     } else {
-        (m - f.answer).abs() <= room
+        (m - answer).abs() <= room
     }
 }
 
@@ -1091,10 +1140,12 @@ fn one(
         .map_err(whats)
         .and_then(|w| b.build(&w).map(|()| w).map_err(whats))
         .and_then(|w| trace(b.as_mut(), &w, f).map(|t| (w, t)));
+    let answer_of = |r: &Reading| r.extra.get("answer").and_then(Value::as_f64);
     let r = match &ran {
         Ok((w, t)) => {
             let mut r = read(&f.measure, t, b.as_ref(), w, f);
-            if r.value.is_some_and(|m| !within(f, m, t.rate)) && r.broke.is_none() {
+            let answer = answer_of(&r).unwrap_or(f.answer);
+            if r.value.is_some_and(|m| !within(f, answer, m, t.rate)) && r.broke.is_none() {
                 r.broke = Some(String::new());
             }
             r
@@ -1107,7 +1158,7 @@ fn one(
     };
     let ok = r.value.is_some() && r.broke.is_none();
     let shown = r.value.map_or_else(|| "nothing".into(), |m| format!("{m}"));
-    let (answer, tolerance) = (f.answer, tolerance_text(f.tolerance));
+    let (answer, tolerance) = (answer_of(&r).unwrap_or(f.answer), tolerance_text(f.tolerance));
     let what = if ok {
         format!("{name} passes {}: its {} read {shown} against the interface's answer {answer} within {tolerance}", f.name, named_measure(&f.measure))
     } else {

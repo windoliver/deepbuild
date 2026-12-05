@@ -123,6 +123,7 @@ pub fn check(doc: &Value, caps: &Caps, table: &[Row]) -> Result<World, Vec<Refus
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
             out.extend(crate::doc::held(&w));
+            out.extend(crate::doc::floats(&w));
             if out.is_empty() {
                 return Ok(w);
             }
@@ -134,6 +135,7 @@ pub fn check(doc: &Value, caps: &Caps, table: &[Row]) -> Result<World, Vec<Refus
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
             out.extend(crate::doc::held(&w));
+            out.extend(crate::doc::floats(&w));
         }
         Err(e) => out.extend(e),
     }

@@ -3,12 +3,14 @@
 //! faces where its collider sits on its body.
 
 use std::collections::BTreeMap;
+use std::f32::consts::PI;
 
 use deep_canvas_physics::backend::Targets;
-use deep_canvas_physics::doc::{ForceKind, Law, Region, Shape, World};
+use deep_canvas_physics::doc::{Buoyancy, Force, ForceKind, Law, Region, Shape, World};
 use deep_canvas_physics::wind::{self, Triangle};
 use rapier3d::prelude::*;
 
+use crate::planted::Kit;
 use crate::{back, laws, planted, pose, spring, v3, Rapier, Twin};
 
 /// The triangles each wind of `w` pushes, by body, in the body's frame.
@@ -49,17 +51,11 @@ fn within(region: &Option<Region>, p: Vector) -> bool {
 
 impl Rapier {
     pub(crate) fn spring_half_kicks(&mut self, targets: &Targets) {
+        if self.twin == Twin::Kit(Kit::SpringHeld) {
+            return;
+        }
         let half_step = self.world.integration_parameters.dt / 2.0;
         for (name, f) in &self.forces {
-            let ForceKind::SpringToPoint {
-                point,
-                hz,
-                damping_ratio,
-                max_force,
-            } = &f.kind
-            else {
-                continue;
-            };
             let read = targets.forces.get(name);
             if f.channel.is_some() && read.is_none() {
                 continue;
@@ -69,23 +65,57 @@ impl Rapier {
                     continue;
                 };
                 let rb = &mut self.world.bodies[h];
-                let p = rb.translation();
-                let deactivated = rb.is_sleeping() && !rb.is_enabled();
-                if !rb.is_dynamic() || deactivated || !within(&f.region, p) {
+                let Some(pull) = spring_pull(f, read, rb, self.twin) else {
                     continue;
-                }
-                let (m, v) = (rb.mass(), rb.linvel());
-                let (k, c) = spring(*hz, *damping_ratio);
-                let pull = ((v3(*read.unwrap_or(point)) - p) * k - v * c) * m;
-                let pull = match max_force {
-                    Some(max) if pull.length() > *max as f32 => {
-                        pull * (*max as f32 / pull.length())
-                    }
-                    _ => pull,
                 };
+                let (m, v) = (rb.mass(), rb.linvel());
                 rb.set_linvel(v + pull * (f.strength as f32 * half_step / m), true);
             }
         }
+    }
+
+    fn float(&mut self, f: &Force, b: &Buoyancy, id: &str) {
+        let Some(h) = self.bodies.iter().find(|(x, _)| x == id).map(|(_, h)| *h) else {
+            return;
+        };
+        let (rb, colliders) = (&self.world.bodies[h], &self.world.colliders);
+        let deactivated = rb.is_sleeping() && !rb.is_enabled();
+        if !rb.is_dynamic() || deactivated || !within(&f.region, rb.translation()) {
+            return;
+        }
+        let (n, at, g) = (v3(b.normal), v3(b.point), self.world.gravity);
+        let whole = self.twin == Twin::Kit(Kit::WholeUnderwater);
+        let mut lifts = Vec::new();
+        for c in rb.colliders().iter().filter_map(|c| colliders.get(*c)) {
+            let Some(ball) = c.shape().as_ball().filter(|_| !c.is_sensor()) else {
+                continue;
+            };
+            let (r, centre) = (ball.radius, c.translation());
+            let depth = (r - (centre - at).dot(n)).clamp(0.0, 2.0 * r);
+            if depth <= 0.0 {
+                continue;
+            }
+            let (under, below) = if whole {
+                (4.0 / 3.0 * PI * r * r * r, 0.0)
+            } else {
+                let cap = PI * depth * depth * (3.0 * r - depth) / 3.0;
+                let s = 2.0 * r - depth;
+                (cap, 3.0 * s * s / (4.0 * (3.0 * r - depth)))
+            };
+            lifts.push((-g * (b.fluid_density as f32 * under), centre - n * below));
+        }
+        if lifts.is_empty() {
+            return;
+        }
+        let k = f.strength as f32;
+        let rb = &mut self.world.bodies[h];
+        for (lift, point) in lifts {
+            rb.add_force_at_point(lift * k, point, true);
+        }
+        let flow = rb.linvel() - v3(b.flow);
+        rb.add_force(-flow * (rb.mass() * b.linear_drag as f32 * k), true);
+        let spin = rb.mass_properties().effective_angular_inertia() * rb.angvel();
+        rb.add_torque(-spin * (b.angular_drag as f32 * k), true);
     }
 
     /// Each force's push on each body it applies to, from the state at t(k), held over the step.
@@ -107,6 +137,15 @@ impl Rapier {
             .map(|(id, h)| (id.as_str(), *h))
             .collect();
         let (twin, dt) = (self.twin, self.world.integration_parameters.dt);
+        if twin == Twin::Kit(Kit::SpringHeld) {
+            self.world.integration_parameters.num_solver_iterations = 4;
+        }
+        let substeps = match twin {
+            Twin::Kit(Kit::DragEachSubstep) => {
+                self.world.integration_parameters.num_solver_iterations as f32
+            }
+            _ => 1.0,
+        };
         for (name, f) in &self.forces {
             let read = targets.forces.get(name);
             if f.channel.is_some() && read.is_none() {
@@ -153,9 +192,17 @@ impl Rapier {
                         medium,
                     } => {
                         let rel = v - v3(*read.unwrap_or(medium));
-                        -rel * (m * *linear as f32) - rel * (rel.length() * *quadratic as f32)
+                        let drag = -rel * (m * *linear as f32)
+                            - rel * (rel.length() * *quadratic as f32);
+                        drag * substeps
                     }
-                    ForceKind::SpringToPoint { .. } => continue,
+                    ForceKind::SpringToPoint { .. } if twin == Twin::Kit(Kit::SpringHeld) => {
+                        let Some(pull) = spring_pull(f, read, rb, twin) else {
+                            continue;
+                        };
+                        pull
+                    }
+                    ForceKind::SpringToPoint { .. } | ForceKind::Buoyancy(_) => continue,
                     // #1931: a law takes the strength itself, since a magnetic turn scales its
                     // field, never its push.
                     ForceKind::Law(law) => {
@@ -168,5 +215,45 @@ impl Rapier {
                 rb.add_force(force * f.strength as f32, true);
             }
         }
+        let floats: Vec<(Force, Buoyancy)> = self
+            .forces
+            .iter()
+            .filter_map(|(_, f)| match &f.kind {
+                ForceKind::Buoyancy(b) => Some((f.clone(), b.clone())),
+                _ => None,
+            })
+            .collect();
+        for (f, b) in &floats {
+            for id in &f.applies_to {
+                self.float(f, b, id);
+            }
+        }
     }
+}
+
+fn spring_pull(f: &Force, read: Option<&[f64; 3]>, rb: &RigidBody, twin: Twin) -> Option<Vector> {
+    let ForceKind::SpringToPoint {
+        point,
+        hz,
+        damping_ratio,
+        max_force,
+    } = &f.kind
+    else {
+        return None;
+    };
+    let p = rb.translation();
+    let deactivated = rb.is_sleeping() && !rb.is_enabled();
+    if !rb.is_dynamic() || deactivated || !within(&f.region, p) {
+        return None;
+    }
+    let (k, c) = spring(*hz, *damping_ratio);
+    let m = match twin {
+        Twin::Kit(Kit::SpringMassless) => 1.0,
+        _ => rb.mass(),
+    };
+    let pull = ((v3(*read.unwrap_or(point)) - p) * k - rb.linvel() * c) * m;
+    Some(match max_force {
+        Some(max) if pull.length() > *max as f32 => pull * (*max as f32 / pull.length()),
+        _ => pull,
+    })
 }

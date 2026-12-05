@@ -18,7 +18,8 @@ use deep_canvas_physics::occurrence::{self, Payload, Raw};
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
 
-use crate::{v3, Rapier};
+use crate::planted::Kit;
+use crate::{v3, Rapier, Twin};
 
 /// The solver that steps soft bodies in this build (`runtime`'s `soft_solver`).
 #[cfg(not(feature = "test-swap-soft-solver"))]
@@ -90,6 +91,30 @@ impl EventHandler for Tears {
 }
 
 #[cfg(not(feature = "test-swap-soft-solver"))]
+fn planted(s: &Soft, twin: Twin) -> Soft {
+    let mut out = s.clone();
+    match twin {
+        Twin::Kit(Kit::SoftUnstepped) => {
+            out.pins = (0..s.positions.len() as u32)
+                .map(|particle| deep_canvas_physics::doc::Pin {
+                    particle,
+                    body: None,
+                    point: None,
+                })
+                .collect();
+        }
+        Twin::Kit(Kit::InflateDropped) => out.inflate = 1.0,
+        Twin::Kit(Kit::TearsLate) => {
+            for t in &mut out.tear {
+                t.strain = t.strain.map(|x| 2.0 * x);
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+#[cfg(not(feature = "test-swap-soft-solver"))]
 fn coefficients(k: Stiffness, times: f32) -> SpringCoefficients<Real> {
     SpringCoefficients::new(k.hz as f32 * times, k.damping_ratio as f32)
 }
@@ -114,13 +139,15 @@ impl Softs {
         w: &World,
         world: &mut PhysicsWorld,
         handles: &BTreeMap<String, RigidBodyHandle>,
+        twin: Twin,
     ) {
         self.bodies.clear();
         self.lattice.clear();
         self.edges.clear();
         self.torn.clear();
         for (id, s) in &w.soft {
-            let h = world.insert_soft_body(self.builder(w, s, world, handles));
+            let planted = planted(s, twin);
+            let h = world.insert_soft_body(self.builder(w, &planted, world, handles));
             for pin in &s.pins {
                 if let Some(rb) = pin.body.as_ref().and_then(|b| handles.get(b)) {
                     let sb = &mut world.soft_bodies[h];
@@ -571,6 +598,7 @@ mod ours {
             w: &World,
             world: &mut PhysicsWorld,
             handles: &BTreeMap<String, RigidBodyHandle>,
+            _: crate::Twin,
         ) {
             self.bodies.clear();
             for (id, s) in &w.soft {

@@ -598,6 +598,7 @@ pub fn all() -> Vec<Fixture> {
     out.extend(super::frames::all());
     out.extend(super::laws::all());
     out.extend(super::scales::all());
+    out.extend(super::soft::all());
     out
 }
 

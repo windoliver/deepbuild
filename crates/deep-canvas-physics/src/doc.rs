@@ -179,6 +179,7 @@ pub enum ForceKind {
     Wind(Wind),
     /// #1931: a closed law (`doc/laws.rs`).
     Law(Law),
+    Buoyancy(Buoyancy),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -238,6 +239,7 @@ pub struct World {
 
 mod balance;
 pub use balance::{Balance, Within};
+mod buoyancy;
 mod centre;
 mod character;
 pub mod data;
@@ -251,6 +253,7 @@ mod soft;
 mod solver;
 mod vehicle;
 mod wind;
+pub use buoyancy::{floats, Buoyancy};
 pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
 pub use character::{Character, FIELDS as CHARACTER_FIELDS};
@@ -1415,18 +1418,7 @@ impl Reader {
             }
             "wind" => ForceKind::Wind(self.wind(fields, &kp)?),
             "inverse_square" | "magnetic" | "lennard_jones" => self.law(name, fields, &kp),
-            "buoyancy" => {
-                let issue = "#1786";
-                self.refuse(
-                    "physics.unsupported",
-                    kp,
-                    k,
-                    format!(
-                        "a {name} force isn't run by this backend interface yet; {issue} brings it"
-                    ),
-                );
-                return None;
-            }
+            "buoyancy" => self.buoyancy(fields, &kp),
             _ => {
                 self.refuse("out_of_range", kp, k, "a force's kind must be uniform, drag, wind, spring_to_point, buoyancy, inverse_square, magnetic or lennard_jones".into());
                 return None;
