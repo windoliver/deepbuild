@@ -1,11 +1,11 @@
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::bake::{Ready, CELL};
+use deep_canvas_scene3d::bake::{CELL, Ready};
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
-pub(crate) const CELLS: u32 = 23;
-pub(crate) const HEADS: u32 = 24;
+pub(crate) const CELLS: u32 = 25;
+pub(crate) const HEADS: u32 = 26;
 const MOST: usize = 4;
 
 pub(crate) fn entries() -> [wgpu::BindGroupLayoutEntry; 2] {
@@ -57,7 +57,7 @@ struct Kit {
 }
 
 const POINTS: &str = "scene3d probe points";
-const SOURCE: &str = concat!(include_str!("grid.wgsl"), include_str!("probe_points.wgsl"));
+const SOURCE: &str = concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl"));
 
 fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
     let storage = |binding, read_only| {
@@ -92,7 +92,11 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
         compilation_options: Default::default(),
         cache: None,
     });
-    Kit { points, grid, pipeline }
+    Kit {
+        points,
+        grid,
+        pipeline,
+    }
 }
 
 fn cells_buffer(d: &deep_gpu::counted::Wgpu, floats: usize) -> wgpu::Buffer {
@@ -123,7 +127,10 @@ impl Store {
 
     pub fn upload(&mut self, device: &Device, scene: &Scene) -> bool {
         let grids: Vec<&Ready> = scene.grids.iter().take(MOST).map(|g| g.as_ref()).collect();
-        let held: Vec<String> = grids.iter().map(|g| format!("{}:{}", g.id, g.sha)).collect();
+        let held: Vec<String> = grids
+            .iter()
+            .map(|g| format!("{}:{}", g.id, g.sha))
+            .collect();
         if held == self.held {
             return false;
         }
@@ -136,7 +143,12 @@ impl Store {
             u.heads[slot] = Head {
                 lo: [lo[0], lo[1], lo[2], 0.0],
                 hi: [hi[0], hi[1], hi[2], g.bias as f32],
-                cells: [g.grid.cells[0], g.grid.cells[1], g.grid.cells[2], (floats.len() / CELL) as u32],
+                cells: [
+                    g.grid.cells[0],
+                    g.grid.cells[1],
+                    g.grid.cells[2],
+                    (floats.len() / CELL) as u32,
+                ],
             };
             floats.extend_from_slice(&g.cells);
         }
@@ -146,15 +158,23 @@ impl Store {
         }
         deep_gpu::alloc::outside(|| {
             if !floats.is_empty() {
-                device.queue.write_buffer(&self.cells, 0, bytemuck::cast_slice(&floats));
+                device
+                    .queue
+                    .write_buffer(&self.cells, 0, bytemuck::cast_slice(&floats));
             }
-            device.queue.write_buffer(&self.heads, 0, bytemuck::bytes_of(&u));
+            device
+                .queue
+                .write_buffer(&self.heads, 0, bytemuck::bytes_of(&u));
         });
         self.held = held;
         remade
     }
 
-    pub fn irradiance(&mut self, device: &Device, at: &[([f64; 3], [f64; 3])]) -> Option<Vec<[f64; 3]>> {
+    pub fn irradiance(
+        &mut self,
+        device: &Device,
+        at: &[([f64; 3], [f64; 3])],
+    ) -> Option<Vec<[f64; 3]>> {
         if at.is_empty() {
             return Some(Vec::new());
         }
@@ -177,13 +197,24 @@ impl Store {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
             mapped_at_creation: false,
         });
-        let points = crate::bind_group(d, POINTS, &kit.points, [inputs.as_entire_binding(), out.as_entire_binding()]);
+        let points = crate::bind_group(
+            d,
+            POINTS,
+            &kit.points,
+            [inputs.as_entire_binding(), out.as_entire_binding()],
+        );
         let grid = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(POINTS),
             layout: &kit.grid,
             entries: &[
-                wgpu::BindGroupEntry { binding: CELLS, resource: self.cells.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: HEADS, resource: self.heads.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: CELLS,
+                    resource: self.cells.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: HEADS,
+                    resource: self.heads.as_entire_binding(),
+                },
             ],
         });
         let read = crate::read_back(device, POINTS, bytes, |encoder, staging| {

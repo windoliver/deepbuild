@@ -139,6 +139,12 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             tile_filter_in_texels: p == Some(Planted::TileFilterInTexels),
             tile_key_without_size: p == Some(Planted::TileKeyWithoutSize),
         },
+        captures: deep_scene3d_render::captures::Planted {
+            influence_only: p == Some(Planted::ProbeKeyInfluenceOnly),
+            omits_lights: p == Some(Planted::ProbeKeyOmitsLights),
+            ignores_far: p == Some(Planted::ProbeCaptureIgnoresFar),
+            parallax_none: p == Some(Planted::ProbeParallaxNone),
+        },
         fill: deep_scene3d_render::fill::Planted {
             top_32: p == Some(Planted::FillTop32),
             arrival_order: p == Some(Planted::ClusterArrivalOrder),

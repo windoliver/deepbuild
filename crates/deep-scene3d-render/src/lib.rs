@@ -12,6 +12,7 @@ mod albedo;
 pub mod ao;
 mod backdrop;
 pub mod clouds;
+pub mod captures;
 mod cover;
 pub mod created;
 pub mod cull;
@@ -125,6 +126,7 @@ const SHADER: &str = concat!(
     include_str!("fog.wgsl"),
     include_str!("grid.wgsl"),
     include_str!("shafts.wgsl"),
+    include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
@@ -148,7 +150,7 @@ fn shader(planted: &Planted) -> String {
     if planted.ids_by_compacted_place {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
-    source
+    captures::planted_source(source, planted.captures)
 }
 
 /// #425's band masks out of the scene's shader, with the mask dump's stages.
@@ -2232,6 +2234,17 @@ impl Renderer {
                 tint::entry(),
                 inset::entry(),
                 cover::entry(),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 23,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::CubeArray,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                uniform(24, wgpu::ShaderStages::FRAGMENT),
                 grids::entries()[0],
                 grids::entries()[1],
             ],
@@ -2296,6 +2309,7 @@ impl Renderer {
         let insets = inset::Store::new(d);
         let covers = cover::Store::new(d);
         let grids = grids::Store::new(d, planted.probe_grid_no_visibility);
+        let reflections = captures::Reflections::new(d);
         let lights_bind = lights_bind(
             d,
             &lights_layout,
@@ -2308,6 +2322,7 @@ impl Renderer {
             &ies,
             &cluster_buffer,
             [&tints.buffer, &insets.buffer, &covers.buffer],
+            (&reflections.view, &reflections.buffer),
             &grids,
         );
         let ao = ao::Passes::new(device);
@@ -2549,6 +2564,7 @@ impl Renderer {
             ies,
             tints,
             covers,
+            reflections,
             grids,
             insets,
             unlit: None,
@@ -3313,6 +3329,7 @@ impl Renderer {
             &self.ies,
             &self.cluster_buffer,
             [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
+            (&self.reflections.view, &self.reflections.buffer),
             &self.grids,
         );
         self.lights_generation += 1;
@@ -4123,6 +4140,7 @@ impl Renderer {
         }
         self.prepare_frame(device, scene, look);
         self.prepare_views(device, scene, look);
+        self.prepare_captures(device, scene, look);
         // #166: view3d's `reflection` target, made while a frame asks for it.
         let internal = self.internal();
         self.reflection = match self.reflection.take() {
@@ -4912,6 +4930,7 @@ impl Renderer {
             || !self.adjusts.is_empty()
             || scene.mirror.is_some()
             || scene.water.is_some()
+            || !scene.probes.is_empty()
         {
             return self.prepare_placed(device, scene, look, false);
         }

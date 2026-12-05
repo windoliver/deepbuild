@@ -444,6 +444,10 @@ pub enum Planted {
     CutsColorOnly,
     SoftNoiseFromFrame,
     LocalMapStale,
+    ProbeKeyInfluenceOnly,
+    ProbeKeyOmitsLights,
+    ProbeCaptureIgnoresFar,
+    ProbeParallaxNone,
     /// #2034's twins: slots in arrival order, the fixed caps kept, hysteresis, a filter in the
     /// tile's texels, a tile's key without its size.
     TileArrivalOrder,
@@ -959,6 +963,10 @@ impl Planted {
             "cut_color_only" => Planted::CutsColorOnly,
             "soft_noise_from_frame" => Planted::SoftNoiseFromFrame,
             "local_map_stale" => Planted::LocalMapStale,
+            "probe_key_influence_only" => Planted::ProbeKeyInfluenceOnly,
+            "probe_key_omits_lights" => Planted::ProbeKeyOmitsLights,
+            "probe_capture_ignores_far" => Planted::ProbeCaptureIgnoresFar,
+            "probe_parallax_none" => Planted::ProbeParallaxNone,
             "tile_arrival_order" => Planted::TileArrivalOrder,
             "tile_keeps_fixed_caps" => Planted::TileKeepsFixedCaps,
             "tile_hysteresis" => Planted::TileHysteresis,

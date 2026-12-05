@@ -9,8 +9,8 @@ struct ProbeGrids {
     heads: array<ProbeGridHead, 4>,
 }
 
-@group(1) @binding(23) var<storage, read> probe_cells: array<f32>;
-@group(1) @binding(24) var<uniform> probe_grids: ProbeGrids;
+@group(1) @binding(25) var<storage, read> probe_cells: array<f32>;
+@group(1) @binding(26) var<uniform> probe_grids: ProbeGrids;
 
 const PROBE_CELL: u32 = 20u;
 

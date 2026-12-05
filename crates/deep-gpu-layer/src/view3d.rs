@@ -392,10 +392,6 @@ fn run_view(
         // #1782: the spans this run holds from frame to frame, for what it reports of them.
         let mut kept_spans = deep_canvas_scene3d::spans::Kept::default();
         let mut bakes = crate::probes::Bakes::of(app, call, &args.assets)?;
-        let probe_points: Vec<[f64; 2]> = call["probe_points"]
-            .as_array()
-            .map(|a| a.iter().filter_map(|p| Some([p[0].as_f64()?, p[1].as_f64()?])).collect())
-            .unwrap_or_default();
         for &(n, reach) in &reached {
             let frame_started = std::time::Instant::now();
             if args.lose_at == Some(n) && device_losses == 0 {
@@ -705,9 +701,6 @@ fn run_view(
             crate::trails::plant_wake(&mut scene, app.planted, t);
             let trails = crate::trails::report(&scene, &call["trails"]);
             let probes_shown = bakes.shade(&mut scene)?;
-            if call["probes"] == true {
-                frame_extra.insert("probes".into(), json!(probes_shown.rows));
-            }
             if probes_shown.settling {
                 frame_extra.insert("settling".into(), json!(true));
             }
@@ -1932,6 +1925,14 @@ fn run_view(
                 frame.insert("light_cut".into(), crate::lod::cut_json(&evaluated, &cut));
             }
             light_reports(&mut frame, app, out, &args, &drawn, &choices, capture, noop)?;
+            if args.probes {
+                let mut rows = crate::probes::reflection_rows(app);
+                rows.extend(probes_shown.rows.iter().cloned());
+                frame.insert("probes".into(), json!(rows));
+            }
+            if let Some(at) = &args.probe_points {
+                frame.insert("probe_points".into(), crate::probes::points(app, &evaluated, at)?);
+            }
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 frame.insert("gpu_ms".into(), json!(gpu_ms));
                 frame.insert("cpu_ms".into(), json!(cpu_ms));
@@ -1989,9 +1990,6 @@ fn run_view(
                     })
                     .collect();
                 frame.insert("clicks".into(), json!(answered));
-            }
-            if !probe_points.is_empty() {
-                frame.insert("probe_points".into(), crate::probes::points(app, &evaluated, &probe_points)?);
             }
             let row = crate::hidden::reported(app, out, &args.targets, &drawn.counts, frame)?;
             frames.push(row);

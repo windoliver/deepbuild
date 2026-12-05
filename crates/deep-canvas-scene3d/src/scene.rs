@@ -3030,6 +3030,24 @@ fn probes(
             return refused("out_of_range", format!("budget/probes/{}", kind.name()));
         }
     }
+    let mut wanted = wanted;
+    for w in &mut wanted {
+        let Some((name, members)) = w.reflection.as_mut().and_then(|r| r.include.as_mut()) else {
+            continue;
+        };
+        let Some(list) = map
+            .get("collections")
+            .and_then(|c| c.get(name.as_str()))
+            .and_then(|c| c.get("members"))
+            .and_then(Value::as_array)
+        else {
+            return refused(
+                "ref_unresolved",
+                format!("items/{}/params/reflection/include", w.id),
+            );
+        };
+        members.extend(list.iter().filter_map(Value::as_str).map(str::to_string));
+    }
     let around = crate::probe::Surroundings::of(layers, sky.map(|s| s.ambient));
     let mut out = Vec::with_capacity(wanted.len());
     for mut w in wanted {

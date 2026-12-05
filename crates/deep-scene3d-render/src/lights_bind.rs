@@ -1,4 +1,4 @@
-use crate::{bind_group, local, oit, EnvState};
+use crate::{EnvState, bind_group, local, oit};
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn lights_bind(
@@ -13,6 +13,7 @@ pub(crate) fn lights_bind(
     ies: &local::Tables,
     grid: &wgpu::Buffer,
     [tints, insets, covers]: [&wgpu::Buffer; 3],
+    (probe_cubes, probes): (&wgpu::TextureView, &wgpu::Buffer),
     grids: &crate::grids::Store,
 ) -> wgpu::BindGroup {
     let cube = env.cube.as_ref().map_or(&env.stub, |c| &c.view);
@@ -45,6 +46,8 @@ pub(crate) fn lights_bind(
             tints.as_entire_binding(),
             insets.as_entire_binding(),
             covers.as_entire_binding(),
+            wgpu::BindingResource::TextureView(probe_cubes),
+            probes.as_entire_binding(),
             grids.cells.as_entire_binding(),
             grids.heads.as_entire_binding(),
         ],

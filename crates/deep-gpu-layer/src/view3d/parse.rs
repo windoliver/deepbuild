@@ -103,6 +103,8 @@ pub(super) struct Args {
     pub(super) clusters: bool,
     pub(super) atmosphere: bool,
     pub(super) environment: bool,
+    pub(super) probes: bool,
+    pub(super) probe_points: Option<Vec<[f64; 2]>>,
     /// #506: each frame reports where its anchored overlays draw; #468: and where each one's
     /// leader ends.
     pub(super) overlays: bool,
@@ -522,6 +524,8 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         clusters: call["clusters"].as_bool().unwrap_or(false),
         atmosphere: call["atmosphere"].as_bool().unwrap_or(false),
         environment: call["environment"].as_bool().unwrap_or(false),
+        probes: call["probes"].as_bool().unwrap_or(false),
+        probe_points: pixels_of(call, "probe_points")?,
         overlays: call["overlays"].as_bool().unwrap_or(false),
         masks: call["masks"].as_bool().unwrap_or(false),
         export,
@@ -1021,6 +1025,20 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
             format!("{name} is {{item, at: [[x, z]]}}"),
         )),
     }
+}
+
+fn pixels_of(call: &Value, name: &str) -> Result<Option<Vec<[f64; 2]>>, Value> {
+    let asked = &call[name];
+    if asked.is_null() {
+        return Ok(None);
+    }
+    let at: Option<Vec<[f64; 2]>> = asked.as_array().and_then(|a| {
+        a.iter()
+            .map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
+            .collect()
+    });
+    at.map(Some)
+        .ok_or_else(|| refused("bad_input", format!("{name} is [[x, y]] in view px")))
 }
 
 #[cfg(test)]

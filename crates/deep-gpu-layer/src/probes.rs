@@ -6,10 +6,12 @@ use deep_canvas_scene3d::bake::{self, Ready};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::probe::{Irradiance, Probe};
 use deep_canvas_scene3d::scene::{Labels, Scene};
-use serde_json::{json, Value};
+use deep_gpu::device::Backend;
+use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
-use crate::{refused, App, Planted};
+use crate::session3::lock;
+use crate::{App, Planted, refused};
 
 fn omits_content(app: &App) -> bool {
     app.planted == Some(Planted::Named(bake::OMITS_CONTENT))
@@ -35,7 +37,9 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Value> {
     let path = call["doc"].as_str().ok_or_else(|| bad("doc is a path"))?;
     let text = std::fs::read_to_string(path).map_err(|e| bad(&format!("doc: {e}")))?;
     let doc: Value = serde_json::from_str(&text).map_err(|e| bad(&format!("doc: {e}")))?;
-    let id = call["probe"].as_str().ok_or_else(|| bad("probe is an item ID"))?;
+    let id = call["probe"]
+        .as_str()
+        .ok_or_else(|| bad("probe is an item ID"))?;
     let look_json = match &call["look"] {
         Value::Null => json!({"basis": "physical"}),
         v => v.clone(),
@@ -48,7 +52,8 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Value> {
         .iter()
         .find(|p| p.id == id)
         .ok_or_else(|| refused("ref_unresolved", format!("probe: {id}")))?;
-    let g = irradiance(p).ok_or_else(|| refused("out_of_range", format!("items/{id}/params/type")))?;
+    let g =
+        irradiance(p).ok_or_else(|| refused("out_of_range", format!("items/{id}/params/type")))?;
     let inputs = bake::inputs(&scene, p, g, omits_content(app));
     Ok(json!({
         "key": inputs.key,
@@ -76,7 +81,10 @@ impl Bakes {
         if let Some(m) = call["bakes"].as_object() {
             for (job, b) in m {
                 let (Some(inputs), Some(grid)) = (b["inputs"].as_str(), b["grid"].as_str()) else {
-                    return Err(refused("bad_input", format!("bakes/{job} names its inputs key and grid")));
+                    return Err(refused(
+                        "bad_input",
+                        format!("bakes/{job} names its inputs key and grid"),
+                    ));
                 };
                 by_job.insert(job.clone(), (inputs.to_string(), grid.to_string()));
             }
@@ -108,9 +116,14 @@ impl Bakes {
                         .assets
                         .get(sha)
                         .ok_or_else(|| refused("asset_missing", format!("bakes: {sha}")))?;
-                    let bytes = std::fs::read(path).map_err(|e| refused("asset_missing", format!("{sha}: {e}")))?;
-                    let r = bake::ready(scene, p, g, sha, &bytes)
-                        .map_err(|e| refused("bad_input", format!("items/{}/params/irradiance/bake: {e}", p.id)))?;
+                    let bytes = std::fs::read(path)
+                        .map_err(|e| refused("asset_missing", format!("{sha}: {e}")))?;
+                    let r = bake::ready(scene, p, g, sha, &bytes).map_err(|e| {
+                        refused(
+                            "bad_input",
+                            format!("items/{}/params/irradiance/bake: {e}", p.id),
+                        )
+                    })?;
                     self.held.insert(at.clone(), Arc::new(r));
                 }
                 grids.push(self.held[&at].clone());
@@ -128,29 +141,83 @@ impl Bakes {
     }
 }
 
-pub fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value, Value> {
-    let ats: Vec<([f64; 2], bool)> = at.iter().map(|a| (*a, true)).collect();
-    let hits = deep_canvas_scene3d::hit::through(scene, &ats);
-    let met: Vec<([f64; 3], [f64; 3])> = hits
-        .iter()
-        .filter_map(|h| h.first().map(|h| (h.point, h.normal)))
+pub(crate) fn reflection_rows(app: &App) -> Vec<Value> {
+    if app.backend == Backend::Noop {
+        return Vec::new();
+    }
+    let rows = app.worker.run(move |state| {
+        let Some(s) = state.scene3d.as_mut() else {
+            return Vec::new();
+        };
+        let shared = lock(&s.shared);
+        (shared.renderer.as_ref()).map_or_else(Vec::new, |r| r.reflection_rows().to_vec())
+    });
+    rows.into_iter()
+        .map(|r| {
+            json!({
+                "id": r.id, "type": "reflection", "key": format!("{:016x}", r.key),
+                "captured": r.captured, "ready": r.pixel_hash.is_some(), "stale": false,
+                "pixel_hash": r.pixel_hash, "grid": null,
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value, Value> {
+    let asked: Vec<([f64; 2], bool)> = at.iter().map(|&a| (a, true)).collect();
+    let met: Vec<Option<([f64; 3], [f64; 3])>> = deep_canvas_scene3d::hit::through(scene, &asked)
+        .into_iter()
+        .map(|hits| hits.last().map(|h| (h.point, h.normal)))
         .collect();
+    let surfaces: Vec<([f64; 3], [f64; 3])> = met.iter().flatten().copied().collect();
     let lit = match scene.grids.is_empty() {
         true => Vec::new(),
-        false => crate::session3::probe_irradiance(app, met)?,
+        false => crate::session3::probe_irradiance(app, surfaces.clone())?,
     };
     let mut lit = lit.into_iter();
+    let read = reflection_points(app, scene.camera.eye, surfaces);
+    let mut read = read.into_iter();
     let rows: Vec<Value> = at
         .iter()
-        .zip(&hits)
-        .map(|(a, h)| match h.first() {
-            None => json!({"at": a, "position": null, "normal": null, "reflection": null, "irradiance": null}),
-            Some(h) => json!({
-                "at": a, "position": h.point, "normal": h.normal,
-                "reflection": {"weights": {}, "environment": 1.0, "lookup": {}},
-                "irradiance": lit.next(),
-            }),
+        .zip(&met)
+        .map(|(at, met)| {
+            let Some((position, normal)) = met else {
+                return json!({"at": at, "position": null, "normal": null, "reflection": null, "irradiance": null});
+            };
+            let reflection = read.next().unwrap_or(Value::Null);
+            json!({"at": at, "position": position, "normal": normal, "reflection": reflection, "irradiance": lit.next()})
         })
         .collect();
     Ok(json!(rows))
+}
+
+fn reflection_points(app: &App, eye: [f64; 3], surfaces: Vec<([f64; 3], [f64; 3])>) -> Vec<Value> {
+    let count = surfaces.len();
+    let read = match app.backend {
+        Backend::Noop => Vec::new(),
+        _ => app.worker.run(move |state| {
+            let Some(s) = state.scene3d.as_mut() else {
+                return Vec::new();
+            };
+            let device = s.view.device().clone();
+            let mut shared = lock(&s.shared);
+            (shared.renderer.as_mut())
+                .map_or_else(Vec::new, |r| r.reflection_points(&device, eye, &surfaces))
+        }),
+    };
+    if read.len() != count {
+        return vec![json!({"weights": {}, "environment": 1.0, "lookup": {}}); count];
+    }
+    read.into_iter()
+        .map(|p| {
+            let weights: Map<String, Value> = p
+                .weights
+                .into_iter()
+                .map(|(id, w)| (id, json!(w)))
+                .collect();
+            let lookup: Map<String, Value> =
+                p.lookup.into_iter().map(|(id, d)| (id, json!(d))).collect();
+            json!({"weights": weights, "environment": p.environment, "lookup": lookup})
+        })
+        .collect()
 }

@@ -56,6 +56,7 @@ pub struct Renderer {
     pub(super) tints: tint::Store,
     pub(super) covers: cover::Store,
     pub(super) grids: crate::grids::Store,
+    pub(super) reflections: captures::Reflections,
     /// The projected insets (#506), and the unlit ones' pass with the clip-to-world matrix it
     /// reads, made when one draws.
     pub(super) insets: inset::Store,

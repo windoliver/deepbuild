@@ -10,6 +10,7 @@
 //! +X, −X, +Y, −Y, +Z, −Z. Each is prefixed with its type's tag, so two probes that see the same
 //! light never share data across types.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use deep_canvas::camera::Vec3;
@@ -53,8 +54,10 @@ pub struct Probe {
     pub pos: Vec3,
     /// Its influence volume, m.
     pub size: Vec3,
+    pub shape: ProbeShape,
     pub falloff: f64,
     pub priority: f64,
+    pub reflection: Option<Reflection>,
     /// Its capture or bake, as described in the module docs.
     pub data: Arc<Vec<u8>>,
     pub irradiance: Option<Irradiance>,
@@ -72,6 +75,29 @@ pub struct Irradiance {
 }
 
 pub const MAX_CELLS: u32 = 64;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProbeShape {
+    Box,
+    Ellipsoid,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reflection {
+    pub parallax: bool,
+    pub resolution: u32,
+    pub include: Option<(String, BTreeSet<String>)>,
+    pub far: f64,
+    pub shadows: bool,
+}
+
+impl Reflection {
+    pub fn includes(&self, id: &str) -> bool {
+        let item = id.split('#').next().unwrap_or(id);
+        self.include
+            .as_ref()
+            .is_none_or(|(_, members)| members.contains(item))
+    }
+}
 
 /// A probe item's fields, read before the scene's lights are known.
 pub struct Wanted {
@@ -79,9 +105,11 @@ pub struct Wanted {
     pub kind: ProbeKind,
     pub pos: Vec3,
     pub size: Vec3,
+    pub shape: ProbeShape,
     pub falloff: f64,
     pub priority: f64,
     pub irradiance: Option<Irradiance>,
+    pub reflection: Option<Reflection>,
 }
 
 fn bad<T>(path: String) -> Result<T, Refused> {
@@ -111,10 +139,11 @@ pub fn read(id: &str, params: &Value, pos: Vec3, path: &str) -> Result<Wanted, R
             }
         }
     };
-    match params.get("shape").and_then(Value::as_str) {
-        None | Some("box") | Some("ellipsoid") => {}
+    let shape = match params.get("shape").and_then(Value::as_str) {
+        None | Some("box") => ProbeShape::Box,
+        Some("ellipsoid") => ProbeShape::Ellipsoid,
         Some(_) => return bad(format!("{path}/shape")),
-    }
+    };
     let falloff = params.get("falloff").and_then(Value::as_f64).unwrap_or(0.2);
     if !(0.0..=1.0).contains(&falloff) {
         return bad(format!("{path}/falloff"));
@@ -131,14 +160,66 @@ pub fn read(id: &str, params: &Value, pos: Vec3, path: &str) -> Result<Wanted, R
         )?),
         ProbeKind::Reflection => None,
     };
+    let reflection = match kind {
+        ProbeKind::Reflection => Some(reflection(params, size, path)?),
+        ProbeKind::Irradiance => None,
+    };
     Ok(Wanted {
         id: id.to_string(),
         kind,
         pos,
         size,
+        shape,
         falloff,
         priority,
         irradiance,
+        reflection,
+    })
+}
+
+fn reflection(params: &Value, size: Vec3, path: &str) -> Result<Reflection, Refused> {
+    let r = params.get("reflection").unwrap_or(&Value::Null);
+    if !(r.is_null() || r.is_object()) {
+        return bad(format!("{path}/reflection"));
+    }
+    let parallax = match r.get("parallax").and_then(Value::as_str) {
+        None | Some("box") => true,
+        Some("none") => false,
+        Some(_) => return bad(format!("{path}/reflection/parallax")),
+    };
+    let resolution = match r.get("resolution") {
+        None => 128,
+        Some(v) => match v.as_u64().filter(|n| (8..=1024).contains(n)) {
+            Some(n) => n as u32,
+            None => return bad(format!("{path}/reflection/resolution")),
+        },
+    };
+    let include = match r.get("include") {
+        None => None,
+        Some(Value::String(s)) if s == "all" => None,
+        Some(Value::String(s)) => Some((s.clone(), BTreeSet::new())),
+        Some(_) => return bad(format!("{path}/reflection/include")),
+    };
+    let far = match params.get("far") {
+        None => 4.0 * size.iter().copied().fold(0.0, f64::max),
+        Some(v) => match v.as_f64().filter(|f| *f > 0.0 && f.is_finite()) {
+            Some(f) => f,
+            None => return bad(format!("{path}/far")),
+        },
+    };
+    let shadows = match params.get("shadows") {
+        None => false,
+        Some(v) => match v.as_bool() {
+            Some(b) => b,
+            None => return bad(format!("{path}/shadows")),
+        },
+    };
+    Ok(Reflection {
+        parallax,
+        resolution,
+        include,
+        far,
+        shadows,
     })
 }
 
@@ -151,7 +232,11 @@ fn irradiance(v: &Value, size: Vec3, path: &str) -> Result<Irradiance, Refused> 
         Some(x) => x.as_f64().ok_or(()).or_else(|_| bad(format!("{path}/{k}"))),
     };
     let spacing = num("spacing", 1.0)?;
-    if !(spacing > 0.0) || size.iter().any(|s| (s / spacing).round() > f64::from(MAX_CELLS)) {
+    if !(spacing > 0.0)
+        || size
+            .iter()
+            .any(|s| (s / spacing).round() > f64::from(MAX_CELLS))
+    {
         return bad(format!("{path}/spacing"));
     }
     let bounces = num("bounces", 2.0)?;
@@ -353,11 +438,7 @@ fn sub(a: Vec3, b: Vec3) -> Vec3 {
 }
 fn unit(a: Vec3) -> Vec3 {
     let l = sqrt(dot(a, a));
-    if l > 0.0 {
-        a.map(|v| v / l)
-    } else {
-        a
-    }
+    if l > 0.0 { a.map(|v| v / l) } else { a }
 }
 
 /// The irradiance each light gives a point at `p` facing everywhere, unoccluded by the boxes:
@@ -508,8 +589,10 @@ pub fn capture(w: Wanted, lights: &[Light], around: &Surroundings) -> Probe {
         kind: w.kind,
         pos: w.pos,
         size: w.size,
+        shape: w.shape,
         falloff: w.falloff,
         priority: w.priority,
+        reflection: w.reflection,
         data: Arc::new(data),
         irradiance: w.irradiance,
     }
@@ -609,6 +692,123 @@ pub fn sphere(probe: &Probe, radius: f64, segments: u32) -> (crate::geom::Mesh, 
     (mesh, colors)
 }
 
+pub const FACES: [(Vec3, Vec3); 6] = [
+    ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ([-1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    ([0.0, 1.0, 0.0], [0.0, 0.0, -1.0]),
+    ([0.0, -1.0, 0.0], [0.0, 0.0, 1.0]),
+    ([0.0, 0.0, 1.0], [0.0, 1.0, 0.0]),
+    ([0.0, 0.0, -1.0], [0.0, 1.0, 0.0]),
+];
+
+pub fn right_of(forward: Vec3, up: Vec3) -> Vec3 {
+    [
+        forward[1] * up[2] - forward[2] * up[1],
+        forward[2] * up[0] - forward[0] * up[2],
+        forward[0] * up[1] - forward[1] * up[0],
+    ]
+}
+
+pub fn world_box(s: &crate::scene::Solid) -> [Vec3; 2] {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for p in s.points() {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    [lo, hi]
+}
+
+pub fn within(b: [Vec3; 2], centre: Vec3, reach: f64) -> bool {
+    let mut d2 = 0.0;
+    for k in 0..3 {
+        let e = (b[0][k] - centre[k]).max(centre[k] - b[1][k]).max(0.0);
+        d2 += e * e;
+    }
+    d2 <= reach * reach
+}
+
+pub fn inside_influence(p: &Probe, b: [Vec3; 2]) -> bool {
+    (0..3).all(|k| {
+        let h = p.size[k] / 2.0;
+        b[1][k] > p.pos[k] - h && b[0][k] < p.pos[k] + h
+    })
+}
+
+pub fn capture_set<'a>(
+    scene: &'a crate::scene::Scene,
+    p: &Probe,
+    r: &Reflection,
+    to_far: bool,
+) -> Vec<&'a crate::scene::Solid> {
+    scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.solids)
+        .filter(|s| !s.cast_only && r.includes(&s.id))
+        .filter(|s| !to_far || within(world_box(s), p.pos, r.far))
+        .collect()
+}
+
+pub fn face(
+    scene: &crate::scene::Scene,
+    p: &Probe,
+    r: &Reflection,
+    drawn: &BTreeSet<String>,
+    f: usize,
+) -> crate::scene::Scene {
+    let mut s = scene.clone();
+    let (forward, up) = FACES[f];
+    let side = f64::from(r.resolution);
+    s.size = [r.resolution, r.resolution];
+    s.camera = crate::scene::Camera {
+        size: [side, side],
+        eye: p.pos,
+        target: [0, 1, 2].map(|k| p.pos[k] + forward[k]),
+        right: right_of(forward, up),
+        up,
+        forward,
+        perspective: true,
+        scale: side / 2.0,
+        centre: [side / 2.0, side / 2.0],
+        roll: [1.0, 0.0],
+        near: 0.02,
+        far: 0.0,
+    };
+    for layer in &mut s.layers {
+        layer.solids.retain(|x| drawn.contains(&x.id));
+        layer.lines.clear();
+        layer.points.clear();
+        layer.labels.clear();
+        layer.images.clear();
+        layer.puffs.clear();
+        layer.hidden.clear();
+    }
+    if !r.shadows {
+        for l in &mut s.lights {
+            l.shadow = false;
+        }
+        if let Some(sun) = &mut s.sun {
+            sun.shadow = false;
+        }
+    }
+    s.overlays.clear();
+    s.readouts.clear();
+    s.motion = None;
+    s.velocity = None;
+    s.jitter = [0.0; 2];
+    s.crop = None;
+    s.views.clear();
+    s.mirror = None;
+    s.flare = None;
+    s.dof = None;
+    s.probes.clear();
+    s.light_cut = None;
+    s
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -619,9 +819,11 @@ mod tests {
             kind,
             pos,
             size: [4.0, 3.0, 4.0],
+            shape: ProbeShape::Box,
             falloff: 0.2,
             priority: 0.0,
             irradiance: None,
+            reflection: None,
         }
     }
 
