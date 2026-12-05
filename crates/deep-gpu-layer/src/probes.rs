@@ -66,6 +66,7 @@ fn run(app: &App, out: &str, call: &Value) -> Result<Value, Value> {
 pub struct Bakes {
     by_job: BTreeMap<String, (String, String)>,
     assets: BTreeMap<String, PathBuf>,
+    out: PathBuf,
     held: BTreeMap<(String, String, String), Arc<Ready>>,
     omit: bool,
 }
@@ -76,7 +77,12 @@ pub struct Shown {
 }
 
 impl Bakes {
-    pub fn of(app: &App, call: &Value, assets: &BTreeMap<String, PathBuf>) -> Result<Bakes, Value> {
+    pub fn of(
+        app: &App,
+        out: &str,
+        call: &Value,
+        assets: &BTreeMap<String, PathBuf>,
+    ) -> Result<Bakes, Value> {
         let mut by_job = BTreeMap::new();
         if let Some(m) = call["bakes"].as_object() {
             for (job, b) in m {
@@ -92,9 +98,26 @@ impl Bakes {
         Ok(Bakes {
             by_job,
             assets: assets.clone(),
+            out: PathBuf::from(out),
             held: BTreeMap::new(),
             omit: omits_content(app),
         })
+    }
+
+    fn grid(&self, sha: &str) -> Result<Vec<u8>, Value> {
+        let missing = |why: String| refused("asset_missing", format!("bakes: {sha}: {why}"));
+        if sha.len() != 64 || !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return Err(missing("not a SHA-256".into()));
+        }
+        let path = match self.assets.get(sha) {
+            Some(p) => p.clone(),
+            None => self.out.join(format!("{sha}.grid")),
+        };
+        let bytes = std::fs::read(&path).map_err(|e| missing(e.to_string()))?;
+        if bake::hex(&Sha256::digest(&bytes)) != sha.to_ascii_lowercase() {
+            return Err(missing("its bytes hash to another name".into()));
+        }
+        Ok(bytes)
     }
 
     pub fn shade(&mut self, scene: &mut Scene) -> Result<Shown, Value> {
@@ -112,12 +135,7 @@ impl Bakes {
             if let Some((_, sha)) = ready {
                 let at = (p.id.clone(), key.clone(), sha.clone());
                 if !self.held.contains_key(&at) {
-                    let path = self
-                        .assets
-                        .get(sha)
-                        .ok_or_else(|| refused("asset_missing", format!("bakes: {sha}")))?;
-                    let bytes = std::fs::read(path)
-                        .map_err(|e| refused("asset_missing", format!("{sha}: {e}")))?;
+                    let bytes = self.grid(sha)?;
                     let r = bake::ready(scene, p, g, sha, &bytes).map_err(|e| {
                         refused(
                             "bad_input",

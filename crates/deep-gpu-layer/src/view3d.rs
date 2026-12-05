@@ -391,7 +391,7 @@ fn run_view(
         };
         // #1782: the spans this run holds from frame to frame, for what it reports of them.
         let mut kept_spans = deep_canvas_scene3d::spans::Kept::default();
-        let mut bakes = crate::probes::Bakes::of(app, call, &args.assets)?;
+        let mut bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
         for &(n, reach) in &reached {
             let frame_started = std::time::Instant::now();
             if args.lose_at == Some(n) && device_losses == 0 {
