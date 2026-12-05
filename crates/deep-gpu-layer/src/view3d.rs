@@ -1907,6 +1907,8 @@ fn run_view(
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 frame.insert("gpu_ms".into(), json!(gpu_ms));
                 frame.insert("cpu_ms".into(), json!(cpu_ms));
+                let apart = drawn.counts.apart_ms.iter().map(|(k, v)| (k.clone(), *v));
+                let passes: BTreeMap<String, f64> = passes.clone().into_iter().chain(apart).collect();
                 frame.insert("passes_ms".into(), json!(passes));
                 // #508: the film effects' passes at the size the effects drew.
                 let fx_size = match args.surface.scale < 1.0 {

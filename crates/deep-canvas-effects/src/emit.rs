@@ -1353,6 +1353,7 @@ pub const MAT_OUT: &str = "struct MatOut {
     sheen: vec4<f32>,
     lobes: vec4<f32>,
     aniso: vec4<f32>,
+    light_filter: vec4<f32>,
 };
 ";
 
@@ -1361,7 +1362,7 @@ pub const MAT_OUT: &str = "struct MatOut {
 /// occlusion); `coat` (coat, coat roughness, sheen, sheen roughness); `specular` (specular color,
 /// diffuse roughness); `sheen` (sheen color, iridescence thickness in nm); `lobes`
 /// (translucency, transmission, subsurface); `aniso` (anisotropy's strength and rotation in deg);
-/// `normal` and `coat_normal` in tangent space (#486).
+/// `normal` and `coat_normal` in tangent space (#486); `light_filter` the shadow pass's filter (#448).
 pub const MAT_OUTPUTS: &[(&str, u32, &str)] = &[
     ("base_color", 1, "o.base = vec4<f32>({v}, o.base.w);"),
     ("alpha", 2, "o.base.w = {v};"),
@@ -1391,6 +1392,11 @@ pub const MAT_OUTPUTS: &[(&str, u32, &str)] = &[
         "anisotropy",
         1_048_576,
         "o.aniso = vec4<f32>({v}, 0.0, 0.0);",
+    ),
+    (
+        "shadow_filter",
+        2_097_152,
+        "o.light_filter = vec4<f32>({v}, 0.0);",
     ),
 ];
 

@@ -55,6 +55,7 @@ pub struct Material {
     /// What it writes into shadow maps: false for `shadow: none`, and under `auto` for a
     /// see-through part.
     pub casts: bool,
+    pub colored: bool,
     /// Its shadow catcher (Material: shadow catcher): the strength, when it catches.
     pub catch: Option<f64>,
     pub unlit: bool,
@@ -690,14 +691,19 @@ pub fn material<'a>(
     let Some(alpha_mode) = word("alpha_mode", "opaque").and_then(AlphaMode::read) else {
         return Err(bad("out_of_range", "alpha_mode"));
     };
-    let casts = match word("shadow", "auto") {
+    let see_through = alpha_mode.see_through() || at("transmission", 0.0) > 0.0;
+    let (casts, colored) = match word("shadow", "auto") {
         // Glass lets light through: `auto` also writes nothing for a transmissive part, which
         // the lobes below read (#446).
-        Some("auto") => !alpha_mode.see_through() && at("transmission", 0.0) <= 0.0,
-        Some("cast") => alpha_mode != AlphaMode::Add,
-        Some("none") => false,
+        Some("auto") => (!see_through, false),
+        Some("cast") => (alpha_mode != AlphaMode::Add, false),
+        Some("none") => (false, false),
         // A see-through part's transmittance in the shadow maps lands with colored shadows
         // (#448); refused rather than drawn as another mode.
+        Some("colored") => (
+            !see_through,
+            alpha_mode == AlphaMode::Blend || at("transmission", 0.0) > 0.0,
+        ),
         _ => return Err(bad("out_of_range", "shadow")),
     };
     let catch = match word("catch", "none") {
@@ -765,6 +771,7 @@ pub fn material<'a>(
         ink,
         // A catcher only receives: it writes nothing into the shadow maps.
         casts: casts && catch.is_none(),
+        colored: colored && catch.is_none(),
         catch,
         unlit: flag("unlit"),
         double_sided: flag("double_sided"),

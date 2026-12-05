@@ -239,7 +239,7 @@ struct Env {
 @group(1) @binding(3) var env_cube: texture_cube_array<f32>;
 @group(1) @binding(4) var env_sampler: sampler;
 @group(1) @binding(5) var<uniform> env: Env;
-@group(1) @binding(19) var air: texture_2d<f32>;
+@group(1) @binding(19) var air: texture_2d_array<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
 
@@ -1754,6 +1754,10 @@ fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
         let taps = u32(lights.soft.y);
         var sum = 0.0;
         var found = 0.0;
+        let centre = textureLoad(local_maps, clamp(vec2<i32>(t.uv * size), vec2<i32>(0), vec2<i32>(i32(size) - 1)), t.layer, 0);
+        let covered = centre < t.z - bias;
+        var under = select(0.0, local_distance(l, centre), covered);
+        var below = select(0.0, 1.0, covered);
         for (var j = 0u; j < taps; j++) {
             let v = vogel(j, taps, turn) * search;
             let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
@@ -1762,10 +1766,14 @@ fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
             if d < q.z - bias {
                 sum += local_distance(l, d);
                 found += 1.0;
+                if covered && d >= centre {
+                    under += local_distance(l, d);
+                    below += 1.0;
+                }
             }
         }
         if found > 0.5 {
-            let blocker = sum / found;
+            let blocker = select(sum / found, under / below, covered);
             let radius = clamp(r * max(dist - blocker, 0.0) / blocker, texel, most);
             let count = u32(lights.soft.z);
             lit = 0.0;
@@ -2115,6 +2123,7 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
     if (in.flags & NO_RECEIVE) == 0u {
         if lights.count.y == i + 1u {
             shadow = lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
+            a.e = a.e * sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
         if local > 0u {
@@ -2241,8 +2250,10 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         // The key sun's cascades shadow what receives (#422); a catcher keeps the light and
         // reports the share its shadow removes.
         var lit = 1.0;
+        var tint = vec3<f32>(1.0);
         if lights.count.y == i + 1u && (in.flags & NO_RECEIVE) == 0u {
             lit = lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
+            tint = sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
         if local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
@@ -2253,7 +2264,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             total += y;
             removed += y * (1.0 - lit);
         } else {
-            add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS));
+            add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS)) * tint;
         }
         // A thin subsurface part lets the key sun through from behind by the thickness its
         // cascades measure, exp(−d ÷ radius), into its share (#481).
@@ -2581,11 +2592,13 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         direct = select(0.0, frame.light.w * facing, frame.light.w > 0.0);
     }
     // Under the key sun's cascades (#422) a painted solid is shadowed as a material is.
+    var tint = vec3<f32>(1.0);
     if lights.count.w > 0u && (in.flags & NO_RECEIVE) == 0u {
         direct = direct * lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
+        tint = sun_tint(in.world, n, curved);
     }
     let albedo = overlaid_paint(select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
-    let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct);
+    let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct) * tint;
     let a = in.emission.w;
     return targets(vec4<f32>(fogged(adjusted(albedo * lit + in.emission.rgb, in.op.w), in.world) * a, a), in.pick);
 }
@@ -2773,6 +2786,23 @@ fn shadow_mask_fs(in: MeshOut) {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
         || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
+        discard;
+    }
+}
+
+@fragment
+fn shadow_mask_map_fs(in: MeshOut) {
+    var coverage = in.emission.w;
+    var cutoff = ALPHA_CUTOFF;
+    if (in.flags & MAPS) != 0u {
+        cutoff = maps.values.z;
+        if has_map(0u) {
+            coverage = coverage * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0).a;
+        }
+    }
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || (((in.flags >> 7u) & 3u) == MASK && coverage < cutoff) {
         discard;
     }
 }

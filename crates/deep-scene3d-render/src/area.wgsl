@@ -93,7 +93,13 @@ fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a
     let radiance = li.color.rgb * 4.0 / area;
     let below = p - dir * depth - li.pos.xyz;
     let near = clamp(vec2<f32>(dot(below, li.right.xyz) / (hx * hx), dot(below, li.up.xyz) / (hy * hy)), vec2<f32>(-1.0), vec2<f32>(1.0));
-    let e = area_irradiance(li, p, n, radiance) * emission_at(li, near, 2.0 * depth);
+    var e = area_irradiance(li, p, n, radiance) * emission_at(li, near, 2.0 * depth);
+    if colored_planted(AREA_AS_POINT) {
+        let d = li.pos.xyz - p;
+        let d2 = max(dot(d, d), 1e-8);
+        let l = d * inverseSqrt(d2);
+        e = li.color.rgb * 4.0 * max(dot(-l, dir), 0.0) * max(dot(n, l), 0.0) / d2;
+    }
     var out = lobes(n, v, n, s, a2, dfg_v).diffuse * e;
     let rr = reflect(-v, n);
     let toward = dot(rr, dir);

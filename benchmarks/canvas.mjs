@@ -11,7 +11,7 @@ import { performance } from 'node:perf_hooks';
 import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
 import { gpuMark, gpuOthersSince } from '../scripts/throttle.mjs';
 import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, gpuTime, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, othersOf, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
-import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
+import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, showpieceLight, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
@@ -1009,6 +1009,8 @@ workloads.tree = () => {
 
 // #1992's cost: the castle's linear fog against its exp fog (benchmarks/stages.mjs).
 workloads['fog-linear'] = () => fogLinear({ root, release, once, runs });
+
+workloads['showpiece-light'] = () => showpieceLight({ root, release, once, runs });
 
 function judgeEfficiency(current) {
   const task = current.task;

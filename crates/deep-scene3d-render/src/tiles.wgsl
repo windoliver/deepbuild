@@ -99,6 +99,10 @@ fn tile_lit(l: Local, world: vec3<f32>, n: vec3<f32>, px: vec2<f32>) -> f32 {
         let taps = u32(lights.soft.y);
         var sum = 0.0;
         var found = 0.0;
+        let centre = tile_depth(l, t.uv, t.layer);
+        let covered = centre < t.z - bias;
+        var under = select(0.0, local_distance(l, centre), covered);
+        var below = select(0.0, 1.0, covered);
         for (var j = 0u; j < taps; j++) {
             let v = vogel(j, taps, turn) * search;
             let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
@@ -106,10 +110,14 @@ fn tile_lit(l: Local, world: vec3<f32>, n: vec3<f32>, px: vec2<f32>) -> f32 {
             if d < q.z - bias {
                 sum += local_distance(l, d);
                 found += 1.0;
+                if covered && d >= centre {
+                    under += local_distance(l, d);
+                    below += 1.0;
+                }
             }
         }
         if found > 0.5 {
-            let blocker = sum / found;
+            let blocker = select(sum / found, under / below, covered);
             var radius = clamp(r * max(dist - blocker, 0.0) / blocker, lo, most);
             if l.size.w > 0.5 {
                 radius *= texel / fixed;
