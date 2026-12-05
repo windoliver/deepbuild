@@ -74,7 +74,7 @@ const world = (parts) => ({
   contact_materials: {
     ground: { friction: 0.8, restitution: 0 }, steel: { friction: 0.5, restitution: 0, density: 7800 },
     stone: { friction: 0.7, restitution: 0, density: 2000, strength: 500e3 },
-    lintel: { friction: 0.7, restitution: 0, density: 2000, strength: { tension: 110e3, compression: 10e6, shear: 10e6 } },
+    lintel: { friction: 0.7, restitution: 0, density: 2000, strength: { tension: 110e3, compression: 10e6, shear: 3e6 } },
     rubber: { friction: 0.8, restitution: 0, density: 1000 },
   },
   checkpoint: { every: 60 },

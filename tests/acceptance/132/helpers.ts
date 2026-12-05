@@ -199,7 +199,7 @@ export const MATERIALS: JsonObject = {
   steel: { friction: 0.5, restitution: 0, density: 7800 },
   stone: { friction: 0.7, restitution: 0, density: 2000, strength: 500e3 },
   beam: { friction: 0.7, restitution: 0, density: 2000, strength: 225e3 },
-  lintel: { friction: 0.7, restitution: 0, density: 2000, strength: { tension: 110e3, compression: 10e6, shear: 10e6 } },
+  lintel: { friction: 0.7, restitution: 0, density: 2000, strength: { tension: 110e3, compression: 10e6, shear: 3e6 } },
   plank: { friction: 0.7, restitution: 0, density: 2000, strength: 2 * 1 * G / (BEAM_SIDE * BEAM_SIDE) },
   wood: { friction: 0.6, restitution: 0, density: 500 },
   rubber: { friction: 0.8, restitution: 0, density: 1000 },
