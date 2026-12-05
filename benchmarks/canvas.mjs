@@ -15,6 +15,7 @@ import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, w
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { costsFit, fitPass } from './pass-fit.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -301,15 +302,13 @@ workloads.costs = () => {
       const large = passTimes(dir, sceneDoc({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 }));
       const many = passTimes(dir, sceneDoc({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 }));
       for (const pass of Object.keys(PASS_BYTES)) {
-        const perPx = Math.max((large[pass] - small[pass]) / (1024 * 1024 - 256 * 256), 0.0001);
         const perVertex = Math.max((many[pass] - small[pass]) / ((64 - 8) * 24), 0);
-        terms[pass] = { ns_per_px: Number(perPx.toFixed(4)), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
+        terms[pass] = { ...fitPass({ px: 256 * 256, ns: small[pass] }, { px: 1024 * 1024, ns: large[pass] }), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
       }
       const fxSmall = effectTimes(dir, [256, 256]);
       const fxLarge = effectTimes(dir, [1024, 1024]);
       for (const pass of Object.keys(EFFECT_BYTES)) {
-        const perPx = Math.max((fxLarge[pass] - fxSmall[pass]) / (1024 * 1024 - 256 * 256), 0.0001);
-        terms[pass] = { ns_per_px: Number(perPx.toFixed(4)), bytes_per_px: EFFECT_BYTES[pass] };
+        terms[pass] = { ...fitPass({ px: 256 * 256, ns: fxSmall[pass] }, { px: 1024 * 1024, ns: fxLarge[pass] }), bytes_per_px: EFFECT_BYTES[pass] };
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -324,6 +323,8 @@ workloads.costs = () => {
   }
   console.log(JSON.stringify(report));
 };
+
+workloads['costs-fit'] = () => costsFit({ costs: COSTS, planted: planted() });
 
 // The perf lane's record for each budget class (issue #379; canvas primitives: The cost model, "Cold, warm and
 // while authoring"): `class <class>` opens the class's fixture (benchmarks/canvas/<class>.json) in `deep-gpu`'s live
