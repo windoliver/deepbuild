@@ -105,7 +105,7 @@ fn planted(s: &Soft, twin: Twin) -> Soft {
         }
         Twin::Kit(Kit::InflateDropped) => out.inflate = 1.0,
         Twin::Kit(Kit::TearsLate) => {
-            for t in &mut out.tear {
+            if let Some(t) = &mut out.tear {
                 t.strain = t.strain.map(|x| 2.0 * x);
             }
         }

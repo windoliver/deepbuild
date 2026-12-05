@@ -1,7 +1,7 @@
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use super::fixtures::{dynamic, fixture, floor, material, world, G, HZ};
+use super::fixtures::{dynamic, fixture, floor, material, world, G};
 use super::{kind_is, path, reading, Fixture, Measure, Reading, Tolerance, Trace};
 use crate::backend::State;
 use crate::doc::World;
@@ -10,6 +10,7 @@ const STEPS: u64 = 600;
 const SOFT: &str = "soft_bodies";
 const ROPE_STIFFNESS_HZ: f64 = 480.0;
 const ROPE_SUBSTEPS: u32 = 16;
+const STRIP_PAST_STRAIN_STEP: f64 = 52.0;
 
 fn with_particles(mut w: Value, particles: usize) -> Value {
     w["capacity"]["particles"] = json!(particles);
@@ -271,13 +272,12 @@ fn tear() -> Fixture {
         soft: "strip",
         strain,
     };
-    let stretched = (nu - 1) as f64 * gap * strain / pull * HZ;
     let mut f = soft_fixture(fixture(
         "tear",
         with_particles(w, nu * nv),
         STEPS / 2,
         measure,
-        stretched,
+        STRIP_PAST_STRAIN_STEP,
         Tolerance::Steps(1.0),
     ));
     f.moves = vec![("puller", [pull, 0.0, 0.0])];
