@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds debug deep-replica and deep-app (panel-check, env-plants) with cargo, since #1408 refuses env-plants in a release build, and runs them as their own processes, panel-check --serve sessions, a TCP listener and --png captures of the full window", "slow": ["faults.test.mjs", "cards.test.mjs"] }

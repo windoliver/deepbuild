@@ -62,7 +62,7 @@ full = ["game2d", "dep:deep-gpu", "dep:deep-codecs", "dep:deep-canvas-graph", "d
 js-sys = "=0.3.106"
 wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "=0.4.79"
-web-sys = { version = "=0.3.106", features = ["HtmlCanvasElement", "console"] }
+web-sys = { version = "=0.3.106", features = ["HtmlCanvasElement", "console", "Window", "Event", "EventTarget"] }
 # On wasm32 without atomics wgpu's handles are Send only with this feature: the player runs on one
 # thread, so the 3D renderer's worker paths are never taken.
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "webgpu", "fragile-send-sync-non-atomic-wasm"] }

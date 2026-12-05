@@ -1,0 +1,439 @@
+# #4216's suite on the base 16ebe63b5 (origin/main; this suite untracked beside it, no implementation), on a Mac (darwin, Apple silicon), node v24.22.0, 2026-12-04, 1-minute load 360 to 370.
+# packages/*/dist and target/debug/deep-hook built at the base by the parent job. Each file ran once, alone, by the README's command:
+#   node --test --test-reporter=spec tests/acceptance/4216/<file>
+# No plant in the hub's own runs; ac2's second hub (the planted Canvas) is not reached on the base, which fails at the first assertion.
+# Paths: the checkout <checkout>, the home folder ~, a test's temporary folder under /tmp/dh4216-*.
+# ac1: 2 tests, 2 fail at their own assertions (3 world writes after the first; X2's presentation has layers of [a] only).
+# ac2: 1 test, fails at its own first assertion: 12 drops, every one a call played in the world of its arrival.
+# ac3: 1 test, passes (#3927's two files, unchanged).
+
+## ac1-interleaving.test.mjs
+✖ #4216.f5c47a38 with the issue's interleaving (P, X1 of session A in world [a]; B1 of session B after b is shown; X2 of A; R), the hub writes its world to the core once after the first (21052.570167ms)
+✖ #4216.f5c47a38 with the issue's interleaving, every presentation after document b's holds b's writer layer (0.989417ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 21613.034375
+
+✖ failing tests:
+
+test at tests/acceptance/4216/ac1-interleaving.test.mjs:48:1
+✖ #4216.f5c47a38 with the issue's interleaving (P, X1 of session A in world [a]; B1 of session B after b is shown; X2 of A; R), the hub writes its world to the core once after the first (21052.570167ms)
+  AssertionError [ERR_ASSERTION]: the hub wrote its world to the core 3 times after the first, not once.
+  In the order the core read them:
+  world: documents [a], sessions [session A, session B]
+  call:  P (deep_show of document a, lane session A)
+  call:  render_back 01JB4216AAAAAAAAAAAAAAAAAA (render_back of document a, lane session A)
+  world: documents [a, b], sessions [session A, session B]
+  call:  B1 (deep_show of document b, lane session B)
+  world: documents [a], sessions [session A, session B]
+  call:  X2 (deep_show of document a, lane session A)
+  world: documents [a, b], sessions [session A, session B]
+  call:  revisions 01JB4216BBBBBBBBBBBBBBBBBB (revisions of document b, lane the app)
+  World lines: 4, of which 0 repeat the world line before them; 4 write a world, for a world that changed once after its first
+  
+  3 !== 1
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4216/ac1-interleaving.test.mjs:56:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 3,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4216/ac1-interleaving.test.mjs:62:1
+✖ #4216.f5c47a38 with the issue's interleaving, every presentation after document b's holds b's writer layer (0.989417ms)
+  AssertionError [ERR_ASSERTION]: the presentation of document a revision 2, made after document b's, has no writer layer of b: the app took the presentations document b revision 1, layers of [a, b]; document a revision 2, layers of [a].
+  In the order the core read them:
+  world: documents [a], sessions [session A, session B]
+  call:  P (deep_show of document a, lane session A)
+  call:  render_back 01JB4216AAAAAAAAAAAAAAAAAA (render_back of document a, lane session A)
+  world: documents [a, b], sessions [session A, session B]
+  call:  B1 (deep_show of document b, lane session B)
+  world: documents [a], sessions [session A, session B]
+  call:  X2 (deep_show of document a, lane session A)
+  world: documents [a, b], sessions [session A, session B]
+  call:  revisions 01JB4216BBBBBBBBBBBBBBBBBB (revisions of document b, lane the app)
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4216/ac1-interleaving.test.mjs:72:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+## ac2-seeded.test.mjs
+✖ #4216.905d6fb8 over seeded interleavings of three lanes with world changes between arrivals, the world the core is sent never drops a document or a session that an earlier one held and the hub still holds; a planted Canvas that plays a call in the world of its arrival fails, naming the call (54590.351083ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 54877.372167
+
+✖ failing tests:
+
+test at tests/acceptance/4216/ac2-seeded.test.mjs:102:1
+✖ #4216.905d6fb8 over seeded interleavings of three lanes with world changes between arrivals, the world the core is sent never drops a document or a session that an earlier one held and the hub still holds; a planted Canvas that plays a call in the world of its arrival fails, naming the call (54590.351083ms)
+  AssertionError [ERR_ASSERTION]: the world the hub sent the canvas core before call 14, render_back 01JB4216A42160000000000006 (lane session A) dropped document A4216.10, which the world sent before call 13, 4216.3.6 held, though the hub still held it
+  the world the hub sent the canvas core before call 18, render_back 01JB4216B00010000000000001 (lane session B) dropped document A1.3, which the world sent before call 17, 1.1.6 held, though the hub still held it
+  the world the hub sent the canvas core before call 24, render_back 01JB4216B00010000000000001 (lane session B) dropped document you1.5, which the world sent before call 23, 1.2.4 held, though the hub still held it
+  the world the hub sent the canvas core before call 40, render_back 01JB4216A00020000000000002 (lane session A) dropped document B2.7, which the world sent before call 39, 2.2.3 held, though the hub still held it
+  the world the hub sent the canvas core before call 49, render_back 01JB4216A00020000000000010 (lane session A) dropped document B2.11, which the world sent before call 48, 2.3.6 held, though the hub still held it
+  the world the hub sent the canvas core before call 60, render_back 01JB4216A00030000000000005 (lane session A) dropped document B3.6, which the world sent before call 59, 3.2.4 held; document you3.7, which the world sent before call 59, 3.2.4 held, though the hub still held it
+  the world the hub sent the canvas core before call 62, render_back 01JB4216A00030000000000005 (lane session A) dropped document you3.7, which the world sent before call 61, 3.2.5 held; document you3.8, which the world sent before call 61, 3.2.5 held, though the hub still held it
+  the world the hub sent the canvas core before call 82, render_back 01JB4216A00050000000000007 (lane session A) dropped session session E11, which the world sent before call 81, 5.3.6 held, though the hub still held it
+  the world the hub sent the canvas core before call 85, render_back 01JB4216A00080000000000001 (lane session A) dropped document A8.3, which the world sent before call 84, 8.1.2 held; document you8.2, which the world sent before call 84, 8.1.2 held, though the hub still held it
+  the world the hub sent the canvas core before call 87, 8.1.3 (lane session A) dropped document A8.3, which the world sent before call 86, 8.1.5 held; document you8.2, which the world sent before call 86, 8.1.5 held; document you8.4, which the world sent before call 86, 8.1.5 held, though the hub still held it
+  the world the hub sent the canvas core before call 88, 8.1.4 (lane session A) dropped document you8.2, which the world sent before call 86, 8.1.5 held; document you8.4, which the world sent before call 86, 8.1.5 held, though the hub still held it
+  the world the hub sent the canvas core before call 93, 8.2.5 (lane session B) dropped document A8.7, which the world sent before call 92, 8.2.6 held, though the hub still held it
+  Seeds 4216, 1, 2, 3, 5, 8, 3 rounds of 6 steps each, the canvas core holding each round's first answer while the rest arrive:
+  seed 4216, 4216.1.0: you shows you4216.1
+  seed 4216, 4216.1.1: session B shows B4216.2
+  seed 4216, 4216.1.2: session B shows B4216.2
+  seed 4216, 4216.1.3: session E1 starts
+  seed 4216, 4216.1.4: session B renders back B4216.2
+  seed 4216, 4216.1.5: session B shows B4216.3
+  seed 4216, 4216.1.6: you shows you4216.4
+  seed 4216, 4216.2.0: session B shows B4216.5
+  seed 4216, 4216.2.1: session E2 starts
+  seed 4216, 4216.2.2: session A shows A4216.6
+  seed 4216, 4216.2.3: you shows you4216.7
+  seed 4216, 4216.2.4: session E2 ends
+  seed 4216, 4216.2.5: you shows you4216.8
+  seed 4216, 4216.2.6: session E3 starts
+  seed 4216, 4216.3.0: session B shows B4216.9
+  seed 4216, 4216.3.1: session A shows A4216.6
+  seed 4216, 4216.3.2: session E3 ends
+  seed 4216, 4216.3.3: session E4 starts
+  seed 4216, 4216.3.4: session A renders back A4216.6
+  seed 4216, 4216.3.5: session A shows A4216.10
+  seed 4216, 4216.3.6: session B shows B4216.5
+  seed 1, 1.1.0: session B shows B1.1
+  seed 1, 1.1.1: session E5 starts
+  seed 1, 1.1.2: you shows you1.2
+  seed 1, 1.1.3: session B renders back B1.1
+  seed 1, 1.1.4: session B shows B1.1
+  seed 1, 1.1.5: session A shows A1.3
+  seed 1, 1.1.6: session A shows A1.3
+  seed 1, 1.2.0: session A shows A1.4
+  seed 1, 1.2.1: session E1 ends
+  seed 1, 1.2.2: session B renders back B1.1
+  seed 1, 1.2.3: session E5 ends
+  seed 1, 1.2.4: you shows you1.5
+  seed 1, 1.2.5: session B renders back B1.1
+  seed 1, 1.2.6: session E4 ends
+  seed 1, 1.3.0: session A shows A1.6
+  seed 1, 1.3.1: session B shows B1.7
+  seed 1, 1.3.2: you shows you1.2
+  seed 1, 1.3.3: session A shows A1.6
+  seed 1, 1.3.4: you shows you1.2
+  seed 1, 1.3.5: you shows you1.5
+  seed 1, 1.3.6: you shows you1.5
+  seed 2, 2.1.0: you shows you2.1
+  seed 2, 2.1.1: session A shows A2.2
+  seed 2, 2.1.2: session B shows B2.3
+  seed 2, 2.1.3: you shows you2.4
+  seed 2, 2.1.4: session A shows A2.2
+  seed 2, 2.1.5: session A renders back A2.2
+  seed 2, 2.1.6: session A renders back A2.2
+  seed 2, 2.2.0: session A shows A2.5
+  seed 2, 2.2.1: session A renders back A2.2
+  seed 2, 2.2.2: you shows you2.6
+  seed 2, 2.2.3: session B shows B2.7
+  seed 2, 2.2.4: session A shows A2.8
+  seed 2, 2.2.5: you shows you2.9
+  seed 2, 2.2.6: session A renders back A2.5
+  seed 2, 2.3.0: session A shows A2.10
+  seed 2, 2.3.1: session A renders back A2.10
+  seed 2, 2.3.2: session B renders back B2.3
+  seed 2, 2.3.3: you shows you2.6
+  seed 2, 2.3.4: session A renders back A2.10
+  seed 2, 2.3.5: session A renders back A2.10
+  seed 2, 2.3.6: session B shows B2.11
+  seed 3, 3.1.0: you shows you3.1
+  seed 3, 3.1.1: session E6 starts
+  seed 3, 3.1.2: session A renders back A3.2
+  seed 3, 3.1.3: session B shows B3.3
+  seed 3, 3.1.4: session B shows B3.4
+  seed 3, 3.1.5: session E7 starts
+  seed 3, 3.1.6: session B renders back B3.4
+  seed 3, 3.2.0: session A shows A3.5
+  seed 3, 3.2.1: session A renders back A3.5
+  seed 3, 3.2.2: session B shows B3.6
+  seed 3, 3.2.3: session A renders back A3.5
+  seed 3, 3.2.4: you shows you3.7
+  seed 3, 3.2.5: you shows you3.8
+  seed 3, 3.2.6: session E8 starts
+  seed 3, 3.3.0: session B shows B3.9
+  seed 3, 3.3.1: session B renders back B3.9
+  seed 3, 3.3.2: session B shows B3.10
+  seed 3, 3.3.3: session B renders back B3.6
+  seed 3, 3.3.4: session B shows B3.9
+  seed 3, 3.3.5: session B shows B3.9
+  seed 3, 3.3.6: session B renders back B3.10
+  seed 5, 5.1.0: you shows you5.1
+  seed 5, 5.1.1: session A shows A5.2
+  seed 5, 5.1.2: session E7 ends
+  seed 5, 5.1.3: session B renders back B5.3
+  seed 5, 5.1.4: session E8 ends
+  seed 5, 5.1.5: session B shows B5.4
+  seed 5, 5.1.6: session A renders back A5.2
+  seed 5, 5.2.0: you shows you5.5
+  seed 5, 5.2.1: session A shows A5.6
+  seed 5, 5.2.2: session A shows A5.7
+  seed 5, 5.2.3: session E9 starts
+  seed 5, 5.2.4: you shows you5.8
+  seed 5, 5.2.5: session E10 starts
+  seed 5, 5.2.6: session A shows A5.7
+  seed 5, 5.3.0: session A shows A5.9
+  seed 5, 5.3.1: session A renders back A5.7
+  seed 5, 5.3.2: session B renders back B5.4
+  seed 5, 5.3.3: session E9 ends
+  seed 5, 5.3.4: session A renders back A5.7
+  seed 5, 5.3.5: session E11 starts
+  seed 5, 5.3.6: session B shows B5.4
+  seed 8, 8.1.0: session A shows A8.1
+  seed 8, 8.1.1: session A renders back A8.1
+  seed 8, 8.1.2: you shows you8.2
+  seed 8, 8.1.3: session A shows A8.1
+  seed 8, 8.1.4: session A shows A8.3
+  seed 8, 8.1.5: you shows you8.4
+  seed 8, 8.1.6: session E6 ends
+  seed 8, 8.2.0: session B shows B8.5
+  seed 8, 8.2.1: you shows you8.2
+  seed 8, 8.2.2: session B shows B8.5
+  seed 8, 8.2.3: session A renders back A8.1
+  seed 8, 8.2.4: you shows you8.4
+  seed 8, 8.2.5: session B shows B8.6
+  seed 8, 8.2.6: session A shows A8.7
+  seed 8, 8.3.0: you shows you8.8
+  seed 8, 8.3.1: session B shows B8.9
+  seed 8, 8.3.2: you shows you8.2
+  seed 8, 8.3.3: session A shows A8.3
+  seed 8, 8.3.4: session E10 ends
+  seed 8, 8.3.5: session E12 starts
+  seed 8, 8.3.6: session E13 starts
+  In the order the core read them:
+  world: documents [w], sessions [session A, session B]
+  call:  W0 (deep_show of document w, lane session A)
+  world: documents [w, you4216.1], sessions [session A, session B]
+  call:  4216.1.0 (deep show of document you4216.1, lane you)
+  world: documents [w, you4216.1], sessions [session A, session B]
+  world: documents [w, you4216.1, B4216.2], sessions [session A, session B]
+  call:  4216.1.2 (deep_show of document B4216.2, lane session B)
+  world: documents [w, you4216.1, B4216.2], sessions [session A, session B, session E1]
+  call:  render_back 01JB4216B42160000000000002 (render_back of document B4216.2, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3], sessions [session A, session B, session E1]
+  call:  4216.1.5 (deep_show of document B4216.3, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4], sessions [session A, session B, session E1]
+  call:  4216.1.6 (deep show of document you4216.4, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5], sessions [session A, session B, session E1]
+  call:  4216.2.0 (deep_show of document B4216.5, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5], sessions [session A, session B, session E1]
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6], sessions [session A, session B, session E1, session E2]
+  call:  4216.2.2 (deep_show of document A4216.6, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7], sessions [session A, session B, session E1, session E2]
+  call:  4216.2.3 (deep show of document you4216.7, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8], sessions [session A, session B, session E1]
+  call:  4216.2.5 (deep show of document you4216.8, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9], sessions [session A, session B, session E1, session E3]
+  call:  4216.3.0 (deep_show of document B4216.9, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9], sessions [session A, session B, session E1, session E3]
+  call:  4216.3.1 (deep_show of document A4216.6, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10], sessions [session A, session B, session E1, session E4]
+  call:  4216.3.6 (deep_show of document B4216.5, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9], sessions [session A, session B, session E1, session E4]
+  call:  render_back 01JB4216A42160000000000006 (render_back of document A4216.6, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10], sessions [session A, session B, session E1, session E4]
+  call:  4216.3.5 (deep_show of document A4216.10, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1], sessions [session A, session B, session E1, session E4]
+  call:  1.1.0 (deep_show of document B1.1, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1], sessions [session A, session B, session E1, session E4]
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3], sessions [session A, session B, session E1, session E4, session E5]
+  call:  1.1.6 (deep_show of document A1.3, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1], sessions [session A, session B, session E1, session E4, session E5]
+  call:  render_back 01JB4216B00010000000000001 (render_back of document B1.1, lane session B)
+  call:  1.1.4 (deep_show of document B1.1, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2], sessions [session A, session B, session E1, session E4, session E5]
+  call:  1.1.2 (deep show of document you1.2, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4], sessions [session A, session B, session E1, session E4, session E5]
+  call:  1.2.0 (deep_show of document A1.4, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4], sessions [session A, session B, session E1, session E4, session E5]
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4], sessions [session A, session B, session E4, session E5]
+  call:  render_back 01JB4216B00010000000000001 (render_back of document B1.1, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5], sessions [session A, session B, session E4]
+  call:  1.2.4 (deep show of document you1.5, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4], sessions [session A, session B, session E4]
+  call:  render_back 01JB4216B00010000000000001 (render_back of document B1.1, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6], sessions [session A, session B]
+  call:  1.3.0 (deep_show of document A1.6, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7], sessions [session A, session B]
+  call:  1.3.1 (deep_show of document B1.7, lane session B)
+  call:  1.3.3 (deep_show of document A1.6, lane session A)
+  call:  1.3.2 (deep show of document you1.2, lane you)
+  call:  1.3.4 (deep show of document you1.2, lane you)
+  call:  1.3.5 (deep show of document you1.5, lane you)
+  call:  1.3.6 (deep show of document you1.5, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1], sessions [session A, session B]
+  call:  2.1.0 (deep show of document you2.1, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3], sessions [session A, session B]
+  call:  2.1.4 (deep_show of document A2.2, lane session A)
+  call:  2.1.2 (deep_show of document B2.3, lane session B)
+  call:  render_back 01JB4216A00020000000000002 (render_back of document A2.2, lane session A)
+  call:  render_back 01JB4216A00020000000000002 (render_back of document A2.2, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4], sessions [session A, session B]
+  call:  2.1.3 (deep show of document you2.4, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5], sessions [session A, session B]
+  call:  2.2.0 (deep_show of document A2.5, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7], sessions [session A, session B]
+  call:  2.2.3 (deep_show of document B2.7, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5], sessions [session A, session B]
+  call:  render_back 01JB4216A00020000000000002 (render_back of document A2.2, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8], sessions [session A, session B]
+  call:  2.2.4 (deep_show of document A2.8, lane session A)
+  call:  render_back 01JB4216A00020000000000005 (render_back of document A2.5, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9], sessions [session A, session B]
+  call:  2.2.5 (deep show of document you2.9, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6], sessions [session A, session B]
+  call:  2.2.2 (deep show of document you2.6, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10], sessions [session A, session B]
+  call:  2.3.0 (deep_show of document A2.10, lane session A)
+  call:  render_back 01JB4216B00020000000000003 (render_back of document B2.3, lane session B)
+  call:  render_back 01JB4216A00020000000000010 (render_back of document A2.10, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11], sessions [session A, session B]
+  call:  2.3.6 (deep_show of document B2.11, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10], sessions [session A, session B]
+  call:  render_back 01JB4216A00020000000000010 (render_back of document A2.10, lane session A)
+  call:  render_back 01JB4216A00020000000000010 (render_back of document A2.10, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11], sessions [session A, session B]
+  call:  2.3.3 (deep show of document you2.6, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1], sessions [session A, session B]
+  call:  3.1.0 (deep show of document you3.1, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1], sessions [session A, session B]
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2], sessions [session A, session B, session E6]
+  call:  render_back 01JB4216A00030000000000002 (render_back of document A3.2, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3], sessions [session A, session B, session E6]
+  call:  3.1.3 (deep_show of document B3.3, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4], sessions [session A, session B, session E6]
+  call:  3.1.4 (deep_show of document B3.4, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4], sessions [session A, session B, session E6, session E7]
+  call:  render_back 01JB4216B00030000000000004 (render_back of document B3.4, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5], sessions [session A, session B, session E6, session E7]
+  call:  3.2.0 (deep_show of document A3.5, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5], sessions [session A, session B, session E6, session E7]
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6], sessions [session A, session B, session E6, session E7]
+  call:  3.2.2 (deep_show of document B3.6, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7], sessions [session A, session B, session E6, session E7]
+  call:  3.2.4 (deep show of document you3.7, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5], sessions [session A, session B, session E6, session E7]
+  call:  render_back 01JB4216A00030000000000005 (render_back of document A3.5, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8], sessions [session A, session B, session E6, session E7]
+  call:  3.2.5 (deep show of document you3.8, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6], sessions [session A, session B, session E6, session E7]
+  call:  render_back 01JB4216A00030000000000005 (render_back of document A3.5, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9], sessions [session A, session B, session E6, session E7, session E8]
+  call:  3.3.0 (deep_show of document B3.9, lane session B)
+  call:  render_back 01JB4216B00030000000000009 (render_back of document B3.9, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10], sessions [session A, session B, session E6, session E7, session E8]
+  call:  3.3.2 (deep_show of document B3.10, lane session B)
+  call:  render_back 01JB4216B00030000000000006 (render_back of document B3.6, lane session B)
+  call:  3.3.5 (deep_show of document B3.9, lane session B)
+  call:  render_back 01JB4216B00030000000000010 (render_back of document B3.10, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1], sessions [session A, session B, session E6, session E7, session E8]
+  call:  5.1.0 (deep show of document you5.1, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2], sessions [session A, session B, session E6, session E7, session E8]
+  call:  5.1.1 (deep_show of document A5.2, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3], sessions [session A, session B, session E6, session E8]
+  call:  render_back 01JB4216B00050000000000003 (render_back of document B5.3, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4], sessions [session A, session B, session E6]
+  call:  render_back 01JB4216A00050000000000002 (render_back of document A5.2, lane session A)
+  call:  5.1.5 (deep_show of document B5.4, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5], sessions [session A, session B, session E6]
+  call:  5.2.0 (deep show of document you5.5, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5], sessions [session A, session B, session E6]
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6], sessions [session A, session B, session E6]
+  call:  5.2.1 (deep_show of document A5.6, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8], sessions [session A, session B, session E6, session E9]
+  call:  5.2.4 (deep show of document you5.8, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8], sessions [session A, session B, session E6, session E9, session E10]
+  call:  5.2.6 (deep_show of document A5.7, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9], sessions [session A, session B, session E6, session E9, session E10]
+  call:  5.3.0 (deep_show of document A5.9, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9], sessions [session A, session B, session E6, session E9, session E10]
+  call:  render_back 01JB4216B00050000000000004 (render_back of document B5.4, lane session B)
+  call:  render_back 01JB4216A00050000000000007 (render_back of document A5.7, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9], sessions [session A, session B, session E6, session E10, session E11]
+  call:  5.3.6 (deep_show of document B5.4, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9], sessions [session A, session B, session E6, session E10]
+  call:  render_back 01JB4216A00050000000000007 (render_back of document A5.7, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1], sessions [session A, session B, session E6, session E10, session E11]
+  call:  8.1.0 (deep_show of document A8.1, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2], sessions [session A, session B, session E6, session E10, session E11]
+  call:  8.1.2 (deep show of document you8.2, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1], sessions [session A, session B, session E6, session E10, session E11]
+  call:  render_back 01JB4216A00080000000000001 (render_back of document A8.1, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4], sessions [session A, session B, session E6, session E10, session E11]
+  call:  8.1.5 (deep show of document you8.4, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1], sessions [session A, session B, session E6, session E10, session E11]
+  call:  8.1.3 (deep_show of document A8.1, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3], sessions [session A, session B, session E6, session E10, session E11]
+  call:  8.1.4 (deep_show of document A8.3, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4, B8.5], sessions [session A, session B, session E10, session E11]
+  call:  8.2.0 (deep_show of document B8.5, lane session B)
+  call:  render_back 01JB4216A00080000000000001 (render_back of document A8.1, lane session A)
+  call:  8.2.2 (deep_show of document B8.5, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4, B8.5, B8.6, A8.7], sessions [session A, session B, session E10, session E11]
+  call:  8.2.6 (deep_show of document A8.7, lane session A)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4, B8.5, B8.6], sessions [session A, session B, session E10, session E11]
+  call:  8.2.5 (deep_show of document B8.6, lane session B)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4, B8.5, B8.6, A8.7], sessions [session A, session B, session E10, session E11]
+  call:  8.2.1 (deep show of document you8.2, lane you)
+  call:  8.2.4 (deep show of document you8.4, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4, B8.5, B8.6, A8.7, you8.8], sessions [session A, session B, session E10, session E11]
+  call:  8.3.0 (deep show of document you8.8, lane you)
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4, B8.5, B8.6, A8.7, you8.8], sessions [session A, session B, session E10, session E11]
+  world: documents [w, you4216.1, B4216.2, B4216.3, you4216.4, B4216.5, A4216.6, you4216.7, you4216.8, B4216.9, A4216.10, B1.1, A1.3, you1.2, A1.4, you1.5, A1.6, B1.7, you2.1, A2.2, B2.3, you2.4, A2.5, B2.7, A2.8, you2.9, you2.6, A2.10, B2.11, you3.1, A3.2, B3.3, B3.4, A3.5, B3.6, you3.7, you3.8, B3.9, B3.10, you5.1, A5.2, B5.3, B5.4, you5.5, A5.6, A5.7, you5.8, A5.9, A8.1, A8.3, you8.2, you8.4, B8.5, B8.6, A8.7, you8.8, B8.9], sessions [session A, session B, session E10, session E11]
+  call:  8.3.1 (deep_show of document B8.9, lane session B)
+  call:  8.3.3 (deep_show of document A8.3, lane session A)
+  call:  8.3.2 (deep show of document you8.2, lane you)
+  
+  12 !== 0
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4216/ac2-seeded.test.mjs:104:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 12,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+## ac3-3927-unchanged.test.mjs
+✔ #4216.48304ada #3927's suite passes unchanged (45855.800834ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 46314.088708

@@ -1324,6 +1324,7 @@ mod tests {
                 rules: Vec::new(),
             },
             twin: None,
+            description: None,
         };
         assert_eq!(
             check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,

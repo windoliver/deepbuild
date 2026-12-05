@@ -9,17 +9,16 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas_effects::emit::Options;
-use deep_canvas_effects::interp;
 use deep_canvas_effects::shipped::{self, PARTICLE_FLOATS};
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
-use deep_scene3d_render::{timed, Post, PostFrame, Profiler};
-use serde_json::Value;
+use deep_scene3d_render::{timed, Post, PostFrame};
 
 use crate::compile::{compile_with, Compiled};
-use crate::glow;
+pub use crate::handoff::{Effects, Emit, Haze, Settings, Sparks};
 use crate::reference::{target, upload, Camera};
-use crate::runner::{Bound, Runner, LINEAR};
+use crate::runner::{Runner, LINEAR};
+use crate::uniforms::Of;
 
 mod audit;
 pub use audit::{pass_ms, profiler};
@@ -27,103 +26,8 @@ use deep_canvas_effects::graph::Tex;
 use deep_canvas_effects::interp::Image;
 use deep_gpu::degradations::Pipelined as _;
 
-/// One particles@1 item: its compute operator's params, its seed and how its dots draw.
-#[derive(Clone, Debug, Default)]
-pub struct Sparks {
-    pub item: String,
-    /// `particles.*` params, by path.
-    pub params: BTreeMap<String, Value>,
-    pub count: u32,
-    pub seed: u32,
-    pub size_px: f64,
-    pub opacity: f64,
-    /// Its size in px and its opacity at birth and at death (#420: channels over life).
-    pub size: [f64; 2],
-    pub fade: [f64; 2],
-    /// #508: its opacity over life as up to 12 keys, each its place in life and its value, drawn
-    /// piecewise linear; empty draws `fade`.
-    pub fade_keys: Vec<(f64, f64)>,
-    /// Its color over life: up to four stops, each its place in life and a linear color, mixed
-    /// in OKLab.
-    pub stops: Vec<(f64, [f64; 3])>,
-    /// `dot`, `spark`, `puff` or `streak`, by its place in that list.
-    pub draw: u32,
-    /// A puff shaded at half resolution.
-    pub half: bool,
-    /// #449: an item the closed-form kernel writes (closed.wgsl), its frame's uniform words, one
-    /// block a dispatch (a ribbon's rows back along its length, #450), its bake's table words,
-    /// and the surface it follows as evaluated this frame; none for the shipped graph.
-    pub closed: Option<Closed>,
-    /// #450: a ribbon's segments, width in px, taper and fade; its columns hold count rows a
-    /// segment end.
-    pub ribbon: Option<(u32, f64, f64, f64)>,
-    /// #508: the effect item a preset's particles draw for (a plume's or an airflow's), timed as
-    /// its pass, and its declared cost, ns per px at its resolution; none for an item of its own.
-    pub effect: Option<String>,
-    pub cost_ns: Option<f64>,
-    /// #853: a stepped item's rows, the storage one of the document's operators wrote this
-    /// frame (its item and output), drawn in place of a dispatch of this draw's own.
-    pub rows: Option<(String, String)>,
-    /// #853: in an export, the item's buffer as its bake holds it for this frame, and its step.
-    pub baked: Option<(Arc<Vec<u8>>, u64)>,
-}
-
 /// #853: the draw of a stepped item's dots: grains, each over what is behind it.
 pub const GRAINS: u32 = 5;
-
-/// A closed-form item's frame uniform words, bake table words and surface (#449).
-type Closed = (Vec<Vec<u32>>, Arc<Vec<u32>>, Vec<f32>);
-
-/// What the look, the document and the session turn on this frame, and each effect's values.
-#[derive(Clone, Debug, Default)]
-pub struct Settings {
-    /// The look's `ground_3d` as `ground_3d.*` params, when its kind is grid.
-    pub grid: Option<BTreeMap<String, Value>>,
-    /// The key light's shadow, when a sun casts: `shadow.*` params and the sun's seed.
-    pub shadow: Option<(BTreeMap<String, Value>, u32)>,
-    pub sparks: Vec<Sparks>,
-    /// The selected items, by ID, and the outline's width in px.
-    pub selection: Vec<String>,
-    pub outline_width: u32,
-    /// The look's bloom as `bloom.*` params.
-    pub bloom: Option<BTreeMap<String, Value>>,
-    /// The bloom's lens dirt image, each pixel's value 0 to 1 (#418).
-    pub dirt: Option<Arc<Image>>,
-    /// Each role the effects read, linear.
-    pub roles: BTreeMap<String, [f64; 3]>,
-    /// The frame's time, s.
-    pub t: f64,
-    /// #462: the look's strokes on surfaces this frame, as the CPU laid them.
-    pub strokes: Option<Arc<Vec<crate::strokes::Dab>>>,
-    /// #508: the film effects' emission passes and the plumes' hazes, and whether the frame
-    /// reads back the color its checks read.
-    pub emits: Vec<Emit>,
-    pub hazes: Vec<Haze>,
-    pub checks: bool,
-    pub overdraw: bool,
-}
-
-/// #508: a wave field's or an arc's emission pass: its item, its kind, its operator and its
-/// params, its seed, its resolution's scale of the view, and the role its pass reads, its own
-/// item's color (two wave fields each draw in theirs), linear.
-#[derive(Clone, Debug)]
-pub struct Emit {
-    pub item: String,
-    pub kind: &'static str,
-    pub op: &'static str,
-    pub params: BTreeMap<String, Value>,
-    pub seed: u32,
-    pub scale: f64,
-    pub roles: BTreeMap<String, [f64; 3]>,
-}
-
-/// #508: a plume's haze: its item, its `haze.*` params and its seed.
-#[derive(Clone, Debug)]
-pub struct Haze {
-    pub item: String,
-    pub params: BTreeMap<String, Value>,
-    pub seed: u32,
-}
 
 /// The wrong programs, each reachable only through the binary's `--planted`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -158,58 +62,7 @@ pub use deep_canvas_effects::module::{
     ARC, CHECKS, GLOW, GRID, HAZE, OUTLINE, SHADOW, SPARKS, WAVE_FIELD,
 };
 
-pub struct Effects {
-    pub settings: Settings,
-    pub planted: Planted,
-    pub profiler: Option<Profiler>,
-    /// Each stage's runner, by its graph's ID.
-    runners: BTreeMap<String, Arc<Runner>>,
-    /// The chain's targets by index, with their sizes.
-    targets: Vec<([u32; 2], wgpu::TextureView)>,
-    /// How many of the targets the frame being planned has asked for: the rest are released.
-    used: usize,
-    /// #463: this frame's crop (PostFrame::crop), the scissor each pass draws inside.
-    crop: Option<[u32; 4]>,
-    /// What each pass operator's run bound last frame, in the frame's order, with its stage's ID.
-    bound: Vec<Option<(String, Bound)>>,
-    /// How many of them the frame being planned has bound: the rest are released.
-    passes: usize,
-    sparks: Option<SparkDraw>,
-    /// #462's strokes draw, built the first frame that lays a stroke.
-    strokes: Option<crate::strokes::Draw>,
-    /// #449's closed-form kernel, built the first frame an item needs it, and each item's bake
-    /// tables on the device, uploaded once per bake.
-    closed: Option<Arc<crate::closed::Closed>>,
-    closed_tables: BTreeMap<String, (Arc<Vec<u32>>, wgpu::Buffer)>,
-    /// The half-resolution puffs' half-size target, with the full size it was made for (#1173).
-    half: Option<([u32; 2], wgpu::TextureView)>,
-    /// The lens dirt on the GPU, with the image it holds; black with none.
-    dirt: Option<(Option<Arc<Image>>, wgpu::TextureView)>,
-    /// The document whose composed operators the chain runs, with the emitter's and the
-    /// check's planted programs: built into `docops` on the device at the next frame.
-    pub op_doc: Option<(Value, Options, deep_canvas_effects::check::CheckOptions)>,
-    /// The structural steps' planted programs (#483) the document's operators run under.
-    pub op_hooks: crate::docops::Hooks,
-    pub op_images: BTreeMap<String, Image>,
-    /// The document's composed pass and compute operators (#429), run in the effects chain.
-    pub docops: Option<crate::docops::DocOps>,
-    /// Each operator's resolution this frame, by item; 1 when not given.
-    pub op_resolution: BTreeMap<String, f64>,
-    /// A canonical render, where live-only operators draw their fallback.
-    pub op_canonical: bool,
-    /// What each operator drew last frame.
-    pub op_rows: Vec<crate::docops::Row>,
-    /// Each depth-video point set's last dispatch, by item (#503).
-    pub(crate) clouds: BTreeMap<String, crate::cloud::Held>,
-    /// #508: the color a check reads back this frame, copied where the document's operators
-    /// read the chain (before any display-only pass), when the settings ask for it.
-    checks: Option<([u32; 2], wgpu::Texture, wgpu::TextureView)>,
-    counts: Option<([u32; 2], wgpu::Texture, wgpu::TextureView)>,
-    /// The device everything above was made on (#1993): its epoch.
-    built_on: Option<u64>,
-}
-
-struct SparkDraw {
+pub(crate) struct SparkDraw {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     /// #853: grains, each drawn over what is behind it in place of adding to it.
@@ -288,6 +141,7 @@ impl Effects {
             crop: None,
             bound: Vec::new(),
             passes: 0,
+            uniforms: Default::default(),
             sparks: None,
             strokes: None,
             closed: None,
@@ -425,8 +279,7 @@ impl Effects {
         label: &'static str,
         id: &str,
         camera: &Camera,
-        params: &BTreeMap<String, Value>,
-        roles: &BTreeMap<String, [f64; 3]>,
+        of: Of,
         textures: &BTreeMap<&str, wgpu::TextureView>,
         out: wgpu::TextureView,
         size: [u32; 2],
@@ -445,7 +298,7 @@ impl Effects {
             })
             .collect();
         let refs: Vec<&wgpu::TextureView> = views.iter().collect();
-        let values = interp::inputs(&runner.compiled.checked, params, roles);
+        let values = self.uniforms.values(&runner, of, &self.settings);
         // The run at this place in the frame binds what it bound last frame, while its stage is
         // the same.
         let place = self.passes;
@@ -457,7 +310,7 @@ impl Effects {
             Some((stage, bound)) if stage == id => (stage, Some(bound)),
             _ => (id.to_string(), None),
         };
-        let bound = runner.rebind(device, held, &camera.frame(), size, &values, &refs);
+        let bound = runner.rebind(device, held, &camera.frame(), size, values, &refs);
         let groups = bound.groups.clone();
         self.bound[place] = Some((stage, bound));
         let (profiler, crop) = (self.profiler.clone(), self.crop);
@@ -556,7 +409,7 @@ impl Effects {
         &mut self,
         device: &Device,
         camera: &Camera,
-        s: &Sparks,
+        (i, s): (usize, &Sparks),
         target: wgpu::TextureView,
         depth: wgpu::TextureView,
         size: [u32; 2],
@@ -631,10 +484,10 @@ impl Effects {
             s.count.div_ceil(chunk).max(1)
         };
         for k in 0..chunks {
-            let mut params = s.params.clone();
-            params.insert("particles.offset".into(), Value::from(k * chunk));
-            let values = interp::inputs(&compute.compiled.checked, &params, &self.settings.roles);
-            let bound = compute.bind(d, &c.frame(), [1, 1], &values, &[], &[&draw.instances]);
+            let values = self
+                .uniforms
+                .values(&compute, Of::Spark(i, k * chunk), &self.settings);
+            let bound = compute.bind(d, &c.frame(), [1, 1], values, &[], &[&draw.instances]);
             dispatches.push((bound, (s.count - k * chunk).min(chunk)));
         }
         let mut uni: Vec<u8> = Vec::with_capacity(256);
@@ -856,7 +709,7 @@ impl Effects {
         &mut self,
         device: &Device,
         camera: &Camera,
-        e: &Emit,
+        (i, e): (usize, &Emit),
         small: (usize, [u32; 2]),
         target: wgpu::TextureView,
         depth: wgpu::TextureView,
@@ -871,8 +724,7 @@ impl Effects {
             label,
             e.op,
             &c,
-            &e.params,
-            &e.roles,
+            Of::Emit(i),
             &tex,
             out.clone(),
             small.1,
@@ -933,10 +785,10 @@ impl Effects {
         size: [u32; 2],
         jobs: &mut Vec<(String, Job)>,
     ) {
-        let roles = self.settings.roles.clone();
-        for h in self.settings.hazes.clone() {
+        for i in 0..self.settings.hazes.len() {
             let out = self.target(device, *next, size);
             *next += 1;
+            let h = &self.settings.hazes[i];
             let mut c = *camera;
             c.seed = h.seed;
             let tex = BTreeMap::from([("color", cur.clone())]);
@@ -946,8 +798,7 @@ impl Effects {
                 label,
                 "plume.haze@1",
                 &c,
-                &h.params,
-                &roles,
+                Of::Haze(i),
                 &tex,
                 out.clone(),
                 size,
@@ -1013,47 +864,6 @@ impl Effects {
             8,
         ))
     }
-
-    /// Builds the document's operators on the device, the first frame that needs them. On the
-    /// device that replaced a lost one (#1993) nothing made on the lost one is kept: each
-    /// pipeline and target is made again as its frame asks, and the operators are built again,
-    /// their carried state stepped from the start.
-    fn build_docops(&mut self, device: &Device) {
-        let replaced = self
-            .built_on
-            .replace(device.epoch)
-            .is_some_and(|e| e != device.epoch);
-        if replaced {
-            let kept = Effects::new(self.settings.clone(), self.planted);
-            let lost = std::mem::replace(self, kept);
-            self.profiler = lost.profiler;
-            self.op_doc = lost.op_doc;
-            self.op_hooks = lost.op_hooks;
-            self.op_images = lost.op_images;
-            self.op_resolution = lost.op_resolution;
-            self.op_canonical = lost.op_canonical;
-            self.built_on = Some(device.epoch);
-        }
-        if self.docops.is_some() {
-            return;
-        }
-        if let Some((doc, options, planted)) = &self.op_doc {
-            let mut ops = crate::docops::DocOps::with(
-                device,
-                doc,
-                *options,
-                *planted,
-                &[],
-                self.op_hooks,
-                BTreeMap::new(),
-            );
-            ops.hold_images(device, &self.op_images);
-            self.docops = Some(ops);
-        }
-        if let Some(ops) = self.docops.as_mut().filter(|_| replaced) {
-            ops.rebuild_after_loss();
-        }
-    }
 }
 
 impl Post for Effects {
@@ -1086,7 +896,8 @@ impl Post for Effects {
         self.used = 0;
         self.crop = frame.crop;
         self.passes = 0;
-        if let Some(grid) = &s.grid {
+        self.uniforms.begin();
+        if s.grid.is_some() {
             let out = self.target(device, next, size);
             next += 1;
             let tex = BTreeMap::from([("color", cur.clone()), ("depth", frame.depth.clone())]);
@@ -1097,8 +908,7 @@ impl Post for Effects {
                     GRID,
                     "grid.ground@1",
                     &camera,
-                    grid,
-                    &s.roles,
+                    Of::Grid,
                     &tex,
                     out.clone(),
                     size,
@@ -1106,13 +916,11 @@ impl Post for Effects {
             ));
             cur = out;
         }
-        if let (Some((params, seed)), Some(map), Some(light)) =
+        if let (Some((_, seed)), Some(map), Some(light)) =
             (&s.shadow, frame.shadow, frame.light_clip)
         {
             let out = self.target(device, next, size);
             next += 1;
-            let mut params = params.clone();
-            params.insert("light.clip".into(), Value::from(light.to_vec()));
             let tex = BTreeMap::from([
                 ("color", cur.clone()),
                 ("depth", frame.depth.clone()),
@@ -1127,8 +935,7 @@ impl Post for Effects {
                     SHADOW,
                     "shadow.resolve@1",
                     &c,
-                    &params,
-                    &s.roles,
+                    Of::Shadow(light),
                     &tex,
                     out.clone(),
                     size,
@@ -1154,16 +961,23 @@ impl Post for Effects {
         if s.overdraw {
             jobs.push((SPARKS.into(), self.counts_job(device, size)));
         }
-        for sp in &s.sparks {
-            let job = self.sparks_job(device, &camera, sp, cur.clone(), frame.depth.clone(), size);
+        for (i, sp) in s.sparks.iter().enumerate() {
+            let job = self.sparks_job(
+                device,
+                &camera,
+                (i, sp),
+                cur.clone(),
+                frame.depth.clone(),
+                size,
+            );
             jobs.push((SPARKS.into(), job));
         }
-        for e in &s.emits {
+        for (i, e) in s.emits.iter().enumerate() {
             let small = size.map(|n| ((f64::from(n) * e.scale).ceil() as u32).max(1));
             let job = self.emit_job(
                 device,
                 &camera,
-                e,
+                (i, e),
                 (next, small),
                 cur.clone(),
                 frame.depth.clone(),
@@ -1177,7 +991,7 @@ impl Post for Effects {
         if !s.selection.is_empty() {
             let out = self.target(device, next, size);
             next += 1;
-            let mut bits = vec![0u64; 16];
+            let mut bits = [0u64; 16];
             for id in &s.selection {
                 if let Some(&pick) = frame.picks.get(id) {
                     if pick > 0 && pick < 512 {
@@ -1185,13 +999,7 @@ impl Post for Effects {
                     }
                 }
             }
-            let params = BTreeMap::from([
-                ("selection.bits".to_string(), Value::from(bits)),
-                (
-                    "selection.width".to_string(),
-                    Value::from(s.outline_width.max(1)),
-                ),
-            ]);
+            let selection = Of::Selection(bits, s.outline_width.max(1));
             let tex = BTreeMap::from([("color", cur.clone()), ("ids", frame.ids.clone())]);
             jobs.push((
                 OUTLINE.into(),
@@ -1200,8 +1008,7 @@ impl Post for Effects {
                     OUTLINE,
                     "outline.select@1",
                     &camera,
-                    &params,
-                    &s.roles,
+                    selection,
                     &tex,
                     out.clone(),
                     size,
@@ -1243,11 +1050,8 @@ impl Post for Effects {
                 cur = o;
             }
         }
-        if let Some(bloom) = &s.bloom {
-            let (runs, mut params) = glow::chain(size, bloom);
-            if self.planted.dirt_overlay {
-                params.insert("bloom.overlay".into(), Value::from(1.0));
-            }
+        let overlay = self.planted.dirt_overlay;
+        if let Some(runs) = self.uniforms.glow(size, overlay, &self.settings) {
             let ids = [
                 if self.planted.without_karis {
                     "glow.down@1"
@@ -1279,8 +1083,7 @@ impl Post for Effects {
                     GLOW,
                     ids[r.stage],
                     &camera,
-                    &params,
-                    &s.roles,
+                    Of::Glow,
                     &tex,
                     out.clone(),
                     r.size,
@@ -1302,8 +1105,7 @@ impl Post for Effects {
                         GLOW,
                         "glow.up@1",
                         &camera,
-                        &params,
-                        &s.roles,
+                        Of::Glow,
                         &tex,
                         out.clone(),
                         size,
@@ -1331,6 +1133,7 @@ impl Post for Effects {
         // run that didn't happen had bound goes with it.
         self.targets.truncate(self.used);
         self.bound.truncate(self.passes);
+        self.uniforms.end(s);
         (jobs, Some(cur))
     }
 }
@@ -1385,31 +1188,7 @@ impl Post for Shared {
         };
         // The document's composed operators, after the shipped effects in the effects chain.
         let fx = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let marks: Vec<(String, f64, bool)> = match (&fx.docops, &fx.op_doc) {
-            (Some(ops), _) => ops
-                .ops
-                .iter()
-                .map(|o| {
-                    (
-                        o.mark.to_string(),
-                        o.declared_ns,
-                        ops.early.contains(&o.item),
-                    )
-                })
-                .collect(),
-            (None, Some((doc, ..))) => {
-                let early = crate::docops::feeders(doc);
-                crate::docops::marks(doc)
-                    .into_iter()
-                    .map(|(mark, ns)| {
-                        let item = crate::docops::item_of_mark(&mark).unwrap_or_default();
-                        let early = early.contains(item);
-                        (mark, ns, early)
-                    })
-                    .collect()
-            }
-            (None, None) => Vec::new(),
-        };
+        let marks = fx.operator_marks();
         drop(fx);
         let ns = |label: &str| {
             let op = match label {

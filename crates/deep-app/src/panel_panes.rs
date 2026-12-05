@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use gpui_kit::*;
 
 use crate::hosted::{styled, text_of, Rect};
-use crate::panel_tree::{Node, ROOT};
+use crate::panel_tree::{at, at_mut, child_key, number, Node, ROOT};
 
 const PANE_NODES: usize = 64;
 
@@ -26,13 +26,10 @@ fn placed(node: &Node, rect: Rect) -> StyleRefinement {
         .w(px(rect[2] as f32))
         .h(px(rect[3] as f32))
         .flex_none();
-    if node.ops.iter().any(|op| op.name == "absolute") {
+    if node.op("absolute").is_some() {
         style = style.absolute();
-        for op in &node.ops {
-            match (
-                op.name.as_str(),
-                crate::panel_tree::number(&op.args).map(px),
-            ) {
+        for (name, value) in &node.ops {
+            match (*name, number(value).map(px)) {
                 ("left", Some(value)) => style = style.left(value),
                 ("top", Some(value)) => style = style.top(value),
                 _ => {}
@@ -43,16 +40,11 @@ fn placed(node: &Node, rect: Rect) -> StyleRefinement {
 }
 
 fn fixed(node: &Node) -> bool {
-    ["w", "h"]
-        .iter()
-        .all(|name| node.ops.iter().any(|op| op.name == *name))
+    ["w", "h"].iter().all(|name| node.op(name).is_some())
 }
 
 fn scrolls(node: &Node) -> bool {
-    node.ops
-        .iter()
-        .any(|op| op.name.starts_with("overflow_") && op.name.ends_with("scroll"))
-        || node.children.iter().any(scrolls)
+    node.op("overflow_y_scroll").is_some() || node.children.iter().any(scrolls)
 }
 
 fn plain(node: &Node) -> Div {
@@ -89,14 +81,14 @@ impl Panes {
         let Some((pane, rest)) = self.pane_of(key) else {
             return Relabeled::Uncut;
         };
-        let parent = key.rfind('.').and_then(|end| tree.at(&key[..end]));
+        let parent = key.rfind('.').and_then(|end| at(tree, &key[..end]));
         if !parent.is_some_and(fixed) {
             return Relabeled::Resized;
         }
         pane.update(cx, |pane, cx| {
             let within = format!("{ROOT}{rest}");
-            if let Some(node) = pane.node.at_mut(&within) {
-                node.label = Some(text.to_owned());
+            if let Some(node) = at_mut(&mut pane.node, &within) {
+                node.text = Some(text.to_owned());
             }
             cx.notify();
         });
@@ -116,7 +108,7 @@ impl Panes {
             el = el.child(text);
         }
         for (index, child) in node.children.iter().enumerate() {
-            el = el.child(self.drawn(child, &Node::child_key(key, index)));
+            el = el.child(self.drawn(child, &child_key(key, index)));
         }
         el.into_any_element()
     }
@@ -140,7 +132,7 @@ fn cut_at(
     }
     *at += 1;
     for (index, child) in node.children.iter().enumerate() {
-        cut_at(child, &Node::child_key(key, index), bounds, at, cut, cx)?;
+        cut_at(child, &child_key(key, index), bounds, at, cut, cx)?;
     }
     Some(())
 }

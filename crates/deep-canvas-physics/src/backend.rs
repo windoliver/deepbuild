@@ -4,7 +4,7 @@
 //! `move_character` (#1919) keep every spatial query and character move behind it, and
 //! `drive_vehicle` (#251) every vehicle's; the hash reads `canonical` (golden.rs).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::ops;
 use serde_json::Value;
@@ -19,8 +19,10 @@ use crate::occurrence::Raw;
 /// (#2371).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Targets {
-    /// body → position, m; its rotation stays its pose's.
+    /// body → position, m; its rotation is its entry in `turns`, `[x, y, z, w]`, or its pose's.
     pub poses: BTreeMap<String, [f64; 3]>,
+    pub turns: BTreeMap<String, [f64; 4]>,
+    pub quats: BTreeSet<String>,
     pub motors: BTreeMap<String, f64>,
     /// joint → coordinate, in the solve's order.
     pub coords: Vec<(String, f64)>,
@@ -198,6 +200,7 @@ pub struct JointState {
     /// `joint_coordinate`: a hinge's angle between its bodies plus 360° a turn, deg; a slider's
     /// travel, m; none for another kind.
     pub coordinate: Option<f64>,
+    pub velocity: Option<f64>,
     /// N and N·m: its locks' and limits' impulses over the substep they came from, never its
     /// motor's.
     pub force: f64,

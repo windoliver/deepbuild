@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::history::{
     self as rules, Entry, Grid, History, Mode, Move, Plan, Schedule,
 };
@@ -13,13 +12,15 @@ use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_scene3d_render::history::Frame;
 use deep_scene3d_render::surface::Surface;
-use serde_json::{json, Value};
 
+use crate::refusal::Refusal;
 use crate::session3::{self, Drawn, Opened};
-use crate::{refused, App, Planted};
+use crate::view3d_args::Inputs;
+use crate::view3d_reply::Shows;
+use crate::{App, Planted};
 
 /// The scene at a grid step's time, as the session evaluates it.
-pub(super) type FrameAt<'a> = dyn FnMut(&mut App, i64) -> Result<Arc<Scene>, Value> + 'a;
+pub(super) type FrameAt<'a> = dyn FnMut(&mut App, i64) -> Result<Arc<Scene>, Refusal> + 'a;
 
 /// How a frame was reached.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,92 +32,18 @@ pub(super) enum Reach {
     Release,
 }
 
-/// The call's frame-history inputs.
-pub(super) struct Inputs {
-    /// The view's frame cap; the call's `fps` when it names none.
-    cap: Option<u64>,
-    /// `(after, ms)`: the display frames a stall misses.
-    stalls: Vec<(u64, u64)>,
-    /// `(after, through, release)`: a scrub's frames and the one it lets go on.
-    scrubs: Vec<(u64, Vec<u64>, u64)>,
-    /// `(frame, azimuth°)`: your hand's orbit, from that frame on.
-    cameras: Vec<(u64, f64)>,
-    /// The determinism check's times, in flicks.
-    pub determinism: Option<Vec<i64>>,
-    /// Of the frames played, the one alone that draws (the determinism check's played side).
-    pub draw_only: Option<u64>,
-    /// Each frame reports its 128-bit pixel hash (the determinism check's sides).
-    hash128: bool,
-}
-
-impl Inputs {
-    pub fn cap(&self) -> Option<u64> {
-        self.cap
-    }
-
-    /// Whether each frame's 128-bit pixel hash is taken: for a side of the determinism check,
-    /// and under the planted check that hashes the frames this view shows.
-    pub fn hashes(&self, planted: Option<Planted>) -> bool {
-        self.hash128
-            || self.determinism.is_some() && planted == Some(Planted::DeterminismHashesLiveView)
-    }
-}
-
-pub(super) fn inputs(call: &Value) -> Result<Inputs, Value> {
-    let bad = |what: &str| refused("bad_input", what);
-    let list = |key: &str| call[key].as_array().cloned().unwrap_or_default();
-    let mut stalls = Vec::new();
-    for s in list("stalls") {
-        match (s["after"].as_u64(), s["ms"].as_u64()) {
-            (Some(after), Some(ms)) => stalls.push((after, ms)),
-            _ => return Err(bad("a stall is {after, ms}")),
-        }
-    }
-    let mut scrubs = Vec::new();
-    for s in list("scrubs") {
-        let through: Option<Vec<u64>> = s["through"]
-            .as_array()
-            .map(|t| t.iter().filter_map(Value::as_u64).collect());
-        match (s["after"].as_u64(), through, s["release"].as_u64()) {
-            (Some(after), Some(through), Some(release)) => scrubs.push((after, through, release)),
-            _ => return Err(bad("a scrub is {after, through: [frame], release}")),
-        }
-    }
-    let mut cameras = Vec::new();
-    for v in list("viewer") {
-        if let (Some(frame), Some(c)) = (v["frame"].as_u64(), v.get("camera")) {
-            let azimuth = c["azimuth"]
-                .as_f64()
-                .ok_or_else(|| bad("a viewer's camera is {azimuth: deg}"))?;
-            cameras.push((frame, azimuth));
-        }
-    }
-    let determinism = match call.pointer("/determinism/at_times") {
-        None => None,
-        Some(t) => Some(
-            t.as_array()
-                .and_then(|t| t.iter().map(Value::as_i64).collect::<Option<Vec<_>>>())
-                .ok_or_else(|| bad("determinism.at_times lists times in flicks"))?,
-        ),
-    };
-    Ok(Inputs {
-        cap: call["cap"].as_u64().filter(|c| *c > 0),
-        stalls,
-        scrubs,
-        cameras,
-        determinism,
-        draw_only: call["draw_only"].as_u64(),
-        hash128: call["hash128"].as_bool().unwrap_or(false),
-    })
-}
-
 /// The report of a frame drawn without history: at its own t.
-pub(super) fn plain(t: i64) -> Value {
-    json!({"mode": "none", "shows": t, "window": [], "rendered": []})
+pub(super) fn plain(t: i64) -> Shows {
+    Shows {
+        mode: "none",
+        shows: t,
+        window: Vec::new(),
+        rendered: Vec::new(),
+    }
 }
 
 /// A frame's 128-bit pixel hash on the GPU (#1897's), as 32 hex digits, of its BGRA `bytes`.
-pub(super) fn hash128(app: &mut App, bgra: &[u8], size: [u32; 2]) -> Result<String, Value> {
+pub(super) fn hash128(app: &mut App, bgra: &[u8], size: [u32; 2]) -> Result<String, Refusal> {
     use deep_gpu::pixel_hash::{Format, PixelHash};
     let rgba: Vec<u8> = bgra
         .as_chunks::<4>()
@@ -136,82 +63,8 @@ pub(super) fn hash128(app: &mut App, bgra: &[u8], size: [u32; 2]) -> Result<Stri
                 Format::Rgba8,
             )
         })
-        .map_err(|e| refused("render_thread", e))?;
+        .map_err(|e| Refusal::new("render_thread", e))?;
     Ok(sums.iter().map(|b| format!("{b:02x}")).collect())
-}
-
-/// The same-machine determinism check after the call's frames (#173; Determinism): at each of
-/// `at_times`, a canonical render played to it (every frame evaluated from 0, that one drawn)
-/// against one sought to it (a cold evaluation jumped from a second later), by 128-bit pixel
-/// hash. The planted check hashes this view's live frames instead: the one it showed at t
-/// against the view jumped to t as it now stands, your hand's turn included.
-pub(super) fn determinism(
-    app: &mut App,
-    out: &str,
-    call: &Value,
-    at_times: &[i64],
-    fps: u64,
-    (planted, shown, azimuth): (bool, &std::collections::BTreeMap<u64, String>, f64),
-) -> Result<Value, Value> {
-    let flicks = super::FLICKS_PER_SECOND as i128;
-    let mut rows = Vec::new();
-    let mut pass = true;
-    for &t in at_times {
-        let n = (i128::from(t) * i128::from(fps) / flicks) as u64;
-        // This call's document and look; nothing a canonical render never reads.
-        let side = |fields: Value| -> Value {
-            let mut c = call.clone();
-            if let (Some(o), Some(f)) = (c.as_object_mut(), fields.as_object()) {
-                for k in [
-                    "determinism",
-                    "stalls",
-                    "scrubs",
-                    "capture",
-                    "targets",
-                    "timings",
-                    "seeks",
-                    "viewer",
-                    "surface",
-                    "class",
-                    "from",
-                    "frames",
-                ] {
-                    o.remove(k);
-                }
-                o.insert("hash128".into(), json!(true));
-                o.extend(f.clone());
-            }
-            c
-        };
-        let seek = json!({"from": n + fps, "frames": 2, "seeks": [{"after": n + fps, "to": n}]});
-        let mut hash_of = |c: Value| -> Result<String, Value> {
-            let reply = super::run(app, out, &c)?;
-            reply["frames"]
-                .as_array()
-                .and_then(|f| f.iter().rev().find(|f| f["frame"] == n))
-                .and_then(|f| f["pixel_hash128"].as_str())
-                .map(str::to_string)
-                .ok_or_else(|| refused("render_failed", format!("determinism: no frame {n} drawn")))
-        };
-        let (play, seek) = if planted {
-            let mut live = seek;
-            live["viewer"] = json!([{"frame": 0, "camera": {"azimuth": azimuth}}]);
-            let play = shown.get(&n).cloned();
-            (
-                play.ok_or_else(|| refused("render_failed", "determinism: frame not shown"))?,
-                hash_of(side(live))?,
-            )
-        } else {
-            let mut sought = seek;
-            sought["class"] = json!("export");
-            sought["draw_only"] = json!(n);
-            let played = json!({"class": "export", "from": 0, "frames": n + 1, "draw_only": n});
-            (hash_of(side(played))?, hash_of(side(sought))?)
-        };
-        pass &= play == seek;
-        rows.push(json!({"t": t, "play": {"pixel_hash": play}, "seek": {"pixel_hash": seek}}));
-    }
-    Ok(json!({"result": if pass { "PASS" } else { "FAIL" }, "frames": rows}))
 }
 
 /// The frames a call draws, in order, with how each was reached: `frames` of them from `from`,
@@ -278,23 +131,6 @@ pub(super) fn hand(inputs: &Inputs, n: u64, from: u64, now: f64) -> f64 {
         .map_or(now, |(_, a)| *a)
 }
 
-/// The camera `scene` draws through with your hand's turn `azimuth`: the document's own at 0.
-pub(super) fn turn(doc: &Value, scene: &mut Scene, t: i64, azimuth: f64) -> Result<(), Value> {
-    if azimuth == 0.0 {
-        return Ok(());
-    }
-    let program =
-        deep_canvas_scene3d::frames::Frames::compile(doc).map_err(|r| refused(r.code, r.path))?;
-    let offsets = Offsets {
-        azimuth,
-        ..Offsets::default()
-    };
-    scene.camera =
-        deep_canvas_scene3d::frames::turned_camera(doc, &program, scene, t, scene.size, &offsets)
-            .map_err(|r| refused(r.code, r.path))?;
-    Ok(())
-}
-
 /// A view's frame history over one call.
 pub(super) struct Run {
     look: History,
@@ -316,7 +152,7 @@ impl Run {
         cap: Option<u64>,
         fps: u64,
         planted: Option<Planted>,
-    ) -> Result<Option<Run>, Value> {
+    ) -> Result<Option<Run>, Refusal> {
         if !look.history.on() {
             return Ok(None);
         }
@@ -324,8 +160,8 @@ impl Run {
             Some(Planted::GridAtRefresh) => fps,
             _ => cap.unwrap_or(fps),
         };
-        let grid =
-            Grid::of(&look.history, cap as u32, None, 0).map_err(|e| refused("bad_input", e))?;
+        let grid = Grid::of(&look.history, cap as u32, None, 0)
+            .map_err(|e| Refusal::new("bad_input", e))?;
         let past = u32::from(planted == Some(Planted::KeepsFramePastWindow));
         Ok(Some(Run {
             look: look.history.clone(),
@@ -345,8 +181,8 @@ impl Run {
         t: i64,
         reach: Reach,
         azimuth: f64,
-        still: &mut dyn FnMut(i64, i64) -> Result<bool, Value>,
-    ) -> Result<(i64, Plan), Value> {
+        still: &mut dyn FnMut(i64, i64) -> Result<bool, Refusal>,
+    ) -> Result<(i64, Plan), Refusal> {
         let k = self.grid.index(t);
         let how = match reach {
             Reach::Scrub => Move::Scrub,
@@ -361,7 +197,7 @@ impl Run {
 
     /// The frame's report: what drew it, the grid time it shows, the window's grid times it
     /// resolved and those it rendered.
-    pub fn report(&self, t: i64, k: i64, plan: &Plan) -> Value {
+    pub fn report(&self, t: i64, k: i64, plan: &Plan) -> Shows {
         let at = |es: &mut dyn Iterator<Item = &Entry>| -> Vec<i64> {
             es.map(|e| self.grid.at(e.k)).collect()
         };
@@ -370,13 +206,19 @@ impl Run {
             _ => "antialias",
         };
         match plan {
-            Plan::Plain => json!({"mode": "none", "shows": t, "window": [], "rendered": []}),
-            Plan::Same => {
-                json!({"mode": mode, "shows": self.grid.at(k), "window": at(&mut self.schedule.entries()), "rendered": []})
-            }
-            Plan::Window { render, resolve } => json!({
-                "mode": mode, "shows": self.grid.at(k), "window": at(&mut resolve.iter()), "rendered": at(&mut render.iter()),
-            }),
+            Plan::Plain => plain(t),
+            Plan::Same => Shows {
+                mode,
+                shows: self.grid.at(k),
+                window: at(&mut self.schedule.entries()),
+                rendered: Vec::new(),
+            },
+            Plan::Window { render, resolve } => Shows {
+                mode,
+                shows: self.grid.at(k),
+                window: at(&mut resolve.iter()),
+                rendered: at(&mut render.iter()),
+            },
         }
     }
 
@@ -394,14 +236,14 @@ impl Run {
         base: Surface,
         frame_at: &mut FrameAt,
         read: (bool, bool),
-    ) -> Result<Drawn, Value> {
+    ) -> Result<Drawn, Refusal> {
         let (render, resolve) = match plan {
             Plan::Window { render, resolve } => (render, resolve),
             _ => {
                 return self
                     .last
                     .clone()
-                    .ok_or_else(|| refused("render_failed", "no frame drawn to show again"));
+                    .ok_or_else(|| Refusal::new("render_failed", "no frame drawn to show again"));
             }
         };
         let scale = match self.look.mode {
@@ -438,7 +280,8 @@ impl Run {
             }
         }
         session3::history(app, None, base, [0, 0])?;
-        let d = drawn.ok_or_else(|| refused("render_failed", "a window plan renders its frame"))?;
+        let d = drawn
+            .ok_or_else(|| Refusal::new("render_failed", "a window plan renders its frame"))?;
         self.drew = Some(scale);
         self.last = Some(d.clone());
         Ok(d)

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: edges.rs is a Rust file run as deep-physics-rapier's integration test acceptance_4363_edges (crates/deep-physics-rapier/tests/acceptance_4363_edges.rs), by cargo test -p deep-physics-rapier --test acceptance_4363_edges as the README says; no file here is a vitest file, so none is listed timed or slow" }

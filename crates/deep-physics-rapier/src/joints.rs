@@ -38,7 +38,7 @@ pub(crate) fn packed(past: u32, turns: i32) -> u128 {
 /// bodies' velocities (deg), and each dynamic body's speed and turn rate.
 #[derive(Default)]
 pub(crate) struct Start {
-    hinges: Vec<(ImpulseJointHandle, f64, f64)>,
+    hinges: Vec<(usize, f64, f64)>,
     bodies: Vec<(usize, f32, f32)>,
 }
 
@@ -83,8 +83,9 @@ impl Rapier {
         let hinges = self
             .joints
             .iter()
-            .filter(|(_, _, k)| *k == JointKind::Hinge)
-            .filter_map(|(_, h, _)| Some((*h, self.angle(*h)?, self.turn_rate(*h)?)))
+            .enumerate()
+            .filter(|(_, (_, _, k))| *k == JointKind::Hinge)
+            .filter_map(|(i, (_, h, _))| Some((i, self.angle(*h)?, self.turn_rate(*h)?)))
             .collect();
         let bodies = self
             .bodies
@@ -102,12 +103,12 @@ impl Rapier {
     /// After the step: each hinge's turn counted, and the faults of each cap the step met.
     pub(crate) fn turned(&mut self, s: &Start) -> Vec<Raw> {
         let mut out = Vec::new();
-        for (h, a0, rate) in &s.hinges {
+        for (i, a0, rate) in &s.hinges {
+            let (id, h, _) = &self.joints[*i];
             let Some(a1) = self.angle(*h) else { continue };
             let crossed = turn(*a0, a1);
-            let id = self.joints.iter().find(|j| j.1 == *h).map(|j| j.0.clone());
             if rate.abs() >= 180.0 && self.twin != Twin::SpeedCapSilent {
-                out.extend(id.as_deref().map(|id| fault(id, "speed_cap")));
+                out.push(fault(id, "speed_cap"));
             }
             if crossed != 0 {
                 if let Some(j) = self.world.impulse_joints.get_mut(*h, false) {
@@ -157,7 +158,12 @@ impl Rapier {
     }
 
     pub(crate) fn motor_load(&self, h: ImpulseJointHandle, kind: JointKind) -> f32 {
-        let Some(j) = self.world.impulse_joints.get(h).filter(|j| j.data.is_enabled()) else {
+        let Some(j) = self
+            .world
+            .impulse_joints
+            .get(h)
+            .filter(|j| j.data.is_enabled())
+        else {
             return 0.0;
         };
         let p = &self.world.integration_parameters;
@@ -193,6 +199,26 @@ impl Rapier {
         }
     }
 
+    pub(crate) fn speed(
+        &self,
+        (b1, b2): (RigidBodyHandle, RigidBodyHandle),
+        data: &GenericJoint,
+        kind: JointKind,
+    ) -> Option<f64> {
+        let (r1, r2) = (self.world.bodies.get(b1)?, self.world.bodies.get(b2)?);
+        let f1 = *r1.position() * data.local_frame1;
+        let axis = f1.rotation * Vector::X;
+        match kind {
+            JointKind::Hinge => Some(f64::from((r2.angvel() - r1.angvel()).dot(axis)).to_degrees()),
+            JointKind::Slider => {
+                let f2 = *r2.position() * data.local_frame2;
+                let v = r2.velocity_at_point(f2.translation) - r1.velocity_at_point(f1.translation);
+                Some(f64::from(v.dot(axis)))
+            }
+            _ => None,
+        }
+    }
+
     /// The planted twin's restore: every hinge's turn count dropped.
     pub(crate) fn drop_turns(&mut self) {
         for (_, h, _) in &self.joints {
@@ -202,7 +228,7 @@ impl Rapier {
         }
     }
 
-    /// Each watched output's reading now: a joint's coordinate, or its force.
+    /// Each watched output's reading now: a joint's coordinate, its speed, or its force.
     pub(crate) fn readings(&self) -> Vec<Option<f64>> {
         if self.watched.is_empty() {
             return Vec::new();
@@ -214,17 +240,32 @@ impl Rapier {
             .map(|(_, o)| {
                 if o.read == Read::ContactForce {
                     let (_, h) = self.bodies.iter().find(|(id, _)| *id == o.from)?;
-                    let (_, pushes) = self.pushes(&self.world.bodies[*h]);
+                    let (_, pushes, _) = self.pushes(&self.world.bodies[*h]);
                     return Some(contact_force(&pushes, &o.with, rate));
                 }
                 let s = states.iter().find(|s| s.id == o.from)?;
                 match o.read {
                     Read::JointCoordinate => s.coordinate,
+                    Read::JointVelocity => s.velocity,
                     Read::MotorForce => Some(s.motor),
                     _ => Some(s.force),
                 }
             })
             .collect()
+    }
+
+    pub(crate) fn speeds_before_inputs(
+        &self,
+        mut now: Vec<Option<f64>>,
+        before_inputs: Vec<Option<f64>>,
+    ) -> Vec<Option<f64>> {
+        let watched = self.watched.iter().zip(&mut now).zip(before_inputs);
+        for (((_, o), reading), before) in watched {
+            if o.read == Read::JointVelocity {
+                *reading = before;
+            }
+        }
+        now
     }
 
     /// The crossings the step just run wrote: each watched level its output's reading passed
@@ -234,6 +275,7 @@ impl Rapier {
         let mut out = Vec::new();
         let h = self.step_flicks;
         let t0 = (self.step as i64 - 1) * h;
+        let at_step = self.module.is("joint_velocity_crossing_at_step");
         for (((output, o), r0), r1) in self.watched.iter().zip(before).zip(&after) {
             let (Some(r0), Some(r1)) = (r0, r1) else {
                 continue;
@@ -246,7 +288,10 @@ impl Rapier {
                 } else {
                     continue;
                 };
-                let at = (level - r0) / (r1 - r0) * h as f64;
+                let at = match at_step && o.read == Read::JointVelocity {
+                    true => h as f64,
+                    false => (level - r0) / (r1 - r0) * h as f64,
+                };
                 out.push(Raw {
                     kind: code("crossing").expect("a physics kind"),
                     a: o.from.clone(),
@@ -265,8 +310,8 @@ impl Rapier {
         out
     }
 
-    pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>) {
-        let mut net = Vector::ZERO;
+    pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>, u32) {
+        let (mut net, mut contacts) = (Vector::ZERO, 0);
         let mut by_body: BTreeMap<String, Vector> = BTreeMap::new();
         for c in rb.colliders() {
             for pair in self.world.contact_pairs_with(*c) {
@@ -277,6 +322,7 @@ impl Rapier {
                 };
                 let impulse = pair.total_impulse() * sign;
                 net += impulse;
+                contacts += u32::from(pair.has_any_active_contact());
                 if let Some(u) = self.uses.get(&other) {
                     *by_body.entry(u.body.clone()).or_insert(Vector::ZERO) += impulse;
                 }
@@ -286,7 +332,7 @@ impl Rapier {
             with,
             impulse: [v.x, v.y, v.z].map(f64::from),
         });
-        (net, pushes.collect())
+        (net, pushes.collect(), contacts)
     }
 
     /// #2248: what an output reads of body `rb` beside its pose and velocity: its mass, kg, its
@@ -295,12 +341,9 @@ impl Rapier {
     pub(crate) fn measured(&self, rb: &RigidBody) -> BodyState {
         let energy =
             rb.kinetic_energy() + rb.gravitational_potential_energy(0.0, self.world.gravity);
-        let pairs = rb.colliders().iter();
-        let pairs = pairs.flat_map(|c| self.world.contact_pairs_with(*c));
         BodyState {
             mass: f64::from(rb.mass()),
             energy: f64::from(energy),
-            contacts: pairs.filter(|p| p.has_any_active_contact()).count() as u32,
             ..BodyState::default()
         }
     }
@@ -317,11 +360,17 @@ impl Rapier {
                     .get(*h)
                     .map_or(0, |j| j.data.user_data);
                 let (force, torque) = self.load(*h).unwrap_or_default();
+                let velocity = self
+                    .world
+                    .impulse_joints
+                    .get(*h)
+                    .and_then(|j| self.speed((j.body1(), j.body2()), &j.data, *kind));
                 JointState {
                     id: id.clone(),
                     turns: turns(u),
                     past: past(u),
                     coordinate: self.coordinate(*h, *kind),
+                    velocity,
                     force: f64::from(force),
                     torque: f64::from(torque),
                     motor: f64::from(self.motor_load(*h, *kind)),
@@ -333,6 +382,35 @@ impl Rapier {
             all.extend(self.link_states());
             all.sort_by(|a, b| a.id.cmp(&b.id));
         }
+        self.planted_speeds(&mut all);
         all
+    }
+
+    fn planted_speeds(&self, all: &mut [JointState]) {
+        let (coordinate, zero) = (
+            self.module.is("joint_velocity_reads_coordinate"),
+            self.module.is("joint_velocity_reads_zero"),
+        );
+        let from_last_step = self.module.is("joint_velocity_from_last_step");
+        let rate = 1.0 / f64::from(self.world.integration_parameters.dt);
+        for s in all.iter_mut().filter(|s| s.velocity.is_some()) {
+            let last = self.last_coordinates.iter().find(|(id, _)| *id == s.id);
+            if coordinate {
+                s.velocity = s.coordinate;
+            } else if zero {
+                s.velocity = Some(0.0);
+            } else if from_last_step {
+                let before = last.map_or(0.0, |(_, c)| *c);
+                s.velocity = s.coordinate.map(|c| (c - before) * rate);
+            }
+        }
+    }
+
+    pub(crate) fn hold_coordinates_after_step(&mut self) {
+        if self.module.is("joint_velocity_from_last_step") {
+            let states = self.joint_states().into_iter();
+            self.coordinates_after_step =
+                states.filter_map(|s| Some((s.id, s.coordinate?))).collect();
+        }
     }
 }

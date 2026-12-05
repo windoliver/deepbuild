@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/canvas.ts": [
+    {
+      "find": [
+        "    const supersedes = (q: Queued): boolean => q.revises === revises && (whole || (key !== undefined && q.key === key));"
+      ],
+      "wrong": [
+        "    const supersedes = (_q: Queued): boolean => false;"
+      ]
+    }
+  ]
+}
