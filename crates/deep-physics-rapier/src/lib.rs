@@ -100,6 +100,9 @@ pub enum Twin {
     CoordinateWraps,
     /// A restored checkpoint keeps no turn count.
     CheckpointDropsTurns,
+    FlatHitAfterSolve,
+    FlatTouchingKept,
+    FlatLookupPerStep,
     /// The backend caps as before but writes no `fault {kind: speed_cap}`.
     SpeedCapSilent,
     FollowKeepsRotation,
@@ -235,6 +238,7 @@ pub struct Rapier {
     step_flicks: i64,
     /// #523's planted twin, if any.
     pub twin: Twin,
+    pub module: deep_canvas_physics::Planted,
     last_coordinates: Vec<(String, f64)>,
     coordinates_after_step: Vec<(String, f64)>,
     motors: Vec<(String, ImpulseJointHandle, JointKind, Motor)>,
@@ -835,10 +839,9 @@ impl Backend for Rapier {
         tally("build");
         self.flat = None;
         if w.dimensions == 2 && self.twin != Twin::FlatOnRapier3d {
-            self.flat = Some(dim2::World2::build(
-                w,
-                self.twin != Twin::ShapelessMassIgnored,
-            )?);
+            let mut flat = dim2::World2::build(w, self.twin != Twin::ShapelessMassIgnored)?;
+            flat.twin = self.twin;
+            self.flat = Some(flat);
             return Ok(());
         }
         let mut out = Vec::new();

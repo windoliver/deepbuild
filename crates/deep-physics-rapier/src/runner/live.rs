@@ -64,6 +64,7 @@ impl Run {
             rebuild_uses: self.rebuild_uses,
             reads_twice: self.reads_twice,
             through: self.through,
+            module: self.module,
             acceleration: self.acceleration,
             views: std::cell::RefCell::default(),
         }
