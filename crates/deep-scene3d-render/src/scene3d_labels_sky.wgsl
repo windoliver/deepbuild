@@ -296,12 +296,7 @@ fn background(d: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn sky_fs(@builtin(position) pos: vec4<f32>) -> Targets {
-    let d = view_ray(pos.xy);
-    var c = drowned_far(d);
-    if lights.shafts.z > 0.5 && lights.count.w > 0u {
-        c += shaft_light(env.eye.xyz + d * lights.splits[lights.count.w - 1u], pos.xy);
-    }
-    return targets(vec4<f32>(c, 1.0), 0u);
+    return targets(vec4<f32>(drowned_far(view_ray(pos.xy)), 1.0), 0u);
 }
 
 // ---- puffs (#422; Puff `puff@1`): soft cloud sprites, back to front after the solids

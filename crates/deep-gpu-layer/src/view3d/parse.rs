@@ -301,10 +301,11 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "window_linear"
                 | "velocity"
                 | "shadow"
+                | "shafts"
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     // A render-back draws as an export does, through the view your hand turned (#173).

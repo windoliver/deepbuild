@@ -74,6 +74,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
             ignores_occlusion: p == Some(Planted::FlareIgnoresOcclusion),
         },
+        shafts: deep_scene3d_render::shafts::Planted {
+            ignores_shadow: p == Some(Planted::ShaftsIgnoreShadow),
+            offset_from_frames_drawn: p == Some(Planted::ShaftsOffsetFromFramesDrawn),
+        },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
@@ -751,6 +755,18 @@ pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<
             let r = shared.renderer.as_mut().ok_or("no renderer")?;
             r.probe_irradiance(&device, &at)
                 .ok_or("no probe points read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn shafts(app: &App) -> Result<Vec<u8>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<u8>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let shared = lock(&s.shared);
+            let r = shared.renderer.as_ref().ok_or("no renderer")?;
+            r.read_shafts(&device).ok_or("no shafts read back".into())
         })
         .map_err(|e| refused("render_failed", e))
 }

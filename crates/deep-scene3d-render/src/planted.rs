@@ -1,6 +1,6 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
-use crate::{ao, cull, dof, fill, flare, local, local_tone, mirror, surface, water};
+use crate::{ao, cull, dof, fill, flare, local, local_tone, mirror, shafts, surface, water};
 
 /// The wrong programs, each reachable only through the binary's `--planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -67,6 +67,7 @@ pub struct Planted {
     pub local_tone: local_tone::Planted,
     /// #166: the water's wrong program.
     pub water: water::Planted,
+    pub shafts: shafts::Planted,
     /// #421: opaque solids submitted in an order that turns over each frame, ties left to the
     /// depth test.
     pub ties_by_submission: bool,

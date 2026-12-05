@@ -261,6 +261,8 @@ pub enum Planted {
     FlareFixedGhosts,
     /// #465: the flare built as if nothing covered its light.
     FlareIgnoresOcclusion,
+    ShaftsIgnoreShadow,
+    ShaftsOffsetFromFramesDrawn,
     /// #2691's wrong programs (tests/acceptance/2691/README.md: Planted programs): the mirror's
     /// pass at half of half the internal size; a plain mirror's lookup by the pixel's place over
     /// the frame's full size.
@@ -813,6 +815,8 @@ impl Planted {
             "coc_linear_in_distance" => Planted::CocLinearInDistance,
             "dof_reads_shared_before_write" => Planted::DofReadsSharedBeforeWrite,
             "flare_ignores_occlusion" => Planted::FlareIgnoresOcclusion,
+            "shafts_ignore_shadow" => Planted::ShaftsIgnoreShadow,
+            "shafts_offset_from_frames_drawn" => Planted::ShaftsOffsetFromFramesDrawn,
             "water_foam_keeps_state" => Planted::WaterFoamKeepsState,
             "shore_field_from_centre" => Planted::ShoreFieldFromCentre,
             "shore_calm_ignores_field" => Planted::ShoreCalmIgnoresField,

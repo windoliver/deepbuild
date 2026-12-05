@@ -2753,6 +2753,9 @@ pub(crate) fn evaluate_compiled(
     if let Some(k) = sky.as_mut() {
         air(k, sun.as_mut(), &mut lights, camera.eye[1], (map, &kept));
     }
+    if let Some(k) = sky.as_ref() {
+        shafts_lit(k, sun.as_ref(), &lights)?;
+    }
     let probes = probes(map, probe_items, &lights, &layers, sky.as_ref())?;
     // #149: a drawing look lights its marks from its own light, with no Light item.
     if let (None, true, Some(l)) = (&sun, lights.is_empty(), drawn_light(look)) {
@@ -2885,6 +2888,33 @@ pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t:
         &mut Vec::new(),
     );
     world(&items, id)
+}
+
+fn shafts_lit(
+    sky: &crate::sky::Sky,
+    sun: Option<&Sun>,
+    lights: &[light::Light],
+) -> Result<(), Refused> {
+    let Some(s) = sky.shafts.as_ref() else {
+        return Ok(());
+    };
+    let path = format!("items/{}/params", sky.id);
+    if sky.fog_density <= 0.0 && sky.fog_height.is_none_or(|(_, d)| d <= 0.0) {
+        return refused("out_of_range", format!("{path}/fog_density"));
+    }
+    let named: Vec<&str> = match &s.lights {
+        None => sun.map(|k| k.id.as_str()).into_iter().collect(),
+        Some(ids) => ids.iter().map(String::as_str).collect(),
+    };
+    for (i, id) in named.into_iter().enumerate() {
+        let Some(l) = lights.iter().find(|l| l.id == id) else {
+            return refused("ref_unresolved", format!("{path}/shafts/lights/{i}"));
+        };
+        if !l.shadow {
+            return refused("out_of_range", format!("items/{id}/params/shadow"));
+        }
+    }
+    Ok(())
 }
 
 fn air(

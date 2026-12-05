@@ -123,6 +123,7 @@ const SHADER: &str = concat!(
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
     include_str!("grid.wgsl"),
+    include_str!("shafts.wgsl"),
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
@@ -2639,6 +2640,8 @@ impl Renderer {
             casters: Vec::new(),
             flarer: None,
             flaring: false,
+            shafter: None,
+            shafting: false,
             doffer: None,
             dofing: false,
             toner: None,
@@ -3747,6 +3750,7 @@ impl Renderer {
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
+        self.shafting = u.shafts[2] > 0.0;
         // The fill lights at this view (#1634), by the policy's order, for their clusters' pass.
         let ordering = web_time::Instant::now();
         let mut order = light::fill_order(&scene.lights, scores);
@@ -4732,6 +4736,13 @@ impl Renderer {
         self.grids.irradiance(device, at)
     }
 
+    pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
+        self.shafter
+            .as_ref()
+            .filter(|_| self.shafting)?
+            .read(device)
+    }
+
     pub fn read_backdrop(&self, device: &Device) -> Option<Vec<([u32; 2], Vec<u8>)>> {
         let g = self.glass.as_ref()?;
         (0..glass::levels(g.size))
@@ -5623,6 +5634,22 @@ impl Renderer {
             self.names.push(backdrop::PASS);
         }
         self.prepare_lights(device, scene, policy, &scores, dropped);
+        if self.shafting && self.shafter.is_none() {
+            self.shafter = Some(Box::new(shafts::Pass::new(
+                device,
+                &self.scene_module,
+                &self.frame_layout,
+                &self.lights_layout,
+            )));
+            self.compiled += 2;
+            self.names.extend(shafts::NAMES);
+        }
+        if let (true, Some(s)) = (self.shafting, self.shafter.as_mut()) {
+            let full = (scene.sky.as_ref())
+                .and_then(|k| k.shafts.as_ref())
+                .is_some_and(|k| k.full);
+            s.prepare(device, full, self.planted.shafts);
+        }
         if let Some(m) = self.shadow.clip {
             let mut light_frame = frame;
             for c in 0..4 {
@@ -7672,6 +7699,20 @@ impl Renderer {
             if let Some(job) = w.job(targets, &self.profiler) {
                 jobs.push((WATER_PASS.into(), job));
             }
+        }
+        if let (true, Some(s), Some(t)) =
+            (self.shafting, self.shafter.as_mut(), self.targets.as_ref())
+        {
+            let job = s.job(
+                device,
+                t.size,
+                &t.depth_view,
+                &t.linear_view,
+                &self.frame_bind,
+                &self.lights_bind,
+                &self.profiler,
+            );
+            jobs.push((shafts::SHAFTS_PASS.into(), job));
         }
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (

@@ -182,6 +182,8 @@ pub struct Renderer {
     /// #465: the flare's passes, made when a frame first has a flare, and whether this frame has.
     pub(super) flarer: Option<Box<flare::Flarer>>,
     pub(super) flaring: bool,
+    pub(super) shafter: Option<Box<shafts::Pass>>,
+    pub(super) shafting: bool,
     /// #468: the depth of field's passes, made when a frame first has one, and whether this
     /// frame has.
     pub(super) doffer: Option<Box<dof::Dofer>>,
