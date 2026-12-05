@@ -213,7 +213,7 @@ impl Rapier {
         self.watched
             .iter()
             .map(|(_, o)| {
-                if matches!(o.read, Read::ContactForce | Read::ContactFriction) {
+                if o.read.pushes() {
                     let (_, h) = self.bodies.iter().find(|(id, _)| *id == o.from)?;
                     let (_, pushes) = self.pushes(&self.world.bodies[*h]);
                     return Some(pushed(o.read, &pushes, &o.with, rate, substeps));
@@ -280,9 +280,21 @@ impl Rapier {
                 let friction = pair
                     .solver_manifolds()
                     .iter()
-                    .filter_map(|m| {
-                        let at = m.data.solver_contacts.first()?.contact_indices()[0];
-                        Some(m.points.get(at as usize)?.data.warmstart_tangent_world)
+                    .flat_map(|m| {
+                        let links = &self.world.multibody_joints;
+                        let linked = [m.data.rigid_body1, m.data.rigid_body2]
+                            .iter()
+                            .flatten()
+                            .any(|h| links.rigid_body_link(*h).is_some());
+                        let shares = if linked {
+                            m.data.solver_contacts.len()
+                        } else {
+                            1
+                        };
+                        m.data.solver_contacts.iter().take(shares).filter_map(|c| {
+                            let at = c.contact_indices()[0] as usize;
+                            Some(m.points.get(at)?.data.warmstart_tangent_world)
+                        })
                     })
                     .sum::<Vector>()
                     * -sign;

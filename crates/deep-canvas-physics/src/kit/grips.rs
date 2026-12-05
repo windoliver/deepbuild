@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 
-use super::fixtures::{dynamic, fixture, material, world, G, HZ};
+use super::fixtures::{articulated, dynamic, fixture, material, world, G, HZ};
 use super::{Fixture, Measure, Tolerance};
 use deep_canvas::ops;
 
@@ -46,7 +46,13 @@ fn block(deg: f64, friction: f64, outputs: Value) -> Value {
     incline(deg, friction, bodies, outputs)
 }
 
-fn grip(name: &str, w: Value, output: &'static str, (from, to): (usize, usize), answer: f64) -> Fixture {
+fn grip(
+    name: &str,
+    w: Value,
+    output: &'static str,
+    (from, to): (usize, usize),
+    answer: f64,
+) -> Fixture {
     let measure = Measure::Force { output, from, to };
     fixture(
         format!("contact_friction/{name}"),
@@ -76,7 +82,29 @@ fn stack(from: &str, with: &str) -> Value {
 fn alone(height: f64, with: &str) -> Value {
     let bodies = json!({"block": on_incline(20.0, "block", 1.0, height, true),
                         "post": {"kind": "static", "shapes": [{"shape": "cube", "contact_material": "m"}], "pose": {"pos": [5, 5, 5]}}});
-    incline(20.0, 0.6, bodies, json!({"grip": reads("contact_friction", "block", with)}))
+    incline(
+        20.0,
+        0.6,
+        bodies,
+        json!({"grip": reads("contact_friction", "block", with)}),
+    )
+}
+
+fn linked() -> Fixture {
+    let bodies = json!({"block": on_incline(20.0, "block", 1.0, 0.25, false),
+                        "flag": on_incline(20.0, "flag", 1.0, 0.85, false)});
+    let mut w = incline(
+        20.0,
+        0.6,
+        bodies,
+        json!({"grip": reads("contact_friction", "block", "ramp")}),
+    );
+    w["shapes"]["flag"] = json!({"kind": "box", "half": [0.1, 0.1, 0.1]});
+    w["joints"] = json!({"mast": {"kind": "hinge", "a": "block", "b": "flag",
+                                  "frame_a": {"anchor": [0, 0.6, 0], "axis": [0, 0, 1]},
+                                  "frame_b": {"anchor": [0, 0, 0], "axis": [0, 0, 1]}}});
+    let answer = 2.0 * G * ops::sin(ops::rad(20.0));
+    articulated(grip("linked", w, "grip", (SECOND, 2 * SECOND), answer))
 }
 
 pub fn all() -> Vec<Fixture> {
@@ -86,8 +114,20 @@ pub fn all() -> Vec<Fixture> {
     let tan = |deg: f64| ops::sin(ops::rad(deg)) / ops::cos(ops::rad(deg));
     let mut out = vec![grip("hold_30", held(30.0), "grip", second, G * sin(30.0))];
     for deg in [5.0, 10.0, 20.0] {
-        out.push(grip(&format!("hold_{deg}"), held(deg), "grip", second, G * sin(deg)));
-        out.push(grip(&format!("share_{deg}"), held(deg), "share", second, tan(deg)));
+        out.push(grip(
+            &format!("hold_{deg}"),
+            held(deg),
+            "grip",
+            second,
+            G * sin(deg),
+        ));
+        out.push(grip(
+            &format!("share_{deg}"),
+            held(deg),
+            "share",
+            second,
+            tan(deg),
+        ));
     }
     let sliding = || {
         let outputs = json!({"grip": reads("contact_friction", "block", "ramp"), "share": share("block", "ramp")});
@@ -97,12 +137,43 @@ pub fn all() -> Vec<Fixture> {
     out.extend([
         grip("slide_30", sliding(), "grip", second, 0.2 * G * cos30),
         grip("slide_share", sliding(), "share", second, 0.2),
-        grip("stack_slope", stack("lower", "ramp"), "grip", at_3, 5.0 * G * sin(20.0)),
-        grip("stack_upper", stack("lower", "upper"), "grip", at_3, 3.0 * G * sin(20.0)),
-        grip("slope_stack", stack("ramp", "lower"), "grip", at_3, 5.0 * G * sin(20.0)),
-        grip("asleep", alone(0.25, "ramp"), "grip", (SECOND, 10 * SECOND), G * sin(20.0)),
+        grip(
+            "stack_slope",
+            stack("lower", "ramp"),
+            "grip",
+            at_3,
+            5.0 * G * sin(20.0),
+        ),
+        grip(
+            "stack_upper",
+            stack("lower", "upper"),
+            "grip",
+            at_3,
+            3.0 * G * sin(20.0),
+        ),
+        grip(
+            "slope_stack",
+            stack("ramp", "lower"),
+            "grip",
+            at_3,
+            5.0 * G * sin(20.0),
+        ),
+        grip(
+            "asleep",
+            alone(0.25, "ramp"),
+            "grip",
+            (SECOND, 10 * SECOND),
+            G * sin(20.0),
+        ),
         grip("falling", alone(10.0, "ramp"), "grip", (0, SECOND), 0.0),
-        grip("untouched", alone(0.25, "post"), "grip", (0, 10 * SECOND), 0.0),
+        grip(
+            "untouched",
+            alone(0.25, "post"),
+            "grip",
+            (0, 10 * SECOND),
+            0.0,
+        ),
     ]);
+    out.push(linked());
     out
 }
