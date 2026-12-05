@@ -86,7 +86,7 @@ use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
 use crate::cull::view_name;
-pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
+pub use crate::diag::{draw_offscreen_diag, passes as diag_passes, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
@@ -7579,6 +7579,7 @@ impl Renderer {
             let early = self.outline_draw(true);
             let (profiler, slot) = (self.profiler.clone(), slot.clone());
             let resolves = w.resolve.is_some();
+            let lines_follow = self.outline_draw(false).is_some() || self.label_draw().is_some();
             jobs.push((
                 history::RESOLVE_PASS.into(),
                 Box::new(move |encoder| {
@@ -7589,7 +7590,7 @@ impl Renderer {
                     w.copy.record(encoder);
                     if let Some(r) = &w.resolve {
                         timed(&profiler, history::RESOLVE_PASS, encoder, |e, ts| {
-                            r.record(e, &slot, ts)
+                            r.record(e, &slot, lines_follow, ts)
                         });
                     }
                 }),
