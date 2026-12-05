@@ -1,1 +1,1 @@
-{ "alone": true, "why": "binary: each test starts a real hub (deep hub run), which needs deep-hook built under target/ and binds the OTLP port and the socket under its own home", "slow": ["ac2-paseo-permission.test.mjs", "ac2-paseo-bind.test.mjs", "ac2-subagent-prompt.test.mjs"] }
+{ "alone": true, "why": "binary: each test starts a real hub (deep hub run), which needs deep-hook built under target/ and binds the OTLP port and the socket under its own home", "slow": ["ac2-paseo-permission.test.mjs", "ac2-paseo-bind.test.mjs"] }

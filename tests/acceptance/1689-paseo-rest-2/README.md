@@ -22,7 +22,7 @@ entries of `tests/agent-name-branches.json` for:
 | AC | ID | Tests | On the base |
 |---|---|---|---|
 | AC1 | `#1689.00dadc56` | none here (`tests/acceptance/1689/` holds the lint's) | - |
-| AC2 | `#1689.a9974a50` | `ac2-paseo-permission.test.mjs` (1), `ac2-paseo-bind.test.mjs` (1), `ac2-subagent-prompt.test.mjs` (1) | each expected to fail at its fake's assertion (not run here) |
+| AC2 | `#1689.a9974a50` | `ac2-paseo-permission.test.mjs` (1), `ac2-paseo-bind.test.mjs` (1) | both fail at the fake `quillmere`'s assertion on the base (run by the coordinator) |
 | AC3 | `#1689.4556b56f` | none: the must-keep entries and their reasons are below, for the allowlist | - |
 
 Each test's name starts with its criterion ID and AC number.
@@ -35,8 +35,8 @@ themselves, so deep-hook is never run, only found):
 node --test --test-concurrency=1 'tests/acceptance/1689-paseo-rest-2/*.test.mjs'
 ```
 
-`lane.json` runs the folder alone: each test starts a real hub (`deep hub run`), which binds the OTLP port. All three
-files are listed as slow.
+`lane.json` runs the folder alone: each test starts a real hub (`deep hub run`), which binds the OTLP port. Both files
+are listed as slow.
 
 ## What was read
 
@@ -92,7 +92,8 @@ No new cap, fact, part, file or variable anywhere in this family.
    `UserPromptSubmit` carrying `agent_id` is its subagent's exactly when the agent is not `FOREIGN` and the facts of the
    adapter its hooks map through have a `mapping` entry whose `kind` is `subagent.start` (only Codex's facts have one:
    its `SubagentStart`, whose hooks carry the root's session ID). Claude Code's facts list `agent_id` as an optional
-   `UserPromptSubmit` field too, so the field alone, or its presence in a schema, must not decide.
+   `UserPromptSubmit` field too, so the field alone, its presence in a schema, or the facts' `mapping.common.subagent` (which Claude Code's facts
+   hold too) must not decide.
    - hub-shared 293: `childPrompt(meta) = Boolean(meta.fields?.agent_id) && <that test>`.
    - stop-judging 1482, 1486: `agent = 'codex'` becomes `agent IN (...)`, the agents of that test, read from the
      registry (`ADAPTERS` and the test-widened names) and bound as parameters, never spliced.
@@ -109,14 +110,13 @@ A home under `/tmp/d1689p-*` (a Unix socket path must fit in 104 bytes) holding 
 settings setup drafts, and a git repository `work` every session works in. The hub's environment drops this process's
 `DEEP_`, `NODE_TEST`, `CLAUDE`, `XDG_`, `GIT_`, `CURSOR_` and billing variables and sets `HOME` and
 `DEEP_HUB_TEST_FACTS`, whose folder holds copies of the shipped `claude-code`, `codex`, `pi` and `paseo` facts and
-three fakes, each a shipped agent's facts with `agent` renamed, and a `<name>.parts.mjs` re-exporting
+two fakes, each a shipped agent's facts with `agent` renamed, and a `<name>.parts.mjs` re-exporting
 `fixtures/<name>.parts.mjs`, which copies that agent's shipped parts (`shipped().get(...)` without `facts` and
 `mapHook`):
 
 | Fake | Facts and parts |
 |---|---|
 | `quillmere` | paseo's |
-| `dorvanth` | Codex's |
 | `tessavoy` | Claude Code's |
 
 Hook lines go to the socket as deep-hook sends them (the hub's first line, the request, the acknowledgement, the
@@ -127,9 +127,8 @@ The record is read back through `events.read` on a CLI connection with the hub's
 **Where the fakes' transcripts are.** `session-state.ts` `verify` asks no transcript only of `codex` (with none) and
 `paseo` by name (another family's entry), and looks for every other agent's under `~/.claude/projects`. So
 `quillmere`'s lines carry a `transcript_path` to an empty file under `~/.claude/projects/<work slug>/` (a field
-paseo's event schema doesn't list; the hub reads it into `meta.transcript` and nothing refuses it), and `dorvanth`'s
-rollout (with a `session_meta` line) lies there too, while Codex's own lies under `~/.codex/sessions/<y>/<m>/<d>/`.
-Without that, the fakes' first lines would not be verified and the bind test's token would never be mapped.
+paseo's event schema doesn't list; the hub reads it into `meta.transcript` and nothing refuses it).
+Without that, the fake's first lines would not be verified and the bind test's token would never be mapped.
 
 ## The tests
 
@@ -142,11 +141,8 @@ Without that, the fakes' first lines would not be verified and the bind test's t
 2. **`ac2-paseo-bind`: a taken bind token.** paseo (control): session A's `agent.turn.before` with token T, recorded;
    session B's with T: a `session.reading` for B naming the bind token A holds appears. `quillmere`: the same must
    happen; then session C with a token of its own gets no such reading.
-3. **`ac2-subagent-prompt`: a subagent's prompt.** Codex (control): a prompt with no `agent_id` is recorded not from
-   `subagent`; one carrying `agent_id`/`agent_type` is recorded `from: 'subagent'`. `tessavoy`: a prompt carrying
-   `agent_id` is not recorded from `subagent`. `dorvanth`: the first not from `subagent`, the second must be.
 
-## The expected base result (not run here: this job runs no build and no test; only `node --check` was run)
+## The base result (expected here; the coordinator's base run at `799c124b2` confirmed both)
 
 1. Fails at `the fake adapter quillmere, with paseo's facts and parts, had no ask raised for its permission request`.
    Trace for the fake: `server.ts` 574 routes it to `hook` (not `paseoHook`; the owner relay isn't involved because no
@@ -157,14 +153,11 @@ Without that, the fakes' first lines would not be verified and the bind test's t
 2. Fails at `the fake adapter quillmere ... taken without a reading, unlike paseo`: at 1281 the verified first line
    maps no token for the fake, and at 1270 `holder` is undefined for it, both by name. The controls pass; the
    own-token line passes.
-3. Fails at `the fake adapter dorvanth, with Codex's facts and parts, had a prompt carrying an agent_id recorded as
-   from "person"`: `childPrompt` is false by name, so the copied mapping's origin (`otherwise: person`) decides. The
-   controls pass.
 
 Wrong programs each catches on the change: the name test left (each, at its fake); 1215 decided by a cap paseo shares
 or for every agent (test 1 at Claude Code or `tessavoy`); the token rule applied to every line (test 2 at the own-token
-session); `childPrompt` read from `agent_id` alone or from the field's place in a schema (test 3 at `tessavoy`).
-No twin: each test is expected to fail on the merge base at its assertion.
+session).
+No twin: each test fails to fail on the merge base at its assertion.
 
 ## Must keep (for AC3's allowlist)
 
@@ -182,8 +175,21 @@ No twin: each test is expected to fail on the merge base at its assertion.
   and `2070/` cover paseo's own owner relay.
 - **siblings 588.** Needs a merge commit landing on main and a session's waiter bound by the OS peer check; not
   reachable in a bounded socket-only run. Shape 3 binds it; `packages/hub/test/` sibling suites cover Claude Code's.
-- **stop-judging 1482, 1486.** Downstream of `childPrompt` (a fake's prompt is never `from: 'subagent'` on the base),
-  and read only by the stop judge's turn reading. Shape 2 binds it; `tests/acceptance/39/` covers Codex's.
+- **stop-judging 1482, 1486.** Read only by the stop judge's choice of a turn's prompt and boundary, which no hook
+  reply or record line shows in a bounded socket-only run. Shape 2 binds it; `tests/acceptance/39/` covers Codex's.
+- **hub-shared 293 (`childPrompt`).** Dropped after the base run (the first draft's `ac2-subagent-prompt` failed on
+  the base at its negative fake, so it proved nothing). The surface it used, the `from` recorded on a prompt's
+  `user.ask`, is not decided by the name: `adapters/index.mjs` 229-231 gives `from: 'subagent'` to every
+  `UserPromptSubmit` whose payload fills the facts' `mapping.common.subagent` (`agent_id`), and both Codex's and
+  Claude Code's facts hold that template (pi's and paseo's don't). So on the base Claude Code, a fake with Claude
+  Code's facts, Codex and a fake with Codex's facts all record such a prompt `from: 'subagent'`: core 1862 sets it
+  for Codex by name, and for the rest the draft's own mapping (and `mappedHook`, which reads a fake by
+  `ADAPTERS[agent] ?? 'claude'`, Claude Code's facts) already says it. The fake with Codex's facts would have
+  passed its own assertion on the base too (the run stopped at the negative fake before it). What the name alone
+  still decides is what `childPrompt` skips (core 1298, 1608, 1630, 1743, 2342; `prompt-items.ts`, `peer-sender.ts`):
+  the root turn's own prompt, its turn sends, prompt items and peer origin, none of which a socket-only run reads
+  back without a transcript and turn reader driven past the prompt. Shape 2 binds it; `tests/acceptance/39/` covers
+  Codex's.
 - **stop-judging 976.** `codexStop` is called only for `meta.agent === 'codex'` (`core.ts` 1913, the core family's
   entry), and a fake copying Codex's facts has Codex's versions, so no fake can tell `coveredBy('codex'` from
   `coveredBy(meta.agent` on the base. Shape 4 binds it.

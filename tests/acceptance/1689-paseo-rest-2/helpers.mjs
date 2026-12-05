@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import net from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -14,7 +14,6 @@ const DROPPED = /^(?:DEEP_|NODE_TEST|CLAUDE|XDG_|GIT_|ANTHROPIC_|OPENAI_|CODEX_|
 
 export const FAKES = {
   paseo: { name: 'quillmere', facts: 'paseo.facts.json' },
-  codex: { name: 'dorvanth', facts: 'codex.facts.json' },
   claude: { name: 'tessavoy', facts: 'claude-code.facts.json' },
 };
 const ASK_SETTINGS = {
@@ -25,7 +24,6 @@ const ASK_SETTINGS = {
 };
 
 const shippedFacts = (file) => JSON.parse(readFileSync(join(CHECKOUT, 'adapters', file), 'utf8'));
-const newestOf = (file) => shippedFacts(file).versions.at(-1);
 const parsed = (raw) => { try { return JSON.parse(raw); } catch { return undefined; } };
 const slug = (path) => path.replace(/[^A-Za-z0-9]/g, '-');
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); }); // deadline: one poll's wait before the record is read again
@@ -148,29 +146,7 @@ export function claudeShaped(hub, agent) {
   return {
     id, agent,
     starts: () => send('SessionStart', { source: 'startup' }),
-    prompts: (text, extra = {}) => send('UserPromptSubmit', { prompt: text, ...extra }),
     asksPermission: () => send('PermissionRequest', { tool_name: 'Read', tool_input: { file_path: join(hub.work, 'package.json') }, permission_suggestions: [] }),
-  };
-}
-
-export function codexShaped(hub, agent) {
-  const id = randomUUID();
-  const now = new Date();
-  const folder = agent === 'codex' ? join(hub.home, '.codex', 'sessions', ...now.toISOString().slice(0, 10).split('-')) : join(hub.home, '.claude', 'projects', slug(hub.work));
-  const transcript = emptyFile(join(folder, `rollout-${now.toISOString().slice(0, 19).replace(/:/g, '-')}-${id}.jsonl`));
-  const entry = (type, payload) => appendFileSync(transcript, `${JSON.stringify({ timestamp: new Date().toISOString(), type, payload })}\n`);
-  entry('session_meta', { session_id: id, id, timestamp: now.toISOString(), cwd: hub.work, originator: 'codex_cli_rs', cli_version: newestOf('codex.facts.json'), source: 'cli' });
-  const send = (event, extra = {}) => hook(hub, agent, event, { session_id: id, transcript_path: transcript, cwd: hub.work, hook_event_name: event, model: 'gpt-5', permission_mode: 'default', ...extra });
-  return {
-    id, agent,
-    starts: () => send('SessionStart', { source: 'startup' }),
-    prompts: (text, extra = {}) => {
-      const turn = randomUUID();
-      entry('event_msg', { type: 'task_started', turn_id: turn });
-      entry('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] });
-      entry('event_msg', { type: 'user_message', message: text, images: [] });
-      return send('UserPromptSubmit', { prompt: text, turn_id: turn, ...extra });
-    },
   };
 }
 
@@ -225,4 +201,3 @@ export const ofSession = (e, id) => e.session === id || e.session_id === id;
 export const askFor = (id) => (e) => e.kind === 'ask.created' && ofSession(e, id);
 export const tokenReading = (id, holder) => (e) => e.kind === 'session.reading' && ofSession(e, id) && String(e.data?.reading ?? '').includes(`named the bind token session ${holder} holds`);
 export const anyTokenReading = (id) => (e) => e.kind === 'session.reading' && ofSession(e, id) && String(e.data?.reading ?? '').includes('named the bind token');
-export const promptOf = (text) => (e) => e.kind === 'user.ask' && e.data?.text === text;
