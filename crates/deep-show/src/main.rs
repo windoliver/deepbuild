@@ -2676,15 +2676,7 @@ fn main() {
     };
     // The cost model reads its coefficients before any scenario: a file a debug build measured
     // answers none.
-    let coefficients = match costs::coefficients(costs.as_deref()) {
-        Ok(c) => c,
-        Err(refused) => {
-            let line = json!({"ok": false, "code": "costs_refused", "profile": refused.profile, "what": refused.what});
-            let _ = writeln!(out, "{line}");
-            let _ = out.flush();
-            std::process::exit(2);
-        }
-    };
+    let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),

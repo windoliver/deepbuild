@@ -14,11 +14,6 @@ export const CLASS_LIMITS = {
 };
 export const p95 = (xs) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.ceil(0.95 * xs.length) - 1)];
 export const RUNS = 5;
-export const FLOOR_NS_PER_PX = 0.0001;
-export function fitPass(small, large) {
-  const slope = Math.max((large.ns - small.ns) / (large.px - small.px), 0);
-  return { ns_per_px: Number(Math.max(slope, FLOOR_NS_PER_PX).toFixed(4)), ns_per_pass: Math.max(Math.round(small.ns - slope * small.px), 0) };
-}
 /** Each run's load at its start and end, as `judge` gives them to judgeLimit (#2870). */
 export const loadsOf = (measured) => measured.map((r) => ({ start: r.loadStart, end: r.loadEnd }));
 export const idleOf = (measured) => measured.map((r) => r.idle);

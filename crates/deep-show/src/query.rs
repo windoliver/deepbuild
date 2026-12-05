@@ -385,7 +385,7 @@ impl Hub<'_> {
         let sealed = &self.startup.sealed;
         let checked = deep_canvas::document::check_sized(doc, sealed, &self.packs, &sizes);
         let pixels_alone = (self.scenario.planted == Some(Planted::PricesPixelsAlone))
-            .then(|| crate::hub::pixels_alone(&sealed.costs));
+            .then(|| sealed.costs.pixels_alone());
         let costs = pixels_alone.as_ref().unwrap_or(&sealed.costs);
         let e = deep_canvas::cost::estimate_sized(&checked.lowered, sealed, costs, &sizes);
         let kinds = checked.lowered.get("items");

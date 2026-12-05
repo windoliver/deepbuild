@@ -178,6 +178,14 @@ impl Coefficients {
         out
     }
 
+    pub fn pixels_alone(&self) -> Coefficients {
+        let mut out = self.clone();
+        for t in out.terms.values_mut() {
+            t.ns_per_pass = 0.0;
+        }
+        out
+    }
+
     pub fn get(&self, name: &str) -> Terms {
         self.terms.get(name).copied().unwrap_or_default()
     }

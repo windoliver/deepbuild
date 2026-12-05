@@ -709,7 +709,7 @@ mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use job::Job;
-use machine::machine_factor;
+use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
@@ -1772,21 +1772,9 @@ impl<'a> Hub<'a> {
                 // #1801: the meter holds each asset's bytes on the device and a mesh's vertices.
                 let sizes = self.asset_sizes(&doc);
                 let started = Instant::now();
-                let result = match self.scenario.planted {
-                    Some(Planted::EstimatesOnThisMachine) => {
-                        let coefficients = self
-                            .startup
-                            .sealed
-                            .costs
-                            .scaled(machine_factor(self.scenario.machine.as_ref()));
-                        check_costed(&doc, &self.startup.sealed, &coefficients)
-                    }
-                    Some(Planted::PricesPixelsAlone) => check_costed(
-                        &doc,
-                        &self.startup.sealed,
-                        &pixels_alone(&self.startup.sealed.costs),
-                    ),
-                    _ => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
+                let result = match planted_costs(&self.scenario, &self.startup.sealed.costs) {
+                    Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
+                    None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
                 let check_ms = started.elapsed().as_secs_f64() * 1000.0;
                 let timing = show.include.iter().any(|i| matches!(i, Include::Timing));
@@ -2328,11 +2316,3 @@ impl<'a> Hub<'a> {
 
 /// A revision's check time and its `kind_rules` check's own time, when asked for (#202), in ms.
 type CheckTimes = (f64, Option<Map<String, Value>>);
-
-pub(crate) fn pixels_alone(costs: &deep_canvas::cost::Coefficients) -> deep_canvas::cost::Coefficients {
-    let mut out = costs.clone();
-    for t in out.terms.values_mut() {
-        t.ns_per_pass = 0.0;
-    }
-    out
-}

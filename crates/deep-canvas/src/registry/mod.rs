@@ -22,6 +22,7 @@ mod implementation;
 mod known;
 pub mod lists;
 mod operators;
+mod priced;
 pub mod paths;
 mod rules;
 mod semver;
@@ -3017,38 +3018,11 @@ impl Registry {
             .collect();
         outlines.sort_by(|a, b| (&a.module, &a.entry).cmp(&(&b.module, &b.entry)));
         let fills = crate::contributed::sealed(&shapes[1..]);
+        let costs = self.costs.take().unwrap_or_else(crate::cost::Coefficients::reference);
+        priced::every_pass(&shapes[1..], &costs)?;
         // Digests: each module's own; the core's shapes are no module's. Each module's shapes
         // hash to its interface's digest: its reference's, registered beside it when the module
         // isn't that reference (Canvas module: interface and implementation).
-        let costs = self
-            .costs
-            .take()
-            .unwrap_or_else(crate::cost::Coefficients::reference);
-        let unpriced: Vec<(&str, &str)> = shapes
-            .iter()
-            .skip(1)
-            .flat_map(|(name, r)| r.passes.iter().map(move |p| (name.as_str(), p.name.as_str())))
-            .filter(|(_, pass)| {
-                costs
-                    .terms
-                    .get(*pass)
-                    .is_some_and(crate::cost::Terms::priced_at_nothing)
-            })
-            .collect();
-        if !unpriced.is_empty() {
-            let modules: Vec<&str> = unpriced.iter().map(|(m, _)| *m).collect();
-            let passes: Vec<&str> = unpriced.iter().map(|(_, p)| *p).collect();
-            return Err(SealError::new(
-                "pass_priced_at_nothing",
-                &modules,
-                &[],
-                format!(
-                    "the coefficients price {} at nothing: a time a pixel at the floor of {} ns, no other GPU term and no ns_per_pass",
-                    passes.join(", "),
-                    crate::cost::FLOOR_NS_PER_PX
-                ),
-            ));
-        }
         let private = self.fault == Some(Fault::DigestHashesPrivate);
         let mut modules = Vec::new();
         let mut interfaces = Vec::new();

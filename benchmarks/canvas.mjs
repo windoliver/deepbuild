@@ -9,11 +9,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
-import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, fitPass, FLOORS, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
+import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
 import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
+import { costsFit, fitPass } from './pass-fit.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -322,19 +323,7 @@ workloads.costs = () => {
   console.log(JSON.stringify(report));
 };
 
-workloads['costs-fit'] = () => {
-  const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
-  const readings = JSON.parse(readFileSync(arg('--readings'), 'utf8'));
-  const file = JSON.parse(readFileSync(COSTS, 'utf8'));
-  for (const [pass, ns] of Object.entries(readings)) {
-    const { ns_per_px, ns_per_pass, ...rest } = file.terms[pass] ?? {};
-    const fit = fitPass({ px: 256 * 256, ns: ns[256] }, { px: 1024 * 1024, ns: ns[1024] });
-    if (planted() === 'keeps_slope_alone') delete fit.ns_per_pass;
-    file.terms[pass] = { ...rest, ...fit };
-  }
-  writeFileSync(arg('--out'), `${JSON.stringify(file, null, 2)}\n`);
-  console.log(JSON.stringify(Object.fromEntries(Object.keys(readings).map((pass) => [pass, file.terms[pass]]))));
-};
+workloads['costs-fit'] = () => costsFit({ costs: COSTS, planted: planted() });
 
 // The perf lane's record for each budget class (issue #379; canvas primitives: The cost model, "Cold, warm and
 // while authoring"): `class <class>` opens the class's fixture (benchmarks/canvas/<class>.json) in `deep-gpu`'s live
