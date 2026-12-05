@@ -538,10 +538,10 @@ export class HubCanvas {
     const missing = (Array.isArray(params.document.packs) ? params.document.packs : []).filter((ref) => typeof ref !== 'string' || !store.get(ref));
     if (missing.length) return { status: 'BLOCKED', code: 'pack_missing', packs: missing, cause: `${missing.map(String).join(', ')} is not installed here, and an export draws a pack only at the version its document names` };
     for (const [key, item] of Object.entries(isObj(params.document.items) ? params.document.items : {})) {
-      const sha = isObj(item) && item.kind === 'image@1' && isObj(item.params) ? item.params.asset : undefined;
+      const sha = isObj(item) && isObj(item.params) ? item.params.asset : undefined;
       if (typeof sha !== 'string' || store.byHash(params.document.packs, sha)) continue;
       const owners = store.owners(sha);
-      if (owners.length) return { status: 'BLOCKED', code: 'asset_other_version', asset: sha, packs: owners, cause: `${key} names asset ${sha}, which only ${owners.join(', ')} lists; the document names ${(Array.isArray(params.document.packs) ? params.document.packs : []).map(String).join(', ') || 'no pack'}, and an export draws a pack asset only from a version its document names` };
+      if (owners.length) return { status: 'BLOCKED', code: 'asset_other_pack', asset: sha, packs: owners, cause: `${key} names asset ${sha}, which only ${owners.join(', ')} lists; the document names ${(Array.isArray(params.document.packs) ? params.document.packs : []).map(String).join(', ') || 'no pack'}, and an export draws a pack asset only from a version its document names` };
     }
     const game = await this.gameAssets({ document: params.document });
     if (game.refused) return game.refused;
