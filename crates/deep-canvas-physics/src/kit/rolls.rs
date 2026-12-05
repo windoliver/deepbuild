@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 
 use super::fixtures::{dynamic, fixture, floor, material, world, G, HZ};
-use super::{body_of, dist, reading, Fixture, Measure, Reading, Trace, Tolerance};
+use super::{body_of, dist, reading, Fixture, Measure, Reading, Tolerance, Trace};
 use crate::backend::rotate;
 use deep_canvas::ops;
 
@@ -82,7 +82,14 @@ fn moments() -> [f64; 3] {
 fn spin_long_axis() -> Fixture {
     let m = Measure::Spinning { body: "spun" };
     let w = spun([0.0, 0.0, 180.0]);
-    fixture("spin_long_axis", w, SPIN_STEPS, m, 180.0, Tolerance::Relative(0.001))
+    fixture(
+        "spin_long_axis",
+        w,
+        SPIN_STEPS,
+        m,
+        180.0,
+        Tolerance::Relative(0.001),
+    )
 }
 
 fn spin_tumble(name: &str, turn: bool) -> Fixture {
@@ -166,7 +173,13 @@ fn angle(a: [f64; 3], b: [f64; 3]) -> f64 {
     ops::deg(ops::atan2(dist(cross, [0.0; 3]), dot))
 }
 
-pub(super) fn conserved(t: &Trace, body: &str, inertia: [f64; 3], turn: bool, answer: f64) -> Reading {
+pub(super) fn conserved(
+    t: &Trace,
+    body: &str,
+    inertia: [f64; 3],
+    turn: bool,
+    answer: f64,
+) -> Reading {
     let held: Vec<[f64; 3]> = t
         .states
         .iter()
