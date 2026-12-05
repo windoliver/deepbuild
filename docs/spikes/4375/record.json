@@ -1,0 +1,156 @@
+{
+  "spike": 4375,
+  "base": "5aee255928bfdc3877e68fb932d04ccb0f208dc9",
+  "machine": {
+    "model": "Mac17,10",
+    "cores": 18,
+    "power": "ac",
+    "thermal": "fair",
+    "note": "load at or below the core count for every run; thermal state fair, not nominal, so judgeLimit reads INCONCLUSIVE"
+  },
+  "panel": "tests/acceptance/4375/panels.mjs gridPanel(): gpui-shell TEMPLATE, 40x5 plus a Button, 443 nodes",
+  "today": {
+    "command": "target/release/deep-app panel-bench --host target/release/deep-panel-host --panel <dir> --origin agent_built --runs 1 --updates 200 --out <file>",
+    "built": "cargo build --release at 5aee25592",
+    "warmup": 64,
+    "updates": 200,
+    "timed": "totalNs: invalidate to the text tree back in the app, across the host pipe"
+  },
+  "runtime": {
+    "command": "deep-panel-runtime bench --panel <dir> --panels 1 --warmup 64 --updates 200 --out <file>",
+    "signing": "codesign -f -s - --options runtime, no entitlements",
+    "timed": "updateNs: render to the decoded panel.tree@1 tree, in process",
+    "guest": {
+      "quickjs": "quickjs-ng v0.18.0 d7215b0ad3fc2c562e8317fd9bca058fd4863804",
+      "wasiSdk": 27,
+      "wabt": "1.0.42",
+      "defines": [
+        "WASM_RT_MEMCHECK_BOUNDS_CHECK=1",
+        "WASM_RT_STACK_DEPTH_COUNT=1",
+        "WASM_RT_MAX_CALL_STACK_DEPTH=4000"
+      ],
+      "wasmBytes": 1095015,
+      "wasmSha256": "9eaaaeb14b6a07c6c1ec27030c76568bbad8740b465e7994a65649f8dd3b20f0",
+      "cBytes": 16931210,
+      "cGzSha256": "740eb77e995d60986661ffbc21bc63d2e3888da2faad9f8f20a5dcceca3b28a0"
+    }
+  },
+  "runs": [
+    {
+      "run": 1,
+      "today": {
+        "p50Ms": 2.224,
+        "p95Ms": 2.765,
+        "p99Ms": 3.356,
+        "loadStart": 14.64
+      },
+      "runtime": {
+        "p50Ms": 0.913,
+        "p95Ms": 1.1,
+        "p99Ms": 1.161,
+        "loadStart": 14.64,
+        "loadEnd": 14.35,
+        "nodes": 443,
+        "treeBytes": 19472,
+        "maxRssBytes": 5783552
+      }
+    },
+    {
+      "run": 2,
+      "today": {
+        "p50Ms": 2.132,
+        "p95Ms": 2.683,
+        "p99Ms": 3.055,
+        "loadStart": 14.35
+      },
+      "runtime": {
+        "p50Ms": 0.944,
+        "p95Ms": 1.408,
+        "p99Ms": 1.51,
+        "loadStart": 14.35,
+        "loadEnd": 14.35,
+        "nodes": 443,
+        "treeBytes": 19472,
+        "maxRssBytes": 5718016
+      }
+    },
+    {
+      "run": 3,
+      "today": {
+        "p50Ms": 1.883,
+        "p95Ms": 2.195,
+        "p99Ms": 2.298,
+        "loadStart": 14.35
+      },
+      "runtime": {
+        "p50Ms": 0.87,
+        "p95Ms": 0.959,
+        "p99Ms": 1.004,
+        "loadStart": 14.35,
+        "loadEnd": 14.35,
+        "nodes": 443,
+        "treeBytes": 19472,
+        "maxRssBytes": 5636096
+      }
+    },
+    {
+      "run": 4,
+      "today": {
+        "p50Ms": 2.054,
+        "p95Ms": 2.826,
+        "p99Ms": 3.952,
+        "loadStart": 14.35
+      },
+      "runtime": {
+        "p50Ms": 0.946,
+        "p95Ms": 1.434,
+        "p99Ms": 2.389,
+        "loadStart": 14.35,
+        "loadEnd": 14.35,
+        "nodes": 443,
+        "treeBytes": 19472,
+        "maxRssBytes": 5783552
+      }
+    },
+    {
+      "run": 5,
+      "today": {
+        "p50Ms": 1.915,
+        "p95Ms": 2.123,
+        "p99Ms": 2.253,
+        "loadStart": 14.35
+      },
+      "runtime": {
+        "p50Ms": 0.869,
+        "p95Ms": 0.997,
+        "p99Ms": 1.237,
+        "loadStart": 14.35,
+        "loadEnd": 14.35,
+        "nodes": 443,
+        "treeBytes": 19472,
+        "maxRssBytes": 5750784
+      }
+    }
+  ],
+  "rss": {
+    "onePanelBytes": 5701632,
+    "ninePanelsBytes": 10174464,
+    "perPanelBytes": 559104,
+    "physicalFootprintOnePanelBytes": 2375680
+  },
+  "jit": {
+    "executableRegionsOutsideText": 0,
+    "how": "vmmap of a running bench: no region with current protection r-x, rwx or --x besides the binary and system __TEXT"
+  },
+  "engines": {
+    "note": "the same guest and 443-node panel, scratch harnesses, earlier the same day, load 17 to 150; p95 ms",
+    "sandbox@1 optimized (wasmtime 49 cranelift over the rewrite)": 5.45,
+    "sandbox@1 fast (wasmi 1.1.0)": "panics: failed to create cmp+branch fallback instruction for BranchI32AndImm16 (comparator.rs:914)",
+    "wasmi 2.0.5": "7.3 to 7.7",
+    "wasmtime pulley": "41 to 54",
+    "wasmtime cranelift (JIT)": "0.78 to 0.80",
+    "native quickjs (no wasm)": "0.47 to 0.51",
+    "wasm2c guard pages, no fuel": "0.49 to 0.51",
+    "wasm2c bounds check, stack depth, interrupt fuel": "0.74 to 0.77"
+  }
+}

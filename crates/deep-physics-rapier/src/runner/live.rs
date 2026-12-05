@@ -61,6 +61,8 @@ impl Run {
             lint: self.lint,
             ccd_on_kinematic: self.ccd_on_kinematic,
             set_applies_both: self.set_applies_both,
+            rebuild_uses: self.rebuild_uses,
+            reads_twice: self.reads_twice,
             through: self.through,
             module: self.module,
             acceleration: self.acceleration,
@@ -436,7 +438,7 @@ impl Session {
         motor::step(
             &mut self.b,
             &self.w,
-            self.run.falls,
+            motor::Motors::of(&self.w, self.run.falls),
             inputs,
             &Targets::default(),
         )
