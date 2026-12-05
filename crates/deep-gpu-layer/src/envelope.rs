@@ -1428,7 +1428,9 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
             let began = counted();
             // A patch applies as the writer's next revision, checked first: frame k shows it.
             if let Some(ops) = patches.get(&k) {
-                if let Err(e) = crate::view3d::apply_patch(&mut stamped, &writer, ops, k as usize) {
+                if let Err(e) =
+                    crate::view3d_args::apply_patch(&mut stamped, &writer, ops, k as usize)
+                {
                     return e;
                 }
                 let payload = unstamped(&stamped);

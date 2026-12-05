@@ -4,8 +4,6 @@
 //! restored world reads them again with nothing kept beside it. A breakable joint's steps past its
 //! threshold are counted in its own `user_data`, which the world's bytes carry (joints.rs).
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use deep_canvas_physics::doc::Breaks;
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
 use rapier3d::parry::query::intersection_test;
@@ -17,13 +15,36 @@ type Key = (u32, u32);
 /// A pair as the engine holds it: (collider1, collider2).
 type Pair = (Key, Key);
 
+type Found = (u32, bool, Vector, Vector, Vector);
+
 /// The world as a step found it.
 #[derive(Default)]
 pub(crate) struct Before {
-    touching: BTreeSet<Pair>,
-    sensing: BTreeSet<Pair>,
-    /// Each body's (sleeping, linear and angular velocity, centre of mass) by handle.
-    bodies: BTreeMap<Key, (bool, Vector, Vector, Vector)>,
+    touching: Vec<u128>,
+    sensing: Vec<u128>,
+    bodies: Vec<Option<Found>>,
+}
+
+impl Before {
+    fn body(&self, h: RigidBodyHandle) -> Option<&Found> {
+        let (index, generation) = h.into_raw_parts();
+        let found = self.bodies.get(index as usize)?.as_ref()?;
+        (found.0 == generation).then_some(found)
+    }
+}
+
+fn packed(((a, b), (c, d)): &Pair) -> u128 {
+    u128::from(*a) << 96 | u128::from(*b) << 64 | u128::from(*c) << 32 | u128::from(*d)
+}
+
+fn unpacked(k: u128) -> Pair {
+    let part = |shift: u32| (k >> shift) as u32;
+    ((part(96), part(64)), (part(32), part(0)))
+}
+
+fn sorted(pairs: &mut Vec<u128>) {
+    pairs.sort_unstable();
+    pairs.dedup();
 }
 
 fn kind(name: &str) -> u8 {
@@ -72,6 +93,7 @@ impl Rapier {
             .intersection_pairs()
             .filter(|(_, c1, _, c2, _)| {
                 c1.collision_groups().test(c2.collision_groups())
+                    && !(self.twin == crate::Twin::SensorDropsSleeping && self.asleep(c1, c2))
                     && intersection_test(c1.position(), c1.shape(), c2.position(), c2.shape())
                         .is_ok_and(|i| i.intersecting)
             })
@@ -83,35 +105,60 @@ impl Rapier {
         out
     }
 
+    fn asleep(&self, c1: &Collider, c2: &Collider) -> bool {
+        [c1, c2].iter().any(|c| {
+            c.parent()
+                .is_some_and(|h| self.world.bodies[h].is_sleeping())
+        })
+    }
+
     /// The world as the next step finds it.
-    pub(crate) fn before(&self) -> Before {
-        Before {
-            touching: self
-                .touching()
-                .into_iter()
-                .map(|p| self.key(p.collider1, p.collider2))
-                .collect(),
-            sensing: self.sensing().into_iter().collect(),
-            bodies: self
-                .bodies
-                .iter()
-                .map(|(_, h)| {
-                    let rb = &self.world.bodies[*h];
-                    let at = (
-                        rb.is_sleeping(),
-                        rb.linvel(),
-                        rb.angvel(),
-                        rb.center_of_mass(),
-                    );
-                    (h.into_raw_parts(), at)
-                })
-                .collect(),
+    pub(crate) fn before(&mut self) -> Before {
+        let mut out = std::mem::take(&mut self.found);
+        out.touching.clear();
+        let touching = self
+            .world
+            .contact_pairs()
+            .filter(|p| p.has_any_active_contact());
+        out.touching
+            .extend(touching.map(|p| packed(&self.key(p.collider1, p.collider2))));
+        sorted(&mut out.touching);
+        out.sensing.clear();
+        out.sensing.extend(self.sensing().iter().map(packed));
+        sorted(&mut out.sensing);
+        out.bodies.clear();
+        for (_, h) in &self.bodies {
+            let (index, generation) = h.into_raw_parts();
+            let rb = &self.world.bodies[*h];
+            let at = (
+                generation,
+                rb.is_sleeping(),
+                rb.linvel(),
+                rb.angvel(),
+                rb.center_of_mass(),
+            );
+            let index = index as usize;
+            if out.bodies.len() <= index {
+                out.bodies.resize(index + 1, None);
+            }
+            out.bodies[index] = Some(at);
         }
+        out
+    }
+
+    pub(crate) fn keep(&mut self, before: Before) {
+        self.found = before;
     }
 
     /// Each collider's body ID and shape-use index.
-    fn uses(&self) -> BTreeMap<Key, (&str, u32)> {
-        let mut out = BTreeMap::new();
+    fn shape_use(&self, k: Key) -> Option<(&str, u32)> {
+        let u = self.uses.get(&ColliderHandle::from_raw_parts(k.0, k.1))?;
+        Some((u.body.as_str(), u.index as u32))
+    }
+
+    fn rebuilt_uses(&self) -> std::collections::BTreeMap<Key, (&str, u32)> {
+        crate::tally("uses");
+        let mut out = std::collections::BTreeMap::new();
         for (id, h) in &self.bodies {
             for (i, c) in self.world.bodies[*h].colliders().iter().enumerate() {
                 out.insert(c.into_raw_parts(), (id.as_str(), i as u32));
@@ -120,32 +167,24 @@ impl Rapier {
         out
     }
 
-    fn raw(
-        &self,
-        name: &str,
-        uses: &BTreeMap<Key, (&str, u32)>,
-        p: Pair,
-        payload: Payload,
-    ) -> Option<Raw> {
-        let (a, au) = uses.get(&p.0)?;
-        let (b, bu) = uses.get(&p.1)?;
+    fn raw(&self, name: &str, p: Pair, payload: Payload) -> Option<Raw> {
+        let (a, au) = self.shape_use(p.0)?;
+        let (b, bu) = self.shape_use(p.1)?;
         Some(Raw {
             kind: kind(name),
             a: a.to_string(),
-            a_use: Some(*au),
+            a_use: Some(au),
             b: Some(b.to_string()),
-            b_use: Some(*bu),
+            b_use: Some(bu),
             payload,
         })
     }
 
     /// A body's velocity at `p` as the step found it.
     fn velocity_at(&self, before: &Before, c: ColliderHandle, p: Vector) -> Vector {
-        let body = self.world.colliders[c]
-            .parent()
-            .map(RigidBodyHandle::into_raw_parts);
-        match body.and_then(|b| before.bodies.get(&b)) {
-            Some((_, v, w, com)) => *v + w.cross(p - *com),
+        let body = self.world.colliders[c].parent();
+        match body.and_then(|b| before.body(b)) {
+            Some((_, _, v, w, com)) => *v + w.cross(p - *com),
             None => Vector::ZERO,
         }
     }
@@ -153,13 +192,7 @@ impl Rapier {
     /// A new contact's `contact_begin {point, normal}`, and its `hit` when its normal approach
     /// speed before the solve reaches the world's `hit_threshold`: the point is the mean of its
     /// solver contacts' midpoints and the normal points from the first side read to the second.
-    fn began(
-        &self,
-        before: &Before,
-        pair: &ContactPair,
-        uses: &BTreeMap<Key, (&str, u32)>,
-        out: &mut Vec<Raw>,
-    ) {
+    fn began(&self, before: &Before, pair: &ContactPair, out: &mut Vec<Raw>) {
         let manifolds = pair.solver_manifolds();
         let engine = manifolds.first().map_or(Vector::ZERO, |m| m.data.normal);
         let normal = if self.reverse_pairs { -engine } else { engine };
@@ -178,7 +211,7 @@ impl Rapier {
             point: arr(point),
             normal: arr(normal),
         };
-        out.extend(self.raw("contact_begin", uses, key, contact));
+        out.extend(self.raw("contact_begin", key, contact));
         let rel = self.velocity_at(before, c2, point) - self.velocity_at(before, c1, point);
         let speed = -rel.dot(normal);
         if speed < self.hit_threshold {
@@ -186,8 +219,8 @@ impl Rapier {
         }
         let mut tags: Vec<String> = [key.0, key.1]
             .iter()
-            .filter_map(|k| uses.get(k))
-            .filter_map(|(id, u)| self.tags.get(&(id.to_string(), *u)).cloned())
+            .filter_map(|k| self.shape_use(*k))
+            .filter_map(|(id, u)| self.tags.get(&(id.to_string(), u)).cloned())
             .collect();
         tags.sort();
         tags.dedup();
@@ -199,31 +232,40 @@ impl Rapier {
             impulse,
             tags,
         };
-        out.extend(self.raw("hit", uses, key, hit));
+        out.extend(self.raw("hit", key, hit));
     }
 
     /// What the step that ran since `before` wrote: contacts begun and ended, sensors entered and
     /// left, and bodies come to rest or woken, in the engine's order.
     pub(crate) fn gather(&self, before: &Before) -> Vec<Raw> {
-        let uses = self.uses();
+        if self.rebuild_uses {
+            std::hint::black_box(self.rebuilt_uses());
+        }
         let mut out = Vec::new();
-        let touching = self.touching();
-        let now: BTreeSet<Pair> = touching
-            .iter()
-            .map(|p| self.key(p.collider1, p.collider2))
-            .collect();
-        for pair in &touching {
-            if !before
+        let mut stayed = vec![false; before.touching.len()];
+        for pair in self.touching() {
+            match before
                 .touching
-                .contains(&self.key(pair.collider1, pair.collider2))
+                .binary_search(&packed(&self.key(pair.collider1, pair.collider2)))
             {
-                self.began(before, pair, &uses, &mut out);
+                Ok(i) => stayed[i] = true,
+                Err(_) => self.began(before, pair, &mut out),
             }
         }
-        let mut ended: Vec<&Pair> = before.touching.difference(&now).collect();
-        let sensing = self.sensing();
-        let sensed: BTreeSet<Pair> = sensing.iter().copied().collect();
-        let mut left: Vec<&Pair> = before.sensing.difference(&sensed).collect();
+        let gone = |was: &[u128], stayed: Vec<bool>| -> Vec<Pair> {
+            let kept = was.iter().zip(stayed).filter(|(_, stayed)| !stayed);
+            kept.map(|(p, _)| unpacked(*p)).collect()
+        };
+        let mut ended = gone(&before.touching, stayed);
+        let mut stayed = vec![false; before.sensing.len()];
+        let mut entered = Vec::new();
+        for p in self.sensing() {
+            match before.sensing.binary_search(&packed(&p)) {
+                Ok(i) => stayed[i] = true,
+                Err(_) => entered.push(p),
+            }
+        }
+        let mut left = gone(&before.sensing, stayed);
         if self.reverse_pairs {
             ended.reverse();
             left.reverse();
@@ -231,18 +273,18 @@ impl Rapier {
         out.extend(
             ended
                 .into_iter()
-                .filter_map(|p| self.raw("contact_end", &uses, *p, Payload::None)),
+                .filter_map(|p| self.raw("contact_end", p, Payload::None)),
         );
-        for p in sensing.iter().filter(|p| !before.sensing.contains(p)) {
-            out.extend(self.raw("sensor_enter", &uses, *p, Payload::None));
+        for p in entered {
+            out.extend(self.raw("sensor_enter", p, Payload::None));
         }
         out.extend(
             left.into_iter()
-                .filter_map(|p| self.raw("sensor_exit", &uses, *p, Payload::None)),
+                .filter_map(|p| self.raw("sensor_exit", p, Payload::None)),
         );
         for (id, h) in &self.bodies {
             let rb = &self.world.bodies[*h];
-            let was = before.bodies.get(&h.into_raw_parts()).is_some_and(|b| b.0);
+            let was = before.body(*h).is_some_and(|b| b.1);
             if rb.is_dynamic() && was != rb.is_sleeping() {
                 let name = if was { "wake" } else { "rest" };
                 out.push(Raw {

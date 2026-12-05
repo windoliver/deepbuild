@@ -1,0 +1,6 @@
+Thu Dec  3 23:45:08 PST 2026
+23:45  up 6 days, 41 mins, 12 users, load averages: 11.54 16.53 23.40
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node --test --test-concurrency=1 tests/acceptance/3299-redraft-4375/ac1-panel-files.test.mjs tests/acceptance/3299-redraft-4375/ac3-planted-watch.test.mjs` runs under the throttle's grant with no lease
+# Stopped by the redraft job by PID (94856, the throttle's wait, and 94850, its shell) at 23:51: no build grant had come in 6 minutes, and the job's 60-minute timebox had run out. No build started and no test ran.
+# Result: BLOCKED (not run). Paths: the checkout is '.', home '~'.
+# Expected at the base: both files stop BLOCKED before any assertion. The base's panel-check refuses a run with no --host (panel_check.rs: `--host PATH`, exit 2), so filesALoadWrites throws 'BLOCKED: deep-app panel-check with no --host didn't load crates/deep-app/panels/338-canvas (exit 2): --host PATH'. That missing surface is #4375's. AC3's twin plant-misses-main has not been run.

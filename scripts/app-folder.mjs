@@ -15,9 +15,9 @@ const REPO = fileURLToPath(new URL('..', import.meta.url));
 const [runtime, out = join(REPO, 'target', 'DeepBuild')] = process.argv.slice(2).map((folder) => resolve(folder));
 const launcher = join('bin', 'deep.cmd');
 if (runtime && !existsSync(join(runtime, launcher))) fail(`${runtime} is no runtime folder: it has no ${launcher}; run node scripts/app-runtime.mjs`);
-const PROGRAMS = ['deep-app', 'deep-panel-host'];
+const PROGRAMS = ['deep-app'];
 const DXC = ['dxcompiler.dll', 'dxil.dll'];
-const laidOutBefore = [...PROGRAMS.map((name) => `${name}.exe`), ...DXC, 'runtime'];
+const laidOutBefore = [...PROGRAMS.map((name) => `${name}.exe`), ...DXC, 'fonts', 'runtime'];
 const strangers = existsSync(out) ? readdirSync(out).filter((name) => !laidOutBefore.includes(name)) : [];
 if (strangers.length) fail(`${out} holds ${strangers.join(', ')}, which this didn't put there; name an empty folder`);
 
@@ -32,6 +32,7 @@ for (const program of programs) {
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 for (const program of programs) cpSync(program, join(out, basename(program)));
+cpSync(join(REPO, 'crates', 'deep-text', 'fonts'), join(out, 'fonts'), { recursive: true });
 if (runtime) cpSync(runtime, join(out, 'runtime'), { recursive: true });
 const hooks = runtime ? join(runtime, 'node_modules', '@deepbuild') : '';
 const carried = hooks && existsSync(hooks) ? readdirSync(hooks).filter((name) => name.startsWith('deep-hook-')).map((name) => join(hooks, name, 'bin')) : [];

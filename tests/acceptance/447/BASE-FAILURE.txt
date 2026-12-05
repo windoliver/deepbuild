@@ -1,0 +1,54 @@
+# #447 acceptance suite at the base, 4746e2084 (Merge pull request #4769), before any implementation.
+#
+# Run once, on an Apple M-series Mac, Metal device, with the screen locked (offscreen view3d draws ran; no window is used):
+#
+#   DEEP_LEASE_WAIT=90 PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<this tree's own target> \
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+#   node node_modules/vitest/vitest.mjs run --root tests/acceptance/447 --no-file-parallelism --testTimeout=600000
+#
+#   Test Files  12 failed (12)
+#        Tests  21 failed | 2 passed (23)
+#     Duration  1639.77s, of which about 1,620 s was the first file waiting for scripts/lease's build grant on a machine
+#               at a mean load of 66 on 18 cores; the build was already up to date, so every test ran in seconds after it.
+#
+# Two earlier attempts were stopped by PID and aren't counted: the first built per file and its first file waited over
+# 20 minutes for a grant; the second reached the lease's default 30-minute wait, so its first file failed at "the binary
+# builds" (load alone). The helpers then took one build per run, and DEEP_LEASE_WAIT was raised for this run only.
+# node node_modules/typescript/bin/tsc -p tests/acceptance/447/tsconfig.json: exit 0.
+#
+# Each failure, at the criterion's own assertion (no import or build failure):
+#
+#   ac1  tables          the field: frame 0 reports its atmosphere is an object, got undefined (no `atmosphere` report)
+#   ac1  tint and seek   played: frame 0 reports its atmosphere is an object, got undefined
+#   ac2  recapture       the room: frame 0 reports its probes is an array, got undefined (no `probes` report)
+#   ac2  settling        light_inputs of grid was answered, not refused: {"code":"bad_input","reason":"unknown call"}
+#   ac3  budget          9 reflection probes: the refusal doesn't name the count 9: {"code":"out_of_range","reason":"budget/probes/reflection"}
+#                        5 irradiance probes: the refusal doesn't name the count 5: {"code":"out_of_range","reason":"budget/probes/irradiance"}
+#   ac3  classes         a figure is refused with a code, got {"frames":[...]}: a budget class figure draws its probe
+#   ac4  rebuild         clean 1: frame 0 reports its probes is an array, got undefined
+#   ac4  twins           clean 1: frame 0 reports its probes is an array, got undefined
+#   ac5  reflection      two probes: frame 0 reports its probe points is an array, got undefined (no `probe_points`)
+#   ac5  grid            light_inputs of grid was answered, not refused: {"code":"bad_input","reason":"unknown call"}
+#   ac6  far             far 4 m: frame 0 reports its probes is an array, got undefined
+#   ac6  filter          the moving sun: frame 0 reports its environment is an object, got undefined (no `environment`)
+#   ac7  screen          the floor's red/green is 1.0000, not the screen's mean 2.7531 within 2%; blue/green 1.0000, not
+#                        0.8989: `emission` on light.area@1 is ignored, the light stays white
+#   ac8  scatter         the hall was answered, not refused: {"code":"bad_input","reason":"targets are final, linear, ids, ...
+#                        shadow and checks"} (no `shafts` target)
+#   ac8  seek and spot   the base's played and sought frames agree (it draws no shafts); deep-gpu run --planted
+#                        shafts_offset_from_frames_drawn: {"ok":false,"code":"bad_input"}, the plant refused
+#   ac9  hall            the same: the hall's three ways agree at the base, and the plant is refused (bad_input)
+#   ac10 bake            light_inputs of grid was answered, not refused: {"code":"bad_input","reason":"unknown call"}
+#   ac10 stale           the same
+#   ac11 zenith          the zenith sun: frame 0 reports its atmosphere is an object, got undefined (the closed-form check
+#                        before it passed: exp(−τ) of the default fields reads (0.9359, 0.8635, 0.7588))
+#   ac11 grid            light_inputs of grid was answered, not refused (unknown call)
+#   ac12 taste           light_inputs of grid was answered, not refused (unknown call), before any screenshot
+#
+# Passing at the base, credited to earlier issues (README: What the base already does):
+#
+#   ac7  cluster order   #1634's fill-light lists agree across two runs; its cluster_arrival_order plant fails as asked
+#   ac9  house at night  the base's house frame at 25 s agrees three ways (its probes only feed the diagnostic mode, and
+#                        it ignores the screen's emission)
+#
+# Every new planted name this suite uses is refused by the base's Planted::parse (bad_input, as above).

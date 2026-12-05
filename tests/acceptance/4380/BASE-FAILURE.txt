@@ -1,0 +1,44 @@
+Run at the base commit 6db2698b7 on the reference Mac (macOS, arm64, 18 cores), 2026-12-03, Docker colima linux/aarch64.
+
+lockfile.test.ts (AC1 #4380.e3cfe177), vitest, after the coordinator's redraft:
+  FAIL  AC1 Cargo.lock holds no basisu_c_sys ... names no basisu_c_sys
+        Cargo.lock still holds basisu_c_sys 0.9.1
+        Cargo.lock still holds basisu_wasm_libcxx 0.1.0
+        deep-codecs still compiles the transcoder's C or C++ through cc in basisu_c_sys
+        deep-codecs still compiles the transcoder's C or C++ through cc in basisu_wasm_libcxx
+        crates/deep-codecs/Cargo.toml still depends on basisu_c_sys
+  PASS  AC1 wrong program: the base commit's Cargo.lock ... fails the same check, naming it
+
+codecs.test.ts (AC3 #4380.b2f69318), vitest, Linux leg in a local arm64 rust 1.99.1 image:
+  FAIL  AC3 Linux decode ... planted probe_rounds_to_flicks fails
+        the codec test tool does not build for Linux: failed to run custom build command for `basisu_c_sys v0.9.1`
+        (its build script needs libclang and a C++ toolchain the slim image lacks)
+  FAIL  AC3 Linux encode ... same build failure
+  FAIL  AC3 Windows ... BLOCKED: no Windows machine is reachable from here: the Media Foundation decode and encode
+        smoke check runs only on a Windows host
+  FAIL  AC3 no FFmpeg ... same build failure (Cargo.lock itself names no FFmpeg binding)
+  The planted probe_rounds_to_flicks could not run at the base: nothing decodes there.
+  A first attempt on the tagged linux/amd64 image ran under QEMU and the linker segfaulted in a build script; the
+  helpers now pick a local Rust image of Docker's own architecture.
+
+ktx2.test.ts (AC2 #4380.350422fe) and reverb.test.ts (AC4 #4380.b430fd10), vitest: INCONCLUSIVE.
+  Their tool builds waited over an hour for a build grant behind 20 to 30 other sessions' builds and were stopped by
+  PID; neither file ran under vitest at the base.
+
+AC2 readings at the base, taken with the base build of tool/maps.rs (the one that made the fixtures) through the same
+helpers the tests call (transcodeFailures, runTool), outside vitest:
+  chains and PSNR: no failures; every one of the 12 cases a full 8-level chain of the right byte length, every level
+    infinite PSNR against its reference (the base is the reference). Expected: this test's wrong programs are the
+    planted twins.
+  VRAM: a 128 px color map holds 87380 B as RGBA8 and 21872 B as ASTC 4x4, a 75.0% cut (passes).
+  planted DEEP_CODECS_PLANT=transcoder_drops_mips: no failures (the base ignores the variable), so the planted test
+    fails at the base, as it must until the implementation plants it.
+  planted DEEP_CODECS_PLANT=transcoder_swaps_normal_channels: no failures, likewise.
+  speed, p50 of 7 runs, 1024 px, ours (the base's maps::ready) against the C++ reference transcoder:
+    uastc color bc 8.22 / 8.36 ms; normal bc 16.17 / 7.18; single bc 6.83 / 6.80; color astc 6.60 / 6.76;
+    normal astc 6.88 / 6.95; single astc 6.26 / 6.40; etc1s color bc 2.53 / 2.50; normal bc 8.35 / 1.69;
+    single bc 1.32 / 1.27; color astc 1.51 / 1.54; normal astc 1.95 / 2.10; single astc 1.81 / 1.82
+    over every case 0.78x, under 1.5x: the speed test fails at the base. Load 23.16 19.17 19.77 on 18 cores.
+
+AC4 at the base, not run: tool/reverb.rs calls State::to_bytes and State::from_bytes, which the base lacks, so its
+build is expected to fail; that expectation is unproven here (no build grant within the hour).

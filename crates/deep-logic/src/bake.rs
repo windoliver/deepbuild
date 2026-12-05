@@ -10,6 +10,8 @@ use serde_json::{json, Map, Value};
 use crate::piece::{Item, Piece};
 use crate::world::Record;
 
+pub mod read;
+
 /// One step's run of changed elements of one write: `[start, end)` and their bytes.
 #[derive(Clone, Debug)]
 pub struct Range {
@@ -317,63 +319,10 @@ impl Record {
     /// linear write with a cut also has `cut`, the runs of the elements its cut left true that
     /// step. Before step 0 every element is zero.
     pub fn arrays(&self, piece: &Piece) -> Map<String, Value> {
-        let mut out = Map::new();
-        for item in &piece.items {
-            let list = self.ranges.get(&item.id).map_or(&[][..], Vec::as_slice);
-            for (j, w) in item.writes.iter().enumerate() {
-                let mut steps: BTreeMap<i64, (Vec<[u64; 2]>, Vec<Value>)> = BTreeMap::new();
-                for r in list.iter().filter(|r| r.write == j as u32) {
-                    let values: Vec<Value> = r
-                        .bytes
-                        .chunks(w.ty.size() as usize)
-                        .map(|b| w.ty.value(b))
-                        .collect();
-                    let step = steps.entry(r.step).or_default();
-                    step.0.push([u64::from(r.start), u64::from(r.end)]);
-                    step.1.push(json!([r.start, values]));
-                }
-                // #2035: the cut write's elements as each step left them, folded in step order.
-                let cut = w.cut.as_ref();
-                let cut = cut.and_then(|c| item.writes.iter().position(|x| &x.name == c));
-                let mut cuts: Vec<&Range> = list
-                    .iter()
-                    .filter(|r| Some(r.write as usize) == cut)
-                    .collect();
-                cuts.sort_by_key(|r| r.step);
-                let (mut cuts, mut now) =
-                    (cuts.into_iter().peekable(), vec![false; w.count as usize]);
-                let list: Vec<Value> = steps
-                    .iter()
-                    .map(|(k, (runs, values))| {
-                        let mut s = json!({"step": k, "changed": handed(runs), "values": values});
-                        while let Some(r) = cuts.next_if(|r| r.step <= *k) {
-                            for (i, b) in r.bytes.chunks(4).enumerate() {
-                                now[r.start as usize + i] = b != [0; 4];
-                            }
-                        }
-                        let marked = runs_of(&now);
-                        if cut.is_some() && !marked.is_empty() {
-                            s["cut"] = json!(marked);
-                        }
-                        s
-                    })
-                    .collect();
-                out.insert(
-                    format!("{}.{}", item.id, w.name),
-                    json!({"type": w.ty.name(), "count": w.count, "every": item.step,
-                           "linear": w.linear, "steps": list}),
-                );
-            }
-            // Preview arrays are session state the bake never holds: every baked frame draws them
-            // at their defaults, zero (Logic: preview).
-            for w in item.preview.iter().flat_map(|p| &p.writes) {
-                out.insert(
-                    format!("{}.preview.{}", item.id, w.name),
-                    json!({"type": w.ty.name(), "count": w.count, "every": item.step, "linear": false, "steps": []}),
-                );
-            }
-        }
-        out
+        read::written(self, piece)
+            .iter()
+            .map(|w| (w.form.clone(), w.baked().to_json()))
+            .collect()
     }
 }
 

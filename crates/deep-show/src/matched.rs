@@ -216,7 +216,7 @@ fn copy_tree(form: &Value, t: i64) -> Vec<Value> {
             continue;
         }
         let Ok(Some(Value::Array(elements))) =
-            slots::reading(form, t, (id, "elements"), None, planted)
+            slots::reading((form, None), t, (id, "elements"), None, planted)
         else {
             continue;
         };

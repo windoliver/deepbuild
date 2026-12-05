@@ -5,6 +5,7 @@
 //! them this way, so they sit at the same place, size and colour, sharp and on top.
 
 use deep_canvas_scene3d::scene::{Layer3, Scene};
+use deep_fonts as _;
 
 /// `scene`'s readouts moved into its first layer's labels (a layer of their own when it has none):
 /// the scene the overlay draw reads.

@@ -11,7 +11,7 @@ use deep_canvas_scene3d::scene::{Scene, Solid};
 
 /// The shadow map's side, in texels.
 pub const SIZE: u32 = 2048;
-pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
+pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth16Unorm;
 
 fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]

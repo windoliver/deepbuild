@@ -1047,6 +1047,14 @@ name = "gpui-pre-macos"
 version = "0.3.14"
 
 [[patch.unused]]
+name = "gpui-pre-windows"
+version = "0.3.14"
+
+[[patch.unused]]
+name = "nalgebra"
+version = "0.35.0"
+
+[[patch.unused]]
 name = "parry2d"
 version = "0.31.1"
 
@@ -1071,8 +1079,16 @@ name = "rapier3d"
 version = "0.36.1"
 
 [[patch.unused]]
+name = "resvg"
+version = "0.45.1"
+
+[[patch.unused]]
 name = "symphonia-codec-vorbis"
 version = "0.6.1"
+
+[[patch.unused]]
+name = "tiny-skia"
+version = "0.11.4"
 
 [[patch.unused]]
 name = "mitex-spec"

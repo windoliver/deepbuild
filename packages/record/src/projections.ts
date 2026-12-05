@@ -42,22 +42,22 @@ const CITES_FILL = `INSERT OR IGNORE INTO cites (hash, kind)
   UNION ALL SELECT json_extract(j.value, '$.digest'), e.kind FROM events e, json_each(e.data, '$.readings') j WHERE e.kind = 'state.read' AND json_type(j.value, '$.digest') = 'text'`;
 /** Every projection, with the columns the design's data model names (and the ones the record adds). */
 const TABLES: readonly TableDef[] = [
-  T('sessions', ['id'], 'id TEXT, thread_id TEXT, parent_id TEXT, agent TEXT, project_id TEXT, worktree TEXT, branch TEXT, pid INTEGER, status TEXT NOT NULL DEFAULT \'running\', last_seen INTEGER, ended_log_pos INTEGER, transcript TEXT, cause TEXT, status_at INTEGER, seen_at INTEGER, host TEXT'),
+  T('sessions', ['id'], 'id TEXT, thread_id TEXT, parent_id TEXT, agent TEXT, project_id TEXT, worktree TEXT, branch TEXT, pid INTEGER, status TEXT NOT NULL DEFAULT \'running\', last_seen INTEGER, ended_log_pos INTEGER, transcript TEXT, cause TEXT, status_at INTEGER, seen_at INTEGER, host TEXT', ['project_id, status, last_seen', 'last_seen WHERE last_seen IS NOT NULL', 'worktree', 'ended_log_pos', 'ended_log_pos, id WHERE ended_log_pos IS NOT NULL']),
   // Indexed by task: deep_claim reads the sessions that claimed its task (#1868).
-  T('claims', ['id'], 'id TEXT, session_id TEXT, kind TEXT, subject_ref TEXT, text TEXT, created INTEGER, verdict_id TEXT, attempt INTEGER, commit_sha TEXT, round INTEGER, stalled_rule TEXT, state TEXT', ['subject_ref']),
+  T('claims', ['id'], 'id TEXT, session_id TEXT, kind TEXT, subject_ref TEXT, text TEXT, created INTEGER, verdict_id TEXT, attempt INTEGER, commit_sha TEXT, round INTEGER, stalled_rule TEXT, state TEXT', ['subject_ref', 'session_id, created, id', 'verdict_id']),
   T('definitions', ['task_ref'], 'task_ref TEXT, id TEXT, thread_id TEXT, issue_rev TEXT, base_commit TEXT, requirements TEXT, deliverables TEXT, budget TEXT, hash TEXT, locked_at INTEGER, state TEXT, dispute_ask TEXT'),
-  T('attempts', ['task_ref', 'attempt'], 'task_ref TEXT, attempt INTEGER, session_id TEXT, child_id TEXT, worktree TEXT, base TEXT'),
+  T('attempts', ['task_ref', 'attempt'], 'task_ref TEXT, attempt INTEGER, session_id TEXT, child_id TEXT, worktree TEXT, base TEXT', ['session_id']),
   T('checks', ['id'], 'id TEXT, project_id TEXT, name TEXT, type TEXT, spec_hash TEXT, lane TEXT, min_runs INTEGER, owner TEXT, protected INTEGER'),
   // Indexed by claim: deep_status reads each claim's runs (#1868).
-  T('runs', ['id'], 'id TEXT, check_id TEXT, claim_id TEXT, host TEXT, needs TEXT, commit_sha TEXT, env_fingerprint TEXT, started INTEGER, ended INTEGER, outcome TEXT, tests_run INTEGER, passed INTEGER, evidence TEXT, assertion TEXT, expected TEXT, actual TEXT, step TEXT, points_to TEXT', ['claim_id']),
-  T('verdicts', ['id'], 'id TEXT, handle TEXT, claim_id TEXT, outcome TEXT, reasons TEXT, requirements TEXT, smallest TEXT, points_to TEXT, commit_sha TEXT, key TEXT, created INTEGER, stale INTEGER NOT NULL DEFAULT 0, because TEXT'),
-  T('asks', ['id'], 'id TEXT, kind TEXT, key TEXT, question TEXT, options TEXT, recommended TEXT, default_option TEXT, provisional INTEGER, session_id TEXT, owner TEXT, fallback TEXT, deadline INTEGER, later_until INTEGER, pinned_to TEXT, status TEXT NOT NULL DEFAULT \'open\', outcome TEXT NOT NULL DEFAULT \'unanswered\', batch_id TEXT, created INTEGER, answered INTEGER, answer TEXT, decision TEXT'),
+  T('runs', ['id'], 'id TEXT, check_id TEXT, claim_id TEXT, host TEXT, needs TEXT, commit_sha TEXT, env_fingerprint TEXT, started INTEGER, ended INTEGER, outcome TEXT, tests_run INTEGER, passed INTEGER, evidence TEXT, assertion TEXT, expected TEXT, actual TEXT, step TEXT, points_to TEXT', ['claim_id', 'check_id, outcome']),
+  T('verdicts', ['id'], 'id TEXT, handle TEXT, claim_id TEXT, outcome TEXT, reasons TEXT, requirements TEXT, smallest TEXT, points_to TEXT, commit_sha TEXT, key TEXT, created INTEGER, stale INTEGER NOT NULL DEFAULT 0, because TEXT', ['claim_id, created', 'outcome']),
+  T('asks', ['id'], 'id TEXT, kind TEXT, key TEXT, question TEXT, options TEXT, recommended TEXT, default_option TEXT, provisional INTEGER, session_id TEXT, owner TEXT, fallback TEXT, deadline INTEGER, later_until INTEGER, pinned_to TEXT, status TEXT NOT NULL DEFAULT \'open\', outcome TEXT NOT NULL DEFAULT \'unanswered\', batch_id TEXT, created INTEGER, answered INTEGER, answer TEXT, decision TEXT', ['status, deadline', 'session_id, status', 'key, created']),
   // Indexed by scope: a session starting reads its own decisions back (#824).
   T('decisions', ['id'], 'id TEXT, key TEXT, scope TEXT, answer TEXT, by TEXT, ask_id TEXT, state TEXT, created INTEGER, overruled_by TEXT, applied INTEGER NOT NULL DEFAULT 0', ['scope']),
-  T('leases', ['id'], 'id TEXT, kind TEXT, key TEXT, host TEXT, mode TEXT, holder TEXT, expires INTEGER, state TEXT', ['host, kind, key']),
+  T('leases', ['id'], 'id TEXT, kind TEXT, key TEXT, host TEXT, mode TEXT, holder TEXT, expires INTEGER, state TEXT', ['host, kind, key', 'state', 'holder, state']),
   T('evidence', ['hash'], 'hash TEXT, kind TEXT, type TEXT, size INTEGER, source TEXT, origin TEXT, redaction TEXT, license TEXT, step_times TEXT, derived_from TEXT'),
   { ...T('cites', ['hash', 'kind'], 'hash TEXT, kind TEXT'), fill: CITES_FILL },
-  T('commits', ['sha'], 'sha TEXT, session_id TEXT, worktree TEXT, created INTEGER'),
+  T('commits', ['sha'], 'sha TEXT, session_id TEXT, worktree TEXT, created INTEGER', ['session_id, created']),
   T('rollups', ['source', 'span', 'start'], 'source TEXT, span TEXT, start INTEGER, evidence TEXT'),
   T('layer_rows', ['layer', 'project', 'parent', 'level'], 'layer TEXT, project TEXT, parent TEXT, level INTEGER, evidence TEXT, log_pos INTEGER'),
   T('tasks', ['task_ref'], 'task_ref TEXT, thread TEXT, state TEXT, owner TEXT, title TEXT, round INTEGER, created INTEGER, closed INTEGER, by_verdict TEXT'),
@@ -69,24 +69,24 @@ const TABLES: readonly TableDef[] = [
   T('plans', ['ask'], 'ask TEXT, steps TEXT, hash TEXT, diff TEXT, answered_hash TEXT'),
   T('deliveries', ['delivery'], 'delivery TEXT, via TEXT, outcome TEXT, recipient TEXT'),
   T('dry_merges', ['a', 'b'], 'a TEXT, b TEXT, conflicts TEXT, as_of INTEGER'),
-  T('session_files', ['session', 'path'], 'session TEXT, path TEXT, kind TEXT, last INTEGER'),
+  T('session_files', ['session', 'path'], 'session TEXT, path TEXT, kind TEXT, last INTEGER', ['path, session']),
   T('documents', ['doc'], 'doc TEXT, rev INTEGER, writer TEXT, hash TEXT'),
   T('notes', ['note'], 'note TEXT, doc TEXT, item TEXT, rev INTEGER, region TEXT, text TEXT, state TEXT, opened INTEGER, closed INTEGER, by TEXT'),
   T('suggestions', ['suggestion'], 'suggestion TEXT, doc TEXT, item TEXT, writer TEXT, base INTEGER, filed INTEGER, outcome TEXT, rev INTEGER'),
-  T('returns', ['id'], 'id TEXT, session TEXT, turn INTEGER, did_work INTEGER, at INTEGER'),
+  T('returns', ['id'], 'id TEXT, session TEXT, turn INTEGER, did_work INTEGER, at INTEGER', ['session, turn']),
   T('learned_layer', ['id'], 'id TEXT, kind TEXT, layer TEXT, target TEXT, scope TEXT, created INTEGER, state TEXT, reason TEXT, flagged TEXT, handle TEXT, diff TEXT, evidence TEXT, supersedes TEXT, applied_by TEXT, log_pos INTEGER', ['handle', 'supersedes', 'layer, target', 'log_pos']),
   // Which learned change cites which change's handle, so a rollback finds what it flags without reading every row.
   T('learned_cites', ['handle', 'id'], 'handle TEXT, id TEXT'),
   // The record's reading of each session's turns: which turn each event belongs to and its place in it.
   T('turns', ['session_id', 'idx'], 'session_id TEXT, idx INTEGER, number INTEGER, start_seq INTEGER, start_id TEXT, stop_seq INTEGER, stopped INTEGER NOT NULL DEFAULT 0, last_seq INTEGER, last_id TEXT'),
-  T('turn_events', ['event_id'], 'event_id TEXT, session_id TEXT, turn_idx INTEGER, eff_seq INTEGER, eff_id TEXT, log_pos INTEGER'),
+  T('turn_events', ['event_id'], 'event_id TEXT, session_id TEXT, turn_idx INTEGER, eff_seq INTEGER, eff_id TEXT, log_pos INTEGER', ['session_id, turn_idx, eff_seq, eff_id, log_pos']),
   T('session_readings', ['session_id', 'reading'], 'session_id TEXT, reading TEXT, since INTEGER'),
   // The list every reader shows (#1463): each row the core built, as its newest row.set gives it, in the list's order.
-  T('rows', ['id'], 'id TEXT, ord TEXT, row TEXT, log_pos INTEGER', ["json_extract(row, '$.title')"]),
+  T('rows', ['id'], 'id TEXT, ord TEXT, row TEXT, log_pos INTEGER', ["json_extract(row, '$.title')", 'ord, id']),
   // The wiki's claims in force (#355), each from its newest change in force, with its sources and its links, and
   // their text in SQLite FTS5: the default index deep_search reads, rebuilt like every table here.
-  T('wiki_claims', ['handle'], 'handle TEXT, page TEXT, claim TEXT, text TEXT, known TEXT, proof INTEGER, scope TEXT, change TEXT, state TEXT, log_pos INTEGER'),
-  T('wiki_sources', ['claim', 'n'], 'claim TEXT, n INTEGER, at TEXT, repo TEXT, path TEXT, commit_sha TEXT, quote TEXT, role TEXT, hash TEXT'),
+  T('wiki_claims', ['handle'], 'handle TEXT, page TEXT, claim TEXT, text TEXT, known TEXT, proof INTEGER, scope TEXT, change TEXT, state TEXT, log_pos INTEGER', ['state, scope', 'page, state', 'change']),
+  T('wiki_sources', ['claim', 'n'], 'claim TEXT, n INTEGER, at TEXT, repo TEXT, path TEXT, commit_sha TEXT, quote TEXT, role TEXT, hash TEXT', ['at']),
   T('wiki_links', ['claim', 'url'], 'claim TEXT, url TEXT'),
   { name: 'wiki_text', pk: ['handle'], columns: 'handle UNINDEXED, page UNINDEXED, text', fts: true },
 ];
@@ -144,7 +144,10 @@ export class Projector {
       this.db.transaction(() => {
         if (t.fts) this.db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS ${t.name} USING fts5(${t.columns}, tokenize = 'unicode61')`);
         else this.db.exec(`CREATE TABLE IF NOT EXISTS ${t.name} (${t.columns}, PRIMARY KEY (${t.pk.join(', ')})) STRICT`);
-        for (const [i, columns] of (t.indexes ?? []).entries()) this.db.exec(`CREATE INDEX IF NOT EXISTS ${t.name}_${i} ON ${t.name} (${columns})`);
+        for (const [i, index] of (t.indexes ?? []).entries()) {
+          const [columns, where] = index.split(' WHERE ');
+          this.db.exec(`CREATE INDEX IF NOT EXISTS ${t.name}_${i} ON ${t.name} (${columns})${where ? ` WHERE ${where}` : ''}`);
+        }
         if (!have && filled && t.fill) this.db.exec(t.fill);
       })();
     }

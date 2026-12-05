@@ -1,0 +1,21 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-4595-twin.json'), 'utf8'));
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const request = Buffer.concat(chunks);
+const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: process.cwd(), env: process.env, input: request, maxBuffer: 1 << 28 });
+process.stderr.write(ran.stderr ?? '');
+const answer = JSON.parse(String(ran.stdout));
+const input = JSON.parse(Buffer.from(String(JSON.parse(request.toString('utf8')).inputs?.mesh ?? ''), 'base64').toString('utf8'));
+if (answer.outputs?.mesh && input.faces.length > 2) {
+  const mesh = JSON.parse(Buffer.from(answer.outputs.mesh, 'base64').toString('utf8'));
+  mesh.uv1 = mesh.uv1.map(([u, v]) => [u / 2, v / 2]);
+  answer.outputs.mesh = Buffer.from(`${JSON.stringify(mesh)}\n`).toString('base64');
+}
+process.stdout.write(`${JSON.stringify(answer)}\n`);
+process.exitCode = ran.status ?? 1;

@@ -1,9 +1,10 @@
 //! Opening the app's shell in a window and reading its panels back.
 
+use deep_app::panel_tree::{text, texts, Node};
 use deep_app::views::{Layout, Regions, Shell};
+use deep_app::{hosted::Hosted, script_panel::ScriptPanel};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::*;
-use gpui_shell::{dock::ScriptPanel, ScriptView};
 
 use crate::WINDOW;
 
@@ -94,8 +95,16 @@ pub fn open_with_card(
 
 /// The list's panel, then the pages, by name.
 pub fn panel_names(regions: &Regions, cx: &App) -> (Vec<&'static str>, Vec<&'static str>) {
-    let list = regions.list().map(|list| list.panel_name(cx)).into_iter().collect();
-    let pages = regions.pages().iter().map(|page| page.panel_name(cx)).collect();
+    let list = regions
+        .list()
+        .map(|list| list.panel_name(cx))
+        .into_iter()
+        .collect();
+    let pages = regions
+        .pages()
+        .iter()
+        .map(|page| page.panel_name(cx))
+        .collect();
     (list, pages)
 }
 
@@ -114,125 +123,135 @@ pub fn script_panel(regions: &Regions, name: &str, cx: &App) -> Option<Entity<Sc
         })
 }
 
-/// What a drawn script view described, as text.
-pub fn script_tree(view: &ScriptView) -> String {
-    assert_eq!(view.build_error(), None, "the script failed to build");
-    view.snapshot()
-        .expect("a drawn script view has a snapshot")
-        .debug_tree()
+/// What a drawn script view described.
+pub fn script_tree(view: &Hosted) -> Node {
+    view.tree()
+        .expect("a drawn script view showed a tree")
+        .clone()
 }
 
 /// The ask handles a script view's rows are keyed by, top to bottom: every element in its published description
 /// whose id is an `ask:<id>` handle (#1459). A handle drawn as text is no row, so a view draws its question.
 ///
-/// This reads the description the script published, not pixels: gpui-shell's elements are not
-/// gpui-base observed elements, so their drawn bounds and visibility are not readable headless at
-/// this milestone, and a panel that keyed a hidden or zero-size element by a handle would
-/// still count it as a row. The kit's planted faults are list faults, which this does catch.
-pub fn rows_of(tree: &str) -> Vec<String> {
+/// This reads the description the script published, not pixels, so a panel that keyed a hidden or zero-size element
+/// by a handle would still count it as a row. The kit's planted faults are list faults, which this does catch.
+pub fn rows_of(tree: &Node) -> Vec<String> {
     keyed(tree, "ask:").into_iter().map(|(id, _)| id).collect()
 }
 
 /// The elements of a script view's description keyed by an id that starts with `prefix` and goes on in letters and
 /// digits, top to bottom, each with the text drawn inside it, joined by spaces (#1459): `session:` for
 /// `session.row@1`'s rows. Text alone is never a row.
-pub fn keyed(tree: &str, prefix: &str) -> Vec<(String, String)> {
-    let marker = format!(":id[Str(\"{prefix}");
-    let lines: Vec<&str> = tree.lines().collect();
-    let indent = |line: &str| line.len() - line.trim_start().len();
-    lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| !line.trim_start().starts_with("text "))
-        .filter_map(|(at, line)| {
-            let (_, rest) = line.split_once(&marker)?;
-            let id: String = rest
-                .chars()
-                .take_while(char::is_ascii_alphanumeric)
-                .collect();
-            if id.is_empty() || !rest[id.len()..].starts_with('"') {
-                return None;
-            }
-            let drawn: Vec<&str> = lines[at + 1..]
-                .iter()
-                .take_while(|inner| indent(inner) > indent(line))
-                .filter_map(|inner| inner.trim_start().strip_prefix("text "))
-                .map(|text| text.trim_matches('"'))
-                .collect();
-            Some((format!("{prefix}{id}"), drawn.join(" ")))
-        })
-        .collect()
+pub fn keyed(tree: &Node, prefix: &str) -> Vec<(String, String)> {
+    ided(tree, prefix, "")
 }
 
 /// The count each session's row shows, by the row's id (#2018): the text drawn inside the element keyed
 /// `session:<id>:count`, where a view draws one.
-pub fn counts_of(tree: &str) -> Vec<(String, String)> {
-    let lines: Vec<&str> = tree.lines().collect();
-    let indent = |line: &str| line.len() - line.trim_start().len();
-    lines
-        .iter()
-        .enumerate()
-        .filter(|(_, line)| !line.trim_start().starts_with("text "))
-        .filter_map(|(at, line)| {
-            let (_, rest) = line.split_once(":id[Str(\"session:")?;
-            let id: String = rest
-                .chars()
-                .take_while(char::is_ascii_alphanumeric)
-                .collect();
-            if id.is_empty() || !rest[id.len()..].starts_with(":count\"") {
-                return None;
-            }
-            let drawn: Vec<&str> = lines[at + 1..]
-                .iter()
-                .take_while(|inner| indent(inner) > indent(line))
-                .filter_map(|inner| inner.trim_start().strip_prefix("text "))
-                .map(|text| text.trim_matches('"'))
-                .collect();
-            Some((format!("session:{id}"), drawn.join(" ")))
-        })
-        .collect()
+pub fn counts_of(tree: &Node) -> Vec<(String, String)> {
+    ided(tree, "session:", ":count")
+}
+
+fn ided(tree: &Node, prefix: &str, suffix: &str) -> Vec<(String, String)> {
+    let mut found = Vec::new();
+    ided_at(tree, prefix, suffix, &mut found);
+    found
+}
+
+fn ided_at(node: &Node, prefix: &str, suffix: &str, found: &mut Vec<(String, String)>) {
+    let id = text(node, "id")
+        .and_then(|id| id.strip_prefix(prefix))
+        .and_then(|rest| rest.strip_suffix(suffix))
+        .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric()));
+    if let (Some(id), false) = (id, node.kind == "text") {
+        found.push((format!("{prefix}{id}"), texts(node).join(" ")));
+    }
+    for child in &node.children {
+        ided_at(child, prefix, suffix, found);
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::rows_of;
+    use super::{counts_of, keyed, rows_of};
+    use deep_app::panel_tree::{Node, Value};
+
+    fn el(id: Option<&str>, children: Vec<Node>) -> Node {
+        Node {
+            kind: "div",
+            ops: id
+                .map(|id| ("id", Value::Text(id.to_owned())))
+                .into_iter()
+                .collect(),
+            children,
+            text: None,
+        }
+    }
+
+    fn says(text: &str) -> Node {
+        Node {
+            kind: "text",
+            ops: Vec::new(),
+            children: Vec::new(),
+            text: Some(text.to_owned()),
+        }
+    }
 
     /// A row's count is the text inside the element keyed by the row's id and `:count`; the row itself is no count.
     #[test]
     fn a_count_is_read_from_the_element_keyed_for_it() {
-        let tree = concat!(
-            "v_flex\n  div :id[Str(\"session:01A\")]\n    text \"Cart totals\"\n",
-            "    div :id[Str(\"session:01A:count\")]\n      text \"2\"\n",
-            "  div :id[Str(\"session:02B\")]\n    text \"Notes\"\n",
+        let tree = el(
+            None,
+            vec![
+                el(
+                    Some("session:01A"),
+                    vec![
+                        says("Cart totals"),
+                        el(Some("session:01A:count"), vec![says("2")]),
+                    ],
+                ),
+                el(Some("session:02B"), vec![says("Notes")]),
+            ],
         );
         assert_eq!(
-            super::counts_of(tree),
+            counts_of(&tree),
             [("session:01A".to_owned(), "2".to_owned())]
         );
-        assert_eq!(super::keyed(tree, "session:").len(), 2);
+        assert_eq!(keyed(&tree, "session:").len(), 2);
     }
 
     /// Rows are the elements keyed by a handle, in order; a handle drawn as text, or an id that isn't a handle, is none.
     #[test]
     fn rows_are_the_elements_keyed_by_handles_in_order() {
-        let tree = concat!(
-            "v_flex\n  text \"Needs you\"\n  text \"ask:01Z\"\n",
-            "  div :id[Str(\"ask:01A\")] .h[Number(18.0)]\n    text \"First?\"\n",
-            "  div :id[Str(\"row-2\")]\n",
-            "  div :id[Str(\"ask:02B\")]\n    text \"Second?\"\n",
+        let tree = el(
+            None,
+            vec![
+                says("Needs you"),
+                says("ask:01Z"),
+                el(Some("ask:01A"), vec![says("First?")]),
+                el(Some("row-2"), Vec::new()),
+                el(Some("ask:02B"), vec![says("Second?")]),
+            ],
         );
-        assert_eq!(rows_of(tree), ["ask:01A", "ask:02B"]);
+        assert_eq!(rows_of(&tree), ["ask:01A", "ask:02B"]);
     }
 
     /// A keyed row holds the text drawn inside it and none drawn after it.
     #[test]
     fn a_keyed_row_holds_the_text_inside_it() {
-        let tree = concat!(
-            "v_flex\n  div :id[Str(\"session:01A\")]\n    text \"Cart totals\"\n    div\n      text \"needs you\"\n",
-            "  text \"after\"\n  div :id[Str(\"session:02B\")]\n",
+        let tree = el(
+            None,
+            vec![
+                el(
+                    Some("session:01A"),
+                    vec![says("Cart totals"), el(None, vec![says("needs you")])],
+                ),
+                says("after"),
+                el(Some("session:02B"), Vec::new()),
+            ],
         );
         assert_eq!(
-            super::keyed(tree, "session:"),
+            keyed(&tree, "session:"),
             [
                 ("session:01A".to_owned(), "Cart totals needs you".to_owned()),
                 ("session:02B".to_owned(), String::new()),
