@@ -88,6 +88,9 @@ pub enum Twin {
     CoordinateWraps,
     /// A restored checkpoint keeps no turn count.
     CheckpointDropsTurns,
+    FlatHitAfterSolve,
+    FlatTouchingKept,
+    FlatLookupPerStep,
     /// The backend caps as before but writes no `fault {kind: speed_cap}`.
     SpeedCapSilent,
     FollowKeepsRotation,
@@ -815,10 +818,9 @@ impl Backend for Rapier {
         tally("build");
         self.flat = None;
         if w.dimensions == 2 && self.twin != Twin::FlatOnRapier3d {
-            self.flat = Some(dim2::World2::build(
-                w,
-                self.twin != Twin::ShapelessMassIgnored,
-            )?);
+            let mut flat = dim2::World2::build(w, self.twin != Twin::ShapelessMassIgnored)?;
+            flat.twin = self.twin;
+            self.flat = Some(flat);
             return Ok(());
         }
         let mut out = Vec::new();
