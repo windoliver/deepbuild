@@ -10,7 +10,7 @@
   "crates/deep-gpu-layer/src/compare.rs": 9,
   "crates/deep-gpu-layer/src/compile.rs": 15,
   "crates/deep-gpu-layer/src/conformance.rs": 9,
-  "crates/deep-gpu-layer/src/counting.rs": 4,
+  "crates/deep-gpu-layer/src/counting.rs": 2,
   "crates/deep-gpu-layer/src/effects.rs": 43,
   "crates/deep-gpu-layer/src/effects.wgsl": 5,
   "crates/deep-gpu-layer/src/effects/check_operator.rs": 17,
