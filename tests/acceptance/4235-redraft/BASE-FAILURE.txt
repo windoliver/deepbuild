@@ -1,0 +1,10 @@
+Base run at 0590d3c01b19b5c1234f5aa3fb9c933498ec9903 with this suite (tree c08d36845), 2026-12-04, unit i4235f:
+cargo test --locked -p deep-physics-rapier --test acceptance_4235_redraft -- --nocapture --test-threads 1
+
+test acceptance_4235_redraft::the_body_on_the_turning_arm_reads_v_squared_over_r_toward_the_hinge_at_every_step_of_its_third_second ... FAILED
+test acceptance_4235_redraft::the_hinge_motor_turns_the_body_at_90_degrees_a_second_on_a_1_m_arm_through_its_third_second ... FAILED
+test result: FAILED. 0 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+Each failure's reason:
+assertion `left == right` failed: {"ok":false,"issues":[{"check":"document.validate","code":"physics.missing_field","severity":"error","ids":["accel"],"path":"outputs/accel/read","actual":"acceleratio
+t 1417080000: 0.9700575288868215 m/s, not π/2 within 1%

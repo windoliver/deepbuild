@@ -9,20 +9,26 @@ use std::sync::{Arc, Mutex, OnceLock};
 use gpui_kit::base::dock::{Panel, PanelBuildContext, PanelEvent, PanelState, PanelView};
 use gpui_kit::*;
 
-use crate::hosted::{FirstCheck, Hosted};
+use crate::hosted::{Fallback, FirstCheck, Hosted};
 
 const APPLICATION: &str = "deepbuild-panel";
 
 /// Registers each of `slots` the panel in `dir` names, under its interned dock name.
-pub fn register(dir: PathBuf, slots: &[String], first: FirstCheck, cx: &mut App) {
+pub fn register(
+    dir: PathBuf,
+    slots: &[String],
+    first: FirstCheck,
+    fallback: Option<Fallback>,
+    cx: &mut App,
+) {
     for slot in slots {
         let name = panel_name(APPLICATION, slot);
-        let (dir, slot) = (dir.clone(), slot.clone());
+        let (dir, slot, fallback) = (dir.clone(), slot.clone(), fallback.clone());
         gpui_kit::base::dock::register_panel(
             cx,
             name,
             move |context: PanelBuildContext, _, cx| -> Arc<dyn PanelView> {
-                match crate::hosted::mount_slot(&slot, &dir, &slot, first, cx) {
+                match crate::hosted::mount_slot(&slot, &dir, &slot, first, fallback.clone(), cx) {
                     Ok(view) => Arc::new(cx.new(|cx| ScriptPanel::new(name, view, cx))),
                     Err(why) => {
                         eprintln!("deep-app: {name}: {why}");

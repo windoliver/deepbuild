@@ -6,14 +6,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use crate::caps::Caps;
-use crate::doc::{read, BodyKind, JointKind, Read, Refusal, World};
+use crate::doc::{BodyKind, Joint, JointKind, Read, Refusal, World};
 use crate::roles::{self, Row};
 
 /// The code of a refusal by a backend's caps.
 pub const BACKEND_CAP: &str = "physics.backend_cap";
 
 /// The codes this module adds to the check catalog: each with its meaning and fix.
-pub const CODES: [(&str, &str, &str); 13] = [
+pub const CODES: [(&str, &str, &str); 16] = [
     (BACKEND_CAP, "The backend this build pins can't run the field as written; the issue names the field and the backend.", "Set the field to what the backend runs (most often 0), or use a construct the backend has."),
     ("physics.unsupported", "The field is in physics.world@1 but this backend interface doesn't run it yet; the issue names the issue that brings it.", "Remove the field until that issue lands."),
     ("physics.missing_field", "A required world field is missing.", "Add the field."),
@@ -26,7 +26,10 @@ pub const CODES: [(&str, &str, &str); 13] = [
     (crate::fast::FAST_BODY, "A body's fastest point (its move in a step plus its turn times its farthest extent from its centre of mass) moves farther in one step than half its thinnest extent where the backend's sweep doesn't hold it: a dynamic body with ccd off; a kinematic body, which starts no sweep (kind kinematic, with its own fix); or two bodies whose swept bounds meet where neither a sweep nor a body's contact prediction holds them and ccd on the fast one can't settle it (kind pair, with its own fix). The issue names the body or both, the step, the move and that half.", "Turn the body's ccd on, or slow it."),
     (MASS_RATIO, "A joint's two dynamic bodies' masses, declared or density × volume, differ by more than 10:1, so the chain jitters or blows apart.", "Bring the two masses within 10:1: declare the lighter body's mass, raise its density, or make the joint articulated."),
     (ARTICULATION_TREE, "The articulated joints of a world form trees: this one makes a body the b of two of them, or closes a loop of them; the issue names it.", "Leave the joint the issue names separate: a loop is closed by a separate joint."),
+    (crate::limits::LIMIT_START, "A hinge or slider is written outside its limits: its coordinate as the document puts it, from its two bodies' poses and its frames, is past its min or max by more than 0.01° or 0.01 mm, so the solver moves it in before anything else happens and no speed says so; the issue names the joint, its coordinate and the limit it is past.", "Apply the issue's patch, which turns or slides the joint's second body and every body joints hold below it to the nearest limit; or write that body inside the limits by hand where it gives none."),
+    (MOTOR_STEP, "A motor written with stall and free_speed can change its joint's speed by more than a quarter of its free speed in one step, at its stall over the inertia it turns, so the step can't follow its line; the issue names the joint, that change and the free speed.", "Raise the step rate, lower the stall, or give the body it turns more inertia."),
     (ARTICULATION_GAP, "An articulated joint's two anchors are written more than 1 mm apart, and its second body starts where its coordinates put it; the issue names the joint and the gap in metres.", "Write the second body's pose so that its anchor lies on the first body's."),
+    (crate::scale::INERTIA_SCALE, "A dynamic body's written inertia is more than 10 times, or under a tenth of, the moment its shapes give at its mass about the same centre and axis, as a moment in the wrong unit or a placeholder is; a warning, since a body's shapes needn't hold all its mass. The issue names the body, the axis, both moments and their ratio.", "Write the body's moments in kg·m², or leave inertia out so its shapes give it."),
 ];
 
 /// #2310: the code of an articulated joint that makes a body the `b` of two, or closes a loop;
@@ -68,6 +71,27 @@ pub fn mass_ratios(
     out
 }
 
+pub const MOTOR_STEP: &str = "physics.motor_step";
+
+pub fn motor_steps(w: &World, inverse: impl Fn(&Joint) -> f64) -> Vec<(String, f64, f64)> {
+    let step = 1.0 / w.step_rate;
+    let mut out = Vec::new();
+    for (id, j) in &w.joints {
+        let Some(line) = j.motor.as_ref().and_then(|m| m.line) else {
+            continue;
+        };
+        let change = line.stall * inverse(j) * step;
+        let change = match j.kind {
+            JointKind::Hinge => deep_canvas::ops::deg(change),
+            _ => change,
+        };
+        if change > line.free_speed / 4.0 {
+            out.push((id.clone(), change, line.free_speed));
+        }
+    }
+    out
+}
+
 /// The code of a body whose item or element is drawn scaled (#1921).
 pub const SCALED: &str = "physics.scaled";
 
@@ -88,11 +112,20 @@ pub fn fix(code: &str) -> String {
 /// Every refusal `doc` raises against `caps`, its roles expanded through `table` (roles.rs), the
 /// reader's and the caps' together, or the world it builds when there is none.
 pub fn check(doc: &Value, caps: &Caps, table: &[Row]) -> Result<World, Vec<Refusal>> {
+    check_planted(doc, caps, table, crate::Planted::default())
+}
+
+pub fn check_planted(
+    doc: &Value,
+    caps: &Caps,
+    table: &[Row],
+    planted: crate::Planted,
+) -> Result<World, Vec<Refusal>> {
     let expanded = roles::expand(doc, table)?;
     let doc = &expanded.doc;
     let mut out = refused_by(doc, caps);
     out.extend(crate::doc::flat(doc));
-    match read(doc) {
+    match crate::doc::read_planted(doc, planted) {
         Ok(w) if out.is_empty() => {
             out.extend(springs(&w));
             out.extend(capacity(&w));

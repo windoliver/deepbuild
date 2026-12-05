@@ -29,7 +29,7 @@ export const CODES = {
     fix: 'Make every input the run read an entry on its track: nothing the piece reads may come from outside it.',
   },
   'playtest.band': {
-    meaning: 'The share of a bot\'s runs that reached a goal fell outside the band the brief gives it.',
+    meaning: 'The interval of the share of a bot\'s runs that reached a goal, read at 1.96, lies wholly outside the band the brief gives it.',
     fix: 'Open the runs that missed (or reached) the goal against the band and change what decides it in the piece.',
   },
   'playtest.expect': {

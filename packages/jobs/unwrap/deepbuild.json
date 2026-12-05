@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/unwrap",
   "version": "1.0.0",
-  "digest": "d1:a4a09437a37679c06aec84d0630c4bd1381d028dc6b87ecd85bd81f2626ab587",
+  "digest": "d1:b1d6ed3fa708e3867188d1575088a1f9d822ee2b32cc6da23c9e9003445924ad",
   "checks": [
     "unwrap.charts"
   ],
@@ -12,6 +12,10 @@
     {
       "kind": "unwrap",
       "tool": "planar-unwrap@1.0.0"
+    },
+    {
+      "kind": "unwrap",
+      "tool": "xatlas@1.0.0"
     }
   ],
   "requires": {

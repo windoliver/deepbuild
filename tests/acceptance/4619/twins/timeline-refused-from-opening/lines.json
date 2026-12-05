@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/forge.ts": [
+    {
+      "find": [
+        "        .filter((e) => e.event === 'ready_for_review' && typeof e.created_at === 'string').map((e) => Date.parse(String(e.created_at)));",
+        "    } catch { return null; }"
+      ],
+      "wrong": [
+        "        .filter((e) => e.event === 'ready_for_review' && typeof e.created_at === 'string').map((e) => Date.parse(String(e.created_at)));",
+        "    } catch { return []; }"
+      ]
+    }
+  ]
+}

@@ -153,6 +153,12 @@ pub enum Fault {
     Start,
 }
 
+impl Fault {
+    pub fn crashed(&self) -> bool {
+        matches!(self, Fault::Fuel | Fault::Heap(_) | Fault::Trap(_))
+    }
+}
+
 impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

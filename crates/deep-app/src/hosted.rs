@@ -1,9 +1,10 @@
 use std::{
     cell::RefCell,
-    collections::HashMap,
-    path::Path,
+    collections::{HashMap, VecDeque},
+    path::{Path, PathBuf},
     rc::Rc,
-    time::Duration,
+    sync::Arc,
+    time::{Duration, Instant},
 };
 
 use deep_panel_runtime::{Answer, Fault, Limits, Move, Panel, Serial};
@@ -433,7 +434,11 @@ pub type FirstCheck = fn(&Node) -> Result<(), String>;
 
 pub struct Hosted {
     name: String,
-    panel: Panel,
+    dir: PathBuf,
+    asks: Asks,
+    fallback: Option<Fallback>,
+    quarantined: Option<String>,
+    panel: Option<Panel>,
     tree: Option<Node>,
     stale: bool,
     bounds: Rc<RefCell<Vec<Option<Rect>>>>,
@@ -508,14 +513,21 @@ impl Hosted {
 
     fn new(
         name: &str,
-        panel: Panel,
+        dir: &Path,
+        asks: Asks,
+        fallback: Option<Fallback>,
         first: FirstCheck,
-        clipboard: bool,
         cx: &mut Context<Self>,
     ) -> Self {
+        let clipboard =
+            CLIPBOARD_AS_DECLARED.with(std::cell::Cell::get) && declares_clipboard_write(dir);
         Hosted {
             name: name.to_owned(),
-            panel,
+            dir: dir.to_owned(),
+            asks,
+            fallback,
+            quarantined: None,
+            panel: None,
             tree: None,
             stale: false,
             bounds: Rc::default(),
@@ -531,23 +543,40 @@ impl Hosted {
         }
     }
 
+    fn load(&mut self, cx: &mut Context<Self>) -> Result<Taken, String> {
+        let mut panel = Panel::load_files("main.js", &scripts_of(&self.dir)?, Limits::default())
+            .map_err(|fault| fault.to_string())?;
+        let (before, asked) = self.asks.of(cx);
+        if let Some(before) = before {
+            panel.ask(&before).map_err(|fault| fault.to_string())?;
+        }
+        self.panel = Some(panel);
+        Ok(self.asked(&asked, cx))
+    }
+
     fn asked(&mut self, asked: &serde_json::Value, cx: &mut Context<Self>) -> Taken {
-        match self.panel.ask(asked) {
+        let Some(panel) = self.panel.as_mut() else {
+            return Taken::Kept;
+        };
+        match panel.ask(asked) {
             Ok(answer) => {
                 if let Some(slots) = answer.value["slots"].as_array() {
                     self.slots = slots.iter().filter_map(|slot| slot.as_str().map(str::to_owned)).collect();
                 }
                 self.effects(&answer, None, cx);
-                self.draw()
+                self.draw(cx)
             }
-            Err(fault) => self.failed(&fault),
+            Err(fault) => self.failed(&fault, cx),
         }
     }
 
-    fn draw(&mut self) -> Taken {
-        let tree = match self.panel.render() {
+    fn draw(&mut self, cx: &mut Context<Self>) -> Taken {
+        let Some(panel) = self.panel.as_mut() else {
+            return Taken::Kept;
+        };
+        let tree = match panel.render() {
             Ok(tree) => tree,
-            Err(fault) => return self.failed(&fault),
+            Err(fault) => return self.failed(&fault, cx),
         };
         match unknown_element(&tree) {
             None => self.take(Update::Tree(tree)),
@@ -555,8 +584,55 @@ impl Hosted {
         }
     }
 
-    fn failed(&mut self, fault: &Fault) -> Taken {
+    fn failed(&mut self, fault: &Fault, cx: &mut Context<Self>) -> Taken {
+        if fault.crashed() && self.tree.is_some() {
+            return self.crashed(fault.to_string(), cx);
+        }
         self.take(Update::Failed(fault.to_string()))
+    }
+
+    fn crashed(&mut self, why: String, cx: &mut Context<Self>) -> Taken {
+        self.panel = None;
+        self.ticking = false;
+        if !struck(&self.dir, Instant::now()) {
+            return self.load(cx).unwrap_or_else(|why| self.take(Update::Failed(why)));
+        }
+        let (name, dir, fallback) = (self.name.clone(), self.dir.clone(), self.fallback.clone());
+        cx.spawn(async move |this, cx| {
+            let said = why.clone();
+            let back = match fallback {
+                Some(back) => cx.background_spawn(async move { back(&said) }).await,
+                None => Err(String::new()),
+            };
+            match back {
+                Ok(()) => {
+                    quarantine(&dir, None);
+                    let _ = this.update(cx, |view, cx| {
+                        let taken = view.load(cx).unwrap_or_else(|why| view.take(Update::Failed(why)));
+                        view.report(taken, cx);
+                        cx.notify();
+                    });
+                    cx.update(|cx| {
+                        crate::notice::show(
+                            crate::copy::fill("installed.rolled_back", &[&name, &why]),
+                            cx,
+                        )
+                    });
+                }
+                Err(reason) => {
+                    let why = if reason.is_empty() { why } else { format!("{why}; {reason}") };
+                    let said = crate::copy::fill("installed.quarantined", &[&name, &why]);
+                    quarantine(&dir, Some(said.clone()));
+                    let _ = this.update(cx, |view, cx| {
+                        view.quarantined = Some(said.clone());
+                        cx.notify();
+                    });
+                    cx.update(|cx| crate::notice::show(said, cx));
+                }
+            }
+        })
+        .detach();
+        Taken::Kept
     }
 
     fn press(
@@ -567,15 +643,15 @@ impl Hosted {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.stale || self.tree.is_none() {
+        let Some(panel) = self.panel.as_mut().filter(|_| !self.stale && self.tree.is_some()) else {
             return;
-        }
+        };
         if grants {
             self.serial += 1;
-            let answer = self.panel.press_with(handler, event, Serial(self.serial));
+            let answer = panel.press_with(handler, event, Serial(self.serial));
             self.answered(answer, Some(window), cx);
         } else {
-            let answer = self.panel.ask(&json!({ "press": handler, "event": event }));
+            let answer = panel.ask(&json!({ "press": handler, "event": event }));
             self.answered(answer, None, cx);
         }
     }
@@ -588,16 +664,18 @@ impl Hosted {
         else {
             return;
         };
-        let answer = self
-            .panel
-            .ask(&json!({ "press": handler, "event": { "key": key } }));
+        let Some(panel) = self.panel.as_mut() else {
+            return;
+        };
+        let answer = panel.ask(&json!({ "press": handler, "event": { "key": key } }));
         self.answered(answer, None, cx);
     }
 
     fn typed(&mut self, input: u32, text: &str, cx: &mut Context<Self>) {
-        let answer = self
-            .panel
-            .ask(&json!({ "type": { "input": input, "text": text } }));
+        let Some(panel) = self.panel.as_mut() else {
+            return;
+        };
+        let answer = panel.ask(&json!({ "type": { "input": input, "text": text } }));
         self.answered(answer, None, cx);
     }
 
@@ -628,7 +706,10 @@ impl Hosted {
     }
 
     fn advance(&mut self, ms: f64, cx: &mut Context<Self>) -> bool {
-        let answer = self.panel.advance_with(ms);
+        let Some(panel) = self.panel.as_mut() else {
+            return false;
+        };
+        let answer = panel.advance_with(ms);
         self.ticking = matches!(&answer, Ok(answer) if answer.timers);
         self.answered(answer, None, cx);
         self.ticking
@@ -644,12 +725,12 @@ impl Hosted {
             Ok(answer) => {
                 self.effects(&answer, window, cx);
                 if answer.notified {
-                    self.draw()
+                    self.draw(cx)
                 } else {
                     Taken::Kept
                 }
             }
-            Err(fault) => self.failed(&fault),
+            Err(fault) => self.failed(&fault, cx),
         };
         self.report(taken, cx);
         cx.notify();
@@ -733,6 +814,14 @@ impl Render for Hosted {
             .on_key_down(cx.listener(|view, event: &KeyDownEvent, _, cx| {
                 view.key(&event.keystroke.key, cx);
             }));
+        if let Some(why) = &self.quarantined {
+            return panel.child(
+                div()
+                    .size_full()
+                    .p(crate::chrome::sizes().space(2))
+                    .child(why.clone()),
+            );
+        }
         if let Some(tree) = &self.tree {
             let mut slots = self.bounds.borrow_mut();
             slots.clear();
@@ -815,21 +904,84 @@ pub(crate) fn scripts_of(dir: &Path) -> Result<Vec<(String, String)>, String> {
         .collect()
 }
 
+pub type Fallback = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
+
+pub(crate) const STRIKES: usize = 3;
+pub(crate) const STRIKE_WINDOW: Duration = Duration::from_secs(600);
+
+#[derive(Default)]
+struct Strikes {
+    at: VecDeque<Instant>,
+    quarantined: Option<String>,
+}
+
+thread_local! {
+    static STRUCK: RefCell<HashMap<PathBuf, Strikes>> = RefCell::default();
+}
+
+pub(crate) fn struck(dir: &Path, now: Instant) -> bool {
+    STRUCK.with(|struck| {
+        let mut struck = struck.borrow_mut();
+        let at = &mut struck.entry(dir.to_owned()).or_default().at;
+        while at
+            .front()
+            .is_some_and(|first| now.duration_since(*first) > STRIKE_WINDOW)
+        {
+            at.pop_front();
+        }
+        at.push_back(now);
+        at.len() >= STRIKES
+    })
+}
+
+pub(crate) fn quarantine(dir: &Path, why: Option<String>) {
+    STRUCK.with(|struck| {
+        let mut struck = struck.borrow_mut();
+        let strikes = struck.entry(dir.to_owned()).or_default();
+        strikes.at.clear();
+        strikes.quarantined = why;
+    });
+}
+
+fn quarantined(dir: &Path) -> Option<String> {
+    STRUCK.with(|struck| struck.borrow().get(dir)?.quarantined.clone())
+}
+
+struct Asks {
+    slot: Option<String>,
+    page: Option<serde_json::Value>,
+}
+
+impl Asks {
+    fn of(&self, cx: &App) -> (Option<serde_json::Value>, serde_json::Value) {
+        let data = data(cx);
+        match (&self.slot, &self.page) {
+            (Some(slot), _) => (
+                Some(json!({ "data": data })),
+                json!({ "data": data, "mount": { "slot": slot } }),
+            ),
+            (None, Some(page)) => (
+                None,
+                json!({ "data": data, "mount": { "props": { "page": page } } }),
+            ),
+            (None, None) => (None, json!({ "data": data })),
+        }
+    }
+}
+
 pub fn mount(
     name: &str,
     dir: &Path,
     page: Option<&serde_json::Value>,
     first: FirstCheck,
+    fallback: Option<Fallback>,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
-    let mut asked = json!({ "data": data(cx) });
-    if let Some(page) = page {
-        asked["mount"] = json!({ "props": { "page": page } });
-    }
-    let view = shown(name, dir, None, &asked, first, cx)?;
+    let asks = Asks { slot: None, page: page.cloned() };
+    let view = shown(name, dir, asks, first, fallback.clone(), cx)?;
     if page.is_none() {
         let slots = view.read(cx).slots.clone();
-        crate::script_panel::register(dir.to_path_buf(), &slots, first, cx);
+        crate::script_panel::register(dir.to_path_buf(), &slots, first, fallback, cx);
     }
     Ok(view)
 }
@@ -840,34 +992,31 @@ pub fn mount_slot(
     dir: &Path,
     slot: &str,
     first: FirstCheck,
+    fallback: Option<Fallback>,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
-    let asked = json!({ "data": data(cx), "mount": { "slot": slot } });
-    shown(name, dir, Some(json!({ "data": data(cx) })), &asked, first, cx)
+    let asks = Asks { slot: Some(slot.to_owned()), page: None };
+    shown(name, dir, asks, first, fallback, cx)
 }
 
 fn shown(
     name: &str,
     dir: &Path,
-    before: Option<serde_json::Value>,
-    asked: &serde_json::Value,
+    asks: Asks,
     first: FirstCheck,
+    fallback: Option<Fallback>,
     cx: &mut App,
 ) -> Result<Entity<Hosted>, String> {
-    let mut panel = Panel::load_files("main.js", &scripts_of(dir)?, Limits::default())
-        .map_err(|fault| fault.to_string())?;
-    if let Some(before) = before {
-        panel.ask(&before).map_err(|fault| fault.to_string())?;
-    }
-    let clipboard =
-        CLIPBOARD_AS_DECLARED.with(std::cell::Cell::get) && declares_clipboard_write(dir);
-    let mut taken = Taken::Kept;
+    let mut loaded = Ok(Taken::Kept);
     let view = cx.new(|cx| {
-        let mut view = Hosted::new(name, panel, first, clipboard, cx);
-        taken = view.asked(asked, cx);
+        let mut view = Hosted::new(name, dir, asks, fallback, first, cx);
+        match quarantined(dir) {
+            Some(why) => view.quarantined = Some(why),
+            None => loaded = view.load(cx),
+        }
         view
     });
-    match taken {
+    match loaded? {
         Taken::Refused(why) => Err(why),
         Taken::Shown | Taken::Kept => {
             LIVE.with(|live| live.borrow_mut().push(view.downgrade()));
@@ -929,7 +1078,7 @@ export default class Counter extends View {
         page: Option<serde_json::Value>,
     ) -> Result<WindowHandle<Hosted>, String> {
         let dir = panel(name, source);
-        let view = cx.update(|cx| mount(name, &dir, page.as_ref(), passes, cx))?;
+        let view = cx.update(|cx| mount(name, &dir, page.as_ref(), passes, None, cx))?;
         Ok(window_of(cx, view))
     }
 
@@ -1124,7 +1273,7 @@ export default class Count extends View { render() { return div().child(`session
     #[gpui_kit::test]
     fn a_first_tree_the_rules_refuse_is_never_shown(cx: &mut TestAppContext) {
         let dir = panel("held", BLANK);
-        let mounted = cx.update(|cx| mount("held", &dir, None, held, cx).map(drop));
+        let mounted = cx.update(|cx| mount("held", &dir, None, held, None, cx).map(drop));
         assert_eq!(mounted, Err("held".to_owned()));
     }
 
@@ -1247,7 +1396,7 @@ export default class Copies extends View {
         )
         .unwrap();
         let click = |cx: &mut TestAppContext| {
-            let view = cx.update(|cx| mount("copies", &dir, None, passes, cx)).unwrap();
+            let view = cx.update(|cx| mount("copies", &dir, None, passes, None, cx)).unwrap();
             let window = window_of(cx, view);
             let at = center(bounds(cx, window)[2]);
             VisualTestContext::from_window(window.into(), cx).simulate_click(at, Modifiers::none());
@@ -1256,5 +1405,67 @@ export default class Copies extends View {
         assert_eq!(click(cx), None);
         super::grant_declared_clipboard();
         assert_eq!(click(cx), Some("copied".to_owned()));
+    }
+
+    const CRASHES: &str = r#"import { View, div, Button } from "@deepbuild/panel";
+export default class Board extends View {
+  render() { return div().size_full().child(Button.new("go").w(100).h(40).on_click((_e, _cx) => { for (;;) {} }).child("Go")).child("board 2"); }
+}
+"#;
+
+    fn crashed_three_times(
+        cx: &mut TestAppContext,
+        name: &str,
+        fallback: super::Fallback,
+    ) -> (PathBuf, WindowHandle<Hosted>) {
+        let dir = panel(name, CRASHES);
+        let view = cx.update(|cx| mount(name, &dir, None, passes, Some(fallback), cx)).unwrap();
+        let window = window_of(cx, view);
+        for crash in 1..=3 {
+            click_go(cx, window).run_until_parked();
+            if crash < 3 {
+                assert_eq!(texts(cx, window), vec!["Go".to_owned(), "board 2".to_owned()], "crash {crash}");
+            }
+        }
+        (dir, window)
+    }
+
+    #[gpui_kit::test]
+    fn a_panel_that_crashes_three_times_is_quarantined_with_why(cx: &mut TestAppContext) {
+        let (dir, window) = crashed_three_times(
+            cx,
+            "quarantined",
+            std::sync::Arc::new(|_| Err("no earlier version".to_owned())),
+        );
+        let why = window.update(cx, |view, _, _| view.quarantined.clone()).unwrap();
+        assert!(
+            why.as_deref()
+                .is_some_and(|why| why.contains("fuel") && why.contains("no earlier version")),
+            "{why:?}"
+        );
+        let again = cx.update(|cx| mount("quarantined", &dir, None, passes, None, cx)).unwrap();
+        again.read_with(cx, |view, _| {
+            assert!(view.quarantined.is_some() && view.panel.is_none(), "a quarantined panel loaded again");
+        });
+    }
+
+    #[gpui_kit::test]
+    fn a_panel_that_crashes_three_times_runs_its_earlier_version_when_there_is_one(
+        cx: &mut TestAppContext,
+    ) {
+        let earlier = panel("rolled-back", CRASHES);
+        let (_, window) = crashed_three_times(
+            cx,
+            "rolled-back",
+            std::sync::Arc::new(move |_| {
+                std::fs::write(earlier.join("main.js"), BLANK.replace("div()", "div().child(\"board 1\")"))
+                    .map_err(|e| e.to_string())
+            }),
+        );
+        cx.run_until_parked();
+        assert_eq!(texts(cx, window), vec!["board 1".to_owned()]);
+        window
+            .update(cx, |view, _, _| assert_eq!(view.quarantined, None))
+            .unwrap();
     }
 }

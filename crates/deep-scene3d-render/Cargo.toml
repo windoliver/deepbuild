@@ -39,6 +39,14 @@ naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 
 # Issue #2657: the acceptance tests, written blind in tests/acceptance/2657.
 [[test]]
+name = "acceptance_4388_sliver"
+path = "../../tests/acceptance/4388/sliver.rs"
+
+[[test]]
+name = "acceptance_4388_thin"
+path = "../../tests/acceptance/4388/thin.rs"
+
+[[test]]
 name = "acceptance_2657_side_meshes"
 path = "../../tests/acceptance/2657/side_meshes.rs"
 

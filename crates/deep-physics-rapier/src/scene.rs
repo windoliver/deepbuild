@@ -69,6 +69,7 @@ impl Scene {
                 "the scene isn't a document".into(),
             )]
         })?;
+        let scene = &quats(scene, w.bodies.values().filter_map(|b| b.follow.as_deref()));
         let program = Program::compile(scene).map_err(|r| {
             let what = format!("the scene's motion refuses it: {} at {}", r.code, r.path);
             vec![refusal(
@@ -85,7 +86,13 @@ impl Scene {
                     Sets::Follow(b.clone()),
                     p.clone(),
                     format!("bodies/{b}/follow"),
-                    3,
+                    if !posed(p) {
+                        3
+                    } else if program.slot_of(&p[6..p.len() - 3], &turn()).is_some() {
+                        7
+                    } else {
+                        6
+                    },
                 ));
             }
         }
@@ -169,6 +176,14 @@ impl Scene {
             match &r.sets {
                 Sets::Follow(b) => {
                     t.poses.insert(b.clone(), [v[0], v[1], v[2]]);
+                    match v.len() {
+                        7 => {
+                            t.quats.insert(b.clone());
+                            t.turns.insert(b.clone(), [v[3], v[4], v[5], v[6]])
+                        }
+                        6 => t.turns.insert(b.clone(), crate::bound::quat(&v[3..])),
+                        _ => None,
+                    };
                 }
                 Sets::Motor(j) => {
                     t.motors.insert(j.clone(), v[0]);
@@ -328,6 +343,22 @@ fn slots(program: &Program, path: &str, width: usize) -> Option<Vec<usize>> {
     if width == 1 {
         return Some(vec![program.slot_of(owner, &field)?]);
     }
+    if width >= 6 {
+        let groups: &[&str] = if width == 6 {
+            &["pos", "rot"]
+        } else {
+            &["pos"]
+        };
+        let pose = groups.iter().flat_map(|g| (0..3).map(move |k| (*g, k)));
+        let mut slots: Vec<usize> = pose
+            .map(|(g, k)| program.slot_of(owner, &["at".into(), g.into(), k.to_string()]))
+            .collect::<Option<_>>()?;
+        if width == 7 {
+            let turn = program.slot_of(owner, &turn())?;
+            slots.extend(turn..turn + 4);
+        }
+        return Some(slots);
+    }
     (0..width)
         .map(|k| {
             let mut f = field.clone();
@@ -335,6 +366,39 @@ fn slots(program: &Program, path: &str, width: usize) -> Option<Vec<usize>> {
             program.slot_of(owner, &f)
         })
         .collect()
+}
+
+fn turn() -> [String; 2] {
+    ["at".into(), "turn".into()]
+}
+
+pub(crate) fn quats<'a>(
+    scene: &Map<String, Value>,
+    follows: impl Iterator<Item = &'a str>,
+) -> Map<String, Value> {
+    let mut scene = scene.clone();
+    let rots: BTreeSet<String> = follows
+        .filter(|p| posed(p))
+        .map(|p| format!("{p}/rot"))
+        .collect();
+    let channels = scene.get_mut("channels").and_then(Value::as_object_mut);
+    for c in channels.into_iter().flat_map(|c| c.values_mut()) {
+        let rot = c
+            .get("target")
+            .and_then(Value::as_str)
+            .filter(|t| rots.contains(*t));
+        if let (Some(rot), Some("quat")) = (rot, c.get("type").and_then(Value::as_str)) {
+            let to = format!("{}/turn", &rot[..rot.len() - 4]);
+            c["target"] = json!(to);
+        }
+    }
+    scene
+}
+
+fn posed(path: &str) -> bool {
+    path.strip_prefix("items/")
+        .and_then(|rest| rest.split_once('/'))
+        .is_some_and(|(_, field)| field == "at")
 }
 
 /// The driver through which `path` depends on `match.me` (#290): one writing it that reads the

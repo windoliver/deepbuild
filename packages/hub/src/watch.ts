@@ -1,8 +1,9 @@
 // Watch-only holds (#2019): why a session's holds only watch, read from the record's holds.watch events by their
 // cause, never from a reading's text, with the one fix for each cause. A session's row and its verdict line read
 // them here, so both say the same.
-import { readFileSync } from 'node:fs';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Root } from './paths.js';
 import { say } from './row-sentences.js';
 
 type Query = (sql: string) => Promise<unknown[]>;
@@ -55,4 +56,10 @@ export async function watched(query: Query, of: string): Promise<{ off?: Watch; 
   }
   const off = first(newest.get(''));
   return { ...(off ? { off } : {}), sessions };
+}
+
+export function setGatesOff(root: Root, off: boolean): void {
+  const file = join(root.dir, 'gates.json');
+  writeFileSync(`${file}.tmp`, `${JSON.stringify({ off, since: Date.now() })}\n`, { mode: 0o600 });
+  renameSync(`${file}.tmp`, file);
 }

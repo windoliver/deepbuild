@@ -26,6 +26,7 @@ mod compile;
 mod conformance;
 mod counting;
 mod effects;
+mod emission;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
@@ -52,6 +53,7 @@ mod liveview;
 mod lod;
 mod look_ops;
 mod marks2d;
+mod material_at;
 mod op_transition;
 mod opframe;
 mod parity;
@@ -60,6 +62,7 @@ mod passes;
 mod physics;
 mod plugin;
 mod print2d;
+mod probes;
 mod records;
 mod reference;
 mod regions;
@@ -88,7 +91,7 @@ mod video;
 mod view3d;
 mod waiver;
 mod warm;
-#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -1080,9 +1083,14 @@ impl Planted {
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_scene3d_render::air::PLANTED)
+                        .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(worker::PLANTED)
+                        .chain(deep_canvas_scene3d::bake::PLANTED)
+                        .chain(emission::PLANTED)
+                        .chain(session3::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1165,6 +1173,7 @@ impl App {
         match self.backend {
             Backend::Noop => "noop",
             Backend::Gpu if cfg!(target_os = "macos") => "metal",
+            Backend::Gpu if cfg!(windows) => "dx12",
             Backend::Gpu => "gpu",
         }
     }

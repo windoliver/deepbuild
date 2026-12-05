@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use deep_canvas::document::{
     canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
@@ -704,6 +704,7 @@ pub(crate) mod presented;
 mod reply;
 mod revise;
 mod schedule_options;
+mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use job::Job;
@@ -762,6 +763,7 @@ pub struct Hub<'a> {
     pub(crate) inset_pictures: BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
     /// #903: the tour pointer's anchors of the played form last asked for, by control and time.
     pub(crate) tour_anchors: crate::tour::Anchors,
+    pub(crate) shown_before: BTreeMap<String, crate::played::ShownBefore>,
     /// The scheduler every document session shares, with its content-key cache (#387).
     pub sched: Scheduler<'a>,
     /// The scenario's background jobs' progress (#857).
@@ -913,6 +915,7 @@ impl<'a> Hub<'a> {
             forms: BTreeMap::new(),
             inset_pictures: BTreeMap::new(),
             tour_anchors: Default::default(),
+            shown_before: BTreeMap::new(),
             renderer: Renderer::new().turning_about_corner(
                 scenario.module_planted.as_deref() == Some("turns_about_corner"),
             ),
@@ -2297,31 +2300,6 @@ impl<'a> Hub<'a> {
                 .iter()
                 .find(|(_, s)| writer.kind == WriterKind::Agent && s.thread == writer.id)
                 .map(|(id, _)| id.clone()),
-        }
-    }
-
-    /// What keeps the frame from settling at `now`, a call admitted at `admitted`: a pipeline it
-    /// would draw with a fallback, items in its rebuild queue, or an asset not decoded. On the CPU
-    /// none of them is left once the draw list is prepared (its assets decoded with it); the fault
-    /// fixture holds one of them.
-    fn unsettled(&self, admitted: Instant, now: Instant) -> Option<Hold> {
-        let fault = self.scenario.fault?;
-        (now < admitted + Duration::from_millis(fault.ms)).then_some(fault.holds)
-    }
-
-    /// Waits, from admission, until the frame has settled or 2 s have passed.
-    fn settle(&self) -> Result<(), ()> {
-        let admitted = Instant::now();
-        let deadline = admitted + Duration::from_secs(2);
-        loop {
-            let now = Instant::now();
-            if self.unsettled(admitted, now).is_none() {
-                return Ok(());
-            }
-            if now >= deadline {
-                return Err(());
-            }
-            std::thread::sleep(Duration::from_millis(1).min(deadline - now));
         }
     }
 

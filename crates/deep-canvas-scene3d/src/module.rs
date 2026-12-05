@@ -53,6 +53,7 @@ pub const MIRROR_PASS: &str = "scene3d.mirror";
 pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
+pub const SHAFTS_PASS: &str = "scene3d.shafts";
 /// #971: the look's local tone map over the linear image, just before the output pass reads it.
 pub const LOCAL_TONE_PASS: &str = "scene3d.local_tone";
 /// #166: the water's parts, drawn after the geometry and the mirror's view.
@@ -506,6 +507,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
         crate::descriptions::describe(r, crate::logic_mesh::KIND);
     }
+    crate::flow3d::register(r);
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
     // (#405: a document's checks reach it as a kind this module knows).
     r.kind(
@@ -582,6 +584,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         .pass_steps(OBJECT_ID_STEPS);
     r.pass(MIRROR_PASS, "geometry");
     r.pass(WATER_PASS, "geometry");
+    r.pass(SHAFTS_PASS, "geometry");
     r.pass(DOF_PASS, "effects");
     r.pass(INSET_VIEW_PASS, "shadows");
     r.pass(INSET_UNLIT_PASS, "upscale");

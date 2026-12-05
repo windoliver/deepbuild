@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { bones, coverage, hulls } from './check/mesh.mjs';
 import { recount } from './check/recount.mjs';
+import { remeshError, remeshQuads } from './check/remesh.mjs';
+import { booleanHolds, fractureHolds } from './check/solid.mjs';
+import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -72,22 +75,23 @@ const fixture = (name: string): { base64: string } => ({ base64: readFileSync(ne
 const expected = (name: string): string => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
 const sha = (name: string): string => createHash('sha256').update(readFileSync(new URL(`./fixtures/${name}`, import.meta.url))).digest('hex');
 
-function verdict(name: string, found: string[]) {
+function verdict(name: string, found: string[], readings?: Record<string, number>) {
   return {
-    outcome: found.length ? 'failed' : 'passed', testsRun: 1, evidence: [], read: [], mask: null,
+    outcome: found.length ? 'failed' : 'passed', testsRun: 1, evidence: [], read: [], mask: null, ...(readings && { readings }),
     failures: found.map((message) => ({ test: name, file: 'check/mesh.mjs', line: 1, stack: null, assertion: true, message })),
   };
 }
-function meshCheck(name: string, judge: (params: Record<string, unknown>, spec: Spec) => string[]) {
+type Judged = string[] | { found: string[]; readings: Record<string, number> };
+function meshCheck(name: string, judge: (params: Record<string, unknown>, spec: Spec) => Judged) {
   return async (spec: Spec) => {
-    let found: string[];
+    let judged: Judged;
     try {
       if (!spec?.job?.params) throw Error('the job\'s params are missing');
-      found = judge(spec.job.params, spec);
+      judged = judge(spec.job.params, spec);
     } catch (e) {
-      found = [`${name}: the check can't read the job: ${e instanceof Error ? e.message : String(e)}`];
+      judged = [`${name}: the check can't read the job: ${e instanceof Error ? e.message : String(e)}`];
     }
-    return verdict(name, found);
+    return Array.isArray(judged) ? verdict(name, judged) : verdict(name, judged.found, judged.readings);
   };
 }
 
@@ -115,6 +119,112 @@ async function meshJobs(deep: any): Promise<void> {
     await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
     await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'mesh', entry: k.entry }, qualification: { same_bytes: true } });
   }
+}
+
+const GLB = { media: 'model/gltf-binary' };
+const JSON_FILE = { media: 'application/json' };
+const BOOLEAN = object({
+  base: SHA,
+  ops: { type: 'array', minItems: 1, maxItems: 16, items: object({ op: { enum: ['union', 'difference', 'intersect'] }, with: SHA }, ['op', 'with']) },
+  solver: { enum: ['manifold', 'exact'], default: 'manifold' },
+  weld: { type: 'number', exclusiveMinimum: 0, maximum: 0.01, default: 0.00001 },
+  parts: { enum: ['keep', 'merge'], default: 'keep' },
+}, ['base', 'ops']);
+const REMESH = object({
+  mode: { enum: ['voxel', 'isotropic', 'quad'] },
+  voxel: { type: 'number', exclusiveMinimum: 0 },
+  target_edge: { type: 'number', exclusiveMinimum: 0 },
+  faces: { type: 'integer', minimum: 6, maximum: 4294967295 },
+  keep: { type: 'array', items: { type: 'string' }, uniqueItems: true, default: [] },
+  sharp: { type: 'number', minimum: 0, maximum: 180, default: 30 },
+  max_error: { type: 'number', exclusiveMinimum: 0, default: 0.005 },
+}, ['mode']);
+const POINT = { type: 'array', items: { type: 'number' }, minItems: 3, maxItems: 3 };
+const FRACTURE = object({
+  method: { enum: ['voronoi', 'clustered', 'radial', 'planar', 'slice', 'brick'] },
+  sites: { oneOf: [{ type: 'integer', minimum: 1, maximum: 512 }, { type: 'array', items: POINT, minItems: 1, maxItems: 512 }] },
+  levels: { type: 'integer', minimum: 1, maximum: 3, default: 1 },
+  seed: { type: 'integer', minimum: 0 },
+  noise: object({ amplitude: { type: 'number', minimum: 0, default: 0 }, frequency: { type: 'number', exclusiveMinimum: 0 } }, []),
+  min_volume: { type: 'number', minimum: 0, default: 0 },
+  inner_material: { type: 'string', minLength: 1 },
+  connection: { enum: ['touching', 'delaunay'], default: 'touching' },
+  hulls: object({ max_points: { type: 'integer', minimum: 4, maximum: 64 } }, ['max_points']),
+}, ['method', 'sites', 'seed', 'hulls']);
+const SIMULATE = object({
+  engine: { type: 'string', minLength: 1 },
+  sim: { enum: ['cloth', 'soft', 'liquid', 'smoke_2d', 'smoke_3d'] },
+  span: { type: 'number', exclusiveMinimum: 0 },
+  frame_rate: { type: 'number', exclusiveMinimum: 0 },
+  seed: { type: 'integer', minimum: 0 },
+  params: { type: 'object' },
+}, ['engine', 'sim', 'span', 'frame_rate', 'seed']);
+const RENDER = object({
+  t: { type: 'number', minimum: 0 },
+  camera: { type: 'string', minLength: 1 },
+  size: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 16384 }, minItems: 2, maxItems: 2 },
+  samples: { type: 'integer', minimum: 1, maximum: 65535, default: 256 },
+  seed: { type: 'integer', minimum: 0 },
+  denoise: { enum: ['oidn', 'none'], default: 'oidn' },
+  device: { enum: ['cpu'], default: 'cpu' },
+}, ['t', 'camera', 'size', 'seed']);
+const LIGHT = object({
+  probe: { type: 'string', minLength: 1 },
+  rays: { type: 'integer', minimum: 1, maximum: 65536 },
+  bounces: { type: 'integer', minimum: 0, maximum: 16 },
+  seed: { type: 'integer', minimum: 0 },
+}, ['probe', 'rays', 'bounces', 'seed']);
+
+const all = (v: unknown): Buffer[] => (Array.isArray(v) ? v : [v]).map((x) => Buffer.from(String(x ?? ''), 'base64'));
+
+async function modelingJobs(deep: any): Promise<void> {
+  await deep.registerCheck('boolean.result', meshCheck('boolean.result', (p, s) => booleanHolds(p, [bytes(s.job?.inputs?.base), ...all(s.job?.inputs?.with)], bytes(s.outputs?.mesh)).found));
+  await deep.registerCheck('remesh.quad_ratio', meshCheck('remesh.quad_ratio', (p, s) => remeshQuads(p, bytes(s.outputs?.mesh))));
+  await deep.registerCheck('remesh.error', meshCheck('remesh.error', (p, s) => remeshError(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.mesh))));
+  await deep.registerCheck('fracture.hulls', meshCheck('fracture.hulls', (p, s) => fractureHolds(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.fracture), bytes(s.outputs?.source))));
+  const simple = (name: string, params: Record<string, unknown>, input: Record<string, string | { base64: string }>) => [{ name, params, inputs: input, expect: {} }];
+  const kinds = [
+    { kind: 'boolean', tool: 'manifold-boolean@3.5.5', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.result'],
+      fixtures: [{ name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } }] },
+    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.quad_ratio', 'remesh.error'],
+      fixtures: simple('block-quad', { mode: 'quad', faces: 96 }, { mesh: fixture('block.glb') }) },
+    { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.hulls'],
+      fixtures: simple('block-4', { method: 'voronoi', sites: 4, seed: 1, hulls: { max_points: 16 } }, { mesh: fixture('block.glb') }) },
+    { kind: 'light', tool: 'deep-light@1.1.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
+      fixtures: simple('block-2', { probe: 'probe', rays: 8, bounces: 1, seed: 1 }, { scene: fixture('block.glb'), probe: expected('block.probe.json') }) },
+  ];
+  for (const k of kinds) {
+    await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
+    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'mesh', entry: k.entry }, qualification: { same_bytes: true } });
+  }
+  await deep.registerJob('simulate', { schema: { params: SIMULATE, inputs: { from: GLB } }, outputs: { sequence: GLB }, key: ['tool', 'params', 'inputs'], output_checks: [],
+    qualification: { fixtures: simple('block-cloth', { engine: 'ours', sim: 'cloth', span: 1, frame_rate: 24, seed: 1 }, { from: fixture('block.glb') }) } });
+  await deep.registerJob('render', { schema: { params: RENDER, inputs: { scene: GLB } }, outputs: { still: { media: 'image/png' } }, key: ['tool', 'params', 'inputs'], output_checks: [], qualification: { fixtures: [] }, runner: true });
+}
+
+const TESSELLATE = object({
+  from: { enum: ['step', 'brep', 'usd'] },
+  units: { enum: ['m', 'cm', 'mm', 'in', 'from_file'], default: 'from_file' },
+  up: { enum: ['y', 'z', 'from_file'], default: 'from_file' },
+  error: { oneOf: [{ type: 'number', exclusiveMinimum: 0, maximum: 1 }, { type: 'string', pattern: '^\\s*[0-9]*\\.?[0-9]+(e-?[0-9]+)?\\s*(m|cm|mm|in)\\s*$' }], default: 0.001 },
+  angle: { type: 'number', exclusiveMinimum: 0, maximum: 90, default: 15 },
+  max_edge: { type: 'number', minimum: 0, default: 0 },
+  heal: { type: 'boolean', default: false },
+  parts: { enum: ['body', 'face_group'], default: 'body' },
+  max_triangles: { type: 'integer', minimum: 1, maximum: 4294967295, default: 500000 },
+  look: { type: 'string', pattern: '^(generated|[a-z0-9][a-z0-9_-]*@[0-9]+)$', default: 'generated' },
+}, ['from']);
+const files = (v: unknown): Buffer[] => (Array.isArray(v) ? v : []).map((x) => Buffer.from(String(x), 'base64'));
+
+async function cadJob(deep: any): Promise<void> {
+  await deep.registerCheck('tessellate.frame', meshCheck('tessellate.frame', (p, s) => frameHolds(p, bytes(s.job?.inputs?.file), bytes(s.outputs?.mesh))));
+  await deep.registerCheck('tessellate.mesh', meshCheck('tessellate.mesh', (p, s) => meshHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report))));
+  await deep.registerCheck('tessellate.look', meshCheck('tessellate.look', (p, s) => lookHolds(p, bytes(s.outputs?.mesh), bytes(s.outputs?.report), bytes(s.outputs?.look), files(s.job?.inputs?.look))));
+  await deep.registerJob('tessellate', {
+    schema: { params: TESSELLATE, inputs: { file: { media: 'application/octet-stream' }, look: { ...JSON_FILE, many: true } } },
+    outputs: { mesh: GLB, report: JSON_FILE, look: JSON_FILE }, key: ['tool', 'params', 'inputs'], output_checks: ['tessellate.frame', 'tessellate.mesh', 'tessellate.look'],
+    qualification: { fixtures: [{ name: 'cube-1in', params: { from: 'step' }, inputs: { file: fixture('cube-1in.step') }, expect: {} }] }, outside: true,
+  });
 }
 
 export default async function (deep: any): Promise<void> {
@@ -160,4 +270,6 @@ export default async function (deep: any): Promise<void> {
     qualification: { same_bytes: true },
   });
   await meshJobs(deep);
+  await modelingJobs(deep);
+  await cadJob(deep);
 }

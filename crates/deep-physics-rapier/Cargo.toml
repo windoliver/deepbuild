@@ -30,6 +30,7 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # only: the wasm32 runner still refuses balloons and volumes (#2466). scene3d links no C++ (#2738).
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
+deep-cpu-time = { path = "../deep-cpu-time" }
 
 [dev-dependencies]
 # Issue #2012: Rapier's own tests/simd_backend_parity.rs names simba's SIMD types; the version and
@@ -81,3 +82,15 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("simd8"))'
 [[bin]]
 name = "deep-physics"
 path = "src/main.rs"
+
+[[test]]
+name = "acceptance_4235"
+path = "../../tests/acceptance/4235/acceleration.rs"
+
+[[test]]
+name = "acceptance_4235_redraft"
+path = "../../tests/acceptance/4235-redraft/arm.rs"
+
+[[test]]
+name = "acceptance_4235_redraft2"
+path = "../../tests/acceptance/4235-redraft2/arm.rs"

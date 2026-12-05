@@ -37,7 +37,14 @@ pub fn poses(reply: &Value, body: &str) -> Option<Vec<[f64; 7]>> {
         let bytes = deep_canvas::base64::decode(text)?;
         let number = |b: &[u8]| f64::from(f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
         let row = |r: &[u8]| std::array::from_fn(|i| number(&r[4 * i..]));
-        return Some(bytes.chunks_exact(28).map(row).collect());
+        return Some(
+            bytes
+                .as_chunks::<28>()
+                .0
+                .iter()
+                .map(|r| row(&r[..]))
+                .collect(),
+        );
     }
     let pose = |s: &Value| -> Option<[f64; 7]> {
         let (p, r) = (s["pos"].as_array()?, s["rot"].as_array()?);
@@ -281,9 +288,9 @@ fn value_at(array: &Value, t: i64) -> Value {
 /// skin's item is drawn at `t` too (#524: skin.rs), and (#2248) each readout an output's `to`
 /// names takes the value it writes at `t` as its `value`, which its template's slot `{value}`
 /// shows, or `{value/<i>}` its part i.
-pub fn write(form: &mut Value, t: i64) {
+pub fn write(form: &mut Value, t: i64, drawn: Option<&mut crate::plot::Drawn>) {
     crate::skin::write(form, t);
-    crate::plot::write(form, t);
+    crate::plot::write(form, t, drawn);
     readouts(form, t);
     let mut cols = Vec::new();
     for (id, oid, item, each) in outputs(form) {
@@ -344,7 +351,7 @@ mod tests {
             let arrays = arrays("rig", &w, &form, &reply);
             assert_eq!(arrays.keys().collect::<Vec<_>>(), ["rig.fall.value"]);
             form["arrays"] = Value::Object(arrays);
-            write(&mut form, t);
+            write(&mut form, t, None);
             assert_eq!(form["items"]["other"]["params"], json!({}));
             form["items"]["vy"]["params"]["value"].clone()
         };

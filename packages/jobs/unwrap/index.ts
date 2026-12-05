@@ -18,12 +18,12 @@ const OUTPUTS = { mesh: { media: 'application/json' }, receipt: { media: 'applic
 const FIXTURE_MESH = JSON.stringify({ positions: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], faces: [[0, 1, 2], [0, 2, 3]] });
 const FIXTURE_PARAMS = { uv: 'uv1', texel_density: 64, resolution: 256 };
 const FIXTURE_OUT = JSON.stringify({
-  positions: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], uv1: [[0, 0], [0.25, 0], [0.25, 0.25], [0, 0.25]], source: [0, 1, 2, 3],
+  positions: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], uv1: [[0.0078125, 0.0078125], [0.2578125, 0.0078125], [0.2578125, 0.2578125], [0.0078125, 0.2578125]], source: [0, 1, 2, 3],
   faces: [[0, 1, 2], [0, 2, 3]], items: [{ id: 'mesh', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }],
 });
 const FIXTURE_RECEIPT = JSON.stringify({
   faces_in: 2, faces_out: 2, items: 1, charts: [{ chart: 0, item: 'mesh', faces: [0, 1], density: 64 }], excluded: [],
-  resolution: 256, padding: 4, texel_density: 64, extent_px: 64,
+  resolution: 256, padding: 4, texel_density: 64, extent_px: 66,
 });
 
 interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]> } }
@@ -56,6 +56,12 @@ export default async function (deep: any): Promise<void> {
     tool: 'planar-unwrap@1.0.0',
     params: PARAMS,
     run: { dir: 'tool', entry: 'unwrap.mjs' },
+    qualification: { same_bytes: true },
+  });
+  await deep.registerJobTool('unwrap', {
+    tool: 'xatlas@1.0.0',
+    params: PARAMS,
+    run: { dir: 'xatlas', entry: 'unwrap.mjs' },
     qualification: { same_bytes: true },
   });
 }

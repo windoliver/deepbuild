@@ -101,6 +101,10 @@ pub(super) struct Args {
     pub(super) light_cut: bool,
     /// #1634: each captured frame reports every cluster's fill lights as its pixels walk them.
     pub(super) clusters: bool,
+    pub(super) atmosphere: bool,
+    pub(super) environment: bool,
+    pub(super) probes: bool,
+    pub(super) probe_points: Option<Vec<[f64; 2]>>,
     /// #506: each frame reports where its anchored overlays draw; #468: and where each one's
     /// leader ends.
     pub(super) overlays: bool,
@@ -181,7 +185,7 @@ pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
         std::sync::OnceLock::new();
     SEALED
         .get_or_init(|| {
-            crate::plugin::shipped_modules()
+            let registry = crate::plugin::shipped_modules()
                 .into_iter()
                 .chain([
                     deep_canvas_scene3d::building::module(),
@@ -191,9 +195,8 @@ pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
                 .fold(
                     deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
                     deep_canvas::registry::Registry::with,
-                )
-                .seal()
-                .ok()
+                );
+            crate::plugin::lent(registry)
         })
         .as_ref()
         .ok_or_else(|| refused("render_failed", "the pack build's modules don't seal"))
@@ -299,10 +302,11 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
                 | "window_linear"
                 | "velocity"
                 | "shadow"
+                | "shafts"
         )
     }) {
         return Err(bad(
-            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow and checks",
+            "targets are final, linear, ids, pre_tone, pre_curve, dirt, scene, backdrop, depth, reflection, foam, normal, coc, surface, window_linear, velocity, shadow, shafts and checks",
         ));
     }
     // A render-back draws as an export does, through the view your hand turned (#173).
@@ -518,6 +522,10 @@ pub(super) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         lod: call["lod"].as_bool().unwrap_or(false),
         light_cut: call["light_cut"].as_bool().unwrap_or(false),
         clusters: call["clusters"].as_bool().unwrap_or(false),
+        atmosphere: call["atmosphere"].as_bool().unwrap_or(false),
+        environment: call["environment"].as_bool().unwrap_or(false),
+        probes: call["probes"].as_bool().unwrap_or(false),
+        probe_points: pixels_of(call, "probe_points")?,
         overlays: call["overlays"].as_bool().unwrap_or(false),
         masks: call["masks"].as_bool().unwrap_or(false),
         export,
@@ -795,17 +803,12 @@ pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
 
 pub(crate) fn png(rgba: &[u8], size: [u32; 2]) -> Result<Vec<u8>, Value> {
     let mut out = Vec::new();
-    deep_pixels::codecs::png::PngEncoder::new_with_quality(
+    image::codecs::png::PngEncoder::new_with_quality(
         &mut out,
-        deep_pixels::codecs::png::CompressionType::Fast,
-        deep_pixels::codecs::png::FilterType::Sub,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
     )
-    .write_image(
-        rgba,
-        size[0],
-        size[1],
-        deep_pixels::ExtendedColorType::Rgba8,
-    )
+    .write_image(rgba, size[0], size[1], image::ExtendedColorType::Rgba8)
     .map_err(|e| refused("not_written", e.to_string()))?;
     Ok(out)
 }
@@ -840,7 +843,7 @@ pub(super) fn dirt_png(
         .get(sha)
         .ok_or_else(|| refused("asset_missing", path))?;
     let bytes = std::fs::read(file).map_err(|_| refused("asset_missing", path))?;
-    let img = deep_pixels::load_from_memory(&bytes)
+    let img = image::load_from_memory(&bytes)
         .map_err(|_| refused("out_of_range", path))?
         .to_rgba8();
     let mut out = deep_canvas_effects::interp::Image::new(img.width(), img.height());
@@ -977,8 +980,8 @@ pub(super) fn labels_json(scene: &Scene, out: &str) -> Result<(Value, Value), Va
     for page in sampled {
         let bytes = &scene.pages[page as usize].bytes;
         let mut png = Vec::new();
-        deep_pixels::codecs::png::PngEncoder::new(&mut png)
-            .write_image(bytes, PAGE, PAGE, deep_pixels::ExtendedColorType::L8)
+        image::codecs::png::PngEncoder::new(&mut png)
+            .write_image(bytes, PAGE, PAGE, image::ExtendedColorType::L8)
             .map_err(|e| refused("not_written", e.to_string()))?;
         pages.push(json!({"page": page, "png": write_named(out, &png, "png")?}));
     }
@@ -1022,6 +1025,20 @@ fn points_of(call: &Value, name: &str) -> Result<Option<Points>, Value> {
             format!("{name} is {{item, at: [[x, z]]}}"),
         )),
     }
+}
+
+fn pixels_of(call: &Value, name: &str) -> Result<Option<Vec<[f64; 2]>>, Value> {
+    let asked = &call[name];
+    if asked.is_null() {
+        return Ok(None);
+    }
+    let at: Option<Vec<[f64; 2]>> = asked.as_array().and_then(|a| {
+        a.iter()
+            .map(|p| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]))
+            .collect()
+    });
+    at.map(Some)
+        .ok_or_else(|| refused("bad_input", format!("{name} is [[x, y]] in view px")))
 }
 
 #[cfg(test)]

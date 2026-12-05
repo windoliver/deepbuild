@@ -16,7 +16,8 @@ const [runtime, out = join(REPO, 'target', 'DeepBuild')] = process.argv.slice(2)
 const launcher = join('bin', 'deep.cmd');
 if (runtime && !existsSync(join(runtime, launcher))) fail(`${runtime} is no runtime folder: it has no ${launcher}; run node scripts/app-runtime.mjs`);
 const PROGRAMS = ['deep-app'];
-const laidOutBefore = [...PROGRAMS.map((name) => `${name}.exe`), 'runtime'];
+const DXC = ['dxcompiler.dll', 'dxil.dll'];
+const laidOutBefore = [...PROGRAMS.map((name) => `${name}.exe`), ...DXC, 'runtime'];
 const strangers = existsSync(out) ? readdirSync(out).filter((name) => !laidOutBefore.includes(name)) : [];
 if (strangers.length) fail(`${out} holds ${strangers.join(', ')}, which this didn't put there; name an empty folder`);
 
@@ -32,4 +33,11 @@ rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 for (const program of programs) cpSync(program, join(out, basename(program)));
 if (runtime) cpSync(runtime, join(out, 'runtime'), { recursive: true });
+const hooks = runtime ? join(runtime, 'node_modules', '@deepbuild') : '';
+const carried = hooks && existsSync(hooks) ? readdirSync(hooks).filter((name) => name.startsWith('deep-hook-')).map((name) => join(hooks, name, 'bin')) : [];
+for (const dll of DXC) {
+  const from = carried.map((bin) => join(bin, dll)).find((path) => existsSync(path));
+  if (runtime && !from) fail(`${runtime} carries no ${dll}, which the app's Direct3D 12 shaders compile with`);
+  if (from) cpSync(from, join(out, dll));
+}
 console.log(out);
