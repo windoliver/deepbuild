@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs times a host's facts refresh over SSH and a remote run's output lag on this Mac's Lima VM deep-ubuntu, five runs after a warm-up each, judged by judgeLimit on each run's idle cores; another suite's load or SSH traffic to the VM would move what it reads", "timed": ["budgets.test.mjs"] }
