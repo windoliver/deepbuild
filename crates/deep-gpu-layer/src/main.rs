@@ -39,6 +39,7 @@ mod fix;
 mod fixtures;
 mod flat;
 mod flows2d;
+mod frame_guard;
 mod frames;
 mod full_lane;
 mod golden;
@@ -588,6 +589,8 @@ pub enum Planted {
     ReaderCountsEveryProcess,
     JudgeIgnoresGpuOthers,
     ReaderZeroWhenUnread,
+    JudgesTimeAlone,
+    CountsClearAsWritten,
     /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
     TimesEachPassAlone,
     TakesFirstMeasurementAsLimit,
@@ -1068,6 +1071,8 @@ impl Planted {
             "reader_counts_every_process" => Planted::ReaderCountsEveryProcess,
             "judge_ignores_gpu_others" => Planted::JudgeIgnoresGpuOthers,
             "reader_zero_when_unread" => Planted::ReaderZeroWhenUnread,
+            "judges_time_alone" => Planted::JudgesTimeAlone,
+            "counts_clear_as_written" => Planted::CountsClearAsWritten,
             "times_each_pass_alone" => Planted::TimesEachPassAlone,
             "takes_first_measurement_as_limit" => Planted::TakesFirstMeasurementAsLimit,
             "holds_input" => Planted::HoldsInput,

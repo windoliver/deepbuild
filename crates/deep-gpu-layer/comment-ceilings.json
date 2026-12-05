@@ -25,7 +25,7 @@
   "crates/deep-gpu-layer/src/flows2d.rs": 43,
   "crates/deep-gpu-layer/src/frames.rs": 28,
   "crates/deep-gpu-layer/src/full_lane.rs": 17,
-  "crates/deep-gpu-layer/src/golden.rs": 43,
+  "crates/deep-gpu-layer/src/golden.rs": 41,
   "crates/deep-gpu-layer/src/grids2d.rs": 12,
   "crates/deep-gpu-layer/src/guard.rs": 5,
   "crates/deep-gpu-layer/src/hdr.rs": 30,
