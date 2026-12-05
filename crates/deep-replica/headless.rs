@@ -599,10 +599,7 @@ mod suite {
         let mut opened = open_with(&["338-sidebar"], &layout);
         assert_eq!(list_names(&mut opened), [script("sidebar")]);
         // #1454, #1461: the pages are the app's, home first.
-        assert_eq!(
-            page_names(&mut opened)[0],
-            deep_app::views::HOME
-        );
+        assert_eq!(page_names(&mut opened)[0], deep_app::views::HOME);
         let tree = tree_of(&mut opened, &script("sidebar"));
         assert!(tree.contains("\"script sidebar\""), "{tree}");
     }
@@ -646,10 +643,7 @@ mod suite {
 
     fn slot_replace_needs_you_from_registry() {
         let mut opened = open_with(&["338-needs-you"], &needs_you_layout());
-        assert_eq!(
-            page_names(&mut opened),
-            [script("needs-you")]
-        );
+        assert_eq!(page_names(&mut opened), [script("needs-you")]);
         assert_eq!(list_names(&mut opened), [SIDEBAR]);
         let rows = rows_of(&tree_of(&mut opened, &script("needs-you")));
         assert_eq!(

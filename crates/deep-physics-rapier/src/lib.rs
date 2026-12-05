@@ -10,7 +10,6 @@ use deep_canvas_physics::backend::{
     Backend, BodyState, Canonical, Checkpoint, Held, Hit, Input, JointState, Query, ShapeRef,
     State, Targets, VehicleState, FIELDS,
 };
-use deep_canvas_physics::bake::{Build, Pin};
 use deep_canvas_physics::caps::{Caps, RAPIER2D, RAPIER3D};
 use deep_canvas_physics::doc::{
     BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Output, Pose as DocPose,
@@ -20,7 +19,6 @@ use deep_canvas_physics::occurrence::Raw;
 use rapier3d::control::KinematicCharacterController;
 use rapier3d::math::glamx::EulerRot;
 use rapier3d::math::{Pose, Rotation};
-use rapier3d::parry::query::{self as parry_query, ShapeCastOptions};
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
 
@@ -41,18 +39,22 @@ mod character;
 mod dim2;
 mod follow;
 mod forces;
+mod hits;
 pub mod fp;
 mod inputs;
 mod joints;
 mod kinematic;
 mod laws;
+mod motor_caps;
 mod occurrences;
 pub mod planted;
+mod resolved;
 pub mod runner;
 pub mod scene;
 mod soft;
 pub mod source;
 mod vehicle;
+pub use resolved::{build, build_2d};
 pub use vehicle::Plant as VehiclePlant;
 
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
@@ -70,55 +72,6 @@ fn tally(_method: &'static str) {
 
 /// The code of a checkpoint refused at restore.
 pub const CHECKPOINT_REFUSED: &str = "physics.checkpoint_refused";
-
-/// `name version f1,f2`, as build.rs writes a resolved crate.
-fn pin(text: &str) -> Pin {
-    let mut w = text.splitn(3, ' ');
-    let mut next = || w.next().unwrap_or_default().to_string();
-    let (name, version, features) = (next(), next(), next());
-    Pin {
-        name,
-        version,
-        features: features
-            .split(',')
-            .filter(|f| !f.is_empty())
-            .map(String::from)
-            .collect(),
-    }
-}
-
-/// This build as cargo resolved it (build.rs): this crate, rapier3d and the crates under it whose
-/// results it depends on, the target triple and rustc.
-pub fn build() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND"),
-        env!("DEEP_PHYSICS_PINS"),
-        env!("DEEP_PHYSICS_CARRIED"),
-    )
-}
-
-/// #2098: this build as a 2D world runs on it: rapier2d and the crates under it, so a 2D world's
-/// bake key and runtime digest name them, and a 3D world's stay what they were.
-pub fn build_2d() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND_2D"),
-        env!("DEEP_PHYSICS_PINS_2D"),
-        env!("DEEP_PHYSICS_CARRIED_2D"),
-    )
-}
-
-fn built(backend: &str, pins: &str, carried: &str) -> Build {
-    let pins_of = |text: &str| text.split(';').filter(|s| !s.is_empty()).map(pin).collect();
-    Build {
-        implementation: env!("CARGO_PKG_NAME").into(),
-        version: env!("CARGO_PKG_VERSION").into(),
-        backend: pin(backend),
-        pins: pins_of(pins),
-        carried: pins_of(carried),
-        target: env!("DEEP_PHYSICS_TARGET").into(),
-        rustc: env!("DEEP_PHYSICS_RUSTC").into(),
-    }
-}
 
 /// `x` moved `ulps` f32 values, toward +∞ when positive.
 fn by_ulps(x: f32, ulps: i64) -> f32 {
@@ -211,6 +164,7 @@ pub enum Twin {
     FlatOnRapier3d,
     WindNoiseFromSin,
     InertiaIgnored,
+    InertiaOffDiagonalDropped,
     /// #2310's wrong wrappers: one that builds every articulated joint as a separate one; one
     /// that drops an articulated joint's limits; and one that leaves every articulated joint at
     /// coordinate 0, whatever its two bodies' poses. And the wrapper under its planted check,
@@ -232,6 +186,11 @@ pub enum Twin {
     LawWithoutTwo,
     LawWithoutCutoff,
     SubstepsAdmitted,
+    InertiaTwice,
+    FrictionZero,
+    AngularDamped,
+    GyroscopicOff,
+    SensorDropsSleeping,
 }
 
 /// A Rapier world behind the backend interface.
@@ -319,6 +278,15 @@ pub const GRAVITY_TIMES: Option<f64> = if cfg!(feature = "test-gravity-heavy") {
 } else {
     None
 };
+
+fn doubled(m: MassProperties) -> MassProperties {
+    MassProperties::with_principal_inertia_frame(
+        m.local_com,
+        m.mass(),
+        m.principal_inertia() * 2.0,
+        m.principal_inertia_local_frame,
+    )
+}
 
 fn v3(a: [f64; 3]) -> Vector {
     Vector::new(a[0] as f32, a[1] as f32, a[2] as f32)
@@ -568,7 +536,11 @@ impl Rapier {
             .map_or(&w.defaults, |m| &w.contact_materials[m]);
         c = c
             .position(pose(&u.offset))
-            .friction(m.friction as f32)
+            .friction(if self.twin == Twin::FrictionZero {
+                0.0
+            } else {
+                m.friction as f32
+            })
             .restitution(m.restitution as f32)
             .friction_combine_rule(combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
@@ -780,32 +752,6 @@ impl Rapier {
         Some(f64::from(if m == 0.0 { rb.mass() } else { m }))
     }
 
-    pub(crate) fn inverse_inertia(&self, j: &Joint) -> f64 {
-        let (at, axis) = match j.a.body.as_deref().and_then(|b| self.handle_of(b)) {
-            Some(h) => {
-                let p = self.world.bodies[h].position();
-                (*p * v3(j.a.point), p.rotation * v3(j.a.axis).normalize())
-            }
-            None => (v3(j.a.point), v3(j.a.axis).normalize()),
-        };
-        let inverse = |e: &End| {
-            let rb = &self.world.bodies[self.handle_of(e.body.as_deref()?)?];
-            if !rb.is_dynamic() {
-                return Some(0.0);
-            }
-            let mp = rb.mass_properties();
-            if j.kind != JointKind::Hinge {
-                return Some(1.0 / f64::from(rb.mass()));
-            }
-            let turn = axis.dot(mp.effective_world_inv_inertia * axis);
-            let off = mp.world_com - at;
-            let d = (off - axis * off.dot(axis)).length();
-            let held = 1.0 / turn + rb.mass() * d * d;
-            Some(f64::from(1.0 / held))
-        };
-        inverse(&j.a).unwrap_or(0.0) + inverse(&j.b).unwrap_or(0.0)
-    }
-
     /// #2240: where body `id`'s weight acts, in the world, m: what its `pose` never reads.
     pub(crate) fn centre_of_mass(&self, id: &str) -> Option<[f64; 3]> {
         Some(back(
@@ -848,142 +794,6 @@ impl Rapier {
         self.aim_links(t);
         self.cap(t);
         self.jams = self.solve_step(t).into_iter().collect();
-    }
-
-    fn cap(&mut self, t: &Targets) {
-        for (id, cap) in &t.caps {
-            let axis = |kind: &JointKind| match kind {
-                JointKind::Hinge => JointAxis::AngX,
-                _ => JointAxis::LinX,
-            };
-            let cap = *cap as f32;
-            if let Some((_, h, kind)) = self.links.iter().find(|(j, _, _)| j == id) {
-                let held = self.world.multibody_joints.get_mut(*h);
-                if let Some(l) = held.and_then(|(mb, link)| mb.link_mut(link)) {
-                    l.joint.data.set_motor_max_force(axis(kind), cap);
-                }
-                continue;
-            }
-            let Some((_, h, kind)) = self.joints.iter().find(|(j, _, _)| j == id) else {
-                continue;
-            };
-            let axis = axis(kind);
-            let now = self.world.impulse_joints.get(*h);
-            if now.and_then(|j| j.data.motor(axis)).is_some_and(|m| m.max_force == cap) {
-                continue;
-            }
-            if let Some(j) = self.world.impulse_joints.get_mut(*h, true) {
-                j.data.set_motor_max_force(axis, cap);
-            }
-        }
-    }
-}
-
-impl Rapier {
-    /// What `query()` answers, from Rapier's own spatial queries: every shape use `q` meets among
-    /// those in `groups`, sorted by distance, then shape use. Only the backend interface calls it,
-    /// but for #1919's planted physics.query, which reaches it past the interface.
-    pub fn hits(&self, q: &Query, groups: u32) -> Vec<Hit> {
-        let w = &self.world;
-        // A probe shape as Rapier's, at its pose, with the motion a sweep takes.
-        let probe = |shape: &Shape, at: &DocPose, to: [f64; 3]| {
-            let (at, s) = (pose(at), shared(&self.shapes, shape)?);
-            let motion = v3(to) - at.translation;
-            let aabb = s.compute_aabb(&at);
-            let end = s.compute_aabb(&Pose::from_parts(v3(to), at.rotation));
-            Some((s, at, motion, aabb.merged(&end)))
-        };
-        let (cast, aabb) = match q {
-            Query::Ray { from, dir, max } => {
-                let ray = Ray::new(v3(*from), v3(*dir).normalize());
-                let max = *max as f32;
-                let aabb = Aabb::from_points([ray.origin, ray.point_at(max)]);
-                (Err((ray, max)), aabb)
-            }
-            Query::Sweep { shape, from, to } => match probe(shape, from, to.pos) {
-                Some((s, at, motion, aabb)) => (Ok((s, at, motion)), aabb),
-                None => return Vec::new(),
-            },
-            Query::Overlap { shape, at } => match probe(shape, at, at.pos) {
-                Some((s, at, motion, aabb)) => (Ok((s, at, motion)), aabb),
-                None => return Vec::new(),
-            },
-        };
-        // The distance along the probe at which collider `c` meets it, if it does, with the point
-        // it meets in world space and the collider's outward normal there (zero for an overlap).
-        let meet = |c: &Collider| -> Option<(f32, Vector, Vector)> {
-            match &cast {
-                Err((ray, max)) => {
-                    // The distance from the plain cast, as #1919's physics.query reads it.
-                    let toi = c.shape().cast_ray(c.position(), ray, *max, true)?;
-                    let normal = c
-                        .shape()
-                        .cast_ray_and_get_normal(c.position(), ray, *max, true)
-                        .map_or(Vector::ZERO, |i| i.normal);
-                    Some((toi, ray.point_at(toi), normal))
-                }
-                Ok((s, at, motion)) if *motion == Vector::ZERO => {
-                    parry_query::intersection_test(at, s.as_ref(), c.position(), c.shape())
-                        .ok()?
-                        .intersecting
-                        .then_some((0.0, Vector::ZERO, Vector::ZERO))
-                }
-                Ok((s, at, motion)) => {
-                    let hit = parry_query::cast_shapes(
-                        at,
-                        *motion,
-                        s.as_ref(),
-                        c.position(),
-                        Vector::ZERO,
-                        c.shape(),
-                        ShapeCastOptions::with_max_time_of_impact(1.0),
-                    )
-                    .ok()??;
-                    let (p, n) = (c.position(), c.position().rotation * hit.normal2);
-                    Some((
-                        hit.time_of_impact * motion.length(),
-                        p.transform_point(hit.witness2),
-                        n,
-                    ))
-                }
-            }
-        };
-        let member =
-            |_: ColliderHandle, c: &Collider| c.collision_groups().memberships.bits() & groups != 0;
-        let filter = QueryFilter::default().predicate(&member);
-        // A world never stepped has no broad-phase tree yet; after a step, the tree's boxes hold
-        // each collider's current pose, so only those under the probe's box are tested.
-        let candidates: Vec<(ColliderHandle, &Collider)> = if self.step == 0 {
-            w.all_colliders()
-                .filter(|(h, c)| c.is_enabled() && member(*h, c))
-                .collect()
-        } else if let Err((ray, max)) = &cast {
-            // #213: a ray walks the tree along itself, so only the colliders it meets are tested.
-            w.intersect_ray(*ray, *max, true, filter)
-                .map(|(h, c, _)| (h, c))
-                .collect()
-        } else {
-            w.intersect_aabb_conservative(aabb, filter).collect()
-        };
-        let mut hits: Vec<Hit> = candidates
-            .into_iter()
-            .filter_map(|(h, c)| {
-                let (distance, point, normal) = meet(c)?;
-                let f = |v: Vector| [v.x, v.y, v.z].map(f64::from);
-                Some(Hit {
-                    shape: self.uses.get(&h)?.clone(),
-                    distance: f64::from(distance),
-                    point: f(point),
-                    normal: f(normal),
-                })
-            })
-            .collect();
-        hits.sort_by(|a, b| {
-            a.distance
-                .total_cmp(&b.distance)
-                .then_with(|| a.shape.cmp(&b.shape))
-        });
-        hits
     }
 }
 
@@ -1095,7 +905,11 @@ impl Backend for Rapier {
                 .linvel(v3(b.linear))
                 .angvel(deg(b.angular))
                 .linear_damping(b.linear_damping as f32)
-                .angular_damping(b.angular_damping as f32)
+                .angular_damping(if self.twin == Twin::AngularDamped {
+                    0.05
+                } else {
+                    b.angular_damping as f32
+                })
                 .gravity_scale(b.gravity_scale as f32)
                 .ccd_enabled(ccd)
                 // #191: a body with ccd is also met by the contacts its next step reaches, so its
@@ -1110,6 +924,9 @@ impl Backend for Rapier {
                 .locked_axes(locks)
                 .user_data(belt::fitted(w, id, self.twin))
                 .build();
+            if self.twin == Twin::GyroscopicOff {
+                rb.enable_gyroscopic_forces(false);
+            }
             let a = rb.activation_mut();
             a.normalized_linear_threshold = (w.solver.sleep.speed / sleep) as f32;
             a.time_until_sleep = w.solver.sleep.time as f32;
@@ -1144,7 +961,8 @@ impl Backend for Rapier {
                 }
                 _ => MassProperties::default(),
             };
-            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0;
+            let twice = self.twin == Twin::InertiaTwice && self.world.bodies[h].is_dynamic();
+            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0 || twice;
             for ((index, c), vol) in colliders.into_iter().zip(volumes) {
                 let mut c = match b.mass {
                     Some(m) if b.kind == BodyKind::Dynamic && total > 0.0 => {
@@ -1171,8 +989,20 @@ impl Backend for Rapier {
             if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));
                 let whole = written.map_or(whole, |i| {
-                    MassProperties::new(whole.local_com, whole.mass(), v3(i))
+                    let i = if self.twin == Twin::InertiaOffDiagonalDropped {
+                        let t = deep_canvas_physics::inertia::tensor(&i);
+                        deep_canvas_physics::inertia::Principal::diagonal([t[0], t[1], t[2]])
+                    } else {
+                        i
+                    };
+                    MassProperties::with_principal_inertia_frame(
+                        whole.local_com,
+                        whole.mass(),
+                        v3(i.moments),
+                        rotation(&Rot::Quat(i.frame)),
+                    )
                 });
+                let whole = if twice { doubled(whole) } else { whole };
                 let rb = &mut self.world.bodies[h];
                 rb.set_additional_mass_properties(whole, false);
                 rb.recompute_mass_properties_from_colliders(&self.world.colliders);

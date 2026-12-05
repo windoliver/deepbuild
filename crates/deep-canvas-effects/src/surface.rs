@@ -62,7 +62,7 @@ fn issues(found: Vec<crate::graph::Issue>) -> String {
 }
 
 fn unit(v: [f64; 3]) -> [f64; 3] {
-    let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    let n = deep_canvas::ops::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
     if n > 0.0 {
         v.map(|x| x / n)
     } else {

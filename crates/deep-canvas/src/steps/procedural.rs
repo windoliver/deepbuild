@@ -12,6 +12,18 @@ pub const BRICK_MORTAR: f64 = 0.03;
 pub const BRICK_SOFT: f64 = 0.04;
 pub const TRIPLANAR_FLOOR: f64 = 1e-6;
 
+pub const DESCRIBED: [(&str, &str); 9] = [
+    ("voronoi_3d@1", "Cellular noise over a 3D point's 27 neighbouring cells: the nearest distance, the second, a smoothed nearest or the edge distance."),
+    ("fbm_3d@1", "Fractal noise in 3D summed over at most 8 octaves with a lacunarity and gain; more octaves are refused before any pipeline."),
+    ("ridge_3d@1", "Ridged fractal noise in 3D: each octave becomes one minus its magnitude, squared, into sharp crests, at most 8 octaves."),
+    ("wave_3d@1", "Bands along one axis of a 3D point: a sine, saw or triangle profile with a scale and a phase."),
+    ("brick_3d@1", "Bricks in 3D: offset rows and layers, a mortar gap with soft edges, and a seeded shade per brick."),
+    ("triplanar_sample@1", "Samples a texture along the three axes and blends the samples by the normal, with weights summing to one."),
+    ("color_ramp@1", "Maps a scalar through at most 16 colour stops, blended linearly or in OKLab."),
+    ("surface.curvature@1", "The drawn surface's curvature at the fragment, read only, for a material."),
+    ("surface.pointiness@1", "How convex or concave the drawn surface is at the fragment, read only, for a material."),
+];
+
 const UNIT24: f64 = 5.960_464_477_539_063e-8;
 
 fn dot(a: &[f64; 3], b: &[f64; 3]) -> f64 {

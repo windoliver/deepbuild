@@ -103,6 +103,25 @@ test file changed.
   `b.txt` and `merges` named the dropped commit; a following `PUT` merge still merged; under a ruleset requiring pull
   requests a ref update was refused while the admin bypass was `pull_request`, and went through once it was `always`.
 
+## Redraft for #4728: the `flaky` check
+
+Fifth dispute, from #4728, on the `flaky` fixture in `helpers.ts`; the first four redrafts stand. This is that fixture's
+second redraft (the first is item 2 of the first redraft). A fresh run of the blind job wrote it from issue #1331, the
+design, `AGENTS.md`, base `f38d2b39` and AC5's criterion, given the world with the `flaky` fixture taken out and never
+the dispute. No criterion's reading, expected value, assertion, message, plant or test file changed.
+
+- **The change.** `test/flaky.test.ts` imports `v` from `src/x1.ts` and holds one test, `x1 is stable`, with
+  `{ retry: 1 }`. A counter in the module counts its attempts: the first attempt of every run fails on
+  `expect(attempt, 'the first attempt of this run').toBeGreaterThan(1)`, and Vitest's own retry passes. Each run ends
+  passed with attempts `[failed, passed]`, which the verdict engine reads as a pass and a fail on the commit
+  (INCONCLUSIVE, design: the checks-command row of How runs become one of five verdicts; `packages/verdicts/src/engine.ts`,
+  "failed and passed on its attempts within one run"). The run writes nothing. The world's `flip` counter file and its
+  10 ms watcher are gone.
+- **Why it weakens nothing.** The requirement still reads INCONCLUSIVE on a right program, now in every run and every
+  round, whatever the machine's load or the order and number of runs, carried or new. A lander that lands an
+  INCONCLUSIVE change still fails AC5: the line twin `twins/lands-inconclusive` (`twins.json`, under AC5's tag) makes
+  the hub's `lands()` accept INCONCLUSIVE, and the test fails naming the `flaky` change's PR.
+
 ## Run
 
 ```sh

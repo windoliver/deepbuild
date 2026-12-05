@@ -2240,7 +2240,6 @@ version = "0.0.0"
 dependencies = [
  "deep-canvas",
  "deep-canvas-scene3d",
- "naga 30.0.1",
  "serde_json",
 ]
 
@@ -2451,6 +2450,7 @@ dependencies = [
  "deep-canvas-marks",
  "deep-canvas-motion",
  "deep-canvas-scene3d",
+ "deep-effects-source",
  "deep-gpu",
  "deep-pixels",
  "deep-scene3d-render",
@@ -2458,6 +2458,16 @@ dependencies = [
  "serde_json",
  "wgpu",
  "wgpu-profiler",
+]
+
+[[package]]
+name = "deep-effects-source"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
+ "deep-canvas-effects",
+ "naga 30.0.1",
+ "serde_json",
 ]
 
 [[package]]
@@ -2513,6 +2523,7 @@ dependencies = [
  "deep-canvas-vector",
  "deep-codecs",
  "deep-effects-render",
+ "deep-effects-source",
  "deep-gpu",
  "deep-groups-render",
  "deep-logic",
@@ -2970,6 +2981,7 @@ dependencies = [
  "deep-cpu-time",
  "deep-dieline-reader",
  "deep-effects-render",
+ "deep-effects-source",
  "deep-gpu",
  "deep-groups-render",
  "deep-images",
@@ -3002,6 +3014,7 @@ dependencies = [
  "rav1e",
  "raw-window-handle",
  "read-fonts 0.47.0",
+ "rusqlite",
  "rustls",
  "rustls-native-certs",
  "serde",
@@ -3568,6 +3581,12 @@ name = "fallible-iterator"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2acce4a10f12dc2fb14a218589d4f1f62ef011b2d0cc4b3cb1bba8e94da14649"
+
+[[package]]
+name = "fallible-streaming-iterator"
+version = "0.1.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 
 [[package]]
 name = "fancy-regex"
@@ -6347,6 +6366,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "libsqlite3-sys"
+version = "0.40.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b06e69070b7e12262b0cd90832f0a7396f142a2b330181255562decf9f0c6215"
+dependencies = [
+ "cc",
+ "pkg-config",
+ "vcpkg",
 ]
 
 [[package]]
@@ -9447,6 +9477,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "rusqlite"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f172c4812a19b26d1c23cdb0070e69db335503dfa378b910eb857386e5b8beba"
+dependencies = [
+ "bitflags 2.13.2",
+ "fallible-iterator",
+ "fallible-streaming-iterator",
+ "libsqlite3-sys",
+ "smallvec",
+]
+
+[[package]]
 name = "rust-embed"
 version = "8.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -11493,6 +11536,12 @@ dependencies = [
  "itoa",
  "ryu",
 ]
+
+[[package]]
+name = "vcpkg"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
 name = "vello_common"

@@ -18,7 +18,7 @@ pub fn evaluate(call: &Value) -> Result<Vec<f64>, String> {
                 .ok_or("a point holds a value that isn't a number")
         })
         .collect::<Result<_, _>>()?;
-    if flat.len() % IN != 0 {
+    if !flat.len().is_multiple_of(IN) {
         return Err(format!("points holds {IN} numbers a point"));
     }
     let points: Vec<(Point, [f64; 3])> = flat

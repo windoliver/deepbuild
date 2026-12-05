@@ -12,6 +12,10 @@ function mix(h) {
 }
 const draw = (seed, a, b, c) => mix(mix(mix(seed ^ 0x9e3779b9) ^ Math.imul(a + 1, 0x27d4eb2f)) ^ mix(Math.imul(b + 1, 0x165667b1) ^ c)) / 4294967296;
 
+const SPLIT = 8;
+const GOLDEN = 0.6180339887498949;
+const R2 = [0.7548776662466927, 0.5698402909980532];
+
 function bvh(tris) {
   const nodes = [];
   const build = (items) => {
@@ -125,24 +129,43 @@ export function light(params, sceneBytes, probeBytes) {
     }
     return out;
   };
-  const radiance = (o, d, cell, ray) => {
+  const scatter = (n, stream, cell, bounce) => {
+    const [u, v] = frame(n);
+    const r1 = (stream * R2[0] + draw(seed, cell, bounce, 2)) % 1;
+    const r2 = (stream * R2[1] + draw(seed, cell, bounce, 3)) % 1;
+    const r = Math.sqrt(r1);
+    const phi = 2 * Math.PI * r2;
+    const z = Math.sqrt(1 - r1);
+    return unit([0, 1, 2].map((k) => u[k] * r * Math.cos(phi) + v[k] * r * Math.sin(phi) + n[k] * z));
+  };
+  const surface = (o, d) => {
+    const h = hit(root, o, d);
+    if (!h) return null;
+    const p = o.map((x, k) => x + d[k] * h.dist);
+    const n = dot(h.t.n, d) < 0 ? h.t.n : h.t.n.map((x) => -x);
+    return { p, n, albedo: h.t.albedo, lit: direct(p, n), from: p.map((x, k) => x + n[k] * 1e-5) };
+  };
+  const path = (o, d, cell, stream) => {
     const total = [0, 0, 0];
-    let weight = [1, 1, 1];
-    for (let bounce = 0; bounce <= params.bounces; bounce++) {
-      const h = hit(root, o, d);
-      if (!h) { for (let k = 0; k < 3; k++) total[k] += weight[k] * sky[k]; break; }
-      const p = o.map((x, k) => x + d[k] * h.dist);
-      const n = dot(h.t.n, d) < 0 ? h.t.n : h.t.n.map((x) => -x);
-      const lit = direct(p, n);
-      for (let k = 0; k < 3; k++) { weight[k] *= h.t.albedo[k]; total[k] += (weight[k] * lit[k]) / Math.PI; }
-      const [u, v] = frame(n);
-      const r1 = draw(seed, cell, ray, bounce * 2 + 2);
-      const r2 = draw(seed, cell, ray, bounce * 2 + 3);
-      const r = Math.sqrt(r1);
-      const phi = 2 * Math.PI * r2;
-      const z = Math.sqrt(1 - r1);
-      d = unit([0, 1, 2].map((k) => u[k] * r * Math.cos(phi) + v[k] * r * Math.sin(phi) + n[k] * z));
-      o = p.map((x, k) => x + n[k] * 1e-5);
+    const weight = [1, 1, 1];
+    for (let bounce = 1; bounce <= params.bounces; bounce++) {
+      const s = surface(o, d);
+      if (!s) { for (let k = 0; k < 3; k++) total[k] += weight[k] * sky[k]; break; }
+      for (let k = 0; k < 3; k++) { weight[k] *= s.albedo[k]; total[k] += (weight[k] * s.lit[k]) / Math.PI; }
+      d = scatter(s.n, stream, cell, bounce);
+      o = s.from;
+    }
+    return total;
+  };
+  const radiance = (o, d, cell, ray) => {
+    const s = surface(o, d);
+    if (!s) return [...sky];
+    const total = [0, 1, 2].map((k) => (s.albedo[k] * s.lit[k]) / Math.PI);
+    if (params.bounces < 1) return total;
+    for (let j = 0; j < SPLIT; j++) {
+      const stream = ray * SPLIT + j;
+      const l = path(s.from, scatter(s.n, stream, cell, 0), cell, stream);
+      for (let k = 0; k < 3; k++) total[k] += (s.albedo[k] * l[k]) / SPLIT;
     }
     return total;
   };
@@ -153,8 +176,8 @@ export function light(params, sceneBytes, probeBytes) {
     const at = [x, y, z].map((i, k) => lo[k] + ((i + 0.5) / cells[k]) * (hi[k] - lo[k]));
     const sh = new Float64Array(12);
     for (let ray = 0; ray < params.rays; ray++) {
-      const zc = 1 - 2 * draw(seed, cell, ray, 0);
-      const phi = 2 * Math.PI * draw(seed, cell, ray, 1);
+      const zc = 1 - (2 * (ray + draw(seed, cell, ray, 0))) / params.rays;
+      const phi = 2 * Math.PI * ((ray * GOLDEN + draw(seed, cell, 0, 1)) % 1);
       const s = Math.sqrt(Math.max(0, 1 - zc * zc));
       const d = [s * Math.cos(phi), s * Math.sin(phi), zc];
       const l = radiance(at, d, cell, ray);
