@@ -1,17 +1,18 @@
 //! #537: what `view3d` does for a scene whose items read a piece's logic arrays
 //! (tests/acceptance/537/README.md: The surface under test). Its logic items run in the call, as
 //! its physics worlds bake (#1921): each program read from the call's assets by its SHA-256 and
-//! stepped from step 0 over the frames the call draws, the arrays it wrote baked into the
-//! document's `arrays`, which scene3d's readers fold at each frame's t, so a seek reads what play
-//! does. A frame also reports a fed instancer's elements and its parts' nodes, the selection less
-//! the elements a slot no longer holds, and a logic line's segments and the array rows it wrote.
+//! stepped from step 0 over the frames the call draws, the arrays it wrote kept as binary columns
+//! (#4372) that scene3d's readers fold at each frame's t, so a seek reads what play does. A frame
+//! also reports a fed instancer's elements and its parts' nodes, the selection less the elements
+//! a slot no longer holds, and a logic line's segments and the array rows it wrote.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
+use deep_canvas::columns::baked::{self, Arrays, BakedStep};
 use deep_canvas_scene3d::contributed::Memo;
 use deep_canvas_scene3d::logic_mesh::{self, Bake};
 use deep_canvas_scene3d::scene::{placed_at, Assets, Refused, Scene};
@@ -39,14 +40,17 @@ fn refusal(r: Refused) -> Value {
     refused(r.code, r.path)
 }
 
-/// A call's logic bake: each array its logic items wrote, by form, and the rows each one held at
-/// the frame this session settled last.
+/// A call's logic bake: each array its logic items wrote as binary columns, in the bake's order,
+/// settled at a frame's t, and those a reader outside scene3d names, written into its document.
 #[derive(Default)]
 pub(crate) struct Baked {
-    arrays: Map<String, Value>,
-    rows: BTreeMap<String, (i64, Vec<Value>)>,
+    order: Vec<String>,
+    arrays: Arrays,
+    settled: Arrays,
+    reads: BTreeMap<String, i64>,
+    json: BTreeSet<String>,
     meshed: BTreeMap<String, Arc<Bake>>,
-    ahead: std::collections::BTreeSet<String>,
+    ahead: BTreeSet<String>,
 }
 
 fn names(v: &Value, form: &str) -> bool {
@@ -62,18 +66,43 @@ fn names(v: &Value, form: &str) -> bool {
     }
 }
 
-fn meshed(doc: &Value, arrays: &mut Map<String, Value>) -> BTreeMap<String, Arc<Bake>> {
+fn meshed(doc: &Value, arrays: &mut Arrays) -> BTreeMap<String, Arc<Bake>> {
     let mut out = BTreeMap::new();
     for form in logic_mesh::forms(doc) {
-        let Some(bake) = arrays.get(&form).and_then(Bake::read) else {
+        let Some(array) = arrays.get(&form) else {
             continue;
         };
-        out.insert(form.clone(), Arc::new(bake));
+        out.insert(form.clone(), Arc::new(Bake::of(array)));
         if !names(doc, &form) {
             arrays.remove(&form);
         }
     }
     out
+}
+
+fn named_elsewhere(doc: &Value, arrays: &Arrays) -> BTreeSet<String> {
+    let mut rest = doc.clone();
+    for path in deep_canvas_scene3d::arrays::column_paths(doc) {
+        let Some((parent, key)) = path.rsplit_once('/') else {
+            continue;
+        };
+        if let Some(fields) = rest
+            .pointer_mut(&format!("/{parent}"))
+            .and_then(Value::as_object_mut)
+        {
+            fields.remove(key);
+        }
+    }
+    (arrays.keys())
+        .filter(|form| names(&rest, form))
+        .cloned()
+        .collect()
+}
+
+fn to_json(order: &[String], arrays: &Arrays) -> Map<String, Value> {
+    (order.iter())
+        .filter_map(|form| Some((form.clone(), arrays.get(form)?.to_json())))
+        .collect()
 }
 
 /// Each logic item of `doc` stepped from step 0 through the step the last of `frames` (in the
@@ -150,15 +179,16 @@ pub(crate) fn bake(
     )
     .map_err(|f| json!({"code": "logic_refused", "refusal": f}))?;
     world.run(steps, &mut rec, &mut |_, _| {});
-    let mut scratch = json!({"items": doc["items"].clone(), "arrays": rec.arrays(&piece)});
+    let written = deep_logic::bake::read::written(&rec, &piece);
+    let mut order: Vec<String> = written.iter().map(|w| w.form.clone()).collect();
+    let mut arrays: Arrays = (written.iter())
+        .map(|w| (w.form.clone(), w.baked()))
+        .collect();
     if planted == Some(Planted::LineReadsPreviousStep) {
-        points::plant_previous_step(&mut scratch);
+        points::plant_previous_step(doc, &mut arrays);
     }
-    let mut arrays = match scratch["arrays"].take() {
-        Value::Object(m) => m,
-        _ => Map::new(),
-    };
     let meshed = meshed(doc, &mut arrays);
+    order.retain(|form| arrays.contains_key(form));
     let ahead = match planted {
         Some(Planted::Named(logic_mesh::SKIN_READS_NEXT_STEP)) => logic_mesh::skins(doc),
         _ => Default::default(),
@@ -168,13 +198,17 @@ pub(crate) fn bake(
     // fold the bake's earlier steps through the same chain a frame reads, and particles evaluated
     // from the document see them too; nothing is left for a frame to settle.
     if reads_earlier(doc) {
+        let mut whole = to_json(&order, &arrays);
         let all = doc
             .as_object_mut()
             .map(|o| o.entry("arrays").or_insert_with(|| json!({})));
         if let Some(Value::Object(all)) = all {
-            all.append(&mut arrays);
+            all.append(&mut whole);
         }
+        arrays.clear();
+        order.clear();
     }
+    let json = named_elsewhere(doc, &arrays);
     // #2760: each emitting item's list in the document's `occurrences`, where the readers of a
     // baked list read it: each row with its declared fields beside `t`, `step`, `kind`, `a` and
     // `b`, as Spawn and motion read a row (deep-play's `inline_logic` writes the same).
@@ -192,85 +226,102 @@ pub(crate) fn bake(
     // #552: the occurrences this copy's player doesn't see leave every gated list.
     let (items, me) = (doc["items"].clone(), doc["match.me"].clone());
     if let Some(lists) = doc.get_mut("occurrences").and_then(Value::as_object_mut) {
-        let fogged = deep_logic::fog::gate(&items, &arrays, lists, &me);
+        let fogged = deep_logic::fog::gate(&items, &to_json(&order, &arrays), lists, &me);
         if !fogged.is_empty() {
             doc["fogged"] = Value::Object(fogged);
         }
     }
+    let settled = (arrays.iter())
+        .filter(|(_, a)| a.linear)
+        .map(|(form, a)| (form.clone(), a.clone()))
+        .collect();
     Ok(Baked {
+        order,
         arrays,
-        rows: BTreeMap::new(),
+        settled,
+        reads: BTreeMap::new(),
+        json,
         meshed,
         ahead,
     })
 }
 
 impl Baked {
-    /// #269: the arrays the bake left out of the document.
+    /// #269: the arrays the bake left out of the document, in its JSON form.
     pub(crate) fn into_arrays(self) -> Map<String, Value> {
-        self.arrays
+        to_json(&self.order, &self.arrays)
     }
 
-    /// Writes into `doc`'s `arrays` each baked array as a frame at `t` reads it: one step holding
-    /// every row as the steps through t's left it, so scene3d's readers fold it at t as they
-    /// would the whole bake. From the rows a frame at an earlier t of this session settled, only
-    /// the steps since apply; a seek back starts again from step 0. A linear array stays whole.
+    pub(crate) fn columns(&self) -> &Arrays {
+        &self.settled
+    }
+
+    /// Settles each baked array as a frame at `t` reads it: one step holding every row as the
+    /// steps through t's left it, so scene3d's readers fold it at t as they would the whole bake.
+    /// From the rows a frame at an earlier t of this session settled, only the steps since apply;
+    /// a seek back starts again from step 0. A linear array stays whole; `doc` gets any read out.
     pub(crate) fn settle(&mut self, doc: &mut Value, t: i64, memo: &RefCell<Memo>) {
         if memo.borrow().logic_bakes.len() != self.meshed.len() {
             memo.borrow_mut().logic_bakes.clone_from(&self.meshed);
         }
-        let mut out = Map::new();
-        for (form, array) in &self.arrays {
-            if array["linear"] == json!(true) {
-                out.insert(form.clone(), array.clone());
-                continue;
-            }
-            let every = array["every"].as_i64().unwrap_or(1).max(1);
-            let n = array["count"].as_u64().unwrap_or(0) as usize;
-            let k = t.div_euclid(every);
-            let read = k + i64::from(self.ahead.contains(form));
-            let zero = match array["type"].as_str() {
-                Some("vec2") => json!([0, 0]),
-                Some("vec3") => json!([0, 0, 0]),
-                Some("quat") => json!([0, 0, 0, 0]),
-                _ => json!(0),
-            };
-            let (from, mut rows) = match self.rows.remove(form) {
-                Some((last, rows)) if last <= read && rows.len() == n => (last, rows),
-                _ => (i64::MIN, vec![zero; n]),
-            };
-            for s in array["steps"].as_array().into_iter().flatten() {
-                let step = s["step"].as_i64().unwrap_or(0);
-                if step <= from || step > read {
-                    continue;
-                }
-                for run in s["values"].as_array().into_iter().flatten() {
-                    let start = run[0].as_u64().unwrap_or(0) as usize;
-                    for (j, v) in run[1].as_array().into_iter().flatten().enumerate() {
-                        if let Some(r) = rows.get_mut(start + j) {
-                            r.clone_from(v);
-                        }
-                    }
-                }
-            }
-            let one = json!({"type": array["type"], "count": n, "every": every, "linear": false,
-                "steps": [{"step": k, "changed": [[0, n]], "values": [[0, rows]]}]});
-            self.rows.insert(form.clone(), (read, rows));
-            out.insert(form.clone(), one);
-        }
-        if out.is_empty() {
+        if self.arrays.is_empty() {
             return;
         }
+        for (form, array) in self.arrays.iter().filter(|(_, a)| !a.linear) {
+            let (size, n) = (array.elem.size(), array.count);
+            let every = array.every.max(1);
+            let k = t.div_euclid(every);
+            let read = k + i64::from(self.ahead.contains(form));
+            let one = self
+                .settled
+                .entry(form.clone())
+                .or_insert_with(|| baked::Baked {
+                    elem: array.elem,
+                    count: n,
+                    every,
+                    linear: false,
+                    steps: vec![BakedStep {
+                        step: k,
+                        changed: vec![[0, n as u64]],
+                        cut: Vec::new(),
+                        runs: vec![(0, vec![0; n * size])],
+                    }],
+                });
+            let rows = &mut one.steps[0].runs[0].1;
+            let from = match self.reads.get(form) {
+                Some(&last) if last <= read => last,
+                _ => {
+                    rows.fill(0);
+                    i64::MIN
+                }
+            };
+            for s in array
+                .steps
+                .iter()
+                .filter(|s| s.step > from && s.step <= read)
+            {
+                for (start, bytes) in &s.runs {
+                    let at = (*start as usize * size).min(rows.len());
+                    let end = (at + bytes.len()).min(rows.len());
+                    rows[at..end].copy_from_slice(&bytes[..end - at]);
+                }
+            }
+            one.steps[0].step = k;
+            self.reads.insert(form.clone(), read);
+        }
+        let written = (self.order.iter())
+            .filter(|form| self.json.contains(*form))
+            .filter_map(|form| Some((form.clone(), self.settled.get(form)?.to_json())));
         if let Some(o) = doc.as_object_mut() {
             if let Some(all) = o
                 .entry("arrays")
                 .or_insert_with(|| json!({}))
                 .as_object_mut()
             {
-                all.extend(out);
+                all.extend(written);
             }
         }
-        logic_mesh::write_skins(doc, t);
+        logic_mesh::write_skins(doc, Some(&self.settled), t);
     }
 }
 
@@ -278,7 +329,7 @@ impl Baked {
 /// null where the item or field isn't there; a fed instancer's `elements` and `nodes/<node>` its
 /// readings.
 pub(crate) fn values(
-    doc: &Value,
+    (doc, logic): (&Value, &Arrays),
     scene: &Scene,
     t: i64,
     paths: &[String],
@@ -292,8 +343,14 @@ pub(crate) fn values(
         let (id, field) = rest.split_once('/').unwrap_or((rest, ""));
         let value = match contributed(doc, scene, id, field) {
             Some(v) => v,
-            None => match slots::reading(doc, t, (id, field), Some(assets), plant_name(planted))
-                .map_err(refusal)?
+            None => match slots::reading(
+                (doc, Some(logic)),
+                t,
+                (id, field),
+                Some(assets),
+                plant_name(planted),
+            )
+            .map_err(refusal)?
             {
                 Some(v) => v,
                 // #265: an item's `at` as its channels and drivers move it, a logic array's
@@ -375,7 +432,7 @@ fn contributed(doc: &Value, scene: &Scene, id: &str, field: &str) -> Option<Valu
 /// planted instancer that addresses elements by slot alone renames `scene`'s fed elements first.
 pub(crate) fn framed(
     scene: &mut Scene,
-    doc: &Value,
+    (doc, logic): (&Value, &Arrays),
     t: i64,
     (call, viewer): (&mut Vec<String>, &mut Vec<String>),
     planted: Option<Planted>,
@@ -385,8 +442,8 @@ pub(crate) fn framed(
             slots::plant_slot_alone(&mut l.solids);
         }
     }
-    slots::drop_stale(doc, t, call, plant_name(planted));
-    slots::drop_stale(doc, t, viewer, plant_name(planted));
+    slots::drop_stale((doc, Some(logic)), t, call, plant_name(planted));
+    slots::drop_stale((doc, Some(logic)), t, viewer, plant_name(planted));
     json!(call.iter().chain(viewer.iter()).collect::<Vec<_>>())
 }
 
@@ -441,14 +498,17 @@ pub(crate) fn segments(scene: &Scene, doc: &Value) -> Map<String, Value> {
 
 /// Each line of `doc` whose points read a logic array: the array's rows whose segments the frame
 /// wrote to the GPU (`counts`' segment uploads, by line).
-pub(crate) fn rows(doc: &Value, counts: &Counts) -> Value {
+pub(crate) fn rows((doc, logic): (&Value, &Arrays), counts: &Counts) -> Value {
     let out: Map<String, Value> = logic_lines(doc)
         .map(|id| {
             let written = counts
                 .segment_uploads
                 .get(id)
                 .map_or(&[][..], Vec::as_slice);
-            (id.clone(), json!(points::uploaded_rows(doc, id, written)))
+            (
+                id.clone(),
+                json!(points::uploaded_rows((doc, Some(logic)), id, written)),
+            )
         })
         .collect();
     Value::Object(out)
@@ -475,8 +535,12 @@ pub(crate) fn mapped(
     memo.take_mapped()
 }
 
-pub(crate) fn uploads(frame: &mut Map<String, Value>, doc: &Value, counts: &Counts) {
-    frame.insert("row_uploads".into(), rows(doc, counts));
+pub(crate) fn uploads(
+    frame: &mut Map<String, Value>,
+    (doc, logic): (&Value, &Arrays),
+    counts: &Counts,
+) {
+    frame.insert("row_uploads".into(), rows((doc, logic), counts));
     let meshes = frame.get("bounds_passes").and_then(Value::as_object);
     let mut uploads: Map<String, Value> = (meshes.into_iter().flatten())
         .map(|(id, _)| (id.clone(), json!([])))

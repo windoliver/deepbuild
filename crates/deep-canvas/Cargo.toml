@@ -12,7 +12,8 @@ check_kinds = ["document.validate"]
 
 [dependencies]
 libm = "0.2"
-serde_json = { version = "1", features = ["preserve_order"] }
+serde = "1"
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 sha2 = "0.10"
 blake3 = { version = "1", default-features = false, features = ["std"] }
 unicode-normalization = "0.1"

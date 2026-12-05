@@ -113,7 +113,7 @@ fn an_auto_skin_builds_the_plate_its_lattice_says_in_its_material() {
     assert!(read
         .refusals(&doc, "flag", "at", &doc["arrays"]["l.p"])
         .is_empty());
-    write_skins(&mut doc, 0);
+    write_skins(&mut doc, None, 0);
     let built = &doc["items"]["flag.auto"];
     assert_eq!(built["kind"], "plate@1");
     assert_eq!(built["params"]["grid"], json!([2, 1]));
@@ -149,7 +149,7 @@ fn a_tube_takes_the_arrays_points_as_its_path_and_a_ball_its_lattices_count() {
     assert!(read
         .refusals(&doc, "flag", "at", &doc["arrays"]["l.p"])
         .is_empty());
-    write_skins(&mut doc, 0);
+    write_skins(&mut doc, None, 0);
     assert_eq!(
         doc["items"]["rope"]["params"]["path"],
         json!([[1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [1.0, 2.0, 0.0]])
@@ -176,7 +176,7 @@ fn a_skin_more_than_10_km_from_its_item_hides_for_that_step() {
     let rope = json!({"rope": {"kind": "tube@1", "params": {"path": [[0, 0, 0], [0, 1, 0]], "radius": 0.05}}});
     let named = json!({"logic": "l", "positions": "p", "item": "rope"});
     let (mut doc, _) = skinned(named, json!([[0, 0, 0], [0, 10_001, 0]]), rope);
-    write_skins(&mut doc, 0);
+    write_skins(&mut doc, None, 0);
     assert_eq!(doc["items"]["rope"]["visible"], false);
     assert_eq!(
         doc["items"]["rope"]["params"]["path"],

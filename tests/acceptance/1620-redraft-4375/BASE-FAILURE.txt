@@ -1,0 +1,5 @@
+Base: origin/main a5b319ce2, 2026-12-04.
+
+BLOCKED: not run. `planted_loader.rs` builds only as a `[[test]]` of crates/deep-replica, and this redraft job may not
+edit crates/deep-replica/Cargo.toml (see README, Registration). Its wrong loaders are written in the test, so nothing
+in it waits for #4375; it is expected to pass at the base once registered.

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; beside.test.mjs and tree.test.mjs draw frame-budget runs on a reference Mac's Metal GPU beside a drawing process the test starts and read every other process's GPU time over each run, and every file builds deep-gpu with test-meter into target/", "timed": ["beside.test.mjs", "tree.test.mjs"], "slow": ["beside.test.mjs", "tree.test.mjs"] }

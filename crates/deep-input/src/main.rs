@@ -3,6 +3,7 @@
 //! In: `{doc, viewport, fps?, host?, reduced_motion?, planted?, fill?, summary?, ops}`. Out:
 //! `{ok, hash, fork_at, track?, entries, results}`, one result per op.
 
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 

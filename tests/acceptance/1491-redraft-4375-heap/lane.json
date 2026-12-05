@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: limits.test.mjs's runtime heap test builds the release deep-panel-runtime and deep-app (panel-check) and runs deep-app panel-check --serve as its own process, the panel in the app's process, holding 192 MiB and then 320 MiB against the 256 MiB heap; its text tests read git at the base", "slow": ["limits.test.mjs"] }
