@@ -981,10 +981,7 @@ pub(crate) fn play(
                     .as_ref()
                     .map_or(0.5 / fps, |b| b.shutter_s(fps));
                 let half = (s * FLICKS_PER_SECOND as f64 / 2.0).round() as i64;
-                let previous = last_drawn
-                    .as_ref()
-                    .filter(|_| app.planted == Some(Planted::VelocityFromPreviousFrame));
-                let (open, close) = match previous {
+                let (open, close) = match last_drawn.as_ref() {
                     Some(prev) => ((**prev).clone(), (*scene).clone()),
                     None => (
                         at_time(t - half, &mut labels)?,
@@ -1002,24 +999,25 @@ pub(crate) fn play(
                 sc.velocity = Some(Arc::new(motion));
                 moving = Arc::new(sc);
             }
-            last_drawn = Some(scene.clone());
+            last_drawn =
+                (app.planted == Some(Planted::VelocityFromPreviousFrame)).then(|| scene.clone());
             let noise_from_frame = app.planted == Some(Planted::SoftNoiseFromFrame);
             let sub_scene = |k: usize| -> Arc<Scene> {
-                let mut sc = if timed.is_empty() {
-                    (*moving).clone()
-                } else {
-                    timed[k].clone()
-                };
-                sc.jitter = plan[k].offset;
-                sc.sample_turn = (plan.len() > 1).then(|| {
+                let from = timed.get(k).unwrap_or(moving.as_ref());
+                let mut turn = (plan.len() > 1).then(|| {
                     deep_canvas_scene3d::samples::r2(k as u32 + 13)[0] * std::f64::consts::TAU
                 });
-                if looks.vary.light {
-                    sc.light_sample = k as u32;
-                }
                 if noise_from_frame {
-                    sc.sample_turn = Some(n as f64 * 2.399963);
+                    turn = Some(n as f64 * 2.399963);
                 }
+                let light = looks.vary.light.then_some(k as u32);
+                let sample = (plan[k].offset, turn, light.unwrap_or(from.light_sample));
+                let drawn = (from.jitter, from.sample_turn, from.light_sample);
+                if timed.is_empty() && drawn == sample {
+                    return Arc::clone(&moving);
+                }
+                let mut sc = from.clone();
+                (sc.jitter, sc.sample_turn, sc.light_sample) = sample;
                 Arc::new(sc)
             };
             // The viewer's marks draw over the frame, never in it: its selection, hover and

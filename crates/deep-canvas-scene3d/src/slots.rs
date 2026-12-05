@@ -378,6 +378,21 @@ pub(crate) fn units(
     params: &Value,
     t: i64,
 ) -> Result<(usize, Vec<(Unit, bool)>), Refused> {
+    let mut out = Vec::new();
+    let n = each_unit((map, logic), id, params, t, |n| {
+        out.reserve(n);
+        Ok(|unit, shown| out.push((unit, shown)))
+    })?;
+    Ok((n, out))
+}
+
+fn each_unit<V: FnMut(Unit, bool)>(
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
+    id: &str,
+    params: &Value,
+    t: i64,
+    ready: impl FnOnce(usize) -> Result<V, Refused>,
+) -> Result<usize, Refused> {
     let cols = folded((map, logic), id, params, t)?;
     let missing = |c: &str| Refused {
         code: "bad_column",
@@ -404,7 +419,7 @@ pub(crate) fn units(
     };
     // #290's planted hidden view keeps each row `seen` hides, for its own pass alone.
     let keeps = map.get("planted").and_then(Value::as_str) == Some(crate::hidden::IGNORES_SEEN);
-    let mut out = Vec::new();
+    let mut visit = ready(n)?;
     for slot in 0..n {
         let seen = match (one("seen", slot), me) {
             (Some(bits), Some(me)) => (bits as i64) >> (me - 1) & 1 == 1,
@@ -452,9 +467,9 @@ pub(crate) fn units(
             unseen: !seen,
             cycle: [one("cycle.phase", slot), one("cycle.rate", slot)],
         };
-        out.push((unit, shown));
+        visit(unit, shown);
     }
-    Ok((n, out))
+    Ok(n)
 }
 
 /// The seed of the element in `slot` at generation `gen`: hash@1 of the document's seed, the
@@ -496,93 +511,95 @@ pub(crate) fn place<'a>(
     if !fed(params) {
         return Ok(false);
     }
-    let (n, units) = units((map, logic), id, params, t)?;
-    let path = format!("items/{id}/params/of");
-    let posed = parts(params);
-    let mut rigs: Vec<Option<Rig>> = Vec::with_capacity(of.len());
-    for p in of {
-        rigs.push(if posed.is_empty() {
-            None
-        } else {
-            rig_of(map, assets, p)
-        });
-    }
-    if let Some((node, ..)) = posed
-        .iter()
-        .find(|(node, ..)| !rigs.iter().flatten().any(|r| r.contains_key(node)))
-    {
-        return Err(Refused {
-            code: "ref_unresolved",
-            path: format!("items/{id}/params/parts/{node}"),
-        });
-    }
-    let seed = deep_canvas::document::seed(map);
-    let cycle = crate::cycle::Spec::read(id, params, seed)?;
-    let mut batch_of: Vec<Vec<u32>> = Vec::with_capacity(of.len());
-    for p in of {
-        let solids = protos.get(p).ok_or_else(|| Refused {
-            code: "ref_unresolved",
-            path: path.clone(),
-        })?;
-        let mut ids = Vec::with_capacity(solids.len());
-        for s in solids {
-            batches_all.push((id, s.shape, s.material));
-            ids.push(batches_all.len() as u32);
-        }
-        batch_of.push(ids);
-    }
-    layer.solids.reserve(
-        units
-            .iter()
-            .filter(|(_, shown)| *shown)
-            .map(|(unit, _)| batch_of.get(unit.proto).map_or(0, Vec::len))
-            .sum(),
-    );
-    for (unit, _) in units.iter().filter(|(_, shown)| *shown) {
-        let (Some(solids), Some(batches)) = (protos.get(&of[unit.proto]), batch_of.get(unit.proto))
-        else {
-            continue;
-        };
-        let place = matmul(&matmul(at, &unit.at), &from[unit.proto]);
-        let own = unit.id(id, None);
-        let rig = rigs[unit.proto].as_ref().filter(|_| !unit.poses.is_empty());
-        for (s, &batch) in solids.iter().zip(batches) {
-            if let Some(frames) = s.mesh.as_ref().and_then(|m| m.cycle.as_ref()) {
-                let Some(at) = cycle.row(&own, unit.slot as usize, unit.cycle) else {
-                    continue;
-                };
-                crate::cycle::of(&mut layer.cycles, batch, frames).set(unit.slot as usize, at);
-            }
-            let mut s = s.clone();
-            // A part's node: its rest matrix in the file undone, its posed one applied.
-            let node = s.id.split_once('#').map(|(_, n)| n);
-            if let Some((rig, node)) = rig.zip(node) {
-                let rest = chained(rig, node, &BTreeMap::new(), false);
-                let now = chained(rig, node, &unit.poses, false);
-                if let (Some(rest), Some(now)) = (rest, now) {
-                    s.model = matmul(&s.model, &matmul(&crate::cut::inverse(&rest), &now));
-                }
-            }
-            s.id = own.clone();
-            s.row = unit.slot;
-            s.batch = batch;
-            s.model = matmul(&place, &s.model);
-            s.op = None;
-            // The planted row no pass draws but the hidden view's (crate::hidden::IGNORES_SEEN).
-            if unit.unseen {
-                (s.cast_only, s.cast_shadow) = (true, false);
+    each_unit((map, logic), id, params, t, |n| {
+        let path = format!("items/{id}/params/of");
+        let posed = parts(params);
+        let mut rigs: Vec<Option<Rig>> = Vec::with_capacity(of.len());
+        for p in of {
+            rigs.push(if posed.is_empty() {
+                None
             } else {
-                match &s.mesh {
-                    Some(mesh) => placed.push((s.model, mesh.clone())),
-                    None => bounds.extend(s.points()),
-                }
-            }
-            layer.solids.push(s);
+                rig_of(map, assets, p)
+            });
         }
-    }
-    layer
-        .fed
-        .extend(batch_of.into_iter().flatten().map(|b| (b, n as u32)));
+        if let Some((node, ..)) = posed
+            .iter()
+            .find(|(node, ..)| !rigs.iter().flatten().any(|r| r.contains_key(node)))
+        {
+            return Err(Refused {
+                code: "ref_unresolved",
+                path: format!("items/{id}/params/parts/{node}"),
+            });
+        }
+        let seed = deep_canvas::document::seed(map);
+        let cycle = crate::cycle::Spec::read(id, params, seed)?;
+        let mut batch_of: Vec<Vec<u32>> = Vec::with_capacity(of.len());
+        for p in of {
+            let solids = protos.get(p).ok_or_else(|| Refused {
+                code: "ref_unresolved",
+                path: path.clone(),
+            })?;
+            let mut ids = Vec::with_capacity(solids.len());
+            for s in solids {
+                batches_all.push((id, s.shape, s.material.as_deref().copied()));
+                ids.push(batches_all.len() as u32);
+            }
+            batch_of.push(ids);
+        }
+        let most = |meshed: bool| {
+            (of.iter().filter_map(|p| protos.get(p)))
+                .map(|solids| solids.iter().filter(|s| s.mesh.is_some() == meshed).count())
+                .max()
+                .unwrap_or(0)
+        };
+        layer.solids.reserve(n * (most(true) + most(false)));
+        placed.reserve(n * most(true));
+        bounds.reserve(8 * n * most(false));
+        layer
+            .fed
+            .extend(batch_of.iter().flatten().map(|&b| (b, n as u32)));
+        Ok(move |unit: Unit, shown: bool| {
+            let (true, Some(solids), Some(batches)) =
+                (shown, protos.get(&of[unit.proto]), batch_of.get(unit.proto))
+            else {
+                return;
+            };
+            let place = matmul(&matmul(at, &unit.at), &from[unit.proto]);
+            let own = unit.id(id, None);
+            let rig = rigs[unit.proto].as_ref().filter(|_| !unit.poses.is_empty());
+            for (s, &batch) in solids.iter().zip(batches) {
+                if let Some(frames) = s.mesh.as_ref().and_then(|m| m.cycle.as_ref()) {
+                    let Some(at) = cycle.row(&own, unit.slot as usize, unit.cycle) else {
+                        continue;
+                    };
+                    crate::cycle::of(&mut layer.cycles, batch, frames).set(unit.slot as usize, at);
+                }
+                let mut s = s.clone();
+                let node = s.id.split_once('#').map(|(_, n)| n);
+                if let Some((rig, node)) = rig.zip(node) {
+                    let rest = chained(rig, node, &BTreeMap::new(), false);
+                    let now = chained(rig, node, &unit.poses, false);
+                    if let (Some(rest), Some(now)) = (rest, now) {
+                        s.model = matmul(&s.model, &matmul(&crate::cut::inverse(&rest), &now));
+                    }
+                }
+                s.id = own.clone();
+                s.row = unit.slot;
+                s.batch = batch;
+                s.model = matmul(&place, &s.model);
+                s.op = None;
+                if unit.unseen {
+                    (s.cast_only, s.cast_shadow) = (true, false);
+                } else {
+                    match &s.mesh {
+                        Some(mesh) => placed.push((s.model, mesh.clone())),
+                        None => crate::scene::corners_into(&s.model, bounds),
+                    }
+                }
+                layer.solids.push(s);
+            }
+        })
+    })?;
     Ok(true)
 }
 

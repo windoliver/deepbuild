@@ -64,7 +64,8 @@ fn solid(d: &mut Solid, s: &Solid) {
     d.id.clone_from(id);
     (d.shape, d.model, d.color, d.stroke) = (*shape, *model, *color, *stroke);
     d.mesh.clone_from(mesh);
-    (d.cast_shadow, d.receive_shadow, d.material) = (*cast_shadow, *receive_shadow, *material);
+    (d.cast_shadow, d.receive_shadow) = (*cast_shadow, *receive_shadow);
+    d.material.clone_from(material);
     (d.sort_bias, d.alpha, d.emission) = (*sort_bias, *alpha, *emission);
     d.maps.clone_from(maps);
     d.lod.clone_from(lod);

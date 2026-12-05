@@ -791,7 +791,7 @@ pub(super) fn asset_scene(
                 cast_shadow: true,
                 receive_shadow: true,
                 emission: material.as_ref().map_or([0.0; 3], |m| m.emission),
-                material,
+                material: material.map(std::sync::Arc::new),
                 sort_bias: 0.0,
                 alpha,
                 maps,

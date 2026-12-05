@@ -83,7 +83,7 @@ pub struct Solid {
     pub cast_shadow: bool,
     pub receive_shadow: bool,
     /// The `material@1` it names (#421), which shades it under the lights in place of `color`.
-    pub material: Option<Material>,
+    pub material: Option<Arc<Material>>,
     /// Object: see-through order's `sort_bias`, in m along the view axis (#421).
     pub sort_bias: f64,
     /// Its coverage (#418): its material's alpha (1 opaque, 0 or 1 under a mask) times the item's
@@ -279,6 +279,10 @@ pub struct SolidOp {
 impl Solid {
     /// Where it reaches in world space: a builder's mesh's vertices through its model, or the
     /// unit shape's eight corners (#1162).
+    pub fn material(&self) -> Option<&Material> {
+        self.material.as_deref()
+    }
+
     pub fn points(&self) -> Vec<Vec3> {
         match &self.mesh {
             Some(m) => crate::cycle::points(m, &self.model),
@@ -993,7 +997,7 @@ impl Scene {
     pub fn plant_drops_dispersion(&mut self) {
         let solids = self.layers.iter_mut().flat_map(|l| &mut l.solids);
         for m in solids.filter_map(|s| s.material.as_mut()) {
-            m.lobes.dispersion = 0.0;
+            Arc::make_mut(m).lobes.dispersion = 0.0;
         }
     }
 }
@@ -1881,7 +1885,7 @@ pub(crate) fn evaluate_compiled(
                         inset: 0.0,
                         cast_shadow: casts(item, &material),
                         receive_shadow: shadows(item, "receive_shadow"),
-                        material,
+                        material: material.map(Arc::new),
                         sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
                         alpha: surface.alpha,
                         emission: surface.emission,
@@ -1987,7 +1991,7 @@ pub(crate) fn evaluate_compiled(
                             inset: 0.0,
                             cast_shadow: casts(item, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
-                            material,
+                            material: material.map(Arc::new),
                             sort_bias: 0.0,
                             alpha: surface.alpha,
                             emission: surface.emission,
@@ -2046,7 +2050,7 @@ pub(crate) fn evaluate_compiled(
                     let mut h = deep_canvas::schedule::Hasher::new("scene3d.mesh");
                     match &shared {
                         Some(name) => h.text(name),
-                        None => h.bytes(&deep_canvas::schedule::Canonical::canonical_bytes(&mesh)),
+                        None => mesh.key_into(&mut h),
                     };
                     // A swaying mesh moves per instance on the GPU (#2016).
                     let sway = mesh.sway.as_ref().map(|_| Swaying {
@@ -2111,7 +2115,7 @@ pub(crate) fn evaluate_compiled(
                             inset: 0.0,
                             cast_shadow: casts(holder, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
-                            material,
+                            material: material.map(Arc::new),
                             sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
                             alpha: surface.alpha,
                             emission: surface.emission,
@@ -2546,7 +2550,7 @@ pub(crate) fn evaluate_compiled(
                 }
                 if gpu {
                     s.row = e.row;
-                    let key = (id.as_str(), s.shape, s.material);
+                    let key = (id.as_str(), s.shape, s.material.as_deref().copied());
                     let at = batches.iter().position(|b| *b == key);
                     s.batch = 1 + at.unwrap_or_else(|| {
                         batches.push(key);
