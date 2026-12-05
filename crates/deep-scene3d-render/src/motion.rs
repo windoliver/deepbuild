@@ -15,8 +15,45 @@ use deep_gpu::degradations::Pipelined as _;
 const SHADER: &str = include_str!("motion.wgsl");
 /// The label the motion passes' GPU time is reported and charged under.
 pub const MOTION_PASS: &str = "scene3d.motion";
-const VELOCITY: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-const TILES: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+const VELOCITY: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
+const TILES: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const HALF_MAX: f64 = 65504.0;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Planted {
+    #[default]
+    None,
+    FourF32,
+    EightBit,
+}
+
+impl Planted {
+    fn formats(self) -> (wgpu::TextureFormat, wgpu::TextureFormat) {
+        match self {
+            Planted::None => (VELOCITY, TILES),
+            Planted::FourF32 => (
+                wgpu::TextureFormat::Rgba32Float,
+                wgpu::TextureFormat::Rgba32Float,
+            ),
+            Planted::EightBit => (wgpu::TextureFormat::Rgba8Snorm, TILES),
+        }
+    }
+
+    fn shader(self) -> String {
+        match self {
+            Planted::FourF32 => SHADER
+                .replace(
+                    "tiles_out: texture_storage_2d<rgba16float",
+                    "tiles_out: texture_storage_2d<rgba32float",
+                )
+                .replace(
+                    "near_out: texture_storage_2d<rgba16float",
+                    "near_out: texture_storage_2d<rgba32float",
+                ),
+            _ => SHADER.to_string(),
+        }
+    }
+}
 
 deep_gpu::paired! { uniform: "motion.wgsl", U;
 #[repr(C)]
@@ -27,7 +64,6 @@ struct Uniform {
     clip_c: [[f32; 4]; 4],
     sky_o: [[f32; 4]; 4],
     sky_c: [[f32; 4]; 4],
-    fwd: [f32; 4],
     size: [f32; 4],
     tile: [u32; 4],
 }
@@ -183,6 +219,7 @@ impl Held {
 
 #[derive(Default)]
 pub struct MotionPass {
+    planted: Planted,
     pipes: Option<Pipes>,
     target: Option<wgpu::RenderPipeline>,
     targets: Option<Targets>,
@@ -350,30 +387,40 @@ fn uniform_of(
             &clip_rows(&motion.close, scene.jitter, size),
             &back,
         )),
-        fwd: [
-            cam.forward[0] as f32,
-            cam.forward[1] as f32,
-            cam.forward[2] as f32,
-            -(cam.forward[0] * cam.eye[0]
-                + cam.forward[1] * cam.eye[1]
-                + cam.forward[2] * cam.eye[2]) as f32,
-        ],
         size: [
             size[0] as f32,
             size[1] as f32,
             motion.taps.clamp(2, 64) as f32,
-            motion.max_px as f32,
+            motion.max_px.min(HALF_MAX) as f32,
         ],
         tile: [tile, tiles[0], tiles[1], 0],
     }
 }
 
 impl MotionPass {
+    pub fn planted(planted: Planted) -> MotionPass {
+        MotionPass {
+            planted,
+            ..Default::default()
+        }
+    }
+
+    pub fn target_rows(&self) -> Vec<(&'static str, &wgpu::Texture)> {
+        self.targets.as_ref().map_or(Vec::new(), |t| {
+            vec![
+                ("velocity", t.velocity.texture()),
+                ("depth", t.depth.texture()),
+                ("tiles", t.tile_max.texture()),
+                ("near", t.near.texture()),
+            ]
+        })
+    }
+
     fn pipes(&mut self, d: &deep_gpu::counted::Wgpu) -> &Pipes {
         if self.pipes.is_none() {
             let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("scene3d.motion"),
-                source: wgpu::ShaderSource::Wgsl(SHADER.into()),
+                source: wgpu::ShaderSource::Wgsl(self.planted.shader().into()),
             });
             let position = |slot| -> [wgpu::VertexAttribute; 1] {
                 [wgpu::VertexAttribute {
@@ -410,7 +457,7 @@ impl MotionPass {
                     module: &module,
                     entry_point: Some("fs"),
                     compilation_options: Default::default(),
-                    targets: &[Some(VELOCITY.into())],
+                    targets: &[Some(self.planted.formats().0.into())],
                 }),
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: Some(wgpu::DepthStencilState {
@@ -598,6 +645,7 @@ impl MotionPass {
             .is_some_and(|t| t.size == size && t.tiles == tiles)
         {
             use wgpu::TextureUsages as T;
+            let (velocity, tiles_format) = self.planted.formats();
             let view = |t: &wgpu::Texture| t.create_view(&Default::default());
             self.targets = Some(Targets {
                 size,
@@ -606,7 +654,7 @@ impl MotionPass {
                     d,
                     "scene3d.motion velocity",
                     size,
-                    VELOCITY,
+                    velocity,
                     T::RENDER_ATTACHMENT | T::TEXTURE_BINDING,
                 )),
                 depth: view(&texture(
@@ -614,27 +662,27 @@ impl MotionPass {
                     "scene3d.motion depth",
                     size,
                     wgpu::TextureFormat::Depth32Float,
-                    T::RENDER_ATTACHMENT,
+                    T::RENDER_ATTACHMENT | T::TEXTURE_BINDING,
                 )),
                 tile_max: view(&texture(
                     d,
                     "scene3d.motion tiles",
                     tiles,
-                    TILES,
+                    tiles_format,
                     T::STORAGE_BINDING | T::TEXTURE_BINDING,
                 )),
                 near: view(&texture(
                     d,
                     "scene3d.motion near",
                     tiles,
-                    TILES,
+                    tiles_format,
                     T::STORAGE_BINDING | T::TEXTURE_BINDING,
                 )),
             });
         }
         let tg = self.targets.as_ref().expect("made above");
-        let (velocity_view, tile_view, near_view, resolved_view) =
-            (&tg.velocity, &tg.tile_max, &tg.near, &resolved.1);
+        let (velocity_view, depth_view, tile_view, near_view, resolved_view) =
+            (&tg.velocity, &tg.depth, &tg.tile_max, &tg.near, &resolved.1);
         // The targets are made together, so a frame whose velocity, linear and resolved targets
         // hold binds as the last one did.
         let bound = [velocity_view, linear, resolved_view];
@@ -660,7 +708,12 @@ impl MotionPass {
                 let binds = [
                     group(
                         &computes[0],
-                        &[(0, u.clone()), (1, Tv(velocity_view)), (2, Tv(tile_view))],
+                        &[
+                            (0, u.clone()),
+                            (1, Tv(velocity_view)),
+                            (2, Tv(tile_view)),
+                            (8, Tv(depth_view)),
+                        ],
                     ),
                     group(
                         &computes[1],
@@ -674,6 +727,7 @@ impl MotionPass {
                             (5, Tv(near_view)),
                             (6, Tv(linear)),
                             (7, Tv(resolved_view)),
+                            (8, Tv(depth_view)),
                         ],
                     ),
                 ];
@@ -788,7 +842,7 @@ impl Frame {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Discard,
+                        store: wgpu::StoreOp::Store,
                     }),
                     stencil_ops: None,
                 }),

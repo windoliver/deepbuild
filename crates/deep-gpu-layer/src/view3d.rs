@@ -1902,6 +1902,15 @@ fn run_view(
                 frame.insert("light_cut".into(), crate::lod::cut_json(&evaluated, &cut));
             }
             light_reports(&mut frame, app, out, &args, &drawn, &choices, capture, noop)?;
+            if velocity_on {
+                let rows: Vec<Value> = session3::motion_targets(app)
+                    .into_iter()
+                    .map(|(target, size, device_bytes)| {
+                        json!({"target": target, "size": size, "device_bytes": device_bytes})
+                    })
+                    .collect();
+                frame.insert("motion_targets".into(), json!(rows));
+            }
             let asked = (args.probes, args.probe_points.as_deref());
             crate::probes::report(app, &mut frame, asked, &probes_shown, &evaluated)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {

@@ -52,6 +52,11 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
+        motion: match p {
+            Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
+            Some(Planted::VelocityTarget8bit) => deep_scene3d_render::motion::Planted::EightBit,
+            _ => deep_scene3d_render::motion::Planted::None,
+        },
         instances_skip_normal: p == Some(Planted::InstancesSkipNormalTarget),
         exposure_after_tone_map: p == Some(Planted::ExposureAfterToneMap),
         absolute_positions: p == Some(Planted::AbsoluteF32WorldPositions),
@@ -513,6 +518,25 @@ pub fn kept_items(app: &mut App) -> Vec<(String, Vec<String>)> {
             .renderer
             .as_ref()
             .map_or(Vec::new(), |r| r.read_kept_items(&device))
+    })
+}
+
+pub fn motion_targets(app: &mut App) -> Vec<(&'static str, [u32; 2], Option<u64>)> {
+    app.worker.run(|state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref().map_or(Vec::new(), |r| {
+            r.motion_rows()
+                .into_iter()
+                .map(|(name, t)| {
+                    let size = [t.width(), t.height()];
+                    (name, size, deep_gpu::memory::texture(&device, t))
+                })
+                .collect()
+        })
     })
 }
 

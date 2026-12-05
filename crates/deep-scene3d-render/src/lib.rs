@@ -43,7 +43,7 @@ pub mod maps;
 mod mesh;
 pub mod mirror;
 mod module;
-mod motion;
+pub mod motion;
 mod oit;
 mod op;
 mod origin;
@@ -2549,7 +2549,7 @@ impl Renderer {
             ],
             meshes: Kept::new(&MESHES),
             sways: sway::Sways::default(),
-            motion: motion::MotionPass::default(),
+            motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
             resolved: None,
             core: targets::Core::default(),
@@ -4446,6 +4446,10 @@ impl Renderer {
             rows.push((name, &target.texture, bytes));
         }
         rows
+    }
+
+    pub fn motion_rows(&self) -> Vec<(&'static str, &wgpu::Texture)> {
+        self.motion.target_rows()
     }
 
     /// A core target's view this frame, by its output's name (#431).

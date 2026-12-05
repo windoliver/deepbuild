@@ -6879,7 +6879,7 @@ For: real-time previews of showpieces (the castle flythrough), physics labs with
 
 **Semantics:** Velocities come from the pure evaluation at t − s/2 and t + s/2, where s is the shutter and t the frame's time after quantize, with held values at their frame-time value as in Motion blur, so no earlier frame is read. A tile-max and neighbor-max reconstruction filter with fixed taps, offset by a pixel hash, blurs along them. A samples document may preview with velocity under preview_cap, labelled, as samples previews are now.
 
-**Cost:** Two extra transform evaluations of moving items (about 100 ns each), a 4-byte velocity target per pixel, about 0.5 ms at 1080p (estimate). Budget class: showpiece, export previews.
+**Cost:** Two extra transform evaluations of moving items (about 100 ns each), a 4-byte velocity target per pixel (two half floats of travel; its depth and coverage are the pass's own 4-byte depth target's), about 0.5 ms at 1080p (estimate). Budget class: showpiece, export previews.
 
 **It can never:** Read the previous frame's transforms or pixels; blur a status color or text during a reading hold; feed a check.
 

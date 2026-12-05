@@ -141,6 +141,8 @@ pub enum Planted {
     /// group whose blend is multiply as screen.
     InstancedSkipsVelocity,
     GpuLayerMultiplyAsScreen,
+    VelocityTargetFourF32,
+    VelocityTarget8bit,
     /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
     LightSumClamped,
     ExposureAfterToneMap,
@@ -712,6 +714,8 @@ impl Planted {
             "period_first_octave" => Planted::PeriodFirstOctave,
             "voronoi_trig_hash" => Planted::VoronoiTrigHash,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
+            "velocity_target_four_f32" => Planted::VelocityTargetFourF32,
+            "velocity_target_8bit" => Planted::VelocityTarget8bit,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "light_sum_clamped" => Planted::LightSumClamped,
             "exposure_after_tone_map" => Planted::ExposureAfterToneMap,
