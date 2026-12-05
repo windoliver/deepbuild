@@ -3,7 +3,7 @@
 //! refuses what no graph may carry, shader text in a field first among them; [`crate::check`]
 //! does the rest.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
 
@@ -633,6 +633,42 @@ pub const STATUS_ROLES: &[&str] = &[
 
 /// The texture input a `backdrop@1` step reads (#431): the copy of the opaque scene that
 /// transmission samples, the core's target `backdrop`.
+pub const VERTEX_OFFSET: &str = "vertex_offset";
+
+fn refs(s: &Step, out: &mut Vec<String>) {
+    let mut args: Vec<&Arg> = s.args.values().collect();
+    out.extend(s.when.clone());
+    if let Some(b) = &s.body {
+        args.extend(b.accumulate.iter().map(|(_, _, a)| a));
+        args.extend(b.stop_if.iter());
+        for inner in b.steps.values() {
+            args.extend(inner.args.values());
+            out.extend(inner.when.clone());
+        }
+    }
+    for a in args {
+        if let Arg::Ref(name, _) = a {
+            out.push(name.clone());
+        }
+    }
+}
+
+pub fn reached(op: &Operator, from: &Arg) -> BTreeSet<String> {
+    let mut todo = Vec::new();
+    if let Arg::Ref(name, _) = from {
+        todo.push(name.clone());
+    }
+    let mut seen = BTreeSet::new();
+    while let Some(name) = todo.pop() {
+        if let Some(s) = op.steps.get(&name) {
+            if seen.insert(name) {
+                refs(s, &mut todo);
+            }
+        }
+    }
+    seen
+}
+
 pub const BACKDROP_INPUT: &str = "backdrop__";
 
 /// The slots a `spline@1`'s table takes in the input buffer: 16 of coefficients, 4 of x.

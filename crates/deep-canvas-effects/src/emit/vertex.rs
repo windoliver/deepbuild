@@ -1,49 +1,13 @@
-use std::collections::BTreeSet;
-
 use super::{cast, prologue, rename, writer, Options, RENAMES};
 use crate::check::Checked;
-use crate::graph::{Arg, Sc, Step, Ty};
+use crate::graph::{reached, Sc, Ty, VERTEX_OFFSET};
 
-pub const OUTPUT: &str = "vertex_offset";
-
-fn refs(s: &Step, out: &mut Vec<String>) {
-    let mut args: Vec<&Arg> = s.args.values().collect();
-    out.extend(s.when.clone());
-    if let Some(b) = &s.body {
-        args.extend(b.accumulate.iter().map(|(_, _, a)| a));
-        args.extend(b.stop_if.iter());
-        for inner in b.steps.values() {
-            args.extend(inner.args.values());
-            out.extend(inner.when.clone());
-        }
-    }
-    for a in args {
-        if let Arg::Ref(name, _) = a {
-            out.push(name.clone());
-        }
-    }
-}
-
-fn reached(c: &Checked, from: &Arg) -> BTreeSet<String> {
-    let mut todo = Vec::new();
-    if let Arg::Ref(name, _) = from {
-        todo.push(name.clone());
-    }
-    let mut seen = BTreeSet::new();
-    while let Some(name) = todo.pop() {
-        if let Some(s) = c.op.steps.get(&name) {
-            if seen.insert(name) {
-                refs(s, &mut todo);
-            }
-        }
-    }
-    seen
-}
+pub const OUTPUT: &str = VERTEX_OFFSET;
 
 pub fn offset(c: &Checked, options: Options) -> Option<String> {
     let out = c.op.outputs.get(OUTPUT)?;
     let mut pruned = c.clone();
-    let needed = reached(c, out);
+    let needed = reached(&c.op, out);
     pruned.order.retain(|id| needed.contains(id));
     let mut w = writer(&pruned, options);
     w.line("let pos = g.pos;");

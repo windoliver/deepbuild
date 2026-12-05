@@ -4629,7 +4629,7 @@ impl Renderer {
             };
             let tie = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             if let Some(set) = batch.solids.get_mut(&set_key) {
-                let record = solid_record(
+                let mut record = solid_record(
                     s,
                     pick,
                     tie,
@@ -4637,6 +4637,7 @@ impl Renderer {
                     set_key.1 & MAPS_INDEX != 0,
                     lobe,
                 );
+                op::clock(&self.materials, set_key.2, &mut record.op);
                 set.write(
                     device,
                     at as usize,
@@ -5815,6 +5816,7 @@ impl Renderer {
                 slot.0 .1 & MAPS_INDEX != 0,
                 adjust,
             );
+            op::clock(&self.materials, slot.0 .2, &mut record.op);
             // #290: its item's hidden view draws it again, tinted, where something hides it.
             let view = layer.hidden.get(created::item_of(&s.id));
             // A cast-only level draws no hidden view; the planted row no pass draws does.
@@ -5863,9 +5865,8 @@ impl Renderer {
             if slot.0 .3 != 0 {
                 set.elements.push(s.row);
             }
-            let grow = op::grows(&self.materials, slot.0 .2, &self.planted);
-            set.grown = grow;
-            if self.cpu_cull || grow.is_some() {
+            set.grown = op::grows(&self.materials, slot.0 .2, &self.planted);
+            if self.cpu_cull || set.grown.is_some() {
                 set.models.push(s.model);
             }
             // The planted wrong program writes an element's place in its draw as its ID.
@@ -6220,9 +6221,8 @@ impl Renderer {
         remade
     }
 
-    /// After a frame (#485): each material operator whose light response returned a negative or
-    /// non-finite value, read back from its flag, into this frame's counts once per operator and
-    /// time.
+    /// After a frame, into its counts: a light response's negative or non-finite value (#485),
+    /// once per operator and time, and a vertex offset clamped to its offset_max (#487).
     pub fn check_responses(&mut self, device: &Device) {
         for (key, (id, t)) in &self.answering {
             let Some(Ok(m)) = self.materials.get(key) else {

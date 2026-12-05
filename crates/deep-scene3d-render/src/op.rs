@@ -57,6 +57,7 @@ pub(crate) struct MatOp {
     /// finite, bound after its textures.
     pub range: Option<wgpu::Buffer>,
     pub offset_max: Option<f64>,
+    clocked: bool,
     clamped: Option<wgpu::Buffer>,
 }
 
@@ -571,6 +572,7 @@ pub(crate) fn compile(
         range: flag(responds),
         clamped: flag(moves),
         offset_max: checked.op.offset_max.filter(|_| moves),
+        clocked: deep_canvas_effects::light_function::reads_time(&checked),
         pipeline,
         blend,
         blend_late,
@@ -585,6 +587,16 @@ pub(crate) fn compile(
         buffer,
         sampler,
     })
+}
+
+pub(crate) fn clock(made: &BTreeMap<u64, Result<MatOp, String>>, op: u64, record: &mut [u32; 4]) {
+    if !made
+        .get(&op)
+        .and_then(|m| m.as_ref().ok())
+        .is_some_and(|m| m.clocked)
+    {
+        record[0] = 0;
+    }
 }
 
 pub(crate) fn grows(

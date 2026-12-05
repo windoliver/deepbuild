@@ -572,7 +572,7 @@ fn check_inner(
             "a pass writes color",
         ));
     }
-    if op.outputs.contains_key("vertex_offset") && op.offset_max.is_none() {
+    if op.outputs.contains_key(crate::graph::VERTEX_OFFSET) && op.offset_max.is_none() {
         issues.push(Issue::at_path(
             "operator.offset_max_missing",
             "offset_max",
