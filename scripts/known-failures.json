@@ -29,7 +29,8 @@
     "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
     "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": 2,
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2,
-    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": 1
+    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": 1,
+    "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": 1
   },
   "lintIssues": {
     "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
@@ -56,7 +57,8 @@
     "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": "#331 AC8 redraft b, a blind suite that gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for them, a check change that awaits the owner (#4854, added 2026-12-05)",
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": "#4240's redrafted blind original, which no agent edits; it no longer compiles since #4355 and awaits the owner's call (#4859, added 2026-12-05)",
-    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": "#3527's blind redraft, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4859, added 2026-12-05)"
+    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": "#3527's blind redraft, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4859, added 2026-12-05)",
+    "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": "#4372's blind suite, which gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for loads, and the owner's call is open (#4854, added 2026-12-05)"
   },
   "timing": [],
   "skips": [
