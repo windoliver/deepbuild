@@ -3078,9 +3078,9 @@ impl Renderer {
         }
         self.locals.grow_frames(device, &self.frame_layout);
         for slot in self.locals.stale.clone() {
-            let (first, faces) = {
+            let (first, faces, far, pos) = {
                 let m = &self.locals.list[slot];
-                (m.frame, m.map.faces.clone())
+                (m.frame, m.map.faces.clone(), m.map.far, scene.lights[m.light].pos)
             };
             for (offset, clip) in faces {
                 let mut f = *frame;
@@ -3089,7 +3089,8 @@ impl Renderer {
                         f.clip[col][r] = clip[col * 4 + r] as f32;
                     }
                 }
-                f.light[3] = self.shadow_mark;
+                f.light = [pos[0] as f32, pos[1] as f32, pos[2] as f32, self.shadow_mark];
+                f.cut_info[3] = (far as f32).to_bits();
                 Self::cut_casts(&self.planted, scene, &mut f);
                 let buffer = &self.locals.frames[(first + offset) as usize].0;
                 deep_gpu::alloc::outside(|| {
