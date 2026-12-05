@@ -38,6 +38,14 @@ pub struct Environment {
     pub size: u32,
     /// A second HDR and how far toward it, 0..1.
     pub mix: Option<(Source, f64)>,
+    pub sun_from: Option<SunFrom>,
+    pub moving: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SunFrom {
+    pub threshold: f64,
+    pub angle: f64,
 }
 
 /// What draws behind the scene.
@@ -95,6 +103,72 @@ pub struct Sky {
     pub background_ground: Option<(f64, f64)>,
     /// Whether the sky names a background field of its own (`top`, `low`, `stars`, `moon`).
     pub painted: bool,
+    pub atmosphere: Option<crate::atmosphere::Atmosphere>,
+    pub air_sun: Option<AirSun>,
+    pub shafts: Option<Shafts>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shafts {
+    pub lights: Option<Vec<String>>,
+    pub steps: u32,
+    pub full: bool,
+    pub phase: f64,
+}
+
+fn shafts(v: &Value, bad: &dyn Fn(&str) -> Refused) -> Result<Option<Shafts>, Refused> {
+    if v.is_null() || v.as_str() == Some("none") {
+        return Ok(None);
+    }
+    if !v.is_object() {
+        return Err(bad("shafts"));
+    }
+    let lights = match v.get("lights") {
+        None => None,
+        Some(Value::String(s)) if s == "key" => None,
+        Some(Value::Array(a)) => Some(
+            a.iter()
+                .map(|x| x.as_str().map(str::to_string))
+                .collect::<Option<Vec<_>>>()
+                .ok_or_else(|| bad("shafts/lights"))?,
+        ),
+        Some(_) => return Err(bad("shafts/lights")),
+    };
+    let steps = match v.get("steps") {
+        None => 24,
+        Some(x) => x
+            .as_u64()
+            .filter(|n| (1..=255).contains(n))
+            .ok_or_else(|| bad("shafts/steps"))? as u32,
+    };
+    let full = match v.get("resolution") {
+        None => false,
+        Some(Value::String(s)) if s == "half" => false,
+        Some(Value::String(s)) if s == "full" => true,
+        _ => return Err(bad("shafts/resolution")),
+    };
+    let phase = match v.get("phase") {
+        None => 0.3,
+        Some(x) => num(Some(x))
+            .filter(|g| (-0.99..=0.99).contains(g))
+            .ok_or_else(|| bad("shafts/phase"))?,
+    };
+    Ok(Some(Shafts {
+        lights,
+        steps,
+        full,
+        phase,
+    }))
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AirSun {
+    pub id: String,
+    pub toward: Vec3,
+    pub light: Vec3,
+    pub tint: Vec3,
+    pub angle: f64,
+    pub height: f64,
 }
 
 impl Sky {
@@ -110,6 +184,9 @@ impl Sky {
 
     /// Whether the background shows the environment rather than the sky's own fields.
     pub fn shows_environment(&self) -> bool {
+        if self.atmosphere.is_some() {
+            return true;
+        }
         match (&self.background, &self.environment) {
             (Background::Environment, Some(_)) => true,
             (Background::Auto, Some(e)) => matches!(e.from, Source::Asset(..)),
@@ -160,6 +237,7 @@ pub fn parse(
     params: &Value,
     look: &Look3,
     assets: Option<crate::scene::Assets<'_>>,
+    planted: Option<&str>,
 ) -> Result<Sky, Refused> {
     let path = format!("items/{id}/params");
     let bad = |k: &str| Refused {
@@ -187,8 +265,18 @@ pub fn parse(
     }
     .max(1e-12);
     let shown = |c: Vec3| c.map(|v| v / scale);
-    let top = shown(col("top", [0.0; 3])?);
-    let low = shown(col("low", [0.0; 3])?);
+    let atmosphere =
+        crate::atmosphere::parse(params, &path, planted == Some(crate::atmosphere::PLANTED))?;
+    let top = if atmosphere.is_some() {
+        [0.0; 3]
+    } else {
+        shown(col("top", [0.0; 3])?)
+    };
+    let low = if atmosphere.is_some() {
+        [0.0; 3]
+    } else {
+        shown(col("low", [0.0; 3])?)
+    };
     let ambient = [col("ambient_top", [0.0; 3])?, col("ambient_low", [0.0; 3])?];
     let fog = match params.get("fog") {
         None => Fog::Color([0.0; 3]),
@@ -295,12 +383,36 @@ pub fn parse(
                     Some((to, by))
                 }
             };
+            let sun_from = match e.get("sun_from") {
+                None | Some(Value::Null) => None,
+                Some(Value::String(s)) if s == "none" => None,
+                Some(v) => {
+                    let threshold = match v.get("threshold") {
+                        None => 10.0,
+                        Some(x) => num(Some(x))
+                            .filter(|t| *t > 0.0)
+                            .ok_or_else(|| bad("environment/sun_from/threshold"))?,
+                    };
+                    let angle = match v.get("angle") {
+                        None => 0.53,
+                        Some(x) => num(Some(x))
+                            .filter(|a| *a > 0.0 && *a < 90.0)
+                            .ok_or_else(|| bad("environment/sun_from/angle"))?,
+                    };
+                    if !matches!(from, Source::Asset(..)) || mix.is_some() {
+                        return Err(bad("environment/sun_from"));
+                    }
+                    Some(SunFrom { threshold, angle })
+                }
+            };
             Some(Environment {
                 from,
                 intensity,
                 rotation,
                 size,
                 mix,
+                sun_from,
+                moving: false,
             })
         }
     };
@@ -356,9 +468,16 @@ pub fn parse(
         background_intensity,
         background_blur,
         background_ground,
-        painted: ["top", "low", "stars", "moon"]
-            .iter()
-            .any(|k| params.get(*k).is_some_and(|v| !v.is_null())),
+        painted: atmosphere.is_some()
+            || ["top", "low", "stars", "moon"]
+                .iter()
+                .any(|k| params.get(*k).is_some_and(|v| !v.is_null())),
+        atmosphere,
+        air_sun: None,
+        shafts: match params.get("shafts") {
+            None => None,
+            Some(v) => shafts(v, &bad)?,
+        },
     };
     // A video's frames can't be blurred or laid on a ground, and a ground needs a background
     // that shows the environment; each refused naming its field.
@@ -411,7 +530,7 @@ mod tests {
         let look = Look3::from_roles(Default::default());
         let none = |_: &str| -> Option<Vec<u8>> { None };
         let assets: crate::scene::Assets<'_> = &none;
-        let sky = parse("sky", &video(json!({})), &look, Some(assets)).unwrap();
+        let sky = parse("sky", &video(json!({})), &look, Some(assets), None).unwrap();
         assert_eq!(
             sky.background,
             Background::Video {
@@ -419,7 +538,7 @@ mod tests {
                 frames: json!({"start": 0})
             }
         );
-        let refused = |extra: Value, a| parse("sky", &video(extra), &look, a).unwrap_err();
+        let refused = |extra: Value, a| parse("sky", &video(extra), &look, a, None).unwrap_err();
         let blur = refused(json!({"background_blur": 0.5}), Some(assets));
         assert_eq!(
             (blur.code, blur.path.as_str()),

@@ -1,0 +1,24 @@
+Base 4746e2084 (Merge pull request #4769), 2026-12-04, darwin arm64, node v26.14.0. Built first: npm ci --ignore-scripts;
+npm run build --workspaces --if-present (exit 0); deep-hook through scripts/throttle.mjs build and scripts/lease (exit 0).
+
+$ NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/469 --no-file-parallelism --testTimeout=3600000 --hookTimeout=180000
+
+Result: INCONCLUSIVE, not run. The request waited 59 minutes for a test grant (one test grant held by another
+session, a timed request and four test requests queued ahead of it at first, one ahead at the end) and never got
+one. At the hour AGENTS.md gives a test, it was stopped by its PID (exit 143) before vitest started; no hub, cargo
+build or test ran, and nothing was run around the throttle. This is not a recorded failure.
+
+What the base answers, read from its code and not run (the reason each file is expected to fail there):
+- ac1, ac3, ac4, ac6, ac8: packages/jobs/asset-tools registers no job kind tessellate, so installStub fails
+  "packages/jobs/asset-tools registers no job kind tessellate"; the planted hub job-key-no-build (ac8) isn't in
+  packages/hub/src/plant.ts, so that hub doesn't start (BLOCKED).
+- ac2: deep_job answers {status: "refused", reason: "no installed package registers the job kind tessellate"}, not
+  BLOCKED.
+- ac5's first test: the base's mesh.asset@1 import reads the STEP and .brep bytes as a glTF binary; its refusal, if
+  any, doesn't point to the tessellate job. Its second test (the judge's twins) passes at the base, as a judge must.
+- ac7: passes at the base, as it should: no crate or package of Open CASCADE, OCP or usd-brep is in Cargo.lock or
+  package-lock.json today (checked by reading both files). It fails on a tree that adds one (its second test).
+
+Run checked instead: node node_modules/typescript/bin/tsc -p tests/acceptance/469/tsconfig.json, exit 0; a scratch
+read of cad.ts's three models: each STEP entity reference resolves, each part's mesh is closed (every directed edge
+paired once), and each mesh's signed volume matches its report's exact.volume to float32 precision.

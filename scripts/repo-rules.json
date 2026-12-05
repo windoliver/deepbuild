@@ -1541,6 +1541,10 @@
           "spec": "* package=deep-pixels path=../deep-pixels",
           "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
+        "rusqlite": {
+          "spec": "^0.43",
+          "why": "Issue #4395: the record a terminal's readings are written to and its events read from, with bound parameters in place of the sqlite3 CLI and SQL quoted by hand; SQLite bundled."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #393: the deep-show CLI's JSON lines and the documents it stamps. Already in the workspace tree."
