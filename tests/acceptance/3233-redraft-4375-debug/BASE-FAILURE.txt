@@ -1,0 +1,15 @@
+Base run of tests/acceptance/3233-redraft-4375-debug at 2d3d772a4 (Sat Dec 5 2026), before #4375.
+
+Result: NOT RUN.
+
+The run was queued in one shell after tests/acceptance/326-redraft-4375-debug:
+
+$ nice -n 15 node --test --test-concurrency=1 --test-reporter=spec panels.test.mjs
+
+It ran with PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH and CARGO_BUILD_JOBS=4. The 326 folder's first cold debug build of deep-replica (env-plants) was still compiling third-party crates when the hour's testing budget ran out, at 03:00:44 PST. The shell was stopped by the PIDs this job started, so panels.test.mjs never started. See ../326-redraft-4375-debug/BASE-FAILURE.txt.
+
+What this run doesn't show:
+- Whether `cargo build --locked -p deep-replica --features deep-replica/env-plants --bin deep-drive` (debug) now succeeds: NOT RUN. By the cfg alone, `#[cfg(all(feature = "env-plants", not(debug_assertions)))]` doesn't apply to a debug build. That was read, not run.
+- The expected #4375 failure: NOT RUN. At this base `deep-app panel-check` requires `--host`, so `load` reports `deep-app panel-check wrote no report` and each test fails as BLOCKED, never PASS.
+
+`node --check` passes on panels.test.mjs and helpers.mjs.

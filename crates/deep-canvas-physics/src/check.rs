@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use crate::caps::Caps;
-use crate::doc::{read, BodyKind, Joint, JointKind, Read, Refusal, World};
+use crate::doc::{BodyKind, Joint, JointKind, Read, Refusal, World};
 use crate::roles::{self, Row};
 
 /// The code of a refusal by a backend's caps.
@@ -112,11 +112,20 @@ pub fn fix(code: &str) -> String {
 /// Every refusal `doc` raises against `caps`, its roles expanded through `table` (roles.rs), the
 /// reader's and the caps' together, or the world it builds when there is none.
 pub fn check(doc: &Value, caps: &Caps, table: &[Row]) -> Result<World, Vec<Refusal>> {
+    check_planted(doc, caps, table, crate::Planted::default())
+}
+
+pub fn check_planted(
+    doc: &Value,
+    caps: &Caps,
+    table: &[Row],
+    planted: crate::Planted,
+) -> Result<World, Vec<Refusal>> {
     let expanded = roles::expand(doc, table)?;
     let doc = &expanded.doc;
     let mut out = refused_by(doc, caps);
     out.extend(crate::doc::flat(doc));
-    match read(doc) {
+    match crate::doc::read_planted(doc, planted) {
         Ok(w) if out.is_empty() => {
             out.extend(springs(&w));
             out.extend(capacity(&w));

@@ -98,6 +98,9 @@ fn corner(vi: u32) -> vec2<f32> {
 }
 
 const OFF: vec4<f32> = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+const SHADOW_STEP: f32 = 1.0 / 65535.0;
+const SUN_BIAS_STEPS: f32 = 7.0;
+const LOCAL_BIAS_STEPS: f32 = 2.0;
 
 // ---- objects: unit meshes under their instance's 3×4 world matrix
 
@@ -170,6 +173,8 @@ struct Lights {
     fill: vec4<f32>,
     // x: what a world point's distance along the forward axis is measured from.
     fill_view: vec4<f32>,
+    shafts: vec4<f32>,
+    shaft_lights: vec4<u32>,
 };
 
 @group(1) @binding(0) var<uniform> lights: Lights;
@@ -230,15 +235,14 @@ struct Env {
     under: vec4<f32>,
     // The color deep water takes; w: 1 for the planted tint by the depth below the surface.
     under_color: vec4<f32>,
+    air: vec4<f32>,
+    air_light: vec4<f32>,
 };
 
-@group(1) @binding(3) var env_cube: texture_cube<f32>;
+@group(1) @binding(3) var env_cube: texture_cube_array<f32>;
 @group(1) @binding(4) var env_sampler: sampler;
 @group(1) @binding(5) var<uniform> env: Env;
-@group(1) @binding(6) var env_cube_to: texture_cube<f32>;
-// The blurred background's own cubes (#426), from and to: one mip at the blur's roughness.
-@group(1) @binding(18) var env_bg: texture_cube<f32>;
-@group(1) @binding(19) var env_bg_to: texture_cube<f32>;
+@group(1) @binding(19) var air: texture_2d<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
 
@@ -1565,10 +1569,7 @@ fn cube_tap(l: Local, world: vec3<f32>) -> Tap {
     } else if d.x <= 0.0 {
         face = 1;
     }
-    let near = l.info.x;
-    let far = l.pos.w;
-    let z = far / (far - near) * (1.0 - near / max(m, near));
-    return Tap(st / max(m, 1e-6) * vec2<f32>(0.5, -0.5) + 0.5, z, i32(l.info.y) + face);
+    return Tap(st / max(m, 1e-6) * vec2<f32>(0.5, -0.5) + 0.5, length(o) / l.pos.w, i32(l.info.y) + face);
 }
 
 // A local map's tap of `world`.
@@ -1580,14 +1581,16 @@ fn local_tap(l: Local, world: vec3<f32>) -> Tap {
     if c.w <= 0.0 {
         return Tap(vec2<f32>(-1.0), 0.0, i32(l.info.y));
     }
-    return Tap(c.xy / c.w * vec2<f32>(0.5, -0.5) + 0.5, c.z / c.w, i32(l.info.y));
+    return Tap(c.xy / c.w * vec2<f32>(0.5, -0.5) + 0.5, length(world - l.pos.xyz) / l.pos.w, i32(l.info.y));
 }
 
 // The distance along a local map's axis that its depth `z` stands for.
 fn local_distance(l: Local, z: f32) -> f32 {
-    let near = l.info.x;
-    let far = l.pos.w;
-    return near * far / max(far - z * (far - near), 1e-6);
+    return z * l.pos.w;
+}
+
+fn local_bias(l: Local, texel: f32) -> f32 {
+    return max(ceil(0.5 * texel / l.pos.w / SHADOW_STEP), LOCAL_BIAS_STEPS) * SHADOW_STEP;
 }
 
 fn cascade_tap(i: u32, world: vec3<f32>) -> Tap {
@@ -1653,7 +1656,7 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
         return 1.0;
     }
     let size = f32(textureDimensions(shadow_map).x);
-    let z = t.z - 1e-4;
+    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;
     if lights.soft.x > 1.5 {
         return cascade_pcss(i, p, n, t, size, px);
     }
@@ -1689,7 +1692,7 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
         let q = cascade_tap(i, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
         let at = clamp(vec2<i32>(q.uv * size), vec2<i32>(0), vec2<i32>(i32(size) - 1));
         let d = textureLoad(shadow_map, at, i, 0);
-        if d < q.z - 1e-4 {
+        if d < q.z - SUN_BIAS_STEPS * SHADOW_STEP {
             sum += q.z - d;
             found += 1.0;
         }
@@ -1710,7 +1713,7 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
             lit += 1.0;
             continue;
         }
-        lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, q.z - 1e-4);
+        lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, q.z - SUN_BIAS_STEPS * SHADOW_STEP);
     }
     return lit / f32(count);
 }
@@ -1732,7 +1735,7 @@ fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     if !inside_map(t) {
         return 1.0;
     }
-    let bias = l.info.x * l.pos.w / (l.pos.w - l.info.x) / pow(local_distance(l, t.z), 2.0) * 0.5 * texel;
+    let bias = local_bias(l, texel);
     var lit = 1.0;
     if lights.soft.x > 0.5 && lights.soft.x < 1.5 {
         lit = castano(local_maps, t.uv, t.z - bias, t.layer, size);
@@ -1866,102 +1869,6 @@ fn fill_at(px: vec2<f32>, world: vec3<f32>) -> u32 {
 fn fill_row(at: u32) -> vec4<f32> {
     return vec4<f32>(bitcast<f32>(light_grid[at]), bitcast<f32>(light_grid[at + 1u]),
         bitcast<f32>(light_grid[at + 2u]), bitcast<f32>(light_grid[at + 3u]));
-}
-
-// The illuminance an area light (a one-sided Lambertian rect or disk) gives at `p` on a surface
-// facing `n`, exactly: Lambert's polygon formula over its face (a disk as a 12-gon of the same
-// area) clipped to the surface's horizon.
-fn area_irradiance(li: Light, p: vec3<f32>, n: vec3<f32>, radiance: vec3<f32>) -> vec3<f32> {
-    let c = li.pos.xyz - p;
-    let r = li.right.xyz;
-    let u = li.up.xyz;
-    var poly: array<vec3<f32>, 12>;
-    var count = 4u;
-    if li.right.w > 0.5 {
-        count = 12u;
-        // A 12-gon's circumradius whose area is the disk's: √(2π ÷ (12 sin 30°)).
-        let k = 1.0233267;
-        for (var i = 0u; i < 12u; i++) {
-            let t = f32(i) * PI / 6.0;
-            poly[i] = c + (r * cos(t) + u * sin(t)) * k;
-        }
-    } else {
-        poly[0] = c - r - u;
-        poly[1] = c + r - u;
-        poly[2] = c + r + u;
-        poly[3] = c - r + u;
-    }
-    var clipped: array<vec3<f32>, 16>;
-    var m = 0u;
-    for (var i = 0u; i < count; i++) {
-        let a = poly[i];
-        let b = poly[(i + 1u) % count];
-        let da = dot(a, n);
-        let db = dot(b, n);
-        if da > 0.0 {
-            clipped[m] = a;
-            m++;
-        }
-        if (da > 0.0) != (db > 0.0) {
-            clipped[m] = a + (b - a) * (da / (da - db));
-            m++;
-        }
-    }
-    var sum = 0.0;
-    for (var i = 0u; i < m; i++) {
-        let a = normalize(clipped[i]);
-        let b = normalize(clipped[(i + 1u) % m]);
-        let x = cross(a, b);
-        let len = length(x);
-        if len > 1e-7 {
-            sum += acos(clamp(dot(a, b), -1.0, 1.0)) * dot(x / len, n);
-        }
-    }
-    return radiance * (0.5 * abs(sum));
-}
-
-// What an area light adds: its exact irradiance on the diffuse lobe, and the specular lobes at
-// the point of its face nearest the mirror ray, widened by the face's size with the lobe's
-// energy kept (Karis's representative point).
-fn area_light(li: Light, p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, s: Surface, a2: f32, dfg_v: vec2<f32>) -> vec3<f32> {
-    let dir = li.dir.xyz;
-    if dot(p - li.pos.xyz, dir) <= 0.0 {
-        return vec3<f32>(0.0);
-    }
-    let hx = length(li.right.xyz);
-    let hy = length(li.up.xyz);
-    let disk = li.right.w > 0.5;
-    let area = select(4.0 * hx * hy, PI * hx * hy, disk);
-    // A one-sided Lambertian face of Φ lumens has radiance Φ ÷ (π A); `color` holds Φ ÷ 4π.
-    let radiance = li.color.rgb * 4.0 / area;
-    let e = area_irradiance(li, p, n, radiance);
-    var out = lobes(n, v, n, s, a2, dfg_v).diffuse * e;
-    let rr = reflect(-v, n);
-    let toward = dot(rr, dir);
-    var q = p - dir * dot(p - li.pos.xyz, dir);
-    if toward < -1e-4 {
-        q = p + rr * (dot(li.pos.xyz - p, dir) / toward);
-    }
-    var st = vec2<f32>(dot(q - li.pos.xyz, li.right.xyz) / (hx * hx), dot(q - li.pos.xyz, li.up.xyz) / (hy * hy));
-    if disk {
-        st = st / max(length(st), 1.0);
-    } else {
-        st = clamp(st, vec2<f32>(-1.0), vec2<f32>(1.0));
-    }
-    let at = li.pos.xyz + li.right.xyz * st.x + li.up.xyz * st.y;
-    let d = at - p;
-    let d2 = max(dot(d, d), 1e-8);
-    let l = d * inverseSqrt(d2);
-    let nl = dot(n, l);
-    let facing = dot(-l, dir);
-    if nl > 0.0 && facing > 0.0 {
-        let a = sqrt(sqrt(a2));
-        let wide = clamp(a + 0.5 * sqrt(area / PI) * inverseSqrt(d2), 0.0, 1.0);
-        let a2w = wide * wide * wide * wide;
-        let energy = a2 / max(a2w, 1e-8);
-        out += lobes(n, v, l, s, a2w, dfg_v).spec * energy * radiance * area * facing / d2 * nl;
-    }
-    return out;
 }
 
 // A seeded integer hash to [0, 1).
@@ -2644,6 +2551,7 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         } else {
             ambient = sky_light(in, facing, s);
         }
+        ambient += grid_light(in, facing, s);
         if !HAS_AMBIENT && planted(P_AMBIENT_NZ) {
             ambient += vec3<f32>(0.01 * to_view(facing).z);
         }
@@ -2845,6 +2753,19 @@ fn shadow_fs(in: MeshOut) {
     }
 }
 
+@fragment
+fn local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        discard;
+    }
+    return local_depth(in);
+}
+
+fn local_depth(in: MeshOut) -> f32 {
+    return length(in.world - frame.light.xyz) / bitcast<f32>(frame.cut_info.w);
+}
+
 // The occlusion prepass (#1637): an occluder's depth, for the camera's pyramid. It writes depth
 // only where the opaque pass surely does, so the pyramid never holds a nearer depth than the
 // frame: whatever a cutaway touches, a mask-alpha part and what a band's mask leaves out write
@@ -2869,6 +2790,16 @@ fn shadow_mask_fs(in: MeshOut) {
         || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
         discard;
     }
+}
+
+@fragment
+fn local_shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
+        discard;
+    }
+    return local_depth(in);
 }
 
 // The ao prepass (#418): an opaque solid's world normal; its depth goes to the prepass's own

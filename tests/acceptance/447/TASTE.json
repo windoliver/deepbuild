@@ -1,0 +1,13 @@
+{
+  "issue": 447,
+  "criterion": "#447.56857fb8",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #447",
+  "when": "2026-12-05T01:13:11Z",
+  "screenshots": {
+    "atmosphere-sunset.png": "380b52a1466795b83e3a5c5ca99bc6904e23fbbd0ae184c38035656bc15ee406",
+    "shafts-hall.png": "356eda89602d136f11cb286a7b35978d2ae63b75095d60f7af933d129e902648",
+    "probes-rooms.png": "d2391b3c44050fbf2dcc68d85ca77f11da17ad5060b4719c8eecd5c2b1873b0a"
+  },
+  "note": "Sunset: warm horizon under a blue zenith, the keep against the low sun. Hall: the beam from the window to its floor patch reads, though the fog lifts the whole hall to a pale haze at this exposure. Rooms: the chrome ball reflects the lit room and the second room takes the grid's bounce."
+}

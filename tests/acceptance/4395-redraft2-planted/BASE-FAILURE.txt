@@ -1,0 +1,132 @@
+▶ #4395 criterion 1: query plans on a 30-day record
+  ✖ every SQL read inbox.read, sessions.read, status.read, ask.card, changes.read and the due-ask lookup run SEARCHes a 30-day fixture table and none scans one (64999.255167ms)
+  ✖ the same query-plan check fails on a copy of the 30-day record whose asks(status, deadline) index is dropped (62585.216541ms)
+✖ #4395 criterion 1: query plans on a 30-day record (127585.343167ms)
+ℹ tests 2
+ℹ suites 1
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 147631.090208
+
+✖ failing tests:
+
+test at tests/acceptance/4395-redraft2-planted/plans.test.mjs:8:3
+✖ every SQL read inbox.read, sessions.read, status.read, ask.card, changes.read and the due-ask lookup run SEARCHes a 30-day fixture table and none scans one (64999.255167ms)
+  AssertionError [ERR_ASSERTION]: the query-plan check failed on the 30-day record:
+    the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup): no plan row SEARCHes a 30-day fixture table (asks, attempts, claims, commits, events, rows, runs, sessions, verdicts)
+    the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup) scans a 30-day fixture table:
+        SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1
+        plan: SCAN asks (asks)
+    the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup) scans a 30-day fixture table:
+        SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1
+        plan: SCAN asks (asks)
+    sessions.read scans a 30-day fixture table:
+        SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NULL ORDER BY id
+        plan: SCAN sessions USING INDEX sqlite_autoindex_sessions_1 (sessions)
+    sessions.read scans a 30-day fixture table:
+        SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL ORDER BY settled_at DESC, id DESC LIMIT ?
+        plan: SCAN sessions (sessions)
+    sessions.read scans a 30-day fixture table:
+        SELECT count(*) AS n FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL AND (settled_at < ? OR (settled_at = ? AND id < ?))
+        plan: SCAN sessions (sessions)
+    status.read scans a 30-day fixture table:
+        SELECT s.id, s.project_id, s.agent, s.status, s.last_seen, s.worktree, s.host, s.cause, st.kind AS status_kind, st.ts AS status_ts, s.status_at, se.kind AS seen_kind, se.ts AS seen_ts, s.seen_at FROM sessions s LEFT JOIN events st ON st.log_pos = s.status_at LEFT JOIN events se ON se.log_pos = s.seen_at WHERE s.last_seen IS NOT NULL
+        plan: SCAN s (sessions)
+    status.read scans a 30-day fixture table:
+        SELECT a.session_id, a.created, e.ts, e.log_pos FROM asks a LEFT JOIN events e ON e.id = a.id WHERE a.status IN ('open', 'later') AND a.session_id IS NOT NULL ORDER BY a.created, a.id
+        plan: SCAN a (asks)
+    status.read scans a 30-day fixture table:
+        SELECT c.id, c.session_id, c.subject_ref, c.round, e.ts, e.log_pos FROM claims c JOIN events e ON e.id = c.id WHERE c.session_id IS NOT NULL ORDER BY c.created, c.id
+        plan: SCAN c (claims)
+    status.read scans a 30-day fixture table:
+        SELECT v.claim_id, v.handle, v.outcome, v.stale, v.smallest, v.points_to, v.reasons, e.ts, e.log_pos FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id IN ('…') ORDER BY v.created, v.id
+        plan: SCAN v (verdicts)
+    status.read scans a 30-day fixture table:
+        SELECT session_id, id FROM claims WHERE session_id IS NOT NULL ORDER BY created, id
+        plan: SCAN claims (claims)
+    status.read scans a 30-day fixture table:
+        SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '…' AND stale = 0 ORDER BY created DESC LIMIT 1
+        plan: SCAN verdicts (verdicts)
+    changes.read (the claim, its runs and its verdicts) scans a 30-day fixture table:
+        SELECT * FROM verdicts WHERE claim_id = ? ORDER BY created
+        plan: SCAN verdicts (verdicts)
+    changes.read (the claim, its runs and its verdicts) scans a 30-day fixture table:
+        SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '…' AND stale = 0 ORDER BY created DESC LIMIT 1
+        plan: SCAN verdicts (verdicts)
+  + actual - expected
+  
+  + [
+  +   "the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup): no plan row SEARCHes a 30-day fixture table (asks, attempts, claims, commits, events, rows, runs, sessions, verdicts)",
+  +   "the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup) scans a 30-day fixture table:\n" +
+  +     "      SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1\n" +
+  +     '      plan: SCAN asks (asks)',
+  +   "the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup) scans a 30-day fixture table:\n" +
+  +     "      SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1\n" +
+  +     '      plan: SCAN asks (asks)',
+  +   'sessions.read scans a 30-day fixture table:\n' +
+  +     "      SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NULL ORDER BY id\n" +
+  +     '      plan: SCAN sessions USING INDEX sqlite_autoindex_sessions_1 (sessions)',
+  +   'sessions.read scans a 30-day fixture table:\n' +
+  +     "      SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL ORDER BY settled_at DESC, id DESC LIMIT ?\n" +
+  +     '      plan: SCAN sessions (sessions)',
+  +   'sessions.read scans a 30-day fixture table:\n' +
+  +     "      SELECT count(*) AS n FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL AND (settled_at < ? OR (settled_at = ? AND id < ?))\n" +
+  +     '      plan: SCAN sessions (sessions)',
+  +   'status.read scans a 30-day fixture table:\n' +
+  +     '      SELECT s.id, s.project_id, s.agent, s.status, s.last_seen, s.worktree, s.host, s.cause, st.kind AS status_kind, st.ts AS status_ts, s.status_at, se.kind AS seen_kind, se.ts AS seen_ts, s.seen_at FROM sessions s LEFT JOIN events st ON st.log_pos = s.status_at LEFT JOIN events se ON se.log_pos = s.seen_at WHERE s.last_seen IS NOT NULL\n' +
+  +     '      plan: SCAN s (sessions)',
+  +   'status.read scans a 30-day fixture table:\n' +
+  +     "      SELECT a.session_id, a.created, e.ts, e.log_pos FROM asks a LEFT JOIN events e ON e.id = a.id WHERE a.status IN ('open', 'later') AND a.session_id IS NOT NULL ORDER BY a.created, a.id\n" +
+  +     '      plan: SCAN a (asks)',
+  +   'status.read scans a 30-day fixture table:\n' +
+  +     '      SELECT c.id, c.session_id, c.subject_ref, c.round, e.ts, e.log_pos FROM claims c JOIN events e ON e.id = c.id WHERE c.session_id IS NOT NULL ORDER BY c.created, c.id\n' +
+  +     '      plan: SCAN c (claims)',
+  +   'status.read scans a 30-day fixture table:\n' +
+  +     "      SELECT v.claim_id, v.handle, v.outcome, v.stale, v.smallest, v.points_to, v.reasons, e.ts, e.log_pos FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id IN ('…') ORDER BY v.created, v.id\n" +
+  +     '      plan: SCAN v (verdicts)',
+  +   'status.read scans a 30-day fixture table:\n' +
+  +     '      SELECT session_id, id FROM claims WHERE session_id IS NOT NULL ORDER BY created, id\n' +
+  +     '      plan: SCAN claims (claims)',
+  +   'status.read scans a 30-day fixture table:\n' +
+  +     "      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '…' AND stale = 0 ORDER BY created DESC LIMIT 1\n" +
+  +     '      plan: SCAN verdicts (verdicts)',
+  +   'changes.read (the claim, its runs and its verdicts) scans a 30-day fixture table:\n' +
+  +     '      SELECT * FROM verdicts WHERE claim_id = ? ORDER BY created\n' +
+  +     '      plan: SCAN verdicts (verdicts)',
+  +   'changes.read (the claim, its runs and its verdicts) scans a 30-day fixture table:\n' +
+  +     "      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '…' AND stale = 0 ORDER BY created DESC LIMIT 1\n" +
+  +     '      plan: SCAN verdicts (verdicts)'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft2-planted/tests/acceptance/4395-redraft2-planted/plans.test.mjs:15:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1950:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: [ "the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup): no plan row SEARCHes a 30-day fixture table (asks, attempts, claims, commits, events, rows, runs, sessions, verdicts)", "the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup) scans a 30-day fixture table:\n      SELECT 1 FROM asks WHERE status IN ('open', 'later') AND (deadline <= ? OR kind = 'unblock') LIMIT 1\n      plan: SCAN asks (asks)", "the hub's asks beat (its due-ask lookup by status and deadline, and its waiting-ask lookup) scans a 30-day fixture table:\n      SELECT 1 FROM asks WHERE status IN ('open', 'later') LIMIT 1\n      plan: SCAN asks (asks)", "sessions.read scans a 30-day fixture table:\n      SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NULL ORDER BY id\n      plan: SCAN sessions USING INDEX sqlite_autoindex_sessions_1 (sessions)", "sessions.read scans a 30-day fixture table:\n      SELECT * FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL ORDER BY settled_at DESC, id DESC LIMIT ?\n      plan: SCAN sessions (sessions)", "sessions.read scans a 30-day fixture table:\n      SELECT count(*) AS n FROM (SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1) WHERE settled_at IS NOT NULL AND (settled_at < ? OR (settled_at = ? AND id < ?))\n      plan: SCAN sessions (sessions)", 'status.read scans a 30-day fixture table:\n      SELECT s.id, s.project_id, s.agent, s.status, s.last_seen, s.worktree, s.host, s.cause, st.kind AS status_kind, st.ts AS status_ts, s.status_at, se.kind AS seen_kind, se.ts AS seen_ts, s.seen_at FROM sessions s LEFT JOIN events st ON st.log_pos = s.status_at LEFT JOIN events se ON se.log_pos = s.seen_at WHERE s.last_seen IS NOT NULL\n      plan: SCAN s (sessions)', "status.read scans a 30-day fixture table:\n      SELECT a.session_id, a.created, e.ts, e.log_pos FROM asks a LEFT JOIN events e ON e.id = a.id WHERE a.status IN ('open', 'later') AND a.session_id IS NOT NULL ORDER BY a.created, a.id\n      plan: SCAN a (asks)", 'status.read scans a 30-day fixture table:\n      SELECT c.id, c.session_id, c.subject_ref, c.round, e.ts, e.log_pos FROM claims c JOIN events e ON e.id = c.id WHERE c.session_id IS NOT NULL ORDER BY c.created, c.id\n      plan: SCAN c (claims)', "status.read scans a 30-day fixture table:\n      SELECT v.claim_id, v.handle, v.outcome, v.stale, v.smallest, v.points_to, v.reasons, e.ts, e.log_pos FROM verdicts v JOIN events e ON e.id = v.id WHERE v.claim_id IN ('…') ORDER BY v.created, v.id\n      plan: SCAN v (verdicts)", 'status.read scans a 30-day fixture table:\n      SELECT session_id, id FROM claims WHERE session_id IS NOT NULL ORDER BY created, id\n      plan: SCAN claims (claims)', "status.read scans a 30-day fixture table:\n      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '…' AND stale = 0 ORDER BY created DESC LIMIT 1\n      plan: SCAN verdicts (verdicts)", 'changes.read (the claim, its runs and its verdicts) scans a 30-day fixture table:\n      SELECT * FROM verdicts WHERE claim_id = ? ORDER BY created\n      plan: SCAN verdicts (verdicts)', "changes.read (the claim, its runs and its verdicts) scans a 30-day fixture table:\n      SELECT outcome, requirements, smallest, points_to, created FROM verdicts WHERE claim_id = '…' AND stale = 0 ORDER BY created DESC LIMIT 1\n      plan: SCAN verdicts (verdicts)" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4395-redraft2-planted/plans.test.mjs:21:3
+✖ the same query-plan check fails on a copy of the 30-day record whose asks(status, deadline) index is dropped (62585.216541ms)
+  AssertionError [ERR_ASSERTION]: the record has no index on asks led by status that holds deadline, so there is no asks(status, deadline) index for the planted schema to omit
+      at TestContext.<anonymous> (file://~/.local/share/opencode/worktree/05ff91/4395-redraft2-planted/tests/acceptance/4395-redraft2-planted/plans.test.mjs:34:14)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
