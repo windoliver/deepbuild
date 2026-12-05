@@ -7,6 +7,7 @@
 //! band with the question card last, through GPUI's offscreen Metal renderer (macOS only; off
 //! macOS it answers `{"ok":false,"code":"unsupported_platform"}`).
 
+use deep_fonts as _;
 mod access;
 mod ask;
 mod audio;

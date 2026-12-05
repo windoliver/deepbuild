@@ -12,6 +12,8 @@ rust-version = "1.95"
 # drawn. Named deep-text* so scripts/text-lint.mjs reads it; the headless context comes from the
 # replica, where GPUI's own text system serves the chrome.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 deep-replica = { path = "../deep-replica" }
 deep-text = { path = "../deep-text" }
 deep-text-gpui = { path = "../deep-text-gpui" }

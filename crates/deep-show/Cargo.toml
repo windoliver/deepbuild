@@ -331,6 +331,8 @@ test-cast-sorts-by-id = ["deep-physics-rapier/test-cast-sorts-by-id"]
 test-motion-reads-physics-array = []
 
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 # Issue #1561: a 2D frame under a drawn look, through the compositor and the drawn passes the
 # live window and `film2d` run, on macOS; and #1250's clips read their frames' indices through
 # its indexed reader on every platform.

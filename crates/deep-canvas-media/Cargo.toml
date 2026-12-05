@@ -15,3 +15,7 @@ deep-canvas = { path = "../deep-canvas" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 sha2 = "0.10"
 unicode-normalization = "0.1"
+
+[dev-dependencies]
+# Issue #4394: the font folder's reader for the tests that shape text.
+deep-fonts = { path = "../deep-fonts" }

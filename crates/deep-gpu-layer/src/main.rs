@@ -13,6 +13,8 @@
 //! #1056 adds `index_record` and `cross_index`: a pixel look's per-frame index records, compared
 //! across GPU families (records.rs).
 
+use deep_fonts as _;
+
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
