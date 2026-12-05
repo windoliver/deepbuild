@@ -11,8 +11,8 @@ pub struct Held {
 
 pub fn held(pixels: &[u8]) -> Held {
     let mut counts = std::collections::HashMap::<[u8; 4], u32>::new();
-    for p in pixels.chunks_exact(4) {
-        *counts.entry([p[0], p[1], p[2], p[3]]).or_default() += 1;
+    for p in pixels.as_chunks::<4>().0 {
+        *counts.entry(*p).or_default() += 1;
     }
     let total = (pixels.len() / 4).max(1) as f64;
     let modal = counts.values().copied().max().unwrap_or(0);
@@ -23,7 +23,11 @@ pub fn held(pixels: &[u8]) -> Held {
 }
 
 pub fn written(frame: &[u8], empty: &[u8]) -> f64 {
-    let pairs = frame.chunks_exact(4).zip(empty.chunks_exact(4));
+    let pairs = frame
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(empty.as_chunks::<4>().0);
     let total = (frame.len() / 4).max(1) as f64;
     pairs.filter(|(a, b)| a != b).count() as f64 / total
 }
