@@ -1312,5 +1312,4 @@ const redrafted4688b1 = [
 ].map(([path, n]) => [`tests/acceptance/${path}`, `tests/acceptance/${n}-redraft-4688/`]);
 Object.assign(redrafted, Object.fromEntries(redrafted4688b1));
 byHand.push(...redrafted4688b1.map(([path]) => path).filter((path) => /\.test\.[cm]?[jt]s$/.test(path) && !byHand.includes(path)));
-byHand.push('tests/acceptance/149-redraft-3865/budgets.test.ts', 'tests/acceptance/154-redraft-3525/budgets.test.ts', 'tests/acceptance/154-redraft-3525b/budgets.test.ts');
 
