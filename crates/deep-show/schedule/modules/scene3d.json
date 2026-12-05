@@ -115,6 +115,22 @@
         "per": "item"
       },
       {
+        "operator": "scene3d.ribbon",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t",
+          "motion.program",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "scene3d.ribbon"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "scene3d.shade",
         "module": "scene3d",
         "version": "1.0.0",
@@ -142,6 +158,9 @@
     ]
   },
   "contributions": {
+    "core.fields": [
+      "scene3d.ribbon"
+    ],
     "core.transform": [
       "scene3d.rested"
     ]

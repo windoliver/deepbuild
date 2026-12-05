@@ -2507,7 +2507,7 @@ impl Live {
                     };
                     if let Some(bgra) = view.pixels() {
                         if let Ok(name) =
-                            crate::view3d::write_final(&self.args.out, &bgra, view.size)
+                            crate::view3d_reply::write_final(&self.args.out, &bgra, view.size)
                         {
                             finals.insert(v.session.to_string(), json!(name));
                         }
@@ -2555,7 +2555,7 @@ impl Live {
             if rung == Rung::Placeholder && self.args.capture.contains(&frame) {
                 let size = self.sessions[s].size.unwrap_or([1, 1]);
                 let bgra = crate::liveview::placeholder_picture(size);
-                if let Ok(name) = crate::view3d::write_final(&self.args.out, &bgra, size) {
+                if let Ok(name) = crate::view3d_reply::write_final(&self.args.out, &bgra, size) {
                     finals.insert(s.to_string(), json!(name));
                 }
             }
@@ -2888,48 +2888,4 @@ mod canonical;
 pub use canonical::*;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// #2189: #1903's every-pass scene is refused at check, naming bytes within 10% of what the
-    /// device holds for it full screen at the showpiece's floors on the copy path, as amended.
-    #[test]
-    fn the_check_refuses_the_full_screen_every_pass_scene_naming_what_the_device_held() {
-        let evidence: Value =
-            serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))
-                .expect("the #1903 evidence");
-        // The 659 MB it held, less the 101,842,944 B a mirror at half the internal size gave back.
-        let held = evidence["reply"]["fixtures"][0]["gpu_memory"]["peak_bytes"].as_u64();
-        let held = held.expect("the device's peak") - 101_842_944;
-        let look: Value = serde_json::from_str(include_str!(
-            "../../../tests/acceptance/1903/fixtures/look.json"
-        ))
-        .expect("the #1903 look");
-        let look = crate::flat::CallLook::of(Look3::read(&look).expect("a look"), &Value::Null);
-        let issues = admit(
-            evidence["scene"].clone(),
-            "agent:alpha",
-            "01jb3790000000000000000000",
-            Some([3456, 2234]),
-            &look,
-            0,
-            Path::Copy,
-            &mut Labels::new(),
-            None,
-            None,
-            None,
-        )
-        .map(|a| a.fit)
-        .expect_err("the scene is refused at check");
-        let over = issues
-            .iter()
-            .find(|i| i["code"] == "over_budget")
-            .expect("an over_budget issue");
-        assert_eq!(over["actual"]["size"], json!([3456, 2234]));
-        let named = over["actual"]["gpu_bytes"].as_u64().expect("its bytes");
-        assert!(
-            named.abs_diff(held) * 10 <= held,
-            "the check names {named} bytes, the device held {held}"
-        );
-    }
-}
+mod every_pass;

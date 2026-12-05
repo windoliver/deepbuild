@@ -1,4 +1,5 @@
 use super::*;
+use deep_canvas::columns::baked::Arrays;
 
 /// #2013: every `rest_on` of `which` that names `on`, solved from where the items stand and
 /// written into `items`, a rest whose `on` another rest's owner is among after that one. What
@@ -458,12 +459,12 @@ pub(crate) fn line(
     id: &str,
     params: &Value,
     look: &Look3,
-    (map, t): (&Map<String, Value>, i64),
+    (map, logic, t): (&Map<String, Value>, Option<&Arrays>, i64),
 ) -> Result<Line, Refused> {
     let path = format!("items/{id}/params");
     let model = world(items, id);
     // #537: points that read a logic array, each with whether it hides.
-    let (points, hidden) = match crate::points::of(map, id, params, t)? {
+    let (points, hidden) = match crate::points::of((map, logic), id, params, t)? {
         Some(read) => read,
         None => (
             params
