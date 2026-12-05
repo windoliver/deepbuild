@@ -2601,9 +2601,13 @@
           "spec": "^0.18",
           "why": "Issue #1488: a still converted at intake is written as a PNG tagged sRGB; already in the tree (image's PNG codec)."
         },
-        "basisu_c_sys": {
-          "spec": "^0.9.1",
-          "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker."
+        "basisu": {
+          "spec": "=0.1.0",
+          "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC or ASTC in the decode worker. Issue #4380: a pure-Rust port of the reference transcoder with the same output, so no C++ is built; pinned because maps.rs transcodes a UASTC level's rows in bands through its per-block entry."
+        },
+        "ruzstd": {
+          "spec": "^0.7.3",
+          "why": "Issue #4380: inflates a UASTC map's Zstandard levels before they are transcoded in bands; the version basisu uses, already in the tree through it."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -2642,6 +2646,30 @@
         "libc": {
           "spec": "^0.2",
           "why": "Issue #498: sysctlbyname for the platform codecs' version and the sandbox's C strings; already in the tree."
+        }
+      },
+      "target.'cfg(not(any(target_os = \"macos\", target_arch = \"wasm32\")))'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4380: reads the AV1 decoder's try-again code, which is the platform's EAGAIN; already in the tree."
+        },
+        "rav1d": {
+          "spec": "^1.1.0",
+          "why": "Issue #4380: AV1 decoded off macOS in the decode worker, in software and pure Rust, built without its assembly so every target builds it."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Issue #4380: the encode job's AV1 off macOS, in software and pure Rust; already in the tree (deep-show's test encode tools)."
+        }
+      },
+      "dev-dependencies": {
+        "rav1d": {
+          "spec": "^1.1.0",
+          "why": "Issue #4380: the AV1 round trip's unit test runs on macOS too."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Issue #4380: the AV1 round trip's unit test runs on macOS too."
         }
       }
     },
@@ -2972,6 +3000,10 @@
         "unicode-normalization": {
           "spec": "^0.1",
           "why": "Issue #509: normalizer@1's NFKC on both sides of a heard-back comparison; table-driven, already in the tree for deep-canvas."
+        },
+        "wide": {
+          "spec": "^1.7.1",
+          "why": "Issue #4380: the reverb's comb lanes four at a time (NEON, SSE, or plain arrays on the web player) with plain multiplies and adds, so its output stays bit-identical; already in the tree."
         }
       }
     },

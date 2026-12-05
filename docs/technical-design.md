@@ -1702,7 +1702,7 @@ A canvas module (see [Canvas modules](#canvas-modules)).
 
 - **Shapes:** sphere, box, capsule, cylinder, convex, static mesh, height field and compound, plus 2D segments and polygons.
 - **Bodies:** static, kinematic (following a channel), dynamic, a character body (see Character body) or a vehicle body (see Vehicle body). A dynamic body's weight acts at the centre its shapes give, or at its `centre_of_mass` when it writes one.
-- **Contact materials:** friction, restitution, density, the speed a belt's surface carries what rests on it, and a tag; a sound comes from the tag, through the media module's spawn rules, which read the world's occurrence list through the core's column view.
+- **Contact materials:** friction, the static friction that holds a pair at rest, restitution, density, the speed a belt's surface carries what rests on it, and a tag; a sound comes from the tag, through the media module's spawn rules, which read the world's occurrence list through the core's column view.
 - **Collision groups:** say which bodies collide with which.
 
 **It can never:** Create a body mid-run: declare it inactive and activate it

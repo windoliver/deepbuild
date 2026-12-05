@@ -1,3 +1,5 @@
+import { flatten, itemsOf, primitivesOf, readGlb } from './glb.mjs';
+
 const ATTRIBUTES = ['positions', 'normals', 'uv0', 'joints', 'weights'];
 const STRETCH_BOUND = 0.25;
 const DENSITY_TOLERANCE = 0.1;
@@ -6,6 +8,29 @@ const EDGE = 1e-9;
 const read = (bytes, what) => {
   try { return JSON.parse(Buffer.from(bytes).toString('utf8')); } catch (e) { throw Error(`the ${what} isn't JSON: ${e.message}`); }
 };
+
+function placedMesh(bytes, what) {
+  const glb = readGlb(bytes);
+  const items = itemsOf(glb.json);
+  if (!items.length) throw Error(`the ${what} places no mesh`);
+  return { glb, items };
+}
+
+function readInput(bytes) {
+  const { glb, items } = placedMesh(bytes, 'input mesh');
+  return { ...flatten(primitivesOf(glb, items[0].mesh)), items };
+}
+
+function readOutput(bytes, input) {
+  const { glb, items } = placedMesh(bytes, 'output mesh');
+  const parts = [];
+  const within = [];
+  for (const item of items) primitivesOf(glb, item.mesh).forEach((p, q) => { parts.push(p); within.push(q); });
+  const out = flatten(parts);
+  const source = (out.source ?? []).map(([s], v) => input.offsets[within[out.primitive[v]]] + s);
+  return { ...out, items, source };
+}
+
 const minus = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const crossed = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a) => Math.hypot(a[0], a[1], a[2]);
@@ -17,7 +42,7 @@ function world(positions, m) {
 }
 
 function sameBits(a, b) {
-  return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => Object.is(x, b[i]));
+  return a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => Object.is(x, b[i])));
 }
 
 function clip(subject, [a, b, c]) {
@@ -147,15 +172,15 @@ function percentile(rows, q) {
 
 export function checkCharts(params, input, outputs) {
   const found = [];
-  const mesh = read(input, 'input mesh');
-  const out = read(outputs.mesh, 'output mesh');
+  const mesh = readInput(input);
+  const out = readOutput(outputs.mesh, mesh);
   const receipt = read(outputs.receipt, 'receipt');
-  const items = mesh.items ?? [{ id: 'mesh', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1] }];
+  const { items } = mesh;
   const F = mesh.faces.length;
   const faces = Array.isArray(out.faces) ? out.faces : [];
-  const source = Array.isArray(out.source) ? out.source : [];
+  const { source } = out;
   const uv = Array.isArray(out.uv1) ? out.uv1 : [];
-  if (JSON.stringify((out.items ?? []).map((i) => i.id)) !== JSON.stringify(items.map((i) => i.id))) found.push(`the output's items ${JSON.stringify((out.items ?? []).map((i) => i?.id))} aren't the input's ${JSON.stringify(items.map((i) => i.id))}`);
+  if (JSON.stringify(out.items.map((i) => i.id)) !== JSON.stringify(items.map((i) => i.id))) found.push(`the output's items ${JSON.stringify(out.items.map((i) => i.id))} aren't the input's ${JSON.stringify(items.map((i) => i.id))}`);
   if (faces.length !== F * items.length) return [...found, `the output has ${faces.length} faces where the input has ${F} faces × ${items.length} items`];
   const wrongFace = faces.findIndex((f, k) => !Array.isArray(f) || f.length !== 3 || f.some((v, c) => !Number.isSafeInteger(v) || source[v] !== mesh.faces[k % F][c] || !Array.isArray(uv[v])));
   if (wrongFace >= 0) return [...found, `face ${wrongFace % F} of item ${items[Math.floor(wrongFace / F)].id} isn't the input's face ${wrongFace % F}`];

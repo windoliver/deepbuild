@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { writePlaced } from './glb.mjs';
 import { faceAreas, placed, readMesh, Refused, zeroArea } from './mesh.mjs';
 
 const require = createRequire(import.meta.url);
@@ -17,9 +18,9 @@ async function generate(mesh, worlds, ignored, params) {
   const positions = put(Float32Array, worlds.flatMap((w) => w.flat()));
   const indices = put(Uint32Array, mesh.faces.flat());
   const ignore = put(Uint8Array, ignored.flatMap((list) => list.map(Number)));
-  const materials = params.by_material && mesh.materials ? put(Uint32Array, mesh.materials) : 0;
+  const materials = put(Uint32Array, mesh.primitiveOfFace);
   const at = xatlas._unwrap(items, V, positions, F, indices, ignore, materials, params.texel_density, Math.ceil(params.padding), params.rotate_charts ? 1 : 0) / 4;
-  for (const p of [positions, indices, ignore, materials]) if (p) xatlas._free(p);
+  for (const p of [positions, indices, ignore, materials]) xatlas._free(p);
   if (!at) throw new Refused('xatlas can\'t read the mesh');
   const [u32, f32] = [xatlas.HEAPU32, xatlas.HEAPF32];
   let k = at + 3;
@@ -44,9 +45,7 @@ export async function unwrap(params, bytes) {
   const areas = worlds.map((w) => faceAreas(mesh.faces, w));
   const ignored = areas.map(zeroArea);
   const meshes = await generate(mesh, worlds, ignored, params);
-  const attributes = ['normals', 'uv0', 'joints', 'weights'].filter((n) => mesh[n]);
-  const out = { positions: [], uv1: [], source: [], faces: [], items: mesh.items };
-  for (const n of attributes) out[n] = [];
+  const groups = mesh.items.map(() => mesh.primitives.map(() => ({ source: [], uv1: [], faces: [] })));
   const res = params.resolution;
   const low = [Infinity, Infinity];
   meshes.forEach(({ vertices, indices }, item) => indices.forEach((v, k) => {
@@ -57,18 +56,21 @@ export async function unwrap(params, bytes) {
   const charts = [];
   let extent = 0;
   meshes.forEach(({ vertices, indices }, item) => {
-    const base = out.source.length;
     for (const v of vertices) if (v.chart >= 0) v.uv = [v.uv[0] + shift[0], v.uv[1] + shift[1]];
-    for (const { xref, uv } of vertices) {
-      out.source.push(xref);
-      out.positions.push(mesh.positions[xref]);
-      for (const n of attributes) out[n].push(mesh[n][xref]);
-      out.uv1.push([uv[0] / res, uv[1] / res]);
-    }
+    const made = new Map();
     for (let f = 0; f < F; f += 1) {
       const corners = indices.slice(f * 3, f * 3 + 3);
       if (corners.length !== 3 || corners.some((v, c) => vertices[v]?.xref !== mesh.faces[f][c])) throw Error(`xatlas wrote face ${f} of item ${mesh.items[item].id} with other corners than the input's`);
-      out.faces.push(corners.map((v) => base + v));
+      const q = mesh.primitiveOfFace[f];
+      const group = groups[item][q];
+      group.faces.push(corners.map((v) => {
+        if (!made.has(v)) {
+          made.set(v, group.source.length);
+          group.source.push(vertices[v].xref - mesh.offsets[q]);
+          group.uv1.push([vertices[v].uv[0] / res, vertices[v].uv[1] / res]);
+        }
+        return made.get(v);
+      }));
       if (ignored[item][f]) continue;
       const chart = vertices[corners[0]].chart;
       if (chart < 0) throw new Refused(`xatlas left face ${f} of item ${mesh.items[item].id} out of every chart`);
@@ -86,11 +88,11 @@ export async function unwrap(params, bytes) {
   });
   const excluded = [...new Set(ignored.flatMap((list) => list.flatMap((zero, f) => (zero ? [f] : []))))].sort((a, b) => a - b);
   const receipt = {
-    faces_in: F, faces_out: out.faces.length, items: mesh.items.length,
+    faces_in: F, faces_out: groups.flat().reduce((n, g) => n + g.faces.length, 0), items: mesh.items.length,
     charts: charts.map(({ chart, item, faces, uv, world }) => ({ chart, item, faces, density: Math.sqrt(uv / world) })),
     excluded, resolution: res, padding: params.padding, texel_density: params.texel_density, extent_px: extent,
   };
-  return { mesh: Buffer.from(`${json(out)}\n`), receipt: Buffer.from(`${json(receipt)}\n`) };
+  return { mesh: writePlaced(mesh.glb.json, mesh.items, mesh.primitives, groups), receipt: Buffer.from(`${json(receipt)}\n`) };
 }
 
 const chunks = [];
