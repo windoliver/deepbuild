@@ -19,7 +19,7 @@ use sha2::{Digest, Sha256};
 use crate::arming::HOLD_STILL;
 use crate::{
     answer::Answer,
-    arming::{Machine, Press, Slot, Source, State},
+    arming::{ConfirmationId, Confirming, Machine, Press, Slot, Source, State},
     confirm, copy,
     kinds::{self, Hold, Model},
     states,
@@ -203,6 +203,7 @@ pub struct Controller {
     send_down: Option<Source>,
     send_waiting: Option<SendWaiting>,
     switch_waiting: Option<SwitchWaiting>,
+    open: Option<ConfirmationId>,
     /// What the card says after a refused press, until it arms.
     holding: Option<&'static str>,
     /// Whether the card, as laid out, showed its end: unmeasured, not yet, or once (#1808).
@@ -279,6 +280,7 @@ impl Controller {
             send_down: None,
             send_waiting: None,
             switch_waiting: None,
+            open: None,
             holding: None,
             end: None,
             fold_open: false,
@@ -995,8 +997,7 @@ impl Controller {
         self.model.approve()
     }
 
-    /// A press, down or up, at its own timestamp; `now` is when it was delivered, which the usage rows carry.
-    pub fn press(&mut self, input: Input, events: &[Value], now: u64) -> Did {
+    fn pressed(&mut self, input: Input, events: &[Value], now: u64) -> Did {
         let Input {
             t,
             source,
@@ -1006,9 +1007,7 @@ impl Controller {
         // While the OS asks about one press, no other input the card can't trust counts: the prompt is modal, and
         // one confirmation answers one press.
         if !source.trusted()
-            && (self.machine.confirming().is_some()
-                || self.send_waiting.is_some()
-                || self.switch_waiting.is_some())
+            && (self.open.is_some() || self.send_waiting.is_some() || self.switch_waiting.is_some())
         {
             return Did::Nothing;
         }
@@ -1080,7 +1079,9 @@ impl Controller {
                     if !shown {
                         return Did::Nothing;
                     }
-                    self.machine.tick(t);
+                    if source.trusted() {
+                        self.machine.tick(t);
+                    }
                     if self.machine.accepts(t) {
                         self.send_down = Some(source);
                         Did::Nothing
@@ -1090,7 +1091,9 @@ impl Controller {
                     }
                 }
                 Phase::Up => {
-                    self.machine.tick(t);
+                    if source.trusted() {
+                        self.machine.tick(t);
+                    }
                     let Some(down) = self.send_down.take() else {
                         return Did::Nothing;
                     };
@@ -1199,9 +1202,12 @@ impl Controller {
         digest
     }
 
-    /// The OS answered its prompt for the waiting press: confirmed, that press answers, once; cancelled, the ask
-    /// stays open and the card armed.
+    /// The OS answered the card's open prompt: confirmed, the press it named answers, once; cancelled, the ask stays
+    /// open and the card armed. A press the card moved on from since answers nothing.
     pub fn confirmed(&mut self, confirmed: bool, events: &[Value], now: u64) -> Did {
+        let Some(prompt) = self.open.take() else {
+            return Did::Nothing;
+        };
         if confirmed {
             PASSED_ONCE.store(true, Ordering::SeqCst);
         }
@@ -1220,9 +1226,9 @@ impl Controller {
             };
         }
         // The ask's own steps were switched off while the OS asked: the approval waits for its switch again.
-        if let Some((_, option)) = self.machine.confirming() {
+        if let Some(Confirming { option, .. }) = self.machine.confirming() {
             if self.is_allow(option) && !self.model.own_on() {
-                self.machine.confirmed(false);
+                self.machine.confirmed(prompt, false);
                 self.send_waiting = None;
                 self.switch_first = true;
                 return Did::Nothing;
@@ -1231,7 +1237,7 @@ impl Controller {
         if self.machine.confirming().is_some() {
             // An option's prompt came after the Send's: the Send's answers nothing now.
             self.send_waiting = None;
-            let outcome = self.machine.confirmed(confirmed);
+            let outcome = self.machine.confirmed(prompt, confirmed);
             return self.took(outcome, now, events, now);
         }
         if let Some(waiting) = self.send_waiting.take() {

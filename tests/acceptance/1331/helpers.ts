@@ -6,8 +6,7 @@
 // 127.0.0.1, no model; processes are stopped by PID only.
 import { AssertionError } from 'node:assert';
 import { execFile, spawn } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, expect } from 'vitest';
 import { allEvents, childEnv, CLI, DEFAULT_RULES, REPO, SETTINGS, sleep, stopHub, type Ev, type Hub } from '../29/h-d.ts';
@@ -38,23 +37,33 @@ afterAll(async () => {
 });
 
 // ---- The repo: checks are Vitest files, one command line each (#875's form, as #1018 uses). `own<i>` reads src/x<i>.ts;
-// `c` and `cc` both read src/c.ts, as two checks with different definitions; `flaky` passes and fails on alternate runs (see testFile).
+// `c` and `cc` both read src/c.ts, as two checks with different definitions; `flaky` reads src/x1.ts and, in every run,
+// fails its first attempt by an expect and passes its one retry (a pass and a fail on the commit, read from the attempts).
 export const CHECKS = ['own1', 'own2', 'own3', 'c', 'cc', 'flaky'] as const;
 export const checkFile = (name: string): string => `.deepbuild/checks/${name}.sh`;
 const SOURCES: Record<string, string> = { own1: 'x1', own2: 'x2', own3: 'x3', c: 'c', cc: 'c', flaky: 'x1' };
-const testFile = (name: string, flipFile: string): string => name === 'flaky'
-  // A run may write only its checkout and its temp folder, and may read only its checkout and the tools it names; but it may
-  // stat any path. So the run takes its turn from the size of `flipFile` (the world's counter, written by the world's
-  // watcher, never by the run), and says it has run by leaving a marker in its own temp folder, which the watcher reads.
-  ? `import { statSync, writeFileSync } from 'node:fs';\nimport { join } from 'node:path';\nimport { expect, it } from 'vitest';\nit('flaky', () => {\n  const n = statSync(${JSON.stringify(flipFile)}).size + 1;\n  writeFileSync(join(process.env.TMPDIR!, 'flaky-ran'), ${JSON.stringify(flipFile)});\n  expect(n % 2).toBe(1);\n});\n`
+const FLAKY_TEST_FILE = [
+  "import { expect, it } from 'vitest';",
+  "import { v } from '../src/x1.ts';",
+  '',
+  'let attempt = 0;',
+  "it('x1 is stable', { retry: 1 }, () => {",
+  '  attempt += 1;',
+  "  expect(typeof v).toBe('string');",
+  "  expect(attempt, 'the first attempt of this run').toBeGreaterThan(1);",
+  '});',
+  '',
+].join('\n');
+const testFile = (name: string): string => name === 'flaky'
+  ? FLAKY_TEST_FILE
   : `import { expect, it } from 'vitest';\nimport { v } from '../src/${SOURCES[name]}';\nit('${name}', () => { expect(String(v)).not.toContain('BROKEN'); });\n`;
-export const BASE_FILES = (flipFile: string): Record<string, string> => ({
+export const BASE_FILES = (): Record<string, string> => ({
   'README.md': '# shop\n',
   'package.json': '{ "name": "shop", "private": true, "type": "module" }\n',
   '.gitignore': 'node_modules/\n',
   'docs/earlier.txt': 'present from the start\n',
   ...Object.fromEntries(['x1', 'x2', 'x3', 'c'].map((n) => [`src/${n}.ts`, `export const v = 'base-${n}';\n`])),
-  ...Object.fromEntries(CHECKS.flatMap((n) => [[`test/${n}.test.ts`, testFile(n, flipFile)], [checkFile(n), `node_modules/.bin/vitest run test/${n}.test.ts\n`]])),
+  ...Object.fromEntries(CHECKS.flatMap((n) => [[`test/${n}.test.ts`, testFile(n)], [checkFile(n), `node_modules/.bin/vitest run test/${n}.test.ts\n`]])),
 });
 
 /** A requirement of a handed definition (#29's shape): `check` names a drafted check file; `extra` holds fields this issue adds. */
@@ -75,13 +84,11 @@ export class World {
   readonly work: string;
   readonly token: string;
   readonly log: string;
-  readonly flip: string;
   readonly base: string;
   private branches = 0;
-  private ticker: NodeJS.Timeout | undefined;
   private constructor(readonly tmp: string, readonly forge: LandForge, readonly plant: string | undefined, token: string, base: string) {
     this.home = join(tmp, 'h'); this.root = join(this.home, '.deepbuild'); this.checkout = join(tmp, 'checkout'); this.work = join(tmp, 'work');
-    this.log = join(this.home, 'claude.log'); this.flip = join(tmp, 'flip'); this.token = token; this.base = base;
+    this.log = join(this.home, 'claude.log'); this.token = token; this.base = base;
   }
 
   static async open(o: { drafts: Line[]; plant?: string; drop?: { nth: number; path: string } }): Promise<World> {
@@ -112,7 +119,7 @@ export class World {
     mkdirSync(w.work);
     await w.git(w.work, 'init', '-q', '-b', 'main');
     await w.git(w.work, 'remote', 'add', 'origin', forge.gate.gitUrl(SHOP));
-    for (const [path, bytes] of Object.entries(BASE_FILES(w.flip))) { mkdirSync(join(w.work, path, '..'), { recursive: true }); writeFileSync(join(w.work, path), bytes); }
+    for (const [path, bytes] of Object.entries(BASE_FILES())) { mkdirSync(join(w.work, path, '..'), { recursive: true }); writeFileSync(join(w.work, path), bytes); }
     await w.git(w.work, 'add', '-A');
     await w.git(w.work, 'commit', '-q', '-m', 'Start the shop');
     await w.git(w.work, 'push', '-q', '-u', 'origin', 'main');
@@ -120,8 +127,6 @@ export class World {
     await w.git(tmp, 'clone', '-q', forge.gate.gitUrl(SHOP), w.checkout);
     installVitest(w.checkout);
     (w as { base: string }).base = (await w.git(w.work, 'rev-parse', 'HEAD')).trim();
-    writeFileSync(w.flip, '');
-    w.watch();
     w.hub = await w.startHub();
     return w;
   }
@@ -157,24 +162,7 @@ export class World {
     }
     return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), home: this.home, root: this.root, child, exit, readyAt: Date.now(), clock: undefined, plant: this.plant, stderr: () => err };
   }
-  /** One byte more in `flip` for each run of the `flaky` check, counted from the marker the run leaves in its own temp folder, so runs alternate pass, fail. */
-  private watch(): void {
-    const seen = new Set<string>();
-    this.ticker = setInterval(() => {
-      try {
-        const root = realpathSync(tmpdir());
-        for (const dir of readdirSync(root)) {
-          if (!dir.startsWith('deep-check-') || seen.has(dir)) continue;
-          const marker = join(root, dir, 'flaky-ran');
-          if (!existsSync(marker) || readFileSync(marker, 'utf8') !== this.flip) continue;
-          seen.add(dir);
-          appendFileSync(this.flip, 'x');
-        }
-      } catch { /* a folder removed under the scan: the next tick reads again */ }
-    }, 10);
-  }
   async close(): Promise<void> {
-    if (this.ticker) clearInterval(this.ticker);
     if (this.hub) {
       const kids = await new Promise<number[]>((resolve) => execFile('pgrep', ['-P', String(this.hub.pid)], (_e, out) => resolve(out.split('\n').filter(Boolean).map(Number))));
       await stopHub(this.hub).catch(() => undefined);

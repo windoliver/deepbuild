@@ -149,6 +149,7 @@
           ],
           "additionalProperties": false
         },
+        "resume": { "type": "object", "description": "The command that resumes a session (#1689): the binary, then args with {session} filled.", "properties": { "readBy": { "$ref": "#/$defs/text" }, "args": { "$ref": "#/$defs/texts" } }, "required": ["readBy", "args"], "additionalProperties": false },
         "readOnlyJob": {
           "type": "object",
           "properties": {
@@ -434,12 +435,33 @@
         "tools": {
           "$ref": "#/$defs/texts",
           "description": "The tool calls that are questions to the person."
+        },
+        "hook": {
+          "$ref": "#/$defs/text",
+          "description": "The agent's own hook a question tool fires, where the hub catches it as a question."
         }
       },
       "required": [
         "readBy",
         "conformance",
         "tools"
+      ],
+      "additionalProperties": false
+    },
+    "slashCommands": {
+      "type": "object",
+      "description": "The agent's own slash commands, which it runs itself: a prompt that is one of them, alone or before whitespace, is no words for the model.",
+      "properties": {
+        "readBy": {
+          "$ref": "#/$defs/text"
+        },
+        "commands": {
+          "$ref": "#/$defs/texts"
+        }
+      },
+      "required": [
+        "readBy",
+        "commands"
       ],
       "additionalProperties": false
     },
@@ -842,6 +864,7 @@
         "args": {
           "$ref": "#/$defs/texts"
         },
+        "files": { "type": "array", "description": "The files whose presence means the agent is signed in, each ~/-relative to the home; any one is enough (#1689).", "items": { "type": "string", "pattern": "^~/[^\\n]+$" } },
         "signedIn": {
           "$ref": "#/$defs/text"
         }

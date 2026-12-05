@@ -59,6 +59,7 @@ pub mod hdr_fixture;
 pub mod hdr_layer;
 pub mod hosted;
 pub mod hub;
+#[cfg(unix)]
 pub mod hub_down;
 pub mod icons;
 /// #1486: chrome thumbnails through the one image service.
@@ -450,8 +451,8 @@ pub fn new_runtime() -> anyhow::Result<Rc<ShellRuntime>> {
     ShellRuntime::new_isolated_with_components(components()?)
 }
 
-/// Registers gpui-shell's component catalog, the shipped views and DeepBuild's empty-policy
-/// default.
+/// Registers the shipped views and DeepBuild's empty-policy default after `gpui_kit::init`, the toolkit's one init:
+/// each init binds its keys again, and one Return in the box then sent its words once per binding (#4710).
 pub fn init(cx: &mut App) {
     // The chrome's code face is bundled, not the system's (#1458), so GPUI's text system is given it; a test build's
     // planted row asks for the canvas's face, which it's given too.
@@ -464,7 +465,6 @@ pub fn init(cx: &mut App) {
         .map(|face| std::borrow::Cow::Borrowed(face.bytes()))
         .collect();
     let _ = cx.text_system().add_fonts(faces);
-    gpui_shell::components::init(cx);
     views::register_views(cx);
     card::init(cx);
     commands::init(cx);

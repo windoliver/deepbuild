@@ -5,12 +5,12 @@
 use serde_json::Value;
 
 use crate::document::Issue;
-use crate::registry::{Registrar, Sealed};
+use crate::registry::{Registrar, Sealed, Services};
 use crate::schedule::Pool;
 
 /// A module's check of a pack field it reads: over the whole manifest, with the worker threads
 /// the host lends the pack check, if any (#1172), each refusal as `(path under the field, why)`.
-pub type PackField = fn(&Value, Option<&dyn Pool>) -> Vec<(String, String)>;
+pub type PackField = fn(&Value, Option<&dyn Pool>, &Services) -> Vec<(String, String)>;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Ran {
@@ -65,7 +65,7 @@ pub(super) fn check(
             "not a field of a pack in this slice",
         )];
     };
-    check(manifest, pool)
+    check(manifest, pool, &sealed.services)
         .into_iter()
         .map(|(path, why)| {
             let actual = value.get(&path).cloned().unwrap_or(Value::Null);

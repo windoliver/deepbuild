@@ -31,7 +31,8 @@
     "readBy": "a run is BLOCKED until the agent is signed in",
     "conformance": "claude/signIn/auth-status",
     "args": ["auth", "status"],
-    "signedIn": "stdout is JSON with loggedIn true"
+    "signedIn": "stdout is JSON with loggedIn true",
+    "files": ["~/.claude.json", "~/.claude/.credentials.json"]
   },
   "launch": {
     "readBy": "how DeepBuild starts the agent headless: a scripted session in a pseudo-terminal, a read-only job on stdin",

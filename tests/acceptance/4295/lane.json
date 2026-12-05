@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-physics build up to date with cargo and runs it from target/, and ac7-check-and-unchanged.test.ts also builds the release deep-physics and a merge-base release deep-physics in its own checkout and target folder", "slow": ["ac4-step-rates.test.ts", "ac6-vehicle-drive.test.ts", "ac7-check-and-unchanged.test.ts"] }

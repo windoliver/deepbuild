@@ -617,15 +617,13 @@ impl UvMap {
     /// The uv at `q`, projected onto the plane.
     pub fn at(&self, q: V3) -> V2 {
         let d = sub(q, self.o);
-        let (uu, uv, vv) = (
-            dot(self.u, self.u),
-            dot(self.u, self.v),
-            dot(self.v, self.v),
-        );
-        let (du, dv) = (dot(d, self.u), dot(d, self.v));
-        let det = uu * vv - uv * uv;
-        let s = (du * vv - dv * uv) / det;
-        let t = (dv * uu - du * uv) / det;
+        let n = cross(self.u, self.v);
+        let nn = dot(n, n);
+        let (s, t) = if nn <= 1e-24 * dot(self.u, self.u) * dot(self.v, self.v) {
+            (0.0, 0.0)
+        } else {
+            (dot(cross(d, self.v), n) / nn, dot(cross(self.u, d), n) / nn)
+        };
         let [a, b, c] = self.uv;
         [
             a[0] + s * (b[0] - a[0]) + t * (c[0] - a[0]),
@@ -953,6 +951,33 @@ mod tests {
             m.quad(b, b + 1, b + 2, b + 3, f as u32);
         }
         Poly::of(&m)
+    }
+
+    fn sliver_map(angle: f64) -> UvMap {
+        UvMap {
+            o: [0.0; 3],
+            u: [1.0, 0.0, 0.0],
+            v: [1.0, angle, 0.0],
+            uv: [[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
+        }
+    }
+
+    #[test]
+    fn sliver_face_corners_map_to_their_own_uvs() {
+        for angle in [1e-9, 1e-11] {
+            let m = sliver_map(angle);
+            for (q, want) in [(m.o, m.uv[0]), (m.u, m.uv[1]), (m.v, m.uv[2])] {
+                let got = m.at(q);
+                assert!(got.iter().all(|x| x.is_finite()), "angle {angle}: {got:?}");
+                assert!((got[0] - want[0]).abs() < 1e-6 && (got[1] - want[1]).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn degenerate_map_falls_back_to_first_corner_uv() {
+        let m = sliver_map(1e-13);
+        assert_eq!(m.at([0.5, 0.0, 0.0]), m.uv[0]);
     }
 
     fn closed(p: &Poly) -> bool {

@@ -146,15 +146,19 @@ export class HubCanvas {
    */
   private packsNeeded = false;
 
+  private async canvasWorld(): Promise<() => Promise<CanvasWorld>> {
+    await (this.packsNeeded ? this.options.libraries()?.packs : undefined)?.shipped(this.canvas());
+    return () => this.worldNow();
+  }
+
   /** The world the canvas core reads: the hub's live sessions, the record's asks and readings, and the world file. */
-  private async canvasWorld(): Promise<CanvasWorld> {
+  private async worldNow(): Promise<CanvasWorld> {
     const store = this.packsNeeded ? this.options.libraries()?.packs : undefined;
-    const packs = await store?.installed(this.canvas());
-    const file: Obj = { ...this.worldFile.read(), packs: packs ?? [], pack_checks: store?.checks };
+    const file: Obj = { ...this.worldFile.read(), packs: store?.all() ?? [], pack_checks: store?.checks };
     // The hub slot check.kind@1's fills deep_kinds lists: each check kind a plug-in registered, with its kit at install (#1415).
     const host = this.options.extensions();
     const kits = (await host?.installed() ?? []).flatMap((p) => p.kits).filter((k) => k.slot === 'check.kind@1');
-    const fills = (await host?.checks() ?? []).map((c) => ({ slot: 'check.kind@1', fill: c.kind, kit: { verdict: kits.find((k) => k.fill === c.kind)?.verdict ?? null } }));
+    const fills = (await host?.checks() ?? []).map((c) => ({ slot: 'check.kind@1', fill: c.kind, codes: c.codes, kit: { verdict: kits.find((k) => k.fill === c.kind)?.verdict ?? null } }));
     if (fills.length) file.installed = [...(Array.isArray(file.installed) ? file.installed : []), ...fills];
     const sessions = [...this.options.sessions().values()].filter((s) => !s.ended).map((s) => ({ id: s.id, thread: s.thread, name: nameOf(file, s.id, s.agent) }));
     return {
@@ -262,9 +266,12 @@ export class HubCanvas {
    */
   async qualifyTool(call: Obj): Promise<Obj> {
     const { job_tools: tools, ...rest } = call;
-    const world = await this.canvasWorld();
-    const file = Array.isArray(tools) && tools.length ? { ...world.file, job_tools: tools } : world.file;
-    return (await this.canvas().call({ ...world, file }, rest)).reply;
+    const read = await this.canvasWorld();
+    const world = async (): Promise<CanvasWorld> => {
+      const now = await read();
+      return Array.isArray(tools) && tools.length ? { ...now, file: { ...now.file, job_tools: tools } } : now;
+    };
+    return (await this.canvas().call(world, rest)).reply;
   }
 
   /**
@@ -313,7 +320,8 @@ export class HubCanvas {
     const name = 'you' in as ? 'deep show' : 'deep_show';
     // A hub claim is judged by its recorded runs, not by world-file fixtures (#1723).
     const world = await this.canvasWorld();
-    const ofHub = typeof call.claim === 'string' && !(isObj(world.file.claims) && call.claim in world.file.claims) ? call.claim : undefined;
+    const claims = this.worldFile.read().claims;
+    const ofHub = typeof call.claim === 'string' && !(isObj(claims) && call.claim in claims) ? call.claim : undefined;
     if (ofHub) { const { claim: _claim, ...rest } = call; call = rest; }
     const { reply: drawn, presented } = await this.canvas().call(world, { call: name, ...via, ...call }, arrived);
     const reply = game.assets.length ? { ...drawn, assets: game.assets } : drawn;
@@ -472,9 +480,12 @@ export class HubCanvas {
   async documentCheck(run: { run: string; check: string; claim: string }, spec: DocSpec): Promise<CheckResult & { stdout: string }> {
     const [owner] = (await this.options.record().raw(`SELECT session_id FROM claims WHERE id = ?`, [run.claim.slice(6)])) as { session_id: string | null }[];
     await this.named(spec.doc);
-    const world = await this.canvasWorld();
+    const read = await this.canvasWorld();
     const handle = `${run.claim}#${run.check}`;
-    world.file = { ...world.file, claims: { ...(isObj(world.file.claims) ? world.file.claims : {}), [handle]: canvasClaim(owner?.session_id ?? '', run.check, spec) } };
+    const world = async (): Promise<CanvasWorld> => {
+      const now = await read();
+      return { ...now, file: { ...now.file, claims: { ...(isObj(now.file.claims) ? now.file.claims : {}), [handle]: canvasClaim(owner?.session_id ?? '', run.check, spec) } } };
+    };
     let reply: Obj;
     try {
       reply = (await this.canvas().call(world, { call: 'verdict', claim: handle })).reply;

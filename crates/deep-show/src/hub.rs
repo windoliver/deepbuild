@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use deep_canvas::document::{
     canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
@@ -704,6 +704,7 @@ pub(crate) mod presented;
 mod reply;
 mod revise;
 mod schedule_options;
+mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use job::Job;
@@ -1572,6 +1573,7 @@ impl<'a> Hub<'a> {
                 },
             },
             Call::World { doc, world } => self.world_call(doc, world),
+            Call::PlayBake { doc, world } => self.play_bake_call(doc, world),
             Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
             Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),
@@ -2296,31 +2298,6 @@ impl<'a> Hub<'a> {
                 .iter()
                 .find(|(_, s)| writer.kind == WriterKind::Agent && s.thread == writer.id)
                 .map(|(id, _)| id.clone()),
-        }
-    }
-
-    /// What keeps the frame from settling at `now`, a call admitted at `admitted`: a pipeline it
-    /// would draw with a fallback, items in its rebuild queue, or an asset not decoded. On the CPU
-    /// none of them is left once the draw list is prepared (its assets decoded with it); the fault
-    /// fixture holds one of them.
-    fn unsettled(&self, admitted: Instant, now: Instant) -> Option<Hold> {
-        let fault = self.scenario.fault?;
-        (now < admitted + Duration::from_millis(fault.ms)).then_some(fault.holds)
-    }
-
-    /// Waits, from admission, until the frame has settled or 2 s have passed.
-    fn settle(&self) -> Result<(), ()> {
-        let admitted = Instant::now();
-        let deadline = admitted + Duration::from_secs(2);
-        loop {
-            let now = Instant::now();
-            if self.unsettled(admitted, now).is_none() {
-                return Ok(());
-            }
-            if now >= deadline {
-                return Err(());
-            }
-            std::thread::sleep(Duration::from_millis(1).min(deadline - now));
         }
     }
 

@@ -2,6 +2,7 @@
 // with session routing; this module reads only eligible answers and records what a route actually delivered.
 import type { Delivery } from '@deepbuild/asks';
 import type { RecordStore } from '@deepbuild/record';
+import { adapterOf } from './hookmap.js';
 
 /** An answered ask as stored, plus words and an image from its newest answer event. */
 export interface Answer {
@@ -69,11 +70,11 @@ export class Answers {
     return this.o.append({ delivery: `ask:${ask}`, via, outcome }, outcome === 'waiting' ? 2 : 1).catch(() => undefined);
   }
 
-  /** An ended Codex session's answer waits on its task; only the same thread's resume hears it (#39). */
+  /** An ended session's answer waits on its task when no answer can wake its agent (caps.wakeIdle); only the same thread's resume hears it (#39). */
   async waitsOnTask(delivery: Delivery): Promise<void> {
     // The end's own agent: a session whose start never reached the record has none on its row (#1023).
     const [last] = (await this.o.raw(`SELECT kind, agent FROM events WHERE session_id = '${sql(delivery.session)}' AND kind IN ('session.start', 'session.end') ORDER BY log_pos DESC LIMIT 1`)) as { kind: string; agent: string | null }[];
-    if (last?.kind === 'session.end' && last.agent === 'codex') await this.outcome(delivery.ask.replace(/^ask:/, ''), 'on_task', 'waiting');
+    if (last?.kind === 'session.end' && adapterOf(last.agent ?? undefined)?.caps.wakeIdle === false) await this.outcome(delivery.ask.replace(/^ask:/, ''), 'on_task', 'waiting');
   }
 }
 

@@ -345,10 +345,15 @@ impl Curve {
         if n < 2 {
             return out;
         }
-        let (a, b) = (
-            &self.keys[if start { 0 } else { n - 2 }],
-            &self.keys[if start { 1 } else { n - 1 }],
-        );
+        let moving = |i: &usize| self.keys[i + 1].t > self.keys[*i].t;
+        let Some(i) = (if start {
+            (0..n - 1).find(moving)
+        } else {
+            (0..n - 1).rev().find(moving)
+        }) else {
+            return out;
+        };
+        let (a, b) = (&self.keys[i], &self.keys[i + 1]);
         let span = (b.t - a.t) as f64;
         for (c, o) in out.iter_mut().enumerate().take(a.value.len()) {
             *o = match a.interp {
@@ -396,6 +401,9 @@ fn tangent(keys: &[Key], i: usize, c: usize) -> f64 {
     };
     let k = &keys[i];
     let (before, here, after) = (prev.value[c], k.value[c], next.value[c]);
+    if next.t == prev.t {
+        return 0.0;
+    }
     let slope = (after - before) / (next.t - prev.t) as f64;
     // The interpolation that reads this tangent: the key's own, or the one into it.
     let clamp = match (prev.interp, k.interp) {
@@ -413,8 +421,15 @@ fn tangent(keys: &[Key], i: usize, c: usize) -> f64 {
     // A handle `smoothness` of a span long rises slope · smoothness · span: never past the key
     // at its other end.
     let s = smoothness.max(1e-9);
-    let room_in = (here - before).abs() / (s * (k.t - prev.t) as f64);
-    let room_out = (after - here).abs() / (s * (next.t - k.t) as f64);
+    let room = |gap: f64, span: i64| {
+        if span == 0 {
+            f64::INFINITY
+        } else {
+            gap.abs() / (s * span as f64)
+        }
+    };
+    let room_in = room(here - before, k.t - prev.t);
+    let room_out = room(after - here, next.t - k.t);
     slope.signum() * slope.abs().min(room_in).min(room_out)
 }
 

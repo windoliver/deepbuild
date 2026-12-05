@@ -1,0 +1,12 @@
+{
+  "packages/extension-host/src/host.ts": [
+    {
+      "find": [
+        "          const down = (): Promise<void> => stopped ??= (this.options.plant === 'stop-without-deadline' ? (work: Promise<unknown>) => work : (work: Promise<unknown>) => within(CALL_MS, `environment ${name}'s stop`, withinClock(this.options.now, deadline, `environment ${name}'s stop`, work)))(ask('env.down', { name, handle }).catch((e: unknown) => { throw Error(`environment ${name} didn't stop: ${message(e)}`); }))"
+      ],
+      "wrong": [
+        "          const down = (): Promise<void> => stopped ??= (this.options.plant === 'stop-without-deadline' ? (work: Promise<unknown>) => work : (work: Promise<unknown>) => within(CALL_MS, `environment ${name}'s stop`, withinClock(this.options.now, deadline, `environment ${name}'s stop`, work)))(Promise.resolve().catch((e: unknown) => { throw Error(`environment ${name} didn't stop: ${message(e)}`); }))"
+      ]
+    }
+  ]
+}

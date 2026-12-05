@@ -1,0 +1,54 @@
+# #4371 criterion 4 (amended 2026-12-03), redraft acceptance tests, run once on the base commit 813bf1947.
+# 2026-12-03, macOS, Apple M5 Max, 18 cores, rustc 1.99.1, dev profile (deep-logic at opt-level 3),
+# CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0. 1-minute load 62.70 before the run, 210.36 after it.
+# Command, from the checkout's root, with the two [[test]] entries of README.md (Wiring) added to
+# crates/deep-logic/Cargo.toml for this run and removed after:
+#   node scripts/throttle.mjs build --wait 120 -- cargo test --locked --no-fail-fast -p deep-logic \
+#     --test acceptance_4371_redraft_ac4_cow_checkpoints --test acceptance_4371_redraft_ac4_cow_planted -- --nocapture
+# Compile lines are left out. Both tests fail at their own assertion, for the criterion's reason:
+#   cow_checkpoints.rs  the base's ring holds 2,792,868,430 B, 13.87% of 1,200 full 16 MiB copies (budget 10%).
+#                       Its other readings pass on the base: checkpoints of pages took 8.66% of the CPU of as
+#                       many full copies (budget 20%), and all six seeks and their 60-step probes match.
+#   cow_planted.rs      Planted::and("checkpoint_aliases_mutable_pages") is None: the base has no such twin.
+
+    Finished `test` profile [unoptimized] target(s) in 5.24s
+     Running ../../tests/acceptance/4371-redraft-ac4/cow_checkpoints.rs (target/debug/deps/acceptance_4371_redraft_ac4_cow_checkpoints-f441672c990a3d9b)
+
+running 1 test
+#4371.19d24ab0: memory: ring on heap +2796800492 B resident +2813591552 B; ring off heap +3932062 B resident +24117248 B; checkpoints hold 2792868430 B = 13.87% of 1200 x 16 MiB = 20132659200 B (budget 10%); the ring reports 2791843200 B
+#4371.19d24ab0: cpu: 1050 checkpoints of pages took 25741604 ns (p50 21458 ns, p95 40791 ns); 150 whole checkpoints p50 1333916 ns, p95 1942500 ns; as many 16 MiB to_vec copies took 297168125 ns (p50 276500 ns, p95 311416 ns); pages / copies = 8.66% (budget 20%); 1-minute load 195.51 on 18 cores
+#4371.19d24ab0: seeks to [1100, 1199, 600, 601, 7, 0] with 60-step continuation probes against a straight run without a ring: 0 mismatches
+
+thread 'cow_checkpoints_of_a_16_mib_memory_writing_4_pages_a_step_over_1200_checkpoints_use_at_most_10_percent_of_the_memory_and_their_page_checkpoints_20_percent_of_the_cpu_of_full_copies_and_seek_to_identical_full_state_hashes' (94644170) panicked at crates/deep-logic/../../tests/acceptance/4371-redraft-ac4/cow_checkpoints.rs:180:5:
+#4371.19d24ab0: CoW checkpoints hold 2792868430 B, 13.87% of 1200 full 16 MiB copies (20132659200 B); budget 10%
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test cow_checkpoints_of_a_16_mib_memory_writing_4_pages_a_step_over_1200_checkpoints_use_at_most_10_percent_of_the_memory_and_their_page_checkpoints_20_percent_of_the_cpu_of_full_copies_and_seek_to_identical_full_state_hashes ... FAILED
+
+failures:
+
+failures:
+    cow_checkpoints_of_a_16_mib_memory_writing_4_pages_a_step_over_1200_checkpoints_use_at_most_10_percent_of_the_memory_and_their_page_checkpoints_20_percent_of_the_cpu_of_full_copies_and_seek_to_identical_full_state_hashes
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.67s
+
+error: test failed, to rerun pass `-p deep-logic --test acceptance_4371_redraft_ac4_cow_checkpoints`
+     Running ../../tests/acceptance/4371-redraft-ac4/cow_planted.rs (target/debug/deps/acceptance_4371_redraft_ac4_cow_planted-af40ff936166588e)
+
+running 1 test
+
+thread 'a_planted_checkpoint_that_aliases_mutable_pages_across_steps_fails_the_seek_and_continuation_probe_naming_the_checkpoint' (94659567) panicked at crates/deep-logic/../../tests/acceptance/4371-redraft-ac4/cow_planted.rs:10:28:
+#4371.19d24ab0: the planted twin checkpoint_aliases_mutable_pages exists
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+test a_planted_checkpoint_that_aliases_mutable_pages_across_steps_fails_the_seek_and_continuation_probe_naming_the_checkpoint ... FAILED
+
+failures:
+
+failures:
+    a_planted_checkpoint_that_aliases_mutable_pages_across_steps_fails_the_seek_and_continuation_probe_naming_the_checkpoint
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `-p deep-logic --test acceptance_4371_redraft_ac4_cow_planted`
+error: 2 targets failed:
+    `-p deep-logic --test acceptance_4371_redraft_ac4_cow_checkpoints`
+    `-p deep-logic --test acceptance_4371_redraft_ac4_cow_planted`

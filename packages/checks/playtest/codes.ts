@@ -29,7 +29,7 @@ export const CODES = {
     fix: 'Make every input the run read an entry on its track: nothing the piece reads may come from outside it.',
   },
   'playtest.band': {
-    meaning: 'The share of a bot\'s runs that reached a goal fell outside the band the brief gives it.',
+    meaning: 'The interval of the share of a bot\'s runs that reached a goal, read at 1.96, lies wholly outside the band the brief gives it.',
     fix: 'Open the runs that missed (or reached) the goal against the band and change what decides it in the piece.',
   },
   'playtest.expect': {
@@ -136,6 +136,30 @@ export const CODES = {
   'side.feel': {
     meaning: 'A side controller\'s time to run speed, time to stop, coyote window or jump buffer, read in steps from probes of the piece, is more than a step from the locked feel\'s, or one press gave two jumps.',
     fix: 'Open the probe at the step named: step the x speed by the feel\'s rates, count each window as round(seconds × rate) steps, and spend the press and the window when a jump fires.',
+  },
+  'access.rebind': {
+    meaning: 'An action of a control can\'t be rebound: its control\'s bindings is none, or no settings row writes bindings.<action>.',
+    fix: 'Give the control a bindings slot and the shell\'s settings screen a row that sets bindings.<action> for the action named.',
+  },
+  'access.hold': {
+    meaning: 'A held action (release: true) has no toggle: its control names no toggle slot, or no settings row writes toggle.<action>.',
+    fix: 'Give the control a toggle slot and the shell\'s settings screen a row that sets toggle.<action> for the action named.',
+  },
+  'access.caption': {
+    meaning: 'A meaningful occurrence plays its spawn\'s sound with no caption, or with one shown for less than the caption profile\'s min_dur.',
+    fix: 'Give the spawn named a caption whose dur is at least the profile\'s min_dur.',
+  },
+  'access.text': {
+    meaning: 'A HUD text doesn\'t fit its box at a text size the shell offers.',
+    fix: 'Widen or heighten the item\'s box, or shorten its text, so it fits at the largest text size named.',
+  },
+  'access.color': {
+    meaning: 'Two sides are under the look\'s data distance in a color view; two classes are under 0.15 apart in a view; a danger class differs only by hue; an item projects under 12 px at 1080p; or a rarity tier doesn\'t rise in chroma or lightness.',
+    fix: 'Change the look role named so the pair stays apart in every view, give the danger class a lightness step or a shape, enlarge the item, or brighten the tier named.',
+  },
+  'access.motion': {
+    meaning: 'With reduced motion on, an item still flashes more than three times in a second, or a non-essential shake still moves the camera.',
+    fix: 'Read settings.reduced_motion in the logic that drives the item named and leave it still while it is set, or mark the shot essential.',
   },
 } as const;
 export type Code = keyof typeof CODES;

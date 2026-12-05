@@ -22,11 +22,15 @@
     "readBy": "a run is BLOCKED until the agent is signed in",
     "conformance": "codex/signIn/login-status",
     "args": ["login", "status"],
-    "signedIn": "exit code 0; the output is never kept"
+    "signedIn": "exit code 0; the output is never kept", "files": ["~/.codex/auth.json"]
   },
   "launch": {
     "readBy": "how DeepBuild starts the agent headless: a scripted session in a pseudo-terminal, a read-only job on stdin",
     "conformance": "codex/launch/flags",
+    "resume": {
+      "readBy": "the command a person runs to take a session back up, the session's ID in {session}, in the hub's answer to \"still going?\"",
+      "args": ["resume", "{session}"]
+    },
     "readOnlyJob": {
       "readBy": "DeepBuild's own jobs: Codex's sandbox off because macOS can't nest Seatbelt (exit 71, every command, reads too), so the supervisor's sandbox is what confines it; none of the user's config or MCP servers, prompt on stdin",
       "args": [
@@ -101,7 +105,12 @@
   "questionTools": {
     "readBy": "which tool calls are questions to the person: Codex fires PreToolUse for a request_user_input card, so each one is caught there as a permission request of kind question",
     "conformance": "codex/questionTools/question-is-a-request",
-    "tools": ["request_user_input"]
+    "tools": ["request_user_input"],
+    "hook": "PreToolUse"
+  },
+  "slashCommands": {
+    "readBy": "a prompt that is one of Codex's own slash commands, alone or before whitespace, is a reading naming it: no ask, no turn bound",
+    "commands": ["/compact", "/review", "/init", "/new", "/clear", "/undo", "/diff", "/status", "/model", "/permissions", "/approvals", "/mention", "/mcp", "/goal", "/plan", "/resume", "/fork", "/rename", "/logout", "/quit", "/exit", "/feedback"]
   },
   "transcripts": {
     "readBy": "a run keeps its session's own rollout",

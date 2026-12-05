@@ -1167,7 +1167,9 @@ fn picture_of(image: &image::RgbaImage) -> Arc<crate::window::RenderImage> {
     for p in bgra.pixels_mut() {
         p.0.swap(0, 2);
     }
-    Arc::new(crate::window::RenderImage::new([image::Frame::new(bgra)]))
+    Arc::new(crate::window::RenderImage::new([crate::window::frame(
+        bgra,
+    )]))
 }
 
 /// The window shows the frame `n` the 2D surface rendered, presenting until it does.
