@@ -41,7 +41,7 @@ impl Reader {
                     tag: self.text(c, "tag", &p),
                 },
             );
-            self.held_still(&id, &materials[id]);
+            self.held_still(id, &materials[id]);
         }
         materials
     }
