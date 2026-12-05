@@ -138,7 +138,7 @@ impl RowList {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Default)]
 pub struct Shown(std::collections::BTreeMap<String, i64>);
 
 impl Shown {
