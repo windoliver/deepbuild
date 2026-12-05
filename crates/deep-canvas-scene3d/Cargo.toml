@@ -46,3 +46,14 @@ path = "../../tests/acceptance/3527/skin.rs"
 [[test]]
 name = "acceptance_3527_hashes"
 path = "../../tests/acceptance/3527/hashes.rs"
+
+# Issue #3527 redraft: two acceptance criteria, each redrafted blind in its own folder (README there):
+# tests/acceptance/3527-redraft-ac1 (the two-node loop read by rig) and tests/acceptance/3527-redraft-ac6 (every
+# tracked .glb fixture's rig, meshes and import, by hash).
+[[test]]
+name = "acceptance_3527_redraft_ac1_two_node_loop"
+path = "../../tests/acceptance/3527-redraft-ac1/two_node_loop.rs"
+
+[[test]]
+name = "acceptance_3527_redraft_ac6_glb_fixture_hashes"
+path = "../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs"
