@@ -48,10 +48,10 @@ These readings came from scratch harnesses earlier on Dec 3, at loads of 17 to 1
 | wasm2c, guard pages (installs a signal handler) | 0.49 to 0.51 |
 | wasm2c, bounds check and stack-depth count, interrupt fuel (this runtime) | 0.74 to 0.77 |
 
-## Not in this PR
+## Landed with it
 
-These follow the split agreed on #4375:
-- the app and replica running panels through this runtime (`deep-app panel-check` with no `--host`, criterion 3's suites);
-- the data-bound `List` and `DataTable` (criterion 4);
-- removing gpui-shell, quickjs-jit and deep-panel-host (criterion 1);
-- the change to the Decided row "Where agent-built panels run", which waits for the owner.
+The owner folded the rest of the split into the same PR (#4701, #4702, #4703):
+- the app and replica run panels through this runtime in process (`deep-app panel-check` with no `--host`);
+- `panel.tree@1` carries data-bound `List` and `DataTable` rows, which scroll with no script call a frame;
+- gpui-shell, quickjs-jit and deep-panel-host are gone, and gpui-component is out of the build;
+- the Decided row "Where agent-built panels run" names this runtime.
