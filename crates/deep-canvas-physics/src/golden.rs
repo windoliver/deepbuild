@@ -28,11 +28,15 @@ pub fn step_hash(state: &[Canonical], joints: &[JointState]) -> String {
     };
     state.iter().filter(|b| !particle(b)).for_each(&mut take);
     let mut joint_bytes = Vec::new();
+    let holds_speed = crate::planted("step_hash_holds_joint_velocity");
     for j in joints {
         joint_bytes.extend_from_slice(&(j.id.len() as u64).to_le_bytes());
         joint_bytes.extend_from_slice(j.id.as_bytes());
         joint_bytes.extend_from_slice(&j.turns.to_le_bytes());
         joint_bytes.extend_from_slice(&j.past.to_le_bytes());
+        if let Some(v) = j.velocity.filter(|_| holds_speed) {
+            joint_bytes.extend_from_slice(&v.to_bits().to_le_bytes());
+        }
     }
     let mut tail = Vec::new();
     for b in state.iter().filter(particle) {
