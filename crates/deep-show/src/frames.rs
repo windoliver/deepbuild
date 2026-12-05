@@ -1336,6 +1336,7 @@ mod story_tests {
     use deep_canvas::schedule::{default_view, Options, Scheduler, Session};
     use deep_canvas_marks::modules::{tokens, Drawing};
     use deep_canvas_marks::scene::Mark;
+    use deep_canvas_vector::{lower, svg};
     use serde_json::{json, Value};
 
     const SECOND: i64 = 705_600_000;
@@ -1464,27 +1465,25 @@ mod story_tests {
         let sealed = registry.seal().expect("seals");
         let look = tokens(&crate::hub::shipped_look().light);
         let mut s = Scheduler::new(&sealed, Options::default());
-        let d = "M10 10H130V90H10Z";
-        let svg = format!(
-            r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><path id="a" fill="currentColor" d="{d}"/></svg>"#
-        );
-        let item = |id: &str, kind: &str, order: &str, params: Value| json!({"id": id, "kind": kind, "name": id, "order": order, "params": params});
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><path id="a" fill="currentColor" d="M10 10H130V90H10Z"/></svg>"#;
+        let mut eq = json!({"id": "eq", "kind": "vector@1", "name": "eq", "order": "a0", "params": {
+            "src": "0".repeat(64), "size": [300, 100], "colors": {"currentColor": "ink"},
+            "alt": "x", "write_on": {"progress": 0.5, "order": "term"}}});
+        let found = svg::import(svg.as_bytes(), &[], svg::Twin::Honest).expect("imports");
+        let colors = lower::colors("eq", eq["params"].as_object().expect("params")).expect("maps");
+        let mut outline = lower::outline(&found, &eq, &colors);
+        outline["svg"] = json!(svg);
+        eq["params"]["outline"] = outline;
         let doc = json!({
             "format": 1, "profile": "figure", "title": "V", "description": "d", "size": [320, 140],
             "requires": {"modules": {"marks2d": "^1", "vector": "^1"}},
-            "items": {
-                "eq": item("eq", "vector@1", "a0", json!({
-                    "src": "0".repeat(64), "size": [300, 100], "colors": {"currentColor": "ink"},
-                    "alt": "x", "write_on": {"progress": 0.5, "order": "term"},
-                    "outline": {"d": d, "role": "ink", "svg": svg}})),
-                "r": item("r", "rect@1", "a1", json!({
-                    "box": [0, 0, 8, 6], "paint": {"fill": {"role": "muted"}}}))
-            }
+            "items": {"eq": eq, "r": {"id": "r", "kind": "rect@1", "name": "r", "order": "a1",
+                "params": {"box": [0, 0, 8, 6], "paint": {"fill": {"role": "muted"}}}}}
         });
         let mut live = Session::new(0, look);
-        live.load(&mut s, &doc);
+        let mut refused: Vec<_> = live.load(&mut s, &doc);
         live.frame(&mut s, 0, &default_view(&doc));
-        let refused: Vec<_> = live.report.issues.iter().map(|i| i.code).collect();
+        refused.extend(live.report.issues.iter().cloned());
         let drawing = super::drawing_of(&s, &live)
             .and_then(|p| p.drawing)
             .unwrap_or_else(|| panic!("a drawing: {refused:?}"));
