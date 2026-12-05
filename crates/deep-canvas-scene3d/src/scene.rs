@@ -1628,6 +1628,27 @@ pub(crate) fn evaluate_compiled(
     assets: Option<Assets<'_>>,
     outlines: Outlines<'_>,
 ) -> Result<Scene, Refused> {
+    let mut scene = evaluate_one(doc, program, t, look, labels, assets, outlines)?;
+    let alone = Outlines {
+        memo: None,
+        clock_ms: None,
+        ..outlines
+    };
+    crate::probe::at_times(&mut scene, |at| {
+        evaluate_one(doc, program, at, look, &mut Labels::new(), assets, alone)
+    })?;
+    Ok(scene)
+}
+
+fn evaluate_one(
+    doc: &Value,
+    program: &Program,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Option<Assets<'_>>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
@@ -1772,6 +1793,12 @@ pub(crate) fn evaluate_compiled(
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
     let mut dof: Option<crate::dof::Spec> = None;
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
+    let timeline = deep_canvas::grammar::TimeContext {
+        frame_rate: program.motion.frame_rate,
+        markers: (program.motion.markers.iter())
+            .map(|m| (m.id.clone(), (m.start, m.end)))
+            .collect(),
+    };
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
     let mut covers = Vec::new();
@@ -2399,7 +2426,8 @@ pub(crate) fn evaluate_compiled(
                 // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {
                     let pos = origin(&world(&items, id));
-                    probe_items.push(crate::probe::read(id, params, pos, &path)?);
+                    let clock = (&timeline, program.motion.transport.start);
+                    probe_items.push(crate::probe::read(id, params, pos, &path, clock)?);
                 }
                 k if crate::contributed::draws(k) => crate::contributed::drawn(
                     &ask,
@@ -2741,7 +2769,7 @@ pub(crate) fn evaluate_compiled(
     if puffs > cap {
         return refused("out_of_range", "budget/puffs");
     }
-    crate::sets::compile(map, &mut lights, &mut layers)?;
+    crate::sets::compile(map, &mut lights, &mut layers, &mut probe_items)?;
     // #1634: a document holds its class's `fill_shaded` fill lights at most, and a light that
     // names no range ends where the shot's exposure cuts it.
     let class = deep_canvas::budget::of(&budget).map(|(class, _)| class);
@@ -2758,7 +2786,10 @@ pub(crate) fn evaluate_compiled(
     if let Some(k) = sky.as_ref() {
         shafts_lit(k, sun.as_ref(), &lights)?;
     }
-    let probes = probes(map, probe_items, &lights, &layers, sky.as_ref())?;
+    let mut probes = probes(map, probe_items, &lights, &layers, sky.as_ref())?;
+    for p in &mut probes {
+        p.blend = crate::probe::bracket(&p.times, p.mix, t);
+    }
     // #149: a drawing look lights its marks from its own light, with no Light item.
     if let (None, true, Some(l)) = (&sun, lights.is_empty(), drawn_light(look)) {
         sun = Some(l);

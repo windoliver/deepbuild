@@ -183,14 +183,30 @@ pub(crate) fn reflection_rows(app: &App) -> Vec<Value> {
 
 pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value, Value> {
     let asked: Vec<([f64; 2], bool)> = at.iter().map(|&a| (a, true)).collect();
-    let met: Vec<Option<([f64; 3], [f64; 3])>> = deep_canvas_scene3d::hit::through(scene, &asked)
-        .into_iter()
-        .map(|hits| hits.last().map(|h| (h.point, h.normal)))
-        .collect();
-    let surfaces: Vec<([f64; 3], [f64; 3])> = met.iter().flatten().copied().collect();
+    let sets = |h: &deep_canvas_scene3d::hit::Hit| {
+        let id = match &h.sub {
+            Some(sub) => format!("{}#{sub}", h.item),
+            None => h.item.clone(),
+        };
+        let solids = scene.layers.iter().flat_map(|l| &l.solids);
+        solids
+            .filter(|s| s.id == id || s.id == h.item)
+            .map(|s| s.receiver_sets)
+            .next()
+            .unwrap_or(0)
+    };
+    let met: Vec<Option<([f64; 3], [f64; 3], u32)>> =
+        deep_canvas_scene3d::hit::through(scene, &asked)
+            .into_iter()
+            .map(|hits| hits.last().map(|h| (h.point, h.normal, sets(h))))
+            .collect();
+    let surfaces: Vec<([f64; 3], [f64; 3], u32)> = met.iter().flatten().copied().collect();
     let lit = match scene.grids.is_empty() {
         true => Vec::new(),
-        false => crate::session3::probe_irradiance(app, surfaces.clone())?,
+        false => crate::session3::probe_irradiance(
+            app,
+            surfaces.iter().map(|&(p, n, _)| (p, n)).collect(),
+        )?,
     };
     let mut lit = lit.into_iter();
     let read = reflection_points(app, scene.camera.eye, surfaces);
@@ -199,7 +215,7 @@ pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value,
         .iter()
         .zip(&met)
         .map(|(at, met)| {
-            let Some((position, normal)) = met else {
+            let Some((position, normal, _)) = met else {
                 return json!({"at": at, "position": null, "normal": null, "reflection": null, "irradiance": null});
             };
             let reflection = read.next().unwrap_or(Value::Null);
@@ -209,7 +225,11 @@ pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value,
     Ok(json!(rows))
 }
 
-fn reflection_points(app: &App, eye: [f64; 3], surfaces: Vec<([f64; 3], [f64; 3])>) -> Vec<Value> {
+fn reflection_points(
+    app: &App,
+    eye: [f64; 3],
+    surfaces: Vec<([f64; 3], [f64; 3], u32)>,
+) -> Vec<Value> {
     let count = surfaces.len();
     let read = match app.backend {
         Backend::Noop => Vec::new(),

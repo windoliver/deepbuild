@@ -20,7 +20,7 @@ fn sky_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     var spec = mix(e * (1.0 + f0 * (1.0 / albedo - 1.0)), metal * (1.0 + s.base * (1.0 / albedo - 1.0)), s.metallic);
     let r = reflect(-v, n);
     // A rough lobe sees the sky's average over the hemisphere, as a diffuse one does.
-    let reflected = probe_radiance(in.world, r, rough, mix(sky_at(r), sky_at(n), rough * rough));
+    let reflected = probe_radiance(in.world, r, rough, mix(sky_at(r), sky_at(n), rough * rough), in.color);
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
     return diffuse * sky_at(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) + spec * reflected;
 }
@@ -51,7 +51,7 @@ fn env_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {
     let diffuse = s.base * (1.0 - s.metallic) * (1.0 - e);
     let r = reflect(-v, n);
     let lod = rough * env.k.y;
-    return diffuse * env_irradiance(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) * env.k.z + spec * probe_radiance(in.world, r, rough, env_radiance(r, lod) * env.k.z);
+    return diffuse * env_irradiance(n) * occlusion(in.pos.xy, in.world, normalize(in.normal), diffuse) * env.k.z + spec * probe_radiance(in.world, r, rough, env_radiance(r, lod) * env.k.z, in.color);
 }
 
 // The ambient light along `d` at roughness `rough`: the environment's prefiltered radiance, or
@@ -136,7 +136,7 @@ fn ambient_lobes(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, from_env: 
     }
     diffuse = diffuse * occlusion(in.pos.xy, in.world, normalize(in.normal), rho) * sss_keep;
     let sp = spec_on();
-    var out = diffuse + spec * probe_radiance(in.world, r, rough, ambient_along(r, n, rough, from_env)) * sp;
+    var out = diffuse + spec * probe_radiance(in.world, r, rough, ambient_along(r, n, rough, from_env), in.color) * sp;
     let sheen = L[0];
     if max3(sheen.rgb) > 0.0 {
         let a = s.sheen_ev;

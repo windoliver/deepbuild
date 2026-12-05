@@ -1925,8 +1925,11 @@ fn run_view(
                 frame.insert("light_cut".into(), crate::lod::cut_json(&evaluated, &cut));
             }
             light_reports(&mut frame, app, out, &args, &drawn, &choices, capture, noop)?;
+            let mut rows = crate::probes::reflection_rows(app);
+            if rows.iter().any(|r| r["ready"] == json!(false)) {
+                frame.insert("settling".into(), json!(true));
+            }
             if args.probes {
-                let mut rows = crate::probes::reflection_rows(app);
                 rows.extend(probes_shown.rows.iter().cloned());
                 frame.insert("probes".into(), json!(rows));
             }

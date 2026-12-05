@@ -10,10 +10,11 @@
 //! +X, −X, +Y, −Y, +Z, −Z. Each is prefixed with its type's tag, so two probes that see the same
 //! light never share data across types.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use deep_canvas::camera::Vec3;
+use deep_canvas::grammar::{Time, TimeContext};
 use deep_canvas::ops::{cos, powi, sin, sqrt};
 use serde_json::Value;
 
@@ -27,6 +28,7 @@ const RAYS: usize = 128;
 /// The most probes of each type a document holds (`budget.probes`).
 pub const MAX_REFLECTION: usize = 8;
 pub const MAX_IRRADIANCE: usize = 4;
+pub const MAX_TIMES: usize = 3;
 /// The ambient light from above and below with no `sky@1`, linear RGB.
 const AMBIENT: [Vec3; 2] = [[0.2, 0.2, 0.22], [0.08, 0.08, 0.08]];
 
@@ -61,6 +63,16 @@ pub struct Probe {
     /// Its capture or bake, as described in the module docs.
     pub data: Arc<Vec<u8>>,
     pub irradiance: Option<Irradiance>,
+    pub times: Vec<i64>,
+    pub mix: Mix,
+    pub blend: (usize, usize, f64),
+    pub at_times: Vec<Arc<crate::scene::Scene>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Mix {
+    ByTime,
+    Channel(f64),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -88,6 +100,8 @@ pub struct Reflection {
     pub include: Option<(String, BTreeSet<String>)>,
     pub far: f64,
     pub shadows: bool,
+    pub receivers: Vec<String>,
+    pub receiver_bit: u32,
 }
 
 impl Reflection {
@@ -110,6 +124,8 @@ pub struct Wanted {
     pub priority: f64,
     pub irradiance: Option<Irradiance>,
     pub reflection: Option<Reflection>,
+    pub times: Vec<i64>,
+    pub mix: Mix,
 }
 
 fn bad<T>(path: String) -> Result<T, Refused> {
@@ -120,7 +136,13 @@ fn bad<T>(path: String) -> Result<T, Refused> {
 }
 
 /// A `light.probe@1` item's fields at its world centre `pos`.
-pub fn read(id: &str, params: &Value, pos: Vec3, path: &str) -> Result<Wanted, Refused> {
+pub fn read(
+    id: &str,
+    params: &Value,
+    pos: Vec3,
+    path: &str,
+    clock: (&TimeContext, i64),
+) -> Result<Wanted, Refused> {
     let kind = match params.get("type").and_then(Value::as_str) {
         Some("irradiance") => ProbeKind::Irradiance,
         Some("reflection") | None => ProbeKind::Reflection,
@@ -164,6 +186,7 @@ pub fn read(id: &str, params: &Value, pos: Vec3, path: &str) -> Result<Wanted, R
         ProbeKind::Reflection => Some(reflection(params, size, path)?),
         ProbeKind::Irradiance => None,
     };
+    let (times, mix) = times(params, path, clock)?;
     Ok(Wanted {
         id: id.to_string(),
         kind,
@@ -174,7 +197,113 @@ pub fn read(id: &str, params: &Value, pos: Vec3, path: &str) -> Result<Wanted, R
         priority,
         irradiance,
         reflection,
+        times,
+        mix,
     })
+}
+
+fn time_at(v: &Value, ctx: &TimeContext, path: String) -> Result<i64, Refused> {
+    let unresolved = |path| {
+        Err(Refused {
+            code: "ref_unresolved",
+            path,
+        })
+    };
+    match v {
+        Value::Number(n) => n.as_i64().map_or_else(|| bad(path), Ok),
+        Value::String(text) => match Time::parse(text) {
+            Ok(t) => t.resolve(ctx).or_else(|_| unresolved(path)),
+            Err(_) => ctx
+                .markers
+                .get(text.as_str())
+                .map_or_else(|| unresolved(path), |m| Ok(m.0)),
+        },
+        _ => bad(path),
+    }
+}
+
+fn times(
+    params: &Value,
+    path: &str,
+    clock: (&TimeContext, i64),
+) -> Result<(Vec<i64>, Mix), Refused> {
+    let (ctx, start) = clock;
+    let capture_at = match params.get("reflection").and_then(|r| r.get("capture_at")) {
+        None => start,
+        Some(v) => time_at(v, ctx, format!("{path}/reflection/capture_at"))?,
+    };
+    let times = match params.get("times") {
+        None => vec![capture_at],
+        Some(Value::Array(a)) if !a.is_empty() && a.len() <= MAX_TIMES => a
+            .iter()
+            .enumerate()
+            .map(|(i, v)| time_at(v, ctx, format!("{path}/times/{i}")))
+            .collect::<Result<_, _>>()?,
+        Some(_) => return bad(format!("{path}/times")),
+    };
+    let mix = match params.get("mix") {
+        None => Mix::ByTime,
+        Some(Value::String(s)) if s == "by_time" => Mix::ByTime,
+        Some(Value::String(s)) if s == "channel" => Mix::Channel(0.0),
+        Some(v) => match v.as_f64().filter(|x| x.is_finite()) {
+            Some(x) => Mix::Channel(x),
+            None => return bad(format!("{path}/mix")),
+        },
+    };
+    Ok((times, mix))
+}
+
+pub fn bracket(times: &[i64], mix: Mix, t: i64) -> (usize, usize, f64) {
+    let last = times.len().saturating_sub(1);
+    if let Mix::Channel(v) = mix {
+        let v = v.clamp(0.0, last as f64);
+        let a = v.floor() as usize;
+        let b = (a + 1).min(last);
+        return (a, b, if a == b { 0.0 } else { v - a as f64 });
+    }
+    let mut order: Vec<usize> = (0..times.len()).collect();
+    order.sort_by_key(|&i| (times[i], i));
+    let (Some(&first), Some(&end)) = (order.first(), order.last()) else {
+        return (0, 0, 0.0);
+    };
+    if t <= times[first] {
+        return (first, first, 0.0);
+    }
+    for pair in order.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if t < times[b] {
+            let span = (times[b] - times[a]) as f64;
+            return (a, b, (t - times[a]) as f64 / span);
+        }
+    }
+    (end, end, 0.0)
+}
+
+pub fn at_times(
+    scene: &mut crate::scene::Scene,
+    mut evaluate: impl FnMut(i64) -> Result<crate::scene::Scene, Refused>,
+) -> Result<(), Refused> {
+    let mut by_time: BTreeMap<i64, Arc<crate::scene::Scene>> = BTreeMap::new();
+    for p in scene
+        .probes
+        .iter_mut()
+        .filter(|p| p.kind == ProbeKind::Reflection)
+    {
+        let mut at = Vec::with_capacity(p.times.len());
+        for &time in &p.times {
+            let s = match by_time.get(&time) {
+                Some(s) => s.clone(),
+                None => {
+                    let s = Arc::new(evaluate(time)?);
+                    by_time.insert(time, s.clone());
+                    s
+                }
+            };
+            at.push(s);
+        }
+        p.at_times = at;
+    }
+    Ok(())
 }
 
 fn reflection(params: &Value, size: Vec3, path: &str) -> Result<Reflection, Refused> {
@@ -214,12 +343,20 @@ fn reflection(params: &Value, size: Vec3, path: &str) -> Result<Reflection, Refu
             None => return bad(format!("{path}/shadows")),
         },
     };
+    let receivers = match params.get("receivers") {
+        None => Vec::new(),
+        Some(Value::String(s)) if s == "all" => Vec::new(),
+        Some(Value::String(s)) => vec![s.clone()],
+        Some(_) => return bad(format!("{path}/receivers")),
+    };
     Ok(Reflection {
         parallax,
         resolution,
         include,
         far,
         shadows,
+        receivers,
+        receiver_bit: 0,
     })
 }
 
@@ -438,7 +575,11 @@ fn sub(a: Vec3, b: Vec3) -> Vec3 {
 }
 fn unit(a: Vec3) -> Vec3 {
     let l = sqrt(dot(a, a));
-    if l > 0.0 { a.map(|v| v / l) } else { a }
+    if l > 0.0 {
+        a.map(|v| v / l)
+    } else {
+        a
+    }
 }
 
 /// The irradiance each light gives a point at `p` facing everywhere, unoccluded by the boxes:
@@ -595,6 +736,10 @@ pub fn capture(w: Wanted, lights: &[Light], around: &Surroundings) -> Probe {
         reflection: w.reflection,
         data: Arc::new(data),
         irradiance: w.irradiance,
+        blend: (0, 0, 0.0),
+        times: w.times,
+        mix: w.mix,
+        at_times: Vec::new(),
     }
 }
 
@@ -824,6 +969,8 @@ mod tests {
             priority: 0.0,
             irradiance: None,
             reflection: None,
+            times: vec![0],
+            mix: Mix::ByTime,
         }
     }
 
@@ -872,5 +1019,135 @@ mod tests {
         // Elsewhere, the data differs from a probe that sees no box.
         let bare = capture(wanted(ProbeKind::Reflection, [0.0; 3]), &[], &open());
         assert_ne!(p.data, bare.data);
+    }
+
+    const SECOND: i64 = deep_canvas::camera::FLICKS_PER_SECOND;
+
+    fn room(probe: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({
+            "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+            "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+            "collections": {"shiny": {"members": ["floor"]}},
+            "channels": {"slide": {"target": "items/crate/at/pos/0", "type": "f32",
+                "keys": {"k0": {"t": "0s", "value": 0, "interp": "linear"}, "k1": {"t": "4s", "value": 4, "interp": "linear"}}}},
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                    "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 2, 8], "fov": 40}},
+                "floor": {"id": "floor", "kind": "mark.box@1", "layer": "main", "name": "F", "order": "a1",
+                    "params": {"size": [6, 0.2, 6], "paint": {"fill": {"role": "block"}}}, "at": {"pos": [0, -0.1, 0]}},
+                "crate": {"id": "crate", "kind": "mark.box@1", "layer": "main", "name": "K", "order": "a2",
+                    "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "block"}}}, "at": {"pos": [0, 0.5, 0]}},
+                "p": {"id": "p", "kind": "light.probe@1", "layer": "main", "name": "P", "order": "a3",
+                    "params": probe, "at": {"pos": [0, 1, 0]}},
+            }
+        })
+    }
+
+    fn evaluated(doc: &serde_json::Value, t: i64) -> crate::scene::Scene {
+        let look = crate::look::Look3::read(
+            &serde_json::json!({"roles": {"block": "#808080", "ground": "#ffffff"}}),
+        )
+        .expect("a look");
+        crate::scene::evaluate(doc, t, &look, &mut crate::scene::Labels::new()).expect("the room")
+    }
+
+    fn crate_x(scene: &crate::scene::Scene) -> f64 {
+        let s = scene
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .find(|s| s.id == "crate")
+            .expect("the crate");
+        let [lo, hi] = world_box(s);
+        (lo[0] + hi[0]) / 2.0
+    }
+
+    #[test]
+    fn a_capture_sees_the_document_at_capture_at_not_at_the_frame() {
+        let doc = room(
+            serde_json::json!({"type": "reflection", "size": [3, 3, 3], "reflection": {"capture_at": "1s"}}),
+        );
+        let scene = evaluated(&doc, 3 * SECOND);
+        assert!((crate_x(&scene) - 3.0).abs() < 1e-6);
+        let p = &scene.probes[0];
+        assert_eq!(p.times, vec![SECOND]);
+        assert_eq!(p.at_times.len(), 1);
+        assert!(
+            (crate_x(&p.at_times[0]) - 1.0).abs() < 1e-6,
+            "{}",
+            crate_x(&p.at_times[0])
+        );
+        let plain = room(serde_json::json!({"type": "reflection", "size": [3, 3, 3]}));
+        let p = &evaluated(&plain, 3 * SECOND).probes[0];
+        assert!(crate_x(&p.at_times[0]).abs() < 1e-6);
+    }
+
+    #[test]
+    fn times_bracket_t_and_a_channel_picks_the_mix() {
+        let times = [0, 2 * SECOND, 4 * SECOND];
+        assert_eq!(bracket(&times, Mix::ByTime, -SECOND), (0, 0, 0.0));
+        assert_eq!(bracket(&times, Mix::ByTime, SECOND), (0, 1, 0.5));
+        assert_eq!(bracket(&times, Mix::ByTime, 3 * SECOND), (1, 2, 0.5));
+        assert_eq!(bracket(&times, Mix::ByTime, 5 * SECOND), (2, 2, 0.0));
+        assert_eq!(bracket(&[4 * SECOND, 0], Mix::ByTime, SECOND), (1, 0, 0.25));
+        assert_eq!(bracket(&times, Mix::Channel(1.25), 0), (1, 2, 0.25));
+        assert_eq!(bracket(&times, Mix::Channel(9.0), 0), (2, 2, 0.0));
+        let ctx = TimeContext {
+            frame_rate: (24, 1),
+            markers: [("dusk".to_string(), (5 * SECOND, 6 * SECOND))].into(),
+        };
+        let read_with = |extra: serde_json::Value| {
+            let mut params = serde_json::json!({"type": "reflection"});
+            params
+                .as_object_mut()
+                .expect("params")
+                .extend(extra.as_object().expect("extra").clone());
+            read("p", &params, [0.0; 3], "items/p/params", (&ctx, 0))
+        };
+        let w = read_with(serde_json::json!({"times": ["1s", "dusk"], "mix": "channel"}))
+            .expect("two times");
+        assert_eq!(
+            (w.times, w.mix),
+            (vec![SECOND, 5 * SECOND], Mix::Channel(0.0))
+        );
+        let over = read_with(serde_json::json!({"times": ["0s", "1s", "2s", "3s"]}))
+            .err()
+            .expect("four times");
+        assert_eq!(
+            (over.code, over.path.as_str()),
+            ("out_of_range", "items/p/params/times")
+        );
+        let unknown = read_with(serde_json::json!({"times": ["dawn"]}))
+            .err()
+            .expect("no such marker");
+        assert_eq!(
+            (unknown.code, unknown.path.as_str()),
+            ("ref_unresolved", "items/p/params/times/0")
+        );
+    }
+
+    #[test]
+    fn only_the_receivers_take_a_reflection_probe() {
+        let doc = room(
+            serde_json::json!({"type": "reflection", "size": [3, 3, 3], "receivers": "shiny"}),
+        );
+        let scene = evaluated(&doc, 0);
+        let bit = scene.probes[0]
+            .reflection
+            .as_ref()
+            .expect("a reflection")
+            .receiver_bit;
+        assert_ne!(bit, 0);
+        let sets = |id: &str| {
+            let s = scene
+                .layers
+                .iter()
+                .flat_map(|l| &l.solids)
+                .find(|s| s.id == id)
+                .expect("a solid");
+            s.receiver_sets & bit
+        };
+        assert_ne!(sets("floor"), 0);
+        assert_eq!(sets("crate"), 0);
     }
 }

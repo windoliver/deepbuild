@@ -39,6 +39,7 @@ struct Item {
     center: [f32; 4],
     half: [f32; 4],
     info: [f32; 4],
+    times: [f32; 4],
 }
 }
 
@@ -76,8 +77,8 @@ struct Capturer {
     view: Box<Renderer>,
     prefilter: env::Prefilter,
     slot: wgpu::TextureView,
-    kept: BTreeMap<String, Kept>,
-    packed: Vec<(String, u64)>,
+    kept: BTreeMap<(String, usize), Kept>,
+    packed: Vec<((String, usize), u64)>,
     points: Option<wgpu::ComputePipeline>,
 }
 
@@ -154,7 +155,14 @@ fn hash_seen(s: &Solid, h: &mut impl Hasher) {
     }
 }
 
-fn key(scene: &Scene, p: &Probe, r: &Reflection, seen: &[&Solid], side: u32, planted: Planted) -> u64 {
+fn key(
+    scene: &Scene,
+    p: &Probe,
+    r: &Reflection,
+    seen: &[&Solid],
+    side: u32,
+    planted: Planted,
+) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for v in p.pos.iter().chain([&r.far]) {
         v.to_bits().hash(&mut h);
@@ -241,7 +249,8 @@ fn read_cube(device: &Device, texture: &wgpu::Texture, side: u32, mips: u32) -> 
     for m in 0..mips {
         let s = (side >> m).max(1);
         let row = s * 8;
-        let padded = row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let padded =
+            row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let bytes = u64::from(padded) * u64::from(s) * 6;
         let data = crate::read_back(device, PASS, bytes, |encoder, staging| {
             encoder.copy_texture_to_buffer(
@@ -326,7 +335,8 @@ impl Renderer {
                 .0
                 .iter()
                 .map(|t| {
-                    [0, 1, 2].map(|k| crate::f16_to_f32(u16::from_le_bytes([t[2 * k], t[2 * k + 1]])))
+                    [0, 1, 2]
+                        .map(|k| crate::f16_to_f32(u16::from_le_bytes([t[2 * k], t[2 * k + 1]])))
                 })
                 .collect();
             faces.push((rgb, size));
@@ -347,7 +357,9 @@ impl Renderer {
         let r = p.reflection.as_ref()?;
         let faces = self.capture_faces(c, device, scene, p, r, drawn, look)?;
         let source = env::Equirect::from_fn([2 * side, side], |d| sample(&faces, d));
-        let cube = c.prefilter.build(device, key, &source, side, None, None, false);
+        let cube = c
+            .prefilter
+            .build(device, key, &source, side, None, None, false);
         let bytes = read_cube(device, cube.view.texture(), side, cube.mips)?;
         let pixel_hash = deep_canvas::canon::sha256_hex(&bytes);
         Some(Kept {
@@ -386,48 +398,79 @@ impl Renderer {
             .max()
             .unwrap_or(128);
         let mut rows = Vec::new();
+        let mut ready: BTreeSet<&str> = BTreeSet::new();
         for p in &wanted {
-            let r = p.reflection.as_ref().expect("filtered above");
-            let seen = probe::capture_set(scene, p, r, !planted.ignores_far);
-            let key = key(scene, p, r, &seen, side, planted);
-            let fresh = c.kept.get(&p.id).is_none_or(|k| k.key != key);
+            let mut keys = Vec::with_capacity(p.times.len().max(1));
             let mut captured = false;
-            if fresh {
-                let drawn: BTreeSet<String> = seen.iter().map(|s| s.id.clone()).collect();
-                if let Some(kept) = self.capture(&mut c, device, scene, p, &drawn, look, (key, side)) {
-                    c.kept.insert(p.id.clone(), kept);
-                    captured = true;
+            for i in 0..p.times.len().max(1) {
+                let src: &Scene = p.at_times.get(i).map_or(scene, |s| &**s);
+                let q = src.probes.iter().find(|x| x.id == p.id).unwrap_or(p);
+                let Some(r) = q.reflection.as_ref().or(p.reflection.as_ref()) else {
+                    continue;
+                };
+                let seen = probe::capture_set(src, q, r, !planted.ignores_far);
+                let key = key(src, q, r, &seen, side, planted);
+                let at = (p.id.clone(), i);
+                if c.kept.get(&at).is_none_or(|k| k.key != key) {
+                    let drawn: BTreeSet<String> = seen.iter().map(|s| s.id.clone()).collect();
+                    if let Some(kept) =
+                        self.capture(&mut c, device, src, q, &drawn, look, (key, side))
+                    {
+                        c.kept.insert(at, kept);
+                        captured = true;
+                    }
                 }
+                keys.push(key);
+            }
+            let (a, b, w) = p.blend;
+            let shown = if w < 0.5 { a } else { b };
+            let held = |i: usize| {
+                let k = keys.get(i)?;
+                c.kept.get(&(p.id.clone(), i)).filter(|kept| kept.key == *k)
+            };
+            if held(a).is_some() && held(b).is_some() {
+                ready.insert(p.id.as_str());
             }
             rows.push(Row {
                 id: p.id.clone(),
-                key,
+                key: keys.get(shown).copied().unwrap_or(0),
                 captured,
-                pixel_hash: c
-                    .kept
-                    .get(&p.id)
-                    .filter(|k| k.key == key)
+                pixel_hash: held(shown)
+                    .filter(|_| ready.contains(p.id.as_str()))
                     .map(|k| k.pixel_hash.clone()),
             });
         }
-        let ids: BTreeSet<&str> = wanted.iter().map(|p| p.id.as_str()).collect();
-        c.kept.retain(|id, _| ids.contains(id.as_str()));
-        let packed: Vec<(String, u64)> = c.kept.iter().map(|(id, k)| (id.clone(), k.key)).collect();
+        let current: BTreeSet<(&str, usize)> = wanted
+            .iter()
+            .flat_map(|p| (0..p.times.len().max(1)).map(|i| (p.id.as_str(), i)))
+            .collect();
+        c.kept
+            .retain(|(id, i), _| current.contains(&(id.as_str(), *i)));
+        let packed: Vec<((String, usize), u64)> =
+            c.kept.iter().map(|(at, k)| (at.clone(), k.key)).collect();
         let repacked = packed != c.packed;
         if repacked {
             self.pack(device, &c, side);
             c.packed = packed;
         }
-        let order: Vec<&Probe> = {
-            let mut o: Vec<&Probe> = wanted
-                .iter()
-                .copied()
-                .filter(|p| c.kept.contains_key(&p.id))
-                .collect();
-            o.sort_by(|a, b| b.priority.total_cmp(&a.priority).then_with(|| a.id.cmp(&b.id)));
-            o
-        };
-        let layers: BTreeMap<&str, usize> = c.packed.iter().enumerate().map(|(i, (id, _))| (id.as_str(), i)).collect();
+        let mut order: Vec<&Probe> = wanted
+            .iter()
+            .copied()
+            .filter(|p| ready.contains(p.id.as_str()))
+            .collect();
+        order.sort_by(|a, b| {
+            b.priority
+                .total_cmp(&a.priority)
+                .then_with(|| a.id.cmp(&b.id))
+        });
+        let layers: BTreeMap<(&str, usize), usize> = c
+            .packed
+            .iter()
+            .enumerate()
+            .map(|(n, ((id, i), _))| ((id.as_str(), *i), n))
+            .collect();
+        let layer =
+            |p: &Probe, i: usize| layers.get(&(p.id.as_str(), i)).copied().unwrap_or(0) as f32;
         let mips = c.kept.values().next().map_or(1, |k| k.cube.mips);
         let o = self.origin;
         let items: Vec<Item> = order
@@ -435,6 +478,7 @@ impl Renderer {
             .map(|p| {
                 let r = p.reflection.as_ref().expect("filtered above");
                 let parallax = r.parallax && p.shape == ProbeShape::Box;
+                let (a, b, w) = p.blend;
                 Item {
                     center: [
                         (p.pos[0] - o[0]) as f32,
@@ -450,10 +494,11 @@ impl Renderer {
                     ],
                     info: [
                         f32::from(u8::from(parallax)),
-                        layers.get(p.id.as_str()).copied().unwrap_or(0) as f32,
+                        layer(p, a),
                         (mips - 1) as f32,
-                        0.0,
+                        f32::from_bits(r.receiver_bit),
                     ],
+                    times: [layer(p, b), w as f32, 0.0, 0.0],
                 }
             })
             .collect();
@@ -472,7 +517,9 @@ impl Renderer {
         u.items[..items.len()].copy_from_slice(items);
         let bytes = bytemuck::bytes_of(&u).to_vec();
         if bytes != self.reflections.held {
-            device.queue.write_buffer(&self.reflections.buffer, 0, &bytes);
+            device
+                .queue
+                .write_buffer(&self.reflections.buffer, 0, &bytes);
             self.reflections.held = bytes;
         }
     }
@@ -518,14 +565,24 @@ impl Renderer {
         self.reflections.rows()
     }
 
-    pub fn reflection_points(&mut self, device: &Device, eye: [f64; 3], at: &[([f64; 3], [f64; 3])]) -> Vec<Point> {
+    pub fn reflection_points(
+        &mut self,
+        device: &Device,
+        eye: [f64; 3],
+        at: &[([f64; 3], [f64; 3], u32)],
+    ) -> Vec<Point> {
         let order = self.reflections.order.clone();
         let blank = || Point {
             weights: Vec::new(),
             environment: 1.0,
             lookup: Vec::new(),
         };
-        let Some(c) = self.reflections.capturer.as_mut().filter(|_| !at.is_empty() && !order.is_empty()) else {
+        let Some(c) = self
+            .reflections
+            .capturer
+            .as_mut()
+            .filter(|_| !at.is_empty() && !order.is_empty())
+        else {
             return at.iter().map(|_| blank()).collect();
         };
         let d = &device.device;
@@ -550,9 +607,9 @@ impl Renderer {
         let o = self.origin;
         let moved = |v: [f64; 3]| [0, 1, 2].map(|k| (v[k] - o[k]) as f32);
         let mut input: Vec<[f32; 4]> = Vec::with_capacity(at.len() * 3);
-        for (p, n) in at {
+        for (p, n, sets) in at {
             let [x, y, z] = moved(*p);
-            input.push([x, y, z, 0.0]);
+            input.push([x, y, z, f32::from_bits(*sets)]);
             input.push([n[0] as f32, n[1] as f32, n[2] as f32, 0.0]);
             let [x, y, z] = moved(eye);
             input.push([x, y, z, 0.0]);
@@ -620,7 +677,9 @@ impl Renderer {
                 for (i, id) in order.iter().enumerate() {
                     let v = &values[(k * MOST + i) * 4..(k * MOST + i) * 4 + 4];
                     point.weights.push((id.clone(), f64::from(v[3])));
-                    point.lookup.push((id.clone(), [0, 1, 2].map(|j| f64::from(v[j]))));
+                    point
+                        .lookup
+                        .push((id.clone(), [0, 1, 2].map(|j| f64::from(v[j]))));
                     point.environment -= f64::from(v[3]);
                 }
                 point

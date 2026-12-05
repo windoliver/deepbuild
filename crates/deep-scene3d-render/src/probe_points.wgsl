@@ -10,7 +10,7 @@ fn points(@builtin(global_invocation_id) id: vec3<u32>) {
     let n = normalize(probe_at[k * 3u + 1u].xyz);
     let v = normalize(probe_at[k * 3u + 2u].xyz - p);
     let r = reflect(-v, n);
-    let w = probe_shares(p);
+    let w = probe_shares(p, bitcast<u32>(probe_at[k * 3u].w));
     for (var i = 0u; i < reflect_probes.count.x; i++) {
         probe_out[k * 8u + i] = vec4<f32>(probe_lookup(i, p, r), w[i]);
     }
