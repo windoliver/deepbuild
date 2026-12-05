@@ -71,7 +71,7 @@ pub struct Body {
     pub angular: [f64; 3],
     pub mass: Option<f64>,
     /// #2098: kg·m², its moments about its own axes through its centre of mass, when written.
-    pub inertia: Option<[f64; 3]>,
+    pub inertia: Option<crate::inertia::Principal>,
     /// #2240: the local point its weight acts at, m; `None` leaves it where its shapes put it.
     pub centre_of_mass: Option<[f64; 3]>,
     pub linear_damping: f64,
@@ -127,12 +127,6 @@ pub struct Motor {
     pub hz: f64,
     pub damping_ratio: f64,
     pub line: Option<Line>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Line {
-    pub stall: f64,
-    pub free_speed: f64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -258,6 +252,7 @@ pub use dims::Flat;
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use laws::{held, Law, LAWS};
+pub use line::Line;
 pub use reads::{probe_pose, probe_shape, Output, Read, Skin, Solve, READS};
 pub use reads::{Formula, Reduce, Sampled};
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};

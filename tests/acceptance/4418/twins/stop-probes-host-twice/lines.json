@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": [
+        "  private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {"
+      ],
+      "wrong": [
+        "  private tryNetwork(drafts: Draft[], meta: HookMeta, tries = new Map<string, Promise<boolean>>()): Promise<void> | undefined {",
+        "    if ((meta.agent === 'claude-code' || meta.agent === 'claude') && meta.fields?.error === 'server_error') void reachable(apiHost()).then(() => reachable(apiHost()));"
+      ]
+    }
+  ]
+}
