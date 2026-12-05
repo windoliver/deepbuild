@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds deep-show in release and times document.changes on a 10,000-item board by its own timing.check_ms, five runs after a warm-up judged by judgeLimit on the cores each run left idle, so another suite beside it would take the cores it times", "timed": ["budget.test.ts"] }

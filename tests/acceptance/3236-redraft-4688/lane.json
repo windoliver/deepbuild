@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times a release probe's computation of a 100,000-row mark set's value against 0.1 ms a check, and a frame of that set against the merge base's release build of the same probe, five runs after a warm-up each, judged by scripts/benchmark.mjs's judgeLimit on each run's idle cores", "timed": ["budget.test.ts"] }

@@ -4049,6 +4049,22 @@
         }
       }
     },
+    "tests/acceptance/3236-redraft-4688/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #3236 (blind redraft, #4688): the acceptance probe reads a mark set through the canvas core's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-marks": {
+          "spec": "* path=../../../../crates/deep-canvas-marks",
+          "why": "Issue #3236 (blind redraft, #4688): the probe times the marks module's value and frame, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #3236 (blind redraft, #4688): the probe prints its report as one JSON line, with the canvas core's own serde_json and its features; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2700/probe-reached/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
