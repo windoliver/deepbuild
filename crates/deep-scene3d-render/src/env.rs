@@ -598,8 +598,6 @@ pub fn source(sky: &Sky, from: &Source) -> Equirect {
     }
 }
 
-/// The atmosphere's sky as an equirectangular image, through its sky-view table at the eye's
-/// height and the key sun.
 pub fn air(tables: &Tables, sun: Option<&AirSun>) -> (Equirect, Vec<[f64; 3]>) {
     let Some(s) = sun else {
         return (Equirect::from_fn([4, 2], |_| [0.0; 3]), Vec::new());

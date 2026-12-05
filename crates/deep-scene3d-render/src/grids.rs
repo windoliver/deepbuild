@@ -3,7 +3,6 @@ use deep_canvas_scene3d::bake::{Ready, CELL};
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
-use wgpu::util::DeviceExt;
 
 pub(crate) const CELLS: u32 = 23;
 pub(crate) const HEADS: u32 = 24;

@@ -1,5 +1,5 @@
 use deep_canvas::camera::Vec3;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
 use crate::light::LightKind;
@@ -39,6 +39,7 @@ pub struct Inputs {
 struct Seen<'a> {
     solid: &'a Solid,
     triangles: Vec<[Vec3; 3]>,
+    outward: Vec<Vec3>,
     albedo: [f64; 3],
 }
 
@@ -65,14 +66,17 @@ fn seen<'a>(scene: &'a Scene, p: &Probe, g: &Irradiance) -> Vec<Seen<'a>> {
         .flat_map(|l| &l.solids)
         .filter(|s| !s.cast_only && g.include.as_ref().is_none_or(|i| holds(i, &s.id)))
         .filter_map(|s| {
-            let triangles = crate::shore::triangles(s);
-            let near = triangles.iter().flatten().any(|q| {
-                (0..3).all(|k| q[k] >= grid.lo[k] - reach && q[k] <= grid.hi[k] + reach)
-            });
+            let (triangles, outward): (Vec<[Vec3; 3]>, Vec<Vec3>) =
+                crate::shore::faces(s).into_iter().unzip();
+            let near = triangles
+                .iter()
+                .flatten()
+                .any(|q| (0..3).all(|k| q[k] >= grid.lo[k] - reach && q[k] <= grid.hi[k] + reach));
             (near && !triangles.is_empty()).then(|| Seen {
                 solid: s,
                 albedo: albedo(s),
                 triangles,
+                outward,
             })
         })
         .collect();
@@ -161,7 +165,11 @@ pub fn inputs(scene: &Scene, p: &Probe, g: &Irradiance, omit_content: bool) -> I
 }
 
 fn basis(z: Vec3) -> [f64; 16] {
-    let t = if z[0].abs() > 0.9 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+    let t = if z[0].abs() > 0.9 {
+        [0.0, 1.0, 0.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
     let x = crate::geom::unit(cross(t, z));
     let y = cross(z, x);
     [
@@ -182,7 +190,13 @@ fn glb(scene: &Scene, seen: &[Seen<'_>]) -> Vec<u8> {
     let (mut views, mut accessors, mut meshes, mut materials, mut nodes) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for s in seen {
-        let positions: Vec<f32> = s.triangles.iter().flatten().flatten().map(|v| *v as f32).collect();
+        let positions: Vec<f32> = s
+            .triangles
+            .iter()
+            .flatten()
+            .flatten()
+            .map(|v| *v as f32)
+            .collect();
         let mut lo = [f32::INFINITY; 3];
         let mut hi = [f32::NEG_INFINITY; 3];
         for q in positions.chunks(3) {
@@ -258,7 +272,7 @@ fn glb(scene: &Scene, seen: &[Seen<'_>]) -> Vec<u8> {
 
 fn nearest(seen: &[Seen<'_>], o: Vec3, d: Vec3) -> Option<(f64, bool)> {
     let mut best: Option<(f64, bool)> = None;
-    for t in seen.iter().flat_map(|s| &s.triangles) {
+    for (t, n) in seen.iter().flat_map(|s| s.triangles.iter().zip(&s.outward)) {
         let e1 = sub(t[1], t[0]);
         let e2 = sub(t[2], t[0]);
         let h = cross(d, e2);
@@ -278,7 +292,7 @@ fn nearest(seen: &[Seen<'_>], o: Vec3, d: Vec3) -> Option<(f64, bool)> {
         }
         let dist = dot(e2, q) / det;
         if dist > 1e-9 && best.is_none_or(|(b, _)| dist < b) {
-            best = Some((dist, dot(cross(e1, e2), d) > 0.0));
+            best = Some((dist, dot(*n, d) > 0.0));
         }
     }
     best
@@ -302,7 +316,9 @@ pub fn visibility(scene: &Scene, p: &Probe, g: &Irradiance) -> Vec<[f32; VISIBIL
             for x in 0..nx {
                 let at: Vec3 = std::array::from_fn(|k| {
                     let i = [x, y, z][k];
-                    grid.lo[k] + (f64::from(i) + 0.5) / f64::from(grid.cells[k]) * (grid.hi[k] - grid.lo[k])
+                    grid.lo[k]
+                        + (f64::from(i) + 0.5) / f64::from(grid.cells[k])
+                            * (grid.hi[k] - grid.lo[k])
                 });
                 let mut cell = [0.0f32; VISIBILITY];
                 let mut backs = 0;
@@ -325,7 +341,11 @@ pub fn visibility(scene: &Scene, p: &Probe, g: &Irradiance) -> Vec<[f32; VISIBIL
                         None => OPEN,
                     };
                 }
-                cell[6] = if backs as f64 / 6.0 <= g.validity { 1.0 } else { 0.0 };
+                cell[6] = if backs as f64 / 6.0 <= g.validity {
+                    1.0
+                } else {
+                    0.0
+                };
                 out.push(cell);
             }
         }
@@ -344,7 +364,13 @@ pub struct Ready {
     pub cells: Vec<f32>,
 }
 
-pub fn ready(scene: &Scene, p: &Probe, g: &Irradiance, sha: &str, bytes: &[u8]) -> Result<Ready, String> {
+pub fn ready(
+    scene: &Scene,
+    p: &Probe,
+    g: &Irradiance,
+    sha: &str,
+    bytes: &[u8],
+) -> Result<Ready, String> {
     let grid = grid(p, g);
     let len = bytes
         .get(..4)
@@ -355,12 +381,19 @@ pub fn ready(scene: &Scene, p: &Probe, g: &Irradiance, sha: &str, bytes: &[u8]) 
         .and_then(|h| serde_json::from_slice(h).ok())
         .ok_or("the grid's header isn't JSON")?;
     if head["cells"] != json!(grid.cells) {
-        return Err(format!("the grid holds cells {}, not the probe's {:?}", head["cells"], grid.cells));
+        return Err(format!(
+            "the grid holds cells {}, not the probe's {:?}",
+            head["cells"], grid.cells
+        ));
     }
     let n = grid.cells.iter().product::<u32>() as usize;
     let body = &bytes[4 + len..];
     if body.len() != n * 12 * 4 {
-        return Err(format!("the grid holds {} bytes of values, not {}", body.len(), n * 48));
+        return Err(format!(
+            "the grid holds {} bytes of values, not {}",
+            body.len(),
+            n * 48
+        ));
     }
     let vis = visibility(scene, p, g);
     let mut cells = Vec::with_capacity(n * CELL);
