@@ -45,6 +45,11 @@ use deep_canvas_marks::scene::{Palette, Planted, Record};
 use deep_canvas_vector::svg::Twin;
 use serde_json::{json, Map, Value};
 
+pub(crate) fn face_path(file: &str) -> String {
+    deep_fonts::system_path(file)
+        .map_or_else(|| format!("crates/deep-text/fonts/{file}"), str::to_owned)
+}
+
 fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
@@ -1033,6 +1038,8 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
                     || p == "decodes_before_header"
                     || p == "cap_counts_copies_only"
                     || p == "decoder_ignores_orientation"
+                    || p == "font_skips_digest"
+                    || p == "font_system_fallback"
                     || p == "applies_image_gamma"
                     || p == "skips_linear_light"
                     || asset::vertical_plant(p).is_some() =>
@@ -1126,6 +1133,14 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         let ignores_opsz =
             input.get("planted").and_then(Value::as_str) == Some("shaper_ignores_opsz");
         deep_text_gpui::plant_ignores_opsz(ignores_opsz);
+        let font_plant = input.get("planted").and_then(Value::as_str);
+        let system_fallback = font_plant == Some("font_system_fallback");
+        deep_fonts::plant_system_fallback(system_fallback);
+        deep_text::fonts::plant(deep_text::fonts::Planted {
+            skips_digest: system_fallback || font_plant == Some("font_skips_digest"),
+        });
+        let _ = deep_text::fonts::take_loaded();
+        let _ = deep_text::fonts::take_refused();
         // #496: the runs this line shapes, its check included, counted from here.
         deep_text::cache::record();
         let _ = deep_text::cache::take_log();
@@ -1141,8 +1156,18 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         let mut answer = refused_by_check(&checked).unwrap_or_else(|| raster::answer(request));
         deep_text::vertical::plant(deep_text::vertical::Planted::default());
         deep_text_gpui::plant_ignores_opsz(false);
+        deep_text::fonts::plant(deep_text::fonts::Planted::default());
+        deep_fonts::plant_system_fallback(false);
+        if let Some(file) = deep_text::fonts::take_refused().first() {
+            answer = json!({"ok": false, "code": "font_refused", "file": file});
+        }
         if answer.get("ok") == Some(&Value::Bool(true)) {
             answer["shaped"] = json!(deep_text::cache::take_log().len());
+            let loaded: Vec<Value> = deep_text::fonts::take_loaded()
+                .iter()
+                .map(|f| json!({"file": f.file, "ms": f.ms}))
+                .collect();
+            answer["fonts_loaded"] = Value::Array(loaded);
         }
         return Some(Answer::Now(answer));
     }
@@ -1422,6 +1447,7 @@ mod macos;
 mod neon;
 mod place;
 mod raster;
+mod strips;
 mod status;
 #[cfg(target_os = "macos")]
 mod video;

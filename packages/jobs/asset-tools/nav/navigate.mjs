@@ -1,0 +1,57 @@
+import { createHash } from 'node:crypto';
+import { readWorld, Refused } from './world.mjs';
+import { levelSource, voxelize, within } from './voxel.mjs';
+import { cells, gridBytes, meshBytes, rectangles, standing } from './graph.mjs';
+import { plateCells, plateGraph, plateSource, readPlate } from './terrain.mjs';
+
+const EPS = 1e-6;
+const PLANTS = ['skip_erosion', 'skip_climb', 'skip_slope', 'raster_list_order_strict', 'land_mask_all_classes'];
+
+export function settled(params, spacing) {
+  const radius = params.capsule.radius;
+  return {
+    form: params.form ?? 'mesh',
+    capsule: { radius, height: params.capsule.height },
+    climb: params.climb,
+    slope: params.slope ?? 45,
+    cell: Math.fround(params.cell ?? spacing ?? radius / 3),
+    ...(params.bounds ? { bounds: params.bounds } : {}),
+  };
+}
+
+function bakeWorld(params, doc, plant) {
+  const p = settled(params);
+  const full = voxelize(readWorld(doc), p.cell, plant);
+  const source = levelSource(full);
+  const grid = within(full, p.cell, p.bounds);
+  grid.climb = Math.floor(p.climb / grid.h + EPS);
+  const floors = standing(grid, { height: p.capsule.height, slope: p.slope, radius: p.capsule.radius, cell: p.cell, plant });
+  const g = cells(floors, grid, plant === 'skip_climb' ? Infinity : grid.climb);
+  if (!g.nodes.length) throw new Refused('the world has no cell this capsule can stand on');
+  return { graph: p.form === 'grid' ? gridBytes(g, p, source, grid.h) : meshBytes(rectangles(g), p, source, grid.h) };
+}
+
+function bakePlate(params, doc, plant) {
+  const plate = readPlate(doc);
+  const p = settled(params, plate.spacing);
+  if (p.form !== 'grid') throw new Refused('a terrain plate bakes the grid form only; give form: "grid"');
+  const source = plateSource(plate);
+  const floors = plateCells(plate, p.cell);
+  const one = (c) => gridBytes(plateGraph(floors, { cell: p.cell, slope: c.slope, climb: c.climb, depth: c.depth, water: params.water, slopeCost: c.slope_cost ?? 0 }), { ...p, slope: c.slope, climb: c.climb }, source, 0.001);
+  const out = { graph: one({ slope: p.slope, climb: p.climb }) };
+  const classes = params.classes ?? [];
+  const land = classes.find((c) => c.name === 'land');
+  for (const c of classes) out[`graph.${c.name}`] = one(plant === 'land_mask_all_classes' && land ? { ...c, slope: land.slope, climb: land.climb, depth: land.depth } : c);
+  return out;
+}
+
+export function navigate(params, inputs, plant) {
+  if (plant !== undefined && !PLANTS.includes(plant)) throw new Refused(`the planted baker ${plant} is none of ${PLANTS.join(', ')}`);
+  if (!inputs.from) throw new Refused('the job takes a world or a terrain plate as its input from');
+  let doc;
+  try { doc = JSON.parse(Buffer.from(inputs.from).toString('utf8')); } catch { throw new Refused('the input from is no JSON document'); }
+  const graphs = doc?.kind === 'plate@1' ? bakePlate(params, doc, plant) : bakeWorld(params, doc, plant);
+  const g = graphs.graph;
+  const receipt = { graph: createHash('sha256').update(g).digest('hex'), form: g.readUInt32LE(8) ? 'mesh' : 'grid', source: g.subarray(32, 64).toString('hex'), nodes: g.readUInt32LE(64), links: g.readUInt32LE(68) };
+  return { ...graphs, receipt: Buffer.from(`${JSON.stringify(receipt)}\n`, 'utf8') };
+}

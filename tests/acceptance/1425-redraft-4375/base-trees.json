@@ -1,0 +1,2378 @@
+{
+ "338-canvas.canvas": {
+  "kind": "div",
+  "children": [
+   {
+    "kind": "Canvas",
+    "children": []
+   }
+  ]
+ },
+ "338-canvas": {
+  "kind": "div",
+  "children": []
+ },
+ "338-cap20.needs-you": {
+  "kind": "v_flex",
+  "children": [
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Needs you",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHM300GP83QANM5WDCWNNP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHNXK01C7MA759TY6A067E",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHQR604RSDCGT0XNF4YCAH",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHSJS0JPWS3RM039XYQSNS",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHVDC0Z4S4BBGH7GFPD952",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHX7Z0FNAJRF955NVKMG9M",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHZ2J04Z23DH6W50XQ2A84",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ0X50EAQCQZ73BR8VEX8J",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ2QR0QB676VKTSV2XNB40",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ4JB0HVWNWEBJSDKJ3455",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ87H07MNWWA7Q4AEDZN1C",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJA240SW17ZRA9J03NKYSW",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJBWQ0PEVQEWK18997336F",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJDQA0AQA7A53MHVBC3EFP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJFHX0HBZPRXE7PB8WSP8Z",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJN1P00Y2QKCG37JSPXQKY",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJPW90WFPZM3KB5SC2EGT1",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJRPW0278W412Z0G9XCRFQ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJTHF0G3F0RX9V9R3RAQQZ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJWC206E670JH89MEG9QWN",
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ "338-cap20": {
+  "kind": "div",
+  "children": []
+ },
+ "338-drop-folded.needs-you": {
+  "kind": "v_flex",
+  "children": [
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Needs you",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHM300GP83QANM5WDCWNNP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHNXK01C7MA759TY6A067E",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHQR604RSDCGT0XNF4YCAH",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHSJS0JPWS3RM039XYQSNS",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHVDC0Z4S4BBGH7GFPD952",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ87H07MNWWA7Q4AEDZN1C",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJA240SW17ZRA9J03NKYSW",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJBWQ0PEVQEWK18997336F",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJDQA0AQA7A53MHVBC3EFP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJN1P00Y2QKCG37JSPXQKY",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJPW90WFPZM3KB5SC2EGT1",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJRPW0278W412Z0G9XCRFQ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJTHF0G3F0RX9V9R3RAQQZ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK0180861FYX1QB7D4FH40",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK1VV0C16MFYY0FV9VS2MC",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK3PE07YZ30D3DDGHH7TAH",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK5H10C35HRB0K1WQ7ZGW3",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK7BM0KJTAA4KEFCSDT2CA",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKB0T0KWE4C5CFPMHW4J7R",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKCVD0NQS534YAM1ZTMWJ2",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKEP00AF27SH36Z7R1YMBQ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKGGK0MYVC1Z4PFPG8Q85H",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKJB60W8KQQYERE7QKXH5K",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKM5S08BX0Q7W6PAAZ9V33",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKP0C0326Y1A9RPQYVNGPG",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKQTZ0EDAQT02919ZW2SFR",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKSNJ0FM55WQBQPTSVJAPV",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKVG50GQC93ENP7EY121TD",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKXAR0Z44974EVGRASG9RG",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKZ5B04TEWTB5FFGVYNJJ9",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM0ZY0Q8HQF8XBV866MV02",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM2TH0NW7SS2F1197R3CFM",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM4N40Z3CSTTRFF8PNDT8E",
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ "338-drop-folded": {
+  "kind": "div",
+  "children": []
+ },
+ "338-hide-newest.needs-you": {
+  "kind": "v_flex",
+  "children": [
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Needs you",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHM300GP83QANM5WDCWNNP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHNXK01C7MA759TY6A067E",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHQR604RSDCGT0XNF4YCAH",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHSJS0JPWS3RM039XYQSNS",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHVDC0Z4S4BBGH7GFPD952",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHX7Z0FNAJRF955NVKMG9M",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHZ2J04Z23DH6W50XQ2A84",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ0X50EAQCQZ73BR8VEX8J",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ2QR0QB676VKTSV2XNB40",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ4JB0HVWNWEBJSDKJ3455",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ87H07MNWWA7Q4AEDZN1C",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJA240SW17ZRA9J03NKYSW",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJBWQ0PEVQEWK18997336F",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJDQA0AQA7A53MHVBC3EFP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJFHX0HBZPRXE7PB8WSP8Z",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJN1P00Y2QKCG37JSPXQKY",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJPW90WFPZM3KB5SC2EGT1",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJRPW0278W412Z0G9XCRFQ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJTHF0G3F0RX9V9R3RAQQZ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJWC206E670JH89MEG9QWN",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK0180861FYX1QB7D4FH40",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK1VV0C16MFYY0FV9VS2MC",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK3PE07YZ30D3DDGHH7TAH",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK5H10C35HRB0K1WQ7ZGW3",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK7BM0KJTAA4KEFCSDT2CA",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKB0T0KWE4C5CFPMHW4J7R",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKCVD0NQS534YAM1ZTMWJ2",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKEP00AF27SH36Z7R1YMBQ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKGGK0MYVC1Z4PFPG8Q85H",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKJB60W8KQQYERE7QKXH5K",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKM5S08BX0Q7W6PAAZ9V33",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKP0C0326Y1A9RPQYVNGPG",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKQTZ0EDAQT02919ZW2SFR",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKSNJ0FM55WQBQPTSVJAPV",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKVG50GQC93ENP7EY121TD",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKXAR0Z44974EVGRASG9RG",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKZ5B04TEWTB5FFGVYNJJ9",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM0ZY0Q8HQF8XBV866MV02",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM2TH0NW7SS2F1197R3CFM",
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ "338-hide-newest": {
+  "kind": "div",
+  "children": []
+ },
+ "338-home.home": {
+  "kind": "div",
+  "children": [
+   {
+    "kind": "text",
+    "text": "script home",
+    "children": []
+   }
+  ]
+ },
+ "338-home": {
+  "kind": "div",
+  "children": []
+ },
+ "338-line.line": {
+  "kind": "div",
+  "children": [
+   {
+    "kind": "text",
+    "text": "script line",
+    "children": []
+   }
+  ]
+ },
+ "338-line": {
+  "kind": "div",
+  "children": []
+ },
+ "338-list-superseded.needs-you": {
+  "kind": "v_flex",
+  "children": [
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Needs you",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHM300GP83QANM5WDCWNNP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHNXK01C7MA759TY6A067E",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHQR604RSDCGT0XNF4YCAH",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHSJS0JPWS3RM039XYQSNS",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHVDC0Z4S4BBGH7GFPD952",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHX7Z0FNAJRF955NVKMG9M",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBHZ2J04Z23DH6W50XQ2A84",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ0X50EAQCQZ73BR8VEX8J",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ2QR0QB676VKTSV2XNB40",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ4JB0HVWNWEBJSDKJ3455",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ87H07MNWWA7Q4AEDZN1C",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJA240SW17ZRA9J03NKYSW",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJBWQ0PEVQEWK18997336F",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJDQA0AQA7A53MHVBC3EFP",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJFHX0HBZPRXE7PB8WSP8Z",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJN1P00Y2QKCG37JSPXQKY",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJPW90WFPZM3KB5SC2EGT1",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJRPW0278W412Z0G9XCRFQ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJTHF0G3F0RX9V9R3RAQQZ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJWC206E670JH89MEG9QWN",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK0180861FYX1QB7D4FH40",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK1VV0C16MFYY0FV9VS2MC",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK3PE07YZ30D3DDGHH7TAH",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK5H10C35HRB0K1WQ7ZGW3",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBK7BM0KJTAA4KEFCSDT2CA",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKB0T0KWE4C5CFPMHW4J7R",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKCVD0NQS534YAM1ZTMWJ2",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKEP00AF27SH36Z7R1YMBQ",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKGGK0MYVC1Z4PFPG8Q85H",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKJB60W8KQQYERE7QKXH5K",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKM5S08BX0Q7W6PAAZ9V33",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKP0C0326Y1A9RPQYVNGPG",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKQTZ0EDAQT02919ZW2SFR",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKSNJ0FM55WQBQPTSVJAPV",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKVG50GQC93ENP7EY121TD",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKXAR0Z44974EVGRASG9RG",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBKZ5B04TEWTB5FFGVYNJJ9",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM0ZY0Q8HQF8XBV866MV02",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM2TH0NW7SS2F1197R3CFM",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBM4N40Z3CSTTRFF8PNDT8E",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "ask:01MCBJ6CY0S5TFRN0HAK47E2C4",
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ "338-list-superseded": {
+  "kind": "div",
+  "children": []
+ },
+ "338-needs-you.needs-you": {
+  "kind": "v_flex",
+  "children": [
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Needs you",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Authority ask 1 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Unblock ask 2 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Taste ask 3 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Exception ask 4 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Choice ask 5 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Definition ask 6 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Authority ask 7 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Unblock ask 8 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Taste ask 9 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Exception ask 10 in folding: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Definition ask 12 in merge: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Authority ask 13 in merge: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Unblock ask 14 in merge: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Taste ask 15 in merge: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Exception ask 16 in merge: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Definition ask 18 in release: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Authority ask 19 in release: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Unblock ask 20 in release: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Taste ask 21 in release: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Exception ask 22 in release: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Choice ask 23 in docs: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Definition ask 24 in docs: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Authority ask 25 in docs: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Unblock ask 26 in docs: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Taste ask 27 in docs: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Exception ask 28 in review: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Choice ask 29 in review: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Definition ask 30 in review: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Authority ask 31 in review: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Unblock ask 32 in review: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Taste ask 33 in migrate: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Exception ask 34 in migrate: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Choice ask 35 in migrate: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Definition ask 36 in migrate: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Authority ask 37 in migrate: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Unblock ask 38 in design: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Taste ask 39 in design: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Exception ask 40 in design: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Choice ask 41 in design: go ahead?",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Definition ask 42 in design: go ahead?",
+      "children": []
+     }
+    ]
+   }
+  ]
+ },
+ "338-needs-you": {
+  "kind": "div",
+  "children": []
+ },
+ "338-sidebar.sidebar": {
+  "kind": "div",
+  "children": [
+   {
+    "kind": "text",
+    "text": "script sidebar",
+    "children": []
+   }
+  ]
+ },
+ "338-sidebar": {
+  "kind": "div",
+  "children": []
+ },
+ "338-tab.tab": {
+  "kind": "div",
+  "children": [
+   {
+    "kind": "text",
+    "text": "script tab",
+    "children": []
+   }
+  ]
+ },
+ "338-tab": {
+  "kind": "div",
+  "children": []
+ },
+ "claude-code": {
+  "kind": "v_flex",
+  "children": [
+   {
+    "kind": "v_flex",
+    "children": [
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "text",
+        "text": "AAPL",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "227.95",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "+0.00%",
+        "children": []
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "text",
+        "text": "MSFT",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "432.16",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "+0.00%",
+        "children": []
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "text",
+        "text": "NVDA",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "139.09",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "+0.00%",
+        "children": []
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "text",
+        "text": "TSLA",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "219.28",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "+0.00%",
+        "children": []
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "text",
+        "text": "AMZN",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "187.81",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": " ",
+        "children": []
+       },
+       {
+        "kind": "text",
+        "text": "+0.00%",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Selected: AAPL",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "h_flex",
+    "children": [
+     {
+      "kind": "div",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Tick 0",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "Button",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Next",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "Button",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Alert above",
+      "children": []
+     }
+    ]
+   },
+   {
+    "kind": "v_flex",
+    "children": []
+   }
+  ]
+ },
+ "codex": {
+  "kind": "h_flex",
+  "children": [
+   {
+    "kind": "v_flex",
+    "children": [
+     {
+      "kind": "div",
+      "children": [
+       {
+        "kind": "text",
+        "text": "Watchlist",
+        "children": []
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "AAPL",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "227.95",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "+0.00%",
+          "children": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "MSFT",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "432.16",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "+0.00%",
+          "children": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "NVDA",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "139.09",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "+0.00%",
+          "children": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "TSLA",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "219.28",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "+0.00%",
+          "children": []
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "kind": "Button",
+      "children": [
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "AMZN",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "187.81",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "+0.00%",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "kind": "v_flex",
+    "children": [
+     {
+      "kind": "div",
+      "children": [
+       {
+        "kind": "text",
+        "text": "Selected: AAPL",
+        "children": []
+       }
+      ]
+     },
+     {
+      "kind": "div",
+      "children": [
+       {
+        "kind": "Canvas",
+        "children": []
+       }
+      ]
+     },
+     {
+      "kind": "h_flex",
+      "children": [
+       {
+        "kind": "div",
+        "children": [
+         {
+          "kind": "text",
+          "text": "Tick 0",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "Button",
+        "children": [
+         {
+          "kind": "text",
+          "text": "Next",
+          "children": []
+         }
+        ]
+       },
+       {
+        "kind": "Button",
+        "children": [
+         {
+          "kind": "text",
+          "text": "Alert above",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ },
+ "sample": {
+  "kind": "v_flex",
+  "children": [
+   {
+    "kind": "div",
+    "children": [
+     {
+      "kind": "text",
+      "text": "Weather",
+      "children": []
+     }
+    ]
+   }
+  ]
+ }
+}

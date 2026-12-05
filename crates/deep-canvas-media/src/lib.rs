@@ -2,6 +2,8 @@
 //! picture's clock). Audio runs through our own code with pinned math, so output is identical for
 //! the same build and CPU architecture.
 
+#[cfg(test)]
+use deep_fonts as _;
 pub mod air;
 pub mod analysis;
 pub mod captions;

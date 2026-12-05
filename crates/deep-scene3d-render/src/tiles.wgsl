@@ -70,7 +70,7 @@ fn tile_lit(l: Local, world: vec3<f32>, n: vec3<f32>, px: vec2<f32>) -> f32 {
     // The tile's own texel biases the point; the filter's is fixed in world units.
     let texel = 2.0 * l.info.z * dist / l.size.z;
     let fixed = 2.0 * l.info.z * dist / lights.local_size.x;
-    let bias = 1e-5;
+    let bias = local_bias(l, texel);
     let p = world + n * 1.5 * texel - ray * texel;
     let t = local_tap(l, p);
     if !inside_map(t) {

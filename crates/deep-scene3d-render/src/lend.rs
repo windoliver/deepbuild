@@ -14,7 +14,7 @@ use super::*;
 #[derive(Clone, Default, PartialEq)]
 pub struct Bound {
     dfg: Option<wgpu::Buffer>,
-    views: [Option<wgpu::TextureView>; 5],
+    views: [Option<wgpu::TextureView>; 3],
 }
 
 impl Renderer {
@@ -27,6 +27,7 @@ impl Renderer {
         swap(&mut self.env.cube, &mut view.env.cube);
         swap(&mut self.env.to, &mut view.env.to);
         swap(&mut self.env.bg, &mut view.env.bg);
+        swap(&mut self.env.pair, &mut view.env.pair);
         self.lend_look(view);
     }
 
@@ -70,14 +71,11 @@ impl Renderer {
 
     /// The shared resources the lights' group would bind now.
     pub(super) fn shared_bound(&self) -> Bound {
-        let cube = |c: &Option<env::Cube>| c.as_ref().map(|c| c.view.clone());
         Bound {
             dfg: Some(self.dfg_buffer.clone()),
             views: [
-                cube(&self.env.cube),
-                cube(&self.env.to),
-                cube(&self.env.bg[0]),
-                cube(&self.env.bg[1]),
+                self.env.pair.clone(),
+                self.env.air.view_made(),
                 Some(self.ies.view.clone()),
             ],
         }
