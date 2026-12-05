@@ -1,7 +1,5 @@
 {
   "comparison": {
-    "packages/hub/src/answer-delivery.ts meta.agent === 'paseo'": 3,
-    "packages/hub/src/answer-delivery.ts session.agent !== 'paseo'": 1,
     "packages/hub/src/core.ts agent === 'claude'": 1,
     "packages/hub/src/core.ts agent === 'codex'": 1,
     "packages/hub/src/core.ts live.agent === 'claude-code'": 1,
@@ -12,7 +10,6 @@
     "packages/hub/src/core.ts meta.agent === 'pi'": 1,
     "packages/hub/src/core.ts s.agent === 'claude'": 1,
     "packages/hub/src/core.ts s.agent === 'codex'": 1,
-    "packages/hub/src/hub-shared.ts meta.agent === 'codex'": 1,
     "packages/hub/src/kinds.ts of.agent === 'codex'": 1,
     "packages/hub/src/mcp-operations.ts ?.agent === 'codex'": 1,
     "packages/hub/src/server.ts agent === 'claude-code'": 2,
@@ -27,18 +24,12 @@
     "packages/hub/src/session-state.ts meta.agent === 'paseo'": 1,
     "packages/hub/src/session-state.ts meta.agent === 'pi'": 1,
     "packages/hub/src/session-state.ts session.agent === 'codex'": 1,
-    "packages/hub/src/session-state.ts session.agent === 'pi'": 1,
-    "packages/hub/src/siblings.ts m.agent === 'claude'": 1,
-    "packages/hub/src/siblings.ts m.agent === 'claude-code'": 1
+    "packages/hub/src/session-state.ts session.agent === 'pi'": 1
   },
   "set": {},
-  "sql": {
-    "packages/hub/src/stop-judging.ts agent = 'codex'": 1,
-    "packages/hub/src/stop-judging.ts e.agent = 'codex'": 1
-  },
+  "sql": {},
   "registry": {
     "packages/hub/src/paseo-reading.ts coverage('paseo'": 1,
-    "packages/hub/src/paseo-reading.ts coveredBy('paseo'": 1,
-    "packages/hub/src/stop-judging.ts coveredBy('codex'": 1
+    "packages/hub/src/paseo-reading.ts coveredBy('paseo'": 1
   }
 }
