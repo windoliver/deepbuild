@@ -1,12 +1,12 @@
-# #448's blind redraft: lux read scene-referred, the sphere sized by its diameter, step IDs in lowercase
+# #448's blind redraft: lux read scene-referred, the sphere sized by its diameter, step IDs in lowercase, contact timed against its own policy
 
 Redrafted blind at `2dbca067f` (the base `2d3d772a4` plus the first suite in `../448`) from issue #448, AGENTS.md and
 the first suite, by a job that never saw an implementation of #448, any other worktree, branch, stash or pull request.
-Nothing under `../448` is edited; these five test files stand beside it for the owner to swap in.
+Nothing under `../448` is edited; these six test files stand beside it for the owner to swap in.
 
 ## What it redrafts, and why
 
-Five of the first suite's criteria rest on three assumptions the base contradicts:
+Six of the first suite's criteria rest on four assumptions the base contradicts:
 
 1. **The `linear` target is scene-referred.** view3d writes `targets: ['linear']` in
    `crates/deep-gpu-layer/src/view3d/captured.rs` from the radiance before the look's exposure, so the look passed with
@@ -23,6 +23,14 @@ Five of the first suite's criteria rest on three assumptions the base contradict
    "operator_type: a step ID is lowercase letters, digits and _". The first suite's checker operator, in AC4 and AC11,
    names a step `isOdd`, so a correct program refuses the checker document before it draws. Here that step is `is_odd`;
    no other step ID or value changes.
+4. **Naming any `light_policy` turns on its named defaults.** `policy()` in `crates/deep-canvas-scene3d/src/sets.rs`
+   takes `Shadowing::named()` (`light/shadowing.rs`: PCSS soft shadows on the key sun) for a document that names a
+   `light_policy`, and `Shadowing::default()` (the sun's tent) for one that names none. The first suite's AC10 gave its
+   contact-on documents `light_policy: { contact }` and its contact-off documents no `light_policy`, so "contact adds"
+   also timed the sun's switch from the tent to PCSS (about 2 ms at 1080p on this Mac), and the shading test compared
+   PCSS with the tent. Here every AC10 document names a `light_policy`: `{ contact: { length: 0.3, samples: 16 } }` with
+   contact on, `{}` without, so the two differ only by `contact`, in the cost test, the shading test, the bare floor and
+   the texel probe.
 
 | Criterion | File | Changed from `../448` |
 |---|---|---|
@@ -30,6 +38,7 @@ Five of the first suite's criteria rest on three assumptions the base contradict
 | AC4 `#448.a80cc996` | `ac4-caustic-filter.test.ts` | the checker's and the filter of 2's lux read scene-referred; the checker's step `isOdd` renamed `is_odd` |
 | AC7 `#448.f0497754` | `ac7-area-closed-forms.test.ts` | closed-form lux and the 0 lx behind the plane read scene-referred |
 | AC9 `#448.c63c10d9` | `ac9-sky-ambient.test.ts` | the sphere sized by `size` 2 for radius 1 (it already read π L, unscaled) |
+| AC10 `#448.0a91a3dd` | `ac10-contact-shadows.test.ts` | contact off is `light_policy: {}`, not no policy; the issue's values are kept: at most 10% and at least 50% of unshadowed radiance within 1 cm of the base edge, within 0.5% beyond 0.3 m, seek equals play, under 0.4 ms of GPU at 1080p |
 | AC11 `#448.b21c12c5` | `ac11-taste.test.ts` | only the checker's step `isOdd` renamed `is_odd`; it writes the same fifteen pictures to `docs/evidence/448/` and reads the same `tests/acceptance/448/TASTE.json` with the same fields (`../448/README.md`, The taste call), so one taste call serves both suites |
 
 Everything else is the first suite's, token for token: the fixtures, the cameras, the issue's expected values

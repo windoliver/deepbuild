@@ -70,3 +70,24 @@
 #
 # So the base refuses `shadow: colored` before any operator check, as expected; the step rename can't be seen failing or
 # passing here, only on a program that accepts `shadow: colored`.
+#
+# Third run, after ac10-contact-shadows.test.ts was added (AC10: contact off is `light_policy: {}`, not no policy): only
+# that file, once, with this tree's deep-gpu already built.
+#
+#   ... node node_modules/vitest/vitest.mjs run --root tests/acceptance/448-redraft --no-file-parallelism --testTimeout=600000 \
+#   ac10-contact-shadows
+#
+# Started 15:47 local at load 45.9 47.5 64.5; the file took 164.8 s. 1 file failed, 2 tests failed (exit 1). `contact`
+# exists at the base, so both tests drew and failed on their own readings, not on a refusal:
+#
+# AC10 #448.0a91a3dd
+#   FAIL  a 2 cm cube under a 30° sun with 5 cm cascade texels ...: 18 floor points within 1 cm of the shadowed base edge,
+#         the two rows farthest from it (z -0.0195 and -0.0185, x -0.008 to 0.008), read 100.0% of their
+#         unshadowed radiance with contact on, not at most 10%. Every point read at least 50% with contact off, and every
+#         point beyond 0.3 m along the light read within 0.5% on and off; neither check printed a failure.
+#   FAIL  contact shadows seek as they play and add under 0.4 ms of GPU at 1080p: frame 4 played equals it sought (no
+#         failure printed), and the one timing reading is
+#         AC10 #448.0a91a3dd: contact shadows add 3.103 ms of GPU at 1080p at load 35.9 44.4 60.3
+#         against the same named light_policy without contact, so the 3.1 ms is the base's contact pass alone, not the
+#         sun's switch from the tent to PCSS. It is one reading under load (AGENTS.md, Delivery: best effort); it was not
+#         rerun.
