@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the release deep-gpu with cargo into this checkout's target/ and times 16 lights and 4,096 occluder segments at 1920 × 1080 by film2d's GPU ms a frame on Metal, five runs after a warm-up judged by judgeLimit on each run's idle cores", "timed": ["budget.test.ts"] }
