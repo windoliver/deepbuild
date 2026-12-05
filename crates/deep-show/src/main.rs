@@ -1400,6 +1400,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_parents_only" => Planted::RefsParentsOnly,
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
+                "prices_pixels_alone" => Planted::PricesPixelsAlone,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,

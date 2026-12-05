@@ -32,9 +32,10 @@ pub struct Terms {
     pub ns_per_px: f64,
     pub bytes_per_item: f64,
     pub bytes_per_px: f64,
+    pub ns_per_pass: f64,
 }
 
-const TERMS: [&str; 7] = [
+const TERMS: [&str; 8] = [
     "ns_per_item",
     "ns_per_vertex",
     "ns_per_glyph",
@@ -42,6 +43,7 @@ const TERMS: [&str; 7] = [
     "ns_per_px",
     "bytes_per_item",
     "bytes_per_px",
+    "ns_per_pass",
 ];
 
 impl Terms {
@@ -55,7 +57,15 @@ impl Terms {
             ns_per_px: n(TERMS[4]),
             bytes_per_item: n(TERMS[5]),
             bytes_per_px: n(TERMS[6]),
+            ns_per_pass: n(TERMS[7]),
         }
+    }
+
+    pub fn priced_at_nothing(&self) -> bool {
+        self.ns_per_px <= FLOOR_NS_PER_PX
+            && self.ns_per_vertex == 0.0
+            && self.ns_per_item == 0.0
+            && self.ns_per_pass == 0.0
     }
 
     /// A glyph's cost in a frame: warm where it is measured apart, since a run is shaped once.
@@ -77,6 +87,7 @@ impl Terms {
             self.ns_per_px,
             self.bytes_per_item,
             self.bytes_per_px,
+            self.ns_per_pass,
         ];
         let map: Map<String, Value> = TERMS
             .iter()
@@ -87,6 +98,8 @@ impl Terms {
         Value::Object(map)
     }
 }
+
+pub const FLOOR_NS_PER_PX: f64 = 0.0001;
 
 /// The Cargo profiles that optimize every crate: what a coefficient file's build must be.
 pub const OPTIMIZED: [&str; 2] = ["release", "bench"];
@@ -160,6 +173,7 @@ impl Coefficients {
             t.ns_per_glyph *= factor;
             t.ns_per_glyph_warm *= factor;
             t.ns_per_px *= factor;
+            t.ns_per_pass *= factor;
         }
         out
     }
@@ -278,11 +292,17 @@ impl Estimate {
             .min_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)))
     }
 
-    /// The `n` items that cost the most, the costliest first, ties by ID.
+    /// The `n` items and passes that cost the most, the costliest first, ties by name.
     pub fn top(&self, n: usize) -> Vec<String> {
-        let mut list: Vec<&(String, f64)> =
-            self.by_item.iter().filter(|(_, ns)| *ns > 0.0).collect();
-        list.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let passes = self.passes.iter().map(|p| (&p.id, p.cpu_ns + p.gpu_ns));
+        let mut list: Vec<(&String, f64)> = self
+            .by_item
+            .iter()
+            .map(|(id, ns)| (id, *ns))
+            .chain(passes)
+            .filter(|(_, ns)| *ns > 0.0)
+            .collect();
+        list.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0)));
         list.into_iter().take(n).map(|(id, _)| id.clone()).collect()
     }
 }
@@ -586,12 +606,13 @@ pub(crate) fn estimate_by(
         }
         for pass in &m.shapes.passes {
             let t = coefficients.get(&pass.name);
-            gpu_ns += t.ns_per_px * px;
+            let own_ns = t.ns_per_pass + t.ns_per_px * px;
+            gpu_ns += own_ns;
             bytes += t.bytes_per_px * px;
             out.passes.push(ItemCost {
                 id: pass.name.clone(),
                 cpu_ns: 0.0,
-                gpu_ns: t.ns_per_px * px,
+                gpu_ns: own_ns,
                 bytes: t.bytes_per_px * px,
             });
             for &i in &drawn {

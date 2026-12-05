@@ -52,6 +52,7 @@ pub enum Planted {
     RefsReadOneLayer,
     /// #1801: `cost` leaves out the assets, which items share by their hash.
     CostWithoutSharedAssets,
+    PricesPixelsAlone,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
@@ -1780,6 +1781,11 @@ impl<'a> Hub<'a> {
                             .scaled(machine_factor(self.scenario.machine.as_ref()));
                         check_costed(&doc, &self.startup.sealed, &coefficients)
                     }
+                    Some(Planted::PricesPixelsAlone) => check_costed(
+                        &doc,
+                        &self.startup.sealed,
+                        &pixels_alone(&self.startup.sealed.costs),
+                    ),
                     _ => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
                 let check_ms = started.elapsed().as_secs_f64() * 1000.0;
@@ -2322,3 +2328,11 @@ impl<'a> Hub<'a> {
 
 /// A revision's check time and its `kind_rules` check's own time, when asked for (#202), in ms.
 type CheckTimes = (f64, Option<Map<String, Value>>);
+
+pub(crate) fn pixels_alone(costs: &deep_canvas::cost::Coefficients) -> deep_canvas::cost::Coefficients {
+    let mut out = costs.clone();
+    for t in out.terms.values_mut() {
+        t.ns_per_pass = 0.0;
+    }
+    out
+}

@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
-import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
+import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, fitPass, FLOORS, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
 import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
@@ -300,15 +300,13 @@ workloads.costs = () => {
       const large = passTimes(dir, sceneDoc({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 }));
       const many = passTimes(dir, sceneDoc({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 }));
       for (const pass of Object.keys(PASS_BYTES)) {
-        const perPx = Math.max((large[pass] - small[pass]) / (1024 * 1024 - 256 * 256), 0.0001);
         const perVertex = Math.max((many[pass] - small[pass]) / ((64 - 8) * 24), 0);
-        terms[pass] = { ns_per_px: Number(perPx.toFixed(4)), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
+        terms[pass] = { ...fitPass({ px: 256 * 256, ns: small[pass] }, { px: 1024 * 1024, ns: large[pass] }), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
       }
       const fxSmall = effectTimes(dir, [256, 256]);
       const fxLarge = effectTimes(dir, [1024, 1024]);
       for (const pass of Object.keys(EFFECT_BYTES)) {
-        const perPx = Math.max((fxLarge[pass] - fxSmall[pass]) / (1024 * 1024 - 256 * 256), 0.0001);
-        terms[pass] = { ns_per_px: Number(perPx.toFixed(4)), bytes_per_px: EFFECT_BYTES[pass] };
+        terms[pass] = { ...fitPass({ px: 256 * 256, ns: fxSmall[pass] }, { px: 1024 * 1024, ns: fxLarge[pass] }), bytes_per_px: EFFECT_BYTES[pass] };
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
@@ -322,6 +320,20 @@ workloads.costs = () => {
     writeFileSync(COSTS, `${JSON.stringify({ fingerprint: { model, chip, memoryBytes, macosBuild }, build: measured.build, terms }, null, 2)}\n`);
   }
   console.log(JSON.stringify(report));
+};
+
+workloads['costs-fit'] = () => {
+  const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
+  const readings = JSON.parse(readFileSync(arg('--readings'), 'utf8'));
+  const file = JSON.parse(readFileSync(COSTS, 'utf8'));
+  for (const [pass, ns] of Object.entries(readings)) {
+    const { ns_per_px, ns_per_pass, ...rest } = file.terms[pass] ?? {};
+    const fit = fitPass({ px: 256 * 256, ns: ns[256] }, { px: 1024 * 1024, ns: ns[1024] });
+    if (planted() === 'keeps_slope_alone') delete fit.ns_per_pass;
+    file.terms[pass] = { ...rest, ...fit };
+  }
+  writeFileSync(arg('--out'), `${JSON.stringify(file, null, 2)}\n`);
+  console.log(JSON.stringify(Object.fromEntries(Object.keys(readings).map((pass) => [pass, file.terms[pass]]))));
 };
 
 // The perf lane's record for each budget class (issue #379; canvas primitives: The cost model, "Cold, warm and
