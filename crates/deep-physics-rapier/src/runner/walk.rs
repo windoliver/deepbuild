@@ -36,6 +36,14 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
             run.kit_planted = Planted::CountsExcludedPassed;
             return true;
         }
+        "acceleration_over_frame" => {
+            run.acceleration = deep_canvas_physics::reading::Planted::OverFrame;
+            return true;
+        }
+        "acceleration_across_launch" => {
+            run.acceleration = deep_canvas_physics::reading::Planted::AcrossInputs;
+            return true;
+        }
         "slope_limit_ignored" => Twin::SlopeIgnored,
         "checkpoint_drops_vertical" => Twin::CheckpointWithoutVertical,
         "character_as_kinematic" => Twin::PlainKinematic,
@@ -56,7 +64,10 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
 pub(super) fn readings(
     b: &Rapier,
     w: &World,
-    joints: &[deep_canvas_physics::backend::JointState],
+    (joints, inputs): (
+        &[deep_canvas_physics::backend::JointState],
+        Option<&Vec<deep_canvas_physics::backend::Input>>,
+    ),
     t: &mut super::Trace,
 ) -> Vec<CharacterState> {
     let walkers = b.characters();
@@ -72,7 +83,13 @@ pub(super) fn readings(
             e.1.push([f64::from(u8::from(on)), 0.0]);
         }
     }
-    deep_canvas_physics::reading::take(b, w, joints, &walkers, &mut t.values);
+    deep_canvas_physics::reading::take(
+        b,
+        w,
+        (joints, &walkers),
+        (&mut t.change, inputs.map_or(&[][..], Vec::as_slice)),
+        &mut t.values,
+    );
     walkers
 }
 

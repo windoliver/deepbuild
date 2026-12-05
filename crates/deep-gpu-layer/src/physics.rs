@@ -76,6 +76,7 @@ pub(crate) fn bake(
             &reply,
             &frames,
             false,
+            Default::default(),
             &mut channels,
         )
         .map_err(

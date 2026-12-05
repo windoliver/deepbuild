@@ -299,7 +299,14 @@ const RULES: &[(&str, Rule)] = &[
 
 /// Reads `doc`, a world document, or returns every refusal it raised, each at its path.
 pub fn read(doc: &Value) -> Result<World, Vec<Refusal>> {
-    let mut r = Reader::default();
+    read_planted(doc, crate::Planted::default())
+}
+
+pub fn read_planted(doc: &Value, planted: crate::Planted) -> Result<World, Vec<Refusal>> {
+    let mut r = Reader {
+        planted,
+        ..Reader::default()
+    };
     let w = r.world(doc);
     if r.out.is_empty() {
         Ok(w)
@@ -315,6 +322,7 @@ struct Reader {
     flat: bool,
     seed: u64,
     flats: BTreeMap<String, Flat>,
+    planted: crate::Planted,
 }
 
 fn join(path: &str, key: &str) -> String {
