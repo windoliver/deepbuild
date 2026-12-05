@@ -79,7 +79,7 @@ pub(super) fn readings(
         b,
         w,
         (joints, &walkers),
-        (&mut t.change, inputs.map_or(&[], Vec::as_slice)),
+        (&mut t.change, inputs.map_or(&[][..], Vec::as_slice)),
         &mut t.values,
     );
     walkers
