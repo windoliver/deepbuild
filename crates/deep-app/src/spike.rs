@@ -183,7 +183,7 @@ impl Render for Spike {
             .bg(chrome.ground)
             .text_color(chrome.ink_primary)
             .text_sm() // size-literal-exception: the #337 spike window, in no shipped build (#1172); review 2027-04-30
-            .child(views::title_bar(window))
+            .child(crate::title_bar::bar(window))
             .child(
                 div()
                     .flex_1()

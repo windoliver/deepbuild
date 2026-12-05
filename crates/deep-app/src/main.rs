@@ -310,7 +310,7 @@ fn main() {
             window_bounds: Some(bounds),
             display_id,
             window_min_size: Some(deep_app::frame::smallest()),
-            ..gpui_kit::component::TitleBar::window_options()
+            ..deep_app::title_bar::window_options()
         };
         let opener = deep_app::installed::opener();
         let palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>> = Default::default();

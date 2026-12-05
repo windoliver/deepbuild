@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 #[path = "lists_1477/table/mod.rs"]
 mod table;
 
-use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableState};
+use gpui_kit::base::{Table as KitTable, TableCell, TableRow};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::*;
 use serde_json::{json, Value as Json};
@@ -308,34 +308,36 @@ impl Rows for Counted {
     }
 }
 
-/// The kit's table with a Rust delegate.
-struct KitRows {
-    cells: Vec<SharedString>,
+/// The kit's semantic table, its rows a uniform list drawn from Rust.
+fn kit_table(cells: Rc<Vec<SharedString>>) -> AnyElement {
+    let rows = cells.len() / COLUMNS;
+    KitTable::new("kit-table")
+        .row_count(rows)
+        .column_count(COLUMNS)
+        .size_full()
+        .child(
+            uniform_list("rows", rows, move |range, _, _| {
+                range
+                    .map(|r| {
+                        TableRow::new(("row", r), r + 1)
+                            .flex()
+                            .h(px(ROW as f32))
+                            .cursor_default()
+                            .children((0..COLUMNS).map(|c| {
+                                TableCell::new(("cell", c), c + 1)
+                                    .w(px(WIDTH))
+                                    .child(cells[r * COLUMNS + c].clone())
+                            }))
+                    })
+                    .collect()
+            })
+            .size_full(),
+        )
+        .into_any_element()
 }
 
-impl TableDelegate for KitRows {
-    fn columns_count(&self, _: &App) -> usize {
-        COLUMNS
-    }
-    fn rows_count(&self, _: &App) -> usize {
-        self.cells.len() / COLUMNS
-    }
-    fn column(&self, c: usize, _: &App) -> Column {
-        Column::new(format!("c{c}"), format!("c{c}")).width(px(WIDTH))
-    }
-    fn render_td(
-        &mut self,
-        r: usize,
-        c: usize,
-        _: &mut Window,
-        _: &mut Context<TableState<Self>>,
-    ) -> impl IntoElement {
-        self.cells[r * COLUMNS + c].clone()
-    }
-}
-
-/// The panel arm's script: the same rows through the toolkit's DataTable and its `render_cell`, which the panel guest
-/// refuses before it loads (#4375).
+/// The panel arm's script: the same rows through a DataTable and its `render_cell`, which the panel guest refuses before
+/// it loads (#4375).
 const PANEL: &str = r#"import { View, div } from "gpui-kit";
 import { DataTableState, DataTable } from "gpui-component";
 const KEYS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"];
@@ -357,7 +359,7 @@ export default class App extends View {
 
 enum Body {
     Blank,
-    Kit(Entity<TableState<KitRows>>),
+    Kit(Rc<Vec<SharedString>>),
     Panel(AnyView),
     Ours(Entity<TableView>),
 }
@@ -405,7 +407,7 @@ impl Render for Bench {
                     ));
                 }
                 // A table arm counts only while its table draws rows: the last frame's hit test at the pointer must
-                // reach one of its rows. gpui-shell turns a panel's rows it refuses into a line of error text.
+                // reach one of its rows.
                 if r.seen_problem.is_none() && matches!(self.body, Body::Kit(_) | Body::Panel(_)) {
                     let at = point(px(WINDOW.0 / 2.), px(WINDOW.1 / 2.));
                     let row = window
@@ -414,7 +416,7 @@ impl Render for Bench {
                         .any(|hit| format!("{:?}", hit.element).contains("\"row\""));
                     if !row {
                         r.missed = Some(match self.body {
-                            Body::Panel(_) => "the panel's table drew no rows: gpui-shell refuses its 100,000 rows of 8 columns (it caps a component's data at 10,000 array items, 4,096 nodes and 1,024 object keys, so a panel's DataTable holds at most 127 such rows) and shows the error instead".into(),
+                            Body::Panel(_) => "the panel's table drew no row under the pointer".into(),
                             _ => "the kit's table drew no row under the pointer".into(),
                         });
                     }
@@ -500,7 +502,7 @@ impl Render for Bench {
         .size_0();
         let body: AnyElement = match &self.body {
             Body::Blank => div().into_any_element(),
-            Body::Kit(t) => DataTable::new(t).into_any_element(),
+            Body::Kit(cells) => kit_table(cells.clone()),
             Body::Panel(v) => v.clone().into_any_element(),
             Body::Ours(v) => v.clone().into_any_element(),
         };
@@ -585,7 +587,7 @@ fn arm(name: &str) -> Json {
             let ours: Rc<RefCell<Option<Entity<TableView>>>> = Default::default();
             let body = match made.borrow_mut().take().expect("made once") {
                 Made::Blank => Body::Blank,
-                Made::Kit(cells) => Body::Kit(cx.new(|cx| TableState::new(KitRows { cells }, window, cx))),
+                Made::Kit(cells) => Body::Kit(Rc::new(cells)),
                 Made::Panel(dir) => {
                     let runtime = deep_app::new_runtime().expect("the panel runtime");
                     match deep_app::mount_panel_unheld(&runtime, &dir, window, cx) {
@@ -853,7 +855,7 @@ fn measure(out: &str, only: Option<Vec<String>>) -> i32 {
     let decision = format!("{word}: {why}{ours}; {citation}");
     let record = json!({
         "spike": 1477,
-        "what": "Long lists and tables in a real 1,200 × 700 window, 32 px rows, 8 columns, two rows (64 px) of scroll a frame, each arm in a process of its own: an empty window (blank), gpui-kit's DataTable with a Rust delegate (kit), the same through a panel's render_cell in gpui-shell (panel), a variable-height list at 10,000 and 100,000 rows, and, when built, ours. Update is the time from the root view's render to the end of its paint; allocations and CPU are the process's over the counted frames, per frame; working set is the physical footprint.",
+        "what": "Long lists and tables in a real 1,200 × 700 window, 32 px rows, 8 columns, two rows (64 px) of scroll a frame, each arm in a process of its own: an empty window (blank), gpui-kit's semantic table over a uniform list drawn from Rust (kit), a panel's DataTable through render_cell, which the in-process panel guest refuses (panel), a variable-height list at 10,000 and 100,000 rows, and, when built, ours. Update is the time from the root view's render to the end of its paint; allocations and CPU are the process's over the counted frames, per frame; working set is the physical footprint.",
         "arms": arms,
         "gpui_fast": { "issue": 1433, "record": RECORD_1433, "at": at, "reading": reading },
         "decision": decision,

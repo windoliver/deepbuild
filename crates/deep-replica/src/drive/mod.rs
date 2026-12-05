@@ -607,12 +607,6 @@ impl Replica {
             // A panel gets the clipboard its manifest declares, as its install card would grant it; nothing else. What
             // it writes lands in the replica's own clipboard, which never reaches your Mac.
             deep_app::hosted::grant_declared_clipboard();
-            let mode = if theme == "dark" {
-                gpui_kit::component::ThemeMode::Dark
-            } else {
-                gpui_kit::component::ThemeMode::Light
-            };
-            gpui_kit::component::Theme::change(mode, None, cx);
             // gpui's headless window always reports light, so the chrome is told the theme instead.
             deep_app::chrome::force_dark(Some(theme == "dark"));
             let options = WindowOptions {

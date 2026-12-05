@@ -112,6 +112,7 @@ mod sourced;
 pub mod spike;
 pub mod states;
 pub mod text;
+pub mod title_bar;
 pub mod views;
 pub mod welcome;
 pub mod words;

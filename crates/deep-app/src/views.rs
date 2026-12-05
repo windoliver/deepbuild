@@ -16,7 +16,6 @@ use gpui_kit::base::dock::{
     register_panel, DockArea, DockPlacement, Panel, PanelEvent, PanelInfo, PanelState,
 };
 use gpui_kit::base::ObservedElement;
-use gpui_kit::component::TitleBar;
 use gpui_kit::{prelude::FluentBuilder as _, *};
 
 use serde_json::{json, Value};
@@ -29,7 +28,7 @@ use crate::rows::{
     needs_you_heading, now_ms, row_element, status,
 };
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
-use crate::{bound, brand, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
+use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
 mod cached_panels;
 mod decided_page;
@@ -2971,29 +2970,6 @@ fn terminal_view(tab: &TerminalTab, chrome: &chrome::Chrome) -> AnyElement {
         .into_any_element()
 }
 
-/// The title bar with the mark, the small cut, drawn 24 px with the D at 18 px: the kit's Ink on the light bar, the
-/// look's ink on the dark one. In dark the bar takes the look's colors, so it can't stay light under a pale mark.
-pub fn title_bar(window: &Window) -> TitleBar {
-    let dark = chrome::is_dark(window);
-    let chrome = chrome::of(window);
-    let ink = if dark {
-        chrome.ink_primary
-    } else {
-        rgb(brand::INK).into()
-    };
-    // No line under the bar at rest: the list's edge is the window's one line (#1461).
-    let bar = TitleBar::new().border_b_0();
-    let bar = if dark { bar.bg(chrome.raised) } else { bar };
-    bar.child(
-        observed("title-bar-mark").flex().items_center().child(
-            svg()
-                .data(brand::TITLE_BAR_MARK)
-                .size(px(brand::TITLE_BAR_MARK_PX)) // size-literal-exception: the kit's artwork at brand/surfaces.json's size (#79); review 2027-04-30
-                .text_color(ink),
-        ),
-    )
-}
-
 thread_local! {
     /// The box at the foot of every page (#1461): one component, which the page shown draws.
     static BOX: RefCell<Option<Entity<crate::words::WordsBox>>> = const { RefCell::new(None) };
@@ -3266,7 +3242,7 @@ impl Render for Shell {
             .typed(s.body)
             // Issue #1434: the frame's guards go first, so every chrome effect after them is checked.
             .child(crate::chrome_fx::guards())
-            .children(self.title_bar.then(|| title_bar(window)))
+            .children(self.title_bar.then(|| crate::title_bar::bar(window)))
             .child(
                 div()
                     .flex_1()
