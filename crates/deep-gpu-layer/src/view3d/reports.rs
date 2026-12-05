@@ -32,6 +32,35 @@ pub(super) fn light_reports(
             .collect();
         frame.insert("clusters".into(), json!(rows));
     }
+    if args.atmosphere {
+        let counts = &drawn.counts;
+        let names = [
+            "transmittance",
+            "multiple_scattering",
+            "sky_view",
+            "aerial_perspective",
+        ];
+        let tables: Map<String, Value> = (counts.air.iter())
+            .flat_map(|t| names.iter().zip(t))
+            .map(|(name, (key, built))| {
+                (
+                    name.to_string(),
+                    json!({"key": format!("{key:016x}"), "built": built}),
+                )
+            })
+            .collect();
+        let sun = (counts.air_sun.as_ref()).map(|(light, transmittance, illuminance)| {
+            json!({"light": light, "transmittance": transmittance, "illuminance": illuminance})
+        });
+        frame.insert("atmosphere".into(), json!({"tables": tables, "sun": sun}));
+    }
+    if args.environment {
+        let e = drawn.counts.environment.map(|(key, fast, built, hash)| {
+            json!({"key": format!("{key:016x}"), "filter": if fast { "fast" } else { "ggx" },
+                   "built": built, "pixel_hash": hash.map(|h| format!("{h:016x}"))})
+        });
+        frame.insert("environment".into(), json!(e));
+    }
     if args.masks && capture && !noop {
         let mut rows = Vec::new();
         for c in choices.iter().filter(|c| c.bands.len() == 2) {
@@ -167,4 +196,28 @@ fn cover_points(scene: &Scene, item: &str, at: &[[f64; 2]], planted: Option<Plan
         })
     });
     Value::Array(rows.collect())
+}
+
+pub(super) fn cull_report(
+    frame: &mut Map<String, Value>,
+    app: &mut App,
+    out: &str,
+) -> Result<(), Value> {
+    let mut rows = Vec::new();
+    for r in session3::kept(app) {
+        let bytes: Vec<u8> = r.ids.iter().flat_map(|w| w.to_le_bytes()).collect();
+        let kept = write_named(out, &bytes, "u32")?;
+        rows.push(json!({
+            "item": r.item, "view": r.view, "batch": r.batch,
+            "count": r.ids.len(), "kept": kept,
+        }));
+    }
+    frame.insert("cull".into(), json!(rows));
+    let mut items = Vec::new();
+    for (view, kept) in session3::kept_items(app) {
+        let file = write_named(out, &serde_json::to_vec(&kept).unwrap_or_default(), "json")?;
+        items.push(json!({"view": view, "count": kept.len(), "kept": file}));
+    }
+    frame.insert("kept_items".into(), json!(items));
+    Ok(())
 }

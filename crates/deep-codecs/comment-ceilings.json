@@ -1,5 +1,5 @@
 {
-  "crates/deep-codecs/src/apple.rs": 36,
+  "crates/deep-codecs/src/apple.rs": 34,
   "crates/deep-codecs/src/apple/decoder.rs": 19,
   "crates/deep-codecs/src/apple/encoder.rs": 30,
   "crates/deep-codecs/src/apple/still.rs": 12,

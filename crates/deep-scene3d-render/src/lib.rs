@@ -7,22 +7,28 @@
 //! object-ID and depth targets and replays every batch's bundle; the output pass reads the linear
 //! target and writes the slot.
 
+pub mod air;
 mod albedo;
 pub mod ao;
 mod backdrop;
+pub mod captures;
 mod clear;
 pub mod clouds;
 mod cover;
 pub mod created;
 pub mod cull;
+#[cfg(target_arch = "wasm32")]
+mod cxx_new;
 mod cycle;
 mod diag;
 pub mod dof;
 pub mod env;
+mod env_frame;
 pub mod exposure;
 pub mod fill;
 pub mod flare;
 mod glass;
+mod grids;
 pub mod hdr;
 pub mod held;
 pub mod hidden;
@@ -50,6 +56,7 @@ mod records;
 mod set;
 mod shader_layout;
 pub mod shadow;
+pub mod shafts;
 pub mod sss;
 pub mod status;
 pub mod surface;
@@ -71,7 +78,7 @@ use deep_canvas_scene3d::light::{self, AlphaMode, LightKind, SHADED};
 use deep_canvas_scene3d::look::{Look3, ToneMap};
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
-use deep_canvas_scene3d::{clusters, cut, sky::Curve, sky::Fog};
+use deep_canvas_scene3d::{clusters, cut};
 use deep_gpu::degradations::{Bundle, Bundled as _, Pipelined as _};
 use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surface::FORMAT};
 
@@ -118,9 +125,13 @@ pub const FORWARD_FAR: f64 = 10_000.0;
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
     include_str!("cycle.wgsl"),
+    include_str!("area.wgsl"),
     include_str!("scene3d_labels_sky.wgsl"),
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
+    include_str!("grid.wgsl"),
+    include_str!("shafts.wgsl"),
+    include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
     include_str!("tint.wgsl"),
@@ -144,7 +155,7 @@ fn shader(planted: &Planted) -> String {
     if planted.ids_by_compacted_place {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
-    source
+    captures::planted_source(source, planted.captures)
 }
 
 /// #425's band masks out of the scene's shader, with the mask dump's stages.
@@ -478,6 +489,8 @@ struct LightsUniform {
     /// The fill lights' clusters and what their depth is measured from (#1634; fill.rs).
     fill: [f32; 4],
     fill_view: [f32; 4],
+    shafts: [f32; 4],
+    shaft_lights: [u32; 4],
 }
 }
 
@@ -521,6 +534,8 @@ struct EnvUniform {
     /// #3034: a frame under water, and the color deep water takes ([`water::under`]).
     under: [f32; 4],
     under_color: [f32; 4],
+    air: [f32; 4],
+    air_light: [f32; 4],
 }
 }
 
@@ -1429,11 +1444,13 @@ struct EnvState {
     sampler: wgpu::Sampler,
     /// The cascades' comparison sampler (#422), kept here beside the lights' other sampler.
     compare: wgpu::Sampler,
-    stub: wgpu::TextureView,
     cube: Option<env::Cube>,
     to: Option<env::Cube>,
     /// The blurred background's cubes (#426), from and to: one mip at the blur's roughness.
     bg: [Option<env::Cube>; 2],
+    pair: Option<wgpu::TextureView>,
+    pair_stub: wgpu::TextureView,
+    air: air::Air,
 }
 
 /// A camera as the effects read it: world to clip (column-major), the eye and the near plane.
@@ -1520,14 +1537,17 @@ fn instance(
     }
 }
 
-/// A fragment-stage layout entry for a filterable cube texture.
-fn cube_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+/// A fragment-stage layout entry for a filterable float texture of the given dimension.
+fn air_entry(
+    binding: u32,
+    view_dimension: wgpu::TextureViewDimension,
+) -> wgpu::BindGroupLayoutEntry {
     wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::FRAGMENT,
         ty: wgpu::BindingType::Texture {
             sample_type: wgpu::TextureSampleType::Float { filterable: true },
-            view_dimension: wgpu::TextureViewDimension::Cube,
+            view_dimension,
             multisampled: false,
         },
         count: None,
@@ -1999,7 +2019,7 @@ impl Renderer {
                     },
                     count: None,
                 },
-                cube_entry(3),
+                air_entry(3, wgpu::TextureViewDimension::CubeArray),
                 wgpu::BindGroupLayoutEntry {
                     binding: 4,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -2007,10 +2027,9 @@ impl Renderer {
                     count: None,
                 },
                 uniform(5, wgpu::ShaderStages::FRAGMENT),
-                cube_entry(6),
-                // The blurred background's own cubes (#426), from and to.
-                cube_entry(18),
-                cube_entry(19),
+                grids::entries()[1],
+                grids::entries()[0],
+                air_entry(19, wgpu::TextureViewDimension::D2),
                 wgpu::BindGroupLayoutEntry {
                     binding: 7,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -2082,6 +2101,17 @@ impl Renderer {
                 tint::entry(),
                 inset::entry(),
                 cover::entry(),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 23,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::CubeArray,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                uniform(24, wgpu::ShaderStages::FRAGMENT),
             ],
         });
         let oit = oit::Oit::new(d);
@@ -2109,6 +2139,9 @@ impl Renderer {
         });
         let env = EnvState {
             prefilter: env::Prefilter::new(d),
+            pair: None,
+            pair_stub: env::Prefilter::stub_of(d, wgpu::TextureViewDimension::CubeArray),
+            air: air::Air::new(d),
             buffer: uniform_buffer("scene3d env", std::mem::size_of::<EnvUniform>()),
             sampler: d.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("scene3d env"),
@@ -2124,7 +2157,6 @@ impl Renderer {
                 compare: Some(wgpu::CompareFunction::LessEqual),
                 ..Default::default()
             }),
-            stub: env::Prefilter::stub(d),
             cube: None,
             to: None,
             bg: [None, None],
@@ -2140,6 +2172,8 @@ impl Renderer {
         let tints = tint::Store::new(d);
         let insets = inset::Store::new(d);
         let covers = cover::Store::new(d);
+        let grids = grids::Store::new(d, planted.probe_grid_no_visibility);
+        let reflections = captures::Reflections::new(d);
         let lights_bind = lights_bind(
             d,
             &lights_layout,
@@ -2152,6 +2186,8 @@ impl Renderer {
             &ies,
             &cluster_buffer,
             [&tints.buffer, &insets.buffer, &covers.buffer],
+            (&reflections.view, &reflections.buffer),
+            &grids,
         );
         let ao = ao::Passes::new(device);
         let maps = maps::Store::new(d, &device.queue);
@@ -2392,6 +2428,8 @@ impl Renderer {
             ies,
             tints,
             covers,
+            reflections,
+            grids,
             insets,
             unlit: None,
             to_world: None,
@@ -2475,6 +2513,8 @@ impl Renderer {
             casters: Vec::new(),
             flarer: None,
             flaring: false,
+            shafter: None,
+            shafting: false,
             doffer: None,
             dofing: false,
             toner: None,
@@ -3153,166 +3193,11 @@ impl Renderer {
             &self.ies,
             &self.cluster_buffer,
             [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
+            (&self.reflections.view, &self.reflections.buffer),
+            &self.grids,
         );
         self.lights_generation += 1;
         self.bound = self.shared_bound();
-    }
-
-    /// The environment's cubes (#422): prefiltered again only when its key changes, never per
-    /// frame or from a moving camera; and the uniform the sky pass, the fog and the solids read.
-    fn prepare_env(&mut self, device: &Device, scene: &Scene, camera: &[f64; 16]) {
-        let mut u = EnvUniform::zeroed();
-        u.moon[3] = 2.0;
-        // #503's planted video_background_prefiltered: the video's frame is the source.
-        let video = backdrop::planted_source(self.planted.video_background_prefiltered, scene);
-        let wanted = scene.sky.as_ref().and_then(|s| {
-            let e = s.environment.as_ref()?;
-            let key = video.map_or_else(|| env::key(s, &e.from, e.size), |v| v.0);
-            Some((key, e))
-        });
-        let mut rebuilt = false;
-        match wanted {
-            None => {
-                rebuilt = self.env.cube.take().is_some() | self.env.to.take().is_some();
-                for slot in &mut self.env.bg {
-                    rebuilt |= slot.take().is_some();
-                }
-            }
-            Some((key, e)) => {
-                let sky = scene.sky.as_ref().expect("an environment is a sky's");
-                // #422's planted prefilter_over_frames fills one more roughness mip each frame.
-                let partial = self.planted.prefilter_over_frames;
-                let behind = self.env.cube.as_ref().is_some_and(|c| c.filled < c.mips);
-                if self.env.cube.as_ref().map(|c| c.key) != Some(key) || (partial && behind) {
-                    let source = (video.map(|v| backdrop::equirect(v.1)))
-                        .unwrap_or_else(|| env::source(sky, &e.from));
-                    let filled = match (&self.env.cube, partial) {
-                        (Some(c), true) if c.key == key => Some(c.filled + 1),
-                        (_, true) => Some(1),
-                        _ => None,
-                    };
-                    self.env.cube = Some(
-                        self.env
-                            .prefilter
-                            .build(device, key, &source, e.size, filled, None),
-                    );
-                    rebuilt = true;
-                }
-                let to_key = e.mix.as_ref().map(|(to, _)| env::key(sky, to, e.size));
-                if self.env.to.as_ref().map(|c| c.key) != to_key {
-                    self.env.to = e.mix.as_ref().zip(to_key).map(|((to, _), k)| {
-                        let source = env::source(sky, to);
-                        self.env
-                            .prefilter
-                            .build(device, k, &source, e.size, None, None)
-                    });
-                    rebuilt = true;
-                }
-                // The blurred background's own cubes (#426): the lobe at exactly the blur's
-                // roughness, keyed by the environment's key and the blur, never lighting's.
-                let blur = sky.background_blur as f32;
-                let bg_keys = [Some(key), to_key].map(|k| {
-                    k.filter(|_| blur > 0.0)
-                        .map(|k| k ^ u64::from(blur.to_bits()).wrapping_mul(0x9e37_79b9_7f4a_7c15))
-                });
-                let froms = [Some(&e.from), e.mix.as_ref().map(|(to, _)| to)];
-                for ((slot, k), from) in self.env.bg.iter_mut().zip(bg_keys).zip(froms) {
-                    if slot.as_ref().map(|c| c.key) != k {
-                        *slot = k.zip(from).map(|(k, from)| {
-                            let source = env::source(sky, from);
-                            self.env
-                                .prefilter
-                                .build(device, k, &source, e.size, None, Some(blur))
-                        });
-                        rebuilt = true;
-                    }
-                }
-                let cube = self.env.cube.as_ref().expect("built above");
-                u.sh = cube.sh;
-                if let Some(to) = &self.env.to {
-                    u.sh_to = to.sh;
-                    u.m[0] = e.mix.as_ref().map_or(0.0, |m| m.1) as f32;
-                }
-                let last = (cube.mips - 1) as f32;
-                u.k = [
-                    1.0,
-                    last,
-                    e.intensity as f32,
-                    e.rotation.to_radians() as f32,
-                ];
-                u.bg[1] = blur;
-            }
-        }
-        if rebuilt {
-            self.rebind_lights(device);
-        }
-        self.counts.env_builds = self.env.prefilter.builds;
-        if let Some(sky) = &scene.sky {
-            let inv = ao::invert(camera);
-            for c in 0..4 {
-                for r in 0..4 {
-                    u.inv[c][r] = inv[c * 4 + r] as f32;
-                }
-            }
-            let cam = &scene.camera;
-            u.eye = v4(cam.eye, if cam.perspective { 1.0 } else { 0.0 });
-            u.top = v4(sky.top, sky.stars);
-            u.low = v4(sky.low, 1.0);
-            if let Some([az, el, radius]) = sky.moon {
-                u.moon = v4(env::direction(az, el), radius.to_radians().cos());
-            }
-            let (h_top, h_density) = sky.fog_height.unwrap_or((0.0, 0.0));
-            let (curve, near, far) = match sky.fog_curve {
-                Curve::Exp => (0.0, 0.0, 0.0),
-                Curve::Exp2 => (1.0, 0.0, 0.0),
-                Curve::Linear { near, far } => (2.0, near, far),
-            };
-            u.fog = [
-                sky.fog_density as f32,
-                curve,
-                h_top as f32,
-                h_density as f32,
-            ];
-            u.range = [
-                near as f32,
-                far as f32,
-                sky.background_intensity as f32,
-                0.0,
-            ];
-            u.fog_color = match sky.fog {
-                Fog::Color(c) => v4(c, 0.0),
-                Fog::Background => [0.0, 0.0, 0.0, 1.0],
-            };
-            u.bg[0] = if sky.shows_environment() { 1.0 } else { 0.0 };
-            if let Some((h, r)) = sky.background_ground {
-                u.bg[2] = h as f32;
-                u.bg[3] = r as f32;
-            }
-            // The sun it follows draws its disk in the sky's own fields, 0.53° across: its
-            // illuminance over the disk's solid angle (never in the environment, which the light
-            // itself already lights).
-            u.sun[3] = 2.0;
-            if let Some(l) = sky.sun.as_ref().and_then(|id| {
-                scene
-                    .lights
-                    .iter()
-                    .find(|l| &l.id == id && l.kind == LightKind::Sun)
-            }) {
-                let radius = (0.53f64 / 2.0).to_radians();
-                let omega = std::f64::consts::TAU * (1.0 - radius.cos());
-                u.sun = v4([-l.dir[0], -l.dir[1], -l.dir[2]], radius.cos());
-                u.sun_color = v4(l.color.map(|c| c * l.intensity / omega), 0.0);
-            }
-        }
-        // #3034: under water, what a frame sees dims with the distance seen through the water.
-        if let Some(under) = water::under(scene, self.planted.water) {
-            [u.eye, u.under, u.under_color] = under;
-        }
-        deep_gpu::alloc::outside(|| {
-            device
-                .queue
-                .write_changed(&self.env.buffer, &self.written.env, bytemuck::bytes_of(&u))
-        });
     }
 
     /// A light as scene3d.wgsl's `Light` holds one: `weight` the policy's near the cut, `local`
@@ -3364,7 +3249,12 @@ impl Renderer {
                 f32::from_bits(l.receiver_bit),
             ],
             l.area.map_or(v4(l.axes[0], 0.0), |a| {
-                v4(a.right, if a.disk { 1.0 } else { 0.0 })
+                let w = match (a.disk, l.emission) {
+                    (true, _) => 1.0,
+                    (false, Some(page)) => 2.0 + f64::from(page),
+                    (false, None) => 0.0,
+                };
+                v4(a.right, w)
             }),
             {
                 let up = l.area.map_or(l.axes[1], |a| a.up);
@@ -3450,6 +3340,8 @@ impl Renderer {
             answers: [[0.0; 4]; SHADED],
             fill: [0.0; 4],
             fill_view: [0.0; 4],
+            shafts: [0.0; 4],
+            shaft_lights: [0; 4],
         };
         // Each light's local map (#446).
         let mut local_of = BTreeMap::new();
@@ -3525,6 +3417,8 @@ impl Renderer {
             let local = local_of.get(&i).copied().unwrap_or(0);
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
         }
+        (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
+        self.shafting = u.shafts[2] > 0.0;
         // The fill lights at this view (#1634), by the policy's order, for their clusters' pass.
         let ordering = web_time::Instant::now();
         let mut order = light::fill_order(&scene.lights, scores);
@@ -3899,6 +3793,7 @@ impl Renderer {
         }
         self.prepare_frame(device, scene, look);
         self.prepare_views(device, scene, look);
+        self.prepare_captures(device, scene, look);
         // #166: view3d's `reflection` target, made while a frame asks for it.
         let internal = self.internal();
         self.reflection = match self.reflection.take() {
@@ -4004,7 +3899,7 @@ impl Renderer {
         // #537: the terrain overlays' changed rows, before the batches bind the lights' group.
         let keep = self.planted.overlay_keeps_grid_on_seek;
         let remade = self.insets.ensure(device, &scene.projected, &scene.texels);
-        let remade = remade | self.covers.upload(device, scene);
+        let remade = remade | self.covers.upload(device, scene) | self.grids.upload(device, scene);
         if self.tints.upload(device, &scene.tints, keep) | remade {
             self.rebind_lights(device);
         }
@@ -4503,6 +4398,21 @@ impl Renderer {
         self.watering = true;
     }
 
+    pub fn probe_irradiance(
+        &mut self,
+        device: &Device,
+        at: &[([f64; 3], [f64; 3])],
+    ) -> Option<Vec<[f64; 3]>> {
+        self.grids.irradiance(device, at)
+    }
+
+    pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
+        self.shafter
+            .as_ref()
+            .filter(|_| self.shafting)?
+            .read(device)
+    }
+
     /// The copy of the opaque scene that transmission and `backdrop` read (#431), as the last
     /// frame took it: each mip's size and its texels as f32 RGBA, level 0 first; `None` while the
     /// frame holds no copy.
@@ -4677,6 +4587,7 @@ impl Renderer {
             || !self.adjusts.is_empty()
             || scene.mirror.is_some()
             || scene.water.is_some()
+            || !scene.probes.is_empty()
         {
             return self.prepare_placed(device, scene, look, false);
         }
@@ -5397,6 +5308,22 @@ impl Renderer {
             self.names.push(backdrop::PASS);
         }
         self.prepare_lights(device, scene, policy, &scores, dropped);
+        if self.shafting && self.shafter.is_none() {
+            self.shafter = Some(Box::new(shafts::Pass::new(
+                device,
+                &self.scene_module,
+                &self.frame_layout,
+                &self.lights_layout,
+            )));
+            self.compiled += 2;
+            self.names.extend(shafts::NAMES);
+        }
+        if let (true, Some(s)) = (self.shafting, self.shafter.as_mut()) {
+            let full = (scene.sky.as_ref())
+                .and_then(|k| k.shafts.as_ref())
+                .is_some_and(|k| k.full);
+            s.prepare(device, full, self.planted.shafts);
+        }
         if let Some(m) = self.shadow.clip {
             let mut light_frame = frame;
             for c in 0..4 {
@@ -7446,6 +7373,20 @@ impl Renderer {
             if let Some(job) = w.job(targets, &self.profiler) {
                 jobs.push((WATER_PASS.into(), job));
             }
+        }
+        if let (true, Some(s), Some(t)) =
+            (self.shafting, self.shafter.as_mut(), self.targets.as_ref())
+        {
+            let job = s.job(
+                device,
+                t.size,
+                &t.depth_view,
+                &t.linear_view,
+                &self.frame_bind,
+                &self.lights_bind,
+                &self.profiler,
+            );
+            jobs.push((shafts::SHAFTS_PASS.into(), job));
         }
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (

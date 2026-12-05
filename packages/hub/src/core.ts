@@ -12,7 +12,7 @@ import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, scrubText, type EvidenceStore } from '@deepbuild/evidence';
 import { openExtensionHost, openTrust, type ExtensionHost, type ProjectTrust, type ReleaseEntry } from '@deepbuild/extension-host';
-import { openRecord, RecordError, type Connection, type EventInput, type Message, type RecordStore, type Replaying } from '@deepbuild/record';
+import { openRecord, RecordError, type Connection, type EventInput, type RecordStore, type Replaying } from '@deepbuild/record';
 import { Receiver, type CoreProviders } from './core-providers.js';
 import type { EnvironmentProvider, ComposeResource } from './environment-port.js';
 import { memFree, openCheckouts, type Checkouts, type TaskListFacts } from '@deepbuild/gate';
@@ -36,7 +36,7 @@ import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
 import { addGuards, blocksCall, installedEntries } from './guards.js';
-import { captureRejected, repoFolders, syncRejected } from './memory.js';
+import { repoFolders, syncRejected } from './memory.js';
 import { AskTasks } from './ask-tasks.js';
 import { PromptItems } from './prompt-items.js';
 import { SizeScope } from './scope.js';
@@ -332,8 +332,6 @@ export class Core {
     const landed = append.catch((error: unknown) => { process.stderr.write(`deep hub: ${what} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); }).finally(() => this.after.delete(landed));
     this.after.add(landed);
   }
-  /** What you rejected in a prompt, saved behind its reply, one prompt after another (#111, #2539). */
-  private rejecting: Promise<void> = Promise.resolve();
   private readonly timers: NodeJS.Timeout[] = [];
   /** The background jobs whose beat stops while they have nothing to do, and an event wakes (#2648). */
   private readonly beats = new Beats((name, job) => this.run(name, job), (name) => this.jobs.set(name, null));
@@ -2262,7 +2260,7 @@ export class Core {
           }
         }
         if (gone) {
-          this.captureRejection(meta, prompt, from);
+          this.memory.captureRejection(meta, prompt, from);
           if (from === 'person') await this.memory.saveTyped(prompt);
           return {};
         }
@@ -2302,7 +2300,7 @@ export class Core {
         const notes = this.delivery.takeCarried(meta.session, this.unplaced.get(meta.session)?.drafts);
         const ack = this.acknowledge(meta.session);
         const promised = await this.delivery.promiseCarried(meta.session, 'next_prompt', prompt);
-        this.captureRejection(meta, prompt, from);
+        this.memory.captureRejection(meta, prompt, from);
         // A branch's name may not say which screen a session works on, so its first prompt is read too.
         const first = !this.memory.firstPrompted.has(meta.session);
         this.memory.firstPrompted.add(meta.session);
@@ -2319,18 +2317,6 @@ export class Core {
       });
       return reply;
     }
-  // What you reject while a session runs stops it now, not at the next wiki build (#111).
-  // Saved behind the reply, one capture at a time, so each reads the decisions the one before saved: the decision
-  // commits FULL, behind any evidence sync, and the reply never waits for it (#2539).
-  private captureRejection(meta: HookMeta, prompt: string, from: string | undefined): void {
-    if (from !== 'person' || !prompt.includes('rejected:')) return;
-    const message = { id: meta.id, role: 'user', text: prompt, outside: false } as Message;
-    const unread = [{ session: meta.session.replace(/[^0-9A-Za-z]/g, ''), project: repoOf(meta.cwd) ?? null, messages: [message], from: 0 }];
-    this.rejecting = this.rejecting.then(async () => {
-      await captureRejected(this.record, this.connection('cli'), this.now, unread, true);
-      await syncRejected(this.raw, this.root.dir).catch(() => undefined);
-    }).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s rejection was not saved: ${error instanceof Error ? error.message : String(error)}\n`); });
-  }
   private replyWork<T>(meta: HookMeta, work: () => Promise<T>): Promise<T | undefined> {
     return this.queue(async () => (this.abandoned.has(meta.id) ? undefined : work()));
   }
@@ -2546,7 +2532,7 @@ export class Core {
     for (const session of [...this.unplaced.keys()]) await this.queue(() => this.placeHeld(session)).catch(() => undefined);
     await this.chain;
     // What replies saved behind themselves, a typed rule or a rejection, lands before the record closes (#2539).
-    await Promise.all([this.rejecting, this.memory.saved(), ...this.unsaved.values(), ...this.after]);
+    await Promise.all([this.memory.saved(), ...this.unsaved.values(), ...this.after]);
     await this.tasks.settled();
     await this.state.flushStates();
     // The pass the stop kept from starting, so the rows a stopped hub's database holds are the list as it stood.

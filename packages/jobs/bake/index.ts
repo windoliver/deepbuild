@@ -52,7 +52,7 @@ export default async function (deep: any): Promise<void> {
     });
   }
   await deep.registerJob('bake', {
-    schema: { params: PARAMS, inputs: { document: { media: 'application/json' }, mesh: { media: 'application/json', many: true } } },
+    schema: { params: PARAMS, inputs: { document: { media: 'application/json' }, mesh: { media: 'model/gltf-binary', many: true } } },
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
     output_checks: ['bake.wrap', 'bake.texels', 'bake.padding'],
