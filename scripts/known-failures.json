@@ -26,7 +26,11 @@
     "waits: tests/acceptance/4375/trust.test.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
     "waits: tests/acceptance/4478-redraft-4375/panel.test.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 3,
     "loads: tests/acceptance/1491-redraft-4375/timed.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
-    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1
+    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
+    "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": 2,
+    "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2,
+    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": 1,
+    "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": 1
   },
   "lintIssues": {
     "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
@@ -50,7 +54,11 @@
     "waits: tests/acceptance/4375/trust.test.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/4478-redraft-4375/panel.test.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "loads: tests/acceptance/1491-redraft-4375/timed.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
-    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)"
+    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": "#331 AC8 redraft b, a blind suite that gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for them, a check change that awaits the owner (#4854, added 2026-12-05)",
+    "clippy: tests/acceptance/4240/inertia.rs mismatched types": "#4240's redrafted blind original, which no agent edits; it no longer compiles since #4355 and awaits the owner's call (#4859, added 2026-12-05)",
+    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": "#3527's blind redraft, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4859, added 2026-12-05)",
+    "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": "#4372's blind suite, which gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for loads, and the owner's call is open (#4854, added 2026-12-05)"
   },
   "timing": [],
   "skips": [
@@ -446,6 +454,13 @@
       "reason": "retired by #4375, which retires deep-panel-host and its .exe: the program list this test names holds deep-panel-host.exe, which no build lays out now. tests/proof/1355/redraft-4375/ is its blind redraft, which runs only on the Windows reference machine and has not run yet.",
       "approval": "#4375, the owner's choice of blind redrafts for every suite the retirement breaks (2026-12-04)",
       "redraft": "tests/proof/1355/redraft-4375/"
+    },
+    {
+      "id": "tests/acceptance/4808/ac2-box-shadow.test.ts › AC2 #4808.d42fc7bf a box on the grazing-lit ground still casts its shadow there › AC2 #4808.d42fc7bf the planted twin loop_shadow_one, every light's shadow taken as 1, fails this check naming the light the shadow keeps",
+      "note": "",
+      "reason": "retired by a blind redraft: the first draft's twin loop_shadow_one (#485's) sets the shadow to 1 only in the light loop that serves a material operator, and a plain material@1 takes the key sun's cascade shadow in the other loop, which never reads that bit, so under it the box's shadow still falls and the twin can't fail; tests/acceptance/4808-redraft-ac2/ is AC2's test with the twin sun_shadow_dropped_at_grazing, which reaches both loops. The first draft's AC2 test itself still runs and passes.",
+      "approval": "none in words: proposed in PR for #4808 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/4808-redraft-ac2/"
     }
   ]
 }

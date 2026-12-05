@@ -142,6 +142,7 @@ fn each_as<V>(keys: &[(String, i64, Pose)], part: impl Fn(&Pose) -> V) -> Vec<(S
 /// (#1921: written.rs). #2248: any other read writes its series' value at each frame to its path,
 /// three numbers to a vec3 field and one to a number, a joint's force for its `joint_force`.
 /// `whole`: #1921's planted output, which writes a scale of 1 with the pose.
+#[allow(clippy::too_many_arguments)]
 pub fn output_channels(
     id: &str,
     w: &World,

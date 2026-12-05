@@ -7,7 +7,11 @@ pub(super) fn every_pass(
 ) -> Result<(), Box<SealError>> {
     let unpriced: Vec<(&str, &str)> = shapes
         .iter()
-        .flat_map(|(name, r)| r.passes.iter().map(move |p| (name.as_str(), p.name.as_str())))
+        .flat_map(|(name, r)| {
+            r.passes
+                .iter()
+                .map(move |p| (name.as_str(), p.name.as_str()))
+        })
         .filter(|(_, pass)| costs.terms.get(*pass).is_some_and(Terms::priced_at_nothing))
         .collect();
     if unpriced.is_empty() {
