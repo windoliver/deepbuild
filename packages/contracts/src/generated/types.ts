@@ -18318,6 +18318,165 @@ export interface VerdictMadeV2 {
   evidence?: Array<string>;
 }
 
+export type VerdictMadeV3Requirements = Array<{
+  req: string;
+  outcome: "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE" | "pending";
+  check: string;
+  depth: string;
+  oracle: "code" | "model" | "person";
+  runs: {
+    clean: number;
+    needed: number;
+    counted: Array<string>;
+  };
+  smallest: string | null;
+  points_to: string | null;
+  evidence: Array<string>;
+  proof: "statement" | "static_check" | "test_run" | "journey" | "decision";
+  ask?: string;
+}>;
+
+export type VerdictMadeV3Key = {
+  commit: string;
+  doc_revisions: Array<string>;
+  check_digests: Array<string>;
+  state_digests: Array<string>;
+  environment: string;
+  tools: Array<string>;
+};
+
+/** verdict.made@3 */
+export interface VerdictMadeV3 {
+  v: 3;
+  id: string;
+  kind: "verdict.made";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    outcome: "PASS";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: Array<{
+      req: string;
+      outcome: "PASS";
+      check: string;
+      depth: string;
+      oracle: "code" | "model" | "person";
+      runs: {
+        clean: number;
+        needed: number;
+        counted: Array<string>;
+      };
+      smallest: string | null;
+      points_to: string | null;
+      evidence: Array<string>;
+      proof: "statement" | "static_check" | "test_run" | "journey" | "decision";
+      ask?: string;
+    }>;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV3Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+  } | {
+    outcome: "FAIL";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV3Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV3Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+  } | {
+    outcome: "INVALID";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV3Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV3Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+  } | {
+    outcome: "BLOCKED";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV3Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV3Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+  } | {
+    outcome: "INCONCLUSIVE";
+    verdict: string;
+    claim: string;
+    reasons: Array<string>;
+    requirements: VerdictMadeV3Requirements;
+    smallest: string | null;
+    points_to: string | null;
+    commit: string;
+    key: VerdictMadeV3Key;
+    why?: Array<{
+      reason: "untrusted_project" | "target_unresolved" | "threshold_without_unit" | "open_items" | "option_switched" | "denied_call_ran" | "checks_not_started" | "unknown";
+      text: string;
+    }>;
+    directives?: Array<{
+      file: string;
+      line: number;
+      directive: string;
+      hid: Array<string>;
+    }>;
+  };
+  evidence?: Array<string>;
+}
+
 /** verdict.outcome@1 */
 export type VerdictOutcome = "PASS" | "FAIL" | "INVALID" | "BLOCKED" | "INCONCLUSIVE";
 
