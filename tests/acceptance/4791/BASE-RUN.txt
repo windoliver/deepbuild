@@ -1,18 +1,29 @@
 # NO_COLOR=1 npx vitest run tests/acceptance/4791/ --testTimeout=600000 --no-file-parallelism --reporter=verbose (Node 24.22.0)
-# base 28494ca9a plus tests/acceptance/4791; target/debug/deep-show and deep-hook built at this commit
-# Fri Dec 04 23:56 PST 2026, load averages about 150
+# base 28494ca9a plus tests/acceptance/4791; deep-show, deep-hook, deep-evidence built at base; load about 150
 
- FAIL  tests/acceptance/4791/cross-version.test.ts [ tests/acceptance/4791/cross-version.test.ts ]
-Error: BLOCKED: deep install of a url-listed pack did not install it (no such route at base): exit 3
-  acme/tiles@1.0.0
-  Assets fetch only on first use after an authority ask or your standing rule.
- the hub closed the connection before it answered
- ❯ installOrBlock tests/acceptance/1820/scope/world.ts:110:27
- ❯ tilesWorld tests/acceptance/4791/world.ts:31:3
+ RUN  v5.0.5 /Users/sophiawj/private/deepbuild-core/.claude/worktrees/agent-a4795c100c4a76959
+
+ × tests/acceptance/4791/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2 63677ms
+   → exit 0, stdout "", stderr "", png 140 bytes: expected +0 not to be +0 // Object.is equality
+ ✓ tests/acceptance/4791/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.5ac57135 the same document naming v1's own asset still exports v1's bytes 66395ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4791/cross-version.test.ts > #4791 an export draws only assets the document's named pack version lists > #4791.9507eae5 a document naming v1 whose image names an asset only v2 lists exits nonzero with no PNG, naming the asset and v2
+AssertionError: exit 0, stdout "", stderr "", png 140 bytes: expected +0 not to be +0 // Object.is equality
+ ❯ tests/acceptance/4791/cross-version.test.ts:10:33
+      8|   it('#4791.9507eae5 a document naming v1 whose image names an asset o…
+      9|     const r = await exportNaming(w, V1, sha(BLUE_PNG));
+     10|     expect(r.code, said(r)).not.toBe(0);
+       |                                 ^
+     11|     expect(r.png, `a PNG was written from ${at(V2)}'s bytes for a docu…
+     12|     const out = `${r.stdout}${r.stderr}`;
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
 
  Test Files  1 failed (1)
-      Tests  2 skipped (2)
+      Tests  1 failed | 1 passed (2)
+   Start at  23:59:33
+   Duration  145.52s (tests 100%)
 
-# Control: tests/acceptance/1820-redraft2-4723/ (the existing suite, same world) at the same base, same build and Node,
-# fails the same way: BLOCKED at installOrBlock, "the hub closed the connection before it answered" (exit 3).
-# Neither test of this suite reached its assertions here.

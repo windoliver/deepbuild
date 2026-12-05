@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { yes } from '../1731/helpers.ts';
 import { BLUE, RED } from '../1820/export-redraft/png.ts';
-import { addAsset, CC0, exportStill, fetchAfterYes, installOrBlock, LICENSE_TEXT, pictureDoc, said, scopedWorld, writePack, type Scoped } from '../1820/export-redraft/world.ts';
+import { fetchAfterYes } from '../1820-redraft-3525/export-redraft/world.ts';
+import { addAsset, CC0, exportStill, installOrBlock, LICENSE_TEXT, pictureDoc, said, scopedWorld, writePack, type Scoped } from '../1820/export-redraft/world.ts';
 
 export { said, type Scoped };
 export { isRed, mean } from '../1820/export-redraft/png.ts';
