@@ -26,6 +26,8 @@ path = "src/main.rs"
 test-fonts-next = ["deep-text/test-fonts-next"]
 
 [dependencies]
+# Issue #4394: the font folder beside the binary, which deep-text's faces are read from.
+deep-fonts = { path = "../deep-fonts" }
 # Issue #140: every result names the seams' backends that fed it.
 deep-canvas-seams = { path = "../deep-canvas-seams" }
 deep-canvas = { path = "../deep-canvas" }

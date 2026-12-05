@@ -57,24 +57,14 @@
   ],
   "crates/deep-text/src/fonts.rs": [
     {
-      "finding": "a macro definition",
-      "count": 2,
-      "why": "face_bytes!, once for each target: it passes a face's include_bytes! through on native and expands to no bytes in the web player, so the bundle's file is not compiled in twice (#172). It names no predicate and calls no function."
-    },
-    {
       "finding": "a raw pointer",
       "count": 1,
       "why": "face_of finds a glyph's face by the address of its bytes before it compares them, since a run's glyphs are read every frame and a compare is a pass over the whole file. The answer is the one the compare gives."
     },
     {
-      "finding": "a static item",
-      "count": 1,
-      "why": "PROVIDED, the web player's faces as the bundle gives them (#172): one entry for each face file, the first bytes given kept. Native builds compile the same files in."
-    },
-    {
       "finding": "a target predicate",
-      "count": 7,
-      "why": "The web player's split (#172): on wasm32 a face's bytes come from the bundle through provide, and on native they are compiled in. Both shape from the same eleven files, so a spec shapes to the same glyphs on either."
+      "count": 1,
+      "why": "provide, the web player's door (#172): on wasm32 a face's bytes come from the bundle, and on native from the font folder through the reader, checked against the face's SHA-256 (#4394). Both shape from the same eleven files, so a spec shapes to the same glyphs on either."
     }
   ],
   "crates/deep-text/src/lib.rs": [

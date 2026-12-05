@@ -1,5 +1,6 @@
 //! `deep-panel-host serve --panel DIR [--draw] [--page JSON]`, `deep-panel-host run --panel DIR --renders N --out F`.
 
+use deep_fonts as _;
 use std::path::Path;
 
 use deep_panel_host::{flag, run, serve};

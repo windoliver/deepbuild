@@ -9,12 +9,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
-import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
+import { gpuMark, gpuOthersSince } from '../scripts/throttle.mjs';
+import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, gpuTime, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, othersOf, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
 import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 import { EFFECT_BYTES, effectsDoc, effectsLook, effectTimes, FOGGED_SKY, unlayered } from './effects-scene.mjs';
+import { costsFit, fitPass } from './pass-fit.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -297,17 +299,15 @@ workloads.costs = () => {
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
       const many = timed({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 });
       for (const pass of guarded(Object.keys(PASS_BYTES), [small, large, many], refused)) {
-        const perPx = Math.max((large.times[pass] - small.times[pass]) / (1024 * 1024 - 256 * 256), 0.0001);
         const perVertex = Math.max((many.times[pass] - small.times[pass]) / ((64 - 8) * 24), 0);
-        terms[pass] = { ns_per_px: Number(perPx.toFixed(4)), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
+        terms[pass] = { ...fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] }), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
       }
       if (!passesOnly) {
         const fx = (size) => ({ name: `Effects ${size[0]}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
         const fxSmall = fx([256, 256]);
         const fxLarge = fx([1024, 1024]);
         for (const pass of guarded(Object.keys(EFFECT_BYTES), [fxSmall, fxLarge], refused)) {
-          const perPx = Math.max((fxLarge.times[pass] - fxSmall.times[pass]) / (1024 * 1024 - 256 * 256), 0.0001);
-          terms[pass] = { ns_per_px: Number(perPx.toFixed(4)), bytes_per_px: EFFECT_BYTES[pass] };
+          terms[pass] = { ...fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] }), bytes_per_px: EFFECT_BYTES[pass] };
         }
       }
     } finally {
@@ -323,6 +323,8 @@ workloads.costs = () => {
   }
   console.log(JSON.stringify(report));
 };
+
+workloads['costs-fit'] = () => costsFit({ costs: COSTS, planted: planted() });
 
 // The perf lane's record for each budget class (issue #379; canvas primitives: The cost model, "Cold, warm and
 // while authoring"): `class <class>` opens the class's fixture (benchmarks/canvas/<class>.json) in `deep-gpu`'s live
@@ -356,16 +358,16 @@ workloads.class = () => {
       if (first.sessions[0]?.state !== 'live') throw Error(`${cls}: the fixture isn't live: ${JSON.stringify(first.sessions[0]).slice(0, 800)}`);
     }
     // The five warm runs share one deep-gpu process, so each carries the one-minute load at that process's start and end (#2870).
-    const loadStart = loadavg()[0], mark = idleMark();
+    const loadStart = loadavg()[0], mark = idleMark(), gpu = gpuMark();
     const runs = liveCalls(dir, Array.from({ length: 5 }, () => ({ docs: [doc], frames: WARM_UP + WARM_FRAMES })));
-    const loadEnd = loadavg()[0], idle = idleSince(mark);
+    const loadEnd = loadavg()[0], idle = idleSince(mark), gpu_others = gpuOthersSince(gpu);
     // #140: the seams' backends that drew the frames, as the live view names them.
     report.backends = runs[0]?.backends;
     report.warm = {
       limits: CLASS_LIMITS[cls],
       runs: runs.map((r) => {
         const frames = r.frames.slice(WARM_UP);
-        return { frames: frames.length, gpu_p95_ms: p95(frames.map((f) => f.gpu_ms)), cpu_p95_ms: p95(frames.map((f) => f.cpu_ms)), loadStart, loadEnd, idle };
+        return { frames: frames.length, gpu_p95_ms: p95(frames.map((f) => f.gpu_ms)), cpu_p95_ms: p95(frames.map((f) => f.cpu_ms)), loadStart, loadEnd, idle, gpu_others };
       }),
     };
     if (!warmOnly) {
@@ -580,7 +582,7 @@ workloads.judge = () => {
   for (const key of ['gpu', 'cpu']) {
     const limit = limits[`${key}_ms`];
     warm[key] = limit === null ? { status: 'PASS', reason: `the ${cls} class has no frame cap` }
-      : judgeLimit({ limit, runs: warmRuns.map((r) => r[`${key}_p95_ms`]), fingerprint: current.fingerprint, loads: loadsOf(warmRuns), idle: idleOf(warmRuns) });
+      : judgeLimit({ limit, runs: warmRuns.map((r) => r[`${key}_p95_ms`]), fingerprint: current.fingerprint, loads: loadsOf(warmRuns), idle: idleOf(warmRuns), ...key === 'gpu' && { others: othersOf(warmRuns) } });
   }
   const statuses = Object.values(warm).map((v) => v.status);
   let status = statuses.includes('FAIL') ? 'FAIL' : statuses.every((s) => s === 'PASS') ? 'PASS' : 'INCONCLUSIVE';
@@ -628,8 +630,8 @@ workloads['cell-grid-60hz'] = terminal(true);
 const runs = (once) => {
   once(true);
   return Array.from({ length: RUNS }, () => {
-    const loadStart = loadavg()[0], mark = idleMark();
-    return { ...once(false), loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) };
+    const loadStart = loadavg()[0], mark = idleMark(), gpu = gpuMark();
+    return { ...once(false), loadStart, loadEnd: loadavg()[0], idle: idleSince(mark), gpu_others: gpuOthersSince(gpu) };
   });
 };
 const toolchain = () => spawnSync('rustc', ['-V'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -1040,7 +1042,7 @@ function judgeEfficiency(current) {
     } else if (task === 'canvas-gpu-draw-finish') {
       verdict = judgeDrawFinish({ limit, runs: values, fingerprint: current.fingerprint, loads, idle });
     } else {
-      verdict = judgeLimit({ limit, runs: values, fingerprint: current.fingerprint, loads, idle });
+      verdict = judgeLimit({ limit, runs: values, fingerprint: current.fingerprint, loads, idle, ...gpuTime(name) && { others: othersOf(current.runs ?? []) } });
     }
     if (verdict.status === 'FAIL') {
       verdict.reason = [`${name} ${FLOORS.has(name) ? 'under' : 'over'} ${limit}`, ...(named[name]?.(current.runs, limit) ?? [verdict.reason])].join('; ');

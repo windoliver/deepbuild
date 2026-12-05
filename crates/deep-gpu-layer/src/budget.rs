@@ -27,6 +27,7 @@ use serde_json::{json, Value};
 
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
 use crate::liveview::{Content, Drawing, Kit, Timer, View};
+use crate::others::{self, Others};
 use crate::{frame_guard, refused, App, Planted};
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
@@ -111,6 +112,8 @@ pub(crate) struct Args {
     pub(crate) meter: Option<StubMeter>,
     timer: Option<StubTimer>,
     pub(crate) environment: Option<Value>,
+    others: Option<Vec<Result<Others, String>>>,
+    child: Option<Vec<String>>,
     /// The store's packs, `[{id, dir}]` as a `deep-show run` scenario offers them, so a document
     /// naming a pack is checked, expanded and drawn as there (#142).
     packs: Vec<(String, PathBuf)>,
@@ -169,6 +172,19 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
             .filter(|s| (0.0..=1.0).contains(s))
             .ok_or_else(|| bad("written_share is a fraction from 0 to 1"))?,
     };
+    let others = match test_only("stub_others")? {
+        None => None,
+        Some(s) => Some(others_of(s).ok_or_else(|| bad("stub_others"))?),
+    };
+    let child = match test_only("child")? {
+        None => None,
+        Some(c) => Some(
+            c.as_array()
+                .filter(|c| !c.is_empty())
+                .and_then(|c| c.iter().map(|a| a.as_str().map(str::to_string)).collect())
+                .ok_or_else(|| bad("child is [program, ...args]"))?,
+        ),
+    };
     let mut packs = Vec::new();
     for p in call["packs"].as_array().into_iter().flatten() {
         match (p["id"].as_str(), p["dir"].as_str()) {
@@ -188,9 +204,59 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
         meter,
         timer,
         environment,
+        others,
+        child,
         packs,
         written_share,
     })
+}
+
+fn others_of(s: &Value) -> Option<Vec<Result<Others, String>>> {
+    let runs = s.as_array().filter(|r| r.len() == RUNS)?;
+    runs.iter()
+        .map(|r| match r.get("unread") {
+            Some(why) => Some(Err(format!(
+                "the GPU's other users weren't read: {}",
+                why.as_str()?
+            ))),
+            None => Some(Ok(Others {
+                share: r["gpu_others"].as_f64()?,
+                command: r.get("command").and_then(Value::as_str).map(str::to_string),
+            })),
+        })
+        .collect()
+}
+
+struct Child(std::process::Child);
+
+impl Child {
+    fn start(command: &[String]) -> Result<Child, Value> {
+        use std::io::BufRead;
+        let mut child = Command::new(&command[0])
+            .args(&command[1..])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .map_err(|e| refused("child_failed", e.to_string()))?;
+        let mut lines = std::io::BufReader::new(child.stdout.take().expect("piped")).lines();
+        let first = lines.next();
+        std::thread::spawn(move || lines.for_each(drop));
+        let started = Child(child);
+        match first {
+            Some(Ok(_)) => Ok(started),
+            _ => Err(refused(
+                "child_failed",
+                "the child ended before its first line",
+            )),
+        }
+    }
+}
+
+impl Drop for Child {
+    fn drop(&mut self) {
+        unsafe { libc::kill(self.0.id() as libc::pid_t, libc::SIGTERM) };
+        let _ = self.0.wait();
+    }
 }
 
 /// The stub meter, with every frame of the longest run covered by an entry.
@@ -309,7 +375,11 @@ pub fn call(app: &mut App, call: &Value) -> Value {
                                 .collect()
                         })
                         .collect();
-                    let mut r = result(&a.limits, &runs, reference, planted);
+                    let shared = args
+                        .others
+                        .clone()
+                        .unwrap_or_else(|| vec![Ok(Others::default()); RUNS]);
+                    let mut r = result(&a.limits, &runs, &shared, reference, planted);
                     r["seed"] = json!(seed);
                     r
                 })
@@ -329,7 +399,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
             Ok(g) => g,
             Err(e) => return e,
         };
-        let runs = match measure(
+        let (runs, shared) = match measure(
             &state.gpu,
             device,
             &args,
@@ -341,7 +411,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
             Ok(r) => r,
             Err(e) => return e,
         };
-        let mut reply = result(&a.limits, &runs[1..], reference, planted);
+        let mut reply = result(&a.limits, &runs[1..], &shared, reference, planted);
         if let Some(g) = guard {
             if planted != Some(Planted::JudgesTimeAlone) {
                 held_to(&mut reply, &g);
@@ -403,7 +473,7 @@ fn expanded(payload: Value, packs: &[(String, PathBuf)]) -> Result<Value, Vec<Va
         return Ok(payload);
     }
     let sealed = crate::live::sealed();
-    let recipes = crate::view3d::pack_sealed().map_err(|refusal| vec![refusal])?;
+    let recipes = crate::view3d_args::pack_sealed().map_err(|refusal| vec![refusal])?;
     let mut store = pk::Packs::new(pk::Planted::default());
     let mut manifests: Vec<Value> = Vec::new();
     for (id, dir) in packs {
@@ -524,8 +594,10 @@ pub(crate) fn measure(
     limits: &Limits,
     labels: &mut Labels,
     planted: Option<Planted>,
-) -> Result<Vec<Vec<Row>>, Value> {
+) -> Result<(Vec<Vec<Row>>, Vec<Result<Others, String>>), Value> {
     let stub = args.meter.as_ref();
+    let child = args.child.as_deref().map(Child::start).transpose()?;
+    let mut shared = Vec::with_capacity(RUNS);
     let mut kit = Kit::new(&device);
     let mut view = view_of(&device, &args.look, doc, args.size, labels, planted)?;
     let mut timer = Timer::new(&device);
@@ -542,6 +614,7 @@ pub(crate) fn measure(
         let timed = run > 0;
         let mut rows: Vec<Row> = Vec::with_capacity(n as usize);
         let mut last: Option<f64> = None;
+        let mark = timed.then(others::mark);
         for k in 0..n {
             let rung = ladder.as_ref().map_or(Rung::Base, Ladder::rung);
             let drawing = Drawing {
@@ -646,8 +719,22 @@ pub(crate) fn measure(
             }
         }
         runs.push(rows);
+        if let Some(mark) = mark {
+            let read = match (&args.others, stub) {
+                (Some(s), _) => s[run as usize - 1].clone(),
+                (None, Some(_)) => Ok(Others::default()),
+                (None, None) => {
+                    others::since(&mark, planted == Some(Planted::ReaderCountsEveryProcess))
+                }
+            };
+            shared.push(match read {
+                Err(_) if planted == Some(Planted::ReaderZeroWhenUnread) => Ok(Others::default()),
+                r => r,
+            });
+        }
     }
-    Ok(runs)
+    drop(child);
+    Ok((runs, shared))
 }
 
 fn guard(
@@ -732,6 +819,7 @@ fn held_to(reply: &mut Value, guard: &Value) {
 pub(crate) fn result(
     limits: &Limits,
     runs: &[Vec<Row>],
+    shared: &[Result<Others, String>],
     reference: bool,
     planted: Option<Planted>,
 ) -> Value {
@@ -755,7 +843,8 @@ pub(crate) fn result(
         let attached: Vec<Value> = runs
             .iter()
             .zip(&p95s)
-            .map(|(rows, p)| {
+            .zip(shared)
+            .map(|((rows, p), others)| {
                 let invalid: Vec<Value> = rows
                     .iter()
                     .enumerate()
@@ -764,10 +853,18 @@ pub(crate) fn result(
                         _ => None,
                     })
                     .collect();
-                json!({"p95_ms": p.over.is_finite().then_some(p.over), "invalid": invalid})
+                let share = others.as_ref().map_or(Value::Null, |o| json!(o.share));
+                json!({"p95_ms": p.over.is_finite().then_some(p.over), "invalid": invalid,
+                       "gpu_others": share})
             })
             .collect();
-        limit_json(limit, &p95s, attached, reference)
+        let mut judged = limit_json(limit, &p95s, attached, reference);
+        counted(
+            &mut judged,
+            shared,
+            planted != Some(Planted::JudgeIgnoresGpuOthers),
+        );
+        judged
     });
     let cpu = limits.cpu_ms.map(|limit| {
         let p95s: Vec<RunP95> = runs
@@ -805,6 +902,31 @@ pub(crate) fn result(
             .unwrap_or("PASS")
     };
     json!({"verdict": verdict, "limits": {"gpu": gpu, "cpu": cpu}, "fallback": fallback})
+}
+
+fn counted(judged: &mut Value, shared: &[Result<Others, String>], reads: bool) {
+    let unread: Vec<Value> = shared
+        .iter()
+        .enumerate()
+        .filter_map(|(k, r)| {
+            r.as_ref()
+                .err()
+                .map(|why| json!({"run": k + 1, "why": why}))
+        })
+        .collect();
+    let over: Vec<Value> = shared
+        .iter()
+        .enumerate()
+        .filter_map(|(k, r)| {
+            let o = r.as_ref().ok().filter(|o| o.share > others::LINE)?;
+            Some(json!({"run": k + 1, "gpu_others": o.share, "command": o.command}))
+        })
+        .collect();
+    let quiet = unread.is_empty() && over.is_empty();
+    if reads && !quiet && matches!(judged["verdict"].as_str(), Some("PASS" | "FAIL")) {
+        judged["verdict"] = json!(Verdict::Inconclusive.name());
+    }
+    judged["others"] = json!({"line": others::LINE, "shared": over, "unread": unread});
 }
 
 /// One limit's verdict with its runs attached; off a reference Mac's environment a PASS or FAIL
