@@ -1,0 +1,1 @@
+{"alone": true, "why": "timing: budgets.test.ts builds deep-app's lists_1477 bench in release and times its arms in a real window (update p99, allocations and working set a frame, net of the blank arm) and cold sorts of 1,000,000 rows, five runs after a warm-up, each judged by judgeLimit on the cores it left idle", "timed": ["budgets.test.ts"]}

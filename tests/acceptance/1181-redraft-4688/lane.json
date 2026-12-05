@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times a step of circuit@1's reference library solving 64 nodes and 128 parts on the release deep-logic (a solving program less its idle twin, five runs after a warm-up) and judges the five with scripts/benchmark.mjs judgeLimit on each run's idle cores, with the one-minute load planted above the cores", "timed": ["budget.test.ts"] }
