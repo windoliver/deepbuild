@@ -763,6 +763,7 @@ pub struct Hub<'a> {
     pub(crate) inset_pictures: BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
     /// #903: the tour pointer's anchors of the played form last asked for, by control and time.
     pub(crate) tour_anchors: crate::tour::Anchors,
+    pub(crate) shown_before: BTreeMap<String, crate::played::ShownBefore>,
     /// The scheduler every document session shares, with its content-key cache (#387).
     pub sched: Scheduler<'a>,
     /// The scenario's background jobs' progress (#857).
@@ -914,6 +915,7 @@ impl<'a> Hub<'a> {
             forms: BTreeMap::new(),
             inset_pictures: BTreeMap::new(),
             tour_anchors: Default::default(),
+            shown_before: BTreeMap::new(),
             renderer: Renderer::new().turning_about_corner(
                 scenario.module_planted.as_deref() == Some("turns_about_corner"),
             ),

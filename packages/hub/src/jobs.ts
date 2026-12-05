@@ -291,6 +291,14 @@ export class Jobs {
         where: 'the private runner, outside the public repo', why: `${kind} runs an outside tool only through the private runner`, proves: `deep_job listing ${tool} for ${kind}`,
       });
     }
+    if (typeof tool === 'string' && PINNED.test(tool) && !pinned && held.descriptor.outside) {
+      return this.blocked(`outside ${kind} ${tool}`, {
+        cause: `${kind} runs ${tool} as a tool you install, which DeepBuild never bundles or downloads, and no installed package holds ${tool}; nothing ran`,
+        question: `${tool} can't run for ${kind}: no installed package holds it, and DeepBuild never bundles or downloads it. Install it?`,
+        steps: [`Install ${tool} on this machine, with a package that joins it to ${kind} through deep.registerJobTool`, `Run the job on ${tool} again`],
+        where: 'this machine', why: `${kind} runs only a tool you install, as its own process`, proves: `deep_job listing ${tool} for ${kind}`,
+      });
+    }
     if (typeof tool !== 'string' || !PINNED.test(tool) || !pinned) {
       return refused(`deep_job runs only a tool of ${kind} pinned by name@version as its list names one (${held.tools.map((t) => t.tool).join(', ') || 'none qualified'}); ${JSON.stringify(tool)} isn't one, and nothing ran`);
     }
@@ -579,7 +587,7 @@ export class Jobs {
     };
     const base = digest(parts as JsonValue);
     const pinned = build !== null && (this.d.plant === 'job-key-keeps-triple' || (!same && this.d.plant !== 'job-key-no-triple'));
-    return { key: pinned ? digest({ ...parts, triple: this.d.triple, build } as JsonValue) : base, base };
+    return { key: pinned ? digest({ ...parts, triple: this.d.triple, ...(this.d.plant !== 'job-key-no-build' && { build }) } as JsonValue) : base, base };
   }
   /**
    * The files of a job off the machine through the evidence store's send, each under its origin rule: one an agent put

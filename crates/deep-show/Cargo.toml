@@ -391,6 +391,9 @@ deep-text = { path = "../deep-text" }
 # Issue #402: a terminal's PTY (openpty, login_tty, the window size) and stopping what serve
 # started, by PID; already in the lockfile.
 libc = "0.2"
+# Issue #4395: the record a terminal's readings are written to and its events read from, through SQLite's own
+# bound parameters in place of the sqlite3 CLI; bundled, so no system SQLite is needed.
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 # #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
 image = { package = "deep-pixels", path = "../deep-pixels" }
 # Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an

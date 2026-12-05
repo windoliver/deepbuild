@@ -32,15 +32,21 @@ impl Rapier {
                 None => return Vec::new(),
             },
         };
-        let meet = |c: &Collider| -> Option<(f32, Vector, Vector)> {
+        let meet = |c: &Collider, met: Option<RayIntersection>| -> Option<(f32, Vector, Vector)> {
             match &cast {
                 Err((ray, max)) => {
-                    let toi = c.shape().cast_ray(c.position(), ray, *max, true)?;
-                    let normal = c
-                        .shape()
-                        .cast_ray_and_get_normal(c.position(), ray, *max, true)
-                        .map_or(Vector::ZERO, |i| i.normal);
-                    Some((toi, ray.point_at(toi), normal))
+                    let i = match met {
+                        Some(i) => i,
+                        None => c
+                            .shape()
+                            .cast_ray_and_get_normal(c.position(), ray, *max, true)?,
+                    };
+                    let toi = if i.time_of_impact.is_sign_negative() && i.time_of_impact == 0.0 {
+                        c.shape().cast_ray(c.position(), ray, *max, true)?
+                    } else {
+                        i.time_of_impact
+                    };
+                    Some((toi, ray.point_at(toi), i.normal))
                 }
                 Ok((s, at, motion)) if *motion == Vector::ZERO => {
                     parry_query::intersection_test(at, s.as_ref(), c.position(), c.shape())
@@ -72,21 +78,25 @@ impl Rapier {
             |_: ColliderHandle, c: &Collider| c.collision_groups().memberships.bits() & groups != 0;
         let filter = QueryFilter::default().predicate(&member);
         let never_stepped = self.step == 0;
-        let candidates: Vec<(ColliderHandle, &Collider)> = if never_stepped {
+        let candidates: Vec<(ColliderHandle, &Collider, Option<RayIntersection>)> = if never_stepped
+        {
             w.all_colliders()
                 .filter(|(h, c)| c.is_enabled() && member(*h, c))
+                .map(|(h, c)| (h, c, None))
                 .collect()
         } else if let Err((ray, max)) = &cast {
             w.intersect_ray(*ray, *max, true, filter)
-                .map(|(h, c, _)| (h, c))
+                .map(|(h, c, i)| (h, c, Some(i)))
                 .collect()
         } else {
-            w.intersect_aabb_conservative(aabb, filter).collect()
+            w.intersect_aabb_conservative(aabb, filter)
+                .map(|(h, c)| (h, c, None))
+                .collect()
         };
         let mut hits: Vec<Hit> = candidates
             .into_iter()
-            .filter_map(|(h, c)| {
-                let (distance, point, normal) = meet(c)?;
+            .filter_map(|(h, c, met)| {
+                let (distance, point, normal) = meet(c, met)?;
                 let f = |v: Vector| [v.x, v.y, v.z].map(f64::from);
                 Some(Hit {
                     shape: self.uses.get(&h)?.clone(),
