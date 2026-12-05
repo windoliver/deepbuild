@@ -30,6 +30,26 @@ fn flush4(x: f32x4) -> f32x4 {
         .bitselect(f32x4::ZERO, x)
 }
 
+fn flush_would_change(
+    heard: &[[f32x4; 4]; 4],
+    mut stores: [f32x4; 4],
+    (keep, damp): (f32x4, f32x4),
+    input: &[f32],
+    feedback: &[f32x4; 4],
+) -> bool {
+    let changes = |x: f32x4| {
+        x.to_array()
+            .into_iter()
+            .any(|x| flush(x).to_bits() != x.to_bits())
+    };
+    input.iter().enumerate().any(|(j, i)| {
+        (0..4).any(|g| {
+            stores[g] = heard[g][j] * keep + stores[g] * damp;
+            changes(stores[g]) || changes(f32x4::splat(*i) + stores[g] * feedback[g])
+        })
+    })
+}
+
 #[derive(Clone, Copy, Debug)]
 pub struct Spec {
     /// Seconds to fall 60 dB.
@@ -290,12 +310,34 @@ impl Reverb {
                     rows[4 * g + 3],
                 ])
             });
+            let start = stores;
+            let mut low = [f32x4::splat(f32::INFINITY); 4];
             let mut written = [[f32x4::ZERO; 4]; 4];
             for j in 0..4 {
                 let i = f32x4::splat(input[4 * q + j]);
                 for g in 0..4 {
-                    stores[g] = flush4(heard[g][j] * keep + stores[g] * damp);
-                    written[g][j] = flush4(i + stores[g] * feedback[g]);
+                    stores[g] = heard[g][j] * keep + stores[g] * damp;
+                    written[g][j] = i + stores[g] * feedback[g];
+                    low[g] = low[g].min(stores[g].abs()).min(written[g][j].abs());
+                }
+            }
+            let low = low[0].min(low[1]).min(low[2].min(low[3]));
+            if low.simd_lt(f32x4::splat(FLUSH_BELOW)).any()
+                && flush_would_change(
+                    &heard,
+                    start,
+                    (keep, damp),
+                    &input[4 * q..4 * q + 4],
+                    &feedback,
+                )
+            {
+                stores = start;
+                for j in 0..4 {
+                    let i = f32x4::splat(input[4 * q + j]);
+                    for g in 0..4 {
+                        stores[g] = flush4(heard[g][j] * keep + stores[g] * damp);
+                        written[g][j] = flush4(i + stores[g] * feedback[g]);
+                    }
                 }
             }
             for (g, w) in written.into_iter().enumerate() {
@@ -514,5 +556,40 @@ mod tests {
             (0, 0),
             "subnormals in the output and the state"
         );
+    }
+
+    #[test]
+    fn a_tail_decaying_past_the_flush_gives_the_frame_by_frame_samples_and_state_bit_for_bit() {
+        let spec = Spec {
+            decay: 0.2,
+            size: 1.0,
+            damping: 0.5,
+            mix: 0.5,
+        };
+        let (mut runs, mut frames) = (Reverb::new(spec, 44_100), Reverb::new(spec, 44_100));
+        let mut input = vec![0f32; 2 * 5 * 44_100];
+        input[..2].copy_from_slice(&[1.0, 1.0]);
+        let (mut a, mut b) = (input.clone(), input);
+        for block in a.chunks_mut(2 * 4_096) {
+            runs.process(block);
+        }
+        frame_by_frame(&mut frames, &mut b);
+        let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        assert_eq!(bits(&a), bits(&b), "samples");
+        let lines = |r: &Reverb| {
+            r.state
+                .combs
+                .iter()
+                .chain(&r.state.allpasses)
+                .map(|l| (l.at, l.store.to_bits(), bits(&l.buf)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(lines(&runs), lines(&frames), "state");
+        let flushed = frames
+            .state
+            .combs
+            .iter()
+            .all(|l| l.store == 0.0 && l.buf.iter().all(|x| *x == 0.0));
+        assert!(flushed, "the reference tail never reached the flush");
     }
 }

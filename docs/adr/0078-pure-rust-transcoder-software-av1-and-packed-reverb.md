@@ -40,8 +40,13 @@ Status: accepted (#4380).
   offer and the canvas lint's ban on `unsafe` and the `arch` module rules out.
 - #4399 then flushed every comb store and write under 1e-20 to zero, sample by sample. The four-wide comb keeps that
   flush bit for bit, but it puts an absolute value, a compare and a select inside each lane's feedback chain, and four
-  vector chains can't hide that latency the way the scalar form's sixteen chains do: by CPU time the reverb now takes
+  vector chains can't hide that latency the way the scalar form's sixteen chains do: by CPU time the reverb took
   0.54 to 0.64 s for ten minutes against the unflushed base's 0.58 to 0.69 s, about 1.1 times.
+- So each block of four frames now runs without the flush and keeps the smallest magnitude it wrote, off the feedback
+  chain. Only when that is under 1e-20, and replaying the block shows the flush would change a bit, does the block run
+  again from its starting stores with the flush. The output stays bit-identical to the frame-by-frame form, and a
+  tail decaying through the flush is tested against it. By CPU time under a load of 272 that reads 2.0 times the base
+  (0.38 s against 0.76 s); the same loop with no flush at all reads 3.2 times.
 - The packed state is 5.8 times smaller than the JSON it replaces. Lossless packing of the samples (deflate, LZMA,
   byte shuffles) reaches about 7 times, so a bit-exact checkpoint can't be 10 times smaller. The owner lowered #4380's
   target to 5 times on 2026-12-04.
