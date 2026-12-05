@@ -1,5 +1,47 @@
 # #4131: what ran, where, and what it showed
 
+## Final runs on the merged tree, 2026-12-05
+
+One Mac (Apple silicon, rustc 1.99.1), a fresh GitHub clone with `refs/player/*` fetched. `pmset -g therm` recorded
+no thermal or performance warning. Main is unmodified `origin/main` af1cb047c. Change is this branch at 94d790ecd
+(main af1cb047c merged in). One file at a time: `npx vitest run --root tests/acceptance/<n> --no-file-parallelism <file>`.
+
+| Run | Tree | Load (1 min) | Result |
+|---|---|---|---|
+| `4131/ac1-statics` | change | 71 | PASS 2 of 2 |
+| `4131/ac2-vertical-shapers` | change | 60 | PASS 3 of 3 |
+| `4131/ac2-cache-per-document` (release deep-show) | change | 71 | PASS 2 of 2 |
+| `4131/ac2-cache-per-document` (release deep-show) | main | 71 | PASS 2 of 2: the seal refusal below is gone on main |
+| `4131/ac3-lint` | change | 72 | FAIL: the lint exits 2 on main's own findings, see below |
+| `node scripts/canvas-lint.mjs` | main | 29 | exit 2, 39 FAIL/BLOCKED lines |
+| `node scripts/canvas-lint.mjs` | change | 23 | exit 2, the same 39 lines, none in a file this change touches |
+| twin `accepted-keeps-entries`, `ac3-lint` | change + twin | 16 | FAIL, adding exactly `accepts 1 of "a static item" in crates/deep-text/src/vertical.rs` and `accepts 2 … in crates/deep-text/src/cache.rs` |
+| twin `vertical-plant-not-carried`, `ac2-vertical-shapers` | change + twin | 15 | FAIL 3 of 3 |
+| twin `scope-not-carried`, `ac2-cache-per-document` (release) | change + twin | 111 | FAIL 1 of 2: "the planted cache per document fails the shared-label check: expected 0 to be greater than 0" |
+| twin `scope-without-plant`, `ac2-cache-per-document` (release) | change + twin | 48 | FAIL 2 of 2: the planted line above, and "the label's runs with no plant: expected [ …(2) ] to deeply equal []" |
+| hand run, debug deep-show | change | 17 | plant fails with the two lines quoted in the table further down; no plant: no failure |
+| hand run, debug deep-show | change + `scope-without-plant` | 15 | plant: no failure; no plant: "the cache holds 2 runs …" |
+| hand run, debug deep-show | change + `scope-not-carried` | 31 | plant: no failure; no plant: no failure |
+| `tests/acceptance/856` | change | 15 | 11 of 12 pass. AC3's 4 ms UI-thread frame CPU fails (worst frames 17.2 to 19.3 ms) |
+| `856/ac3` | main, then change | 13, 11 | both FAIL the same way: main 14.8 to 20.1 ms, change 18.2 to 19.8 ms. Main's, not this change's |
+| `tests/acceptance/1215` | change | 15 | 7 of 8 pass, the three planted shapers' files among them. AC8 INCONCLUSIVE: no taste call is recorded, as on main |
+| `1215/ac8` pictures | main, change, change again | 11, 17 | byte-identical: title-card `7d81218f…`, mixed-column `330c1995…`, punctuation `621284f0…` (SHA-256) |
+
+The three pictures are in this folder. They are the same bytes on main and on the change, so the change draws
+nothing differently.
+
+The twins `scope-without-plant` and `accepted-keeps-entries` copy a whole file. After main was merged in they were
+laid again over the merged `crates/deep-show/src/hub.rs` and `lint/canvas/accepted.json`, with the same one planted
+edit each as before.
+
+`node scripts/canvas-lint.mjs` exits 2 on main itself: `deep-canvas-physics` navigation and `deep-canvas-scene3d`
+(`hdr.rs`, `atmosphere.rs`, `bake.rs`, `emission.rs`, `examples/rig_duck.rs`) use disallowed math and types,
+`deep-canvas-scene3d` compiles #3527's acceptance files as target roots, `lint/canvas/crates.json` lists four crates
+nothing in scope depends on and two copies of `syn`, and two `approx_constant` findings in `atmosphere.rs` are
+BLOCKED. #4856 (open PR 4860) and #4843 track these. Criterion 3 stays open until main's lint is green.
+
+## Earlier runs, 2026-12-04, on the tree before main was merged in
+
 Runs of 2026-12-04 on one Mac (Apple silicon, rustc 1.99.1, load 50 to 360 throughout), in a fresh GitHub clone
 with `refs/player/*` fetched. Base is `origin/main` 9ed09eace (the blind job's first base, 16ebe63b5, for the lint
 and vertical files). Change is this branch's tree. One file at a time:
