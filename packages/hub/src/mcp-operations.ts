@@ -1,3 +1,4 @@
+import { isKnownFailure, PROPOSAL_OPTIONS, proposalQuestion } from './unsilenced.js';
 import type { HubEvents, HubRuntime, HookSchedule } from './hub-capabilities.js';
 import type { AnswerDeliveryPort, StopJudgingPort, SessionStatePort, HubControlPort } from './hub-ports.js';
 import { execFile } from 'node:child_process';
@@ -806,13 +807,13 @@ export class McpOperations {
   }
 
   private async raiseProposal(session: string, cwd: string, target: string, change: string, cited: { at: string; quote: string }[]): Promise<Obj> {
-    const question = `Apply this change an agent proposed to ${target}? ${change}`;
-    const options = [{ id: 'apply', label: 'Apply it', decision: 'none' }, { id: 'keep', label: 'Keep it as it is', decision: 'none' }];
+    const question = proposalQuestion(target, change);
+    const options = PROPOSAL_OPTIONS;
     const raised = async () => ({ kind: 'choice', may_answer: 'trusted_path', question, options, recommended: 'keep', fallback: 'you', provisional: false, owner: 'you', key: sha256Hex(canonicalize({ kind: 'propose', target, change, session } as JsonValue)), pinned_to: await this.pinOf(cwd, question) });
     const ts = this.options.services.now();
     const id = ulid(ts);
     const staged = await this.quotes.hold(session, id, cited);
-    const ask = this.quotes.appliesLocally(session, cited) ? undefined : await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', await raised());
+    const ask = this.quotes.appliesLocally(session, cited) && !isKnownFailure(target) ? undefined : await this.options.services.asks.raise(this.agentConnection(session), 'deep_propose.choice', await raised());
     const evidence = [...staged.evidence, ...(ask ? [{ at: ask, quote: change }] : [])];
     try {
       await this.options.events.append(this.agentConnection(session), {

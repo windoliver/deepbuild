@@ -1,6 +1,6 @@
 // What the hub gives its gate runner, and what a run's key and a check's surface are (#29, #1018, #874): moved out of
 // gate-runner.ts whole (#3562), which re-exports each, so that file stays within its size.
-import type { Checkouts } from '@deepbuild/gate';
+import type { Added, Checkouts } from '@deepbuild/gate';
 import type { Connection, EventInput } from '@deepbuild/record';
 import type { Admission } from './admission.js';
 import type { AuditConfig } from './audits.js';
@@ -63,6 +63,7 @@ export interface GateOptions {
   kept?(evidence: string[]): Promise<boolean>;
   /** The machine's 1-minute load, a reading only, and the idle cores from now until the reader is called, thousandths of a core (#352, #4609); a runner without them reruns nothing. */
   load?(): { load: number; cores: number };
+  silencers?: { added(r: { worktree: string; onto: string; commit: string; dir: string }): Promise<(runner: string) => Added[]>; bare(dir: string, directives: Added[]): Promise<unknown> };
   slept?(from: number, to: number): number;
   busy?(): number;
   idle?(): () => number | null;
