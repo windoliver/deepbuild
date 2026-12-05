@@ -1515,6 +1515,7 @@ fn with_lobes(in: MeshOut, n: vec3<f32>, s0: Surface) -> Surface {
 
 // #446's planted wrong program: the filter disk sized in the cascade's own texels.
 const FILTER_IN_TEXELS: u32 = 0x40000000u;
+const SUN_ACNE: u32 = 0x80000000u;
 
 // The fixed Vogel disk's tap `i` of `n` (#446), turned by `turn`.
 fn vogel(i: u32, n: u32, turn: f32) -> vec2<f32> {
@@ -1639,9 +1640,16 @@ fn castano(map: texture_depth_2d_array, uv: vec2<f32>, z: f32, layer: i32, size:
 // penumbra sizes), Castaño's filter, or the share of a 3 × 3 texel neighbourhood that doesn't
 // block it, the point first biased by `curved` (1 outside the cascade).
 fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
-    // A flat face is biased toward the sun, by a texel plus 1.5 texels of its slope to the light,
-    // so the point keeps its own place in the map: the shadow's edge lands where the casters put
-    // it, and a cut face beside a kept edge isn't shadowed by that edge (#424). A smooth-shaded
+    if planted(SUN_ACNE) {
+        let t = cascade_tap(i, world);
+        if !inside_map(t) {
+            return 1.0;
+        }
+        return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z);
+    }
+    // A flat face is biased toward the sun by a texel plus 1.5 texels of its slope to the light,
+    // or, in the default tent, by a texel with each tap read against the face's own plane (#4808), so the
+    // point keeps its place in the map, and a cut face beside a kept edge isn't shadowed (#424). A smooth-shaded
     // curved face is pushed along its normal by a texel and a half instead: its facets lie off
     // the surface its normal describes, steeper to the light than the normal says, and a bias by
     // the normal's slope draws hatched stripes across the ones that graze the sun (#1297).
@@ -1661,6 +1669,9 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     if lights.soft.x > 0.5 {
         return castano(shadow_map, t.uv, z, i32(i), size);
     }
+    if !curved {
+        return receiver_plane_tent(i, world + frame.light.xyz * lights.texels[i], n, size);
+    }
     // Four bilinear comparisons half a texel apart: a 3 × 3 texel tent.
     let texel = 0.5 / size;
     var lit = 0.0;
@@ -1669,6 +1680,45 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     lit += textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv + vec2<f32>(-texel, texel), i32(i), z);
     lit += textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv + vec2<f32>(texel, texel), i32(i), z);
     return lit * 0.25;
+}
+
+fn receiver_depth_per_texel(i: u32, n: vec3<f32>, size: f32) -> vec2<f32> {
+    let m = lights.cascades[i];
+    let t1 = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.7)));
+    let t2 = cross(n, t1);
+    let d1 = (m * vec4<f32>(t1, 0.0)).xyz;
+    let d2 = (m * vec4<f32>(t2, 0.0)).xyz;
+    let u1 = d1.xy * vec2<f32>(0.5, -0.5) * size;
+    let u2 = d2.xy * vec2<f32>(0.5, -0.5) * size;
+    let det = u1.x * u2.y - u2.x * u1.y;
+    if abs(det) < 1e-12 {
+        return vec2<f32>(0.0);
+    }
+    return vec2<f32>(d1.z * u2.y - d2.z * u1.y, u1.x * d2.z - u2.x * d1.z) / det;
+}
+
+fn tent_weight(k: i32, f: f32) -> f32 {
+    return select(select(0.5 * f, 0.5, k == 1), 0.5 * (1.0 - f), k == 0);
+}
+
+fn receiver_plane_tent(i: u32, p: vec3<f32>, n: vec3<f32>, size: f32) -> f32 {
+    let t = cascade_tap(i, p);
+    let g = receiver_depth_per_texel(i, n, size);
+    let at = t.uv * size;
+    let a = at - 1.0;
+    let b = floor(a);
+    let f = a - b;
+    let last = vec2<i32>(i32(size) - 1);
+    var lit = 0.0;
+    for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+            let k = vec2<i32>(b) + vec2<i32>(x, y);
+            let held = textureLoad(shadow_map, clamp(k, vec2<i32>(0), last), i32(i), 0);
+            let z = t.z - 1e-4 + dot(g, vec2<f32>(k) + 0.5 - at);
+            lit += tent_weight(x, f.x) * tent_weight(y, f.y) * select(0.0, 1.0, z <= held);
+        }
+    }
+    return lit;
 }
 
 // The sun's PCSS: the blockers within what the sun's disk can reach, their mean distance above

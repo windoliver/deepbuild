@@ -602,6 +602,7 @@ struct SolidRecord {
 
 /// #446's planted wrong program's bit in the shader's planted word (scene3d.wgsl).
 const FILTER_IN_TEXELS: u32 = 1 << 30;
+const SUN_ACNE: u32 = 1 << 31;
 /// #1381's planted sky occlusion from a terrain plate's slope alone (scene3d.wgsl: `P_SKY_BY_SLOPE`).
 const OCCLUSION_FROM_SLOPE: u32 = 1 << 25;
 /// A solid the shadow pass leaves out (`cast_shadow: false`).
@@ -3300,6 +3301,7 @@ impl Renderer {
             } else {
                 0
             }
+            | if self.planted.local.sun_acne { SUN_ACNE } else { 0 }
             | self.planted.lobes;
         let mut u = LightsUniform {
             view: view.map(|v| v as f32),
