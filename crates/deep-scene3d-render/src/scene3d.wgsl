@@ -158,7 +158,7 @@ struct Lights {
     // Each local map's side in texels in x; under tiles, the side that sizes their filter in x
     // and the atlas's in y (#2034).
     local_size: vec4<f32>,
-    // x: 1 with a light grid; y and z: its far and near planes.
+    // x: 1 with a light grid; y and z: its far and near planes; w: 1 for #4808's planted grazing sun.
     grid: vec4<f32>,
     locals: array<Local, 32>,
     items: array<Light, 32>,
@@ -1682,6 +1682,10 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
     return lit * 0.25;
 }
 
+fn dropped_at_grazing(n: vec3<f32>, lit: f32) -> f32 {
+    return select(lit, 1.0, lights.grid.w > 0.5 && dot(n, frame.light.xyz) <= 0.25881905);
+}
+
 fn receiver_depth_per_texel(i: u32, n: vec3<f32>, size: f32) -> vec2<f32> {
     let m = lights.cascades[i];
     let t1 = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.7)));
@@ -2164,7 +2168,7 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
     var shadow = 1.0;
     if (in.flags & NO_RECEIVE) == 0u {
         if lights.count.y == i + 1u {
-            shadow = lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
+            shadow = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
         }
         let local = u32(li.cone.z);
         if local > 0u {
@@ -2292,7 +2296,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         // reports the share its shadow removes.
         var lit = 1.0;
         if lights.count.y == i + 1u && (in.flags & NO_RECEIVE) == 0u {
-            lit = lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
+            lit = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
         }
         let local = u32(li.cone.z);
         if local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {

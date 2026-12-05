@@ -479,7 +479,7 @@ struct LightsUniform {
     /// tan of half the key sun's angle; 1 with a contact shadow; the sample's turn and its flag.
     key: [f32; 4],
     local_size: [f32; 4],
-    /// x: 1 with a light grid; y: its far plane (#446).
+    /// x: 1 with a light grid; y: its far plane (#446); w: 1 for #4808's planted grazing sun.
     grid: [f32; 4],
     locals: [LocalUniform; local::MAPS],
     items: [[[f32; 4]; 6]; SHADED],
@@ -3336,7 +3336,7 @@ impl Renderer {
                 }
                 _ => [self.locals.size as f32; 4],
             },
-            grid: [0.0; 4],
+            grid: [0.0, 0.0, 0.0, if self.planted.local.sun_dropped_grazing { 1.0 } else { 0.0 }],
             locals: [LocalUniform::zeroed(); local::MAPS],
             items: [[[0.0; 4]; 6]; SHADED],
             answers: [[0.0; 4]; SHADED],
@@ -3464,7 +3464,7 @@ impl Renderer {
         // order: scene3d.wgsl's `cluster_at` (#446).
         let grid = clusters::grid(&scene.lights, &policy, cam, scene.size);
         if let Some(g) = &grid {
-            u.grid = [1.0, g.far as f32, cam.near.max(1e-3) as f32, 0.0];
+            u.grid = [1.0, g.far as f32, cam.near.max(1e-3) as f32, u.grid[3]];
             if self.clusters.as_ref() != Some(g) {
                 deep_gpu::alloc::outside(|| {
                     device.queue.write_buffer(

@@ -52,6 +52,7 @@ pub struct Planted {
     /// The filter disk is sized in the cascade's own texels.
     pub filter_in_texels: bool,
     pub sun_acne: bool,
+    pub sun_dropped_grazing: bool,
     /// #2034: slots fill in the order the scene holds its lights.
     pub tile_arrival_order: bool,
     /// #2034: every shaded light keeps the fixed rule's 2 spots, past them dropped, tiles or not.
