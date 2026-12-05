@@ -458,6 +458,11 @@ export class GateRunner {
     const repo = await c.repo; this.audits.fault(repo, f);
     for (const k of this.shared.every()) if (await this.claimOf(k.runs[0]?.claim ?? '')?.repo === repo && !this.audits.withdrawn.has(k.id) && this.audits.barred(repo, k)) await this.rejudge(k.id, c.claim);
   }
+  private async auditedBase(c: Claim, check: string, carried: Source, run: string): Promise<void> {
+    this.audits.runs.add(run);
+    await Promise.all([this.readings.reading(c.repo, 'audits run', 1, 'runs'), this.readings.took(c.repo, run, 'slot time audits took')]);
+    if (this.audits.differs(check, [{ run: carried.run, record: this.records.get(carried.run) }], this.records.get(run))) await this.readings.reading(c.repo, 'differences found by audits', 1, 'runs');
+  }
   /** The held-out variants of a check whose run ended: each a run of its own, on the key `id` when it landed on one, its output withheld. */
   private async variants(c: Claim, e: Entry, id: string | undefined, lane: 'fast' | 'slow'): Promise<void> {
     const g = id ? this.shared.group(id) : undefined;
@@ -946,12 +951,15 @@ export class GateRunner {
     // this check's base runs on its own.
     let key: RunKey;
     let shared: boolean;
+    let digest: string;
+    let audit: Source | undefined;
     try {
       const { dir } = await this.checkoutOf(c);
       shared = !this.onStack(e, dir);
       const stem = await this.stemOf(c, e, c.base, dir);
       const paths = [...new Set(this.ownOf(e))].sort();
-      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, await contents(dir, paths, check)), paths };
+      digest = await contents(dir, paths, check);
+      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, digest), paths };
     } catch {
       return;
     }
@@ -959,6 +967,7 @@ export class GateRunner {
     while (shared) {
       const from = this.runsOn(`${check}\0${key.id!}`).find((x) => x.session !== key.session && ON_BASE.has(this.records.get(x.run)?.outcome ?? ''));
       if (from && await this.keptAll([from])) {
+        if (chosen(this.audits.config, this.o.plant, check, key.paths!, digest)) { audit = from; break; }
         e.base = from.run;
         e.baseFrom = from;
         e.readings = Promise.all([e.readings, this.readings.saved(c.repo, sessionOf(c.session), [from])]).then(() => undefined);
@@ -983,6 +992,7 @@ export class GateRunner {
         e.baseFrom = { run, claim: c.claim, session: key.session, withheld: false };
         if (standIn) e.standIn = standIn;
         const outcome = await this.o.ended(run);
+        if (audit) await this.auditedBase(c, check, audit, run);
         if (standIn && surface && e.check.req && (outcome === 'failed' || outcome === 'overran') && this.o.plant !== 'stand-in-unrecorded') {
           await this.o.stoodIn({ task: c.task, req: e.check.req, surface, hash: standIn.hash });
         }

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 
 use deep_canvas::canon::hex;
 use deep_canvas::ops;
@@ -410,7 +410,7 @@ fn nearest(g: &Graph, index: &Index, s: &Search, goal: V3) -> Option<usize> {
                 best = Some((d, i));
             }
         }
-        if best.is_some_and(|(b, _)| b < (r as f64 * index.bucket).powi(2)) {
+        if best.is_some_and(|(b, _)| b < ops::powi(r as f64 * index.bucket, 2)) {
             break;
         }
     }
@@ -585,7 +585,7 @@ pub fn judge(
             }
             v
         };
-        let mut searched: HashMap<usize, Search> = HashMap::new();
+        let mut searched: BTreeMap<usize, Search> = BTreeMap::new();
         for pair in &mut pairs {
             let (start, goal) = (pair.start, pair.goal);
             let (Some(from), Some(to)) = (
