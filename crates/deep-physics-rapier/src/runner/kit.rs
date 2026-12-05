@@ -130,7 +130,11 @@ pub const TEST_BACKENDS: [TestBackend; 24] = [
     test("no_friction", Twin::FrictionZero, &TEST_CAPS),
     test("angular_damping_005", Twin::AngularDamped, &TEST_CAPS),
     test("no_gyroscopic", Twin::GyroscopicOff, &TEST_CAPS),
-    test("sensor_drops_sleepers", Twin::SensorDropsSleeping, &TEST_CAPS),
+    test(
+        "sensor_drops_sleepers",
+        Twin::SensorDropsSleeping,
+        &TEST_CAPS,
+    ),
 ];
 
 /// The test backend named `name`, in a `test-backends` build only.

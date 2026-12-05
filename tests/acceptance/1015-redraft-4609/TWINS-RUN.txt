@@ -1,0 +1,38 @@
+Runs at base 9ed09eace, 2026-12-04, on this worktree, Mac on mains, one-minute load 190 to 344 on 18 cores, thermal state "fair".
+
+NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1015-redraft-4609 --no-file-parallelism --disable-console-intercept --reporter=verbose
+
+== Base, run 1 (no test result: a build-slot wait) ==
+deep-hook not yet built in this worktree; the imported helper's beforeAll build waited on scripts/throttle.mjs's one build slot past its 900 s deadline.
+ FAIL  budgets.test.ts [ budgets.test.ts ]
+Error: BLOCKED: cargo build -p deep-hook failed:
+ Tests  2 skipped (2)   Duration  900.31s
+Then: node scripts/throttle.mjs build -- cargo build --locked -p deep-hook (exit 0).
+
+== Base, run 2 (fail-open: a missing build) ==
+ × fail-open ... → BLOCKED: the hub didn't start: deep hub: a parser failed: Error: no deep-evidence is built under ~/dev/claude-worktrees/<worktree>/target; run cargo build -p deep-evidence first
+ ↓ matching ... [INCONCLUSIVE: the machine isn't fit to time on before the merge base's build: ... thermal state is "fair", not "nominal"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; ... idle [0,0,0,16,4] thousandths of a core; one-minute loads 337.1→337.1, ... 344.4→344.4]
+Then: node scripts/throttle.mjs build -- cargo build --locked -p deep-evidence (exit 0).
+
+== Base, run 3 (everything built) ==
+AC8 #1015.6118ebcf fail-open: the five runs' slowest calls read 79.63, 61.11, 27.36, 50.65, 39.95 ms; idle [0,0,5,0,0] thousandths of a core; one-minute loads 286.0→287.8, 287.8→287.8, 287.8→287.8, 287.8→285.1, 285.1→285.1
+ ↓ fail-open ... (50 ms), on the reference Mac 25589ms [INCONCLUSIVE: a reading, not a budget result: off the reference Macs (...; mains power, Low Power Mode off, thermal state nominal): thermal state is "fair", not "nominal"; run 1 left 0 cores idle (0 thousandths), under one core: loaded; run 2 ... 0; run 3 left 0.005 cores idle (5 thousandths), under one core: loaded; run 4 ... 0; run 5 ... 0; ...]
+AC8 #1015.6118ebcf matching, fit gate before the merge base's build: INCONCLUSIVE (... thermal state is "fair", not "nominal"; run 1..5 left 0 cores idle (0 thousandths), under one core: loaded); idle [0,0,0,0,0] thousandths of a core; one-minute loads 287.8→287.8 (x5)
+ ↓ matching ... on the reference Mac 5375ms [INCONCLUSIVE: the machine isn't fit to time on before the merge base's build: ...]
+ Test Files  1 passed (1)
+      Tests  2 skipped (2)
+What it reads: every functional check passed before the skips. Fail-open: all 500 timed calls let through as written,
+and the restarted hub's row read "ran unleased". Matching: the probe came back rewritten to a form naming `deep lease`
+and holding `cargo test --workspace` as written. Both judgeLimit calls got loads and idle and named each loaded run; neither reached a timing verdict.
+
+== Twin matches-nothing ==
+Applied twins/matches-nothing/lines.json in place to crates/deep-hook/src/heavy.rs, built deep-hook through
+scripts/throttle.mjs build (exit 0), ran the suite once, then restored the line and rebuilt.
+ × fail-open ... 23889ms
+   → the timed calls were matched calls: the session's row reads "ran unleased": {"id":"<session>","repo":"shop","agent":"claude-code","state":"working","why":"last seen 5s ago"}: expected false to be true // Object.is equality
+ × matching ... 1312ms
+   → the timed call is a matched call: with the hub up, Claude Code's cargo test --workspace comes back rewritten as deep lease; deep-hook printed "": expected '(not rewritten)' to match /\bdeep lease\b/
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+What it reads: with no entry matching, both tests fail at their functional checks, before any timing, for the twin's
+reason: the command isn't matched, so there is no "ran unleased" row and no `deep lease` rewrite.

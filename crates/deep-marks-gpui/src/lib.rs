@@ -7,6 +7,7 @@
 //! the edge is what is painted.
 
 use deep_canvas_marks::path::{self, Mesh, Polyline};
+use deep_fonts as _;
 use gpui_kit::*;
 
 /// The stroke of `width` px along `points`, as the stroke paint tessellates an open path.

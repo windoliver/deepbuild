@@ -472,7 +472,10 @@ impl<'a> Hub<'a> {
             reply["arrays"] = Value::Object(read);
         }
         if !e.paths.is_empty() {
-            reply["values"] = crate::query::values(&self.sched, evaluated, &e.paths);
+            let planted = self.scenario.module_planted.as_deref();
+            let shown = &mut self.shown_before.entry(e.doc.clone()).or_default().rows;
+            reply["values"] =
+                crate::query::values(&self.sched, evaluated, &e.paths, planted, shown);
         }
         if let Some(rows) = carried {
             reply["carried"] = rows;
@@ -893,7 +896,8 @@ impl<'a> Hub<'a> {
             // #1732: the solves of each arrangement this frame ran, from the scheduler's nodes.
             frame["solves"] = solves(&self.sched, &self.sessions[&f.doc], revised_now);
             frame["remaps"] = remaps(&self.sched, &self.sessions[&f.doc]);
-            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step);
+            let shown = &mut self.shown_before.entry(f.doc.clone()).or_default().rows;
+            let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step, shown);
             if let Some(all) = frame["remaps"].as_array_mut() {
                 all.extend(appeared);
             }
@@ -1219,6 +1223,7 @@ fn row_updates(
     session: &deep_canvas::schedule::Session,
     t: i64,
     since: i64,
+    shown: &mut deep_canvas_motion::rows::Shown,
 ) -> Vec<Value> {
     use deep_canvas_motion::rows::{sets, shown_params};
     let held = session.value(sched, "motion.program", None);
@@ -1228,8 +1233,8 @@ fn row_updates(
     let Some(program) = program else {
         return Vec::new();
     };
-    let count = |at: i64, set: &str| {
-        shown_params(&program, set, at).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
+    let mut count = |at: i64, set: &str| {
+        shown_params(&program, set, at, shown).map_or(0, |p| p["n"].as_u64().unwrap_or(0))
     };
     let update = |set: &&str| {
         let before = count(since, set);
