@@ -1330,4 +1330,3 @@ for (const [old, folder] of [
 }
 byHand.push('tests/acceptance/2135-redraft-4375/ac2-views.test.ts', 'tests/acceptance/3299-redraft-4375/');
 redrafted['tests/proof/1355/panel.test.ts'] = 'tests/proof/1355/redraft-4375/';
-byHand.push('tests/acceptance/1018-redraft-1830/budgets.test.ts', 'tests/acceptance/1098-redraft-1830-redraft-1894/budgets.test.ts');
