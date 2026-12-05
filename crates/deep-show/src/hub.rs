@@ -696,6 +696,7 @@ pub enum Body {
 mod back;
 mod bands;
 mod call;
+mod current;
 mod job;
 mod machine;
 mod pack_order;
@@ -707,6 +708,7 @@ mod schedule_options;
 mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use current::current_in;
 pub use job::Job;
 use machine::machine_factor;
 use pack_order::required_first;
@@ -727,11 +729,6 @@ pub struct Row {
     /// The stamped document; kept for the current revision's diff and drawing.
     pub doc: Value,
     pub(crate) back: Option<back::Back>,
-}
-
-/// A document's current revision among `revisions`.
-pub fn current_in<'r>(revisions: &'r BTreeMap<String, Vec<Row>>, doc: &str) -> Option<&'r Row> {
-    revisions.get(doc)?.iter().find(|r| r.state == "current")
 }
 
 /// The hub's state while a scenario runs.
