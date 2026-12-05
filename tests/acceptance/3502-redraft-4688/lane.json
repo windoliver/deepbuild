@@ -1,1 +1,0 @@
-{ "alone": true, "why": "timing: frames.test.ts builds the release deep-show of this tree and of the merge base, shows the film in deep-show live's window and judges five runs' presented-frame rate and longest drawable wait with judgeLimit on each run's idle cores, the one-minute load planted above the cores", "timed": ["frames.test.ts"] }
