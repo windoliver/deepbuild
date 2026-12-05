@@ -290,6 +290,14 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-panel-runtime": {
+          "spec": "* path=../deep-panel-runtime",
+          "why": "Issue #4375: runs an agent-built panel's JavaScript in the wasm2c-translated QuickJS guest, in process, and gives back its panel.tree@1."
+        },
+        "anyhow": {
+          "spec": "^1",
+          "why": "Issue #4375: a mount's error keeps its causes for a caller that prints them; the version already in the tree."
         }
       },
       "dev-dependencies": {
@@ -297,8 +305,8 @@
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #337: gpui-kit's test support, for the headless renders and clicks."
         },
-        "deep-app": {
-          "spec": "* path=.",
+        "deep-app-tested": {
+          "spec": "* package=deep-app path=.",
           "why": "Issue #1457: the app binary holds the product alone, so its own tests build it again with the spike and fixtures features they read."
         }
       },
