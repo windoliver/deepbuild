@@ -5,6 +5,7 @@ use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 
 use glifo::{AtlasCacher, AtlasPaint, AtlasSlot, Glyph, GlyphPrepCache, GlyphRenderError};
+use vello_common::clip::{ClipRef, ClipShape};
 use vello_common::encode::{
     invert_paint_transform, EncodeExt, EncodedKind, EncodedPaint, RadialKind,
 };
@@ -23,6 +24,7 @@ use vello_common::util::into_fast_path_rect;
 use vello_common::viewport::ViewportState;
 
 const FULL: u32 = u32::MAX;
+const RECT: u32 = 1 << 31;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Source {
@@ -74,6 +76,8 @@ pub(crate) struct Recorder {
     storage: StripStorage,
     encoded: Vec<EncodedPaint>,
     pub(crate) instances: Vec<[u32; 4]>,
+    pub(crate) rects: Vec<[f32; 4]>,
+    solid: Option<([f32; 4], u32)>,
     pub(crate) paints: Vec<[u32; 20]>,
     pub(crate) luts: Vec<[f32; 4]>,
     pub(crate) ops: Vec<Op>,
@@ -94,6 +98,8 @@ impl Recorder {
             storage: StripStorage::new(GenerationMode::Append),
             encoded: Vec::new(),
             instances: Vec::new(),
+            rects: Vec::new(),
+            solid: None,
             paints: Vec::new(),
             luts: Vec::new(),
             ops: Vec::new(),
@@ -117,6 +123,8 @@ impl Recorder {
         self.storage.clear();
         self.encoded.clear();
         self.instances.clear();
+        self.rects.clear();
+        self.solid = None;
         self.paints.clear();
         self.luts.clear();
         self.ops.clear();
@@ -187,7 +195,15 @@ impl Recorder {
         }
         let t = self.state.transform * self.state.paint_transform;
         let paint = match &self.state.paint {
-            PaintType::Solid(c) => Paint::from(*c),
+            PaintType::Solid(c) => {
+                let premul = c.premultiply().components;
+                if let Some((k, i)) = self.solid {
+                    if k == premul {
+                        return Some((i, Source::None));
+                    }
+                }
+                Paint::from(*c)
+            }
             PaintType::Gradient(g) => g.encode_into(&mut self.encoded, t, None)?,
             PaintType::Image(i) => i.encode_into(&mut self.encoded, t, self.state.tint)?,
         };
@@ -282,6 +298,9 @@ impl Recorder {
                 _ => return None,
             },
         }
+        if let PaintType::Solid(c) = &self.state.paint {
+            self.solid = Some((c.premultiply().components, self.paints.len() as u32));
+        }
         self.paints.push(r);
         Some((self.paints.len() as u32 - 1, source))
     }
@@ -297,6 +316,10 @@ impl Recorder {
             paint,
             width,
         );
+        self.drawn(first, source);
+    }
+
+    fn drawn(&mut self, first: u32, source: Source) {
         let last = self.instances.len() as u32;
         if first == last {
             return;
@@ -340,6 +363,20 @@ impl Recorder {
         let start = self.storage.strips.len();
         let (fill, t, th) = (self.state.fill, self.state.transform, self.threshold);
         if let Some(r) = into_fast_path_rect(*rect, &t, th) {
+            let r = r.abs();
+            let view = Rect::new(0.0, 0.0, f64::from(self.width), f64::from(self.height));
+            let bounds = match self.viewport.clip() {
+                None => Some(view),
+                Some(ClipRef {
+                    shape: ClipShape::AxisAlignedRect(c),
+                    ..
+                }) => Some(c.intersect(view)),
+                Some(_) => None,
+            };
+            if let Some(b) = bounds {
+                self.analytic(r.intersect(b), p);
+                return;
+            }
             let storage = &mut self.storage;
             self.viewport.with_generator_and_clip(|g, clip| {
                 g.generate_filled_rect_fast(&r, storage, clip);
@@ -356,6 +393,29 @@ impl Recorder {
             );
         }
         self.emit(start, p);
+    }
+
+    fn analytic(&mut self, r: Rect, (paint, source): (u32, Source)) {
+        if r.width() <= 0.0 || r.height() <= 0.0 {
+            return;
+        }
+        let [x0, y0, x1, y1] = [r.x0, r.y0, r.x1, r.y1].map(|v| v as f32);
+        let (px0, py0) = (x0.floor() as u32, y0.floor() as u32);
+        let px1 = (x1.ceil() as u32).min(u32::from(self.width));
+        let py1 = (y1.ceil() as u32).min(u32::from(self.height));
+        if px1 <= px0 || py1 <= py0 {
+            return;
+        }
+        let first = self.instances.len() as u32;
+        let at = self.rects.len() as u32;
+        self.rects.push([x0, y0, x1, y1]);
+        self.instances.push([
+            px0 | (px1 << 16),
+            py0 | ((py1 - py0) << 16),
+            RECT | at,
+            paint,
+        ]);
+        self.drawn(first, source);
     }
 
     pub(crate) fn push_clip_rect(&mut self, rect: &Rect) {
@@ -591,6 +651,7 @@ pub(crate) struct Fine {
     alphas: Grown,
     paints: Grown,
     luts: Grown,
+    rects: Grown,
     shared: Option<wgpu::BindGroup>,
     size: [u32; 2],
     layers: Vec<(wgpu::Texture, wgpu::TextureView)>,
@@ -652,6 +713,7 @@ impl Fine {
                 storage(2),
                 storage(3),
                 storage(4),
+                storage(5),
             ],
         });
         let images = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -713,6 +775,7 @@ impl Fine {
             alphas: Grown::new(device, usage),
             paints: Grown::new(device, usage),
             luts: Grown::new(device, usage),
+            rects: Grown::new(device, usage),
             shared: None,
             size: [0, 0],
             layers: Vec::new(),
@@ -801,6 +864,9 @@ impl Fine {
         grew |= self
             .luts
             .write(device, queue, bytemuck::cast_slice(&rec.luts));
+        grew |= self
+            .rects
+            .write(device, queue, bytemuck::cast_slice(&rec.rects));
         if grew {
             fn whole(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
                 wgpu::BindGroupEntry {
@@ -817,6 +883,7 @@ impl Fine {
                     whole(2, &self.alphas.buffer),
                     whole(3, &self.paints.buffer),
                     whole(4, &self.luts.buffer),
+                    whole(5, &self.rects.buffer),
                 ],
             }));
         }

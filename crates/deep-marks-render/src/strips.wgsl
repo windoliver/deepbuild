@@ -19,6 +19,7 @@ struct Paint {
 @group(0) @binding(2) var<storage, read> alphas: array<u32>;
 @group(0) @binding(3) var<storage, read> paints: array<Paint>;
 @group(0) @binding(4) var<storage, read> luts: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read> rects: array<vec4<f32>>;
 @group(1) @binding(0) var image: texture_2d<f32>;
 @group(1) @binding(1) var backdrop: texture_2d<f32>;
 @group(1) @binding(2) var mask: texture_2d<f32>;
@@ -55,6 +56,12 @@ fn vs_strip(@builtin(vertex_index) v: u32, @builtin(instance_index) i: u32) -> S
 fn coverage(s: Strip) -> f32 {
     if s.alpha == 0xffffffffu {
         return 1.0;
+    }
+    if (s.alpha & 0x80000000u) != 0u {
+        let r = rects[s.alpha & 0x7fffffffu];
+        let p = floor(s.pos.xy);
+        let c = clamp(min(r.zw, p + 1.0) - max(r.xy, p), vec2(0.0), vec2(1.0));
+        return floor(c.x * c.y * 255.0 + 0.5) / 255.0;
     }
     let col = u32(s.pos.x) - s.x0;
     let row = u32(s.pos.y) - s.y0;
