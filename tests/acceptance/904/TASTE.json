@@ -4,6 +4,12 @@
   "verdict": "looks_right",
   "who": "Claude, on the owner's standing delegation of taste calls; the owner can overrule it on the PR",
   "when": "2026-12-02T08:11:17Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "screenshots": {
     "share-still.png": "50c0960999e6b531c488c75289893d215ca66f2d1ab63012ae68fb1dfd09a75d",
     "share-card.png": "f888611ee14ea29f5fff925ca63fb255c8f8cd09756856f1a4a18239f8678ca8"

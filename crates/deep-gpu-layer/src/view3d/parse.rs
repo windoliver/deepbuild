@@ -183,7 +183,7 @@ pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
         std::sync::OnceLock::new();
     SEALED
         .get_or_init(|| {
-            crate::plugin::shipped_modules()
+            let registry = crate::plugin::shipped_modules()
                 .into_iter()
                 .chain([
                     deep_canvas_scene3d::building::module(),
@@ -193,9 +193,8 @@ pub(crate) fn pack_sealed() -> Result<&'static deep_canvas::registry::Sealed, Va
                 .fold(
                     deep_canvas::registry::Registry::new(deep_canvas::registry::BuildSet::Full),
                     deep_canvas::registry::Registry::with,
-                )
-                .seal()
-                .ok()
+                );
+            crate::plugin::lent(registry)
         })
         .as_ref()
         .ok_or_else(|| refused("render_failed", "the pack build's modules don't seal"))
