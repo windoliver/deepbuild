@@ -111,6 +111,7 @@ pub struct Run {
     set_applies_both: bool,
     /// #3258's planted reading of what passed through what.
     through: deep_canvas_physics::through::Planted,
+    module: deep_canvas_physics::Planted,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::cell::RefCell<BTreeMap<String, live::View>>,
@@ -456,6 +457,7 @@ impl Run {
             centre: centre::Plant::None,
             set_applies_both: false,
             through: deep_canvas_physics::through::Planted::None,
+            module: deep_canvas_physics::Planted::default(),
             #[cfg(not(target_arch = "wasm32"))]
             views: std::cell::RefCell::default(),
         };
@@ -514,6 +516,10 @@ impl Run {
             Some(_) => {}
         }
         Some(run)
+    }
+
+    pub fn planting(self, module: deep_canvas_physics::Planted) -> Self {
+        Self { module, ..self }
     }
 
     /// The reply line to one call line.
@@ -625,7 +631,7 @@ impl Run {
         let bodies = c.iter().filter(|x| x.values.len() == FIELDS.len());
         t.fast
             .step(k, bodies.map(|x| (x.id.as_str(), x.values.as_slice())));
-        let poses_only = deep_canvas_physics::planted("play_bake_poses_only");
+        let poses_only = self.module.is("play_bake_poses_only");
         for (id, o) in w.outputs.iter().filter(|(_, o)| !o.valued()) {
             let (Some(at), Some(x)) = (o.read.vec3_at(), c.iter().find(|x| x.id == o.from)) else {
                 continue;
@@ -652,7 +658,9 @@ impl Run {
         centre::take(self, b, w, &c, t);
         if (k - start).is_multiple_of(plan.every) {
             let read = b.read();
-            let dropped = deep_canvas_physics::planted("play_bake_drops_read_body")
+            let dropped = self
+                .module
+                .is("play_bake_drops_read_body")
                 .then(|| t.poses.keys().next().cloned())
                 .flatten();
             for s in read.bodies {
@@ -1415,7 +1423,10 @@ impl Run {
             scene,
             rank,
             track: Track::default(),
-            document: track::Document::of(&call["scene"]),
+            document: track::Document {
+                planted: self.module,
+                ..track::Document::of(&call["scene"])
+            },
             steps: 0,
         })
     }

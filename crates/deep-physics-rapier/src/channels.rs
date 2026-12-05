@@ -137,6 +137,7 @@ pub fn output_channels(
     reply: &Value,
     frames: &[i64],
     whole: bool,
+    planted: deep_canvas_physics::Planted,
     out: &mut Map<String, Value>,
 ) -> Result<(), Value> {
     let step = step_flicks(w);
@@ -160,7 +161,7 @@ pub fn output_channels(
             .iter()
             .filter_map(|t| pose_at(&states, *t, step, o.hold, &cuts))
             .collect();
-        let blends = deep_canvas_physics::planted("launch_from_blends_frames");
+        let blends = planted.is("launch_from_blends_frames");
         let about_cuts = if o.hold || blends {
             Vec::new()
         } else {
@@ -272,7 +273,16 @@ mod tests {
         let w = check(&world, &RAPIER3D, &TABLE).expect("the world checks");
         let frames: Vec<i64> = (0..=60).map(|f| f * 11_760_000).collect();
         let mut out = Map::new();
-        output_channels("w", &w, &reply, &frames, false, &mut out).expect("channels");
+        output_channels(
+            "w",
+            &w,
+            &reply,
+            &frames,
+            false,
+            Default::default(),
+            &mut out,
+        )
+        .expect("channels");
         let channel = |id: &str| &out[&format!("physics-w-{id}-value")];
         let shape = |id: &str| (channel(id)["type"].clone(), channel(id)["target"].clone());
         assert_eq!(

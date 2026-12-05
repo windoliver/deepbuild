@@ -44,13 +44,15 @@ pub const PLANTED: [&str; 11] = [
     "play_bake_poses_only",
 ];
 
-static PLANTED_NOW: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Planted(Option<&'static str>);
 
-pub fn plant(name: Option<&str>) {
-    let found = name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied());
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) = found;
-}
+impl Planted {
+    pub fn module(name: Option<&str>) -> Planted {
+        Planted(name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied()))
+    }
 
-pub fn planted(name: &str) -> bool {
-    *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) == Some(name)
+    pub fn is(self, name: &str) -> bool {
+        self.0 == Some(name)
+    }
 }

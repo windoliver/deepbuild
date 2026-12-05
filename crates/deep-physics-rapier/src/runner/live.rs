@@ -62,6 +62,7 @@ impl Run {
             ccd_on_kinematic: self.ccd_on_kinematic,
             set_applies_both: self.set_applies_both,
             through: self.through,
+            module: self.module,
             views: std::cell::RefCell::default(),
         }
     }

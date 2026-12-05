@@ -465,7 +465,7 @@ fn run_view(
             if !args.hidden.is_empty() {
                 composed = without_layers(&composed, &args.hidden);
             }
-            deep_canvas_physics::written::write(&mut composed, t);
+            deep_canvas_physics::written::write(&mut composed, t, None);
             baked.settle(&mut composed, t, &memo);
             let mut frame_extra = Map::new();
             if app.planted == Some(Planted::AxesModMapsEveryFrame) {
