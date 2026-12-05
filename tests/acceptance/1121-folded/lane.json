@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: its files run whole suites of other issues (#348, #351, #313, #1334, #1434, #1477) that open sandboxed hosts, start hubs, build cargo binaries and draw real windows, and copy the checkout; lists-mac.test.mjs runs #1477's timed files on a quiet reference Mac","timed":["lists-mac.test.mjs"]}

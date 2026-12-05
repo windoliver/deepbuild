@@ -1,0 +1,20 @@
+{
+  "packages/extension-host/src/package-process.ts": [
+    {
+      "find": [
+        "      if (process.platform === 'linux') await within(LOAD_MS, `${ext.entry.id}'s start`, supervisor.lives(run));"
+      ],
+      "wrong": []
+    }
+  ],
+  "packages/supervisor/src/supervisor.ts": [
+    {
+      "find": [
+        "const SCAN_MS = 100;"
+      ],
+      "wrong": [
+        "const SCAN_MS = 60_000;"
+      ]
+    }
+  ]
+}

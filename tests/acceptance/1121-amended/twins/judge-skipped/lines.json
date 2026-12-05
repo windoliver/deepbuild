@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/promote.ts": [
+    {
+      "find": ["  if (!judge) return undefined;"],
+      "wrong": ["  if (!judge || judge) return undefined;"]
+    }
+  ]
+}

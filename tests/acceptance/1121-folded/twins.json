@@ -1,0 +1,29 @@
+{
+  "#1121.0caf1c3b": [
+    "distro-python-hidden"
+  ],
+  "#1121.2bf6e9e2": [
+    "distro-python-hidden"
+  ],
+  "#1121.571f23e3": [
+    "home-install-granted"
+  ],
+  "#1121.b5b700b7": [
+    "chrome-batch-dropped"
+  ],
+  "#1121.b19c4794": [
+    "load-before-tracked"
+  ],
+  "#1121.8a098019": [
+    "load-untracked-slow-scan"
+  ],
+  "#1121.fb8be588": [
+    "footprint-off-mac"
+  ],
+  "#1121.57264dc8": [
+    "mac-footprint-unread"
+  ],
+  "#1121.2d3f8ad4": [
+    "lint-swallows-findings"
+  ]
+}
