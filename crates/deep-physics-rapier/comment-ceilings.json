@@ -13,7 +13,7 @@
   "crates/deep-physics-rapier/src/joints.rs": 33,
   "crates/deep-physics-rapier/src/kinematic.rs": 36,
   "crates/deep-physics-rapier/src/laws.rs": 10,
-  "crates/deep-physics-rapier/src/lib.rs": 155,
+  "crates/deep-physics-rapier/src/lib.rs": 150,
   "crates/deep-physics-rapier/src/main.rs": 4,
   "crates/deep-physics-rapier/src/occurrences.rs": 25,
   "crates/deep-physics-rapier/src/planted.rs": 17,

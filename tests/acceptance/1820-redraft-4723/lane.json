@@ -1,0 +1,1 @@
+{ "alone": true, "why": "real: starts a hub with deep mcp and a local HTTPS pack server, installs two pack versions with deep install, and runs deep show and deep export on the built deep-show", "slow": ["reuse.test.ts"] }
