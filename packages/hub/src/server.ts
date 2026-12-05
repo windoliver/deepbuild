@@ -18,7 +18,7 @@ import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
 import { prCommands } from './pr-commands.js';
-import { adapterOf, FOREIGN, registry, takesContext } from './socket-adapters.js';
+import { adapterOf, factsOf, FOREIGN, takesContext } from './socket-adapters.js';
 import { agentReply, allowReply, contextParts, coreReplyLine, EMPTY_REPLY, heavyReply, withWaits } from './hook-replies.js';
 import { takeLock, type Lock } from './lock.js';
 import { FileWatch } from './file-watch.js';
@@ -408,15 +408,13 @@ class Hub {
 
   /** Whether an agent's adapter can rewrite a call's input, so a deadline can be attached to a command that never ends. */
   private rewrites(agent: string): boolean {
-    try { return registry().get(agent === 'claude-code' ? 'claude' : agent).caps.rewrite; } catch { return false; }
+    return !FOREIGN.has(agent) && adapterOf(agent)?.caps.rewrite === true;
   }
   /** Whether an agent's hooks include FileChanged, by its facts: the route a line takes while a call still runs. */
   private watches(agent: string): boolean {
-    try {
-      const facts = registry().get(agent === 'claude-code' ? 'claude' : agent).facts;
-      const versions = isObj(facts) && isObj(facts.events) && isObj(facts.events.versions) ? facts.events.versions : {};
-      return Object.values(versions).some((hooks) => isObj(hooks) && 'FileChanged' in hooks);
-    } catch { return false; }
+    const facts = factsOf(agent);
+    const versions = isObj(facts) && isObj(facts.events) && isObj(facts.events.versions) ? facts.events.versions : {};
+    return Object.values(versions).some((hooks) => isObj(hooks) && 'FileChanged' in hooks);
   }
   /** A session's ticker file: its change fires the session's FileChanged hook. */
   private ticker(session: string): string { return join(this.root.dir, 'tickers', session.replace(/[^0-9A-Za-z]/g, '')); }
@@ -590,7 +588,7 @@ class Hub {
       conn.write({ id: null, error: refusal('credential', '/hello', 'Say hello first, with a credential this hub issued, from the machine holding its key.') });
       return conn.end();
     }
-    if (parsed.kind === 'hook') return parsed.meta.agent === 'paseo' ? this.paseoHook(conn, parsed) : this.hook(conn, parsed);
+    if (parsed.kind === 'hook') return isObj((adapterOf(parsed.meta.agent)?.facts as Obj | undefined)?.providers) ? this.paseoHook(conn, parsed) : this.hook(conn, parsed);
     if (parsed.kind === 'refused') {
       conn.write({ id: parsed.id, error: parsed.error });
       if (first) conn.end();
@@ -781,8 +779,8 @@ class Hub {
   /** A question card's questions (#84): a tool the agent's facts name as a question to the person. */
   private cardOf(meta: HookMeta): Obj[] | undefined {
     if (!meta.call) return undefined;
-    const facts = registry().get(meta.agent === 'codex' ? 'codex' : 'claude').facts as Obj;
-    const tools = (facts.questionTools as { tools?: string[] } | undefined)?.tools ?? [];
+    const facts = adapterOf(meta.agent)?.facts as Obj | undefined;
+    const tools = (facts?.questionTools as { tools?: string[] } | undefined)?.tools ?? [];
     const questions = meta.call.input.questions;
     return tools.includes(meta.call.tool) && Array.isArray(questions) ? questions as Obj[] : undefined;
   }
@@ -813,7 +811,7 @@ class Hub {
    * it; one inside paseo that deep-hook gates waits for its ask's answer up to 5 s before its entry's timeout (#55).
    */
   private permissionHold(meta: HookMeta): number {
-    if (meta.agent === 'paseo') return PASEO_PERMISSION_HOLD_MS;
+    if (isObj((adapterOf(meta.agent)?.facts as Obj | undefined)?.providers)) return PASEO_PERMISSION_HOLD_MS;
     return this.inPaseo.has(meta.session) ? PERMISSION_TIMEOUT_MS - HOLD_MARGIN_MS : GATE_HOLD_MS;
   }
   /**
@@ -828,13 +826,10 @@ class Hub {
     await this.lateReply(hold);
     if (!conn.sock.writable) return;
     if (decision === 'none') return void conn.sock.end(EMPTY_REPLY);
-    // paseo's plugin answers the request in paseo with the hub's decision, and says when a saved one gave it.
-    if (meta.agent === 'paseo') return void conn.sock.end(line({ exit: 0, stdout: JSON.stringify({ decision, ...(because ? { because } : {}), ...(decision === 'deny' ? { message: `DeepBuild denied this${because ? ` by your saved decision ${because}` : ''}.` } : {}) }), stderr: '' }));
     if (decision === 'deny') this.waits.drop(meta.session, meta.toolUse);
     const request = { payload: { permission_suggestions: meta.call?.suggestions ?? [] } } as unknown as HookRequestLine;
-    // A Codex deny carries its reason, or Codex treats the reply as a failed hook.
-    const words = meta.agent === 'codex' && decision === 'deny' ? `DeepBuild denied this by your saved decision ${because ?? ''}`.trim() : null;
-    const reply = adapterOf(meta.agent)!.permissionReply!({ ask: '', session: meta.session, option: null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
+    const words = decision === 'deny' ? `DeepBuild denied this by your saved decision ${because ?? ''}`.trim() : null;
+    const reply = adapterOf(meta.agent)!.permissionReply!({ ask: '', session: meta.session, option: because ?? null, label: null, decision, for: 'call', words, provisional: false, undoes: null }, request) as Obj;
     // The planted wrong program picks the agent's own "always allow", writing a lasting rule into its settings.
     if (this.plant === 'permission-always-allow' && decision === 'allow' && isObj(reply.hookSpecificOutput) && isObj(reply.hookSpecificOutput.decision)) {
       reply.hookSpecificOutput.decision.updatedPermissions = meta.call?.suggestions ?? [];
@@ -867,7 +862,7 @@ class Hub {
     }
     // Your standing rule's yes, and why: Claude Code's explicit allow, never past a permission mode that denies the call;
     // a warn entry's words go with it, and so does the context of the extensions that handle the call, when none denies it.
-    const allow = 'late' in gate || (meta.agent !== 'claude-code' && meta.agent !== 'claude') ? undefined : gate.allow;
+    const allow = 'late' in gate || !this.rewrites(meta.agent) ? undefined : gate.allow;
     const allowed = allow === undefined ? undefined : { allow, past: !DENYING_MODES.has(meta.call?.mode ?? '') || this.plant === 'decision-over-mode' };
     if (before !== undefined) return this.extensionReply(conn, meta, before, hold, ruled, allowed);
     conn.sock.end(allowed ? allowReply(allowed.allow, allowed.past, ruled) : ruled);
