@@ -10,7 +10,7 @@
   "benchmarks/between-steps.mjs": 14,
   "benchmarks/canvas-judge.mjs": 29,
   "benchmarks/canvas-world.mjs": 12,
-  "benchmarks/canvas.mjs": 166,
+  "benchmarks/canvas.mjs": 161,
   "benchmarks/catalog.mjs": 15,
   "benchmarks/channels.mjs": 12,
   "benchmarks/cities.mjs": 14,

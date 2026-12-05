@@ -36,6 +36,7 @@ mod fix;
 mod fixtures;
 mod flat;
 mod flows2d;
+mod frame_guard;
 mod frames;
 mod full_lane;
 mod golden;
@@ -577,6 +578,8 @@ pub enum Planted {
     RepeatsLastReading,
     DropsUnresolvedFrames,
     LadderActsInBudgetRun,
+    JudgesTimeAlone,
+    CountsClearAsWritten,
     /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
     TimesEachPassAlone,
     TakesFirstMeasurementAsLimit,
@@ -1054,6 +1057,8 @@ impl Planted {
             "repeats_last_reading" => Planted::RepeatsLastReading,
             "drops_unresolved_frames" => Planted::DropsUnresolvedFrames,
             "ladder_acts_in_budget_run" => Planted::LadderActsInBudgetRun,
+            "judges_time_alone" => Planted::JudgesTimeAlone,
+            "counts_clear_as_written" => Planted::CountsClearAsWritten,
             "times_each_pass_alone" => Planted::TimesEachPassAlone,
             "takes_first_measurement_as_limit" => Planted::TakesFirstMeasurementAsLimit,
             "holds_input" => Planted::HoldsInput,
