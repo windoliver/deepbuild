@@ -686,7 +686,7 @@ fn solid_record(
         surface[3] = s.inset as f32;
     }
     let mut op = s.op.as_ref().map_or([0; 4], |o| {
-        let alpha = s.material.map_or(1.0, |m| m.base[3]);
+        let alpha = s.material().map_or(1.0, |m| m.base[3]);
         let opacity = if alpha > 0.0 {
             (s.alpha / alpha).min(1.0)
         } else {
@@ -777,7 +777,7 @@ fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
 /// below 1 (#424; Object: adjust).
 fn faded(s: &Solid) -> bool {
     s.adjust.as_ref().is_some_and(|a| a.opacity < 1.0)
-        && s.material.is_none_or(|m| m.alpha_mode != AlphaMode::Add)
+        && s.material().is_none_or(|m| m.alpha_mode != AlphaMode::Add)
 }
 
 /// What kind of see-through draw a solid takes, as `clear_pipelines` holds them: blend, add,
@@ -827,7 +827,7 @@ const GLASS: u8 = 5;
 
 /// Whether a solid transmits light (#428; Material: transmission).
 fn transmits(s: &Solid) -> bool {
-    s.material.is_some_and(|m| {
+    s.material().is_some_and(|m| {
         m.lobes.transmission > 0.0 && !m.alpha_mode.see_through() && m.catch.is_none()
     })
 }
@@ -841,7 +841,7 @@ fn op_writes(s: &Solid, outputs: &[&str]) -> bool {
 }
 
 fn spreads(s: &Solid) -> bool {
-    s.material.is_some_and(|m| {
+    s.material().is_some_and(|m| {
         m.lobes.subsurface > 0.0 && !m.unlit && m.catch.is_none() && !m.alpha_mode.see_through()
     }) && !s.per_pixel
         && !faded(s)
@@ -5054,7 +5054,7 @@ impl Renderer {
         let internal = self.internal();
         self.ensure_targets(device, internal);
         let sheen = |s: &Solid| {
-            s.material
+            s.material()
                 .is_some_and(|m| m.lobes.sheen.iter().any(|c| *c > 0.0))
         };
         if !self.sheen_written && scene.layers.iter().flat_map(|l| &l.solids).any(sheen) {
@@ -5450,7 +5450,7 @@ impl Renderer {
             let cam = &scene.camera;
             let widest = spreading
                 .iter()
-                .filter_map(|s| s.material)
+                .filter_map(|s| s.material())
                 .flat_map(|m| m.lobes.subsurface_radius)
                 .fold(0.0, f64::max);
             let near = spreading
@@ -5482,7 +5482,7 @@ impl Renderer {
             s.per_pixel
                 || faded(s)
                 || transmits(s)
-                || s.material
+                || s.material()
                     .is_some_and(|m| m.alpha_mode.see_through() || m.catch.is_some())
         };
         let kind_of = |s: &Solid| {
@@ -5492,7 +5492,7 @@ impl Renderer {
                 FADE
             } else if transmits(s) {
                 GLASS
-            } else if s.material.is_some_and(|m| m.alpha_mode == AlphaMode::Add) {
+            } else if s.material().is_some_and(|m| m.alpha_mode == AlphaMode::Add) {
                 ADD
             } else {
                 BLEND

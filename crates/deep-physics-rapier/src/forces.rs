@@ -101,11 +101,6 @@ impl Rapier {
             Twin::WindNoiseFromSin => planted::noise_from_sin,
             _ => deep_canvas_physics::wind::NOISE,
         };
-        let ids: BTreeMap<&str, RigidBodyHandle> = self
-            .bodies
-            .iter()
-            .map(|(id, h)| (id.as_str(), *h))
-            .collect();
         let (twin, dt) = (self.twin, self.world.integration_parameters.dt);
         for (name, f) in &self.forces {
             let read = targets.forces.get(name);
@@ -115,13 +110,16 @@ impl Rapier {
             // #1931: where the bodies a pair law applies to stand, in canonical order.
             let pairs = matches!(f.kind, ForceKind::Law(Law::LennardJones { .. }));
             let all = f.applies_to.iter().filter(|_| pairs);
-            let live = all.map(|id| &self.world.bodies[ids[id.as_str()]]);
+            let live = all.map(|id| {
+                &self.world.bodies[self.handle_of(id).expect("a body the world declares")]
+            });
             let stands: Vec<Vector> = live
                 .filter(|rb| rb.is_enabled() && within(&f.region, rb.translation()))
                 .map(|rb| rb.translation())
                 .collect();
             for id in &f.applies_to {
-                let rb = &mut self.world.bodies[ids[id.as_str()]];
+                let h = self.handle_of(id).expect("a body the world declares");
+                let rb = &mut self.world.bodies[h];
                 let p = rb.translation();
                 let inside = within(&f.region, p);
                 // #2371: a deactivated body sleeps, and no force wakes it.
