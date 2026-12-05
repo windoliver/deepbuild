@@ -1466,7 +1466,7 @@ mod story_tests {
         let look = tokens(&crate::hub::shipped_look().light);
         let mut s = Scheduler::new(&sealed, Options::default());
         let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 100"><path id="a" fill="currentColor" d="M10 10H130V90H10Z"/></svg>"#;
-        let mut eq = json!({"id": "eq", "kind": "vector@1", "name": "eq", "order": "a0", "params": {
+        let mut eq = json!({"id": "eq", "kind": "vector@1", "name": "eq", "order": "a0", "layer": "a", "params": {
             "src": "0".repeat(64), "size": [300, 100], "colors": {"currentColor": "ink"},
             "alt": "x", "write_on": {"progress": 0.5, "order": "term"}}});
         let found = svg::import(svg.as_bytes(), &[], svg::Twin::Honest).expect("imports");
@@ -1477,7 +1477,8 @@ mod story_tests {
         let doc = json!({
             "format": 1, "profile": "figure", "title": "V", "description": "d", "size": [320, 140],
             "requires": {"modules": {"marks2d": "^1", "vector": "^1"}},
-            "items": {"eq": eq, "r": {"id": "r", "kind": "rect@1", "name": "r", "order": "a1",
+            "layers": {"a": {"writer": "agent:t", "title": "A", "order": "a1"}},
+            "items": {"eq": eq, "r": {"id": "r", "kind": "rect@1", "name": "r", "order": "a1", "layer": "a",
                 "params": {"box": [0, 0, 8, 6], "paint": {"fill": {"role": "muted"}}}}}
         });
         let mut live = Session::new(0, look);
