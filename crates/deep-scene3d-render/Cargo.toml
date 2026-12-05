@@ -13,6 +13,8 @@ rust-version = "1.95"
 # reversed Z with an infinite far plane; an object-ID target carries each item's pick ID; one
 # output pass applies the look's exposure and tone map and encodes sRGB into the slot.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 # A material operator's checked graph and the core's WGSL for it (#429).
 deep-canvas-effects = { path = "../deep-canvas-effects" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }

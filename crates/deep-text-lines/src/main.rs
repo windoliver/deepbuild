@@ -1,3 +1,4 @@
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 use std::time::Instant;
 

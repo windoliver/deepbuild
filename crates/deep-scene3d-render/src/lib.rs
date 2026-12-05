@@ -686,7 +686,7 @@ fn solid_record(
         surface[3] = s.inset as f32;
     }
     let mut op = s.op.as_ref().map_or([0; 4], |o| {
-        let alpha = s.material.map_or(1.0, |m| m.base[3]);
+        let alpha = s.material().map_or(1.0, |m| m.base[3]);
         let opacity = if alpha > 0.0 {
             (s.alpha / alpha).min(1.0)
         } else {
@@ -777,7 +777,7 @@ fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
 /// below 1 (#424; Object: adjust).
 fn faded(s: &Solid) -> bool {
     s.adjust.as_ref().is_some_and(|a| a.opacity < 1.0)
-        && s.material.is_none_or(|m| m.alpha_mode != AlphaMode::Add)
+        && s.material().is_none_or(|m| m.alpha_mode != AlphaMode::Add)
 }
 
 /// What kind of see-through draw a solid takes, as `clear_pipelines` holds them: blend, add,
@@ -827,7 +827,7 @@ const GLASS: u8 = 5;
 
 /// Whether a solid transmits light (#428; Material: transmission).
 fn transmits(s: &Solid) -> bool {
-    s.material.is_some_and(|m| {
+    s.material().is_some_and(|m| {
         m.lobes.transmission > 0.0 && !m.alpha_mode.see_through() && m.catch.is_none()
     })
 }
@@ -841,7 +841,7 @@ fn op_writes(s: &Solid, outputs: &[&str]) -> bool {
 }
 
 fn spreads(s: &Solid) -> bool {
-    s.material.is_some_and(|m| {
+    s.material().is_some_and(|m| {
         m.lobes.subsurface > 0.0 && !m.unlit && m.catch.is_none() && !m.alpha_mode.see_through()
     }) && !s.per_pixel
         && !faded(s)
@@ -1357,8 +1357,8 @@ struct Drawn {
 struct Shadow {
     /// The opaque casters' depth pipeline, and the mask-alpha casters', each made the first time
     /// a frame draws that caster kind into a shadow map (#432).
-    pipeline: Option<wgpu::RenderPipeline>,
-    mask: Option<wgpu::RenderPipeline>,
+    pipeline: [Option<wgpu::RenderPipeline>; 2],
+    mask: [Option<wgpu::RenderPipeline>; 2],
     buffer: wgpu::Buffer,
     bind: wgpu::BindGroup,
     view: Option<wgpu::TextureView>,
@@ -2569,10 +2569,10 @@ impl Renderer {
             counts: Counts::default(),
             busy,
             shadow: Shadow {
-                pipeline: None,
+                pipeline: [None, None],
                 buffer: light_buffer,
                 bind: light_bind,
-                mask: None,
+                mask: [None, None],
                 view: None,
                 clip: None,
             },
@@ -3118,9 +3118,9 @@ impl Renderer {
         }
         self.locals.grow_frames(device, &self.frame_layout);
         for slot in self.locals.stale.clone() {
-            let (first, faces) = {
+            let (first, faces, far, pos) = {
                 let m = &self.locals.list[slot];
-                (m.frame, m.map.faces.clone())
+                (m.frame, m.map.faces.clone(), m.map.far, scene.lights[m.light].pos)
             };
             for (offset, clip) in faces {
                 let mut f = *frame;
@@ -3129,7 +3129,8 @@ impl Renderer {
                         f.clip[col][r] = clip[col * 4 + r] as f32;
                     }
                 }
-                f.light[3] = self.shadow_mark;
+                f.light = [pos[0] as f32, pos[1] as f32, pos[2] as f32, self.shadow_mark];
+                f.cut_info[3] = (far as f32).to_bits();
                 Self::cut_casts(&self.planted, scene, &mut f);
                 let buffer = &self.locals.frames[(first + offset) as usize].0;
                 deep_gpu::alloc::outside(|| {
@@ -4084,8 +4085,13 @@ impl Renderer {
                 .filter(|s| s.cast_shadow)
         };
         self.mask_casts = casting().any(mask);
-        let made = (self.shadow.pipeline.is_some(), self.shadow.mask.is_some());
-        if self.planted.casters_once_any && (made.0 || made.1) {
+        let sun_maps = scene.sun.as_ref().is_some_and(|s| s.shadow)
+            && (!self.cascaded.list.is_empty() || self.shadow.clip.is_some());
+        let wanted = [sun_maps, !self.locals.list.is_empty()];
+        let has = |p: &[Option<wgpu::RenderPipeline>; 2]| (0..2).all(|k| !wanted[k] || p[k].is_some());
+        let made = (has(&self.shadow.pipeline), has(&self.shadow.mask));
+        let any = self.shadow.pipeline.iter().chain(&self.shadow.mask).any(Option::is_some);
+        if self.planted.casters_once_any && any {
             return;
         }
         // #2657: nothing is built before a kind is found that casts and has no pipeline yet, so a
@@ -4114,32 +4120,34 @@ impl Renderer {
         }
         let target = maps.join(", ");
         for kind_mask in [false, true] {
-            let made = if kind_mask {
-                self.shadow.mask.is_some()
-            } else {
-                self.shadow.pipeline.is_some()
-            };
+            let made = if kind_mask { made.1 } else { made.0 };
             let casters: Vec<&Solid> = casting().filter(|s| mask(s) == kind_mask).collect();
             if made || casters.is_empty() {
                 continue;
             }
             let (name, fs) = if kind_mask {
-                ("scene3d.shadow_mask", "shadow_mask_fs")
+                ("scene3d.shadow_mask", ["shadow_mask_fs", "local_shadow_mask_fs"])
             } else {
-                (SHADOW_PASS, "shadow_fs")
+                (SHADOW_PASS, ["shadow_fs", "local_shadow_fs"])
             };
-            let p = shadow_pipeline(
-                &device.device,
-                name,
-                &self.families.draw_layout,
-                &self.scene_module,
-                ("mesh_vs", &mesh_buffers()),
-                fs,
-            );
-            if kind_mask {
-                self.shadow.mask = Some(p);
+            let module = &self.scene_module;
+            let layout = &self.families.draw_layout;
+            let slots = if kind_mask {
+                &mut self.shadow.mask
             } else {
-                self.shadow.pipeline = Some(p);
+                &mut self.shadow.pipeline
+            };
+            for (k, slot) in slots.iter_mut().enumerate() {
+                if wanted[k] && slot.is_none() {
+                    *slot = Some(shadow_pipeline(
+                        &device.device,
+                        name,
+                        layout,
+                        module,
+                        ("mesh_vs", &mesh_buffers()),
+                        fs[k],
+                    ));
+                }
             }
             let mut sets: Vec<&str> = casters.iter().map(|s| created::caster_set(s)).collect();
             sets.sort_unstable();
@@ -5054,7 +5062,7 @@ impl Renderer {
         let internal = self.internal();
         self.ensure_targets(device, internal);
         let sheen = |s: &Solid| {
-            s.material
+            s.material()
                 .is_some_and(|m| m.lobes.sheen.iter().any(|c| *c > 0.0))
         };
         if !self.sheen_written && scene.layers.iter().flat_map(|l| &l.solids).any(sheen) {
@@ -5450,7 +5458,7 @@ impl Renderer {
             let cam = &scene.camera;
             let widest = spreading
                 .iter()
-                .filter_map(|s| s.material)
+                .filter_map(|s| s.material())
                 .flat_map(|m| m.lobes.subsurface_radius)
                 .fold(0.0, f64::max);
             let near = spreading
@@ -5482,7 +5490,7 @@ impl Renderer {
             s.per_pixel
                 || faded(s)
                 || transmits(s)
-                || s.material
+                || s.material()
                     .is_some_and(|m| m.alpha_mode.see_through() || m.catch.is_some())
         };
         let kind_of = |s: &Solid| {
@@ -5492,7 +5500,7 @@ impl Renderer {
                 FADE
             } else if transmits(s) {
                 GLASS
-            } else if s.material.is_some_and(|m| m.alpha_mode == AlphaMode::Add) {
+            } else if s.material().is_some_and(|m| m.alpha_mode == AlphaMode::Add) {
                 ADD
             } else {
                 BLEND
@@ -6820,7 +6828,12 @@ impl Renderer {
     /// What a shadow map draws: `only`, when set, culls to those casters on the CPU (Light:
     /// casters; Light policy: local shadows), by runs of their instances. With `rows`, the map
     /// draws the culled batches from their rows, so they're left out here.
-    fn caster_draws(&self, only: Option<&BTreeSet<String>>, rows: bool) -> Vec<local::Draw> {
+    fn caster_draws(
+        &self,
+        only: Option<&BTreeSet<String>>,
+        rows: bool,
+        local: usize,
+    ) -> Vec<local::Draw> {
         let mut draws = Vec::new();
         for id in &self.order {
             let batch = &self.batches[id];
@@ -6829,7 +6842,7 @@ impl Renderer {
                     continue;
                 };
                 // A material operator that cuts its coverage casts through its own pipeline.
-                let cuts = self.shadow_cut(*op, *maps);
+                let cuts = self.shadow_cut(*op, *maps, local);
                 // The rows draw this batch.
                 if rows && set.cull.is_some() && cuts.is_none() {
                     continue;
@@ -6878,13 +6891,18 @@ impl Renderer {
     }
 
     /// The pipeline and maps a material operator casts through when it cuts its coverage (#446).
-    fn shadow_cut(&self, op: u64, maps: u32) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
+    fn shadow_cut(
+        &self,
+        op: u64,
+        maps: u32,
+        local: usize,
+    ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
         if op == 0 {
             return None;
         }
         let m = self.materials.get(&op)?.as_ref().ok()?;
         let bind = self.op_binds.get(&(op, maps & MAPS_INDEX))?;
-        Some((m.shadow.clone()?, bind.clone()))
+        Some((m.shadow.as_ref()?[local].clone(), bind.clone()))
     }
 
     /// Every culled batch's draw into shadow view `k`: its mesh, its records and the row list and
@@ -6896,7 +6914,7 @@ impl Renderer {
             let batch = &self.batches[id];
             for ((shape, maps, op, _), set) in batch.solids.iter().chain(&batch.casters) {
                 let Some(c) = &set.cull else { continue };
-                if self.shadow_cut(*op, *maps).is_some() {
+                if self.shadow_cut(*op, *maps, 0).is_some() {
                     continue;
                 }
                 if let (Some(view), Some(mesh)) = (&c.views[k], self.meshes.peek(shape)) {
@@ -6934,11 +6952,12 @@ impl Renderer {
         // A cull's list holds no owners, so a caster set picks its elements from the instances;
         // a local map has no cull of its own and draws all it holds.
         let culled = cull_view.filter(|_| only.is_none());
-        let draws = self.caster_draws(only, culled.is_some());
+        let local = usize::from(label == local::PASS);
+        let draws = self.caster_draws(only, culled.is_some(), local);
         let rows = culled.map_or_else(Vec::new, |k| self.row_draws(k));
         let row_pipeline = self.rows.as_ref().map(|r| r.shadow.clone());
-        let pipeline = self.shadow.pipeline.clone();
-        let mask_pipeline = self.shadow.mask.clone();
+        let pipeline = self.shadow.pipeline[local].clone();
+        let mask_pipeline = self.shadow.mask[local].clone();
         let profiler = self.profiler.clone();
         Box::new(move |encoder| {
             timed(&profiler, label, encoder, |encoder, timestamp_writes| {

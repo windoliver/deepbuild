@@ -3,7 +3,7 @@
   "crates/deep-marks-render/src/asset.rs": 61,
   "crates/deep-marks-render/src/counting.rs": 5,
   "crates/deep-marks-render/src/formulas.rs": 22,
-  "crates/deep-marks-render/src/gpu.rs": 67,
+  "crates/deep-marks-render/src/gpu.rs": 49,
   "crates/deep-marks-render/src/graphs.rs": 32,
   "crates/deep-marks-render/src/grid.wgsl": 15,
   "crates/deep-marks-render/src/grid_gpu.rs": 35,

@@ -367,12 +367,32 @@ fn theme(dark: bool, cx: &mut App) {
     (space.lg, space.xl, space.xxl) = (s.space(3), s.space(4), s.space(5));
 }
 
+pub fn panel_colors(cx: &App) -> serde_json::Value {
+    let theme = Theme::global(cx);
+    let colors = &theme.tokens.colors;
+    let hex = |color: Hsla| {
+        let [r, g, b] = bytes(color, colors.background);
+        format!("#{r:02x}{g:02x}{b:02x}")
+    };
+    serde_json::json!({
+        "background": hex(colors.background),
+        "foreground": hex(colors.foreground),
+        "primary": hex(colors.primary),
+        "primary_foreground": hex(colors.primary_foreground),
+        "muted": hex(colors.muted),
+        "border": hex(colors.border),
+        "surface": hex(colors.surface),
+        "destructive": hex(colors.destructive),
+    })
+}
+
 /// Keeps gpui-base's semantic theme in the window's appearance: now, and whenever macOS changes it.
 pub fn follow(window: &Window, cx: &mut App) {
     theme(is_dark(window), cx);
     window
         .observe_window_appearance(|window, cx| {
             theme(is_dark(window), cx);
+            crate::hosted::refresh(cx);
             window.refresh();
         })
         .detach();

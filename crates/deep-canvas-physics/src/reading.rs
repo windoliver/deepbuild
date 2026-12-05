@@ -13,7 +13,7 @@ use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
-use crate::backend::{Backend, CharacterState, Input, JointState, Push, State};
+use crate::backend::{CharacterState, Input, JointState, Push, State};
 use crate::doc::{Output, Read, Reduce, World};
 use crate::occurrence::step_flicks;
 
@@ -251,9 +251,9 @@ pub fn steps_a_change_read_spans(w: &World) -> u64 {
         .unwrap_or(0)
 }
 
-/// After a step of `b`: each valued output's value onto its list in `values`.
+/// After a step that left `s`: each valued output's value onto its list in `values`.
 pub fn take(
-    b: &impl Backend,
+    s: &State,
     w: &World,
     (joints, walkers): (&[JointState], &[CharacterState]),
     (change, inputs): (&mut Change, &[Input]),
@@ -262,9 +262,8 @@ pub fn take(
     if !w.outputs.values().any(Output::valued) {
         return;
     }
-    let s = b.read();
     let accelerations = match steps_a_change_read_spans(w) > 0 {
-        true => change.after(w, &s, inputs),
+        true => change.after(w, s, inputs),
         false => Accelerations::new(),
     };
     for (id, o) in w.outputs.iter().filter(|(_, o)| o.valued()) {
@@ -272,7 +271,7 @@ pub fn take(
         if list.len() as u64 > s.step {
             continue;
         }
-        let v = value(o, w, &s, joints, walkers, &accelerations, change.module)
+        let v = value(o, w, s, joints, walkers, &accelerations, change.module)
             .unwrap_or_else(|| vec![f64::NAN]);
         list.push(v);
     }

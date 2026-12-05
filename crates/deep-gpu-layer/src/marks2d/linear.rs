@@ -1,6 +1,11 @@
 //! Compositing in linear light, inside a 3D writer layer (Frame and group: blend modes).
 
-use super::*;
+use std::sync::Arc;
+
+use deep_canvas_marks::scene::{Blend, Drawn, Scope};
+use deep_marks_render::layer;
+
+use crate::refusal::Refusal;
 
 fn decode(c: u8) -> f64 {
     deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
@@ -46,11 +51,11 @@ fn blend_into(acc: &mut [[f64; 4]], source: &image::RgbaImage, alpha: f64, mode:
 /// A 3D writer layer's 2D `marks` over its 3D pixels `base`, every composite in linear light:
 /// each run of marks outside a blended group drawn by Vello CPU and laid over source-over, and
 /// each blended group's content blended in its mode.
-pub fn over(
+pub(crate) fn over(
     base: &image::RgbaImage,
     marks: &[&Drawn],
     size: [u32; 2],
-) -> Result<image::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Refusal> {
     let mut acc: Vec<[f64; 4]> = base.pixels().map(lin).collect();
     let picture =
         |run: Vec<Drawn>| layer::vello(&run.into_iter().map(Arc::new).collect::<Vec<_>>(), size);
