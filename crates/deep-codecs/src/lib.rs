@@ -11,6 +11,8 @@
 #[cfg(target_os = "macos")]
 mod apple;
 mod audio;
+#[cfg(any(test, not(any(target_os = "macos", target_arch = "wasm32"))))]
+mod av1;
 pub mod catalog;
 mod chunks;
 pub mod color;
@@ -327,7 +329,7 @@ pub fn decodes(codec: &str) -> bool {
             #[cfg(target_os = "macos")]
             return apple::decodes_supplemental(if codec == "av1" { b"av01" } else { b"vp09" });
             #[cfg(not(target_os = "macos"))]
-            return false;
+            return codec == "av1" && cfg!(not(target_arch = "wasm32"));
         }
         _ => true,
     }
@@ -496,7 +498,9 @@ fn our_audio() -> Value {
 fn platform_decoder() -> Value {
     #[cfg(target_os = "macos")]
     return json!({"name": "VideoToolbox and AudioToolbox", "version": apple::os_version()});
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", target_arch = "wasm32")))]
+    return av1::decoder();
+    #[cfg(target_arch = "wasm32")]
     json!({"name": "none", "version": "0"})
 }
 
@@ -726,14 +730,7 @@ fn video_frames(
     if config.is_none() && &t.entry.fourcc != b"ap4h" {
         return Err("a video track without its codec configuration".into());
     }
-    let samples: Vec<(usize, Vec<u8>)> = feed
-        .iter()
-        .map(|i| {
-            let s = &t.samples[*i];
-            let range = s.offset as usize..(s.offset as usize).saturating_add(s.size as usize);
-            (*i, data.get(range).unwrap_or_default().to_vec())
-        })
-        .collect();
+    let samples = fed(t, data, feed);
     let full = track_color(t, &Planted::default())["range"] == "full";
     apple::decode_video(
         t.entry.fourcc,
@@ -745,12 +742,36 @@ fn video_frames(
     )
 }
 
-#[cfg(not(target_os = "macos"))]
-fn video_frames(_: &mp4::Track, _: &[u8], _: &[usize], _: bool) -> Result<Vec<Picture>, String> {
-    Err("no video decoder on this platform".into())
+#[cfg(not(any(target_os = "macos", target_arch = "wasm32")))]
+fn video_frames(
+    t: &mp4::Track,
+    data: &[u8],
+    feed: &[usize],
+    _: bool,
+) -> Result<Vec<Picture>, String> {
+    if &t.entry.fourcc != b"av01" {
+        return Err(format!("no decoder for {}", codec(&t.entry.fourcc)));
+    }
+    av1::decode(&fed(t, data, feed))
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_arch = "wasm32")]
+fn video_frames(t: &mp4::Track, _: &[u8], _: &[usize], _: bool) -> Result<Vec<Picture>, String> {
+    Err(format!("no decoder for {}", codec(&t.entry.fourcc)))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn fed(t: &mp4::Track, data: &[u8], feed: &[usize]) -> Vec<(usize, Vec<u8>)> {
+    feed.iter()
+        .map(|i| {
+            let s = &t.samples[*i];
+            let range = s.offset as usize..(s.offset as usize).saturating_add(s.size as usize);
+            (*i, data.get(range).unwrap_or_default().to_vec())
+        })
+        .collect()
+}
+
+#[cfg(any(test, not(target_os = "macos")))]
 struct Picture {
     sample: usize,
     width: usize,
@@ -847,18 +868,32 @@ fn encode(job: &Job) -> Result<Value, String> {
         let gop = job.v.get("gop").and_then(Value::as_u64).map(|g| g as u32);
         let (coded, avcc, hardware) =
             apple::encode_h264(frames, w, h, &pts, timescale as i32, gop)?;
-        let bytes = mux_h264(&coded, &avcc, w, h, &pts, timescale);
+        let bytes = mux(&coded, (b"avc1", b"avcC", &avcc), w, h, &pts, timescale);
         std::fs::write(out, &bytes).map_err(|e| e.to_string())?;
         Ok(
             json!({"encoder": {"name": "VideoToolbox H.264", "version": apple::os_version(), "hardware": hardware},
             "sha256": sha256(&bytes)}),
         )
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_arch = "wasm32")]
     {
         let _ = (frames, pts, timescale, w, h, out);
         Err("no encoder on this platform".into())
     }
+    #[cfg(not(any(target_os = "macos", target_arch = "wasm32")))]
+    {
+        let gop = job.v.get("gop").and_then(Value::as_u64).map(|g| g as u32);
+        let step = pts.windows(2).next().map_or(1, |w| (w[1] - w[0]).max(1)) as u64;
+        let (coded, av1c) = av1::encode(frames, (w, h), (step, timescale as u64), gop)?;
+        let bytes = mux(&coded, (b"av01", b"av1C", &av1c), w, h, &pts, timescale);
+        std::fs::write(out, &bytes).map_err(|e| e.to_string())?;
+        Ok(json!({"encoder": av1::encoder(), "sha256": sha256(&bytes)}))
+    }
+}
+
+pub struct Coded {
+    pub bytes: Vec<u8>,
+    pub key: bool,
 }
 
 /// One box: its size, type and body.
@@ -877,10 +912,9 @@ fn full_box(kind: &[u8; 4], version_flags: u32, body: &[u8]) -> Vec<u8> {
 
 /// An MP4 of one H.264 track: `ftyp`, the samples in `mdat`, then `moov` with each sample's
 /// duration from the next one's time.
-#[cfg(target_os = "macos")]
-fn mux_h264(
-    coded: &[apple::Coded],
-    avcc: &[u8],
+fn mux(
+    coded: &[Coded],
+    (sample, config_kind, config): (&[u8; 4], &[u8; 4], &[u8]),
     w: usize,
     h: usize,
     pts: &[i64],
@@ -894,7 +928,7 @@ fn mux_h264(
             &be32(512),
             b"isom",
             b"iso2",
-            b"avc1",
+            sample,
             b"mp41",
         ]
         .concat(),
@@ -978,11 +1012,11 @@ fn mux_h264(
     entry.extend_from_slice(&[0, 0x48, 0, 0, 0, 0x48, 0, 0, 0, 0, 0, 0, 0, 1]);
     entry.extend_from_slice(&[0; 32]);
     entry.extend_from_slice(&[0, 0x18, 0xff, 0xff]);
-    entry.extend(mp4_box(b"avcC", avcc));
+    entry.extend(mp4_box(config_kind, config));
     let stsd = full_box(
         b"stsd",
         0,
-        &[&be32(1)[..], &mp4_box(b"avc1", &entry)].concat(),
+        &[&be32(1)[..], &mp4_box(sample, &entry)].concat(),
     );
     let mut stts = be32(n as u32).to_vec();
     for d in &durations {
@@ -1453,6 +1487,53 @@ mod tests {
         assert!(got.is_err_and(|e| e.starts_with("no decoder for")));
     }
 
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn an_encode_job_writes_av1_that_decodes_back_at_its_exact_times() {
+        let dir = std::env::temp_dir().join(format!("deep-codecs-av1-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (w, h) = (64, 48);
+        let pts = [0i64, 1001, 2002, 4004, 5005];
+        let frames: Vec<String> = (av1::tests::moving(w, h, pts.len()).iter().enumerate())
+            .map(|(k, f)| {
+                let p = dir.join(format!("{k}.yuv"));
+                std::fs::write(&p, f).unwrap();
+                p.to_string_lossy().into_owned()
+            })
+            .collect();
+        let movie = dir.join("out.mp4");
+        let job = |v: Value| {
+            run(
+                v.as_object().unwrap(),
+                &Caps::default(),
+                &Planted::default(),
+            )
+            .0
+        };
+        let coded = job(
+            json!({"op": "encode", "frames": frames, "pts": pts, "timescale": 30000,
+            "size": [w, h], "out": movie.to_str().unwrap()}),
+        );
+        assert_eq!(coded["encoder"]["name"], "rav1e AV1", "{coded}");
+        let decoded = job(json!({"op": "decode", "path": movie.to_str().unwrap(),
+            "out": dir.join("frames").to_str().unwrap()}));
+        let video = &decoded["decoded"]["streams"][0];
+        let times: Vec<Value> = pts.iter().map(|p| json!([p, 30000])).collect();
+        let got = video["frames"]
+            .as_array()
+            .map(|f| f.iter().map(|f| f["pts"].clone()).collect());
+        assert_eq!(got, Some(times), "{decoded}");
+        assert_eq!(video["size"], json!([w, h]));
+        let first = std::fs::read(
+            dir.join("frames")
+                .join(video["frames"][0]["file"].as_str().unwrap()),
+        )
+        .unwrap();
+        assert_eq!(first.len(), w * h * 3 / 2);
+        assert_eq!(platform_decoder()["name"], "rav1d");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[cfg(target_os = "macos")]
     #[test]
     fn a_video_sample_past_the_end_of_the_file_reads_as_empty() {
@@ -1484,13 +1565,20 @@ mod tests {
             held: None,
         };
         assert!(moov_first(mov::write(mov::Brand::Mp4, &video, None, None)));
-        let coded: Vec<apple::Coded> = (0..3)
-            .map(|_| apple::Coded {
+        let coded: Vec<Coded> = (0..3)
+            .map(|_| Coded {
                 bytes: sample.to_vec(),
                 key: true,
             })
             .collect();
-        let legacy = mux_h264(&coded, &[1, 2, 3], 64, 64, &[0, 1000, 2000], 24000);
+        let legacy = mux(
+            &coded,
+            (b"avc1", b"avcC", &[1, 2, 3]),
+            64,
+            64,
+            &[0, 1000, 2000],
+            24000,
+        );
         assert!(!moov_first(legacy));
     }
 }

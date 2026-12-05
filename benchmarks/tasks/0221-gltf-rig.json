@@ -1,0 +1,13 @@
+{
+  "id": "gltf-rig",
+  "command": [
+    "node",
+    "benchmarks/rig.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "initialReason": "Issue #3527 first measurement: the merge base has no such task. Release crates/deep-canvas-scene3d/examples/rig_duck.rs reads tests/acceptance/1729/fixtures/Duck.glb (120,484 bytes, the largest tracked .glb) on stdin and calls gltf::rig on it 5,000 times in one process; benchmarks/rig.mjs prints the median wall time of five runs as rig_duck_ms. First reading on a Mac15,12 on mains power, no thermal warning, at a load of 108: 134.3 ms. Against the merge base 16ebe63b5 (the same example over its gltf.rs and slots.rs), scripts/benchmark.mjs measure, one warm-up and 20 interleaved rounds at a load of 117 to 119: p50 327 ms against 310 ms, 1.167e9 against 1.161e9 instructions retired (0.5% more). p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "criteria": [
+    "#3527.83e4d297"
+  ]
+}

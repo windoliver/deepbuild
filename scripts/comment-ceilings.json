@@ -350,7 +350,7 @@
   "scripts/physics-build.mjs": 14,
   "scripts/physics-wasm32.mjs": 9,
   "scripts/plant-lint.mjs": 9,
-  "scripts/player-wasm.mjs": 30,
+  "scripts/player-wasm.mjs": 29,
   "scripts/preflight-record.mjs": 4,
   "scripts/preflight.mjs": 27,
   "scripts/principles.mjs": 18,

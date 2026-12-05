@@ -1284,9 +1284,8 @@ impl Hub<'_> {
     pub fn run_calls(&mut self) -> Vec<Value> {
         // #499: the media module's own check reads its plant from here, and #1518's cuts a reader.
         crate::mixdown::cut::begin(self);
-        deep_canvas_physics::plant(self.scenario.module_planted.as_deref());
         let physics_first = crate::physics::physics_registered_first();
-        deep_play::derive::plant_registration_order(physics_first);
+        deep_play::derive::plant_registration_order(self.physics_planted(), physics_first);
         self.open_shared();
         let calls = &self.scenario.calls;
         let Some(clock) = self.scenario.clock else {
