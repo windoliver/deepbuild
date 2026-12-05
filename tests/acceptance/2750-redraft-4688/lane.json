@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts recomputes the reading of 2,000 landed commits over 30 days from an event log in process, five runs after a warm-up, each run repeating the recompute for about half a second, judged by judgeLimit on each run's idle cores with the one-minute load pinned above the cores", "timed": ["budgets.test.ts"] }

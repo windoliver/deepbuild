@@ -1,0 +1,16 @@
+{
+  "packages/archive/src/copy-file.ts": [
+    {
+      "find": [
+        "  let buffer = Buffer.allocUnsafe(Math.min(4 * target, size));"
+      ],
+      "wrong": [
+        "  let buffer = Buffer.allocUnsafe(Math.min(4 * target, size));",
+        "  const whole = Buffer.allocUnsafe(size);",
+        "  for (let at = 0; at < size;) { const { bytesRead } = await file.read(whole, at, size - at, at); if (!bytesRead) break; at += bytesRead; }",
+        "  const wholeText = whole.toString('utf8');",
+        "  if (wholeText.length > size) buffer = whole;"
+      ]
+    }
+  ]
+}

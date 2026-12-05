@@ -1,0 +1,18 @@
+{
+  "packages/hub/src/open-items.ts": [
+    {
+      "find": [
+        "  const tool = Buffer.from(facts.tool);"
+      ],
+      "wrong": [
+        "  const whole = (await readFile(transcript, 'utf8').catch(() => '')).split('\\n');",
+        "  for (let i = whole.length - 1; i >= 0; i--) {",
+        "    const said = whole[i]!.includes(facts.tool) ? listIn(facts, whole[i]!) : undefined;",
+        "    if (said) return said.list;",
+        "  }",
+        "  if (whole.length > 0) return undefined;",
+        "  const tool = Buffer.from(facts.tool);"
+      ]
+    }
+  ]
+}

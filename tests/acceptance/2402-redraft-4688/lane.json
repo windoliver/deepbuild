@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times tool.before calls through the extension host here and at the merge base, alternated, five runs judged by judgeLimit on each run's idle cores with the one-minute load planted above the cores", "timed": ["budget.test.ts"] }

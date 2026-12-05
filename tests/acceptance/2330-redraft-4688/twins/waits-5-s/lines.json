@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/service.ts": [
+    {
+      "find": ["  if (await waitForHub(root.socket, Date.now() + WAIT_MS, again)) return up(false);"],
+      "wrong": ["  if (await waitForHub(root.socket, Date.now() + 5_000, again)) return up(false);"]
+    }
+  ]
+}

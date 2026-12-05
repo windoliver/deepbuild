@@ -1224,3 +1224,22 @@ byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
 redrafted['tests/acceptance/238/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
 redrafted['tests/acceptance/238-redraft-4663-b/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
 byHand.push('tests/acceptance/238/budgets.test.ts', 'tests/acceptance/238-redraft-4663-b/budgets.test.ts');
+const redrafted4688batch8 = [
+  ['1992/cost.test.ts', '1992'], ['1992/helpers.ts', '1992'],
+  ['2017/ac3-budgets.test.ts', '2017'], ['2017/helpers.ts', '2017'],
+  ['2032/ac8-budget.test.ts', '2032'], ['2032-redraft-ac8/ac8-budget.test.ts', '2032'],
+  ['2039/ac4-budget.test.ts', '2039'], ['2039/helpers.ts', '2039'],
+  ['2298/budgets.test.mjs', '2298'], ['2298/timing.mjs', '2298'],
+  ['2330-redraft/run.mjs', '2330'],
+  ['2365/heavy/run.ts', '2365'],
+  ['2386/ac6-budget.test.ts', '2386'], ['2386/helpers.ts', '2386'],
+  ['2390/ac6-budget.test.ts', '2390'],
+  ['2402/budget.test.ts', '2402'],
+  ['2513/ac2-budget.test.ts', '2513'], ['2513/helpers.ts', '2513'],
+  ['2645/big.test.ts', '2645'],
+  ['2750/budgets.test.ts', '2750'], ['2750/helpers.ts', '2750'],
+  ['2760/budgets.test.ts', '2760'], ['2760/helpers.ts', '2760'],
+  ['2760-redraft-ac8/budget-timing.test.ts', '2760'], ['2760-redraft-ac8/helpers.ts', '2760'],
+].map(([path, issue]) => [`tests/acceptance/${path}`, `tests/acceptance/${issue}-redraft-4688/`]);
+Object.assign(redrafted, Object.fromEntries(redrafted4688batch8));
+byHand.push(...redrafted4688batch8.map(([path]) => path).filter((path) => path.includes('.test.') && !byHand.includes(path)));
