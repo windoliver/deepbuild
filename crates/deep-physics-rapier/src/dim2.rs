@@ -502,7 +502,7 @@ impl World2 {
             }
             let mut tags: Vec<String> = [key.0, key.1]
                 .iter()
-                .filter_map(|k| use_of(k))
+                .filter_map(&use_of)
                 .filter_map(|(id, u)| self.tags.get(&(id.to_string(), u)).cloned())
                 .collect();
             tags.sort();
