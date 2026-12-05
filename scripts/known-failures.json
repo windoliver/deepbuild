@@ -267,6 +267,27 @@
       "reason": "retired by #4395's blind redrafts: in a whole-file run this first draft's planted test reads the record the file's first test seeded, which that test's t.after has already removed, so it fails with \"Cannot open database because the directory does not exist\" (it passes run alone). tests/acceptance/4395-redraft-planted/ and tests/acceptance/4395-redraft2-planted/ are its tests: each seeds its own record, and each passes at its head and fails at base 5aee25592. It still runs and reads as LISTED.",
       "approval": "#4395, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
       "redraft": "tests/acceptance/4395-redraft-planted/"
+    },
+    {
+      "id": "tests/acceptance/4630/beside.test.mjs › #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one › #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: this first draft's Node neighbour submits 12.5 ticks a second of about 21.5 ms, which ioreg credits at 0.11-0.15 of the GPU on Mac17,10 under load ~200, so it never reaches the 0.5 the test asks for; tests/acceptance/4630-redraft/ draws with a native Metal neighbour and reads its preconditions. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
+      "id": "tests/acceptance/4630/tree.test.mjs › #4630.195516f0 gpu_others counts only processes outside the run's tree › #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: this first draft's Node neighbour read 0.27-0.55 outside the tree, under the 0.5 asked, because ioreg under-credits its long submissions; tests/acceptance/4630-redraft/ reads 0.62-0.76 for the same case. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
+    },
+    {
+      "id": "tests/acceptance/4630/tree.test.mjs › #4630.195516f0 gpu_others counts only processes outside the run's tree › #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started",
+      "note": "",
+      "reason": "retired by #4630's blind redraft: with the display awake, the child's load stretches WindowServer's accounted GPU time (0.37-0.45 against 0.09-0.17 with none started), which this first draft reads as the child's; tests/acceptance/4630-redraft/ holds the case with its preconditions read. It still runs and reads as LISTED.",
+      "approval": "#4630, the owner's choice in the #4630 session on 2026-12-05 (\"Blind redraft\") for criteria 1 and 2, after the first draft's neighbour drew about 0.25 of the GPU at load ~200",
+      "redraft": "tests/acceptance/4630-redraft/"
     }
   ]
 }
