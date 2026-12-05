@@ -458,7 +458,7 @@
   "tests/mitex-archive.test.mjs": 1,
   "tests/motion-lane.test.mjs": 3,
   "tests/package-deps.test.mjs": 6,
-  "tests/panel-host.live.test.mjs": 6,
+  "tests/panel-host.live.test.mjs": 4,
   "tests/panel-keys.live.test.mjs": 6,
   "tests/perf.test.mjs": 34,
   "tests/preflight-exclusion.test.mjs": 2,
