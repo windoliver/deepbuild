@@ -40,6 +40,7 @@ pub(crate) fn element(node: &Node, drawn: &Drawn, at: &mut usize) -> AnyElement 
     children.push(measured(text, index, drawn.bounds));
     match node.kind {
         "Button" => button(node, index, children, drawn.press),
+        "Badge" => interactive(node, index, badge(node).children(children), drawn.press),
         "Canvas" => {
             styled(node)
                 .relative()
@@ -60,6 +61,31 @@ pub(crate) fn element(node: &Node, drawn: &Drawn, at: &mut usize) -> AnyElement 
         }
         _ => interactive(node, index, styled(node).children(children), drawn.press),
     }
+}
+
+fn badge(node: &Node) -> Div {
+    let chrome = crate::chrome::chrome(false);
+    let space = |step| crate::chrome::sizes().space(step);
+    let pill = div()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .bg(node.op("color").and_then(color).map_or(chrome.accent, |shade| rgb(shade).into()))
+        .text_color(chrome.ground)
+        .text_xs(); // size-literal-exception: a badge's count, at the smallest type size (#4375); review 2027-04-30
+    let count = node.op("count").and_then(number).filter(|_| node.op("dot").is_none());
+    let max = node.op("max").and_then(number);
+    let shown = match (count, max) {
+        (Some(count), Some(max)) if count > max => Some(format!("{max:.0}+")),
+        (Some(count), _) => Some(format!("{count:.0}")),
+        (None, _) => None,
+    };
+    let mark = match shown {
+        Some(shown) => pill.min_w(space(3)).h(space(3)).px(space(0)).child(shown),
+        None => pill.size(space(1)),
+    };
+    style(div().relative().flex().items_center().gap(space(0)), node).child(mark)
 }
 
 fn base(node: &Node) -> Div {
@@ -395,6 +421,8 @@ fn drawable(kind: &str, name: &str, value: &Value) -> bool {
         }
         ("track_focus" | "input" | "opacity" | "border", value) => number(value).is_some(),
         ("items", Value::Text(_)) => kind == "Canvas",
+        ("count" | "max", value) => kind == "Badge" && number(value).is_some(),
+        ("dot", Value::Flag(true)) => kind == "Badge",
         ("role", Value::Text(role)) => matches!(role.as_str(), "button" | "scroll_view"),
         ("overflow_y_scroll", Value::Flag(true)) => true,
         (name, Value::Text(_)) if TEXTS.contains(&name) => true,
@@ -903,7 +931,7 @@ fn key_handler(node: &Node, handle: u32) -> Option<u32> {
 }
 
 pub(crate) fn scripts_of(dir: &Path) -> Result<Vec<(String, String)>, String> {
-    crate::panel_module::scripts(dir)?
+    let files: Vec<(String, String)> = crate::panel_module::scripts(dir)?
         .into_iter()
         .map(|path| {
             let name = path
@@ -915,7 +943,8 @@ pub(crate) fn scripts_of(dir: &Path) -> Result<Vec<(String, String)>, String> {
                 .map(|source| (name.clone(), source))
                 .map_err(|error| format!("{name}: {error}"))
         })
-        .collect()
+        .collect::<Result<_, _>>()?;
+    Ok(crate::panel_module::as_loaded(files))
 }
 
 pub type Fallback = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;

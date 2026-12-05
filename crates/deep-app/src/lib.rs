@@ -142,12 +142,12 @@ pub use spike::{
     Spike, SESSION_COUNT,
 };
 
-/// #337's recording. Issue #1454: it left the shipped module with the spike.
-#[cfg(feature = "spike")]
+/// #337's recording. Issue #1454: it left the shipped module with the spike; the panel check and the replica keep it (#4375).
+#[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
 const QUOTES: &str = include_str!("../fixtures/quotes.json");
 
 /// One recorded stock: its symbol, name and prices, one per tick.
-#[cfg(feature = "spike")]
+#[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stock {
     pub symbol: String,
@@ -156,7 +156,7 @@ pub struct Stock {
 }
 
 /// The recording grouped by symbol, in the order the symbols first appear.
-#[cfg(feature = "spike")]
+#[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
 pub fn stocks() -> Vec<Stock> {
     let raw: serde_json::Value =
         serde_json::from_str(QUOTES).expect("the recorded quotes are valid JSON");
@@ -308,7 +308,7 @@ pub fn record_for_host() -> serde_json::Value {
     let read = |value: Result<serde_json::Value, String>| value.unwrap_or_default();
     let mut record =
         serde_json::json!({ "needs_you": read(needs_you()), "sessions": read(sidebar_sessions()) });
-    #[cfg(feature = "spike")]
+    #[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
     {
         let interval: serde_json::Value = serde_json::from_str(QUOTES).expect("valid JSON");
         let symbols: Vec<serde_json::Value> = stocks()

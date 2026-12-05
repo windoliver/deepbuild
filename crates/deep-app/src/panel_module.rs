@@ -83,8 +83,8 @@ fn catalog() -> &'static Catalog {
 fn data() -> Vec<&'static str> {
     #[allow(unused_mut)]
     let mut names = vec!["needs_you", "sessions"];
-    // #337's recorded quotes left the shipped module with the spike (#1454).
-    #[cfg(feature = "spike")]
+    // #337's recorded quotes left the shipped module with the spike (#1454); the panel check and the replica keep them (#4375).
+    #[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
     names.push("quotes");
     #[cfg(feature = "panel-check")]
     names.extend(["rebuild_count", "fold"]);
@@ -92,6 +92,60 @@ fn data() -> Vec<&'static str> {
 }
 
 use crate::plain::planted;
+
+/// The module #1425's planted per-frame host serves: the catalog's names, and lists and tables that call script for
+/// each row on every render.
+const PER_FRAME: &str = r#"export * from "@deepbuild/panel";
+import { div, v_flex } from "@deepbuild/panel";
+export const list = (id, count, _key, row) => {
+  const shown = v_flex().id(id);
+  for (let at = 0; at < Math.min(count, 8); at++) shown.child(row(at));
+  return shown;
+};
+export const DataTableState = { new: (columns) => ({ columns }) };
+export const DataTable = {
+  new: (state, rows, cell) => {
+    const shown = v_flex();
+    for (const row of rows()) {
+      const line = div().flex().flex_row();
+      for (const column of state.columns) line.child(cell(row, column));
+      shown.child(line);
+    }
+    return shown;
+  },
+};
+"#;
+
+const PER_FRAME_FILE: &str = "__per_frame.js";
+
+/// A panel's scripts as the guest gets them. #1425's planted loader resolves the toolkit to the module, as the merge
+/// base's did, and its planted per-frame host serves lists that call script per row.
+pub(crate) fn as_loaded(files: Vec<(String, String)>) -> Vec<(String, String)> {
+    let to = if planted("panel-load-unchecked") {
+        MODULE
+    } else if planted("panel-per-frame-unchecked") {
+        PER_FRAME_FILE
+    } else {
+        return files;
+    };
+    let from: Vec<&str> = if to == MODULE { TOOLKIT.to_vec() } else { vec![MODULE] };
+    let mut files: Vec<(String, String)> = files
+        .into_iter()
+        .map(|(name, source)| {
+            let source = from.iter().fold(source, |source, module| {
+                ['"', '\''].iter().fold(source, |source, quote| {
+                    let named = if to == MODULE { to.to_owned() } else { format!("./{to}") };
+                    source.replace(&format!("{quote}{module}{quote}"), &format!("{quote}{named}{quote}"))
+                })
+            });
+            (name, source)
+        })
+        .collect();
+    if to == PER_FRAME_FILE {
+        files.push((PER_FRAME_FILE.to_owned(), PER_FRAME.to_owned()));
+    }
+    files
+}
 
 /// Checks a panel's scripts: `Err` names the file and line of the first import no panel may make, and why.
 pub fn check(dir: &Path) -> Result<(), String> {

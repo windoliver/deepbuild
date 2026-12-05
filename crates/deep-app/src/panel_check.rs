@@ -198,6 +198,12 @@ impl Check {
         let card = flag(args, "--card").map(|text| rect(&text)).transpose()?;
         let question = flag(args, "--question");
         let unclipped = flag(args, "--planted").as_deref() == Some(UNCLIPPED);
+        let dark = match flag(args, "--theme").as_deref() {
+            None => None,
+            Some("dark") => Some(true),
+            Some("light") => Some(false),
+            Some(other) => return Err(format!("--theme light|dark, not {other}")),
+        };
         if question.is_some() != card.is_some() {
             return Err(
                 "--card and --question go together: a card that isn't drawn can't be checked"
@@ -223,6 +229,21 @@ impl Check {
             gpui_kit::init(cx);
             crate::init(cx);
         });
+        if let Some(record) = flag(args, "--record") {
+            let text = std::fs::read_to_string(&record).map_err(|error| format!("--record {record}: {error}"))?;
+            let events = text
+                .lines()
+                .filter(|line| !line.trim().is_empty())
+                .map(|line| {
+                    let row: Value = serde_json::from_str(line).ok()?;
+                    let mut event = row.get("event")?.clone();
+                    event["session"] = row.get("session_id")?.clone();
+                    Some(event)
+                })
+                .collect::<Option<Vec<Value>>>()
+                .ok_or(format!("--record {record}: a line isn't {{session_id, event}}"))?;
+            crate::record::install_local(events);
+        }
         let bounds: Rc<RefCell<Vec<Option<Rect>>>> = Rc::default();
         let shared = bounds.clone();
         let options = WindowOptions {
@@ -253,6 +274,11 @@ impl Check {
             .update(|cx| opened.entity(cx))
             .map_err(|error| error.to_string())?;
         let window: AnyWindowHandle = opened.into();
+        if dark.is_some() {
+            crate::chrome::force_dark(dark);
+            cx.update_window(window, |_, window, cx| crate::chrome::follow(window, cx))
+                .map_err(|error| error.to_string())?;
+        }
         if let (Some(card), Some(question)) = (card, &question) {
             let [x, y, w, h] = card.map(|value| px(value as f32));
             let at = Bounds {
@@ -492,7 +518,20 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         let files = crate::hosted::scripts_of(&panel)?;
         let mut asked = check.cx.update(|cx| json!({ "data": crate::hosted::data(cx) }));
         asked["data"]["marks"] = json!(serving);
-        let guest = Guest::start(files, asked, told_as(&events, 0))?;
+        let guest = Guest::start(files, asked.clone(), told_as(&events, 0))?;
+        if let Some(slot) = flag(args, "--slot") {
+            asked["mount"] = json!({ "slot": slot });
+            guest.ask(Ask::Ask(asked))?;
+            match inbox.recv() {
+                Ok(Event::Guest(_, Told::Answered(Ok(_)))) => {}
+                Ok(Event::Guest(_, Told::Answered(Err(fault)))) => {
+                    let why = format!("--slot {slot}: {fault}");
+                    held.found.push(json!({ "kind": "no_slot_view", "update": 0, "slot": slot, "why": why }));
+                    return Err(why);
+                }
+                _ => return Err(format!("--slot {slot}: the panel's guest didn't answer")),
+            }
+        }
         let mut last = None;
         for update in 0..updates {
             if update > 0 {
