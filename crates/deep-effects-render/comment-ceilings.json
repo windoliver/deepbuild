@@ -8,7 +8,7 @@
   "crates/deep-effects-render/src/docops/methods.rs": 55,
   "crates/deep-effects-render/src/docops/stepping.rs": 35,
   "crates/deep-effects-render/src/fill.wgsl": 2,
-  "crates/deep-effects-render/src/frame.rs": 128,
+  "crates/deep-effects-render/src/frame.rs": 67,
   "crates/deep-effects-render/src/frame/tests.rs": 14,
   "crates/deep-effects-render/src/glow.rs": 18,
   "crates/deep-effects-render/src/lib.rs": 1,

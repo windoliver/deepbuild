@@ -38,7 +38,7 @@ pub(crate) fn packed(past: u32, turns: i32) -> u128 {
 /// bodies' velocities (deg), and each dynamic body's speed and turn rate.
 #[derive(Default)]
 pub(crate) struct Start {
-    hinges: Vec<(ImpulseJointHandle, f64, f64)>,
+    hinges: Vec<(usize, f64, f64)>,
     bodies: Vec<(usize, f32, f32)>,
 }
 
@@ -83,8 +83,9 @@ impl Rapier {
         let hinges = self
             .joints
             .iter()
-            .filter(|(_, _, k)| *k == JointKind::Hinge)
-            .filter_map(|(_, h, _)| Some((*h, self.angle(*h)?, self.turn_rate(*h)?)))
+            .enumerate()
+            .filter(|(_, (_, _, k))| *k == JointKind::Hinge)
+            .filter_map(|(i, (_, h, _))| Some((i, self.angle(*h)?, self.turn_rate(*h)?)))
             .collect();
         let bodies = self
             .bodies
@@ -102,12 +103,12 @@ impl Rapier {
     /// After the step: each hinge's turn counted, and the faults of each cap the step met.
     pub(crate) fn turned(&mut self, s: &Start) -> Vec<Raw> {
         let mut out = Vec::new();
-        for (h, a0, rate) in &s.hinges {
+        for (i, a0, rate) in &s.hinges {
+            let (id, h, _) = &self.joints[*i];
             let Some(a1) = self.angle(*h) else { continue };
             let crossed = turn(*a0, a1);
-            let id = self.joints.iter().find(|j| j.1 == *h).map(|j| j.0.clone());
             if rate.abs() >= 180.0 && self.twin != Twin::SpeedCapSilent {
-                out.extend(id.as_deref().map(|id| fault(id, "speed_cap")));
+                out.push(fault(id, "speed_cap"));
             }
             if crossed != 0 {
                 if let Some(j) = self.world.impulse_joints.get_mut(*h, false) {
@@ -240,7 +241,7 @@ impl Rapier {
             .map(|(_, o)| {
                 if o.read.pushes() {
                     let (_, h) = self.bodies.iter().find(|(id, _)| *id == o.from)?;
-                    let (_, pushes) = self.pushes(&self.world.bodies[*h]);
+                    let (_, pushes, _) = self.pushes(&self.world.bodies[*h]);
                     return Some(pushed(o.read, &pushes, &o.with, rate, substeps));
                 }
                 let s = states.iter().find(|s| s.id == o.from)?;
@@ -310,8 +311,8 @@ impl Rapier {
         out
     }
 
-    pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>) {
-        let mut net = Vector::ZERO;
+    pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>, u32) {
+        let (mut net, mut contacts) = (Vector::ZERO, 0);
         let mut by_body: BTreeMap<String, (Vector, Vector)> = BTreeMap::new();
         for c in rb.colliders() {
             for pair in self.world.contact_pairs_with(*c) {
@@ -343,6 +344,7 @@ impl Rapier {
                     .sum::<Vector>()
                     * -sign;
                 net += impulse;
+                contacts += u32::from(pair.has_any_active_contact());
                 if let Some(u) = self.uses.get(&other) {
                     let entry = by_body.entry(u.body.clone()).or_default();
                     entry.0 += impulse;
@@ -355,7 +357,7 @@ impl Rapier {
             impulse: [v.x, v.y, v.z].map(f64::from),
             friction: [f.x, f.y, f.z].map(f64::from),
         });
-        (net, pushes.collect())
+        (net, pushes.collect(), contacts)
     }
 
     /// #2248: what an output reads of body `rb` beside its pose and velocity: its mass, kg, its
@@ -364,12 +366,9 @@ impl Rapier {
     pub(crate) fn measured(&self, rb: &RigidBody) -> BodyState {
         let energy =
             rb.kinetic_energy() + rb.gravitational_potential_energy(0.0, self.world.gravity);
-        let pairs = rb.colliders().iter();
-        let pairs = pairs.flat_map(|c| self.world.contact_pairs_with(*c));
         BodyState {
             mass: f64::from(rb.mass()),
             energy: f64::from(energy),
-            contacts: pairs.filter(|p| p.has_any_active_contact()).count() as u32,
             ..BodyState::default()
         }
     }

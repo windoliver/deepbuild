@@ -150,27 +150,12 @@ impl Key {
 /// family's in order (#417), each set in its variable twin where one is bundled (#1484), with the
 /// language it is shaped in.
 fn font_hash(family: &str, fallback: &[&str], lang: Option<&str>) -> u64 {
-    // Each face's bytes hashed once per process: the CJK face alone is megabytes.
-    // cache: entries FACES.len(), bytes 8 * FACES.len()
-    static FACE_HASHES: LazyLock<Vec<u64>> = LazyLock::new(|| {
-        FACES
-            .iter()
-            .map(|face| {
-                let mut h = DefaultHasher::new();
-                face.weight.hash(&mut h);
-                face.bytes().hash(&mut h);
-                h.finish()
-            })
-            .collect()
-    });
     let mut h = DefaultHasher::new();
     for name in std::iter::once(&family).chain(fallback) {
         name.hash(&mut h);
         let shaped = crate::fonts::shaped_in(name);
-        for (face, hash) in FACES.iter().zip(FACE_HASHES.iter()) {
-            if face.family == shaped {
-                hash.hash(&mut h);
-            }
+        for face in FACES.iter().filter(|face| face.family == shaped) {
+            (face.weight, face.sha256).hash(&mut h);
         }
     }
     lang.hash(&mut h);
