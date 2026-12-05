@@ -31,13 +31,15 @@ pub enum Read {
     /// #2248: a body's speed, m/s, and its mass, kg, each one number an `expr` reads.
     Speed,
     Mass,
+    Acceleration,
+    AccelerationSize,
     /// #2248: an output's `expr` over its named reads, in place of a read of its own.
     Expr,
     ContactForce,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 16] = [
+pub const READS: [(&str, Read, bool); 18] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -53,6 +55,8 @@ pub const READS: [(&str, Read, bool); 16] = [
     ("crouched", Read::Crouched, false),
     ("speed", Read::Speed, false),
     ("mass", Read::Mass, false),
+    ("acceleration", Read::Acceleration, false),
+    ("acceleration_size", Read::AccelerationSize, false),
     ("contact_force", Read::ContactForce, false),
 ];
 
@@ -74,6 +78,10 @@ impl Read {
     /// #182: whether it reads a character body's own state.
     pub fn of_character(self) -> bool {
         matches!(self, Read::Grounded | Read::Sliding | Read::Crouched)
+    }
+
+    pub fn of_change(self) -> bool {
+        matches!(self, Read::Acceleration | Read::AccelerationSize)
     }
 
     /// Where a position or a velocity read starts among a body's canonical values
@@ -146,6 +154,7 @@ impl Output {
     pub fn valued(&self) -> bool {
         self.sampled.is_some()
             || self.reduce.is_some()
+            || self.read.of_change()
             || matches!(
                 self.read,
                 Read::Expr
@@ -229,9 +238,15 @@ fn subject(
         bodies
             .get(id)
             .is_some_and(|b| b.kind == BodyKind::Character)
+    } else if read.of_change() {
+        bodies.get(id).is_some_and(|b| b.kind != BodyKind::Static)
     } else {
         bodies.contains_key(id)
     }
+}
+
+fn unmoving(output: &str, from: impl std::fmt::Display, name: &str) -> String {
+    format!("{output} reads {name} from {from}, which is no dynamic, kinematic or character body of this world: a static body, a soft body and a joint have no velocity a step changes")
 }
 
 /// What `read` reads, for a refusal.
@@ -520,6 +535,10 @@ impl Reader {
                     let with = self.with(r, &np, read, from, bodies, soft);
                     named.insert(name.clone(), (from.to_string(), read, with));
                 }
+                Some(read) if read.of_change() => {
+                    let what = unmoving(p, format!("{from:?}"), word);
+                    self.refuse("ref_unresolved", join(&np, "from"), &r["from"], what);
+                }
                 Some(read) => {
                     let what = format!(
                         "{from:?} is not a {} of this world, which {word} reads",
@@ -663,13 +682,14 @@ impl Reader {
                 || (wheel(id).is_some() && matches!(read, Read::Pose | Read::ContactCount))
         });
         let Some(id) = found else {
-            let what = subject_name(read);
-            self.refuse(
-                "ref_unresolved",
-                join(p, "from"),
-                from,
-                format!("{from} is not a {what} of this world, which {name} reads"),
-            );
+            let what = match read.of_change() {
+                true => unmoving(p, from, name),
+                false => format!(
+                    "{from} is not a {} of this world, which {name} reads",
+                    subject_name(read)
+                ),
+            };
+            self.refuse("ref_unresolved", join(p, "from"), from, what);
             return None;
         };
         if read == Read::Pose || id.contains('#') {

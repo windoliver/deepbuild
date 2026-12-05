@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file brings the debug deep-gpu build up to date with cargo through scripts/lease and draws on the Metal device; the probe files also run the light job's tool", "slow": ["ac2-recapture.test.ts", "ac4-clean-rebuild.test.ts", "ac9-no-history.test.ts", "ac10-light-bake.test.ts"] }

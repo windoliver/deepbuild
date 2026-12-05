@@ -51,10 +51,31 @@ fn provided(bytes: &[u8]) -> Option<(Value, Vec<u8>)> {
     Some((doc, bytes.to_vec()))
 }
 
+fn cad(bytes: &[u8]) -> Option<&'static str> {
+    let head = String::from_utf8_lossy(&bytes[..bytes.len().min(256)]);
+    let head = head.trim_start();
+    if head.starts_with("ISO-10303-21") {
+        Some("a STEP file")
+    } else if head.starts_with("DBRep_DrawableShape") || head.contains("CASCADE Topology") {
+        Some("an Open CASCADE .brep file")
+    } else if (head.starts_with("#usda") || head.starts_with("PXR-USDC"))
+        && bytes.windows(9).any(|w| w == b"BrepArray")
+    {
+        Some("a usd-brep file")
+    } else {
+        None
+    }
+}
+
 /// The document's JSON and its binary chunk (empty for a JSON file).
 fn split(bytes: &[u8]) -> Result<(Value, Cow<'_, [u8]>), Fault> {
     if bytes.len() > MAX_BYTES {
         return Err(bad("larger than 64 MB"));
+    }
+    if let Some(format) = cad(bytes) {
+        return Err(bad(&format!(
+            "{format}, a B-rep: a document never names one; tessellate it into a .glb with the tessellate job and name that"
+        )));
     }
     if bytes.get(..4) != Some(b"glTF") {
         return match serde_json::from_slice(bytes) {
