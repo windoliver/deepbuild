@@ -283,7 +283,15 @@ impl Hub<'_> {
             }
             at.text.push_str(&l.text);
             let px = |v: f64| (v * 1e6).round() / 1e6;
-            at.boxes.push([c[0] - w / 2.0, c[1] - h / 2.0, c[0] + w / 2.0, c[1] + h / 2.0].map(px));
+            at.boxes.push(
+                [
+                    c[0] - w / 2.0,
+                    c[1] - h / 2.0,
+                    c[0] + w / 2.0,
+                    c[1] + h / 2.0,
+                ]
+                .map(px),
+            );
             at.opacity.push(1.0);
             at.size = at.size.min(l.em);
         }

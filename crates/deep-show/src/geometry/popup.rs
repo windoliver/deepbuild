@@ -408,7 +408,11 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
         .map(|(id, _)| format!("items/{id}/"))
         .collect();
     let reads_folded = |e: &Value| {
-        (e.get("vars").and_then(Value::as_object).into_iter().flatten()).any(|(_, v)| {
+        (e.get("vars")
+            .and_then(Value::as_object)
+            .into_iter()
+            .flatten())
+        .any(|(_, v)| {
             v.as_str()
                 .is_some_and(|s| folded_kinds.iter().any(|f| s.starts_with(f.as_str())))
         })

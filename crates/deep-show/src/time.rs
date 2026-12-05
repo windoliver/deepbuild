@@ -48,13 +48,15 @@ pub enum PlayPath {
 }
 
 /// What [`Hub::evaluate`] leaves: the last frame's drawing, its nodes' results, each video
-/// image item's frame, each cell grid, and a 2D film's sides at the last time (#239).
+/// image item's frame, each cell grid, a 2D film's sides at the last time (#239) and the
+/// evaluated data hash at the last time.
 pub(crate) type Evaluated = (
     Painted,
     Vec<Value>,
     Map<String, Value>,
     Map<String, Value>,
     Option<crate::film::Sides>,
+    Option<String>,
 );
 
 /// A `determinism` call.
@@ -703,7 +705,8 @@ impl Hub<'_> {
         let last = times.last().copied().unwrap_or(0);
         let sides = crate::film::program_of(&sched, &session)
             .and_then(|p| crate::film::sides(&p, doc, last, false));
-        Ok((drawing, nodes, video, cells, sides))
+        let data_hash = crate::data_hash::of(&sched, &session);
+        Ok((drawing, nodes, video, cells, sides, data_hash))
     }
 
     /// One side of a comparison: [`Hub::evaluate`]'s last frame as its canonical render (the
@@ -717,15 +720,14 @@ impl Hub<'_> {
         seek: bool,
     ) -> Result<Value, String> {
         let started = std::time::Instant::now();
-        let (drawing, nodes, video, cells, sides) = self.evaluate(doc, view, times, seek)?;
-        let reseeded = self
-            .planted(Planted::HatchSeedFollowsPlayback)
-            .then(|| {
-                let mut d = doc.clone();
-                let played = deep_canvas::document::seed(doc).wrapping_add(times.len() as u64);
-                d["seed"] = json!(played);
-                d
-            });
+        let (drawing, nodes, video, cells, sides, data_hash) =
+            self.evaluate(doc, view, times, seek)?;
+        let reseeded = self.planted(Planted::HatchSeedFollowsPlayback).then(|| {
+            let mut d = doc.clone();
+            let played = deep_canvas::document::seed(doc).wrapping_add(times.len() as u64);
+            d["seed"] = json!(played);
+            d
+        });
         let doc = reseeded.as_ref().unwrap_or(doc);
         let shown = crate::played::at(doc, times.last().copied().unwrap_or(0));
         let doc = shown.as_ref();
@@ -750,7 +752,7 @@ impl Hub<'_> {
         let sha = self.put_png(rgba, size).map_err(|u| u.code.to_string())?;
         // #405: what hashing adds to the render, each in ms.
         let timing = json!({"render_ms": rendered.as_secs_f64() * 1e3, "hash_ms": hashed.as_secs_f64() * 1e3});
-        let mut side = json!({"pixels": sha, "nodes": nodes, "pixel_hash": pixel_hash, "timing": timing,
+        let mut side = json!({"pixels": sha, "nodes": nodes, "pixel_hash": pixel_hash, "timing": timing, "data_hash": data_hash,
             // #507: the timeline position the last frame shows, and each text's drawn string.
             "position": crate::present::position_at(doc, times.last().copied().unwrap_or(0)),
             "texts": drawing.drawing.as_deref().map(crate::film_audit::drawn_texts).unwrap_or_default()});

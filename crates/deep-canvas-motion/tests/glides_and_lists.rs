@@ -56,7 +56,8 @@ fn a_list_of_no_marker_kind_or_control_is_refused() {
 #[test]
 fn a_stage_entry_carries_its_index_so_a_where_counts_one_stage() {
     const S: i64 = 705_600_000;
-    let entry = |t: i64, stage: &str| json!({"t": t * S, "seq": 0, "control": "tour", "value": stage});
+    let entry =
+        |t: i64, stage: &str| json!({"t": t * S, "seq": 0, "control": "tour", "value": stage});
     let d = doc(json!({
         "controls": {"tour": {"kind": "stages", "class": "document", "default": "a", "stages": {
             "a": {"label": "A"}, "b": {"label": "B"}, "c": {"label": "C"}}}},
@@ -67,13 +68,18 @@ fn a_stage_entry_carries_its_index_so_a_where_counts_one_stage() {
         "track": [entry(1, "b"), entry(2, "c"), entry(3, "b")],
     }));
     let program = compile(&d, None).expect("compiles");
-    let slot = program.slot_of("t0", &["at".into(), "pos".into(), "1".into()]).unwrap();
+    let slot = program
+        .slot_of("t0", &["at".into(), "pos".into(), "1".into()])
+        .unwrap();
     let seen = |t: i64| {
         let mut state = program.state();
         program.evaluate(t, deep_canvas_motion::eval::Validity::Full, &mut state);
         state.slots[slot]
     };
-    assert_eq!([seen(S / 2), seen(S), seen(2 * S), seen(3 * S)], [0.0, 1.0, 2.0, 2.0]);
+    assert_eq!(
+        [seen(S / 2), seen(S), seen(2 * S), seen(3 * S)],
+        [0.0, 1.0, 2.0, 2.0]
+    );
 }
 
 #[test]
