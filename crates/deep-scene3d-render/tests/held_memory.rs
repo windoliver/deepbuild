@@ -231,9 +231,12 @@ fn a_frame_no_post_module_reads_the_key_lights_map_in_holds_no_map() {
         &device,
         &[(&painted, true), (&painted, false), (&painted, false)],
     );
+    let map = u64::from(deep_scene3d_render::shadow::SIZE).pow(2)
+        * u64::from(deep_scene3d_render::shadow::FORMAT.block_copy_size(None).unwrap());
     assert!(
-        read >= never + 12 * MIB,
-        "the map is 16 MiB: {:.1} MiB read, {:.1} MiB never read",
+        read >= never + map * 3 / 4,
+        "the map is {:.1} MiB: {:.1} MiB read, {:.1} MiB never read",
+        mib(map),
         mib(read),
         mib(never)
     );

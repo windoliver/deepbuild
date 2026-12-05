@@ -1,1 +1,0 @@
-{ "alone": true, "why": "timing: budgets.test.ts builds the release deep-panel-host here and the merge base's in its own checkout, then times each panel's slowest update against 4 ms and this build's panel load over the merge base's against 1 ms, five runs each judged by judgeLimit on each run's idle cores", "timed": ["budgets.test.ts"] }

@@ -42,8 +42,9 @@ pub(crate) fn kept(
     id: &str,
     w: &World,
     track: &[Value],
+    planted: deep_canvas_physics::Planted,
 ) -> Result<Vec<Value>, Box<Refusal>> {
-    deep_play::derive::kept(form, id, w, track, &fired(form), MODULES_FIRST)
+    deep_play::derive::kept(form, id, w, track, &fired(form), MODULES_FIRST, planted)
 }
 
 pub(crate) use deep_play::derive::{missing, track_of};
