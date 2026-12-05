@@ -272,6 +272,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         read_foam: _,
         read_normal: _,
         probes,
+        grids,
         tints,
         covers,
         volumes,
@@ -305,6 +306,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     dst.exposure = *exposure;
     dst.water.clone_from(water);
     same(&mut dst.probes, probes);
+    same(&mut dst.grids, grids);
     same(&mut dst.tints, tints);
     same(&mut dst.covers, covers);
     same(&mut dst.volumes, volumes);

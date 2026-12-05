@@ -697,7 +697,8 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
         Measure::Read { output, step } => {
             let value = w.outputs.get(*output).and_then(|o| {
                 let (s, joints) = (t.states.get(*step)?, t.joints.get(*step)?);
-                crate::reading::value(o, w, s, joints, &[])
+                let change = crate::reading::Accelerations::new();
+                crate::reading::value(o, w, s, joints, &[], &change)
             });
             let size = value.map(|v| match v.as_slice() {
                 [x] => *x,
@@ -916,7 +917,14 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             let o = w.outputs.get(*output);
             let steps = t.states.iter().enumerate().take(to + 1).skip(from + 1);
             let forces = steps.filter_map(|(k, s)| {
-                let v = crate::reading::value(o?, w, s, &t.joints[k], &t.characters[k])?;
+                let v = crate::reading::value(
+                    o?,
+                    w,
+                    s,
+                    &t.joints[k],
+                    &t.characters[k],
+                    &crate::reading::Accelerations::new(),
+                )?;
                 Some((k, v[0]))
             });
             let worst = farthest(forces, f.answer);
