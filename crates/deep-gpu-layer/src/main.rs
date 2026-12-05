@@ -113,6 +113,9 @@ use crate::worker::Worker;
 /// The wrong programs, each reachable only through `--planted` (README: Planted programs).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Planted {
+    MaskSkipsFeather,
+    MaskLuminanceAsAlpha,
+    AllocatesEachFrame,
     /// #466: an operator transition aligned on its progress's half, not its output's coverage.
     MosaicRevealByProgress,
     /// #432's wrong warm-ups (tests/acceptance/432/README.md: Planted programs): only the
@@ -702,6 +705,9 @@ impl Planted {
             "period_first_octave" => Planted::PeriodFirstOctave,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
+            "mask_skips_feather" => Planted::MaskSkipsFeather,
+            "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
+            "allocates_each_frame" => Planted::AllocatesEachFrame,
             "light_sum_clamped" => Planted::LightSumClamped,
             "exposure_after_tone_map" => Planted::ExposureAfterToneMap,
             "ortho_camera_snaps_to_grid" => Planted::OrthoCameraSnapsToGrid,

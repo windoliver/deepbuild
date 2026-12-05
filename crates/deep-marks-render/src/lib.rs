@@ -1420,6 +1420,7 @@ mod macos;
 mod neon;
 mod place;
 mod raster;
+mod strips;
 mod status;
 #[cfg(target_os = "macos")]
 mod video;
