@@ -252,7 +252,7 @@ pub(crate) struct Painter<'a, C> {
     pub(crate) store: Option<&'a std::path::Path>,
     /// The decoded images kept across frames; `None` decodes each image the painter draws.
     pub(crate) kept: Option<&'a RefCell<asset::Kept>>,
-    scopes: Scopes,
+    pub(crate) scopes: Scopes,
     pub(crate) zoom: f64,
     spans_apart: bool,
     /// Each text@1 item drawn, and each row of a text mark set (`<set>#<row key>`, #397): what

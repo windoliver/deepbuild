@@ -1,8 +1,8 @@
 //! Issue #338: the app's shell and its shipped views as panels.
 //!
 //! The shell is two regions (#4437): the list, and the one page it opens beside it. Every view is a
-//! panel built by name through gpui-base's panel registry, which is the registry gpui-shell's
-//! `DockArea.register_panel` fills for scripts, so a layout can name a script panel in any slot
+//! panel built by name through gpui-base's panel registry, which a script's
+//! `DockArea.register_panel` fills (#4375), so a layout can name a script panel in any slot
 //! and the same load path draws it there. Nothing draws a tab or a dock.
 //!
 //! Every element with an accessibility role is made by [`observed`]: it carries an id and `.test_support()`, so the
@@ -13,7 +13,6 @@ use std::{cell::Cell, cell::RefCell, collections::HashMap, sync::Arc, time::Dura
 
 use gpui_kit::base::dock::{register_panel, Panel, PanelEvent};
 use gpui_kit::base::ObservedElement;
-use gpui_kit::component::TitleBar;
 use gpui_kit::{prelude::FluentBuilder as _, *};
 
 use serde_json::{json, Value};
@@ -26,7 +25,7 @@ use crate::rows::{
     needs_you_heading, now_ms, row_element, status,
 };
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
-use crate::{bound, brand, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
+use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
 mod decided_page;
 mod layout;
@@ -1404,12 +1403,19 @@ pub fn drawn_views() -> Vec<(&'static str, Bounds<Pixels>)> {
 /// accessibility tree, so the replica's snapshot and the live tree carry one `id` that is never drawn or spoken
 /// (#1459). A numbered ID is a place, so it gives the tree no `id`.
 pub(crate) fn observed(id: impl Into<ElementId>) -> ObservedElement<Stateful<Div>> {
+    observed_as(div(), id)
+}
+
+pub(crate) fn observed_as(
+    element: Div,
+    id: impl Into<ElementId>,
+) -> ObservedElement<Stateful<Div>> {
     let id = id.into();
     let author = match &id {
         ElementId::Name(name) => Some(name.clone()),
         _ => None,
     };
-    let element = div().id(id).test_support();
+    let element = element.id(id).test_support();
     match author {
         Some(author) => element.accessibility_id(author),
         None => element,
@@ -2956,29 +2962,6 @@ impl Render for Shipped {
     }
 }
 
-/// The title bar with the mark, the small cut, drawn 24 px with the D at 18 px: the kit's Ink on the light bar, the
-/// look's ink on the dark one. In dark the bar takes the look's colors, so it can't stay light under a pale mark.
-pub fn title_bar(window: &Window) -> TitleBar {
-    let dark = chrome::is_dark(window);
-    let chrome = chrome::of(window);
-    let ink = if dark {
-        chrome.ink_primary
-    } else {
-        rgb(brand::INK).into()
-    };
-    // No line under the bar at rest: the list's edge is the window's one line (#1461).
-    let bar = TitleBar::new().border_b_0();
-    let bar = if dark { bar.bg(chrome.raised) } else { bar };
-    bar.child(
-        observed("title-bar-mark").flex().items_center().child(
-            svg()
-                .data(brand::TITLE_BAR_MARK)
-                .size(px(brand::TITLE_BAR_MARK_PX)) // size-literal-exception: the kit's artwork at brand/surfaces.json's size (#79); review 2027-04-30
-                .text_color(ink),
-        ),
-    )
-}
-
 thread_local! {
     /// The box at the foot of every page (#1461): one component, which the page shown draws.
     static BOX: RefCell<Option<Entity<crate::words::WordsBox>>> = const { RefCell::new(None) };
@@ -3217,7 +3200,7 @@ impl Render for Shell {
             .typed(s.body)
             // Issue #1434: the frame's guards go first, so every chrome effect after them is checked.
             .child(crate::chrome_fx::guards())
-            .children(self.title_bar.then(|| title_bar(window)))
+            .children(self.title_bar.then(|| crate::title_bar::bar(window)))
             .child(
                 div()
                     .flex_1()

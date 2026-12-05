@@ -10,6 +10,23 @@
     "clippy: tests/acceptance/4398/seek.rs this operation has no effect": 1,
     "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": 1,
     "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": 1,
+    "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 1,
+    "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
+    "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
+    "waits: tests/acceptance/1492-redraft-4375/frames.test.ts: sleep(…) is a fixed wait": 2,
+    "waits: tests/acceptance/1492-redraft-4375/helpers.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
+    "waits: tests/acceptance/326-redraft-4375-debug/faults.test.mjs: sleep(…) is a fixed wait": 1,
+    "waits: tests/acceptance/326-redraft-4375-debug/helpers.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
+    "waits: tests/acceptance/326-redraft-4375/faults.test.mjs: sleep(…) is a fixed wait": 1,
+    "waits: tests/acceptance/326-redraft-4375/helpers.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
+    "waits: tests/acceptance/358-redraft-4375/keys/keys-driver.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
+    "waits: tests/acceptance/358-redraft-4375/runtime.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 3,
+    "waits: tests/acceptance/358-redraft-4375/scope/scope.test.mjs: sleep(…) is a fixed wait": 5,
+    "waits: tests/acceptance/4375/runtime.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 1,
+    "waits: tests/acceptance/4375/trust.test.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
+    "waits: tests/acceptance/4478-redraft-4375/panel.test.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 3,
+    "loads: tests/acceptance/1491-redraft-4375/timed.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
+    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
     "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": 2,
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2,
     "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": 1
@@ -19,31 +36,30 @@
     "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
     "clippy: tests/acceptance/4398/seek.rs this operation has no effect": "#4398's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
     "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": "#4416's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
-    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": "#4454's row names a deep-replica test, and acceptance_1425's own harness runs its cases under --list, so the crate's listing exits 1; a check change or a blind redraft is the owner's call (#4766, added 2026-12-04)",
+    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": "#4454's row names a deep-replica test, and acceptance_326_panels' own harness runs its cases under --list and fails there as on main (acceptance_1425 did before #4375), so the crate's listing exits 1; a check change or a blind redraft is the owner's call (#4766, added 2026-12-04)",
+    "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/1492-redraft-4375/frames.test.ts: sleep(…) is a fixed wait": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/1492-redraft-4375/helpers.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/326-redraft-4375-debug/faults.test.mjs: sleep(…) is a fixed wait": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/326-redraft-4375-debug/helpers.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/326-redraft-4375/faults.test.mjs: sleep(…) is a fixed wait": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/326-redraft-4375/helpers.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/358-redraft-4375/keys/keys-driver.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/358-redraft-4375/runtime.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/358-redraft-4375/scope/scope.test.mjs: sleep(…) is a fixed wait": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/4375/runtime.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/4375/trust.test.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "waits: tests/acceptance/4478-redraft-4375/panel.test.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "loads: tests/acceptance/1491-redraft-4375/timed.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": "#331 AC8 redraft b, a blind suite that gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for them, a check change that awaits the owner (#4854, added 2026-12-05)",
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": "#4240's redrafted blind original, which no agent edits; it no longer compiles since #4355 and awaits the owner's call (#4859, added 2026-12-05)",
     "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": "#3527's blind redraft, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4859, added 2026-12-05)"
   },
   "timing": [],
   "skips": [
-    {
-      "id": "cargo -p deep-replica --test acceptance_326_panels_planted › clip_only_host_fails_on_the_dialog",
-      "note": "retired:",
-      "reason": "retired by #1620: the app's loader refuses the fixtures this first draft mounts; redraft-ac7/planted_redraft.rs is AC7's planted host",
-      "approval": "#2444, the owner's call in its session (this commit lands only with the owner's touch-key tag)"
-    },
-    {
-      "id": "cargo -p deep-replica --test acceptance_326_panels_planted › unclipped_layouts_paint_outside_their_slot",
-      "note": "retired:",
-      "reason": "retired by #1620: the app's loader refuses the fixtures this first draft mounts; redraft-ac7/planted_redraft.rs is AC7's planted host",
-      "approval": "#2444, the owner's call in its session (this commit lands only with the owner's touch-key tag)"
-    },
-    {
-      "id": "cargo -p deep-replica --test acceptance_326_panels_planted › base_loader_reaches_the_network",
-      "note": "retired:",
-      "reason": "retired by #1620: the loader refuses a Git dependency before it fetches, so this wrong program reaches no host; tests/acceptance/1620/planted_loader_proposal.rs is its blind replacement",
-      "approval": "#2444, the owner's call in its session (this commit lands only with the owner's touch-key tag)"
-    },
     {
       "id": "tests/acceptance/3389/states.test.mjs › #3389 every state and row is the one a whole pass gives › #3389.63db82fc after each append that names another session, and one of every session, the newest session.state of each session and the rows table are those a hub started afresh on a copy of that record gives",
       "note": "",
@@ -408,6 +424,13 @@
       "reason": "retired by a blind redraft under the canvas epic #241: the first draft holds every reply to a fresh hub that plays the kept calls in a world without the sessions that ended, where those calls are refused, and a session's end now changes no document, so the side keeps the ended session's revisions and writer layer as the record holds them (issue 4212's Scope); tests/acceptance/3262-redraft-4212/ is its test and passes on the work. It still runs and reads as LISTED.",
       "approval": "the owner's Scope line in issue 4212 (\"#3262's criterion 3 takes a reference that agrees with the record; redrafting its suite is that job's\") and their answer in the coordinator's session on 2026-12-04 (\"Yes, add them\") to adding these two entries to PR 4829",
       "redraft": "tests/acceptance/3262-redraft-4212/"
+    },
+    {
+      "id": "tests/proof/1355/runtime.test.ts › #1355 the runtime folder the app ships on Windows › #1355 the app as scripts/app-folder.mjs lays it out, with no Node and no git of the machine on the PATH: its programs need no library of developer tools, its headless Set up prints the line setup ends with, and the hub of the installed version answers",
+      "note": "",
+      "reason": "retired by #4375, which retires deep-panel-host and its .exe: the program list this test names holds deep-panel-host.exe, which no build lays out now. tests/proof/1355/redraft-4375/ is its blind redraft, which runs only on the Windows reference machine and has not run yet.",
+      "approval": "#4375, the owner's choice of blind redrafts for every suite the retirement breaks (2026-12-04)",
+      "redraft": "tests/proof/1355/redraft-4375/"
     }
   ]
 }

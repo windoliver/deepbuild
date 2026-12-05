@@ -41,6 +41,9 @@ pub(crate) fn options_of(planted: Option<Planted>) -> Options {
         multiply_as_screen: planted == Some(Planted::GpuLayerMultiplyAsScreen),
         grid_picks_first: planted == Some(Planted::GridRoleBeforeRebuild),
         grid_keeps_previous: planted == Some(Planted::GridKeepsPreviousStep),
+        mask_skips_feather: planted == Some(Planted::MaskSkipsFeather),
+        mask_luminance_as_alpha: planted == Some(Planted::MaskLuminanceAsAlpha),
+        allocates_each_frame: planted == Some(Planted::AllocatesEachFrame),
         ..Options::default()
     }
 }

@@ -78,6 +78,8 @@ impl App {
             Some("layers") => marks2d_call::layers(self, out, call),
             Some("window2d") => marks2d_call::window2d(self, out, call),
             Some("vello_gpu") => marks2d_call::vello_gpu(self),
+            Some("renderer2d") => marks2d_call::renderer2d(),
+            Some("frames2d") => marks2d_call::frames2d(self, call),
             Some("spike2d") => marks2d_call::spike2d(self, out, call),
             Some("film2d") => film::film2d(self, out, call),
             Some("canonical") => live::canonical(self, out, call),
