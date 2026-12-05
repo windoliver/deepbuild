@@ -4,9 +4,9 @@ use serde_json::Value;
 use crate::allocations;
 use crate::{
     budget, calibrate, columns, compare, compile, conformance, effects, envelope, film, fix,
-    frames, full_lane, golden, guard, host, interp_suite, live, marks2d, opframe, parity,
+    frames, full_lane, golden, guard, host, interp_suite, live, marks2d_call, opframe, parity,
     particles, passes, plugin, records, refused, relation, seam, simplify, steps_ref, textures,
-    timing, tone, trails, validation, view3d, worker::Worker, App,
+    timing, tone, trails, validation, view3d_args, worker::Worker, App,
 };
 
 impl App {
@@ -40,7 +40,7 @@ impl App {
             Some("declare_dark") => compare::declare(self, call),
             Some("decisions") => compare::decisions(self),
             Some("plugin") => plugin::call(self, out, call),
-            Some("view3d") => view3d::call(self, out, call),
+            Some("view3d") => view3d_args::call(self, out, call),
             Some("light_inputs") => crate::probes::light_inputs(self, out, call),
             Some("relation") => relation::call(self, out, call),
             Some("full_lane") => full_lane::call(self, out, call),
@@ -75,12 +75,12 @@ impl App {
             #[cfg(feature = "test-faults")]
             Some("raise_errors") => self.raise_errors(call),
             Some("live_frame") => parity::live_frame(self, out, call),
-            Some("layers") => marks2d::layers(self, out, call),
-            Some("window2d") => marks2d::window2d(self, out, call),
-            Some("vello_gpu") => marks2d::vello_gpu(self),
-            Some("renderer2d") => marks2d::renderer2d(),
-            Some("frames2d") => marks2d::frames2d(self, call),
-            Some("spike2d") => marks2d::spike2d(self, out, call),
+            Some("layers") => marks2d_call::layers(self, out, call),
+            Some("window2d") => marks2d_call::window2d(self, out, call),
+            Some("vello_gpu") => marks2d_call::vello_gpu(self),
+            Some("renderer2d") => marks2d_call::renderer2d(),
+            Some("frames2d") => marks2d_call::frames2d(self, call),
+            Some("spike2d") => marks2d_call::spike2d(self, out, call),
             Some("film2d") => film::film2d(self, out, call),
             Some("canonical") => live::canonical(self, out, call),
             Some("frame_budget") => budget::call(self, call),

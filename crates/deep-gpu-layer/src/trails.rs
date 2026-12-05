@@ -183,10 +183,10 @@ fn hash(d: &trail::Drawn) -> String {
 
 /// A frame's `trails` report on the lines `asked` names: each one's hash, its source at t and
 /// its traces as drawn; none when nothing is asked.
-pub(crate) fn report(scene: &Scene, asked: &Value) -> Option<Value> {
-    let asked: Vec<&str> = asked.as_array()?.iter().filter_map(Value::as_str).collect();
+pub(crate) fn report(scene: &Scene, asked: Option<&[String]>) -> Option<Value> {
+    let asked = asked?;
     let mut out = Map::new();
-    for l in trails(scene).filter(|l| asked.contains(&l.id.as_str())) {
+    for l in trails(scene).filter(|l| asked.contains(&l.id)) {
         let d = l.trail.as_ref().expect("filtered");
         let traces: Vec<Value> = d
             .traces
