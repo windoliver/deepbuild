@@ -534,9 +534,11 @@ export class HubCanvas {
     if (!isObj(params.document) || typeof params.still !== 'string') throw refuse('type', '/params', 'Give document and still, a frame or marker.', params);
     const held = await this.preparePackAssets(params.document);
     if (held) return held;
+    const store = this.options.libraries()!.packs;
+    const missing = (Array.isArray(params.document.packs) ? params.document.packs : []).filter((ref) => typeof ref !== 'string' || !store.get(ref));
+    if (missing.length) return { status: 'BLOCKED', code: 'pack_missing', packs: missing, cause: `${missing.map(String).join(', ')} is not installed here, and an export draws a pack only at the version its document names` };
     const game = await this.gameAssets({ document: params.document });
     if (game.refused) return game.refused;
-    const store = this.options.libraries()!.packs;
     const rendered = await renderStill(game.call.document, params.still, this.options.root.evidence, store.all(), store.checks);
     const hash = (rendered.snapshots as Obj[] | undefined)?.[0]?.sha256;
     if (rendered.outcome !== 'presented' || typeof hash !== 'string') return { status: 'BLOCKED', cause: `No still could be drawn: ${JSON.stringify(rendered)}` };

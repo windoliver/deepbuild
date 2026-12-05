@@ -10,6 +10,8 @@ publish = false
 # the deep-physics JSON-lines runner. Outside the canvas lint's scope: Rapier is the engine the
 # design pins, and the module crate it implements names none of its types.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 deep-canvas-physics = { path = "../deep-canvas-physics" }
 # Issue #1918: a world inside the scene that lists it reads the paths its scene's channels and
 # drivers write, evaluated by the motion module at each step's time.
@@ -82,3 +84,15 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("simd8"))'
 [[bin]]
 name = "deep-physics"
 path = "src/main.rs"
+
+[[test]]
+name = "acceptance_4235"
+path = "../../tests/acceptance/4235/acceleration.rs"
+
+[[test]]
+name = "acceptance_4235_redraft"
+path = "../../tests/acceptance/4235-redraft/arm.rs"
+
+[[test]]
+name = "acceptance_4235_redraft2"
+path = "../../tests/acceptance/4235-redraft2/arm.rs"

@@ -238,7 +238,7 @@ pub fn read_points(
             bytes.extend((c as f32).to_le_bytes());
         }
     }
-    let file = crate::view3d::write_named(dir, &bytes, "f32");
+    let file = crate::view3d_reply::write_named(dir, &bytes, "f32");
     Some(file.map(|f| json!({"type": "f32", "count": out.count, "components": 3, "file": f})))
 }
 

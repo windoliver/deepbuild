@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub world under /tmp/dh1731-* and a local HTTPS pack server on 127.0.0.1; it starts a real hub and deep mcp, installs two pack versions, then closes the server to read the network as gone, and its request log and the hub's record must see no other suite", "slow": ["reuse.test.ts"] }
