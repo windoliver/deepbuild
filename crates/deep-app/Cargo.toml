@@ -91,7 +91,7 @@ plant-panel-grays-on-reading = []
 plant-panel-waits-for-redraw = []
 # Issue #1462's wrong programs, in no shipped build (tests/acceptance/1462): an action left out of every menu, an Approve
 # item, a row control drawn only on hover, a card whose Tab skips a control, a card that starts on the option that
-# allows, a ⌘K list that opens only on a click, a command that only logs, no Quit item, a context-only action, a list
+# allows, a ⌘K list that opens only on a click, no Quit item, a context-only action, a list
 # that hides a row as you type, a failed view written to the error stream only, a step's switch that takes hardware
 # only, no way to set Later, and ⌘K writing the table's key whatever the keymap says.
 plant-action-missing-from-menu = []
@@ -100,7 +100,6 @@ plant-hover-only-control = []
 plant-tab-skips-control = []
 plant-card-starts-on-allow = []
 plant-commands-click-only = []
-plant-opener-only-logs = []
 plant-no-quit-item = []
 plant-context-only-action = []
 plant-list-hides-row = []
@@ -108,16 +107,22 @@ plant-failed-view-silent = []
 plant-step-ignores-press = []
 plant-no-later = []
 plant-written-key-hint = []
+# Issue #4437's wrong programs (tests/acceptance/4437): ⌘K running a view's command when you choose it, the Appearance
+# and Keys preferences that draft nothing, and a tab strip over the page.
+plant-commandk-runs-command = []
+plant-dead-end-preferences = []
+plant-tab-strip = []
 
-# Issue #337: the gpui-kit spike. Pinned to one gpui-kit commit, since gpui-shell is at
-# milestone M0 and unpublished. No `webview` feature: the app has no web view.
+# Issue #337: the gpui-kit spike. Pinned to one gpui-kit commit. No `webview` feature: the app has no web view.
 [dependencies]
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba" }
-gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["quickjs", "components"] }
-# Issue #358: the switch, in vendor/quickjs-jit-runtime. The signed app has no allow-jit entitlement, so it denies itself native code too.
-quickjs-jit-runtime = "=0.14.1"
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["assets", "x11"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+deep-panel-runtime = { path = "../deep-panel-runtime" }
+# Issue #4375: a mount's error keeps its causes for a caller that prints them (the version already in the tree).
+anyhow = "1"
 # Issue #390: the canvas's text (a label, a readout) shaped by deep-text and drawn from its atlas
 # through the GPUI patch's mask sprite. The chrome keeps GPUI's own text, and the screens harness
 # builds its headless context on the platform's text system, so this crate stays outside the
@@ -153,12 +158,12 @@ unicode-segmentation = "1"
 
 # The menu-bar count: gpui-kit has no status item. Versions already in gpui's tree.
 # Issue #339 adds the screen-capture access calls and the HID table reads (objc2-core-graphics); its cursor window
-# left with #1457. block2, raw-window-handle and deep-pixels serve the capture, the shown views and the color check.
+# left with #1457. block2, raw-window-handle and image serve the capture, the shown views and the color check.
 # Issue #262 adds NSScreen, NSGraphics, CGDisplayConfiguration, CGSession, NSDictionary and NSValue: whether a
 # window's display sleeps and whether the session is locked, for the views it reports shown.
 # Issue #4370: the frame's pixels as a gpui image (`show.rs`), on every platform the app builds on,
-# through the workspace's one picture facade.
-deep-pixels = { path = "../deep-pixels", features = ["image"] }
+# through deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps its paths (#4454).
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 
 [target.'cfg(windows)'.dependencies]
 gpui-pre-windows = "=0.3.14"
@@ -205,11 +210,8 @@ deep-play = { path = "../deep-play", default-features = false, features = ["scen
 wgpu-profiler = { version = "0.28", optional = true }
 
 [dev-dependencies]
-deep-app = { path = ".", features = ["spike", "fixtures"] }
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
-# Issue #4370: tests/acceptance/995/redraft/panel.rs, a blind redraft no edit may reach, encodes its
-# pictures through image@0.25 itself; gpui keeps that version in the tree.
-image = { version = "0.25", default-features = false, features = ["png"] }
+deep-app-tested = { package = "deep-app", path = ".", features = ["spike", "fixtures"] }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["assets", "x11", "test-support"] }
 
 # Real pixels from GPUI's offscreen Metal renderer; AppKit needs the main thread, so no libtest
 # harness. Outside tests/ because a [[test]] entry must find its file: preflight's perf run drops

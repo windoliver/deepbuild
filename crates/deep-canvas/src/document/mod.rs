@@ -17,6 +17,7 @@
 //! - [`Issue`] and [`Notice`], as the check writes them.
 
 mod apply;
+pub mod arena;
 mod check;
 mod chunks;
 mod close;
@@ -27,6 +28,7 @@ pub mod pack_kinds;
 pub mod packs;
 pub mod patch_schema;
 mod reads;
+mod referrers;
 mod requires;
 mod rows;
 mod rules;
@@ -43,13 +45,14 @@ pub use apply::{
 pub use check::{
     check, check_costed, check_in, check_packed, check_sized, check_with, duration, duration_in,
     frame_of, frame_rate_of, literal_forms, recheck, recheck_skipping_referrers, recheck_with,
-    CheckResult, Referrers,
+    CheckResult,
 };
 pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
-pub use merge::{merge, merge_as, Merged};
+pub use merge::{merge, merge_as, merge_as_timed, merge_timed, Merged};
 pub use order::key_between;
 pub use packs::{Expansion, Pack, PackId, Packs, Planted as PackPlanted};
+pub use referrers::Referrers;
 pub use requires::{derived_kinds, write_required_kinds};
 pub use rules::{shown_inside, story_issues, typed_numbers, STATUS_ROLE};
 pub use shape::{canonical, canonical_in, extends_by_default, Canonical, DocShape};
@@ -182,6 +185,7 @@ pub const ITEM_KEYS: &[&str] = &[
     "relations",
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
+    "anchors",
 ];
 
 /// Whether `<group>/<name>` is one of an item's own channels: a field of its `adjust`, or its

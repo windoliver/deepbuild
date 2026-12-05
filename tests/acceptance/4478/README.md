@@ -84,13 +84,12 @@ app reports. Nothing leaves the machine and no model is called.
 | --- | --- | --- |
 | `packs-caches-not-checked` | `lines.json`: `shipped()` keeps its first answer forever in a wrapper, whatever the body does | `ea435ec9`, `a208bbe6` (the transient test: the second call answers `not_checked`) |
 | `packs-reload-unverified` | `lines.json`: `get(ref)` falls back to the cached JSON on disk, unverified | `ea435ec9`, `a208bbe6` (the tamper test: alpha is still found) |
-| `panel-no-breaker` | the whole of `crates/deep-app/src/panel_check.rs` as it is at the base, with no breaker | `6b80686f`, `a208bbe6` (both panel tests) |
+| `panel-no-breaker` | `lines.json`: in `crates/deep-app/src/panel_check.rs`, the breaker's strike test never trips, so every crash restarts the same panel | `6b80686f`, `a208bbe6` (both panel tests: after the 3rd crash the panel is `live` again on v2) |
 
 The two packs twins find lines that are at the base and are likely to survive the fix: `shipped`'s signature and
 `get`. If the change rewrites either one, the twin is stale and needs a blind redraft against the changed file.
-`panel-no-breaker` is a whole file because the breaker's lines can't be known blind. If the change moves code that the
-base `panel_check.rs` calls, the twin may fail to build, which fails the tests for the wrong reason. Its redraft should
-then replace it with a `lines.json` against the change's own breaker.
+`panel-no-breaker` was first a whole copy of the base `panel_check.rs`, because the breaker's lines couldn't be known
+blind. It is now a `lines.json` against the change's own breaker; see Redraft below.
 
 ### Twins run
 
@@ -106,7 +105,28 @@ its own test for its reason:
 - `packs-reload-unverified`: "acme/alpha@1.0.0, whose manifest no longer hashes to its digest, is refused on reload:
   expected { id: 'acme/alpha', … } to be undefined"
 
-`panel-no-breaker` was not run. It is the base file, and the base run below already fails both panel tests.
+`panel-no-breaker` was not run when the suite was written. It was the base file then, and the base run below already
+fails both panel tests.
+
+### Redraft
+
+`panel-no-breaker` was redrafted blind into the line form (`tests/acceptance/1832/README.md`, "The line form"), the
+same wrong program laid over the change as main holds it at `2c6e26588`. Read for it: AGENTS.md, the design's
+Dogfooding and "Wrong programs" sections, issue #4478's body, this suite, the other two twins' `lines.json`, and the
+change's breaker as the change `cf198e1cd` left it and main still holds it: `crates/deep-app/src/panel_check.rs` and
+the strike count `struck` in `crates/deep-app/src/hosted.rs`.
+
+The change's breaker is `Breaker::crash` in `panel_check.rs`: on each crash it asks `crate::hosted::struck` whether this
+is the 3rd crash in the window, and only then quarantines the panel and rolls back to `--previous` or lays out the
+placeholder and starts no host. The twin replaces that one condition line with `if false {`, so the strike test never
+trips and every crash starts a fresh host on the same panel. That is the host with no breaker: after the 3rd crash
+`panel_state` answers `live` with `crashes: 3` and v2's version, so the rollback test fails at "the 3rd crash
+quarantines v2 and rolls back to v1" and the no-`v1` test at "the 3rd crash quarantines the panel with nothing to roll
+back to". Nothing else changes, so the file still builds: `struck` keeps its other caller in `hosted.rs`, and every
+name the skipped branch uses is still used.
+
+The whole-file copy was removed, so the twin's folder holds only `lines.json`. The redraft job built and ran
+nothing; the build and the lanes are left to the session that asked for it.
 
 ## Base run
 

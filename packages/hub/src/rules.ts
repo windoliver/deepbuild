@@ -12,7 +12,7 @@ import type { RubricRule } from '@deepbuild/checks-review';
 import { sha256Hex } from '@deepbuild/contracts';
 import type { RecordStore } from '@deepbuild/record';
 import { callAsYou } from './client.js';
-import { foldsCase, indexFile, loaders, lostIn, marksOf, previewFolds, type Lost, type Marks } from './rule-load.js';
+import { agentOf, foldsCase, hearsScopedRules, indexFile, loaders, lostIn, marksOf, previewFolds, type Lost, type Marks } from './rule-load.js';
 import { visible } from './visible.js';
 import type { Draft, HookMeta, Scoped } from './wire.js';
 
@@ -317,7 +317,7 @@ export const RULE_EDITS = new Set(['Edit', 'MultiEdit', 'Write', 'NotebookEdit',
  * never a file the session's own agent reads by itself. Marks each in `heard`.
  */
 export function noticesFor(rules: readonly Rule[], paths: readonly string[], agent: string, heard: Set<string>, lost: readonly Lost[] = []): Rule[] {
-  const own = agent === 'codex' ? 'codex' : 'claude-code';
+  const own = agentOf(agent);
   const out = rules.filter((r) => r.scope !== 'all' && reaches(r, own, lost) && !heard.has(r.id) && paths.some((p) => covers(r.scope, p, r.fold)));
   for (const r of out) heard.add(r.id);
   return out;
@@ -361,7 +361,7 @@ export const rulesAppendix = (dir: string) => (page: string): string[] => (page 
 export const readHeld = (dir: string): Held[] => readJson<Held[]>(heldFile(dir), []);
 export const saveHeld = (dir: string, held: readonly Held[]): void => writeJson(heldFile(dir), held);
 
-const noticed = (meta: HookMeta): boolean => Boolean(meta.session) && ['claude-code', 'claude', 'codex'].includes(meta.agent);
+const noticed = (meta: HookMeta): boolean => Boolean(meta.session) && hearsScopedRules(meta.agent);
 const scopedFiles = new Map<string, { at: number; files: RuleFile[] }>();
 const scopedLost = new Map<string, { at: number; lost: Lost[] }>();
 /** The rules of a file list, built once for it and for the held file as it is: `saveHeld` renames a new file in. */

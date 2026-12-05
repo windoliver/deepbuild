@@ -2,11 +2,12 @@
 //! A 2D world writes a point as `[x, y]`, a turn as one number of degrees about +Z, a turn rate as
 //! one of deg/s and its locks as `linear: [x, y]` and `angular: bool`; it holds the 2D shape kinds
 //! and no other, as a 3D world holds none of them; and what its backend doesn't run yet is
-//! refused, naming the field. A body's `inertia` is its three moments about its own axes.
+//! refused, naming the field. A body's `inertia` is its three moments about its own axes or its tensor's six entries.
 
 use serde_json::{Map, Value};
 
 use super::{join, show, Reader, Rot};
+use crate::inertia::{principal, Principal};
 
 /// A 2D world's shape (Shape: 2D): a disc; the line from `a` to `b`; the hull of 3 to 8 points;
 /// or the line through its points in order, back to the first when `closed`. A segment and a
@@ -46,6 +47,16 @@ impl Reader {
         }
         if let Some(v) = m.get("mode").filter(|v| *v == "kinematic") {
             self.later("mode".into(), v, "kinematic mode");
+        }
+        if let Some(v) = m.get("solver").and_then(|s| s.get("slip_speed")) {
+            self.later("solver/slip_speed".into(), v, "solver.slip_speed");
+        }
+        let materials = m.get("contact_materials").and_then(Value::as_object);
+        for (id, c) in materials.into_iter().flatten() {
+            if let Some(v) = c.get("friction_static") {
+                let path = format!("contact_materials/{id}/friction_static");
+                self.later(path, v, "a contact material's friction_static");
+            }
         }
         for (id, b) in m
             .get("bodies")
@@ -199,22 +210,26 @@ impl Reader {
         })
     }
 
-    /// A body's `inertia`, kg·m²: its moments about its own x, y and z axes through its centre of
-    /// mass, each above 0 and none more than the other two together, in place of its shapes'.
-    pub(super) fn inertia(&mut self, b: &Map<String, Value>, p: &str) -> Option<[f64; 3]> {
+    /// A body's `inertia`, kg·m², through its centre of mass: three moments about its own axes, or
+    /// a tensor's six entries turned to its principal moments and frame (#4355).
+    pub(super) fn inertia(&mut self, b: &Map<String, Value>, p: &str) -> Option<Principal> {
         let v = b.get("inertia").filter(|_| !self.flat)?;
-        let i = self.vec3(b, "inertia", p, [1.0; 3]);
-        if i.iter().any(|x| !(*x > 0.0 && x.is_finite())) {
-            let what = format!(
-                "{} must be three moments above 0, kg·m²",
-                join(p, "inertia")
-            );
-            self.refuse("out_of_range", join(p, "inertia"), v, what);
-        } else if let Some(what) = unbodied(i) {
-            let what = format!("{} {what}", join(p, "inertia"));
-            self.refuse("out_of_range", join(p, "inertia"), v, what);
-        }
-        Some(i)
+        let at = join(p, "inertia");
+        let nums = v
+            .as_array()
+            .and_then(|a| a.iter().map(Value::as_f64).collect::<Option<Vec<_>>>());
+        let read = match nums.as_deref() {
+            Some(&[xx, yy, zz]) if [xx, yy, zz].iter().all(|x| *x > 0.0 && x.is_finite()) => {
+                unbodied([xx, yy, zz]).map_or(Ok(Principal::diagonal([xx, yy, zz])), Err)
+            }
+            Some(&[xx, yy, zz, xy, xz, yz]) => principal([xx, yy, zz, xy, xz, yz]),
+            _ => Err("must be three moments above 0 or six tensor entries [Ixx, Iyy, Izz, Ixy, Ixz, Iyz], kg·m²".into()),
+        };
+        Some(read.unwrap_or_else(|why| {
+            let what = format!("{at} {why}");
+            self.refuse("out_of_range", at.clone(), v, what);
+            Principal::diagonal([1.0; 3])
+        }))
     }
 }
 
@@ -243,6 +258,7 @@ mod tests {
     use crate::caps::{asked, RAPIER2D, RAPIER3D};
     use crate::check::check;
     use crate::doc::{Flat, Rot};
+    use crate::inertia::Principal;
     use crate::roles::TABLE;
 
     /// A 2D world of one static body on `shape`, with `extra` over it.
@@ -321,6 +337,11 @@ mod tests {
                 "outputs",
             ),
             (json!({"mode": "kinematic"}), "mode"),
+            (
+                json!({"contact_materials": {"m": {"friction_static": 0.6}}}),
+                "contact_materials/m/friction_static",
+            ),
+            (json!({"solver": {"slip_speed": 0.02}}), "solver/slip_speed"),
         ];
         for (extra, path) in later {
             assert_eq!(refused(&flat(circle.clone(), extra)), [path]);
@@ -346,8 +367,21 @@ mod tests {
             "bodies": {"b": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": [1, 2, 3]}}
         });
         let w = check(&doc, &RAPIER3D, &TABLE).unwrap_or_else(|e| panic!("{e:?}"));
-        assert_eq!(w.bodies["b"].inertia, Some([1.0, 2.0, 3.0]));
-        for bad in [json!([1, 0, 3]), json!([1, 2]), json!(2)] {
+        assert_eq!(
+            w.bodies["b"].inertia,
+            Some(Principal::diagonal([1.0, 2.0, 3.0]))
+        );
+        doc["bodies"]["b"]["inertia"] = json!([1, 1, 1, 0, 0, 0]);
+        let w = check(&doc, &RAPIER3D, &TABLE).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(w.bodies["b"].inertia, Some(Principal::diagonal([1.0; 3])));
+        let unbuildable = [
+            json!([0.05, 0.05, 0.1, 0.06, 0, 0]),
+            json!([1, 1, 3, 0, 0, 0]),
+        ];
+        for bad in [json!([1, 0, 3]), json!([1, 2]), json!(2)]
+            .into_iter()
+            .chain(unbuildable)
+        {
             doc["bodies"]["b"]["inertia"] = bad;
             assert_eq!(refused(&doc), ["bodies/b/inertia"]);
         }

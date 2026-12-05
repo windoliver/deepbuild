@@ -1,0 +1,26 @@
+{
+  "id": "deepbuild/bake",
+  "version": "1.0.0",
+  "digest": "d1:32ba22d3922f311c0aba9560f380b7980df8f3ab37dcfde9b4357f9d92131dc0",
+  "checks": [
+    "bake.texels",
+    "bake.wrap",
+    "bake.padding"
+  ],
+  "jobs": [
+    "bake"
+  ],
+  "job_tools": [
+    {
+      "kind": "bake",
+      "tool": "deep-bake@1.0.0"
+    }
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerCheck",
+      "deep.registerJob",
+      "deep.registerJobTool"
+    ]
+  }
+}

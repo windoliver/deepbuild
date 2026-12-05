@@ -1,0 +1,30 @@
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 180 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4595 --no-file-parallelism --testTimeout=600000
+(base 9ed09eace)
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4595-dbb2f0/agent-a467e0470707530f2/tests/acceptance/4595
+
+ ❯ ac1-xatlas-joins-and-passes.test.ts (2 tests | 1 failed) 15472ms
+   ❯ AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 (2)
+     × deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored 8318ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-xatlas-joins-and-passes.test.ts > AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 > deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored
+AssertionError: install exit 0 ""; unwrap lists ["planar-unwrap@1.0.0"]; run reply {"status":"refused","reason":"deep_job runs only a tool of unwrap pinned by name@version as its list names one (planar-unwrap@1.0.0); \"xatlas@1.0.0\" isn't one, and nothing ran"}: expected [ 'planar-unwrap@1.0.0' ] to include 'xatlas@1.0.0'
+ ❯ ac1-xatlas-joins-and-passes.test.ts:11:34
+      9|     proof('ac1-xatlas.json', { params: PARAMS, tools: ran.tools, reply…
+     10|     expect(ran.install.code, said(ran)).toBe(0);
+     11|     expect(ran.tools, said(ran)).toContain(XATLAS);
+       |                                  ^
+     12|     expect(ran.outcome.value.status, said(ran)).toBe('done');
+     13|     expect(ran.stored, said(ran)).toEqual({ mesh: true, receipt: true …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  20:35:53
+   Duration  17.54s (tests 90%, transform 7%, import 3%)
+

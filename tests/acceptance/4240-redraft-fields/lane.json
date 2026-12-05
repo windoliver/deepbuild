@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: unchanged.rs is a cargo [[test]] target of deep-physics-rapier (wired as README says), its own test binary in the shared target dir; it bakes every behavior-kit world and both recorded goldens through Rapier, best in --release; no file here is a vitest file, so none is timed or slow" }

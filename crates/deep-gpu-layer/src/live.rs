@@ -131,9 +131,7 @@ pub fn sealed() -> &'static Sealed {
             .fold(Registry::new(BuildSet::Full), Registry::with);
         #[cfg(feature = "test-meter")]
         let registry = registry.with(deep_canvas_test_modules::test_gpu());
-        registry
-            .seal()
-            .expect("the live build's canvas modules seal")
+        crate::plugin::lent(registry).expect("the live build's canvas modules seal")
     })
 }
 
@@ -870,7 +868,8 @@ pub(crate) fn admit(
     })?;
     // The cascades' four layers at twice their size add three times their bytes.
     let side = u64::from(deep_scene3d_render::shadow::SIZE);
-    let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * 4 * 4);
+    let texel = deep_scene3d_render::shadow::FORMAT.block_copy_size(None).map_or(4, u64::from);
+    let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * texel * 4);
     let warm = match warm {
         Some((raw, plants)) => {
             warm_up(raw, &w, writer, doc_id, size, look, labels, plants, assets)?
@@ -2508,7 +2507,7 @@ impl Live {
                     };
                     if let Some(bgra) = view.pixels() {
                         if let Ok(name) =
-                            crate::view3d::write_final(&self.args.out, &bgra, view.size)
+                            crate::view3d_reply::write_final(&self.args.out, &bgra, view.size)
                         {
                             finals.insert(v.session.to_string(), json!(name));
                         }
@@ -2556,7 +2555,7 @@ impl Live {
             if rung == Rung::Placeholder && self.args.capture.contains(&frame) {
                 let size = self.sessions[s].size.unwrap_or([1, 1]);
                 let bgra = crate::liveview::placeholder_picture(size);
-                if let Ok(name) = crate::view3d::write_final(&self.args.out, &bgra, size) {
+                if let Ok(name) = crate::view3d_reply::write_final(&self.args.out, &bgra, size) {
                     finals.insert(s.to_string(), json!(name));
                 }
             }
@@ -2885,231 +2884,8 @@ impl Live {
     }
 }
 
-/// One canonical render of a stamped document at `t`: a fresh view of one slot, its own results,
-/// no history, at the class's base rung with every operator at full resolution; `live` is the
-/// planted worker's live rung and operator resolution; `out` where its final picture (a PNG) and
-/// its resolved linear target (f32 RGBA) are written when asked, each by its flag (#1173).
-#[allow(clippy::too_many_arguments)]
-fn render_canonical(
-    device: &Arc<Device>,
-    kit: &Kit,
-    look: &Look3,
-    looks: &BTreeMap<String, crate::regions::Named>,
-    doc: &Value,
-    size: [u32; 2],
-    t: i64,
-    purpose: Purpose,
-    live: Option<(Rung, f64)>,
-    surface: Option<Surface>,
-    assets: &BTreeMap<String, PathBuf>,
-    labels: &mut Labels,
-    plants: &Plants,
-    fail: &[String],
-    out: Option<(&str, bool, bool)>,
-) -> Value {
-    let mut doc = doc.clone();
-    doc["size"] = json!(size);
-    // #1729: its `mesh.asset@1` files and HDRs read from the call's assets by hash.
-    let frames = Frames::compile(&doc)
-        .and_then(|p| Frames::with_program(&doc, p, look, labels, Some(reader(assets))));
-    let frames = match frames {
-        Ok(f) => f,
-        Err(r) => return refused(r.code, r.path),
-    };
-    let content = Content::Scene(Box::new(frames));
-    let planted3 = crate::session3::msaa_planted(plants.planted);
-    let mut view = match View::new(
-        device,
-        Path::Copy,
-        size,
-        1,
-        content,
-        1.0,
-        0,
-        look,
-        labels,
-        planted3,
-        true,
-    ) {
-        Ok(v) => v,
-        Err(e) => return refused("no_view", e),
-    };
-    if let Some(s) = surface {
-        view.surface = s;
-        view.scale = s.scale;
-    }
-    // #462: the looks its shots and regions name, each rendered whole and mixed into the frame.
-    let independent = plants.planted == Some(Planted::RegionSidesClipIndependently);
-    if let Err(e) = view.set_regions(device, &doc, look, looks, labels, planted3, independent) {
-        return e;
-    }
-    #[cfg(feature = "test-meter")]
-    let mut results: Cache<crate::testgpu::Made> = Cache::new(cache::Planted::default());
-    #[cfg(feature = "test-meter")]
-    {
-        let (placed, burns) = crate::testgpu::items(&doc).unwrap_or_default();
-        let reader = Reader {
-            revision: 0,
-            writer: "canonical".into(),
-        };
-        for p in &placed {
-            if let Err(e) = results.read(&p.key, &reader, || {
-                kit.test.make(device, &p.need, assets, &p.key)
-            }) {
-                return refused("asset_unreadable", e);
-            }
-        }
-        view.test.set(device, kit, &placed, &burns, &results);
-    }
-    let (options, planted) = plants.ops;
-    view.ops = DocOps::new(device, &doc, options, planted, fail);
-    view.ops
-        .hold_images(device, &crate::effects::held_images(&doc, assets));
-    view.canonical_draws_live_only = plants.render_back_live_only;
-    view.want_targets(&doc, plants.builds_unread_targets);
-    let (rung, resolution) = live.unwrap_or((Rung::Base, 1.0));
-    let drawing = Drawing {
-        rung,
-        offsets: Offsets::default(),
-        effects_resolution: resolution,
-        canonical: live.is_none() && surface.is_none(),
-        settles: false,
-    };
-    let mut timer = Timer::new(device);
-    timer.begin_frame();
-    let mut encoder = device.device.create_command_encoder(&Default::default());
-    if let Err(r) = view.draw(
-        device,
-        kit,
-        look,
-        t,
-        &drawing,
-        labels,
-        &mut encoder,
-        &mut timer,
-        0,
-    ) {
-        return refused(r.code, r.path);
-    }
-    device.queue.submit([encoder.finish()]);
-    memory::drain(device);
-    // A canonical render reads its frame through a copy slot, which holds the frame's pixels
-    // only once it is finished (before #429 every canonical render hashed an empty slot).
-    let pixels = (device.backend != Backend::Noop)
-        .then(|| view.finish(device).ok().and_then(|()| view.pixels()))
-        .flatten();
-    let mut operators: Vec<Value> = Vec::new();
-    let mut seen = BTreeSet::new();
-    for m in &timer.marks[..timer.n] {
-        if seen.insert(m.name) {
-            let res = if m.name == "test.burn" {
-                resolution
-            } else {
-                1.0
-            };
-            operators.push(json!({"operator": m.name, "resolution": res}));
-        }
-    }
-    let claims = plants.planted == Some(Planted::ClaimsMsaaOverSingleSample);
-    let (msaa, render_targets) = crate::session3::msaa(view.renderer(), claims);
-    // A frame drawn with an operator's fallback, its pipeline rejected, is still settling: a
-    // render-back of it is not presented, and a check that needs it is BLOCKED (#429).
-    let failed: Vec<&str> = view
-        .ops
-        .ops
-        .iter()
-        .filter(|o| o.failed.is_some())
-        .map(|o| o.item.as_str())
-        .collect();
-    let presented = failed.is_empty() || plants.settles_with_fallback;
-    let reason = (!presented).then(|| {
-        format!(
-            "settling: operator {} draws its fallback (operator_compile)",
-            failed.join(", ")
-        )
-    });
-    let verdict = match purpose {
-        Purpose::PixelCheck => Some(if presented { "PASS" } else { "BLOCKED" }),
-        _ => None,
-    };
-    let mut reply = json!({
-        "purpose": purpose.name(),
-        "presented": presented, "reason": reason, "verdict": verdict,
-        "pixel_hash": pixels.as_ref().map(|p| hex(p)),
-        "rung": rung.name(),
-        "internal_scale": if live.is_some() { rung.scale(1.0) } else { view.drew.0 },
-        "upscale": view.drew.1,
-        "operators": operators,
-        "msaa": msaa,
-        "render_targets": render_targets,
-    });
-    let Some((out, final_, linear)) = out else {
-        return reply;
-    };
-    if let (true, Some(bgra)) = (final_, &pixels) {
-        match crate::view3d::write_final(out, bgra, size) {
-            Ok(name) => reply["final"] = json!(name),
-            Err(e) => return e,
-        }
-    }
-    let read = (linear && device.backend != Backend::Noop)
-        .then(|| view.renderer().read_targets(device))
-        .flatten();
-    if let Some((floats, _)) = read {
-        match crate::view3d::write_named(out, &floats, "f32") {
-            Ok(name) => reply["linear"] = json!(name),
-            Err(e) => return e,
-        }
-    }
-    reply
-}
-
 mod canonical;
 pub use canonical::*;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// #2189: #1903's every-pass scene is refused at check, naming bytes within 10% of what the
-    /// device holds for it full screen at the showpiece's floors on the copy path, as amended.
-    #[test]
-    fn the_check_refuses_the_full_screen_every_pass_scene_naming_what_the_device_held() {
-        let evidence: Value =
-            serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))
-                .expect("the #1903 evidence");
-        // The 659 MB it held, less the 101,842,944 B a mirror at half the internal size gave back.
-        let held = evidence["reply"]["fixtures"][0]["gpu_memory"]["peak_bytes"].as_u64();
-        let held = held.expect("the device's peak") - 101_842_944;
-        let look: Value = serde_json::from_str(include_str!(
-            "../../../tests/acceptance/1903/fixtures/look.json"
-        ))
-        .expect("the #1903 look");
-        let look = crate::flat::CallLook::of(Look3::read(&look).expect("a look"), &Value::Null);
-        let issues = admit(
-            evidence["scene"].clone(),
-            "agent:alpha",
-            "01jb3790000000000000000000",
-            Some([3456, 2234]),
-            &look,
-            0,
-            Path::Copy,
-            &mut Labels::new(),
-            None,
-            None,
-            None,
-        )
-        .map(|a| a.fit)
-        .expect_err("the scene is refused at check");
-        let over = issues
-            .iter()
-            .find(|i| i["code"] == "over_budget")
-            .expect("an over_budget issue");
-        assert_eq!(over["actual"]["size"], json!([3456, 2234]));
-        let named = over["actual"]["gpu_bytes"].as_u64().expect("its bytes");
-        assert!(
-            named.abs_diff(held) * 10 <= held,
-            "the check names {named} bytes, the device held {held}"
-        );
-    }
-}
+mod every_pass;

@@ -75,6 +75,13 @@ impl Levels {
         }
     }
 
+    fn rehash_one(&mut self, mut at: usize) {
+        for level in 1..self.0.len() {
+            at /= 2;
+            self.0[level][at] = up(&self.0[level - 1], at);
+        }
+    }
+
     /// Rehashes the paths above the leaves at `dirty`, sorted and without repeats.
     fn rehash(&mut self, mut dirty: Vec<usize>) {
         for level in 1..self.0.len() {
@@ -147,6 +154,9 @@ impl KeyTree {
     /// Puts each key at its place, rehashing each chunk and each node above them once, however
     /// many keys share it: a pass over every key costs what building the tree does.
     pub fn update(&mut self, keys: &[(usize, Key)]) {
+        if let [(at, key)] = *keys {
+            return self.put(at, key);
+        }
         let mut keys: Vec<(usize, Key)> = keys
             .iter()
             .copied()
@@ -166,6 +176,21 @@ impl KeyTree {
             dirty.push(b);
         }
         self.top.rehash(dirty);
+    }
+
+    fn put(&mut self, at: usize, key: Key) {
+        if self.get(at) == Some(key) {
+            return;
+        }
+        let b = at / BLOCK;
+        let block = Arc::make_mut(&mut self.blocks[b]);
+        let c = (at % BLOCK) / CHUNK;
+        block.keys[at % BLOCK] = key;
+        let end = ((c + 1) * CHUNK).min(block.keys.len());
+        block.levels.0[0][c] = chunk(&block.keys[c * CHUNK..end]);
+        block.levels.rehash_one(c);
+        self.top.0[0][b] = block.levels.root();
+        self.top.rehash_one(b);
     }
 }
 

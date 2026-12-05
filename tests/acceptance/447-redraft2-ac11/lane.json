@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file brings the debug deep-gpu build up to date with cargo through scripts/lease, runs it from target/ on the Metal device, and bakes the rooms grid with the light job on the CPU", "slow": ["zenith-and-grid.test.ts"] }

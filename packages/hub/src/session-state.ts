@@ -1173,7 +1173,8 @@ export class SessionState {
     const raw: RecordStore['raw'] = (q, values) => this.options.services.record.raw(q, values);
     // A reader sees a session whose events it may see (#1337); a session that ended without a turn ending settles there.
     const visible = seen ? ` AND id IN (SELECT session_id FROM events WHERE session_id IS NOT NULL${seen})` : '';
-    const table = `(SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1${visible})`;
+    const ended = "(SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind IN ('session.start', 'session.end') AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))";
+    const table = `(SELECT sessions.*, ended_log_pos AS settled_at FROM sessions WHERE ended_log_pos IS NOT NULL${visible} UNION ALL SELECT sessions.*, ${ended} AS settled_at FROM sessions WHERE ended_log_pos IS NULL${visible})`;
     const older = (at: { at: number; id: string }) => ['settled_at IS NOT NULL AND (settled_at < ? OR (settled_at = ? AND id < ?))', [at.at, at.at, at.id]] as const;
     const from = params.page === undefined ? undefined : cursorAt(params.page);
     let found: Record<string, unknown>[];

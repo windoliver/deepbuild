@@ -3,7 +3,7 @@
 // fields, its text scrubbed of every value the hub holds. Runs in the parser workers, off the event loop.
 import { closeSync, openSync, readSync, fstatSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { ADAPTERS, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
+import { ADAPTERS, FOREIGN, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
 import { scrubText } from '@deepbuild/evidence';
@@ -23,8 +23,8 @@ const ATTENTION = ['working', 'waiting', 'finished'];
  * so a reader keyed on the prompt's moment (a turn's start, its ask, the continue's count) passes it by.
  */
 export const SLASH_COMMAND = 'SlashCommand';
-/** Codex's own slash commands, which Codex runs itself: never words for the model. */
-const CODEX_COMMAND = /^\/(compact|review|init|new|clear|undo|diff|status|model|permissions|approvals|mention|mcp|goal|plan|resume|fork|rename|logout|quit|exit|feedback)(?=\s|$)/;
+/** The agent's own name for an adapter: the first agent not foreign that maps through it. */
+const ownAgent = (adapter: string): string => Object.keys(ADAPTERS).find((key) => ADAPTERS[key] === adapter && !FOREIGN.has(key)) ?? adapter;
 const SEQ_WHY = 'seq is when the hook started, in ns since the Unix epoch, as a canonical decimal string from 0 to 9223372036854775807: digits only, no sign, no leading zero, never a JSON number.';
 const MAX_MS = 9_007_199_254_740_991n;
 
@@ -243,15 +243,16 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const event = momentOf(name, request.event);
   // Who is calling: a payload that carries another tool's own fields is that tool's, whatever command or variable
   // named it; a name its fields contradict is recorded as a reading (#993), and a tool that isn't Claude Code is kept.
-  const said = name === 'claude' ? payloadCaller(payload) : undefined;
-  const named = request.agent === 'claude' ? 'claude-code' : request.agent;
-  const agent = said && said !== 'claude-code' ? said : request.agent;
+  const caller = [...FOREIGN].some((a) => ADAPTERS[a] === name) ? payloadCaller(payload) : undefined;
+  const said = caller?.agent;
+  const named = request.agent === name ? ownAgent(name) : request.agent;
+  const agent = said && said !== ownAgent(name) ? said : request.agent;
   const scrub = (text: string) => scrubText(text, { held });
   const meta: HookMeta = {
     id: request.id, seq: request.seq, agent, event, session: str(payload.session_id), cwd: str(payload.cwd),
     transcript: str(payload.transcript_path), pid: request.pid, ppid: request.ppid, matched: request.matched,
   };
-  if (said && said !== named) meta.caller = `deep-hook named this hook's caller ${named}, but its payload's own fields say ${said} (${said === 'cursor' ? 'cursor_version' : `transcript_path ${str(payload.transcript_path)}`}); it is recorded under ${agent}.`;
+  if (said && said !== named) meta.caller = `deep-hook named this hook's caller ${named}, but its payload's own fields say ${said} (${caller?.field === 'cursor_version' ? 'cursor_version' : `transcript_path ${str(payload.transcript_path)}`}); it is recorded under ${agent}.`;
   if (str(payload.tool_use_id)) meta.toolUse = str(payload.tool_use_id);
   if (request.late === true) meta.late = { matched: request.matched };
   if (request.notes) meta.notes = request.notes;
@@ -266,14 +267,15 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const titled = scrub(str(payload.session_title)).split(/\r?\n/)[0]!.trim();
   if (titled) fields.session_title = titled.slice(0, 512);
   if (Object.keys(fields).length) meta.fields = fields;
-  if (name === 'pi' && str(payload.parent)) meta.parent = str(payload.parent);
-  if (name === 'paseo') {
+  const ownFacts = registry().get(name).facts as JsonObject;
+  const parentField = Object.values(mappingOf(name)).map((e) => (isObj(e) && isObj(e.data) ? e.data.parent : undefined)).find((f): f is string => typeof f === 'string');
+  if (parentField && str(payload[parentField])) meta.parent = str(payload[parentField]);
+  if (isObj(ownFacts.providers)) {
     const provider = str(payload.provider);
     meta.paseo = { provider, agent: str(payload.paseo_agent), bind: str(payload.bind) };
     for (const [key, field] of [['request', 'request_id'], ['kind', 'permission_kind'], ['behavior', 'behavior'], ['from', 'from']] as const) if (str(payload[field])) meta.paseo[key] = str(payload[field]);
     // A provider the facts have no entry for is watch-only, and says which facts it lacks (#55).
-    const providers = (registry().get(name).facts as JsonObject).providers;
-    const entry = isObj(providers) ? providers[provider] : undefined;
+    const entry = ownFacts.providers[provider];
     if (!isObj(entry)) {
       meta.watchOnly = true;
       meta.paseo.lacks = `This session runs ${provider || 'an unnamed provider'} through paseo, which DeepBuild's paseo facts have no entry for, so it is watch-only: nothing is held, answered or sent for it, while its fail_closed guard entries still deny. The facts it lacks: bridge (its pinned bridge version), permissions (its permission quirks), modelCheck (the check of the exact model before the first prompt) and timeouts.`;
@@ -350,8 +352,8 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       data = { reason: str(payload.reason) || 'other' };
       break;
     case 'user.ask': {
-      // A Codex slash command is no prompt (#1022): a reading naming it, which opens no ask and bounds no turn.
-      const command = name === 'codex' ? CODEX_COMMAND.exec(str(payload.prompt).trim())?.[0] : undefined;
+      // An agent's own slash command is no prompt (#1022): a reading naming it, which opens no ask and bounds no turn.
+      const command = slashCommand(facts, str(payload.prompt).trim());
       if (command) {
         meta.event = SLASH_COMMAND;
         meta.reading = `${request.event}: the slash command ${command}`;
@@ -461,12 +463,6 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
       return { kind: 'hook', drafts: [], meta };
     }
     case 'agent.stop':
-      // A Codex subagent's hooks carry the root's session ID with an agent_id: its stop is the child's (#39), no turn of the root's.
-      if (name === 'codex' && request.event === 'SubagentStop') {
-        data = { turn: 0, did_work: false, claim: false, outcome: 'finished', cause: 'unknown', usage: null, child: str(payload.agent_id) || 'unknown' };
-        v = 5;
-        break;
-      }
       // The turn's cause is read from the payload here; the core reads the turn's transcript records, its usage and its loop.
       // Whether it is a claim is the core's stop rule's to read.
       data = { turn: 0, did_work: false, claim: false, outcome: mapped.outcome === 'failed' ? 'failed' : 'finished', cause: STOP_CAUSES.includes(str(mapped.cause)) ? mapped.cause : 'unknown', usage: null };
@@ -521,9 +517,9 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   // A stop, a permission request or a finished task is about its session: the session: handle takes the agent's session ID's letters and digits.
   const handle = meta.session.replace(/[^0-9A-Za-z]/g, '');
   if (handle && needsSubject(kind)) draft.subject = `session:${handle}`;
-  // A Codex question card fires PreToolUse and no permission hook, so it is caught here: the call, and its request (#39).
+  // A question card that fires the call's own hook and no permission hook is caught there: the call, and its request (#39).
   const questions = ((facts.questionTools as JsonObject).tools ?? []) as JsonValue[];
-  if (name === 'codex' && kind === 'tool.before' && questions.includes(tool)) {
+  if (kind === 'tool.before' && (facts.questionTools as JsonObject).hook === request.event && questions.includes(tool)) {
     const asked: Draft = { kind: 'permission.request', v: 1, id: derivedId(draft.ts, `${request.id}.question`), ts: draft.ts, seq: request.seq, data: { kind: 'question', tool } };
     if (handle) asked.subject = `session:${handle}`;
     return { kind: 'hook', drafts: [draft, asked], meta };
@@ -606,13 +602,18 @@ export function loopFact(name: string, tool: string, event: string, payload: Jso
  * The tool a Claude-shaped payload's own fields name (#993): Cursor's carries cursor_version, Grok's transcript sits
  * under ~/.grok, Claude Code's under its projects folder. Undefined when they name none.
  */
-function payloadCaller(payload: Record<string, unknown>): string | undefined {
-  if (typeof payload.cursor_version === 'string') return 'cursor';
+function payloadCaller(payload: Record<string, unknown>): { agent: string; field: string } | undefined {
+  if (typeof payload.cursor_version === 'string') return { agent: 'cursor', field: 'cursor_version' };
   const transcript = str(payload.transcript_path);
-  if (/[\\/]\.grok[\\/]/.test(transcript)) return 'grok';
-  if (/[\\/]\.claude[\\/]projects[\\/]/.test(transcript)) return 'claude-code';
+  if (/[\\/]\.grok[\\/]/.test(transcript)) return { agent: 'grok', field: 'transcript_path' };
+  if (/[\\/]\.claude[\\/]projects[\\/]/.test(transcript)) return { agent: 'claude-code', field: 'transcript_path' };
   return undefined;
 }
+
+const slashCommand = (facts: JsonObject, prompt: string): string | undefined => {
+  const commands = isObj(facts.slashCommands) && Array.isArray(facts.slashCommands.commands) ? facts.slashCommands.commands.map(String) : [];
+  return commands.find((c) => prompt === c || (prompt.startsWith(c) && /\s/.test(prompt.charAt(c.length))));
+};
 
 export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
   if (isObj((adapterOf(meta.agent)?.facts as JsonObject | undefined)?.install)) return undefined;

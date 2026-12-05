@@ -1,4 +1,4 @@
-//! The app on gpui-kit. A panel runs under an empty gpui-shell policy and imports only `@deepbuild/panel`, DeepBuild's
+//! The app on gpui-kit. A panel runs in deep-panel-runtime's guest (#4375) and imports only `@deepbuild/panel`, DeepBuild's
 //! own module (#1425, [`panel_module`]), which also serves the `deepbuild` module's recorded quotes under the `spike`
 //! feature. It has no network, files, programs or storage.
 //!
@@ -80,6 +80,8 @@ pub mod opened;
 #[cfg(feature = "panel-check")]
 pub mod panel_check;
 #[cfg(feature = "panel-check")]
+mod panel_guest;
+#[cfg(feature = "panel-check")]
 pub mod panel_keys;
 pub mod panel_module;
 #[cfg(feature = "panel-check")]
@@ -99,7 +101,7 @@ pub mod said;
 /// #2494: a 3D writer layer in the canvas panel, drawn through a GPU-layer view.
 #[cfg(target_os = "macos")]
 pub mod scene_view;
-pub mod signals;
+pub mod script_panel;
 // Issue #1498: select and copy the text the window draws.
 pub mod select;
 pub mod setup;
@@ -111,6 +113,7 @@ mod sourced;
 pub mod spike;
 pub mod states;
 pub mod text;
+pub mod title_bar;
 pub mod views;
 pub mod welcome;
 pub mod words;
@@ -118,10 +121,6 @@ pub mod words;
 use std::{path::Path, rc::Rc, sync::atomic::AtomicU64};
 
 use gpui_kit::*;
-use gpui_shell::{
-    anyhow, policy::Policy, FrozenComponentRegistry, HostError, HostModule, HostValue,
-    RegistryError, ScriptView, ShellRuntime,
-};
 
 pub mod trusted_input;
 pub mod unread;
@@ -143,12 +142,12 @@ pub use spike::{
     Spike, SESSION_COUNT,
 };
 
-/// #337's recording. Issue #1454: it left the shipped module with the spike.
-#[cfg(feature = "spike")]
+/// #337's recording. Issue #1454: it left the shipped module with the spike; the panel check and the replica keep it (#4375).
+#[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
 const QUOTES: &str = include_str!("../fixtures/quotes.json");
 
 /// One recorded stock: its symbol, name and prices, one per tick.
-#[cfg(feature = "spike")]
+#[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Stock {
     pub symbol: String,
@@ -157,7 +156,7 @@ pub struct Stock {
 }
 
 /// The recording grouped by symbol, in the order the symbols first appear.
-#[cfg(feature = "spike")]
+#[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
 pub fn stocks() -> Vec<Stock> {
     let raw: serde_json::Value =
         serde_json::from_str(QUOTES).expect("the recorded quotes are valid JSON");
@@ -209,65 +208,16 @@ pub fn menu_bar_line() -> String {
     }
 }
 
-/// The rebuilds this panel host has taken.
+/// The rebuilds this process's panels have taken.
 pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 
-/// DeepBuild's module for panels: the Needs you inbox, as plain data.
-pub fn deepbuild_module() -> HostModule {
-    let module = HostModule::new("deepbuild")
-        .function("needs_you", |_| needs_you())
-        .function("sessions", |_| sidebar_sessions())
-        .function("signal_new", signals::made)
-        .function("signal_get", signals::read)
-        .function("signal_set", signals::set)
-        .function("signal_marks", signals::marked);
-    #[cfg(feature = "spike")]
-    let module = module.function("quotes", |_| {
-        let interval: serde_json::Value = serde_json::from_str(QUOTES).expect("valid JSON");
-        let symbols = stocks()
-            .into_iter()
-            .map(|stock| {
-                HostValue::Object(vec![
-                    ("symbol".into(), HostValue::Str(stock.symbol)),
-                    ("name".into(), HostValue::Str(stock.name)),
-                    (
-                        "prices".into(),
-                        HostValue::Array(stock.prices.into_iter().map(HostValue::Number).collect()),
-                    ),
-                ])
-            })
-            .collect();
-        Ok(HostValue::Object(vec![
-            ("interval_s".into(), json_to_host(&interval["interval_s"])),
-            ("symbols".into(), HostValue::Array(symbols)),
-        ]))
-    });
-    #[cfg(feature = "panel-check")]
-    let module = module
-        // #358: a panel's script is a function of how many rebuilds its host has taken.
-        .function("rebuild_count", |_| {
-            Ok(HostValue::Number(
-                REBUILDS.load(std::sync::atomic::Ordering::Relaxed) as f64,
-            ))
-        })
-        // #358: a fold whose open state follows its key in the app, where no rebuild can lose it. A host function
-        // can't make a node, so it crosses as a marked text the app reads back.
-        .function("fold", |args| {
-            let part = |at| args.string(at).map(str::to_owned);
-            let parts = [part(0)?, part(1)?, part(2)?];
-            let mark = panel_keys::FOLD_MARK;
-            Ok(HostValue::Str(
-                parts.iter().map(|part| format!("{mark}{part}")).collect(),
-            ))
-        });
-    module
-}
+const UNREAD: &str = "the app hasn't read the record from the hub yet";
 
 /// The inbox projection's list for Needs you, as any panel reads it: the rows oldest first, each open ask's handle and
 /// question in that order (so a view keys a row by its ask and draws its question, never the handle, #1459), which of
 /// them are folded or in Later, and the asks that left the list. It reads the one record reader, which holds the hub's
 /// record in the app and the fixture's in a replica, so a panel gets the same answer in both (#1459).
-fn needs_you() -> Result<HostValue, HostError> {
+fn needs_you() -> Result<serde_json::Value, String> {
     if let Some(pushed) = pushed("needs_you") {
         return pushed;
     }
@@ -276,7 +226,7 @@ fn needs_you() -> Result<HostValue, HostError> {
         let open: Vec<serde_json::Value> = view.panel_asks().into_iter().cloned().collect();
         (view.log_pos, view.inbox.clone(), open)
     })
-    .ok_or_else(|| HostError::new("the app hasn't read the record from the hub yet"))?;
+    .ok_or_else(|| UNREAD.to_owned())?;
     let text =
         |row: &serde_json::Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
     // Needs you's order (#1462): open asks oldest first, those put off with Later after them until they come back.
@@ -287,53 +237,28 @@ fn needs_you() -> Result<HostValue, HostError> {
     let mut open = open;
     open.sort_by_key(|row| later(row));
     let handles = |rows: &[serde_json::Value], keep: &dyn Fn(&serde_json::Value) -> bool| {
-        HostValue::Array(
-            rows.iter()
-                .filter(|row| keep(row))
-                .map(|row| HostValue::Str(text(row, "ask")))
-                .collect(),
-        )
+        rows.iter()
+            .filter(|row| keep(row))
+            .map(|row| serde_json::Value::String(text(row, "ask")))
+            .collect::<Vec<_>>()
     };
-    Ok(HostValue::Object(vec![
-        ("now".into(), HostValue::Number(views::now() as f64)),
-        ("log_pos".into(), HostValue::Number(log_pos as f64)),
-        ("rows".into(), handles(&open, &|_| true)),
-        (
-            "asks".into(),
-            HostValue::Array(
-                open.iter()
-                    .map(|row| {
-                        HostValue::Object(vec![
-                            ("handle".into(), HostValue::Str(text(row, "ask"))),
-                            ("question".into(), HostValue::Str(text(row, "question"))),
-                        ])
-                    })
-                    .collect(),
-            ),
-        ),
-        (
-            "folded".into(),
-            handles(&open, &|row| row["status"] == "folded"),
-        ),
-        (
-            "later".into(),
-            handles(&open, &|row| row["status"] == "later"),
-        ),
-        (
-            "superseded".into(),
-            handles(&inbox, &|row| row["outcome"] == "superseded"),
-        ),
-        (
-            "moot".into(),
-            handles(&inbox, &|row| row["outcome"] == "moot"),
-        ),
-        (
-            "held".into(),
-            // The hub records no event for a hold yet, so only a replica's fixture names one (#1454), and the shipped
-            // app, which has no fixture (#1457), names none.
-            held().map(HostValue::Str).unwrap_or(HostValue::Null),
-        ),
-    ]))
+    let asks: Vec<serde_json::Value> = open
+        .iter()
+        .map(|row| serde_json::json!({ "handle": text(row, "ask"), "question": text(row, "question") }))
+        .collect();
+    Ok(serde_json::json!({
+        "now": views::now(),
+        "log_pos": log_pos,
+        "rows": handles(&open, &|_| true),
+        "asks": asks,
+        "folded": handles(&open, &|row| row["status"] == "folded"),
+        "later": handles(&open, &|row| row["status"] == "later"),
+        "superseded": handles(&inbox, &|row| row["outcome"] == "superseded"),
+        "moot": handles(&inbox, &|row| row["outcome"] == "moot"),
+        // The hub records no event for a hold yet, so only a replica's fixture names one (#1454), and the shipped
+        // app, which has no fixture (#1457), names none.
+        "held": held(),
+    }))
 }
 
 /// The ask a replica's fixture holds, since the record has no event for a hold yet (#1457): none in a shipped build.
@@ -350,31 +275,23 @@ pub(crate) fn held() -> Option<String> {
 /// The sessions as the sidebar lists them, in its order, for a view replacing its rows (`session.row@1`): each one's
 /// ID, which keys its row as `session:<id>`, its title, its state's words and status-map entry, and `asks`, the hub's
 /// count of its open asks (#2018), from the one record reader (#1459).
-fn sidebar_sessions() -> Result<HostValue, HostError> {
+fn sidebar_sessions() -> Result<serde_json::Value, String> {
     if let Some(pushed) = pushed("sessions") {
         return pushed;
     }
     record::with_view(|view| {
         let table = view.table();
-        HostValue::Array(
-            table
-                .every_session()
-                .into_iter()
-                .map(|(id, title, _)| {
-                    let (words, entry) = table.row(&id, views::now());
-                    let asks = table.asks_of(&id);
-                    HostValue::Object(vec![
-                        ("asks".into(), HostValue::Number(asks as f64)),
-                        ("id".into(), HostValue::Str(id)),
-                        ("title".into(), HostValue::Str(title)),
-                        ("words".into(), HostValue::Str(words)),
-                        ("entry".into(), HostValue::Str(entry.to_owned())),
-                    ])
-                })
-                .collect(),
-        )
+        table
+            .every_session()
+            .into_iter()
+            .map(|(id, title, _)| {
+                let (words, entry) = table.row(&id, views::now());
+                let asks = table.asks_of(&id);
+                serde_json::json!({ "asks": asks, "id": id, "title": title, "words": words, "entry": entry })
+            })
+            .collect()
     })
-    .ok_or_else(|| HostError::new("the app hasn't read the record from the hub yet"))
+    .ok_or_else(|| UNREAD.to_owned())
 }
 
 thread_local! {
@@ -385,74 +302,53 @@ pub fn push_record(record: serde_json::Value) {
     PUSHED.with(|pushed| *pushed.borrow_mut() = Some(record));
 }
 
+/// What a panel reads of the app, sent with every ask: a name the app can't answer yet is null, which the panel's
+/// read of it refuses.
 pub fn record_for_host() -> serde_json::Value {
-    let read = |value: Result<HostValue, HostError>| {
-        value.map_or(serde_json::Value::Null, |value| host_to_json(&value))
-    };
-    serde_json::json!({ "needs_you": read(needs_you()), "sessions": read(sidebar_sessions()) })
+    let read = |value: Result<serde_json::Value, String>| value.unwrap_or_default();
+    #[cfg_attr(
+        not(any(feature = "spike", feature = "panel-check", feature = "fixtures")),
+        allow(unused_mut)
+    )]
+    let mut record =
+        serde_json::json!({ "needs_you": read(needs_you()), "sessions": read(sidebar_sessions()) });
+    #[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
+    {
+        let interval: serde_json::Value = serde_json::from_str(QUOTES).expect("valid JSON");
+        let symbols: Vec<serde_json::Value> = stocks()
+            .into_iter()
+            .map(|stock| serde_json::json!({ "symbol": stock.symbol, "name": stock.name, "prices": stock.prices }))
+            .collect();
+        record["quotes"] =
+            serde_json::json!({ "interval_s": interval["interval_s"], "symbols": symbols });
+    }
+    // #358: a panel's script is a function of how many rebuilds it has taken.
+    #[cfg(feature = "panel-check")]
+    {
+        record["rebuild_count"] = REBUILDS.load(std::sync::atomic::Ordering::Relaxed).into();
+    }
+    record
 }
 
-fn pushed(name: &str) -> Option<Result<HostValue, HostError>> {
+fn pushed(name: &str) -> Option<Result<serde_json::Value, String>> {
     PUSHED.with(|pushed| {
         pushed.borrow().as_ref().map(|record| match &record[name] {
-            serde_json::Value::Null => Err(HostError::new(
-                "the app hasn't read the record from the hub yet",
-            )),
-            value => Ok(json_to_host(value)),
+            serde_json::Value::Null => Err(UNREAD.to_owned()),
+            value => Ok(value.clone()),
         })
     })
 }
 
-pub(crate) fn host_to_json(value: &HostValue) -> serde_json::Value {
-    use serde_json::Value;
-    match value {
-        HostValue::Bool(value) => Value::Bool(*value),
-        HostValue::Number(value) => {
-            serde_json::Number::from_f64(*value).map_or(Value::Null, Value::Number)
-        }
-        HostValue::Str(value) => Value::String(value.clone()),
-        HostValue::Array(values) => Value::Array(values.iter().map(host_to_json).collect()),
-        HostValue::Object(fields) => Value::Object(
-            fields
-                .iter()
-                .map(|(key, value)| (key.clone(), host_to_json(value)))
-                .collect(),
-        ),
-        _ => Value::Null,
-    }
+/// The app's panel runtime. Each panel loads into a guest of its own, so this holds nothing: it stays so a caller
+/// names where panels run.
+pub struct Runtime;
+
+pub fn new_runtime() -> anyhow::Result<Rc<Runtime>> {
+    Ok(Rc::new(Runtime))
 }
 
-pub(crate) fn json_to_host(value: &serde_json::Value) -> HostValue {
-    use serde_json::Value;
-    match value {
-        Value::Null => HostValue::Null,
-        Value::Bool(value) => HostValue::Bool(*value),
-        Value::Number(value) => HostValue::Number(value.as_f64().unwrap_or_default()),
-        Value::String(value) => HostValue::Str(value.clone()),
-        Value::Array(values) => HostValue::Array(values.iter().map(json_to_host).collect()),
-        Value::Object(fields) => HostValue::Object(
-            fields
-                .iter()
-                .map(|(key, value)| (key.clone(), json_to_host(value)))
-                .collect(),
-        ),
-    }
-}
-
-/// gpui-shell's component catalog with DeepBuild's canvas beside it.
-pub fn components() -> Result<FrozenComponentRegistry, RegistryError> {
-    let mut registry = gpui_shell::components::registry()?;
-    canvas::register(&mut registry)?;
-    registry.freeze()
-}
-
-/// An isolated script runtime over [`components`].
-pub fn new_runtime() -> anyhow::Result<Rc<ShellRuntime>> {
-    ShellRuntime::new_isolated_with_components(components()?)
-}
-
-/// Registers gpui-shell's component catalog, the shipped views and DeepBuild's empty-policy
-/// default.
+/// Registers the shipped views and the window's key handling after `gpui_kit::init`, the toolkit's one init: each init
+/// binds its keys again, and one Return in the box then sent its words once per binding (#4710).
 pub fn init(cx: &mut App) {
     // The chrome's code face is bundled, not the system's (#1458), so GPUI's text system is given it; a test build's
     // planted row asks for the canvas's face, which it's given too.
@@ -462,10 +358,9 @@ pub fn init(cx: &mut App) {
     let faces = deep_text::FACES
         .iter()
         .filter(|face| face.family == code.as_ref() || Some(face.family) == canvas)
-        .map(|face| std::borrow::Cow::Borrowed(face.bytes()))
+        .filter_map(|face| Some(std::borrow::Cow::Borrowed(face.bytes()?)))
         .collect();
     let _ = cx.text_system().add_fonts(faces);
-    gpui_shell::components::init(cx);
     views::register_views(cx);
     card::init(cx);
     commands::init(cx);
@@ -486,135 +381,77 @@ pub fn init(cx: &mut App) {
         }
     })
     .detach();
-    gpui_shell::policy::set_default(
-        Policy::new()
-            .with_application("deepbuild-panel")
-            .with_host_module(deepbuild_module())
-            .expect("`deepbuild` is not a reserved module name"),
-    );
 }
 
 /// Loads a panel directory's `main.js` and mounts its view. A panel loads nothing from the network: one whose
-/// gpui-shell manifest lists a Git dependency is refused before gpui-shell reads it, so nothing is fetched (#326). A
-/// panel that imports the toolkit, or a name off the panel catalog, is refused before it loads too (#1425). So is
-/// one whose first tree breaks a rule of `panel@1`'s current revision (#3233): a press with no name or no key, or
-/// text under the ink floor on its fill. A panel its installer recorded against an earlier revision still loads.
+/// manifest lists a Git dependency is refused before it runs, so nothing is fetched (#326). A panel that imports the
+/// toolkit, or a name off the panel catalog, is refused before it loads too (#1425). So is one whose first tree breaks
+/// a rule of `panel@1`'s current revision (#3233): a press with no name or no key, or text under the ink floor on its
+/// fill. A panel its installer recorded against an earlier revision still loads.
 pub fn mount_panel(
-    runtime: &Rc<ShellRuntime>,
+    runtime: &Rc<Runtime>,
     dir: &Path,
     window: &mut Window,
     cx: &mut App,
-) -> anyhow::Result<Entity<ScriptView>> {
-    let view = mount_panel_unheld(runtime, dir, window, cx)?;
-    if panel_rules::held_to(dir) >= panel_rules::REVISION {
-        draw_once(&view, window, cx)?;
-        if let Some(finding) = panel_rules::of_view(&view, cx).into_iter().next() {
-            anyhow::bail!("{}", finding.text);
-        }
-    }
-    Ok(view)
+) -> anyhow::Result<Entity<hosted::Hosted>> {
+    mounted(runtime, dir, None, panel_rules::first_tree(dir), window, cx)
 }
 
-/// A script builds its tree only when a frame draws its view, so the view is drawn once in a window of its own that
-/// is never shown, of the size of the window it loads into: a panel is checked before it shows.
-fn draw_once(view: &Entity<ScriptView>, window: &Window, cx: &mut App) -> anyhow::Result<()> {
-    struct Once(Entity<ScriptView>);
-    impl Render for Once {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().size_full().child(self.0.clone())
-        }
-    }
-    let options = WindowOptions {
-        window_bounds: Some(WindowBounds::Windowed(Bounds {
-            origin: Point::default(),
-            size: window.viewport_size(),
-        })),
-        focus: false,
-        show: false,
-        ..Default::default()
-    };
-    let drawn = view.clone();
-    let scratch: AnyWindowHandle = cx
-        .open_window(options, |_, cx| cx.new(|_| Once(drawn)))?
-        .into();
-    cx.update_window(scratch, |_, scratch, cx| {
-        scratch.refresh();
-        scratch.draw(cx).clear(cx);
-        scratch.remove_window();
-    })
-}
-
-/// The panel host's load (#358): the panel loaded and mounted as [`mount_panel`] does, its trees held by the app
-/// that reads them, `panel-check`, and not here. A replica's `launch` loads a panel this way too: the UI check draws
-/// a panel to say what is wrong with it, a control with no name among it, so the loader's refusal mustn't come first.
+/// The check's load (#358): the panel loaded and mounted as [`mount_panel`] does, its first tree held to no
+/// rule. A replica's `launch` loads a panel this way too: the UI check draws a panel to say what is wrong with it, a
+/// control with no name among it, so the loader's refusal mustn't come first.
 pub fn mount_panel_unheld(
-    runtime: &Rc<ShellRuntime>,
+    runtime: &Rc<Runtime>,
     dir: &Path,
     window: &mut Window,
     cx: &mut App,
-) -> anyhow::Result<Entity<ScriptView>> {
-    admit(dir)?;
-    let loaded = runtime.load_application(dir, "main.js")?;
-    let view = runtime.mount_application(&loaded, window, cx)?;
-    MOUNTED.with(|mounted| mounted.borrow_mut().push(view.downgrade()));
-    Ok(view)
+) -> anyhow::Result<Entity<hosted::Hosted>> {
+    mounted(runtime, dir, None, panel_rules::unheld, window, cx)
 }
 
-thread_local! {
-    /// The panels mounted in this process, so a new reading of the record reaches the scripts that read it.
-    static MOUNTED: std::cell::RefCell<Vec<WeakEntity<ScriptView>>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
-/// Tells every mounted panel the record moved: a script reads it through `deepbuild.needs_you`, so its description is
-/// stale and its `render` runs again (gpui-shell's `refresh`, not a bare notify). A panel that went is forgotten.
-pub fn refresh_panels(cx: &mut App) {
-    let mounted: Vec<Entity<ScriptView>> = MOUNTED.with(|mounted| {
-        let mut mounted = mounted.borrow_mut();
-        mounted.retain(|view| view.upgrade().is_some());
-        mounted.iter().filter_map(WeakEntity::upgrade).collect()
-    });
-    for view in mounted {
-        view.update(cx, |view, cx| view.refresh(cx));
-    }
-    hosted::refresh();
-}
-
-/// The checks a panel passes before gpui-shell reads it, then `@deepbuild/panel` written where gpui-shell resolves it.
-fn admit(dir: &Path) -> anyhow::Result<()> {
-    if let Some(dependency) = fetched_dependency(dir) {
-        anyhow::bail!("{}", fetch_refusal(&dependency));
-    }
-    // #1425's planted loader skips the module check, as the merge base's did.
-    if !plain::planted("panel-load-unchecked") {
-        panel_module::check(dir).map_err(anyhow::Error::msg)?;
-    }
-    Ok(panel_module::serve(dir)?)
-}
-
-/// Mounts one of a view's pages (#366): the panel in `dir`, its script's `init` given `props.page`. gpui-shell gives a
-/// top-level script no props, so a small entry beside the panel's `main.js` creates the panel as a nested view with
-/// them; the page is the panel's own code, reading nothing more.
+/// Mounts one of a view's pages (#366): the panel in `dir`, its script's `init` given `props.page`.
 pub fn mount_page(
-    runtime: &Rc<ShellRuntime>,
+    runtime: &Rc<Runtime>,
     dir: &Path,
     page: &serde_json::Value,
     window: &mut Window,
     cx: &mut App,
-) -> anyhow::Result<Entity<ScriptView>> {
-    admit(dir)?;
-    let props = serde_json::json!({ "page": page });
-    std::fs::write(
-        dir.join(panel_module::PAGE_ENTRY),
-        format!(
-            "import {{ View }} from \"@deepbuild/panel\";\nimport Panel from \"./main.js\";\n\nexport default class Page extends View {{\n  init(_props, cx) {{\n    this.panel = cx.new(Panel, {props});\n  }}\n\n  render() {{\n    return this.panel;\n  }}\n}}\n" // copy-exception: a page's entry script, written to disk
-        ),
-    )?;
-    let loaded = runtime.load_application(dir, panel_module::PAGE_ENTRY)?;
-    runtime.mount_application(&loaded, window, cx)
+) -> anyhow::Result<Entity<hosted::Hosted>> {
+    mounted(runtime, dir, Some(page), panel_rules::unheld, window, cx)
 }
 
-/// The first dependency a panel's manifest names. Every form gpui-shell takes, object or shorthand, fetches from a
-/// repository, so any entry counts. A manifest that doesn't parse fetches nothing: gpui-shell refuses it too.
+fn mounted(
+    _: &Rc<Runtime>,
+    dir: &Path,
+    page: Option<&serde_json::Value>,
+    first: hosted::FirstCheck,
+    _: &mut Window,
+    cx: &mut App,
+) -> anyhow::Result<Entity<hosted::Hosted>> {
+    admit(dir)?;
+    let name = dir.file_name().unwrap_or_default().to_string_lossy();
+    hosted::mount(&name, dir, page, first, None, cx).map_err(anyhow::Error::msg)
+}
+
+/// Tells every mounted panel the record moved: each is asked again with the record and draws again.
+pub fn refresh_panels(cx: &mut App) {
+    hosted::refresh(cx);
+}
+
+/// The checks a panel passes before it runs.
+pub(crate) fn admit(dir: &Path) -> anyhow::Result<()> {
+    if let Some(dependency) = fetched_dependency(dir) {
+        anyhow::bail!("{}", fetch_refusal(&dependency));
+    }
+    // #1425's planted loader skips the module check, as the merge base's did, and so does #326's planted kit.
+    if !plain::planted("panel-load-unchecked") && !plain::planted("panel-kit-overlays-unchecked") {
+        panel_module::check(dir).map_err(anyhow::Error::msg)?;
+    }
+    Ok(())
+}
+
+/// The first dependency a panel's manifest names. Every form a manifest takes, object or shorthand, fetches from a
+/// repository, so any entry counts. A manifest that doesn't parse fetches nothing.
 pub fn fetched_dependency(dir: &Path) -> Option<String> {
     // #358: a package's own manifest is read as well; what it asks for is never granted either way.
     ["gpui-shell.json", "package.json"].iter().find_map(|file| {
