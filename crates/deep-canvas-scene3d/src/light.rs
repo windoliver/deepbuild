@@ -12,7 +12,7 @@ use deep_canvas::budget::Class;
 use deep_canvas::camera::Vec3;
 use deep_canvas::ops;
 
-use crate::scene::{num, Camera, Depth, Refused};
+use crate::scene::{num, Camera, Refused};
 
 mod chains;
 use chains::{cover_uses, map_use};
@@ -20,6 +20,8 @@ pub use chains::{Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
+mod frustum;
+use frustum::frustum;
 pub use blackbody::temperature;
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
@@ -580,6 +582,7 @@ pub struct Light {
     pub fill: bool,
     /// Whether it names no `range`, so its range follows the shot's exposure.
     pub auto_range: bool,
+    pub emission: Option<u32>,
 }
 
 /// A light's IES table: its layer in the scene's distributions, what its values are multiplied by
@@ -970,6 +973,7 @@ pub fn light(
         distribution: None,
         fill: params.get("fill").and_then(Value::as_bool).unwrap_or(false),
         auto_range: kind != LightKind::Sun && num(params.get("range")).is_none(),
+        emission: None,
     })
 }
 
@@ -1135,27 +1139,6 @@ pub fn scores(lights: &[Light], camera: &Camera) -> Vec<f64> {
             }) * ops::pow(2.0, l.priority)
         })
         .collect()
-}
-
-/// The camera's six planes (n, w), inside where n·p + w ≥ 0, from its reversed-Z clip matrix.
-fn frustum(camera: &Camera) -> [(Vec3, f64); 6] {
-    let m = camera.clip(Depth::Reversed);
-    let row = |i: usize| m[i];
-    let plane = |a: [f64; 4], s: f64, b: [f64; 4]| {
-        (
-            [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]],
-            a[3] + s * b[3],
-        )
-    };
-    let (w, x, y, z) = (row(3), row(0), row(1), row(2));
-    [
-        plane(w, 1.0, x),
-        plane(w, -1.0, x),
-        plane(w, 1.0, y),
-        plane(w, -1.0, y),
-        plane(z, 0.0, z),
-        plane(w, -1.0, z),
-    ]
 }
 
 fn sub(a: Vec3, b: Vec3) -> Vec3 {

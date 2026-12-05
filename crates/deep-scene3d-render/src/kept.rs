@@ -265,6 +265,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         read_foam,
         read_normal,
         probes,
+        grids,
         tints,
         covers,
         volumes,
@@ -311,6 +312,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *read_foam == b.read_foam
         && *read_normal == b.read_normal
         && *probes == b.probes
+        && *grids == b.grids
         && *tints == b.tints
         && *covers == b.covers
         && *volumes == b.volumes
