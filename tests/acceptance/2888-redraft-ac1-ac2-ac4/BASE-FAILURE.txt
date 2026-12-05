@@ -1,0 +1,47 @@
+#2888 redraft of AC1, AC2 and AC4 at the base
+
+Base: 9ed09eace (origin/main, 2026-12-04), read at 01ae3ae58 (the base plus the first draft's suite)
+Machine: Mac17,10 (a reference Mac), Metal, load averages near 230 through the runs
+Command, each under the test throttle:
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/2888-redraft-ac1-ac2-ac4/<file> \
+    --testTimeout=1200000 --no-file-parallelism --reporter=verbose
+
+ac1-cascades.test.ts      FAIL at its bound (as expected)
+  the every-pass scene at 1280x800: 343.29 MB the first time in the process (1.18 MB kept by the device after
+  that renderer was dropped), 342.11 MB again; with the sun's shadow off 206.85 MB both times
+  2 renderers draw cascades (the view and its mirror's): 67.63 MB a set (67,633,152 B), 68.22 MB the first time
+  "the every-pass scene's four cascades hold 67.63 MB on the device, 67 MB in whole MB, over 34 MB:
+   expected 67633152 to be less than 35000000"
+
+ac2-local-maps.test.ts    FAIL at its bounds (as expected)
+  one shadowed point: 10.17 MB the first time in the process (1.64 MB kept after that renderer was dropped),
+  8.54 MB again; one shadowed spot, read after it: 3.26 MB both times; each with its shadow off 2.20 MB
+  the point light's cube holds 6.34 MB (7.98 MB the first time), over 3.2 MB
+  the spot's map holds 1.06 MB (1.06 MB the first time), over 0.6 MB
+  (run before the failure message listed what was over; the run after that edit, a message-only change, is the
+  control below)
+
+ac4-estimate.test.ts      PASS, both tests
+  envelope: one shadowed point, estimate 80.02 MB, peak 84.20 MB (-5.0%)
+            one shadowed spot, estimate 74.78 MB, peak 78.92 MB (-5.2%)
+  per map:  the point light's cube, the estimate counts 6.29 MB, the device holds 6.34 MB
+            the spot's map, the estimate counts 1.05 MB, the device holds 1.06 MB
+  At the base the estimate counts 4 bytes a texel for 4-byte maps, so AC4 passes there, as the issue expects;
+  its twin below is what fails.
+
+The twin over the base (lines laid in place with the tests unchanged, then restored)
+
+estimate-other-format (local.rs)   ac4-estimate FAILS its second test, naming both maps:
+  "the point light's cube: the estimate counts 3.15 MB, -50.4% from the 6.34 MB the device holds for it, past
+   10%; the spot's map: the estimate counts 0.52 MB, -50.8% from the 1.06 MB the device holds for it, past 10%"
+  its first test passes (point -8.7%, spot -5.9%): a map is too small a part of the scene's peak to see
+
+A control, not proof: the base with shadow.rs's FORMAT set to Depth16Unorm, every file run once, then restored
+
+ac1-cascades.test.ts      PASS: 34.08 MB a set (34.67 MB the first time in the process)
+ac2-local-maps.test.ts    PASS: the cube 3.19 MB (4.83 MB the first time), the spot's map 0.54 MB
+ac4-estimate.test.ts      PASS, both tests: envelope point -5.2%, spot -5.3%; the cube counted 3.15 MB beside
+                          3.19 MB held, the spot's map 0.52 MB beside 0.54 MB
+Over this control the twin's line counts 4 bytes a texel, the issue's planted estimate (twice what the device
+holds for each map); that run was not made.
