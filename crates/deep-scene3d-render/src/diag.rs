@@ -586,6 +586,7 @@ pub fn white(scene: &Scene) -> Scene {
             solid.op = None;
             solid.adjust = None;
             if let Some(m) = &mut solid.material {
+                let m = std::sync::Arc::make_mut(m);
                 m.base = [1.0, 1.0, 1.0, m.base[3]];
                 m.emission = [0.0; 3];
                 m.pattern = 0;
