@@ -57,3 +57,8 @@ path = "../../tests/acceptance/3527-redraft-ac1/two_node_loop.rs"
 [[test]]
 name = "acceptance_3527_redraft_ac6_glb_fixture_hashes"
 path = "../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs"
+
+# Issue #3527 redraft b: criterion 1, rig on a .glb whose two nodes list each other as children.
+[[test]]
+name = "acceptance_3527_redraft_ac1b_two_node_loop"
+path = "../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs"
