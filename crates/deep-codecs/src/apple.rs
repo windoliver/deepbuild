@@ -875,12 +875,7 @@ pub fn encode_aac(f32le: &[u8], rate: u32, channels: u32) -> Result<Aac, String>
     encoded
 }
 
-/// One encoded frame: its bytes (H.264 or HEVC in length-prefixed form, or a ProRes frame) and
-/// whether it is a sync sample.
-pub struct Coded {
-    pub bytes: Vec<u8>,
-    pub key: bool,
-}
+pub use crate::Coded;
 
 // #157: the streaming encoder and the stream op's decoder, children of this file so they share
 // its bindings.
