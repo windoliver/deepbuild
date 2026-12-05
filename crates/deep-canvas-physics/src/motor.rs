@@ -20,6 +20,24 @@ pub fn cap(line: Line, speed: f64, falls: Falls) -> f64 {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+pub struct Motors {
+    falls: Falls,
+    lined: bool,
+    cars: bool,
+}
+
+impl Motors {
+    pub fn of(w: &World, falls: Falls) -> Self {
+        let cars = w.bodies.values().any(|x| x.vehicle.is_some());
+        Self {
+            falls,
+            lined: lined(w),
+            cars,
+        }
+    }
+}
+
 pub fn lined(w: &World) -> bool {
     w.joints
         .values()
@@ -29,22 +47,22 @@ pub fn lined(w: &World) -> bool {
 pub fn step(
     b: &mut (impl Backend + ?Sized),
     w: &World,
-    falls: Falls,
+    m: Motors,
     inputs: &[Input],
     targets: &Targets,
 ) -> Result<(), Box<Refusal>> {
-    let cars = w.bodies.values().any(|x| x.vehicle.is_some());
-    if !lined(w) && !cars {
+    if !m.lined && !m.cars {
         return b.step(inputs, targets);
     }
-    let held = if cars {
+    let held = if m.cars {
         held(&b.vehicles(), inputs)
     } else {
         Vec::new()
     };
-    if !lined(w) && held.is_empty() {
+    if !m.lined && held.is_empty() {
         return b.step(inputs, targets);
     }
+    let falls = m.falls;
     let mut t = targets.clone();
     let s = b.read();
     aim(w, &s, falls, &mut t);
