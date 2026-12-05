@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: arm.rs is a Rust integration test of deep-physics-rapier, wired by a [[test]] entry of crates/deep-physics-rapier/Cargo.toml and run by cargo test -p deep-physics-rapier --test acceptance_4235_redraft, its own cargo test binary built in the shared target dir; no file here is a vitest file, so none is listed timed or slow" }

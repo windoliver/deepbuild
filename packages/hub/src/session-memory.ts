@@ -11,7 +11,7 @@ import { sha256Hex } from '@deepbuild/contracts';
 import { type EvidenceStore } from '@deepbuild/evidence';
 
 import { FOREIGN, transcriptReaders } from '@deepbuild/adapters';
-import { openRecordReader, type RecordStore } from '@deepbuild/record';
+import { openRecordReader, type Message, type RecordStore } from '@deepbuild/record';
 import type { Runner } from '@deepbuild/runner';
 import type { DecisionsProvider } from './decisions-port.js';
 
@@ -21,7 +21,7 @@ import type { Durable } from './vfs.js';
 
 import { addGuards, provenGuards, writeStanding } from './guards.js';
 import { draftGuards, productionGuard, setupContexts } from './rule-drafts.js';
-import { decisionKey, guardOf, keepLesson, lessonId, lessonsOf, repoFolders, syncRejected, tasteBlock, tastesFor, type Lesson } from './memory.js';
+import { captureRejected, decisionKey, guardOf, keepLesson, lessonId, lessonsOf, repoFolders, syncRejected, tasteBlock, tastesFor, type Lesson } from './memory.js';
 
 import { toolClasses } from './hookmap.js';
 import { draftOf, NO_EFFECT, permissionRule, readPermissions, type PermissionDraft } from './permission-rules.js';
@@ -189,8 +189,18 @@ export class SessionMemory {
   }
   private readonly typing = new Map<string, string>();
   private readonly saving = new Map<string, Promise<void>>();
-  /** Settles once every rule typed so far is saved or failed. */
-  async saved(): Promise<void> { await Promise.all([...this.saving.values()]); }
+  private rejecting: Promise<void> = Promise.resolve();
+  /** Settles once every rule typed and every rejection so far is saved or failed. */
+  async saved(): Promise<void> { await Promise.all([this.rejecting, ...this.saving.values()]); }
+  captureRejection(meta: HookMeta, prompt: string, from: string | undefined): void {
+    if (from !== 'person' || !prompt.includes('rejected:')) return;
+    const message = { id: meta.id, role: 'user', text: prompt, outside: false } as Message;
+    const unread = [{ session: meta.session.replace(/[^0-9A-Za-z]/g, ''), project: repoOf(meta.cwd) ?? null, messages: [message], from: 0 }];
+    this.rejecting = this.rejecting.then(async () => {
+      await captureRejected(this.options.services.record, this.options.events.connection('cli'), this.options.services.now, unread, true);
+      await syncRejected(this.options.services.raw, this.options.services.root.dir).catch(() => undefined);
+    }).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s rejection was not saved: ${error instanceof Error ? error.message : String(error)}\n`); });
+  }
 
   /** At a session's start: its rules, first; after a compaction or a resume its next prompt carries every rule you typed, and a scoped rule is heard once more. */
   async startRules(meta: HookMeta): Promise<Piece[] | undefined> {
