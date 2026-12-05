@@ -1,0 +1,104 @@
+Base run, Fri Dec  4 00:05:22 PST 2026, worktree at 3a263e36f (from origin/main a5b319ce2). node --test tests/acceptance/338-redraft-4375/*.test.mjs
+
+fork.test.mjs: the real-tree test fails because the base's Cargo.lock still holds gpui-shell and gpui-component, which #4375 retires. Its planted twin passes.
+needs-you.test.mjs: BLOCKED. There is no target/debug/deep-replica. The build grant for deep-app and deep-replica (scripts/lease cargo build --locked -q -p deep-replica -p deep-app --features deep-app/panel-check, started 23:04:53) ended at 23:35 with: INCONCLUSIVE no grant: no build grant came within 30 min. So no binary was built and the binary tests stop BLOCKED.
+
+✖ #338 scope: gpui-kit comes from upstream at a commit with no fork, and the retired panel toolkit crates are gone from Cargo.lock (26.826584ms)
+✔ #338 scope planted: a forked gpui-kit, a path gpui-kit, a [patch] table and a left-over retired crate are each refused, naming it, while the clean plant passes (0.389583ms)
+✖ #338.ed0f5115 the fixture panel that replaces Needs you passes needs-you@1 on the fixture record, its rows the inbox projection's row for row (0.583125ms)
+✖ #338.ed0f5115 planted: 338-cap20 fails needs-you@1, naming an ask it got wrong (0.182083ms)
+✖ #338.ed0f5115 planted: 338-drop-folded fails needs-you@1, naming an ask it got wrong (0.110917ms)
+✖ #338.ed0f5115 planted: 338-list-superseded fails needs-you@1, naming an ask it got wrong (0.051417ms)
+✖ #338.ed0f5115 planted: 338-hide-newest fails needs-you@1, naming an ask it got wrong (0.036625ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 1
+ℹ fail 6
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 191.374875
+
+✖ failing tests:
+
+test at tests/acceptance/338-redraft-4375/fork.test.mjs:34:1
+✖ #338 scope: gpui-kit comes from upstream at a commit with no fork, and the retired panel toolkit crates are gone from Cargo.lock (26.826584ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'Cargo.lock still holds gpui-component 0.11.0',
+  +   'Cargo.lock still holds gpui-shell 0.11.0'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/fork.test.mjs:35:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'Cargo.lock still holds gpui-component 0.11.0', 'Cargo.lock still holds gpui-shell 0.11.0' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/338-redraft-4375/needs-you.test.mjs:22:1
+✖ #338.ed0f5115 the fixture panel that replaces Needs you passes needs-you@1 on the fixture record, its rows the inbox projection's row for row (0.583125ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-replica; build it with scripts/lease cargo build --locked -p deep-replica (README: How to run)
+      at viewKit (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:14:35)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:23:39)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17)
+
+test at tests/acceptance/338-redraft-4375/needs-you.test.mjs:28:3
+✖ #338.ed0f5115 planted: 338-cap20 fails needs-you@1, naming an ask it got wrong (0.182083ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-replica; build it with scripts/lease cargo build --locked -p deep-replica (README: How to run)
+      at viewKit (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:14:35)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:29:41)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3)
+
+test at tests/acceptance/338-redraft-4375/needs-you.test.mjs:28:3
+✖ #338.ed0f5115 planted: 338-drop-folded fails needs-you@1, naming an ask it got wrong (0.110917ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-replica; build it with scripts/lease cargo build --locked -p deep-replica (README: How to run)
+      at viewKit (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:14:35)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:29:41)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+
+test at tests/acceptance/338-redraft-4375/needs-you.test.mjs:28:3
+✖ #338.ed0f5115 planted: 338-list-superseded fails needs-you@1, naming an ask it got wrong (0.051417ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-replica; build it with scripts/lease cargo build --locked -p deep-replica (README: How to run)
+      at viewKit (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:14:35)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:29:41)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+
+test at tests/acceptance/338-redraft-4375/needs-you.test.mjs:28:3
+✖ #338.ed0f5115 planted: 338-hide-newest fails needs-you@1, naming an ask it got wrong (0.036625ms)
+  Error: BLOCKED: no /private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/target/debug/deep-replica; build it with scripts/lease cargo build --locked -p deep-replica (README: How to run)
+      at viewKit (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:14:35)
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/338-redraft-4375/needs-you.test.mjs:29:41)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)

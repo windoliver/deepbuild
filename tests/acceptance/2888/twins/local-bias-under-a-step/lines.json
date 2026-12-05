@@ -1,0 +1,44 @@
+{
+  "crates/deep-scene3d-render/src/scene3d.wgsl": [
+    {
+      "find": [
+        "        lit = castano(local_maps, t.uv, t.z - bias, t.layer, size);"
+      ],
+      "wrong": [
+        "        lit = castano(local_maps, t.uv, t.z - 0.5 / 65535.0, t.layer, size);"
+      ]
+    },
+    {
+      "find": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, -h), t.layer, t.z - bias);"
+      ],
+      "wrong": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, -h), t.layer, t.z - 0.5 / 65535.0);"
+      ]
+    },
+    {
+      "find": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, -h), t.layer, t.z - bias);"
+      ],
+      "wrong": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, -h), t.layer, t.z - 0.5 / 65535.0);"
+      ]
+    },
+    {
+      "find": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, h), t.layer, t.z - bias);"
+      ],
+      "wrong": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, h), t.layer, t.z - 0.5 / 65535.0);"
+      ]
+    },
+    {
+      "find": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, h), t.layer, t.z - bias);"
+      ],
+      "wrong": [
+        "        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, h), t.layer, t.z - 0.5 / 65535.0);"
+      ]
+    }
+  ]
+}

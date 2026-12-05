@@ -18,7 +18,7 @@ use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_effects_render::docops::DocOps;
-use deep_gpu::device::Device;
+use deep_gpu::device::{Backend, Device};
 use deep_gpu::frame_budget::{judge, reading, run_p95, Invalid, RunP95, Verdict};
 use deep_gpu::memory;
 use deep_gpu::meter::{self, Ladder, Rung, MAX_PASSES};
@@ -28,7 +28,7 @@ use serde_json::{json, Value};
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
 use crate::liveview::{Content, Drawing, Kit, Timer, View};
 use crate::others::{self, Others};
-use crate::{refused, App, Planted};
+use crate::{frame_guard, refused, App, Planted};
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
 const RUNS: usize = 5;
@@ -117,6 +117,7 @@ pub(crate) struct Args {
     /// The store's packs, `[{id, dir}]` as a `deep-show run` scenario offers them, so a document
     /// naming a pack is checked, expanded and drawn as there (#142).
     packs: Vec<(String, PathBuf)>,
+    written_share: f64,
 }
 
 pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
@@ -164,6 +165,13 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
         ));
     }
     let environment = test_only("stub_environment")?.cloned();
+    let written_share = match call.get("written_share") {
+        None => crate::frame_guard::WRITTEN,
+        Some(v) => v
+            .as_f64()
+            .filter(|s| (0.0..=1.0).contains(s))
+            .ok_or_else(|| bad("written_share is a fraction from 0 to 1"))?,
+    };
     let others = match test_only("stub_others")? {
         None => None,
         Some(s) => Some(others_of(s).ok_or_else(|| bad("stub_others"))?),
@@ -199,6 +207,7 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
         others,
         child,
         packs,
+        written_share,
     })
 }
 
@@ -383,6 +392,13 @@ pub fn call(app: &mut App, call: &Value) -> Value {
         };
         let mut doc = a.doc;
         doc["size"] = json!(args.size);
+        let guard = match (device.backend != Backend::Noop)
+            .then(|| guard(&device, &args, &doc, &mut labels, planted))
+            .transpose()
+        {
+            Ok(g) => g,
+            Err(e) => return e,
+        };
         let (runs, shared) = match measure(
             &state.gpu,
             device,
@@ -396,6 +412,12 @@ pub fn call(app: &mut App, call: &Value) -> Value {
             Err(e) => return e,
         };
         let mut reply = result(&a.limits, &runs[1..], &shared, reference, planted);
+        if let Some(g) = guard {
+            if planted != Some(Planted::JudgesTimeAlone) {
+                held_to(&mut reply, &g);
+            }
+            reply["guard"] = g;
+        }
         // #1431: the process's footprint as the runs left it, beside the gauges.
         reply["footprint"] = deep_gpu::footprint::read(deep_gpu::footprint::SYSTEM).json();
         if args.frames {
@@ -713,6 +735,84 @@ pub(crate) fn measure(
     }
     drop(child);
     Ok((runs, shared))
+}
+
+fn guard(
+    device: &Device,
+    args: &Args,
+    doc: &Value,
+    labels: &mut Labels,
+    planted: Option<Planted>,
+) -> Result<Value, Value> {
+    let t = (args.per_run as i64 - 1) * FLICKS_PER_SECOND / args.fps as i64;
+    let frame = drawn(device, args, doc, t, labels, planted)?;
+    let written = match planted {
+        Some(Planted::CountsClearAsWritten) => 1.0,
+        _ => {
+            let empty = drawn(device, args, &frame_guard::emptied(doc), t, labels, planted)?;
+            frame_guard::written(&frame, &empty)
+        }
+    };
+    Ok(frame_guard::reading(&frame, written, args.written_share))
+}
+
+fn drawn(
+    device: &Device,
+    args: &Args,
+    doc: &Value,
+    t: i64,
+    labels: &mut Labels,
+    planted: Option<Planted>,
+) -> Result<Vec<u8>, Value> {
+    let kit = Kit::new(device);
+    let mut view = view_of(device, &args.look, doc, args.size, labels, planted)?;
+    let mut timer = Timer::new(device);
+    let drawing = Drawing {
+        rung: Rung::Base,
+        offsets: Offsets::default(),
+        effects_resolution: 1.0,
+        canonical: true,
+        settles: false,
+    };
+    timer.begin_frame();
+    let mut encoder = device.device.create_command_encoder(&Default::default());
+    view.draw(
+        device,
+        &kit,
+        &args.look,
+        t,
+        &drawing,
+        labels,
+        &mut encoder,
+        &mut timer,
+        0,
+    )
+    .map_err(|r| refused(r.code, r.path))?;
+    device.queue.submit([encoder.finish()]);
+    memory::drain(device);
+    view.finish(device).map_err(|e| refused("no_view", e))?;
+    view.pixels()
+        .ok_or_else(|| refused("no_view", "the guard's frame wasn't drawn"))
+}
+
+fn held_to(reply: &mut Value, guard: &Value) {
+    let fails = guard["fails"].as_array().map_or(0, Vec::len);
+    let gpu = &mut reply["limits"]["gpu"];
+    if fails == 0 || !gpu.is_object() {
+        return;
+    }
+    if matches!(gpu["verdict"].as_str(), Some("PASS" | "FAIL")) {
+        gpu["verdict"] = json!(Verdict::Inconclusive.name());
+    }
+    let verdicts: Vec<&str> = ["gpu", "cpu"]
+        .iter()
+        .filter_map(|k| reply["limits"][k]["verdict"].as_str())
+        .collect();
+    let verdict = ["FAIL", "BLOCKED", "INCONCLUSIVE"]
+        .into_iter()
+        .find(|v| verdicts.contains(v))
+        .unwrap_or("PASS");
+    reply["verdict"] = json!(verdict);
 }
 
 /// The five timed runs judged against the class's limits.

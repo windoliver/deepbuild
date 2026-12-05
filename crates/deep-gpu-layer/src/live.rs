@@ -868,7 +868,8 @@ pub(crate) fn admit(
     })?;
     // The cascades' four layers at twice their size add three times their bytes.
     let side = u64::from(deep_scene3d_render::shadow::SIZE);
-    let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * 4 * 4);
+    let texel = deep_scene3d_render::shadow::FORMAT.block_copy_size(None).map_or(4, u64::from);
+    let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * texel * 4);
     let warm = match warm {
         Some((raw, plants)) => {
             warm_up(raw, &w, writer, doc_id, size, look, labels, plants, assets)?

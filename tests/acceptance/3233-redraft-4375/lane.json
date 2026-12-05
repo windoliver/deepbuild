@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs judges a 1 ms limit on five timed runs of deep-panel-runtime bench; both files build release binaries with cargo", "slow": ["budgets.test.mjs", "panels.test.mjs"] }

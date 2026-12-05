@@ -219,10 +219,6 @@
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #337: the toolkit under trial, pinned to one commit since gpui-kit is unpublished at this milestone."
         },
-        "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #337: runs the agents' JavaScript panels, quickjs and components only, no webview."
-        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #337: reads the recorded quotes the panels replay; already in gpui-kit's tree."
@@ -246,10 +242,6 @@
         "deep-canvas-marks": {
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #326: every surface draws a state with the look's status-map entry, its glyph and color, from the shipped clean look."
-        },
-        "quickjs-jit-runtime": {
-          "spec": "=0.14.1",
-          "why": "Issue #358: the switch that denies a process native code, in vendor/quickjs-jit-runtime; gpui-shell keeps the runtime it would be set on."
         },
         "sha2": {
           "spec": "^0.10",
@@ -298,6 +290,14 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-panel-runtime": {
+          "spec": "* path=../deep-panel-runtime",
+          "why": "Issue #4375: runs an agent-built panel's JavaScript in the wasm2c-translated QuickJS guest, in process, and gives back its panel.tree@1."
+        },
+        "anyhow": {
+          "spec": "^1",
+          "why": "Issue #4375: a mount's error keeps its causes for a caller that prints them; the version already in the tree."
         }
       },
       "dev-dependencies": {
@@ -305,8 +305,8 @@
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #337: gpui-kit's test support, for the headless renders and clicks."
         },
-        "deep-app": {
-          "spec": "* path=.",
+        "deep-app-tested": {
+          "spec": "* package=deep-app path=.",
           "why": "Issue #1457: the app binary holds the product alone, so its own tests build it again with the spike and fixtures features they read."
         }
       },
@@ -325,7 +325,7 @@
         },
         "security-framework": {
           "spec": "^3",
-          "why": "Issue #1606: the device key is a Keychain item only the app that made it reads, never a file. Already in gpui-shell's tree."
+          "why": "Issue #1606: the device key is a Keychain item only the app that made it reads, never a file. Already in the tree through rustls-native-certs."
         },
         "objc2-user-notifications": {
           "spec": "^0.3",
@@ -411,34 +411,6 @@
         }
       }
     },
-    "crates/deep-panel-host/Cargo.toml": {
-      "dependencies": {
-        "deep-app": {
-          "spec": "* path=../deep-app",
-          "why": "Issue #358: the panel runtime, policy and mount the app's panels use, and the tree the host sends."
-        },
-        "gpui-kit": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #358: the headless app context a gpui-shell view needs when no screen is in the process."
-        },
-        "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #358: runs the panel, with no JIT, on the host's main thread."
-        },
-        "quickjs-jit-runtime": {
-          "spec": "=0.14.1",
-          "why": "Issue #358: the switch that denies a process native code, in vendor/quickjs-jit-runtime; gpui-shell keeps the runtime it would be set on."
-        },
-        "serde_json": {
-          "spec": "^1",
-          "why": "Issue #358: the host's JSON lines; already in gpui-kit's tree."
-        },
-        "deep-fonts": {
-          "spec": "* path=../deep-fonts",
-          "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
-        }
-      }
-    },
     "crates/deep-replica/Cargo.toml": {
       "dependencies": {
         "deep-app": {
@@ -448,10 +420,6 @@
         "gpui-kit": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #338: the headless app context, the observed elements the snapshot reads, and the dock the slots live in."
-        },
-        "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #338: mounts the registry's script panels into the shell's slots and reads their trees back."
         },
         "serde_json": {
           "spec": "^1",
@@ -1357,17 +1325,25 @@
           "spec": "^0.44",
           "why": "Issue #140: each glyph's outline as edges for the perceptual oracle's interior mask; already in parley's tree."
         },
-        "vello_gpu": {
+        "vello_common": {
           "spec": "^0.3",
-          "why": "Issue #385: Vello GPU, the GPU renderer the 2D renderer decision names, draws a 2D writer layer on the GPU layer's device through the same painter as Vello CPU; never Vello's compute renderer."
+          "why": "Issue #4368: the sparse strips Vello CPU cuts, cut the same way for the 2D writer layer this crate's WGSL draws on the GPU layer's device; already in vello_cpu's tree."
+        },
+        "glifo": {
+          "spec": "^0.4",
+          "why": "Issue #4368: glyph runs as outlines for the strip renderer, as Vello CPU draws them; already in vello_cpu's tree."
+        },
+        "bytemuck": {
+          "spec": "^1",
+          "why": "Issue #4368: the strip renderer's instances, paints and ramps as the bytes its buffers take; already in wgpu's tree."
         },
         "wgpu": {
           "spec": "^30",
-          "why": "Issue #385: the device, queue and target views Vello GPU draws a 2D writer layer with, the GPU layer's own wgpu; already in the workspace tree."
+          "why": "Issue #385: the device, queue and target views the 2D strip renderer draws a 2D writer layer with, the GPU layer's own wgpu; already in the workspace tree."
         },
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
-          "why": "Issue #385: the GPUI live view opens the GPU layer's device the first time a writer layer needs Vello GPU."
+          "why": "Issue #385: the GPUI live view opens the GPU layer's device the first time a writer layer needs the 2D strip renderer."
         },
         "deep-canvas-vector": {
           "spec": "* path=../deep-canvas-vector",
@@ -2128,10 +2104,6 @@
         "gpui-kit": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #377: the headless window, the page, the view and the question card the handoff is captured from. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
-        },
-        "gpui-shell": {
-          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
-          "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
         },
         "image": {
           "spec": "* package=deep-pixels path=../deep-pixels",
@@ -4307,6 +4279,28 @@
         }
       }
     },
+    "crates/deep-panel-runtime/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-marks": {
+          "spec": "* path=../deep-canvas-marks",
+          "why": "Issue #3233: panel@1's contrast rule reads the shipped clean look's fills and its contrast ratio, and the bench times the rules (#4375)."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4375: the bench's JSON report, which tests/acceptance/4375 reads. Already in the workspace tree."
+        }
+      },
+      "build-dependencies": {
+        "cc": {
+          "spec": "^1",
+          "why": "Issue #4375: compiles the wasm2c-translated QuickJS guest and wasm2c's runtime into the crate, ahead of time, so no page is ever mapped for a JIT. Already in the lockfile."
+        },
+        "flate2": {
+          "spec": "^1",
+          "why": "Issue #4375: unpacks the guest's 16.9 MB of generated C, checked in gzipped at 1.0 MB, in the build script. Already in the lockfile."
+        }
+      }
+    },
     "tests/acceptance/4454/probe/Cargo.toml": {
       "dependencies": {
         "deep-images": {
@@ -4508,18 +4502,6 @@
       "kind": "API key",
       "sha256": "533983d7c2f80a6f023d94767711b12a3536d38aa44c3ed852052b69375b4e37",
       "why": "Issue #2651's blind suite: a made-up refresh token (dh2651FAKE) written into a temp home's credentials file; no real credential."
-    },
-    {
-      "path": "vendor/quickjs-jit-stdlib/src/llrt/llrt_path/lib.rs",
-      "kind": "home path",
-      "sha256": "96fced39b59cf5a273402dca1dce9b13e0c6c667fc6331126e319ad5b93902e3",
-      "why": "Issue #3502: a made-up Windows home (user User) in the path module's own test, in quickjs-jit-stdlib 0.14.1 as crates.io ships it; vendored unchanged, no real home."
-    },
-    {
-      "path": "vendor/quickjs-jit-stdlib/src/llrt/llrt_path/lib.rs",
-      "kind": "home path",
-      "sha256": "82f268405af510a3b84d0b66d163dce7575b87350ed62b0dce148b4927c6572a",
-      "why": "Issue #3502: a made-up Windows home (user User) in the path module's own test, in quickjs-jit-stdlib 0.14.1 as crates.io ships it; vendored unchanged, no real home."
     }
   ]
 }

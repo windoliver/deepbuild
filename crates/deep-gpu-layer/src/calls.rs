@@ -78,6 +78,8 @@ impl App {
             Some("layers") => marks2d_call::layers(self, out, call),
             Some("window2d") => marks2d_call::window2d(self, out, call),
             Some("vello_gpu") => marks2d_call::vello_gpu(self),
+            Some("renderer2d") => marks2d_call::renderer2d(),
+            Some("frames2d") => marks2d_call::frames2d(self, call),
             Some("spike2d") => marks2d_call::spike2d(self, out, call),
             Some("film2d") => film::film2d(self, out, call),
             Some("canonical") => live::canonical(self, out, call),
@@ -91,6 +93,7 @@ impl App {
             Some("save_frame") => crate::saved_frame::save(self, out, call),
             Some("replay_frame") => crate::saved_frame::replay(self, out, call),
             Some("passes") => passes::passes(),
+            Some("kept_targets") => crate::kept::call(self),
             Some("pass_fixture") => passes::fixture(self, call),
             #[cfg(feature = "test-meter")]
             Some("allocate") => allocations::allocate(self, call),

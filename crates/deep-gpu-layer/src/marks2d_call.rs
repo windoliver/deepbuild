@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 
 use deep_canvas_effects::fx::{self, Named};
 use deep_canvas_effects::module::depth_child;
@@ -10,9 +11,10 @@ use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate as evaluate3, Labels, Scene};
 use deep_effects_render::frame::Settings;
+use deep_gpu::device::Device;
 use deep_gpu::ring::Mark as RingMark;
 use deep_gpu::surface::Path;
-use deep_marks_render::gpu::{self, Options, Vello2d, MASK_LAYERS, VELLO_GPU};
+use deep_marks_render::gpu::{self, Options, Vello2d, MASK_LAYERS, RENDERER, SHADERS, VELLO_GPU};
 use deep_marks_render::layer;
 use deep_scene3d_render::status::{Guard, Mode};
 use serde_json::{json, Map, Value};
@@ -579,9 +581,165 @@ fn backends() -> Value {
     ])
 }
 
+pub fn renderer2d() -> Value {
+    json!({
+        "renderer": {"name": RENDERER, "version": VELLO_GPU},
+        "mask_layers": MASK_LAYERS,
+        "shaders": SHADERS,
+    })
+}
+
+pub fn frames2d(app: &App, call: &Value) -> Value {
+    let run = || -> Result<Value, Value> {
+        let count = |k: &str| {
+            call[k]
+                .as_u64()
+                .ok_or_else(|| refused("bad_input", format!("{k} is a count")))
+        };
+        let (warmup, frames) = (count("warmup")?, count("frames")?);
+        let ev = evaluate(app, call)?;
+        let l = ev
+            .layers
+            .iter()
+            .find(|l| !l.three)
+            .ok_or_else(|| refused("bad_input", "the document has no 2D writer layer"))?;
+        let marks = l.marks.clone();
+        let (size, options) = (ev.size, options_of(app.planted));
+        let rows = app.worker.run(move |state| {
+            let device = state.gpu.recover().map_err(|e| refused("no_device", e))?;
+            frames2d_on(&device, &marks, size, options, warmup, frames)
+        })?;
+        Ok(json!({
+            "renderer": {"name": RENDERER, "version": VELLO_GPU},
+            "size": size,
+            "frames": rows,
+        }))
+    };
+    run().unwrap_or_else(|e| e)
+}
+
+fn frames2d_on(
+    device: &Device,
+    marks: &[Arc<Drawn>],
+    size: [u32; 2],
+    options: Options,
+    warmup: u64,
+    frames: u64,
+) -> Result<Vec<Value>, Value> {
+    use deep_gpu::alloc;
+    let d = &device.device;
+    let format = wgpu::TextureFormat::Rgba8Unorm;
+    let target = d.create_texture(&wgpu::TextureDescriptor {
+        label: Some("frames2d"),
+        size: wgpu::Extent3d {
+            width: size[0],
+            height: size[1],
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+        view_formats: &[],
+    });
+    let view = target.create_view(&Default::default());
+    let period = device.timestamps.period_ns.map(f64::from);
+    let query = period.map(|_| {
+        let set = d.create_query_set(&wgpu::QuerySetDescriptor {
+            label: Some("frames2d"),
+            ty: wgpu::QueryType::Timestamp,
+            count: 2,
+        });
+        let buffer = |usage| {
+            d.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("frames2d"),
+                size: 16,
+                usage,
+                mapped_at_creation: false,
+            })
+        };
+        use wgpu::BufferUsages as B;
+        (
+            set,
+            buffer(B::QUERY_RESOLVE | B::COPY_SRC),
+            buffer(B::MAP_READ | B::COPY_DST),
+        )
+    });
+    let mut vello = Vello2d::new(d, format);
+    vello.time_frames(query.as_ref().map(|(set, ..)| set.clone()));
+    let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
+    alloc::core_thread();
+    let mut rows = Vec::with_capacity(frames as usize);
+    for frame in 0..warmup + frames {
+        let mut encoder = alloc::outside(|| d.create_command_encoder(&Default::default()));
+        let timed = frame >= warmup;
+        if timed {
+            alloc::start();
+        }
+        let began = Instant::now();
+        let drawn = vello.draw(
+            d,
+            &device.queue,
+            &mut encoder,
+            marks.iter().copied(),
+            size,
+            &view,
+            options,
+        );
+        let cpu_ms = began.elapsed().as_secs_f64() * 1e3;
+        let allocs = if timed { alloc::stop() } else { 0 };
+        drawn?;
+        alloc::outside(|| device.queue.submit([encoder.finish()]));
+        deep_gpu::memory::drain(device);
+        if let Some((set, resolve, read, ..)) = &query {
+            alloc::outside(|| {
+                let mut encoder = d.create_command_encoder(&Default::default());
+                encoder.resolve_query_set(set, 0..2, resolve, 0);
+                encoder.copy_buffer_to_buffer(resolve, 0, read, 0, 16);
+                device.queue.submit([encoder.finish()]);
+            });
+        }
+        let gpu_ms = match (&query, period) {
+            (Some((.., read)), Some(period)) => {
+                let slice = read.slice(..);
+                slice.map_async(wgpu::MapMode::Read, |_| {});
+                let _ = deep_gpu::wait::poll(d, "frames2d");
+                let ms = match slice.get_mapped_range() {
+                    Ok(data) => {
+                        let tick = |b: &[u8]| u64::from_le_bytes(b.try_into().unwrap_or([0; 8]));
+                        let (a, b) = (tick(&data[..8]), tick(&data[8..16]));
+                        if b > a {
+                            (b - a) as f64 * period / 1e6
+                        } else {
+                            f64::NAN
+                        }
+                    }
+                    Err(_) => f64::NAN,
+                };
+                read.unmap();
+                ms
+            }
+            _ => {
+                let _ = deep_gpu::wait::poll(d, "frames2d");
+                f64::NAN
+            }
+        };
+        if timed {
+            rows.push(json!({
+                "frame": frame - warmup,
+                "gpu_ms": gpu_ms,
+                "cpu_ms": cpu_ms,
+                "allocs": allocs,
+            }));
+        }
+    }
+    Ok(rows)
+}
+
 pub fn vello_gpu(app: &App) -> Value {
     json!({
-        "renderer": {"name": "vello_gpu", "version": VELLO_GPU},
+        "renderer": {"name": RENDERER, "version": VELLO_GPU},
         "spike": app.vello.record, "enabled": app.vello.enabled, "mask_layers": MASK_LAYERS,
     })
 }
@@ -889,7 +1047,7 @@ pub fn spike2d(app: &mut App, out: &str, call: &Value) -> Value {
         close2(app, &ui);
         timed?;
         Ok(json!({
-            "renderer": {"name": "vello_gpu", "version": VELLO_GPU},
+            "renderer": {"name": RENDERER, "version": VELLO_GPU},
             "size": ev.size, "frames": listed,
         }))
     };
