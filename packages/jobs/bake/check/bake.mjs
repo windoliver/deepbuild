@@ -1,6 +1,6 @@
 import { inflateSync } from 'node:zlib';
 import { evaluate, FIELDS, point, points } from '../tool/canvas.mjs';
-import { readMesh } from '../tool/mesh.mjs';
+import { readMesh } from './mesh.mjs';
 
 const SHOWN = 3;
 

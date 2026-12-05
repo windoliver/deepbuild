@@ -1,4 +1,4 @@
-import { flatten, itemsOf, primitivesOf, readGlb } from '../tool/glb.mjs';
+import { flatten, itemsOf, primitivesOf, readGlb } from './glb.mjs';
 
 const ATTRIBUTES = ['positions', 'normals', 'uv0', 'joints', 'weights'];
 const STRETCH_BOUND = 0.25;
