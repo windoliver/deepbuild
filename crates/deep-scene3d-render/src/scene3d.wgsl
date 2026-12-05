@@ -1720,7 +1720,7 @@ fn receiver_plane_tent(i: u32, p: vec3<f32>, n: vec3<f32>, size: f32) -> f32 {
         for (var x = 0; x < 3; x++) {
             let k = vec2<i32>(b) + vec2<i32>(x, y);
             let held = textureLoad(shadow_map, clamp(k, vec2<i32>(0), last), i32(i), 0);
-            let z = t.z - 1e-4 + dot(g, vec2<f32>(k) + 0.5 - at);
+            let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP + dot(g, vec2<f32>(k) + 0.5 - at);
             lit += tent_weight(x, f.x) * tent_weight(y, f.y) * select(0.0, 1.0, z <= held);
         }
     }
