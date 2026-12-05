@@ -48,12 +48,13 @@ IDs are `criterionId` in `scripts/proof-change.mjs`. Each test's name starts wit
 
 ## The planted core (twin)
 
-`twins.json` names `refuses-ended-sessions-calls` for AC3. Its file is the base's `crates/deep-show/src/canvas_side.rs`,
-unchanged: the base's side is exactly the core the criterion names, one whose fresh hub plays every kept call in the world
-as it is now, where an ended session's calls are refused. Laid over the change it is that wrong program as long as the
-change's fix lies in that file. If the fix lies elsewhere, or the file no longer builds beside the change, make the one-place
-change in the change's own core that refuses an ended session's kept calls when the core plays them again, and replace the
-twin's file with it at that path; the test stays as it is.
+`twins.json` names `refuses-ended-sessions-calls` for AC3. It is kept as lines: its `lines.json` takes out of the change's
+`crates/deep-show/src/canvas_side.rs` the lines that give a fresh hub's kept calls the sessions that ended, which leaves the
+base's side, exactly the core the criterion names: one whose fresh hub plays every kept call in the world as it is now,
+where an ended session's calls are refused. Laid over the change it is that wrong program as long as those lines stand in
+that file. If they no longer match, or the file no longer builds with them gone, make the one-place change in the change's
+own core that refuses an ended session's kept calls when the core plays them again, and write it as the twin's
+`lines.json`; the test stays as it is.
 
 ## Readings where the issue and the design leave a choice
 

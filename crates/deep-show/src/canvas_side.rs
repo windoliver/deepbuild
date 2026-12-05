@@ -52,6 +52,7 @@ struct CanvasSide {
     calls: crate::hub::delta::Stack,
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     played: i64,
+    sessions_held: Map<String, Value>,
 }
 
 /// Answers `deep-show canvas`'s lines in order: `next` gives each line (`None` for one that isn't
@@ -69,6 +70,7 @@ pub(super) fn serve(
         recorded: Default::default(),
         calls: Default::default(),
         played: 0,
+        sessions_held: Map::new(),
     };
     // #3262: a world of nothing, which outlives every world the hub sends: the kept hub reads it
     // between two calls' scenarios, while the side takes a line that isn't a call.
@@ -101,17 +103,20 @@ pub(super) fn serve(
             }
             Some(Ok(call)) => call,
         };
-        // The world as it stands: after the kept calls for a fresh hub, which plays them first.
-        let Some(scenario) = side.scenario(true, kept.is_none()) else {
+        let Some(scenario) = side.scenario(true, false) else {
             answer(bad_input());
             continue;
         };
         let mut hub = match kept.take() {
             Some(hub) => hub.onto(&scenario, startup),
             None => {
-                let mut hub = hub::Hub::new(&scenario, startup);
+                let Some(played) = side.scenario(true, true) else {
+                    answer(bad_input());
+                    continue;
+                };
+                let mut hub = hub::Hub::new(&played, startup);
                 hub.run_calls();
-                hub
+                hub.onto(&scenario, startup)
             }
         };
         loop {
@@ -154,6 +159,9 @@ impl CanvasSide {
             }
             false => Vec::new(),
         };
+        if !calls.is_empty() {
+            input.insert("sessions".into(), self.sessions_played(&input));
+        }
         input.insert("calls".into(), Value::Array(calls));
         let mut scenario = scenario(&input)?;
         scenario.record = self.record.clone();
@@ -162,6 +170,14 @@ impl CanvasSide {
             scenario.quotas.entry(session.clone()).or_insert(LIVE_QUOTA);
         }
         Some(scenario)
+    }
+
+    fn sessions_played(&self, world: &Map<String, Value>) -> Value {
+        let none = Map::new();
+        let now = part(world, "sessions", &none);
+        let mut sessions = self.sessions_held.clone();
+        sessions.extend(now.clone());
+        Value::Object(sessions)
     }
 
     /// Stamps a call with the time it is played at, one spacing after the call before it.
@@ -208,6 +224,11 @@ impl CanvasSide {
             return Err(bad_input());
         }
         *kept = (kept.take()).filter(|_| self.played_the_same(&before, &record));
+        if self.calls.count() > 0 {
+            let none = Map::new();
+            let played_in = part(&before, "sessions", &none).clone();
+            self.sessions_held.extend(played_in);
+        }
         self.record = std::sync::Arc::new(record);
         self.recorded = recorded;
         Err(json!({"ok": true}))

@@ -74,7 +74,8 @@ this base its `ac3-script` would fail at that call for the same reason, whatever
 - Changed: the planted side. `keeps-hub-when-session-ends` agrees with the record, so it no longer differs from the
   reference. The wrong program now is `refuses-ended-sessions-calls`: a side that, when a session ends, lets its hub go
   and plays the kept calls again in the new world, where the ended session's calls are refused. That is the base's
-  own side, so the twin's file is the base's `crates/deep-show/src/canvas_side.rs`, byte for byte.
+  own side, so the twin is kept as lines: its `lines.json` takes out of the change's
+  `crates/deep-show/src/canvas_side.rs` the lines that give a fresh hub's kept calls the sessions that ended.
 
 ## Files
 
@@ -102,7 +103,7 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/3262-redraft-4212/tscon
 
 Node 24 first on `PATH`. In a worktree under a checkout whose `.cargo/config.toml` adds a patch, `--locked` fails;
 build elsewhere and give its folder as `DEEP_BIN_DIR`. Each file builds `deep-show` itself (`../3262/side.mjs` `showBinary`) unless `DEEP_BIN_DIR`
-names the folder of a built one; to run the planted side, build `deep-show` with the twin's file laid over
+names the folder of a built one; to run the planted side, build `deep-show` with the twin's `lines.json` applied to
 `crates/deep-show/src/canvas_side.rs` and give its folder as `DEEP_BIN_DIR`. Temporary folders are `/tmp/dh3262r-*`,
 removed after; every process is stopped by its PID. Nothing uses the network.
 
