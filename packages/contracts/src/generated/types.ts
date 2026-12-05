@@ -13392,6 +13392,26 @@ export interface LeaseStale {
   evidence?: Array<string>;
 }
 
+/** machine.slept@1 */
+export interface MachineSlept {
+  v: 1;
+  id: string;
+  kind: "machine.slept";
+  subject?: string;
+  writer: "core";
+  actor: string;
+  scope: string;
+  ts: number;
+  seq?: bigint;
+  log_pos?: number;
+  data: {
+    from: number;
+    to: number;
+    slept_ms: number;
+  };
+  evidence?: Array<string>;
+}
+
 /** mcp.handshake@1 */
 export interface McpHandshake {
   protocolVersion: "2025-06-18" | "2025-11-25";

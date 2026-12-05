@@ -28,7 +28,7 @@ mod tests {
             w2: i32,
             w3: i32,
         ) -> *mut CGEvent;
-        fn CGEventSetIntegerValueField(event: *mut CGEvent, field: u32, value: i64);
+        fn CGEventSetIntegerValueField(event: *mut c_void, field: u32, value: i64);
     }
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
@@ -47,8 +47,8 @@ mod tests {
         unsafe {
             let cg = CGEventCreateScrollWheelEvent2(std::ptr::null(), PIXEL, 1, -12, 0, 0);
             assert!(!cg.is_null(), "Core Graphics made no scroll event");
-            CGEventSetIntegerValueField(cg, SCROLL_PHASE, scroll);
-            CGEventSetIntegerValueField(cg, MOMENTUM_PHASE, momentum);
+            CGEventSetIntegerValueField(cg.cast(), SCROLL_PHASE, scroll);
+            CGEventSetIntegerValueField(cg.cast(), MOMENTUM_PHASE, momentum);
             let ns: *mut AnyObject = msg_send![class!(NSEvent), eventWithCGEvent: cg];
             assert!(!ns.is_null(), "AppKit made no event");
             let read = gpui_macos::momentum::phase(ns.cast());

@@ -2403,7 +2403,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     }
     let sealed = registry.seal();
     hub::INTERFACE_RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let sealed = sealed?;
+    let sealed = sealed?.lend(deep_effects_source::front_end());
     kit::ledger::admit(&sealed)?;
     // #412: a build whose sheet passes 32 KB is refused, naming the entries whose lines put it
     // past and the bytes over.

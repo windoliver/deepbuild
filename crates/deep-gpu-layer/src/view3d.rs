@@ -27,7 +27,7 @@ use crate::session3::{self, lock};
 use crate::status;
 use crate::view3d_args::{self, Prepared, Sub};
 use crate::view3d_reply::{self, Counted, Edges, Notice, Played, Row};
-use crate::window::OverlayPicture;
+use crate::window::{OverlayPicture, RenderImage};
 use crate::{blur, effects, App, Planted};
 use deep_scene3d_render::surface;
 
@@ -692,9 +692,7 @@ pub(crate) fn play(
                             w.min(u32::from(u16::MAX)) as u16,
                             h.min(u32::from(u16::MAX)) as u16,
                         ],
-                        image: Arc::new(crate::window::RenderImage::new([crate::window::frame(
-                            frame,
-                        )])),
+                        image: Arc::new(RenderImage::new([crate::window::frame(frame)])),
                     });
                 }
                 // #468: each overlay's leader over it.
@@ -710,9 +708,7 @@ pub(crate) fn play(
                             Some(OverlayPicture {
                                 at: p.at,
                                 size: p.size,
-                                image: Arc::new(crate::window::RenderImage::new([
-                                    crate::window::frame(image),
-                                ])),
+                                image: Arc::new(RenderImage::new([crate::window::frame(image)])),
                             })
                         }),
                     );

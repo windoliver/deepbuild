@@ -559,7 +559,7 @@ fn pack_functions(packs: &Value) -> Result<graph::Functions, Value> {
             let text = file
                 .and_then(|p| std::fs::read_to_string(p).ok())
                 .ok_or_else(|| refused("asset_missing", format!("functions/{name}/source")))?;
-            match deep_canvas_effects::source::lower_function(name, f, &text, &Default::default()) {
+            match deep_effects_source::lower_function(name, f, &text, &Default::default()) {
                 Ok(l) => {
                     out.insert(name.clone(), l.op);
                 }
@@ -686,6 +686,7 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
                 Some(Planted::Named(n)) => Some(n),
                 _ => None,
             }),
+            table: deep_effects_source::op_table(),
         },
     )
 }

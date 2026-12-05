@@ -537,6 +537,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
         crate::descriptions::describe(r, crate::logic_mesh::KIND);
     }
+    crate::flow3d::register(r);
     // #419's stand-in for the physics module's baked world, which the scene draws body by body
     // (#405: a document's checks reach it as a kind this module knows).
     r.kind(

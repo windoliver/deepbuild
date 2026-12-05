@@ -46,6 +46,7 @@ mod inputs;
 mod joints;
 mod kinematic;
 mod laws;
+mod motor_caps;
 mod occurrences;
 pub mod planted;
 pub mod runner;
@@ -211,6 +212,7 @@ pub enum Twin {
     FlatOnRapier3d,
     WindNoiseFromSin,
     InertiaIgnored,
+    InertiaOffDiagonalDropped,
     /// #2310's wrong wrappers: one that builds every articulated joint as a separate one; one
     /// that drops an articulated joint's limits; and one that leaves every articulated joint at
     /// coordinate 0, whatever its two bodies' poses. And the wrapper under its planted check,
@@ -780,32 +782,6 @@ impl Rapier {
         Some(f64::from(if m == 0.0 { rb.mass() } else { m }))
     }
 
-    pub(crate) fn inverse_inertia(&self, j: &Joint) -> f64 {
-        let (at, axis) = match j.a.body.as_deref().and_then(|b| self.handle_of(b)) {
-            Some(h) => {
-                let p = self.world.bodies[h].position();
-                (*p * v3(j.a.point), p.rotation * v3(j.a.axis).normalize())
-            }
-            None => (v3(j.a.point), v3(j.a.axis).normalize()),
-        };
-        let inverse = |e: &End| {
-            let rb = &self.world.bodies[self.handle_of(e.body.as_deref()?)?];
-            if !rb.is_dynamic() {
-                return Some(0.0);
-            }
-            let mp = rb.mass_properties();
-            if j.kind != JointKind::Hinge {
-                return Some(1.0 / f64::from(rb.mass()));
-            }
-            let turn = axis.dot(mp.effective_world_inv_inertia * axis);
-            let off = mp.world_com - at;
-            let d = (off - axis * off.dot(axis)).length();
-            let held = 1.0 / turn + rb.mass() * d * d;
-            Some(f64::from(1.0 / held))
-        };
-        inverse(&j.a).unwrap_or(0.0) + inverse(&j.b).unwrap_or(0.0)
-    }
-
     /// #2240: where body `id`'s weight acts, in the world, m: what its `pose` never reads.
     pub(crate) fn centre_of_mass(&self, id: &str) -> Option<[f64; 3]> {
         Some(back(
@@ -848,34 +824,6 @@ impl Rapier {
         self.aim_links(t);
         self.cap(t);
         self.jams = self.solve_step(t).into_iter().collect();
-    }
-
-    fn cap(&mut self, t: &Targets) {
-        for (id, cap) in &t.caps {
-            let axis = |kind: &JointKind| match kind {
-                JointKind::Hinge => JointAxis::AngX,
-                _ => JointAxis::LinX,
-            };
-            let cap = *cap as f32;
-            if let Some((_, h, kind)) = self.links.iter().find(|(j, _, _)| j == id) {
-                let held = self.world.multibody_joints.get_mut(*h);
-                if let Some(l) = held.and_then(|(mb, link)| mb.link_mut(link)) {
-                    l.joint.data.set_motor_max_force(axis(kind), cap);
-                }
-                continue;
-            }
-            let Some((_, h, kind)) = self.joints.iter().find(|(j, _, _)| j == id) else {
-                continue;
-            };
-            let axis = axis(kind);
-            let now = self.world.impulse_joints.get(*h);
-            if now.and_then(|j| j.data.motor(axis)).is_some_and(|m| m.max_force == cap) {
-                continue;
-            }
-            if let Some(j) = self.world.impulse_joints.get_mut(*h, true) {
-                j.data.set_motor_max_force(axis, cap);
-            }
-        }
     }
 }
 
@@ -1171,7 +1119,18 @@ impl Backend for Rapier {
             if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));
                 let whole = written.map_or(whole, |i| {
-                    MassProperties::new(whole.local_com, whole.mass(), v3(i))
+                    let i = if self.twin == Twin::InertiaOffDiagonalDropped {
+                        let t = deep_canvas_physics::inertia::tensor(&i);
+                        deep_canvas_physics::inertia::Principal::diagonal([t[0], t[1], t[2]])
+                    } else {
+                        i
+                    };
+                    MassProperties::with_principal_inertia_frame(
+                        whole.local_com,
+                        whole.mass(),
+                        v3(i.moments),
+                        rotation(&Rot::Quat(i.frame)),
+                    )
                 });
                 let rb = &mut self.world.bodies[h];
                 rb.set_additional_mass_properties(whole, false);
