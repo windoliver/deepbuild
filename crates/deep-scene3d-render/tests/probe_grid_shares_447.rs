@@ -33,9 +33,7 @@ fn even_grid(sha: &str, l0: f32) -> Arc<Ready> {
     for c in 0..3 {
         cell[c * 4] = l0;
     }
-    for d in 12..18 {
-        cell[d] = 1e9;
-    }
+    cell[12..18].fill(1e9);
     cell[18] = 1.0;
     Arc::new(Ready {
         id: "grid".into(),

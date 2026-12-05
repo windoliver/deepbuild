@@ -377,7 +377,8 @@ fn irradiance(v: &Value, size: Vec3, path: &str) -> Result<Irradiance, Refused> 
         Some(x) => x.as_f64().ok_or(()).or_else(|_| bad(format!("{path}/{k}"))),
     };
     let spacing = num("spacing", 1.0)?;
-    if !(spacing > 0.0)
+    if spacing.is_nan()
+        || spacing <= 0.0
         || size
             .iter()
             .any(|s| (s / spacing).round() > f64::from(MAX_CELLS))
