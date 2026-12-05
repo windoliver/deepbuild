@@ -10,7 +10,7 @@
 //               scripts/npm-launcher.mjs. This platform's deep-hook package is its optional dependency.
 //   deep-hook-<platform>-<arch>/  `@deepbuild/deep-hook-<platform>-<arch>`, for this host's platform and linux-x64 and
 //               linux-arm64: bin/deep-hook, bin/deep-js-list (checks-command's test lister) and SQLite's native module,
-//               and this host's bin/deep-show, the canvas core; built-<platform>-<arch>/ holds them as built, for release-verify.
+//               and this host's bin/deep-show and bin/fonts, the canvas core; built-<platform>-<arch>/ holds them as built.
 // <dir>/stage.json lists the package folders, each with its built tree when it has one.
 //   node scripts/release-stage.mjs --out <dir> --here
 // lays out the same two packages for this host alone, from this checkout as it is already built (no npm ci, no
@@ -194,6 +194,7 @@ for (const [platform, release] of builds) {
       chmodSync(join(dir, name), 0o755);
     }
   }
+  if (sources['deep-show']) for (const dir of [join(hookPkg, 'bin'), built]) copy(join(REPO, 'crates', 'deep-text', 'fonts'), join(dir, 'fonts'));
   writeFileSync(join(hookPkg, 'package.json'), `${JSON.stringify({ name: hookName(platform), version, description: `DeepBuild's deep-hook for ${platform}`, license: root.license, os: [os], cpu: [cpu], files: ['bin'] }, null, 2)}\n`);
   staged.push({ dir: `deep-hook-${platform}`, built: `built-${platform}` });
 }

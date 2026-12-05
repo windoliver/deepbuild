@@ -110,6 +110,7 @@ const core = ['release', 'debug'].map((p) => join(REPO, 'target', p, 'deep-show'
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 if (!hub || !core) fail(`no canvas core is built under ${join(REPO, 'target')}; run cargo build -p deep-show --bin deep-show first`);
 copyFileSync(core, join(tree, relative(REPO, hub), 'dist', 'deep-show'), constants.COPYFILE_FICLONE);
+cpSync(join(REPO, 'crates', 'deep-text', 'fonts'), join(tree, relative(REPO, hub), 'dist', 'fonts'), { recursive: true });
 const PACKAGE_HELPERS = [['@deepbuild/checks-command', 'deep-js-list']];
 for (const [name, bin] of PACKAGE_HELPERS) {
   const dir = [...workspaces].find((w) => readJson(w).name === name);
