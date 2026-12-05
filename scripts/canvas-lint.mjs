@@ -405,7 +405,7 @@ function scanLibm(scope) {
     const binaryHandle = /^\(\s*"CARGO_BIN_EXE_/;
     const ambientModule = /\bstd\s*::\s*(fs|env|net|process|thread|os|backtrace)\b(?:\s*::\s*([A-Za-z_]\w*))?|\b(fs|env|net|process|thread|os|backtrace)\s*::\s*([A-Za-z_]\w*)?/g;
     const ownInput = (module, item, { binary, integrationTest }) =>
-      (binary && module === 'env' && /^args(_os)?$/.test(item ?? '')) || (binary && module === 'fs' && item === 'write') || (module === 'process' && ((binary && item === 'exit') || integrationTest));
+      (binary && module === 'env' && /^args(_os)?$/.test(item ?? '')) || (binary && module === 'fs' && item === 'write') || (binary && module === 'thread' && /^(scope|available_parallelism)$/.test(item ?? '')) || (module === 'process' && ((binary && item === 'exit') || integrationTest));
     const ambientGroup = /\bstd\s*::\s*\{/g;
     const ambientName = /\b(fs|env|net|process|thread|os|backtrace)\b/;
     // An alias of the root itself (`use std as host;`, `extern crate core as machine;`,
@@ -641,15 +641,18 @@ function checkList(thirdParty, list) {
 // that tries to lift one (rustc's E0453) is a finding too (#1432), never a blocked run.
 function runClippy(scope) {
   const members = scope.filter((crate) => crate.member).map((crate) => crate.name);
-  if (members.length) clippyRun(members.flatMap((name) => ['-p', name]), root);
+  const binaryRoots = scope.flatMap((crate) => crate.binRoots);
+  if (members.length) clippyRun(members.flatMap((name) => ['-p', name]), root, null, binaryRoots);
   // Cargo puts clippy only on workspace members (its workspace wrapper), so a path crate outside
   // the workspace is linted as the root of its own, into the same target directory.
   // Inside the crate a disallowed path names (a vendored glam, a stub rand), that path is the
   // definition, not a use, so those findings are the crate's own and skipped.
-  for (const { name, root: crateRoot, member } of scope) if (!member) clippyRun(['--manifest-path', join(crateRoot, 'Cargo.toml'), '--target-dir', join(root, 'target')], crateRoot, name);
+  for (const { name, root: crateRoot, member, binRoots } of scope) if (!member) clippyRun(['--manifest-path', join(crateRoot, 'Cargo.toml'), '--target-dir', join(root, 'target')], crateRoot, name, binRoots);
 }
 
-function clippyRun(cargoArgs, base, own = null) {
+const replyClock = /^use of a disallowed (?:type `std::time::Instant`|method `std::time::Instant::(?:now|elapsed)`)/;
+
+function clippyRun(cargoArgs, base, own = null, binaryRoots = []) {
   // Every target and every feature, so code behind a Cargo feature or a cfg is read too.
   const result = cargo(['clippy', ...cargoArgs, '--all-targets', '--all-features', '--keep-going', '--message-format=json', '--', ...lints.flatMap((lint) => ['-F', lint])]);
   const seen = new Set();
@@ -661,12 +664,14 @@ function clippyRun(cargoArgs, base, own = null) {
     const { message } = event;
     const code = message.code?.code;
     const span = message.spans.find((candidate) => candidate.is_primary) ?? message.spans[0];
-    const where = span ? `${relativeFile(isAbsolute(span.file_name) ? span.file_name : join(base, span.file_name))}:${span.line_start}:${span.column_start} ` : '';
+    const spanFile = span && (isAbsolute(span.file_name) ? span.file_name : join(base, span.file_name));
+    const where = span ? `${relativeFile(spanFile)}:${span.line_start}:${span.column_start} ` : '';
     // E0453: an attribute in the code that tries to lift one of the forbidden lints.
     const lifted = code === 'E0453' && lints.includes(/^\w+\(([\w:]+)\) incompatible with previous forbid/.exec(message.message)?.[1]);
     if (lints.includes(code) || lifted) {
       messages++;
       if (own && !lifted && /`([A-Za-z0-9_]+)::/.exec(message.message)?.[1] === own) continue;
+      if (!lifted && replyClock.test(message.message) && binaryRoots.some((file) => samePath(file, spanFile))) continue;
       const key = `${where}${code}`;
       if (seen.has(key)) continue;
       seen.add(key);
