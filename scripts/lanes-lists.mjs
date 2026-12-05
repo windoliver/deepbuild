@@ -1263,7 +1263,6 @@ const redrafted4688batch8 = [
 ].map(([path, issue]) => [`tests/acceptance/${path}`, `tests/acceptance/${issue}-redraft-4688/`]);
 Object.assign(redrafted, Object.fromEntries(redrafted4688batch8));
 byHand.push(...redrafted4688batch8.map(([path]) => path).filter((path) => path.includes('.test.') && !byHand.includes(path)));
-byHand.push('tests/acceptance/2332/closure-redraft/acceptance.test.mjs');
 redrafted['tests/acceptance/1015-redraft-4644a/budgets.test.ts'] = 'tests/acceptance/1015-redraft-4609/';
 redrafted['tests/acceptance/1015-redraft-4644a/helpers.ts'] = 'tests/acceptance/1015-redraft-4609/';
 byHand.push('tests/acceptance/1015-redraft-4644a/budgets.test.ts');
