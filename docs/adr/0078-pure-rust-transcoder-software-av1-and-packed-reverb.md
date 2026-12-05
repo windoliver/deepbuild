@@ -20,8 +20,9 @@ Status: accepted (#4380).
   target), and the encode job encodes AV1 with `rav1e`. Both are pure Rust. The encode job muxes the samples with the
   same writer as the macOS H.264 path, which keeps each frame's own duration, so every time reads back exactly. On
   wasm32 neither is built.
-- The reverb runs its sixteen combs four at a time with `wide`'s `f32x4`. Each sample's sum and its feedback use the
-  same operations in the same order as the frame-by-frame form, so the output and the state are bit-identical to it.
+- The reverb runs its sixteen combs four at a time with `wide`'s `f32x4`. Each sample's sum, its feedback and #4399's
+  flush use the same operations in the same order as the frame-by-frame form, so the output and the state are
+  bit-identical to it, and a packed state with a non-finite sample or store is refused.
   A run is at most 128 frames and never longer than the shortest delay line.
 - The reverb's state is packed into little-endian bytes: counts, then per line its length, read position, store and
   samples. In the kit's JSON it is a base64 string, so it holds no number arrays and every f32 reads back bit for bit.
@@ -37,6 +38,10 @@ Status: accepted (#4380).
   form, so it isn't kept. What remains is the 4 × 4 transposes between line-major delay lines and lane-per-line
   feedback; removing them needs interleaved loads and stores (`ld4`, `st4`) or wider vectors, which `wide` doesn't
   offer and the canvas lint's ban on `unsafe` and the `arch` module rules out.
+- #4399 then flushed every comb store and write under 1e-20 to zero, sample by sample. The four-wide comb keeps that
+  flush bit for bit, but it puts an absolute value, a compare and a select inside each lane's feedback chain, and four
+  vector chains can't hide that latency the way the scalar form's sixteen chains do: by CPU time the reverb now takes
+  0.54 to 0.64 s for ten minutes against the unflushed base's 0.58 to 0.69 s, about 1.1 times.
 - The packed state is 5.8 times smaller than the JSON it replaces. Lossless packing of the samples (deflate, LZMA,
   byte shuffles) reaches about 7 times, so a bit-exact checkpoint can't be 10 times smaller. The owner lowered #4380's
   target to 5 times on 2026-12-04.
