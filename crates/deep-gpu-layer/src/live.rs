@@ -2897,9 +2897,20 @@ mod tests {
         let evidence: Value =
             serde_json::from_str(include_str!("../../../docs/evidence/1903/envelope.json"))
                 .expect("the #1903 evidence");
-        // The 659 MB it held, less the 101,842,944 B a mirror at half the internal size gave back.
-        let held = evidence["reply"]["fixtures"][0]["gpu_memory"]["peak_bytes"].as_u64();
-        let held = held.expect("the device's peak") - 101_842_944;
+        let readings: Value =
+            serde_json::from_str(include_str!("../../../docs/evidence/4797/readings.json"))
+                .expect("the #4797 readings");
+        let reading = |i: usize| {
+            let r = &readings[i];
+            let px = r["pixels"][0].as_f64().zip(r["pixels"][1].as_f64());
+            let px = px.map(|(w, h)| w * h).expect("its size");
+            let peak = r["gpu_memory"]["peak_bytes"].as_f64();
+            (px, peak.expect("the device's peak"))
+        };
+        let ((big_px, big), (small_px, small)) = (reading(0), reading(1));
+        // Full screen is past the cap: its bytes lie on the line through two sizes the device plays.
+        let full_px = 3456.0 * 2234.0;
+        let held = (small + (big - small) * (full_px - small_px) / (big_px - small_px)) as u64;
         let look: Value = serde_json::from_str(include_str!(
             "../../../tests/acceptance/1903/fixtures/look.json"
         ))
