@@ -33,6 +33,7 @@ mod holds;
 mod local;
 mod matching;
 mod remote;
+mod rules_bin;
 mod session_start;
 mod spool_file;
 mod tables;
@@ -230,10 +231,9 @@ struct Rules {
 /// Why rules.json can't be read when it is missing though setup finished (#1856): setup wrote it, so it was removed.
 const REMOVED: &str = "was removed after setup (`deep setup` writes it again)";
 
-/// ~/.deepbuild/rules.json, `{"v": 1, "entries": {<name>: guard@1}, "classes": {<tool>: <class>}}`; nothing when it
-/// is missing before setup has finished, and why not when it was removed since, can't be read or isn't that shape.
-/// Other members are the hub's. Each entry's planted call and twin are in proofs.json beside it, which deep-hook never
-/// opens (#2695); a rules.json an older hub wrote still holds them, and they are parsed with it until the next install.
+/// ~/.deepbuild/rules.json, `{"v": 1, "entries": {<name>: guard@1}, "classes": {<tool>: <class>}}`, taken from rules.bin
+/// while that holds its digest (#4395); nothing when it is missing before setup has finished, and why not when it was
+/// removed since, can't be read or isn't that shape. Other members are the hub's, proofs.json's too in an older one (#2695).
 fn rules() -> Result<Rules, String> {
     // The planted wrong program for #304's AC1 reads no entry: its one rule is compiled in.
     if cfg!(feature = "plant-compiled-rule") {
@@ -249,7 +249,7 @@ fn rules() -> Result<Rules, String> {
         }
         Err(error) => return Err(format!("can't be read: {error}")),
     };
-    let rules = parse(&text).map_err(|_| "isn't JSON".to_string())?;
+    let rules = rules_bin::read(&home(), &text)?;
     let Some(Value::Object(entries)) = member(&rules, "entries") else {
         return Err("has no entries object".to_string());
     };

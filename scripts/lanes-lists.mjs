@@ -1230,3 +1230,10 @@ const redrafted4688 = [
 ];
 Object.assign(redrafted, Object.fromEntries(redrafted4688));
 byHand.push(...redrafted4688.map(([path]) => path));
+redrafted['tests/acceptance/238/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
+redrafted['tests/acceptance/238-redraft-4663-b/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
+byHand.push('tests/acceptance/238/budgets.test.ts', 'tests/acceptance/238-redraft-4663-b/budgets.test.ts');
+redrafted['tests/acceptance/1015-redraft-4644a/budgets.test.ts'] = 'tests/acceptance/1015-redraft-4609/';
+redrafted['tests/acceptance/1015-redraft-4644a/helpers.ts'] = 'tests/acceptance/1015-redraft-4609/';
+byHand.push('tests/acceptance/1015-redraft-4644a/budgets.test.ts');
+redrafted['tests/acceptance/4291/ac6-budgets.test.ts'] = 'tests/acceptance/4291-redraft2-merge-base/';

@@ -11,7 +11,9 @@ pub mod cut;
 pub mod doc;
 pub mod fast;
 pub mod golden;
+pub mod inertia;
 pub mod kit;
+pub mod limits;
 pub mod module;
 pub mod motor;
 pub mod nav;
@@ -44,10 +46,21 @@ pub const PLANTED: [&str; 11] = [
     "play_bake_poses_only",
 ];
 
+pub const SPEED_PLANTED: [&str; 7] = [
+    "angular_velocity_in_rad",
+    "joint_velocity_reads_coordinate",
+    "joint_velocity_reads_zero",
+    "joint_velocity_crossing_at_step",
+    "joint_velocity_on_any_joint",
+    "joint_velocity_from_last_step",
+    "step_hash_holds_joint_velocity",
+];
+
 static PLANTED_NOW: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
 
 pub fn plant(name: Option<&str>) {
-    let found = name.and_then(|n| PLANTED.iter().find(|p| **p == n).copied());
+    let known = || PLANTED.iter().chain(SPEED_PLANTED.iter());
+    let found = name.and_then(|n| known().find(|p| **p == n).copied());
     *PLANTED_NOW.lock().unwrap_or_else(|e| e.into_inner()) = found;
 }
 
