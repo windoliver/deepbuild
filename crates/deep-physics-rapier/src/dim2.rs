@@ -44,6 +44,7 @@ pub(crate) struct World2 {
     hit_threshold: f32,
     /// What the last step wrote.
     pub(crate) last: Vec<Raw>,
+    pub(crate) solved: std::time::Duration,
     uses: HashMap<ColliderHandle, (u32, u32)>,
     found: Before,
     pub(crate) twin: Twin,
@@ -270,7 +271,7 @@ impl World2 {
         self.plant_nan();
         let mut before = std::mem::take(&mut self.found);
         self.before(&mut before);
-        self.world.step();
+        crate::timed(&mut self.solved, || self.world.step());
         self.step += 1;
         self.last = self.gather(&before);
         self.found = before;

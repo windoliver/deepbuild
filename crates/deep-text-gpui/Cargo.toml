@@ -15,8 +15,10 @@ gpui = ["dep:gpui-kit"]
 
 [dependencies]
 deep-text = { path = "../deep-text" }
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 # #1479: glyph outlines flatten and bucket by zoom as any path does.
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 # #1431: the text cache's gauges.
 deep-canvas = { path = "../deep-canvas" }
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", optional = true }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["assets", "x11"], optional = true }
