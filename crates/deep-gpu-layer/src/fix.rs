@@ -212,7 +212,7 @@ fn measured(
     let memo = app.memo.clone();
     app.worker.run(move |state| {
         let device = state.gpu.recover().map_err(|e| refused("no_device", e))?;
-        let runs = budget::measure(
+        let (runs, shared) = budget::measure(
             &state.gpu,
             device,
             &args,
@@ -221,7 +221,13 @@ fn measured(
             &mut Labels::sharing(memo),
             planted,
         )?;
-        let r = budget::result(&judged.limits, &runs[1..], judged.reference, planted);
+        let r = budget::result(
+            &judged.limits,
+            &runs[1..],
+            &shared,
+            judged.reference,
+            planted,
+        );
         let mut p95s: Vec<f64> = match r["limits"]["gpu"]["runs"].as_array() {
             Some(runs) => runs
                 .iter()
