@@ -19,8 +19,8 @@ function checkerOp(): JsonObject {
       steps: {
         p: step('position@1', { space: 'world' }), px: step('split@1', { x: 'p', pick: 'x' }), pz: step('split@1', { x: 'p', pick: 'z' }),
         sx: step('mul@1', { a: 'px', b: 10 }), sz: step('mul@1', { a: 'pz', b: 10 }), fx: step('floor@1', { x: 'sx' }), fz: step('floor@1', { x: 'sz' }),
-        cells: step('add@1', { a: 'fx', b: 'fz' }), half: step('mul@1', { a: 'cells', b: 0.5 }), odd: step('fract@1', { x: 'half' }), isOdd: step('gt@1', { a: 'odd', b: 0.25 }),
-        level: step('select@1', { f: 1, t: 0.25, cond: 'isOdd' }), filter: step('compose@1', { x: 'level', y: 'level', z: 'level' }),
+        cells: step('add@1', { a: 'fx', b: 'fz' }), half: step('mul@1', { a: 'cells', b: 0.5 }), odd: step('fract@1', { x: 'half' }), is_odd: step('gt@1', { a: 'odd', b: 0.25 }),
+        level: step('select@1', { f: 1, t: 0.25, cond: 'is_odd' }), filter: step('compose@1', { x: 'level', y: 'level', z: 'level' }),
       },
       outputs: { shadow_filter: 'filter' },
     },

@@ -1,12 +1,12 @@
-# #448's blind redraft: lux read scene-referred, the sphere sized by its diameter
+# #448's blind redraft: lux read scene-referred, the sphere sized by its diameter, step IDs in lowercase
 
 Redrafted blind at `2dbca067f` (the base `2d3d772a4` plus the first suite in `../448`) from issue #448, AGENTS.md and
 the first suite, by a job that never saw an implementation of #448, any other worktree, branch, stash or pull request.
-Nothing under `../448` is edited; these four files stand beside it for the owner to swap in.
+Nothing under `../448` is edited; these five test files stand beside it for the owner to swap in.
 
 ## What it redrafts, and why
 
-Four of the first suite's criteria rest on two assumptions the base contradicts:
+Five of the first suite's criteria rest on three assumptions the base contradicts:
 
 1. **The `linear` target is scene-referred.** view3d writes `targets: ['linear']` in
    `crates/deep-gpu-layer/src/view3d/captured.rs` from the radiance before the look's exposure, so the look passed with
@@ -18,13 +18,19 @@ Four of the first suite's criteria rest on two assumptions the base contradicts:
    ignores `radius`. The first suite's `sphere(1, …)` draws a sphere of radius 0.5 while `hitNormal` intersects one of
    radius 1, so the pixels it judges aren't the sphere's normals. Here the sphere is `sphereOfRadius(1, …)`, which sets
    `size: [2, 2, 2]`, and `hitNormal` intersects radius 1.
+3. **An operator's step ID is lowercase letters, digits and `_`.** The base's operator check
+   (`crates/deep-canvas-effects/src/graph.rs`, line 713 at `2dbca067f`) refuses any other ID as `operator_compile` with
+   "operator_type: a step ID is lowercase letters, digits and _". The first suite's checker operator, in AC4 and AC11,
+   names a step `isOdd`, so a correct program refuses the checker document before it draws. Here that step is `is_odd`;
+   no other step ID or value changes.
 
 | Criterion | File | Changed from `../448` |
 |---|---|---|
 | AC3 `#448.b2d43c5b` | `ac3-colored-shadows.test.ts` | absolute lux under the panes, the box, the leaf and on the card read scene-referred |
-| AC4 `#448.a80cc996` | `ac4-caustic-filter.test.ts` | the checker's and the filter of 2's lux read scene-referred |
+| AC4 `#448.a80cc996` | `ac4-caustic-filter.test.ts` | the checker's and the filter of 2's lux read scene-referred; the checker's step `isOdd` renamed `is_odd` |
 | AC7 `#448.f0497754` | `ac7-area-closed-forms.test.ts` | closed-form lux and the 0 lx behind the plane read scene-referred |
 | AC9 `#448.c63c10d9` | `ac9-sky-ambient.test.ts` | the sphere sized by `size` 2 for radius 1 (it already read π L, unscaled) |
+| AC11 `#448.b21c12c5` | `ac11-taste.test.ts` | only the checker's step `isOdd` renamed `is_odd`; it writes the same fifteen pictures to `docs/evidence/448/` and reads the same `tests/acceptance/448/TASTE.json` with the same fields (`../448/README.md`, The taste call), so one taste call serves both suites |
 
 Everything else is the first suite's, token for token: the fixtures, the cameras, the issue's expected values
 (8,000 / 4,000 / 6,000 and 4,800 / 3,200 / 2,400 lx, 9,000 / 7,000 / 8,000, 10,000 on the card; 10,000 and 2,500 lx at

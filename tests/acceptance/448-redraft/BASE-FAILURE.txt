@@ -46,3 +46,27 @@
 # that accepts it is still owed, on the implementation.
 #
 #   node node_modules/typescript/bin/tsc -p tests/acceptance/448-redraft/tsconfig.json: exit 0.
+#
+# Second run, after the checker's step `isOdd` was renamed `is_odd` (AC4) and ac11-taste.test.ts was added (AC11): only
+# the changed files, once, with this tree's deep-gpu already built.
+#
+#   ... node node_modules/vitest/vitest.mjs run --root tests/acceptance/448-redraft --no-file-parallelism --testTimeout=600000 \
+#   ac4-caustic-filter ac11-taste
+#
+# Started 15:37 local at load 34.6 70.7 85.5, ended 15:37 at load 38.7 68.9 84.5 (22.5 s). 2 files failed, 3 tests failed
+# (exit 1).
+#
+# AC4 #448.a80cc996
+#   FAIL  a checker filter throws 10,000 and 2,500 lx ...: `shadow: colored` is refused before the operator is reached:
+#         caustic call 0 was answered, not refused: {"code":"out_of_range","reason":"items/glass/params/shadow"}
+#   FAIL  a filter applied in the color pass and an unclamped filter each fail ...:
+#         deep-gpu run --planted shadow_filter_in_color_pass exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}; exit 2
+#
+# AC11 #448.b21c12c5
+#   FAIL  the run writes the glazed hall, the colored panes, the caustic checker ...: the glazed hall was drawn and its
+#         picture written; then `shadow: colored` is refused at the panes:
+#         colored-panes.png was answered, not refused: {"code":"out_of_range","reason":"items/mat_a/params/shadow"}
+#         The base's hall-glazed.png this left in docs/evidence/448/ was deleted after the run; it is not committed.
+#
+# So the base refuses `shadow: colored` before any operator check, as expected; the step rename can't be seen failing or
+# passing here, only on a program that accepts `shadow: colored`.
