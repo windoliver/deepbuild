@@ -426,7 +426,7 @@ pub(crate) fn compile(
         label: Some("scene3d material operator"),
         entries: &entries,
     });
-    let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
+    let scope = pushed(d);
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some("scene3d material operator"),
         source: wgpu::ShaderSource::Wgsl(source.into()),
@@ -477,7 +477,7 @@ pub(crate) fn compile(
             "op_shadow_fs",
         )
     });
-    if let Some(e) = block_on(scope.pop()) {
+    if let Some(e) = scope.and_then(|s| block_on(s.pop())) {
         return Err(format!("the device rejects its pipeline: {e}"));
     }
     let values = interp::inputs(&checked, &BTreeMap::new(), &BTreeMap::new());
@@ -525,6 +525,19 @@ pub(crate) fn compile(
 /// An error scope's result, which resolves at once on a device whose work is polled. In the web
 /// player (#172) a scope resolves only once the page's one thread yields, so it isn't waited for:
 /// the device's uncaptured-error handler reports what it would have caught.
+#[cfg(target_arch = "wasm32")]
+fn pushed(_: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
+    None
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn pushed(d: &wgpu::Device) -> Option<wgpu::ErrorScopeGuard> {
+    Some(deep_gpu::device::push_scope(
+        d,
+        wgpu::ErrorFilter::Validation,
+    ))
+}
+
 #[cfg(target_arch = "wasm32")]
 fn block_on<T, F: std::future::Future<Output = Option<T>>>(_: F) -> Option<T> {
     None
