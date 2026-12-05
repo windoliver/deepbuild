@@ -242,7 +242,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         memo: None,
         clock_ms: None,
     };
-    let labels = &mut crate::scene::Labels::new();
+    let labels = &mut crate::scene::Labels::unplaced();
     let scene = crate::scene::evaluate_any(doc, t, &look, labels, None, fills)
         .map_err(|r| OpError::new(r.code, r.path))?;
     let policy = light::policy_by(&scene.lights, &scene.camera, tie);

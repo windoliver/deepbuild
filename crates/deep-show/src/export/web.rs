@@ -439,7 +439,16 @@ fn gpu_needs(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Value {
     } else {
         vec![]
     };
-    json!({"features": features, "any_of": any_of, "limits": {}})
+    let answers = doc["items"].as_object().into_iter().flatten().any(|(_, i)| {
+        i["kind"] == "gpu.material@1"
+            && ["light", "ambient"].iter().any(|r| i["params"].get(*r).is_some())
+    });
+    let limits = if answers {
+        json!({"maxStorageBuffersPerShaderStage": 9})
+    } else {
+        json!({})
+    };
+    json!({"features": features, "any_of": any_of, "limits": limits})
 }
 
 /// A map's size and whether it can become a block format: a KTX2 map of whole 4 × 4 blocks with

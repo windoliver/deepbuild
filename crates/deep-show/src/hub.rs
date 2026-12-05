@@ -62,6 +62,8 @@ pub enum Planted {
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
+    ProveReadsCurrentChoice,
+    HatchSeedFollowsPlayback,
     PresentsUnnamedRemoval,
     DiffsItemsOnly,
     InlinesEveryIssue,

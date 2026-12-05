@@ -67,6 +67,7 @@ pub struct Labels {
     /// #381 AC1's wrong program (`deep-gpu run --planted label_mask`): the base's path, each label
     /// shaped at a fixed em for a mask of its own, with nothing placed in the atlas.
     pub fixed_em: bool,
+    placed: bool,
     /// #450: whole trails' samples, taken once at check and kept by their source chain's key for
     /// the session that evaluates the scene, so a frame never takes them again.
     pub(crate) trails: crate::trail::Held,
@@ -94,9 +95,17 @@ impl Labels {
             copies: 0,
             runs: BTreeMap::new(),
             fixed_em: false,
+            placed: true,
             trails: BTreeMap::new(),
             places: Default::default(),
             memo,
+        }
+    }
+
+    pub fn unplaced() -> Self {
+        Labels {
+            placed: false,
+            ..Self::new()
         }
     }
 
@@ -191,7 +200,7 @@ impl Labels {
         em_px: f64,
         world: bool,
     ) {
-        if self.fixed_em {
+        if self.fixed_em || !self.placed {
             return;
         }
         let raster = if world {

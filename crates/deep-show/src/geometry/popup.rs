@@ -407,9 +407,38 @@ pub(crate) fn lowered(doc: &Value, t: i64) -> Option<Value> {
         .filter(|(_, i)| matches!(kind_of(i), SPREAD | CARD))
         .map(|(id, _)| format!("items/{id}/"))
         .collect();
+    let reads_folded = |e: &Value| {
+        (e.get("vars").and_then(Value::as_object).into_iter().flatten()).any(|(_, v)| {
+            v.as_str()
+                .is_some_and(|s| folded_kinds.iter().any(|f| s.starts_with(f.as_str())))
+        })
+    };
+    let pinned: Vec<String> = (doc.get("drivers").and_then(Value::as_object).into_iter())
+        .flatten()
+        .filter(|(_, e)| reads_folded(e))
+        .filter_map(|(_, e)| e.get("target").and_then(Value::as_str).map(str::to_string))
+        .collect();
     let items = out.get_mut("items")?.as_object_mut()?;
     items.retain(|_, i| !matches!(kind_of(i), SPREAD | CARD));
     items.extend(made);
+    if !pinned.is_empty() {
+        let placed = deep_canvas_scene3d::scene::placed_at(doc, t).unwrap_or_default();
+        for target in &pinned {
+            let mut parts = target.splitn(4, '/').skip(1);
+            let (Some(id), Some(section)) = (parts.next(), parts.next()) else {
+                continue;
+            };
+            let at_t = placed.iter().find(|(p, _, _)| p == id);
+            if let (Some((_, item, _)), Some(own)) = (at_t, items.get_mut(id)) {
+                if let Some(v) = item.get(section) {
+                    own[section] = v.clone();
+                }
+            }
+        }
+    }
+    if let Some(drivers) = out.get_mut("drivers").and_then(Value::as_object_mut) {
+        drivers.retain(|_, e| !reads_folded(e));
+    }
     for section in ["channels", "drivers"] {
         if let Some(entries) = out.get_mut(section).and_then(Value::as_object_mut) {
             entries.retain(|_, e| {
