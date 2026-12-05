@@ -12,6 +12,10 @@
     {
       "kind": "unwrap",
       "tool": "planar-unwrap@1.0.0"
+    },
+    {
+      "kind": "unwrap",
+      "tool": "xatlas@1.0.0"
     }
   ],
   "requires": {

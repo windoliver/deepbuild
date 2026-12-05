@@ -172,7 +172,9 @@ impl Run {
             let step = occurrence::step_flicks(&w) as u64;
             let t = frame.map(|j| j.saturating_mul(flicks as u64));
             let (at, to) = t.map_or((to, to), |t| (t / step, t.div_ceil(step)));
-            let (w, mut b) = self.restored(world, nearest(&bake, at).as_ref())?;
+            let before = deep_canvas_physics::reading::steps_a_change_read_spans(&w);
+            let restored = nearest(&bake, at.saturating_sub(before));
+            let (w, mut b) = self.restored(world, restored.as_ref())?;
             let from = b.read().step;
             let read =
                 series(call, &b, &w).ok_or_else(|| json!({"ok": false, "code": "bad_input"}))?;
