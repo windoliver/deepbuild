@@ -1,5 +1,5 @@
 {
-  "crates/deep-codecs/src/apple.rs": 36,
+  "crates/deep-codecs/src/apple.rs": 34,
   "crates/deep-codecs/src/apple/decoder.rs": 19,
   "crates/deep-codecs/src/apple/encoder.rs": 30,
   "crates/deep-codecs/src/apple/still.rs": 12,
@@ -11,7 +11,7 @@
   "crates/deep-codecs/src/flac.rs": 37,
   "crates/deep-codecs/src/lib.rs": 85,
   "crates/deep-codecs/src/live.rs": 33,
-  "crates/deep-codecs/src/maps.rs": 49,
+  "crates/deep-codecs/src/maps.rs": 46,
   "crates/deep-codecs/src/maps/cutout.rs": 28,
   "crates/deep-codecs/src/mkv.rs": 11,
   "crates/deep-codecs/src/mov.rs": 71,

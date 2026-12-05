@@ -13,6 +13,8 @@ rust-version = "1.95"
 # reversed Z with an infinite far plane; an object-ID target carries each item's pick ID; one
 # output pass applies the look's exposure and tone map and encodes sRGB into the slot.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 # A material operator's checked graph and the core's WGSL for it (#429).
 deep-canvas-effects = { path = "../deep-canvas-effects" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
@@ -38,6 +40,14 @@ sha2 = "0.10"
 naga = { version = "30", default-features = false, features = ["wgsl-in"] }
 
 # Issue #2657: the acceptance tests, written blind in tests/acceptance/2657.
+[[test]]
+name = "acceptance_4388_sliver"
+path = "../../tests/acceptance/4388/sliver.rs"
+
+[[test]]
+name = "acceptance_4388_thin"
+path = "../../tests/acceptance/4388/thin.rs"
+
 [[test]]
 name = "acceptance_2657_side_meshes"
 path = "../../tests/acceptance/2657/side_meshes.rs"

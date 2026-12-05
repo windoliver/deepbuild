@@ -434,7 +434,8 @@ export function fingerprint() {
 // the reference Macs, is INCONCLUSIVE with the five runs attached. So is any run that left under one core idle, or whose
 // idle cores weren't read: a loaded run counts neither way (design: How we know version 0 works; #4609). idle is one
 // idleSince reading per run, in thousandths of a core; loads, one { start, end } per run, is a reading that decides nothing.
-export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle }) {
+export const GPU_OTHERS_LINE = 0.05;
+export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle, others }) {
   if (!Array.isArray(runs) || runs.length !== 5 || runs.some((run) => !Number.isFinite(run) || run < 0))
     return { status: 'BLOCKED', limit, runs, reason: `a limit is judged on five readings taken after warm-up, got ${JSON.stringify(runs)}` };
   const margin = Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit);
@@ -446,6 +447,13 @@ export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle }) {
     off.push(`the cores weren't read: each run's idle cores over it are ${JSON.stringify(idle ?? null)}, not ${runs.length} readings`);
   else off.push(...idle.flatMap((cores, k) => (cores < 1000 ? [`run ${k + 1} left ${cores / 1000} cores idle (${cores} thousandths), under one core: loaded`] : [])));
   if (off.length) return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `a reading, not a budget result: off the reference Macs (${referenceNames}; mains power, Low Power Mode off, thermal state nominal): ${off.join('; ')}` };
+  if (others !== undefined) {
+    const each = Array.isArray(others) && others.length === runs.length ? others : runs.map(() => ({ unread: 'no reading for the run' }));
+    const unread = each.flatMap((run, k) => (Number.isFinite(run?.share) ? [] : [`run ${k + 1}: ${run?.unread ?? 'no reading'}`]));
+    if (unread.length) return { status: 'INCONCLUSIVE', limit, runs, margin, others: each, reason: `the GPU's other users weren't read (${unread.join('; ')}), so no GPU time counts` };
+    const shared = each.flatMap(({ share, top }, k) => (share > GPU_OTHERS_LINE ? [`run ${k + 1}'s gpu_others is ${share.toFixed(2)}${top ? `, most by ${top.command}` : ''}`] : []));
+    if (shared.length) return { status: 'INCONCLUSIVE', limit, runs, margin, others: each, reason: `${shared.join('; ')}: over the line of ${GPU_OTHERS_LINE}, another process's GPU work is in the time, so the run doesn't count` };
+  }
   if (runs.every((run) => run <= limit)) return { status: 'PASS', limit, runs, margin };
   if (runs.every((run) => run > limit * (1 + margin))) return { status: 'FAIL', limit, runs, margin, reason: `all five runs are over ${limit} by more than the ${(margin * 100).toFixed(1)}% margin` };
   return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `the five runs are neither all within ${limit} nor all over it by more than the ${(margin * 100).toFixed(1)}% margin` };

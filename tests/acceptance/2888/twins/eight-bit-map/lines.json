@@ -1,0 +1,23 @@
+{
+  "crates/deep-scene3d-render/src/scene3d.wgsl": [
+    {
+      "find": [
+        "fn shadow_fs(in: MeshOut) {",
+        "    if ((in.flags & CUT) != 0u && cut_hides(in.world))",
+        "        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {",
+        "        discard;",
+        "    }",
+        "}"
+      ],
+      "wrong": [
+        "fn shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {",
+        "    if ((in.flags & CUT) != 0u && cut_hides(in.world))",
+        "        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {",
+        "        discard;",
+        "    }",
+        "    return clamp(round(in.pos.z * 255.0) / 255.0, 0.0, 1.0);",
+        "}"
+      ]
+    }
+  ]
+}

@@ -50,9 +50,10 @@ use serde_json::{json, Map, Value};
 
 use crate::drawn::Page;
 use crate::groups::Clock;
-use crate::marks2d::{close2, drawn_type, open2, packs_of, page_of, show, Frame2, Marks2, Mix2};
+use crate::marks2d::{close2, open2, show, Frame2, Marks2, Mix2};
+use crate::marks2d_call::{drawn_type, packs_of, page_of};
 use crate::regions::{Seen, Timeline, Volume};
-use crate::view3d::{png, write_named};
+use crate::view3d_reply::{png, write_named};
 use crate::{frames, parity, refused, App, Planted};
 
 const FLICKS_PER_SECOND: i64 = 705_600_000;
@@ -316,7 +317,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
         .as_object()
         .cloned()
         .ok_or_else(|| bad("doc is an object"))?;
-    let size = crate::view3d::pair(&doc["size"])
+    let size = crate::view3d_args::pair(&doc["size"])
         .filter(|s| s[0] > 0 && s[1] > 0)
         .ok_or_else(|| bad("doc: size is [w, h]"))?;
     let is_camera = |i: &Value| i["kind"].as_str().is_some_and(|k| k.starts_with("camera@"));
@@ -775,7 +776,7 @@ fn run(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
                 bytes = keep.then_some(image);
             }
             if let Some(e) = error.lock().unwrap_or_else(|e| e.into_inner()).take() {
-                return Err(e);
+                return Err(e.into());
             }
             let win = app.window.as_ref().expect("opened");
             win.present(&mut app.cx);

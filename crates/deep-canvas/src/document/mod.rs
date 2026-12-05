@@ -17,6 +17,7 @@
 //! - [`Issue`] and [`Notice`], as the check writes them.
 
 mod apply;
+pub mod arena;
 mod check;
 mod chunks;
 mod close;
@@ -48,7 +49,7 @@ pub use check::{
 };
 pub use chunks::each_index;
 pub use close::{field_names, kind_names, owners, undeclared};
-pub use merge::{merge, merge_as, Merged};
+pub use merge::{merge, merge_as, merge_as_timed, merge_timed, Merged};
 pub use order::key_between;
 pub use packs::{Expansion, Pack, PackId, Packs, Planted as PackPlanted};
 pub use referrers::Referrers;
@@ -184,6 +185,7 @@ pub const ITEM_KEYS: &[&str] = &[
     "relations",
     // Object: hidden view (#290): `{opacity: channel = 0, color: role | base = base}`.
     "hidden_view",
+    "anchors",
 ];
 
 /// Whether `<group>/<name>` is one of an item's own channels: a field of its `adjust`, or its

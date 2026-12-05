@@ -134,6 +134,7 @@ pub struct CheckOptions {
     pub unit_float_textures: bool,
     pub mul_two_corners: bool,
     pub source: crate::source::Plants,
+    pub table: Option<&'static crate::table::Override>,
 }
 
 struct Ctx<'a> {
@@ -1265,8 +1266,7 @@ impl Ctx<'_> {
             Ty::Mat(n) => f64::from(*n) * f64::from(*n),
             _ => 1.0,
         };
-        self.weight +=
-            table::costed(def, self.options.noise_weight_halved, lanes_of(out)) * f64::from(trips);
+        self.weight += table::costed(def, &self.options, lanes_of(out)) * f64::from(trips);
         self.fetches += def.fetches * trips;
         let floats = |t: &Ty| {
             matches!(

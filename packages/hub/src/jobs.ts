@@ -32,7 +32,7 @@ import type { PlanInput, PlanStep } from '@deepbuild/asks';
 import type { BudgetInput, Outcome, RunRequest } from '@deepbuild/budget';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { SendBoundary, SendRequest, Receipt } from '@deepbuild/evidence';
-import type { ExtensionHost } from '@deepbuild/extension-host';
+import { kept, type ExtensionHost } from '@deepbuild/extension-host';
 import { ulid } from '@deepbuild/record';
 import type { Used } from '@deepbuild/supervisor';
 import type { RunningJob } from './rows.js';
@@ -291,6 +291,14 @@ export class Jobs {
         where: 'the private runner, outside the public repo', why: `${kind} runs an outside tool only through the private runner`, proves: `deep_job listing ${tool} for ${kind}`,
       });
     }
+    if (typeof tool === 'string' && PINNED.test(tool) && !pinned && held.descriptor.outside) {
+      return this.blocked(`outside ${kind} ${tool}`, {
+        cause: `${kind} runs ${tool} as a tool you install, which DeepBuild never bundles or downloads, and no installed package holds ${tool}; nothing ran`,
+        question: `${tool} can't run for ${kind}: no installed package holds it, and DeepBuild never bundles or downloads it. Install it?`,
+        steps: [`Install ${tool} on this machine, with a package that joins it to ${kind} through deep.registerJobTool`, `Run the job on ${tool} again`],
+        where: 'this machine', why: `${kind} runs only a tool you install, as its own process`, proves: `deep_job listing ${tool} for ${kind}`,
+      });
+    }
     if (typeof tool !== 'string' || !PINNED.test(tool) || !pinned) {
       return refused(`deep_job runs only a tool of ${kind} pinned by name@version as its list names one (${held.tools.map((t) => t.tool).join(', ') || 'none qualified'}); ${JSON.stringify(tool)} isn't one, and nothing ran`);
     }
@@ -323,6 +331,7 @@ export class Jobs {
         if (typeof i.path !== 'string' || !isAbsolute(i.path)) return refused(`the input ${name} is a file, by its SHA-256 in the evidence store or its absolute path`);
         try { file = new Uint8Array(await readFile(i.path)); } catch (e) { return refused(`the input ${name} can't be read: ${message(e)}`); }
       }
+      try { file = kept(held.descriptor.schema.inputs[name]?.keep, file); } catch (e) { return refused(`the input ${name}: ${message(e)}`); }
       if (many(name)) (bytes[name] as Uint8Array[]).push(file);
       else bytes[name] = file;
     }
@@ -579,7 +588,7 @@ export class Jobs {
     };
     const base = digest(parts as JsonValue);
     const pinned = build !== null && (this.d.plant === 'job-key-keeps-triple' || (!same && this.d.plant !== 'job-key-no-triple'));
-    return { key: pinned ? digest({ ...parts, triple: this.d.triple, build } as JsonValue) : base, base };
+    return { key: pinned ? digest({ ...parts, triple: this.d.triple, ...(this.d.plant !== 'job-key-no-build' && { build }) } as JsonValue) : base, base };
   }
   /**
    * The files of a job off the machine through the evidence store's send, each under its origin rule: one an agent put

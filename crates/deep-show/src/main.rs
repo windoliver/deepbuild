@@ -892,11 +892,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         _ => return None,
     };
     if let Some(body) = body {
-        return Some(Call::Patch(Box::new(PatchCall {
-            via,
-            doc: doc()?,
-            body,
-        })));
+        return Some(Call::Patch(Box::new(PatchCall::new(via, doc()?, body, c))));
     }
     let include = match c.get("include") {
         None => vec![Include::Issues],
@@ -1400,6 +1396,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_parents_only" => Planted::RefsParentsOnly,
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
+                "prices_pixels_alone" => Planted::PricesPixelsAlone,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -2398,7 +2395,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     }
     let sealed = registry.seal();
     hub::INTERFACE_RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let sealed = sealed?;
+    let sealed = sealed?.lend(deep_effects_source::front_end());
     kit::ledger::admit(&sealed)?;
     // #412: a build whose sheet passes 32 KB is refused, naming the entries whose lines put it
     // past and the bytes over.
@@ -2675,15 +2672,7 @@ fn main() {
     };
     // The cost model reads its coefficients before any scenario: a file a debug build measured
     // answers none.
-    let coefficients = match costs::coefficients(costs.as_deref()) {
-        Ok(c) => c,
-        Err(refused) => {
-            let line = json!({"ok": false, "code": "costs_refused", "profile": refused.profile, "what": refused.what});
-            let _ = writeln!(out, "{line}");
-            let _ = out.flush();
-            std::process::exit(2);
-        }
-    };
+    let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),

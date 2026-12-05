@@ -10,7 +10,8 @@
 //! `joints` come with breakables and are refused, naming the issue that brings them.
 
 use super::*;
-use deep_canvas_physics::backend::State;
+use deep_canvas_physics::backend::{Backend, State};
+use deep_canvas_physics::limits;
 use deep_canvas_physics::occurrence::Payload;
 use deep_canvas_physics::through::Through;
 use rapier3d::prelude::ColliderHandle;
@@ -156,6 +157,13 @@ impl Run {
             Err(e) => return Some(e),
         };
         let mut failures = Vec::new();
+        let starts = limits::past(&w, &b.joints());
+        for p in &starts {
+            failures.push(json!({"rule": "limit", "id": p.joint, "step": 0, "measured": p.coordinate, "limit": p.limit,
+                "what": p.what(), "fix": p.fix()}));
+        }
+        let mut coming: Vec<&str> = starts.iter().map(|p| p.joint.as_str()).collect();
+        let mut settling = Vec::new();
         let mut through = Through::new(&w, max_depth, self.through);
         let mut state = b.read();
         let mut readings: Vec<Reading> = vec![b.reading(&w, &state)];
@@ -170,6 +178,16 @@ impl Run {
             let inputs = track.by_step.get(&(k - 1)).map_or(&[][..], Vec::as_slice);
             if let Err(r) = motor::step(&mut b, &w, self.falls, inputs, &targets) {
                 return Some(json!({"ok": false, "issues": [issue(&r)]}));
+            }
+            if !coming.is_empty() {
+                settling.push(k - 1);
+                let joints = b.joints();
+                let at = |id: &str| joints.iter().find(|s| s.id == id)?.coordinate;
+                coming.retain(|id| {
+                    at(id)
+                        .and_then(|c| limits::outside(&w.joints[*id], c))
+                        .is_some()
+                });
             }
             for row in b.occurrences() {
                 if let (Payload::Tear { edges }, Some(t)) = (&row.payload, &mut through) {
@@ -224,7 +242,7 @@ impl Run {
         let energy: Vec<f64> = readings.iter().map(total).collect();
         let scale = energy.iter().copied().fold(0.0, f64::max);
         let second = w.step_rate.round().max(1.0) as usize;
-        let inputs: Vec<u64> = track.by_step.keys().copied().collect();
+        let inputs: Vec<u64> = track.by_step.keys().copied().chain(settling).collect();
         let mut gain = 0.0f64;
         if scale > 1e-12 {
             for k in 0..energy.len().saturating_sub(second) {
