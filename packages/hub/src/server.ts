@@ -46,9 +46,9 @@ import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
 import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
-import { disk, testVfs, writeSynced } from './vfs.js';
+import { disk, testVfs } from './vfs.js';
 import { endPromotion, type Notice, settlePromotion, versionsOf } from './promotion.js';
-import { restoreShippedEntries, writeHookTables } from './guards.js';
+import { restoreShippedEntries, writeHookTables, writeRules } from './guards.js';
 import { ASKED, mayBreakForm } from './rule-drafts.js';
 import { mergeNamed, NAMED_RULES, namedEffect } from './named-rules.js';
 import { scopeOf } from './subscribe-scope.js';
@@ -1049,7 +1049,7 @@ class Hub {
       else if (kept !== undefined) {
         if (!rewrite) return this.rulesSeen.entries;
         try {
-          writeSynced(file, Buffer.from(kept));
+          writeRules(this.root.dir, kept);
           this.rulesRewritten = `${file} ${why}, so deep-hook could match no call against its guards; the hub wrote it again as it last read it.`;
         } catch { /* it can't be written either: deep-hook goes on naming it, and the next change to it is tried again */ }
         this.rulesSeen.key = fileKey(file);

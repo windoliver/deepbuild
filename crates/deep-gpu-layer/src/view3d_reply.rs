@@ -134,6 +134,25 @@ impl Row {
         crate::fed::mapped(memo, asks, &mut self.0)
     }
 
+    pub(crate) fn shade(
+        &mut self,
+        bakes: &mut crate::probes::Bakes,
+        scene: &mut Scene,
+    ) -> Result<crate::probes::Shown, Value> {
+        bakes.shade(scene, &mut self.0)
+    }
+
+    pub(crate) fn probes(
+        &mut self,
+        app: &App,
+        args: &Args,
+        shown: &crate::probes::Shown,
+        scene: &Scene,
+    ) -> Result<(), Value> {
+        let asked = (args.probes, args.probe_points.as_deref());
+        crate::probes::report(app, &mut self.0, asked, shown, scene)
+    }
+
     pub(crate) fn carried(&mut self, carried: Option<Value>) {
         if let Some(c) = carried.filter(|c| c.as_object().is_some_and(|m| !m.is_empty())) {
             self.0.insert("carried".into(), c);
@@ -568,6 +587,35 @@ pub(crate) fn light_reports(
             })
             .collect();
         frame.insert("clusters".into(), json!(rows));
+    }
+    if args.atmosphere {
+        let counts = &drawn.counts;
+        let names = [
+            "transmittance",
+            "multiple_scattering",
+            "sky_view",
+            "aerial_perspective",
+        ];
+        let tables: Map<String, Value> = (counts.air.iter())
+            .flat_map(|t| names.iter().zip(t))
+            .map(|(name, (key, built))| {
+                (
+                    name.to_string(),
+                    json!({"key": format!("{key:016x}"), "built": built}),
+                )
+            })
+            .collect();
+        let sun = (counts.air_sun.as_ref()).map(|(light, transmittance, illuminance)| {
+            json!({"light": light, "transmittance": transmittance, "illuminance": illuminance})
+        });
+        frame.insert("atmosphere".into(), json!({"tables": tables, "sun": sun}));
+    }
+    if args.environment {
+        let e = drawn.counts.environment.map(|(key, fast, built, hash)| {
+            json!({"key": format!("{key:016x}"), "filter": if fast { "fast" } else { "ggx" },
+                   "built": built, "pixel_hash": hash.map(|h| format!("{h:016x}"))})
+        });
+        frame.insert("environment".into(), json!(e));
     }
     if args.masks && capture && !noop {
         let mut rows = Vec::new();

@@ -1,7 +1,9 @@
 //! The scene3d canvas module's R2 subset (issue #378): see the crate manifest.
 
 pub mod arrays;
+pub mod atmosphere;
 pub mod attrs;
+pub mod bake;
 pub mod bevel;
 pub mod bind;
 pub mod build;
@@ -18,6 +20,7 @@ pub mod descriptions;
 pub mod deviation;
 pub mod distribute;
 pub mod dof;
+pub mod emission;
 pub mod emitters;
 pub mod faces;
 pub mod field;
@@ -32,6 +35,7 @@ pub use deep_canvas_marks::finish;
 pub mod geom;
 pub mod gltf;
 pub mod gpu;
+pub mod hdr;
 pub mod hidden;
 pub mod history;
 pub mod hit;

@@ -26,6 +26,7 @@ mod compile;
 mod conformance;
 mod counting;
 mod effects;
+mod emission;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
@@ -62,6 +63,7 @@ mod passes;
 mod physics;
 mod plugin;
 mod print2d;
+mod probes;
 mod records;
 mod reference;
 mod refusal;
@@ -90,7 +92,6 @@ mod validation;
 mod video;
 mod view3d;
 mod view3d_args;
-mod view3d_call;
 mod view3d_reply;
 mod waiver;
 mod warm;
@@ -1086,9 +1087,14 @@ impl Planted {
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_scene3d_render::air::PLANTED)
+                        .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(worker::PLANTED)
+                        .chain(deep_canvas_scene3d::bake::PLANTED)
+                        .chain(emission::PLANTED)
+                        .chain(session3::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }

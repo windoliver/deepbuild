@@ -113,6 +113,7 @@ pub struct Run {
     set_applies_both: bool,
     /// #3258's planted reading of what passed through what.
     through: deep_canvas_physics::through::Planted,
+    acceleration: deep_canvas_physics::reading::Planted,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::cell::RefCell<BTreeMap<String, live::View>>,
@@ -356,6 +357,7 @@ struct Trace {
     /// #2035: by body, each state a place's step ended in (cut.rs).
     cuts: deep_canvas_physics::cut::Cuts,
     moved: Vec<Value>,
+    change: deep_canvas_physics::reading::Change,
 }
 
 /// What a run's world reads of its scene over `steps` steps, as its bake key holds it: `[]` when
@@ -459,6 +461,7 @@ impl Run {
             centre: centre::Plant::None,
             set_applies_both: false,
             through: deep_canvas_physics::through::Planted::None,
+            acceleration: deep_canvas_physics::reading::Planted::None,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::cell::RefCell::default(),
         };
@@ -639,7 +642,9 @@ impl Run {
             };
             t.positions.entry(id.clone()).or_default().push(p);
         }
-        let walkers = walk::readings(b, w, &joints, t);
+        let inputs = plan.track.by_step.get(&k.wrapping_sub(1));
+        let inputs = inputs.filter(|_| k > start);
+        let walkers = walk::readings(b, w, (&joints, inputs), t);
         for (id, o) in w.outputs.iter().filter(|(_, o)| o.read.of_joint()) {
             if let Some(j) = joints.iter().find(|j| j.id == o.from && !o.valued()) {
                 let (pair, v) = match o.read {
@@ -760,6 +765,7 @@ impl Run {
             particles,
             fast: deep_canvas_physics::fast::FastBodies::new(&w, self.caps.sweep, self.lint),
             vehicles: vehicle::named(call, &b),
+            change: deep_canvas_physics::reading::Change::new(self.acceleration, frame),
             limits: deep_canvas_physics::limits::issues(&deep_canvas_physics::limits::past(
                 &w,
                 &b.joints(),

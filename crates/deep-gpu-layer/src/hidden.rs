@@ -29,5 +29,9 @@ pub(crate) fn reported(
         let texels = session3::shadows(app)?;
         frame.insert("shadow".into(), json!(write_named(out, &texels, "f32")?));
     }
+    if targets.contains("shafts") && app.backend != Backend::Noop {
+        let texels = session3::shafts(app)?;
+        frame.insert("shafts".into(), json!(write_named(out, &texels, "f32")?));
+    }
     Ok(Value::Object(frame))
 }

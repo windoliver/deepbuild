@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 
-use crate::{refused, view3d_call, view3d_reply, App};
+use crate::{refused, view3d_args, view3d_reply, App};
 
 /// Each relation's sides and the targets it returns, by the reply's names.
 const RELATIONS: [(&str, &[&str], &[&str]); 8] = [
@@ -191,7 +191,7 @@ fn draw(
     if !call["assets"].is_null() {
         view["assets"] = call["assets"].clone();
     }
-    let reply = view3d_call::call(app, out, &view);
+    let reply = view3d_args::call(app, out, &view);
     app.relation_reads.clear();
     if reply.get("code").is_some() {
         return Err(reply);

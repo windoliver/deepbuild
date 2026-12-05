@@ -265,7 +265,7 @@ fn frame(
     if !ops.is_empty() {
         view["patches"] = json!([{"frame": 0, "writer": writer, "ops": ops}]);
     }
-    let reply = crate::view3d_call::call(app, out, &view);
+    let reply = crate::view3d_args::call(app, out, &view);
     if reply.get("code").is_some() {
         return Err(reply);
     }

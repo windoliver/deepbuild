@@ -52,6 +52,7 @@ pub(crate) fn play(
         packs,
         operators,
         shown,
+        mut bakes,
     } = prep;
     // #463: a look's operator finish over a render's bytes (BGRA), status boxes kept, its GPU
     // time added to the frame's.
@@ -449,6 +450,11 @@ pub(crate) fn play(
             let floor = text_floor[&look_key];
             args.look.lens =
                 view3d_args::lensed(&mut pictures, pointer, floor, &composed, &mut scene)?;
+            crate::emission::attach_insets(
+                &mut scene,
+                &composed,
+                crate::axes::plant_name(app.planted),
+            )?;
             videos.clouds(app, &fx, &scene)?;
             // Over a window's flat page the view shows the page where nothing draws, so what it
             // lays over the page (a shadow catcher's alpha) composites in linear light (#424).
@@ -569,6 +575,7 @@ pub(crate) fn play(
             crate::trails::plant(&mut scene, app.planted, t);
             crate::trails::plant_wake(&mut scene, app.planted, t);
             let trails = crate::trails::report(&scene, args.trails.as_deref());
+            let probes_shown = row.shade(&mut bakes, &mut scene)?;
             let scene = Arc::new(scene);
             // #1381: the horizon tables this frame's build baked: those no earlier frame drew.
             let mut baked = 0u32;
@@ -1695,6 +1702,7 @@ pub(crate) fn play(
             view3d_reply::light_reports(
                 &mut row, app, out, &args, &drawn, &choices, capture, noop,
             )?;
+            row.probes(app, &args, &probes_shown, &evaluated)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 let fx_size = match args.surface.scale < 1.0 {
                     true => surface::scaled(size, args.surface.scale),
