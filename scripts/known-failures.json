@@ -194,6 +194,13 @@
       "note": "",
       "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04; this blind redraft's other test for the method, under 2 ms at p95, is the criterion's. It still runs and reads as LISTED.",
       "approval": "#4395, the owner's choice in the #4395 session on 2026-12-04 (\"Drop the 10x clause\"); the issue body's Amendments section records it"
+    },
+    {
+      "id": "tests/acceptance/4395/plans.test.mjs › AC1: a planted schema omitting the asks(status, deadline) index fails the query-plan check",
+      "note": "",
+      "reason": "retired by #4395's blind redrafts: in a whole-file run this first draft's planted test reads the record the file's first test seeded, which that test's t.after has already removed, so it fails with \"Cannot open database because the directory does not exist\" (it passes run alone). tests/acceptance/4395-redraft-planted/ and tests/acceptance/4395-redraft2-planted/ are its tests: each seeds its own record, and each passes at its head and fails at base 5aee25592. It still runs and reads as LISTED.",
+      "approval": "#4395, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/4395-redraft-planted/"
     }
   ]
 }
