@@ -329,14 +329,37 @@ fn chained(
 }
 
 /// The rig of prototype `proto`, a `mesh.asset@1` item, read from the asset store.
-fn rig_of(map: &Map<String, Value>, assets: Option<Assets<'_>>, proto: &str) -> Option<Rig> {
-    let params = map.get("items")?.get(proto)?.get("params")?;
-    let bytes = assets?(params.get("sha256")?.as_str()?)?;
+fn rig_of(
+    map: &Map<String, Value>,
+    assets: Option<Assets<'_>>,
+    proto: &str,
+) -> Result<Option<Rig>, Refused> {
+    let Some(params) = map
+        .get("items")
+        .and_then(|i| i.get(proto))
+        .and_then(|p| p.get("params"))
+    else {
+        return Ok(None);
+    };
+    let Some(bytes) = assets
+        .zip(params.get("sha256").and_then(Value::as_str))
+        .and_then(|(read, sha)| read(sha))
+    else {
+        return Ok(None);
+    };
     let scene = params
         .pointer("/node/scene")
         .and_then(Value::as_u64)
         .unwrap_or(0);
-    crate::gltf::rig(&bytes, scene as usize).ok()
+    crate::gltf::rig(&bytes, scene as usize)
+        .map(Some)
+        .map_err(|fault| Refused {
+            code: crate::gltf::code(&fault),
+            path: format!(
+                "items/{proto}/{}",
+                fault.split(':').next().unwrap_or(&fault)
+            ),
+        })
 }
 
 impl Unit {
@@ -500,7 +523,7 @@ pub(crate) fn place<'a>(
         rigs.push(if posed.is_empty() {
             None
         } else {
-            rig_of(map, assets, p)
+            rig_of(map, assets, p)?
         });
     }
     if let Some((node, ..)) = posed
@@ -636,7 +659,10 @@ pub fn reading(
         .flatten()
         .filter_map(Value::as_str)
         .collect();
-    let rigs: Vec<Option<Rig>> = of.iter().map(|p| rig_of(map, assets, p)).collect();
+    let rigs = of
+        .iter()
+        .map(|p| rig_of(map, assets, p))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut out = vec![Value::Null; n];
     for (u, _) in &units {
         let posed = rigs

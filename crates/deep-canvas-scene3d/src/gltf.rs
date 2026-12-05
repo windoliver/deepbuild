@@ -521,10 +521,14 @@ fn world(doc: &Value, n: usize) -> Result<[[f64; 4]; 3], Fault> {
         })
     };
     let mut m = local(&doc["nodes"][n], n)?;
-    let (mut at, mut steps) = (n, 0);
-    while let Some(p) = parent(at).filter(|_| steps < 1024) {
+    let mut reached = BTreeSet::from([n]);
+    let mut at = n;
+    while let Some(p) = parent(at).filter(|_| reached.len() <= 1024) {
+        if !reached.insert(p) {
+            return Err(bad(&format!("node_two_parents: node {p} is reached twice")));
+        }
         m = mul(&local(&doc["nodes"][p], p)?, &m);
-        (at, steps) = (p, steps + 1);
+        at = p;
     }
     Ok(m)
 }
@@ -1014,17 +1018,19 @@ pub fn rig(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {
         .map(|r| (r, None))
         .collect();
     let mut out = BTreeMap::new();
+    let mut taken = 0;
     while let Some((i, parent)) = stack.pop() {
         let n = nodes
             .and_then(|l| l.get(i))
             .ok_or_else(|| bad("a missing node"))?;
-        if out.len() > 4096 {
+        if taken > 4096 {
             return Err(bad("a node tree past 4,096 nodes"));
         }
         for c in listed(n.get("children"), &mut reached)? {
             stack.push((c, Some(name(i))));
         }
         out.insert(name(i), (parent, local(n, i)?));
+        taken += 1;
     }
     Ok(out)
 }
