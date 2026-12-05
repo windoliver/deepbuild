@@ -1,13 +1,13 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use deep_app::{hosted::Hosted, Runtime};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::{
     div, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, Entity, IntoElement,
     ParentElement as _, Point, Render, Styled as _, TestAppContext, Window, WindowBounds,
     WindowOptions,
 };
-use deep_app::{hosted::Hosted, Runtime};
 
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -220,7 +220,9 @@ fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loa
             let tree = cx
                 .update_window(loaded.window, |_, window, cx| {
                     window.render_frame(cx);
-                    view.read(cx).tree().map(|tree| deep_app::panel_tree::texts(tree).join("\n"))
+                    view.read(cx)
+                        .tree()
+                        .map(|tree| deep_app::panel_tree::texts(tree).join("\n"))
                 })
                 .unwrap_or_else(|error| blocked("the window didn't draw", format!("{error:?}")));
             println!("#1847 load of {PLAIN}: Ok, tree {tree:?}");

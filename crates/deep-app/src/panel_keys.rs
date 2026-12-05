@@ -619,7 +619,8 @@ fn unfollowable(
         if node.children.iter().any(holds_keys) {
             return Some("keyed elements inside a row".to_owned());
         }
-        let placed = |(name, _): &(&str, panel_tree::Value)| ["absolute", "left", "top"].contains(name);
+        let placed =
+            |(name, _): &(&str, panel_tree::Value)| ["absolute", "left", "top"].contains(name);
         if node.children.iter().any(|row| row.ops.iter().any(placed)) {
             return Some("a row placed by hand".to_owned());
         }

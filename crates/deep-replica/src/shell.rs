@@ -1,10 +1,10 @@
 //! Opening the app's shell in a window and reading its panels back.
 
+use deep_app::panel_tree::{text, texts, Node};
 use deep_app::views::{Layout, Regions, Shell};
+use deep_app::{hosted::Hosted, script_panel::ScriptPanel};
 use gpui_kit::test::TestWindowExt as _;
 use gpui_kit::*;
-use deep_app::panel_tree::{text, texts, Node};
-use deep_app::{hosted::Hosted, script_panel::ScriptPanel};
 
 use crate::WINDOW;
 
@@ -205,12 +205,18 @@ mod tests {
             vec![
                 el(
                     Some("session:01A"),
-                    vec![says("Cart totals"), el(Some("session:01A:count"), vec![says("2")])],
+                    vec![
+                        says("Cart totals"),
+                        el(Some("session:01A:count"), vec![says("2")]),
+                    ],
                 ),
                 el(Some("session:02B"), vec![says("Notes")]),
             ],
         );
-        assert_eq!(counts_of(&tree), [("session:01A".to_owned(), "2".to_owned())]);
+        assert_eq!(
+            counts_of(&tree),
+            [("session:01A".to_owned(), "2".to_owned())]
+        );
         assert_eq!(keyed(&tree, "session:").len(), 2);
     }
 

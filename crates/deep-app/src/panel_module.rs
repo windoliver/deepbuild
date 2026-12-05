@@ -128,14 +128,25 @@ pub(crate) fn as_loaded(files: Vec<(String, String)>) -> Vec<(String, String)> {
     } else {
         return files;
     };
-    let from: Vec<&str> = if to == MODULE { TOOLKIT.to_vec() } else { vec![MODULE] };
+    let from: Vec<&str> = if to == MODULE {
+        TOOLKIT.to_vec()
+    } else {
+        vec![MODULE]
+    };
     let mut files: Vec<(String, String)> = files
         .into_iter()
         .map(|(name, source)| {
             let source = from.iter().fold(source, |source, module| {
                 ['"', '\''].iter().fold(source, |source, quote| {
-                    let named = if to == MODULE { to.to_owned() } else { format!("./{to}") };
-                    source.replace(&format!("{quote}{module}{quote}"), &format!("{quote}{named}{quote}"))
+                    let named = if to == MODULE {
+                        to.to_owned()
+                    } else {
+                        format!("./{to}")
+                    };
+                    source.replace(
+                        &format!("{quote}{module}{quote}"),
+                        &format!("{quote}{named}{quote}"),
+                    )
                 })
             });
             (name, source)

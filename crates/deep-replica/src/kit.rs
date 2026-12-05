@@ -326,7 +326,7 @@ const PROGRAM: [&str; 4] = [
     "child_process",
 ];
 
-/// The components gpui-shell registers for scripts that can draw outside their parent, by the names a script
+/// The `@deepbuild/panel` components that can draw outside their parent, by the names a script
 /// imports them under, each with what a person calls it.
 const OVERLAYS: [(&str, &str); 12] = [
     ("Dialog", "dialog"),

@@ -11,7 +11,7 @@ const TICK: Duration = Duration::from_millis(20);
 pub(crate) enum Ask {
     Render,
     Press(u32, Serial),
-    Ask(serde_json::Value),
+    Asked(serde_json::Value),
     Tick,
 }
 
@@ -57,7 +57,7 @@ impl Guest {
                     Ok(Ask::Press(handler, serial)) => {
                         tell(Told::Pressed(panel.press(handler, serial)))
                     }
-                    Ok(Ask::Ask(asked)) => tell(Told::Answered(panel.ask(&asked))),
+                    Ok(Ask::Asked(asked)) => tell(Told::Answered(panel.ask(&asked))),
                     Ok(Ask::Tick) => {
                         ticking.get_or_insert_with(Instant::now);
                         true

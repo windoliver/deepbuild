@@ -4,7 +4,7 @@
 
 The runtime for agent-built panels (issue #4375). A panel's `main.js` runs in quickjs-ng v0.18.0, which is compiled once to WebAssembly with wasi-sdk 27 and translated ahead of time to C by wabt 1.0.42's wasm2c (`scripts/panel-guest.mjs`), so the app links it as signed code and maps no JIT page. The guest imports nothing. It reaches no network, file or program. Memory is bounds-checked, call depth is counted, and a fuel count on QuickJS's interrupt handler stops a loop. Each render comes back as `panel.tree@1`, a typed binary tree that `decode` reads and refuses when it is malformed. A focus move is granted only on a press serial newer than the last one granted.
 
-`deep-panel-runtime bench` times a panel's updates for `tests/acceptance/4375/`.
+`deep-panel-runtime bench` times a panel's updates for `tests/acceptance/4375/`, the panel fed #337's recorded quotes (`crates/deep-app/fixtures/quotes.json`) as the old host's `run` was.
 
 ## panel.tree@1
 

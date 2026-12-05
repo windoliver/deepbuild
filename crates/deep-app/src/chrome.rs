@@ -367,7 +367,6 @@ fn theme(dark: bool, cx: &mut App) {
     (space.lg, space.xl, space.xxl) = (s.space(3), s.space(4), s.space(5));
 }
 
-/// The theme's colors a panel reads through `cx.theme().colors`, as `#rrggbb` over the ground.
 pub fn panel_colors(cx: &App) -> serde_json::Value {
     let theme = Theme::global(cx);
     let colors = &theme.tokens.colors;

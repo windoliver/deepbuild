@@ -69,7 +69,10 @@ pub fn unmark(node: &mut Node) -> Vec<(String, Mark)> {
 
 fn unmark_at(node: &mut Node, key: &str, marked: &mut Vec<(String, Mark)>) {
     if let Some(text) = &mut node.text {
-        for (sign, made) in [('\u{2}', Mark::Bound as fn(usize) -> Mark), ('\u{3}', Mark::Read)] {
+        for (sign, made) in [
+            ('\u{2}', Mark::Bound as fn(usize) -> Mark),
+            ('\u{3}', Mark::Read),
+        ] {
             let split = text
                 .strip_prefix(sign)
                 .and_then(|rest| rest.split_once(sign))
@@ -147,8 +150,8 @@ mod tests {
         let [r, g, b] = deep_canvas_marks::modules::clean().light["raised"];
         let value = u32::from_be_bytes([0, r, g, b]);
         assert_eq!(color(&Value::Text(format!("#{value:06x}"))), Some(value));
-        for bad in ["red", "#ffffff80", ""] {
-            assert_eq!(color(&Value::Text(bad.to_owned())), None, "{bad}");
+        for bad in ["red".to_owned(), format!("#{value:06x}80"), String::new()] {
+            assert_eq!(color(&Value::Text(bad.clone())), None, "{bad}");
         }
         assert_eq!(color(&Value::Number(1.)), None);
         for bad in [f64::NAN, f64::INFINITY] {
@@ -170,7 +173,10 @@ mod tests {
             children: vec![leaf("a"), leaf("b")],
             text: None,
         };
-        assert_eq!(at(&tree, "0.1").and_then(|node| node.text.as_deref()), Some("b"));
+        assert_eq!(
+            at(&tree, "0.1").and_then(|node| node.text.as_deref()),
+            Some("b")
+        );
         assert!(at(&tree, "1.0").is_none());
         at_mut(&mut tree, "0.0").unwrap().text = Some("c".to_owned());
         let shown = to_json(&tree, &[None, Some([1., 2., 3., 4.])]);

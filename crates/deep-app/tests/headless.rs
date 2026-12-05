@@ -6,13 +6,13 @@
 
 use std::path::{Path, PathBuf};
 
+use deep_app::hosted::Hosted;
 use deep_app::{menu_bar_title, sessions, stocks, waiting_count, Spike, SESSION_COUNT};
 use gpui_kit::test::TestWindowExt;
 use gpui_kit::{
     point, px, size, AnyWindowHandle, AppContext as _, Bounds, ElementId, Entity, Point,
     ScrollDelta, TestAppContext, WindowBounds, WindowOptions,
 };
-use deep_app::hosted::Hosted;
 
 fn panel_dir(agent: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

@@ -182,11 +182,7 @@ fn may_mount(view: &Value) -> bool {
 
 /// Mounts the views the hub lists and gives ⌘K their entries. A view that fails its kit, or doesn't mount, stays out,
 /// and the app's log names why.
-pub fn load(
-    palette: &Entity<Palette>,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn load(palette: &Entity<Palette>, window: &mut Window, cx: &mut App) {
     let listed = crate::record::call("views.installed", json!({}));
     let listed = listed
         .as_ref()

@@ -90,7 +90,6 @@ pub enum Plant {
     JumperAssumesRunSpeed,
     JumperInPiece,
     JumperJitterByStep,
-    /// A panel's press runs on Enter's key down and again on its key up (#3233 criterion 4).
     PanelKeyTwice,
 }
 

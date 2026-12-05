@@ -24,6 +24,7 @@ mod suite {
     };
 
     use deep_app::events::Fixture;
+    use deep_app::hosted::Hosted;
     use deep_app::views::{Layout, LINE, NEEDS_YOU, SHIPPED_VIEWS, SIDEBAR};
     use deep_replica::{
         fixture_path, kit, panel_dir, repo_root,
@@ -36,7 +37,6 @@ mod suite {
         AnyWindowHandle, AppContext as _, HeadlessAppContext, Hsla, Rgba, TestAppContext,
         TestDispatcher,
     };
-    use deep_app::hosted::Hosted;
     use serde_json::{json, Value};
 
     const SCRIPT: &str = "shell:deepbuild-panel/";

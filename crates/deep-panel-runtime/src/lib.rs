@@ -252,7 +252,11 @@ fn trap(code: i32) -> Fault {
 
 impl Panel {
     pub fn load(source: &str, limits: Limits) -> Result<Panel, Fault> {
-        Panel::load_files("main.js", &[("main.js".to_owned(), source.to_owned())], limits)
+        Panel::load_files(
+            "main.js",
+            &[("main.js".to_owned(), source.to_owned())],
+            limits,
+        )
     }
 
     pub fn load_files(

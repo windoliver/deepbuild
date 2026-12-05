@@ -336,8 +336,7 @@ fn kit_table(cells: Rc<Vec<SharedString>>) -> AnyElement {
         .into_any_element()
 }
 
-/// The panel arm's script: the same rows through a DataTable and its `render_cell`, which the panel guest refuses before
-/// it loads (#4375).
+/// The panel arm's script: the same rows through a DataTable and its `render_cell`, refused at load since #4375.
 const PANEL: &str = r#"import { View, div } from "gpui-kit";
 import { DataTableState, DataTable } from "gpui-component";
 const KEYS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"];
@@ -416,7 +415,9 @@ impl Render for Bench {
                         .any(|hit| format!("{:?}", hit.element).contains("\"row\""));
                     if !row {
                         r.missed = Some(match self.body {
-                            Body::Panel(_) => "the panel's table drew no row under the pointer".into(),
+                            Body::Panel(_) => {
+                                "the panel's table drew no row under the pointer".into()
+                            }
                             _ => "the kit's table drew no row under the pointer".into(),
                         });
                     }

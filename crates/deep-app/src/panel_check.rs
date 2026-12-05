@@ -232,7 +232,8 @@ impl Check {
             crate::init(cx);
         });
         if let Some(record) = flag(args, "--record") {
-            let text = std::fs::read_to_string(&record).map_err(|error| format!("--record {record}: {error}"))?;
+            let text = std::fs::read_to_string(&record)
+                .map_err(|error| format!("--record {record}: {error}"))?;
             let events = text
                 .lines()
                 .filter(|line| !line.trim().is_empty())
@@ -243,7 +244,9 @@ impl Check {
                     Some(event)
                 })
                 .collect::<Option<Vec<Value>>>()
-                .ok_or(format!("--record {record}: a line isn't {{session_id, event}}"))?;
+                .ok_or(format!(
+                    "--record {record}: a line isn't {{session_id, event}}"
+                ))?;
             crate::record::install_local(events);
         }
         let bounds: Rc<RefCell<Vec<Option<Rect>>>> = Rc::default();
@@ -482,7 +485,6 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         std::fs::write(&out, report.to_string()).map_err(|error| error.to_string())
     };
 
-    // Refused before anything could fetch it: the panel never loads.
     if let Some(dependency) = crate::fetched_dependency(&panel) {
         let found = [json!({ "kind": "git_dependency", "update": 0, "dependency": dependency })];
         if let Some(png) = &png {
@@ -520,17 +522,21 @@ fn run_check(args: &[String]) -> Result<i32, String> {
     let (events, inbox) = mpsc::channel();
     let checked = (|| {
         let files = crate::hosted::scripts_of(&panel)?;
-        let mut asked = check.cx.update(|cx| json!({ "data": crate::hosted::data(cx) }));
+        let mut asked = check
+            .cx
+            .update(|cx| json!({ "data": crate::hosted::data(cx) }));
         asked["data"]["marks"] = json!(serving);
         let guest = Guest::start(files, asked.clone(), told_as(&events, 0))?;
         if let Some(slot) = flag(args, "--slot") {
             asked["mount"] = json!({ "slot": slot });
-            guest.ask(Ask::Ask(asked))?;
+            guest.ask(Ask::Asked(asked))?;
             match inbox.recv() {
                 Ok(Event::Guest(_, Told::Answered(Ok(_)))) => {}
                 Ok(Event::Guest(_, Told::Answered(Err(fault)))) => {
                     let why = format!("--slot {slot}: {fault}");
-                    held.found.push(json!({ "kind": "no_slot_view", "update": 0, "slot": slot, "why": why }));
+                    held.found.push(
+                        json!({ "kind": "no_slot_view", "update": 0, "slot": slot, "why": why }),
+                    );
                     return Err(why);
                 }
                 _ => return Err(format!("--slot {slot}: the panel's guest didn't answer")),
@@ -539,10 +545,12 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         let mut last = None;
         for update in 0..updates {
             if update > 0 {
-                guest.ask(Ask::Ask(json!({ "advance": FRAME_MS })))?;
+                guest.ask(Ask::Asked(json!({ "advance": FRAME_MS })))?;
                 match inbox.recv() {
                     Ok(Event::Guest(_, Told::Answered(Ok(_)))) => {}
-                    Ok(Event::Guest(_, Told::Answered(Err(fault)))) => return Err(fault.to_string()),
+                    Ok(Event::Guest(_, Told::Answered(Err(fault)))) => {
+                        return Err(fault.to_string())
+                    }
                     _ => return Err("the panel's guest didn't answer its timers".to_owned()),
                 }
             }
@@ -573,7 +581,11 @@ fn run_check(args: &[String]) -> Result<i32, String> {
         Err(error) => return stopped(error, &held),
     };
     let failed = !held.found.is_empty();
-    write(if failed { "fail" } else { "pass" }, &held.trees, &held.found)?;
+    write(
+        if failed { "fail" } else { "pass" },
+        &held.trees,
+        &held.found,
+    )?;
     if !serving {
         return Ok(i32::from(failed));
     }
@@ -665,8 +677,18 @@ impl Breaker {
             let Some(back) = back else {
                 self.counted = self.crashes;
                 let said = crate::copy::fill("installed.quarantined", &[&name, &why]);
-                let text = Node { kind: "text", ops: Vec::new(), children: Vec::new(), text: Some(said) };
-                check.lay_out(Node { kind: "v_flex", ops: Vec::new(), children: vec![text], text: None })?;
+                let text = Node {
+                    kind: "text",
+                    ops: Vec::new(),
+                    children: Vec::new(),
+                    text: Some(said),
+                };
+                check.lay_out(Node {
+                    kind: "v_flex",
+                    ops: Vec::new(),
+                    children: vec![text],
+                    text: None,
+                })?;
                 return Ok(false);
             };
             self.running = back;
@@ -718,10 +740,8 @@ fn checked_tree(
     Ok((to_json(tree, &bounds), found))
 }
 
-/// The time a panel's timers move between two of the check's updates: one frame.
 const FRAME_MS: f64 = 16.;
 
-/// The wrong program that neither clips a panel to its area nor flags what leaves it.
 const UNCLIPPED: &str = "unclipped";
 
 /// A report's result when a served tree couldn't be checked.
@@ -787,7 +807,6 @@ impl Author {
     }
 }
 
-/// The wrong programs a served check can play, each named by `--planted`.
 const SERVED_PLANTS: [&str; 7] = [
     "blanks_on_error",
     "drops_stale_mark",
@@ -852,7 +871,6 @@ impl Served {
         Some(json!({ "frame": { "panel": author.panel, "hash": hash, "tree": shown } }))
     }
 
-    /// The ops a write makes: one per node bound to the signal whose text changed.
     fn ops(&mut self, signal: usize, text: &str, every: bool) -> Vec<Value> {
         let Some(tree) = self.tree.as_mut() else {
             return Vec::new();
@@ -878,7 +896,6 @@ impl Served {
     }
 }
 
-/// What the served check waits on the panel's guest for.
 enum Waiting {
     Invalidate,
     Press,
@@ -925,7 +942,10 @@ fn serve_in_process(
     if let Some(tree) = last {
         let tree = served.rendered(tree, author)?;
         check.lay_out(tree)?;
-        served.hash = served.tree.as_ref().map(|tree| hash_of(&to_json(tree, &[])));
+        served.hash = served
+            .tree
+            .as_ref()
+            .map(|tree| hash_of(&to_json(tree, &[])));
     }
     let mut ready = json!({ "ready": true, "appPid": app_pid, "hostPid": null });
     if let Some(planted) = planted {
@@ -1002,8 +1022,9 @@ fn serve_in_process(
                 }),
                 "write" => match command["signal"].as_u64() {
                     Some(signal) => {
-                        let asked = json!({ "write": { "signal": signal, "value": command["value"] } });
-                        ask(Ask::Ask(asked))?;
+                        let asked =
+                            json!({ "write": { "signal": signal, "value": command["value"] } });
+                        ask(Ask::Asked(asked))?;
                         waiting = Some(Waiting::Write(signal as usize));
                     }
                     None => say(
@@ -1017,7 +1038,11 @@ fn serve_in_process(
                 "press" => {
                     newest += 1;
                     let id = command["id"].as_str().unwrap_or_default();
-                    match served.tree.as_ref().and_then(|tree| click_handler(tree, id)) {
+                    match served
+                        .tree
+                        .as_ref()
+                        .and_then(|tree| click_handler(tree, id))
+                    {
                         Some(handler) => {
                             ask(Ask::Press(handler, deep_panel_runtime::Serial(newest)))?;
                             waiting = Some(Waiting::Press);
@@ -1064,7 +1089,9 @@ fn serve_in_process(
                 Some(Waiting::Load) | None => {}
             }
             guest = None;
-            let mut asked = check.cx.update(|cx| json!({ "data": crate::hosted::data(cx) }));
+            let mut asked = check
+                .cx
+                .update(|cx| json!({ "data": crate::hosted::data(cx) }));
             asked["data"]["marks"] = json!(true);
             let why = fault.to_string();
             if breaker.crash(&why, runs, &author.panel, asked, &mut check, &events)? {
@@ -1104,9 +1131,14 @@ fn serve_in_process(
                 waiting = None;
                 let tree = served.rendered(tree, author)?;
                 check.lay_out(tree)?;
-                served.hash = served.tree.as_ref().map(|tree| hash_of(&to_json(tree, &[])));
+                served.hash = served
+                    .tree
+                    .as_ref()
+                    .map(|tree| hash_of(&to_json(tree, &[])));
             }
-            Ok(Event::Guest(_, Told::Tree(Err(fault)))) if matches!(waiting, Some(Waiting::Load)) => {
+            Ok(Event::Guest(_, Told::Tree(Err(fault))))
+                if matches!(waiting, Some(Waiting::Load)) =>
+            {
                 waiting = None;
                 author.tell(&json!(fault.to_string()))?;
             }
@@ -1157,7 +1189,10 @@ fn serve_in_process(
                     }
                 };
                 let read = answer.value["read"] == true
-                    || served.marked.iter().any(|(_, mark)| *mark == Mark::Read(signal));
+                    || served
+                        .marked
+                        .iter()
+                        .any(|(_, mark)| *mark == Mark::Read(signal));
                 if read {
                     if answer.value["changed"] != true || planted == Some("unbound_read_silent") {
                         say(json!({ "written": true, "ops": [] }));
@@ -1259,8 +1294,12 @@ pub fn bench(args: &[String]) -> i32 {
 const WARMUP: usize = 64;
 
 pub(crate) fn loaded(dir: &std::path::Path, marks: bool) -> Result<Panel, String> {
-    let mut panel = Panel::load_files("main.js", &crate::hosted::scripts_of(dir)?, Limits::default())
-        .map_err(|fault| fault.to_string())?;
+    let mut panel = Panel::load_files(
+        "main.js",
+        &crate::hosted::scripts_of(dir)?,
+        Limits::default(),
+    )
+    .map_err(|fault| fault.to_string())?;
     let mut data = crate::record_for_host();
     data["marks"] = json!(marks);
     panel
@@ -1300,7 +1339,9 @@ fn run_bench(args: &[String]) -> Result<(), String> {
             rules.push(reading.elapsed().as_nanos() as u64);
             last = Some(held);
         }
-        reports.push(json!({ "warmup": WARMUP, "scriptNs": script, "totalNs": total, "rulesNs": rules }));
+        reports.push(
+            json!({ "warmup": WARMUP, "scriptNs": script, "totalNs": total, "rulesNs": rules }),
+        );
     }
     let tree = last.ok_or("--runs is 0")?;
     let mut report = json!({
@@ -1339,7 +1380,12 @@ impl Bound {
     }
 
     /// The ops a write makes: one per node bound to the signal whose text changed, or each bound node when `every`.
-    pub(crate) fn write(&mut self, signal: usize, value: Value, every: bool) -> Result<Written, Fault> {
+    pub(crate) fn write(
+        &mut self,
+        signal: usize,
+        value: Value,
+        every: bool,
+    ) -> Result<Written, Fault> {
         let answer = self
             .panel
             .ask(&json!({ "write": { "signal": signal, "value": value } }))?;

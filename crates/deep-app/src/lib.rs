@@ -1,4 +1,4 @@
-//! The app on gpui-kit. A panel runs under an empty gpui-shell policy and imports only `@deepbuild/panel`, DeepBuild's
+//! The app on gpui-kit. A panel runs in deep-panel-runtime's guest (#4375) and imports only `@deepbuild/panel`, DeepBuild's
 //! own module (#1425, [`panel_module`]), which also serves the `deepbuild` module's recorded quotes under the `spike`
 //! feature. It has no network, files, programs or storage.
 //!
@@ -208,7 +208,7 @@ pub fn menu_bar_line() -> String {
     }
 }
 
-/// The rebuilds this panel host has taken.
+/// The rebuilds this process's panels have taken.
 pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 
 const UNREAD: &str = "the app hasn't read the record from the hub yet";
@@ -306,6 +306,10 @@ pub fn push_record(record: serde_json::Value) {
 /// read of it refuses.
 pub fn record_for_host() -> serde_json::Value {
     let read = |value: Result<serde_json::Value, String>| value.unwrap_or_default();
+    #[cfg_attr(
+        not(any(feature = "spike", feature = "panel-check", feature = "fixtures")),
+        allow(unused_mut)
+    )]
     let mut record =
         serde_json::json!({ "needs_you": read(needs_you()), "sessions": read(sidebar_sessions()) });
     #[cfg(any(feature = "spike", feature = "panel-check", feature = "fixtures"))]
@@ -393,7 +397,7 @@ pub fn mount_panel(
     mounted(runtime, dir, None, panel_rules::first_tree(dir), window, cx)
 }
 
-/// The panel host's load (#358): the panel loaded and mounted as [`mount_panel`] does, its first tree held to no
+/// The check's load (#358): the panel loaded and mounted as [`mount_panel`] does, its first tree held to no
 /// rule. A replica's `launch` loads a panel this way too: the UI check draws a panel to say what is wrong with it, a
 /// control with no name among it, so the loader's refusal mustn't come first.
 pub fn mount_panel_unheld(

@@ -1,8 +1,8 @@
 //! Issue #338: the app's shell and its shipped views as panels.
 //!
 //! The shell is two regions (#4437): the list, and the one page it opens beside it. Every view is a
-//! panel built by name through gpui-base's panel registry, which is the registry gpui-shell's
-//! `DockArea.register_panel` fills for scripts, so a layout can name a script panel in any slot
+//! panel built by name through gpui-base's panel registry, which a script's
+//! `DockArea.register_panel` fills (#4375), so a layout can name a script panel in any slot
 //! and the same load path draws it there. Nothing draws a tab or a dock.
 //!
 //! Every element with an accessibility role is made by [`observed`]: it carries an id and `.test_support()`, so the
@@ -1406,7 +1406,10 @@ pub(crate) fn observed(id: impl Into<ElementId>) -> ObservedElement<Stateful<Div
     observed_as(div(), id)
 }
 
-pub(crate) fn observed_as(element: Div, id: impl Into<ElementId>) -> ObservedElement<Stateful<Div>> {
+pub(crate) fn observed_as(
+    element: Div,
+    id: impl Into<ElementId>,
+) -> ObservedElement<Stateful<Div>> {
     let id = id.into();
     let author = match &id {
         ElementId::Name(name) => Some(name.clone()),

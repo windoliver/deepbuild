@@ -51,7 +51,7 @@
   "crates/deep-gpu-layer/src/particles.rs": 51,
   "crates/deep-gpu-layer/src/particles/stepped.rs": 35,
   "crates/deep-gpu-layer/src/physics.rs": 14,
-  "crates/deep-gpu-layer/src/plugin.rs": 29,
+  "crates/deep-gpu-layer/src/plugin.rs": 27,
   "crates/deep-gpu-layer/src/print2d.rs": 25,
   "crates/deep-gpu-layer/src/records.rs": 28,
   "crates/deep-gpu-layer/src/reference.rs": 10,

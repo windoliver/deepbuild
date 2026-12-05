@@ -125,7 +125,7 @@ impl Walk {
             names.retain(|name| !name.trim().is_empty());
             if names
                 .iter()
-                .all(|name| name.trim().eq_ignore_ascii_case(&node.kind))
+                .all(|name| name.trim().eq_ignore_ascii_case(node.kind))
             {
                 let why = match names.first() {
                     Some(word) => format!("takes a press and is named only {word:?}, its kind's word"),

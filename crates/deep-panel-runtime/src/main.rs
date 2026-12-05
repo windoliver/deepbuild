@@ -25,6 +25,20 @@ fn shape(node: &Node) -> Value {
     }
 }
 
+fn recorded_quotes() -> Value {
+    let raw: Value = serde_json::from_str(include_str!("../../deep-app/fixtures/quotes.json"))
+        .expect("the recorded quotes are valid JSON");
+    let mut symbols: Vec<Value> = Vec::new();
+    for row in raw["quotes"].as_array().into_iter().flatten() {
+        let symbol = &row["symbol"];
+        match symbols.iter_mut().find(|stock| &stock["symbol"] == symbol) {
+            Some(stock) => stock["prices"].as_array_mut().expect("prices").push(row["price"].clone()),
+            None => symbols.push(json!({ "symbol": symbol, "name": row.get("name").unwrap_or(symbol), "prices": [row["price"]] })),
+        }
+    }
+    json!({ "interval_s": raw["interval_s"], "symbols": symbols })
+}
+
 fn bench(args: &[String]) -> Result<(), String> {
     let dir = flag(args, "--panel").ok_or("--panel DIR, holding main.js")?;
     let panels = count(args, "--panels")?.max(1);
@@ -37,7 +51,9 @@ fn bench(args: &[String]) -> Result<(), String> {
         .map(|_| Panel::load(&source, Limits::default()))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| e.to_string())?;
+    let fed = json!({ "data": { "quotes": recorded_quotes() } });
     for panel in &mut loaded {
+        panel.ask(&fed).map_err(|e| e.to_string())?;
         for _ in 0..warmup {
             panel.render().map_err(|e| e.to_string())?;
         }
@@ -82,10 +98,9 @@ fn scroll(args: &[String]) -> Result<(), String> {
     let out = flag(args, "--out").ok_or("--out FILE")?;
     let source = std::fs::read_to_string(std::path::Path::new(&dir).join("main.js"))
         .map_err(|e| format!("{dir}/main.js: {e}"))?;
-    let data: Value = serde_json::from_slice(
-        &std::fs::read(&data).map_err(|e| format!("{data}: {e}"))?,
-    )
-    .map_err(|e| format!("{data}: {e}"))?;
+    let data: Value =
+        serde_json::from_slice(&std::fs::read(&data).map_err(|e| format!("{data}: {e}"))?)
+            .map_err(|e| format!("{data}: {e}"))?;
     let mut panel = Panel::load(&source, Limits::default()).map_err(|e| e.to_string())?;
     let tree = panel.render().map_err(|e| e.to_string())?;
     let node = find_rows(&tree).ok_or("the panel's tree has no List or DataTable")?;

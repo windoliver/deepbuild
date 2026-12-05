@@ -1,7 +1,3 @@
-//! Issue #4375: a panel's `DockArea.register_panel` slots as dock panels. Each slot the panel's `init` registered is a
-//! panel named `shell:deepbuild-panel/<slot>`, so a layout names it as it did under gpui-shell, and the dock builds it
-//! in a guest of its own.
-
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -13,7 +9,6 @@ use crate::hosted::{Fallback, FirstCheck, Hosted};
 
 const APPLICATION: &str = "deepbuild-panel";
 
-/// Registers each of `slots` the panel in `dir` names, under its interned dock name.
 pub fn register(
     dir: PathBuf,
     slots: &[String],
@@ -52,12 +47,10 @@ pub fn register(
 
 const NAME_PREFIX: &str = "shell:";
 
-/// The interned, process-wide name for one application's panel: `shell:<application>/<panel>`.
 pub fn panel_name(application: &str, panel: &str) -> &'static str {
     intern(&format!("{NAME_PREFIX}{application}/{panel}"))
 }
 
-/// Leaks `name` once and answers with the same pointer forever after, since a dock panel's name is `&'static str`.
 fn intern(name: &str) -> &'static str {
     static NAMES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
     let mut names = NAMES
@@ -72,7 +65,6 @@ fn intern(name: &str) -> &'static str {
     interned
 }
 
-/// A dockable panel whose body is a panel guest's view.
 pub struct ScriptPanel {
     name: &'static str,
     view: Entity<Hosted>,
@@ -116,7 +108,6 @@ impl Render for ScriptPanel {
     }
 }
 
-/// Stands in for a registered panel whose view would not build: it draws nothing and keeps its place and state.
 struct RetainedPanel {
     name: &'static str,
     state: PanelState,
