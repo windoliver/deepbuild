@@ -138,7 +138,7 @@ impl Default for Limits {
     fn default() -> Self {
         Limits {
             fuel: 1_000,
-            heap: 16 << 20,
+            heap: 256 << 20,
         }
     }
 }
@@ -146,6 +146,7 @@ impl Default for Limits {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Fault {
     Fuel,
+    Heap(u32),
     Trap(&'static str),
     Threw(String),
     Tree(String),
@@ -156,6 +157,11 @@ impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Fault::Fuel => write!(f, "the panel ran past its fuel and was stopped"),
+            Fault::Heap(bytes) => write!(
+                f,
+                "the panel ran past its {} MiB heap and was stopped",
+                bytes >> 20
+            ),
             Fault::Trap(kind) => write!(f, "the panel's guest trapped: {kind}"),
             Fault::Threw(text) => write!(f, "the panel threw: {text}"),
             Fault::Tree(text) => write!(f, "the panel's tree is refused: {text}"),
@@ -312,6 +318,9 @@ impl Panel {
             .get(at..at + len)
             .map(|b| String::from_utf8_lossy(b).into_owned())
             .unwrap_or_default();
+        if text == "InternalError: out of memory" {
+            return Err(Fault::Heap(self.limits.heap));
+        }
         Err(Fault::Threw(text))
     }
 

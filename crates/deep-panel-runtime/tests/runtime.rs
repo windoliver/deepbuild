@@ -90,7 +90,11 @@ fn deep_recursion_and_a_full_heap_are_refused_without_taking_down_the_host() {
         },
     )
     .expect("loads");
-    assert!(matches!(heavy.render(), Err(Fault::Threw(text)) if text.contains("memory")));
+    assert_eq!(heavy.render(), Err(Fault::Heap(8 << 20)));
+    assert_eq!(
+        Fault::Heap(256 << 20).to_string(),
+        "the panel ran past its 256 MiB heap and was stopped"
+    );
 }
 
 #[test]

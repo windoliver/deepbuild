@@ -46,7 +46,7 @@ try {
   run(join(sdk, 'bin/clang'), [
     '--target=wasm32-wasip1', `--sysroot=${join(sdk, 'share/wasi-sysroot')}`, '-O2', '-mno-simd128', '-mno-bulk-memory', '-D_GNU_SOURCE',
     `-ffile-prefix-map=${work}=/panel-guest`, `-ffile-prefix-map=${guest}=/panel-guest/deepbuild`, `-I${src}`,
-    '-mexec-model=reactor', '-Wl,--no-entry', '-Wl,--strip-all', '-Wl,-z,stack-size=1048576', '-Wl,--initial-memory=33554432', '-Wl,--max-memory=33554432',
+    '-mexec-model=reactor', '-Wl,--no-entry', '-Wl,--strip-all', '-Wl,-z,stack-size=1048576', '-Wl,--initial-memory=33554432', '-Wl,--max-memory=402653184',
     join(guest, 'wasi.c'), join(work, 'prelude.c'), join(guest, 'panel.c'), ...['quickjs', 'libregexp', 'libunicode', 'dtoa'].map((f) => join(src, `${f}.c`)),
     '-o', wasm, '-lm', '-w',
   ], work);
