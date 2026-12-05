@@ -329,6 +329,20 @@
       "redraft": "tests/acceptance/1912-redraft-4615/"
     },
     {
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › deep install packages/jobs/unwrap lists xatlas@1.0.0 for unwrap, and xatlas@1.0.0 unwraps the chest at texel_density 256, resolution 1024 to a done run whose mesh and receipt are stored",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
+      "redraft": "tests/acceptance/4595-redraft-4615/"
+    },
+    {
+      "id": "tests/acceptance/4595/ac1-xatlas-joins-and-passes.test.ts › AC1 The xatlas tool joins unwrap at deep install packages/jobs/unwrap, and the chest passes unwrap.charts at texel_density 256, resolution 1024 › a copy of the plug-in whose xatlas@1.0.0 halves the chest's uv1 joins unwrap and its chest run fails unwrap.charts on texel density",
+      "note": "",
+      "reason": "retired by #4615's blind redraft: since #4615 the unwrap kind's mesh is a binary glTF (.glb) in and out for both of its tools, and this first draft unwraps #1911's chest as a JSON mesh and plants its twin by parsing the stub's JSON output; tests/acceptance/4595-redraft-4615/ states the same criterion with .glb meshes",
+      "approval": "#4615, the owner's words in the issue: \"Make unwrap's input and output GLB (uv1 as TEXCOORD_1), keep `unwrap.charts`'s checks unchanged, and update the #1911 acceptance meshes through a redraft\"",
+      "redraft": "tests/acceptance/4595-redraft-4615/"
+    },
+    {
       "id": "tests/acceptance/4395/budget.test.mjs › AC1: on a 30-day record of 100k events, 5k claims and 2k asks, inbox.read and sessions.read execute in < 2 ms p95 and >= 10x faster than unindexed scans",
       "note": "",
       "reason": "retired by #4395's amended criterion 1: the owner dropped \">= 10x faster than unindexed scans\" on 2026-12-04, since on the 30-day record both reads' cost sits in the primary keys and the events indexes an unindexed reading keeps (1.0-1.1x with every read a SEARCH); this first draft holds the < 2 ms p95 and the 10x in one test, and tests/acceptance/4395-redraft-ac1/ holds the < 2 ms p95 alone. It still runs and reads as LISTED.",
