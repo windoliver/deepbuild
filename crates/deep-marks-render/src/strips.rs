@@ -190,20 +190,17 @@ impl Recorder {
     }
 
     fn encode(&mut self) -> Option<(u32, Source)> {
+        if let (PaintType::Solid(c), Some((k, i))) = (&self.state.paint, self.solid) {
+            if k == c.components {
+                return Some((i, Source::None));
+            }
+        }
         if !self.paint_has_area() {
             return None;
         }
         let t = self.state.transform * self.state.paint_transform;
         let paint = match &self.state.paint {
-            PaintType::Solid(c) => {
-                let premul = c.premultiply().components;
-                if let Some((k, i)) = self.solid {
-                    if k == premul {
-                        return Some((i, Source::None));
-                    }
-                }
-                Paint::from(*c)
-            }
+            PaintType::Solid(c) => Paint::from(*c),
             PaintType::Gradient(g) => g.encode_into(&mut self.encoded, t, None)?,
             PaintType::Image(i) => i.encode_into(&mut self.encoded, t, self.state.tint)?,
         };
@@ -299,7 +296,7 @@ impl Recorder {
             },
         }
         if let PaintType::Solid(c) = &self.state.paint {
-            self.solid = Some((c.premultiply().components, self.paints.len() as u32));
+            self.solid = Some((c.components, self.paints.len() as u32));
         }
         self.paints.push(r);
         Some((self.paints.len() as u32 - 1, source))
@@ -590,20 +587,22 @@ impl Grown {
         }
     }
 
-    fn write(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bytes: &[u8]) -> bool {
+    fn write(
+        &mut self,
+        device: &wgpu::Device,
+        belt: &mut wgpu::util::StagingBelt,
+        encoder: &mut wgpu::CommandEncoder,
+        bytes: &[u8],
+    ) -> bool {
         let need = (bytes.len() as u64).max(16).next_multiple_of(16);
         let grew = need > self.buffer.size();
         if grew {
             self.buffer = buffer(device, need.next_power_of_two(), self.usage);
         }
-        if !bytes.is_empty() {
-            let len = bytes.len() & !3;
-            queue.write_buffer(&self.buffer, 0, &bytes[..len]);
-            if len < bytes.len() {
-                let mut tail = [0u8; 4];
-                tail[..bytes.len() - len].copy_from_slice(&bytes[len..]);
-                queue.write_buffer(&self.buffer, len as u64, &tail);
-            }
+        if let Some(size) = wgpu::BufferSize::new((bytes.len() as u64).next_multiple_of(4)) {
+            let mut view = belt.write_buffer(encoder, &self.buffer, 0, size);
+            view.slice(..bytes.len()).copy_from_slice(bytes);
+            view.slice(bytes.len()..).fill(0);
         }
         grew
     }
@@ -652,6 +651,7 @@ pub(crate) struct Fine {
     paints: Grown,
     luts: Grown,
     rects: Grown,
+    belt: wgpu::util::StagingBelt,
     shared: Option<wgpu::BindGroup>,
     size: [u32; 2],
     layers: Vec<(wgpu::Texture, wgpu::TextureView)>,
@@ -776,6 +776,7 @@ impl Fine {
             paints: Grown::new(device, usage),
             luts: Grown::new(device, usage),
             rects: Grown::new(device, usage),
+            belt: wgpu::util::StagingBelt::new(device.clone(), 1 << 20),
             shared: None,
             size: [0, 0],
             layers: Vec::new(),
@@ -854,19 +855,34 @@ impl Fine {
         let view = [size[0] as f32, size[1] as f32, 0.0, 0.0];
         queue.write_buffer(&self.view, 0, bytemuck::cast_slice(&view));
         let mut grew = self.shared.is_none();
+        grew |= self.instances.write(
+            device,
+            &mut self.belt,
+            encoder,
+            bytemuck::cast_slice(&rec.instances),
+        );
         grew |= self
-            .instances
-            .write(device, queue, bytemuck::cast_slice(&rec.instances));
-        grew |= self.alphas.write(device, queue, rec.alphas());
-        grew |= self
-            .paints
-            .write(device, queue, bytemuck::cast_slice(&rec.paints));
-        grew |= self
-            .luts
-            .write(device, queue, bytemuck::cast_slice(&rec.luts));
-        grew |= self
-            .rects
-            .write(device, queue, bytemuck::cast_slice(&rec.rects));
+            .alphas
+            .write(device, &mut self.belt, encoder, rec.alphas());
+        grew |= self.paints.write(
+            device,
+            &mut self.belt,
+            encoder,
+            bytemuck::cast_slice(&rec.paints),
+        );
+        grew |= self.luts.write(
+            device,
+            &mut self.belt,
+            encoder,
+            bytemuck::cast_slice(&rec.luts),
+        );
+        grew |= self.rects.write(
+            device,
+            &mut self.belt,
+            encoder,
+            bytemuck::cast_slice(&rec.rects),
+        );
+        self.belt.finish_and_recall_on_submit(encoder);
         if grew {
             fn whole(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
                 wgpu::BindGroupEntry {
