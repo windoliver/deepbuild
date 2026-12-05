@@ -811,16 +811,16 @@ impl Rapier {
         };
         // The distance along the probe at which collider `c` meets it, if it does, with the point
         // it meets in world space and the collider's outward normal there (zero for an overlap).
-        let meet = |c: &Collider| -> Option<(f32, Vector, Vector)> {
+        let meet = |c: &Collider, met: Option<RayIntersection>| -> Option<(f32, Vector, Vector)> {
             match &cast {
                 Err((ray, max)) => {
-                    // The distance from the plain cast, as #1919's physics.query reads it.
-                    let toi = c.shape().cast_ray(c.position(), ray, *max, true)?;
-                    let normal = c
-                        .shape()
-                        .cast_ray_and_get_normal(c.position(), ray, *max, true)
-                        .map_or(Vector::ZERO, |i| i.normal);
-                    Some((toi, ray.point_at(toi), normal))
+                    let i = match met {
+                        Some(i) => i,
+                        None => c
+                            .shape()
+                            .cast_ray_and_get_normal(c.position(), ray, *max, true)?,
+                    };
+                    Some((i.time_of_impact, ray.point_at(i.time_of_impact), i.normal))
                 }
                 Ok((s, at, motion)) if *motion == Vector::ZERO => {
                     parry_query::intersection_test(at, s.as_ref(), c.position(), c.shape())
@@ -853,22 +853,26 @@ impl Rapier {
         let filter = QueryFilter::default().predicate(&member);
         // A world never stepped has no broad-phase tree yet; after a step, the tree's boxes hold
         // each collider's current pose, so only those under the probe's box are tested.
-        let candidates: Vec<(ColliderHandle, &Collider)> = if self.step == 0 {
-            w.all_colliders()
-                .filter(|(h, c)| c.is_enabled() && member(*h, c))
-                .collect()
-        } else if let Err((ray, max)) = &cast {
-            // #213: a ray walks the tree along itself, so only the colliders it meets are tested.
-            w.intersect_ray(*ray, *max, true, filter)
-                .map(|(h, c, _)| (h, c))
-                .collect()
-        } else {
-            w.intersect_aabb_conservative(aabb, filter).collect()
-        };
+        let candidates: Vec<(ColliderHandle, &Collider, Option<RayIntersection>)> =
+            if self.step == 0 {
+                w.all_colliders()
+                    .filter(|(h, c)| c.is_enabled() && member(*h, c))
+                    .map(|(h, c)| (h, c, None))
+                    .collect()
+            } else if let Err((ray, max)) = &cast {
+                // #213: a ray walks the tree along itself, so only the colliders it meets are tested.
+                w.intersect_ray(*ray, *max, true, filter)
+                    .map(|(h, c, i)| (h, c, Some(i)))
+                    .collect()
+            } else {
+                w.intersect_aabb_conservative(aabb, filter)
+                    .map(|(h, c)| (h, c, None))
+                    .collect()
+            };
         let mut hits: Vec<Hit> = candidates
             .into_iter()
-            .filter_map(|(h, c)| {
-                let (distance, point, normal) = meet(c)?;
+            .filter_map(|(h, c, met)| {
+                let (distance, point, normal) = meet(c, met)?;
                 let f = |v: Vector| [v.x, v.y, v.z].map(f64::from);
                 Some(Hit {
                     shape: self.uses.get(&h)?.clone(),
