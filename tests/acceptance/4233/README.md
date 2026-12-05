@@ -147,3 +147,14 @@ lifts), so readings from `74cdf84fb` could differ from the merge base's for reas
 
 See `BASE-FAILURE.txt`: not run (no grant for this job). It gives each test's expected base reading, read from the
 base's code.
+
+## Redraft 3
+
+The lint gate (`cargo clippy --keep-going -D warnings --all-targets`) refused two places in `friction.rs`, test target
+`acceptance_4233`. `const SIDE: f64 = 0.01;` was never used (dead_code) and is gone; no line read it. AC6's native
+test asserted on `cfg!(all(target_os = "macos", target_arch = "aarch64"))`, a compile-time constant
+(clippy::assertions_on_constants). It now reads the machine at run time, comparing `std::env::consts::OS` and
+`ARCH` with `("macos", "aarch64")`, and panics when they differ. Off macOS arm64 the test still fails at run time with
+the same message, `INCONCLUSIVE: {AC6}'s native leg runs on macOS arm64, and this machine is another`; on macOS arm64
+it goes on to the same rows and assertions. The test's name, that message, every other value, judge, world, tolerance
+and test name are unchanged, and `hashes.rs` is unchanged.

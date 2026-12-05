@@ -26,7 +26,6 @@ const LAUNCH_STEP: u64 = 120;
 const STEP_AFTER_LAUNCH: u64 = LAUNCH_STEP + 1;
 const LAUNCH_STEPS: u64 = 360;
 const DIED_OUT_WITHIN: f64 = 0.65;
-const SIDE: f64 = 0.01;
 const CUBES: [&str; 5] = ["cube1", "cube2", "cube3", "cube4", "cube5"];
 const PLANTED_SLIP_FROM_END_STATE: &str = "slip_read_from_end_state";
 const WASM32: &str = "wasm32-unknown-unknown";
@@ -366,10 +365,9 @@ fn ac6_the_kit_holds_the_friction_static_fixtures_once_and_rapier_passes_them_na
     let held = kit_fixtures_setting_friction_static();
     println!("{AC6}: the kit's fixtures setting friction_static: {:?}", held.iter().map(|f| &f.name).collect::<Vec<_>>());
     assert!(held.len() >= 4, "{AC6}: the kit holds the box at rest, the nudged box and the two slopes, each setting friction_static");
-    assert!(
-        cfg!(all(target_os = "macos", target_arch = "aarch64")),
-        "INCONCLUSIVE: {AC6}'s native leg runs on macOS arm64, and this machine is another"
-    );
+    if (std::env::consts::OS, std::env::consts::ARCH) != ("macos", "aarch64") {
+        panic!("INCONCLUSIVE: {AC6}'s native leg runs on macOS arm64, and this machine is another");
+    }
     let rows = kit_rows(Twin::None, &held);
     assert_eq!(row_failures(&rows), Vec::<String>::new(), "{AC6}: Rapier 0.36.1 passes every friction_static fixture on macOS arm64");
 }
