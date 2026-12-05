@@ -8,7 +8,7 @@ import type { HumanControlPort } from './human-control-port.js';
 import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, TranscriptsPort, SessionStatePort } from './hub-ports.js';
 
 import { realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
@@ -284,10 +284,13 @@ export class HubControl {
       case 'confirm.enroll': return this.authority.enrollAgain(params, context);
       case 'extension.install': return this.authority.install(params, context);
       case 'extension.restart': return this.authority.restartExtension(params, context);
+      case 'extension.disable': return this.authority.disableExtension(params, context);
+      case 'project.trust': return this.authority.answerTrust(params, context);
       case 'extension.stage': return this.stages.stage(params, await this.options.state().agentAbove(context.peer));
       case 'extension.verify': return this.stages.verify(params);
       case 'extension.activate': return this.stages.activate(params);
       case 'extension.rollback': return this.stages.rollback(params, await this.options.state().agentAbove(context.peer));
+      case 'view.crashed': return this.stages.crashed(params);
       case 'you.confirm': return this.authority.confirmCommand(params, context);
       case 'ask.confirm': return this.authority.confirmCard(params);
       case 'views.installed': return { views: this.options.services.extensions?.installedViews() ?? [] };
@@ -360,7 +363,7 @@ export class HubControl {
       case 'hub.check': return this.readings.healthClaim();
       case 'build.rolled_back': return this.readings.rolledBack(params);
       case 'test.load': return this.readings.testLoad(params);
-      case 'record.backup': await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
+      case 'record.backup': if (!resolve(String(params.folder ?? '')).startsWith(`${this.options.services.root.dir}/versions/`)) await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
       case 'hub.maintain': await this.options.state().notAnAgent(context, method); await this.evidence.retain(); return { storage: await this.options.services.record.compact() };
       case 'lease.wait': return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
@@ -496,6 +499,8 @@ export class HubControl {
   async trusted(method: string, params: Obj, context: CallContext, what: string, handle: string, revision: string): Promise<void> { return this.authority.trusted(method, params, context, what, handle, revision); }
 
   async panelKits(id: string, unrun = false): Promise<string | undefined> { return this.authority.panelKits(id, unrun); }
+
+  async runCommand(action: string): Promise<void> { await this.authority.runCommand({ action }); }
 
   async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
 

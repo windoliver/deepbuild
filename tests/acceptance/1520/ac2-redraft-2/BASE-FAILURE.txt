@@ -1,0 +1,110 @@
+Base run: 3a5cc26af (contains 307789637), macOS arm64, 8 cores, 1-minute load 40-81 during the run.
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run tests/acceptance/1520/ac2-redraft-2 --silent=false
+The record shows the two checks overlapping (first +0.0s..+45.2s, second +15.3s..+65.5s, both passed);
+no read of pmset shows any idle-sleep assertion held by the hub or a caffeinate tied to it.
+
+
+ RUN  v5.0.5 <checkout>
+
+stdout | tests/acceptance/1520/ac2-redraft-2/overlap.test.ts > #1520.2f9bf4f3 two overlapping checks under the hub use one idle-sleep child, held until the later check ends
+hub pid 89403
+run:01M8X9NC5F3YGNQN2G2EAX4Z96 (fixture-first, 45 s): started +0.0s, finished +45.2s {"run":"run:01M8X9NC5F3YGNQN2G2EAX4Z96","outcome":"passed","tests_run":0,"passed":0,"runs":1,"evidence":["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],"check":"fixture-first","assertion":null,"expected":null,"actual":null,"step":null,"points_to":null,"findings":[],"environment":"darwin-arm64","used":{"memory_peak_mb":12,"cpu_s":0.064}}
+run:01M8X9NV3Z5QBAD28F980W4BH1 (fixture-second, 50 s): started +15.3s, finished +65.5s {"run":"run:01M8X9NV3Z5QBAD28F980W4BH1","outcome":"passed","tests_run":0,"passed":0,"runs":1,"evidence":["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],"check":"fixture-second","assertion":null,"expected":null,"actual":null,"step":null,"points_to":null,"findings":[],"environment":"darwin-arm64","used":{"memory_peak_mb":11,"cpu_s":0.071}}
++-0.0s holders=[] caffeinates=[]
++1.1s holders=[] caffeinates=[]
++2.2s holders=[] caffeinates=[]
++3.3s holders=[] caffeinates=[]
++4.4s holders=[] caffeinates=[]
++5.4s holders=[] caffeinates=[]
++6.5s holders=[] caffeinates=[]
++7.6s holders=[] caffeinates=[]
++8.7s holders=[] caffeinates=[]
++9.8s holders=[] caffeinates=[]
++10.9s holders=[] caffeinates=[]
++12.0s holders=[] caffeinates=[]
++13.1s holders=[] caffeinates=[]
++14.2s holders=[] caffeinates=[]
++15.3s holders=[] caffeinates=[]
++16.4s holders=[] caffeinates=[]
++17.5s holders=[] caffeinates=[]
++18.6s holders=[] caffeinates=[]
++19.7s holders=[] caffeinates=[]
++20.8s holders=[] caffeinates=[]
++21.9s holders=[] caffeinates=[]
++23.0s holders=[] caffeinates=[]
++24.1s holders=[] caffeinates=[]
++25.1s holders=[] caffeinates=[]
++26.3s holders=[] caffeinates=[]
++27.4s holders=[] caffeinates=[]
++28.5s holders=[] caffeinates=[]
++29.6s holders=[] caffeinates=[]
++30.7s holders=[] caffeinates=[]
++31.7s holders=[] caffeinates=[]
++32.8s holders=[] caffeinates=[]
++33.9s holders=[] caffeinates=[]
++35.0s holders=[] caffeinates=[]
++36.1s holders=[] caffeinates=[]
++37.2s holders=[] caffeinates=[]
++38.3s holders=[] caffeinates=[]
++39.4s holders=[] caffeinates=[]
++40.5s holders=[] caffeinates=[]
++41.6s holders=[] caffeinates=[]
++42.7s holders=[] caffeinates=[]
++43.8s holders=[] caffeinates=[]
++44.9s holders=[] caffeinates=[]
++46.0s holders=[] caffeinates=[]
++47.1s holders=[] caffeinates=[]
++48.2s holders=[] caffeinates=[]
++49.3s holders=[] caffeinates=[]
++50.3s holders=[] caffeinates=[]
++51.4s holders=[] caffeinates=[]
++52.6s holders=[] caffeinates=[]
++53.7s holders=[] caffeinates=[]
++54.8s holders=[] caffeinates=[]
++55.9s holders=[] caffeinates=[]
++57.0s holders=[] caffeinates=[]
++58.1s holders=[] caffeinates=[]
++59.2s holders=[] caffeinates=[]
++60.2s holders=[] caffeinates=[]
++61.3s holders=[] caffeinates=[]
++62.4s holders=[] caffeinates=[]
++63.5s holders=[] caffeinates=[]
++64.6s holders=[] caffeinates=[]
++65.7s holders=[] caffeinates=[]
+
+ ❯ tests/acceptance/1520/ac2-redraft-2/overlap.test.ts (1 test | 1 failed) 70746ms
+   × #1520.2f9bf4f3 two overlapping checks under the hub use one idle-sleep child, held until the later check ends 69214ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1520/ac2-redraft-2/overlap.test.ts > #1520.2f9bf4f3 two overlapping checks under the hub use one idle-sleep child, held until the later check ends
+AssertionError: with the first check running, the hub holds one idle-sleep assertion at +10.9s holders=[] caffeinates=[]
+run:01M8X9NC5F3YGNQN2G2EAX4Z96 (fixture-first, 45 s): started +0.0s, finished +45.2s {"run":"run:01M8X9NC5F3YGNQN2G2EAX4Z96","outcome":"passed","tests_run":0,"passed":0,"runs":1,"evidence":["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],"check":"fixture-first","assertion":null,"expected":null,"actual":null,"step":null,"points_to":null,"findings":[],"environment":"darwin-arm64","used":{"memory_peak_mb":12,"cpu_s":0.064}}
+run:01M8X9NV3Z5QBAD28F980W4BH1 (fixture-second, 50 s): started +15.3s, finished +65.5s {"run":"run:01M8X9NV3Z5QBAD28F980W4BH1","outcome":"passed","tests_run":0,"passed":0,"runs":1,"evidence":["e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"],"check":"fixture-second","assertion":null,"expected":null,"actual":null,"step":null,"points_to":null,"findings":[],"environment":"darwin-arm64","used":{"memory_peak_mb":11,"cpu_s":0.071}}: expected +0 to be 1 // Object.is equality
+
+- Expected
++ Received
+
+- 1
++ 0
+
+ ❯ tests/acceptance/1520/ac2-redraft-2/overlap.test.ts:79:118
+     77|   for (const s of window) {
+     78|     const phase = s.at < b.started! ? 'the first check running' : s.at…
+     79|     expect(s.holders.length, `with ${phase}, the hub holds one idle-sl…
+       |                                                                                                                      ^
+     80|     expect(s.caffeinates.length <= 1, `with ${phase}, the hub has at m…
+     81|   }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  22:32:23
+   Duration  71.00s (tests 100%)
+
+
+Returned draft (commit 545c52ce9) on the merge base b6f389210, run p4606d on 2026-12-04, macOS arm64, Node 24.22.0; RESULT p4606d base-ac2b exit=1, Test Files 1 failed (1); Tests 1 failed (1):
+   FAIL  tests/acceptance/1520/ac2-redraft-2/overlap.test.ts > #1520.2f9bf4f3 two overlapping checks under the hub use one idle-sleep child, held until the later check ends
+  AssertionError: with the first check running, the hub holds one idle-sleep assertion at +10.0s holders=[] caffeinates=[]

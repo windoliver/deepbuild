@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's power assertions; starts a real hub whose checks run under it and reads `pmset -g assertions`, the Mac's one system-wide assertion table, for the hub's idle-sleep child; two fixture checks of 45 s and 50 s, about 70 s in all, and a parallel suite's hub or caffeinate would share the reads" }

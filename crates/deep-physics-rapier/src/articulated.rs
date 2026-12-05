@@ -137,6 +137,7 @@ impl Rapier {
                 velocity,
                 force: 0.0,
                 torque: 0.0,
+                motor: 0.0,
             })
         };
         self.links.iter().filter_map(state).collect()

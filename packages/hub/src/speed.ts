@@ -106,7 +106,7 @@ function sideOf(repo: ClaimRepo, name: 'baseline' | 'change', dir: string, steps
     let size = 0;
     const keep = (c: Buffer): void => { if (size < OUTPUT_BYTES) { chunks.push(c); size += c.length; } };
     const started = await repo.supervisor.start({
-      run, argv: ['/bin/sh', '-c', steps[s]], cwd: dir, inherit: false, grant: { read: [node], write: [dir, temp] }, output: { stdout: keep, stderr: keep },
+      run, argv: ['/bin/sh', '-c', steps[s]], cwd: dir, inherit: false, awake: true, grant: { read: [node], write: [dir, temp] }, output: { stdout: keep, stderr: keep },
       env: { PATH: [node, '/usr/bin', '/bin', '/usr/sbin', '/sbin'].join(':'), HOME: temp, TMPDIR: temp, LANG: 'en_US.UTF-8', TZ: 'UTC', CI: 'true', NO_COLOR: '1' },
     });
     let why: StepFailed | undefined;

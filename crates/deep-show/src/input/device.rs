@@ -316,12 +316,11 @@ impl Hub<'_> {
                 registry: REGISTRY.into(),
                 origin: "plugin",
                 module: i.plugin.clone(),
-                pack: String::new(),
                 value: i.entry.clone(),
                 since: "R6".into(),
                 digest: i.entry["digest"].as_str().unwrap_or("").to_string(),
                 kit: i.kit.clone(),
-                twin: None,
+                ..Default::default()
             })
             .collect()
     }
