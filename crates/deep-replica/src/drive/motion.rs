@@ -227,15 +227,10 @@ impl Replica {
         };
         let declared = self.cx.update(|cx| {
             fn walk(node: &deep_app::panel_tree::Node, found: &mut Vec<(String, &'static str)>) {
-                let key = node
-                    .ops
-                    .iter()
-                    .find(|op| op.name == "id")
-                    .and_then(|op| deep_app::panel_tree::text_arg(&op.args));
-                if let Some(key) = key {
+                if let Some(key) = deep_app::panel_tree::text(node, "id") {
                     for (name, kind) in [("transition", "flight"), ("spring", "spring")] {
-                        if node.ops.iter().any(|op| op.name == name) {
-                            found.push((key.clone(), kind));
+                        if node.op(name).is_some() {
+                            found.push((key.to_owned(), kind));
                         }
                     }
                 }

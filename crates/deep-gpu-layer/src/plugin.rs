@@ -75,16 +75,6 @@ pub(crate) fn shipped() -> Option<Sealed> {
         .ok()
 }
 
-/// Every text the panel's script described, in tree order.
-#[cfg(target_os = "macos")]
-fn texts(tree: &str) -> Vec<String> {
-    tree.lines()
-        .filter_map(|line| line.trim_start().strip_prefix("text \""))
-        .filter_map(|rest| rest.strip_suffix('"'))
-        .map(|t| t.replace("\\\"", "\"").replace("\\\\", "\\"))
-        .collect()
-}
-
 #[cfg(target_os = "macos")]
 struct Host {
     view: Option<Entity<deep_app::hosted::Hosted>>,
@@ -136,7 +126,7 @@ fn panel(app: &mut App, dir: &Path) -> Value {
         .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let view = host.read(cx).view.clone()?;
-            view.read(cx).tree().map(|tree| tree.debug_tree())
+            view.read(cx).tree().map(deep_app::panel_tree::texts)
         })
         .ok()
         .flatten();
@@ -144,7 +134,7 @@ fn panel(app: &mut App, dir: &Path) -> Value {
         .cx
         .update_window(handle, |_, window, _| window.remove_window());
     match tree {
-        Some(tree) => json!({"loaded": true, "text": texts(&tree)}),
+        Some(tree) => json!({"loaded": true, "text": tree}),
         None => json!({"loaded": false, "error": error, "text": []}),
     }
 }
@@ -295,7 +285,7 @@ fn in_panel(
     })();
     let tree = view.and_then(|v| {
         app.cx.update(|cx| {
-            v.read(cx).tree().map(|tree| tree.debug_tree())
+            v.read(cx).tree().map(deep_app::panel_tree::texts)
         })
     });
     if let Some(win) = app.window.as_ref() {
@@ -304,7 +294,7 @@ fn in_panel(
     let window = drawn?;
     let panel = match tree {
         Some(tree) => {
-            json!({"id": id, "loaded": true, "text": texts(&tree), "rect": p.rect, "canvas": canvas})
+            json!({"id": id, "loaded": true, "text": tree, "rect": p.rect, "canvas": canvas})
         }
         None => {
             json!({"id": id, "loaded": false, "error": error, "text": [], "rect": p.rect, "canvas": canvas})

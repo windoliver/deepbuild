@@ -1,5 +1,5 @@
 //! Issue #358, behind the `panel-check` feature: state follows an element by key across a rebuild. `panel-keys` holds
-//! one panel in a panel host and materializes each tree it sends. A panel's scroll, focus, field and folds live here,
+//! one panel in the app's process and materializes each tree it makes. A panel's scroll, focus, field and folds live here,
 //! in the app, under an identity for each element. `--match-by-position` is the planted wrong program: the one
 //! difference is that an element's identity is its place among its siblings, not its key.
 
@@ -8,10 +8,11 @@ use std::io::{BufRead as _, Write as _};
 
 use serde_json::{json, Value};
 
+use deep_panel_runtime::Panel;
+
 use crate::hosted::unknown_element;
-use crate::panel_host::Host;
-use crate::panel_check::Check;
-use crate::panel_tree::{text_arg, Node, Op};
+use crate::panel_check::{loaded, Check};
+use crate::panel_tree::{self, text, Node};
 
 /// The text `fold` crosses as, since a host function can't make a node: key, header and body after this mark.
 pub const FOLD_MARK: char = '\u{1}';
@@ -21,41 +22,34 @@ const AREA: &str = "0,0,1512,982";
 const PANEL_HEIGHT: f64 = 982.;
 
 fn fold_parts(node: &Node) -> Option<(&str, &str, &str)> {
-    let text = node.label.as_deref().filter(|_| node.kind == "text")?;
+    let text = node.text.as_deref().filter(|_| node.kind == "text")?;
     let mut parts = text.strip_prefix(FOLD_MARK)?.split(FOLD_MARK);
     Some((parts.next()?, parts.next()?, parts.next()?))
 }
 
 fn key_of(node: &Node) -> Option<String> {
-    let id = node.ops.iter().find(|op| op.name == "id");
-    id.and_then(|op| text_arg(&op.args))
+    text(node, "id")
+        .map(str::to_owned)
         .or_else(|| fold_parts(node).map(|(key, ..)| key.to_owned()))
 }
 
 /// All the text a drawn node shows.
 fn shown(node: &Node) -> String {
-    let own = node.label.clone().filter(|_| node.kind == "text");
+    let own = node.text.clone().filter(|_| node.kind == "text");
     let below = node.children.iter().map(shown);
     own.into_iter().chain(below).collect()
 }
 
 fn scrolls(node: &Node) -> bool {
-    node.ops.iter().any(|op| op.name == "overflow_y_scroll")
-}
-
-fn style(name: &str, args: String) -> Op {
-    Op {
-        style: true,
-        name: name.to_owned(),
-        args,
-    }
+    node.op("overflow_y_scroll").is_some()
 }
 
 fn text_node(text: String) -> Node {
     Node {
-        kind: "text".to_owned(),
-        label: Some(text),
-        ..Node::default()
+        kind: "text",
+        ops: Vec::new(),
+        children: Vec::new(),
+        text: Some(text),
     }
 }
 
@@ -97,7 +91,7 @@ struct Keys {
     held: HashSet<&'static str>,
     /// A command went unanswered, or a rebuild's tree never arrived.
     untold: bool,
-    host_failed: bool,
+    panel_failed: bool,
     scrolled: bool,
 }
 
@@ -186,8 +180,8 @@ impl Keys {
         *at += 1;
         if let Some((key, header, body)) = fold_parts(node) {
             let identity = self.identity(path, Some(&key.to_owned()));
-            drawn.kind = "v_flex".to_owned();
-            drawn.label = None;
+            drawn.kind = "v_flex";
+            drawn.text = None;
             let open = self.open.contains(&identity);
             drawn.children = std::iter::once(header)
                 .chain(open.then_some(body))
@@ -204,7 +198,7 @@ impl Keys {
                 .scroll
                 .get(&identity)
                 .map_or(0., |scroll| scroll.offset);
-            drawn.ops.push(style("relative", String::new()));
+            drawn.ops.push(("relative", panel_tree::Value::Flag(true)));
             *at += 1;
             places.0 = mine;
             let mut children = Vec::with_capacity(node.children.len());
@@ -215,14 +209,14 @@ impl Keys {
                 children.push(row);
             }
             drawn.children = vec![Node {
-                kind: "v_flex".to_owned(),
+                kind: "v_flex",
                 ops: vec![
-                    style("absolute", String::new()),
-                    style("left", "Number(0.0)".to_owned()),
-                    style("top", format!("Number({:.1})", -offset)),
+                    ("absolute", panel_tree::Value::Flag(true)),
+                    ("left", panel_tree::Value::Number(0.)),
+                    ("top", panel_tree::Value::Number(-offset)),
                 ],
                 children,
-                ..Node::default()
+                text: None,
             }];
             return drawn;
         }
@@ -387,7 +381,7 @@ impl Keys {
     }
 
     /// What the materialized tree holds now.
-    fn state(&self, host_pid: u32) -> Result<Value, String> {
+    fn state(&self) -> Result<Value, String> {
         let rows = self.rows();
         let (list, identity, _) = self.list().ok_or("no list in the tree")?;
         let offset = self
@@ -412,7 +406,6 @@ impl Keys {
         let field = self.field();
         Ok(json!({
             "ok": true,
-            "host_pid": host_pid,
             "rebuilds": self.rebuilds,
             "row_count": list.children.len(),
             "scroll": { "anchor_key": self.anchor_key(), "offset_px": offset.round() as i64 },
@@ -426,7 +419,7 @@ impl Keys {
         }))
     }
 
-    /// What must hold across a rebuild, by key: the check's own record of a host that lost it.
+    /// What must hold across a rebuild, by key: the check's own record of a panel that lost it.
     fn snapshot(&self) -> [(&'static str, Option<String>, Value); 5] {
         let field = self.field();
         let element = field.as_ref().map(|(key, ..)| key.clone());
@@ -484,7 +477,7 @@ impl Keys {
     fn command(
         &mut self,
         command: &Value,
-        host: &mut Host,
+        panel: &mut Panel,
         check: &mut Check,
     ) -> Result<Value, String> {
         let text = command["text"].as_str().unwrap_or_default();
@@ -530,29 +523,29 @@ impl Keys {
                 self.settle(check)?;
             }
             "rebuild" => {
-                if self.host_failed {
-                    return Err("the host already failed a rebuild".to_owned());
+                if self.panel_failed {
+                    return Err("the panel already failed a rebuild".to_owned());
                 }
                 let before = self.snapshot();
-                let tree = host.rebuild().inspect_err(|_| self.host_failed = true)?;
+                let tree = rebuild(panel).inspect_err(|_| self.panel_failed = true)?;
                 self.rebuilds += 1;
                 self.take(tree, check)?;
                 self.compare(before);
             }
             "report" => {
-                let verdict = self.verdict(host);
+                let verdict = self.verdict();
                 return Ok(json!({ "ok": true, "verdict": verdict, "failures": self.failures }));
             }
             other => return Err(format!("no command {other}")),
         }
-        self.state(host.pid())
+        self.state()
     }
 
-    /// A pass speaks only for a host still there and every kind of state held across a rebuild.
-    fn verdict(&self, host: &mut Host) -> &'static str {
+    /// A pass speaks only for a panel that never failed and every kind of state held across a rebuild.
+    fn verdict(&self) -> &'static str {
         if !self.failures.is_empty() {
             "FAIL"
-        } else if self.untold || self.held.len() < self.snapshot().len() || host.gone() {
+        } else if self.untold || self.held.len() < self.snapshot().len() || self.panel_failed {
             "INCONCLUSIVE"
         } else {
             "PASS"
@@ -563,13 +556,13 @@ impl Keys {
 /// The tree as `panel-check` would refuse it: this check draws what that one can't, keys, a list and an input.
 fn without_state(node: &Node) -> Node {
     let mut plain = node.clone();
-    plain.ops.retain(|op| match op.name.as_str() {
-        "id" => text_arg(&op.args).is_none(),
-        "overflow_y_scroll" => !op.args.is_empty(),
+    plain.ops.retain(|(name, value)| match *name {
+        "id" => !matches!(value, panel_tree::Value::Text(_)),
+        "input" | "placeholder" | "value" => plain.kind != "Input",
         _ => true,
     });
     if plain.kind == "Input" {
-        plain.kind = "div".to_owned();
+        plain.kind = "div";
     }
     plain.children = node.children.iter().map(without_state).collect();
     plain
@@ -577,7 +570,7 @@ fn without_state(node: &Node) -> Node {
 
 /// Whether an element below this one has a key of its own, not counting a fold, which is a part of a row.
 fn holds_keys(node: &Node) -> bool {
-    let keyed = |child: &Node| child.ops.iter().any(|op| op.name == "id");
+    let keyed = |child: &Node| child.op("id").is_some();
     node.children
         .iter()
         .any(|child| keyed(child) || holds_keys(child))
@@ -614,14 +607,10 @@ fn unfollowable(
         if node.kind != "v_flex" {
             return Some(format!("a list that's a {}", node.kind));
         }
-        if let Some(op) = node.ops.iter().find(|op| !LIST.contains(&op.name.as_str())) {
-            return Some(format!("a list with .{}", op.name));
+        if let Some((name, _)) = node.ops.iter().find(|(name, _)| !LIST.contains(name)) {
+            return Some(format!("a list with .{name}"));
         }
-        if !node
-            .ops
-            .iter()
-            .any(|op| op.name == "h" || op.name == "size_full")
-        {
+        if node.op("h").is_none() && node.op("size_full").is_none() {
             return Some("a list with no height".to_owned());
         }
         if node.children.iter().any(|row| key_of(row).is_none()) {
@@ -630,7 +619,7 @@ fn unfollowable(
         if node.children.iter().any(holds_keys) {
             return Some("keyed elements inside a row".to_owned());
         }
-        let placed = |op: &Op| ["absolute", "left", "top"].contains(&op.name.as_str());
+        let placed = |(name, _): &(&str, panel_tree::Value)| ["absolute", "left", "top"].contains(name);
         if node.children.iter().any(|row| row.ops.iter().any(placed)) {
             return Some("a row placed by hand".to_owned());
         }
@@ -651,7 +640,7 @@ fn readable(tree: Node) -> Result<Node, String> {
     }
 }
 
-/// `deep-app panel-keys --host PATH --panel DIR [--match-by-position]`: JSON lines until stdin closes. Exits 0 on pass,
+/// `deep-app panel-keys --panel DIR [--match-by-position]`: JSON lines until stdin closes. Exits 0 on pass,
 /// 1 on a state lost across a rebuild, and 2 when it couldn't tell.
 pub fn keys(args: &[String]) -> i32 {
     match run(args) {
@@ -670,7 +659,6 @@ fn run(args: &[String]) -> Result<i32, String> {
             .and_then(|at| args.get(at + 1))
             .cloned()
     };
-    let host_path = flag("--host").ok_or("--host PATH")?;
     let panel = flag("--panel").ok_or("--panel DIR")?;
     let by_position = args.iter().any(|arg| arg == "--match-by-position");
     if let Some(dependency) = crate::fetched_dependency(panel.as_ref()) {
@@ -680,11 +668,11 @@ fn run(args: &[String]) -> Result<i32, String> {
         .map(str::to_owned)
         .to_vec();
     let mut check = Check::open(&window)?;
-    let mut host = Host::start(host_path.as_ref(), panel.as_ref(), false, None)?;
-    let (tree, _) = host.update()?;
+    let mut guest = loaded(panel.as_ref(), false)?;
+    let tree = guest.render().map_err(|fault| fault.to_string())?;
     let mut keys = Keys {
         by_position,
-        tree: Node::default(),
+        tree: text_node(String::new()),
         bounds: Vec::new(),
         list_at: 0,
         rows_at: Vec::new(),
@@ -696,7 +684,7 @@ fn run(args: &[String]) -> Result<i32, String> {
         failures: Vec::new(),
         held: HashSet::new(),
         untold: false,
-        host_failed: false,
+        panel_failed: false,
         scrolled: false,
     };
     keys.take(readable(tree)?, &mut check)?;
@@ -707,9 +695,9 @@ fn run(args: &[String]) -> Result<i32, String> {
             .map_err(|error| error.to_string())
     };
     say(json!({
-        "ready": true, "origin": "agent_built", "runtime": "panel_host",
+        "ready": true, "origin": "agent_built", "runtime": "in_process",
         "matching": if by_position { "by_position" } else { "by_key" },
-        "host_pid": host.pid(), "check_pid": std::process::id(),
+        "host_pid": null, "check_pid": std::process::id(),
     }))?;
     for line in std::io::stdin().lock().split(b'\n') {
         let Ok(line) = line else {
@@ -718,22 +706,23 @@ fn run(args: &[String]) -> Result<i32, String> {
         };
         let reply = serde_json::from_slice::<Value>(&line)
             .map_err(|error| error.to_string())
-            .and_then(|command| keys.command(&command, &mut host, &mut check));
+            .and_then(|command| keys.command(&command, &mut guest, &mut check));
         say(reply.unwrap_or_else(|error| {
             keys.untold = true;
             json!({ "ok": false, "error": error })
         }))?;
     }
-    Ok(match keys.verdict(&mut host) {
+    Ok(match keys.verdict() {
         "PASS" => 0,
         "FAIL" => 1,
         _ => 2,
     })
 }
 
-impl Host {
-    /// A rebuild, as a tree this app can draw.
-    fn rebuild(&mut self) -> Result<Node, String> {
-        readable(self.tree("rebuild")?.0)
-    }
+/// A rebuild, as a tree this app can draw: the panel told one more rebuild, then rendered.
+fn rebuild(panel: &mut Panel) -> Result<Node, String> {
+    crate::REBUILDS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let data = json!({ "data": crate::record_for_host() });
+    panel.ask(&data).map_err(|fault| fault.to_string())?;
+    readable(panel.render().map_err(|fault| fault.to_string())?)
 }

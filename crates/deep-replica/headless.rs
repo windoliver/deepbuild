@@ -407,7 +407,7 @@ mod suite {
             .update(|cx| panel_names(shell.read(cx).dock.read(cx), placement, cx))
     }
 
-    fn tree_of(opened: &mut Opened, name: &str) -> String {
+    fn tree_of(opened: &mut Opened, name: &str) -> deep_app::panel_tree::Node {
         let shell = opened.shell.clone();
         opened
             .cx
@@ -596,8 +596,8 @@ mod suite {
             names(&mut opened, DockPlacement::Center)[0],
             deep_app::views::HOME
         );
-        let tree = tree_of(&mut opened, &script("sidebar"));
-        assert!(tree.contains("\"script sidebar\""), "{tree}");
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("sidebar")));
+        assert!(tree.iter().any(|text| text == "script sidebar"), "{tree:?}");
     }
 
     fn slot_home_from_registry() {
@@ -607,8 +607,8 @@ mod suite {
         };
         let mut opened = open_with(&["338-home"], &layout);
         assert_eq!(names(&mut opened, DockPlacement::Center), [script("home")]);
-        let tree = tree_of(&mut opened, &script("home"));
-        assert!(tree.contains("\"script home\""), "{tree}");
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("home")));
+        assert!(tree.iter().any(|text| text == "script home"), "{tree:?}");
     }
 
     fn slot_tab_from_registry() {
@@ -622,8 +622,8 @@ mod suite {
             names(&mut opened, DockPlacement::Center),
             [NEEDS_YOU.to_owned(), script("tab")]
         );
-        let tree = tree_of(&mut opened, &script("tab"));
-        assert!(tree.contains("\"script tab\""), "{tree}");
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("tab")));
+        assert!(tree.iter().any(|text| text == "script tab"), "{tree:?}");
     }
 
     fn slot_line_from_registry() {
@@ -660,8 +660,7 @@ mod suite {
             ..Layout::shipped("home")
         };
         let mut opened = open_with(&["338-canvas"], &layout);
-        let tree = tree_of(&mut opened, &script("canvas"));
-        assert!(tree.contains("Canvas"), "{tree}");
+        tree_of(&mut opened, &script("canvas"));
         let items = deep_app::canvas::items();
         assert!(
             items

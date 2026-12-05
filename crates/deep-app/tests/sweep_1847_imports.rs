@@ -220,7 +220,7 @@ fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loa
             let tree = cx
                 .update_window(loaded.window, |_, window, cx| {
                     window.render_frame(cx);
-                    view.read(cx).tree().map(|tree| tree.debug_tree())
+                    view.read(cx).tree().map(|tree| deep_app::panel_tree::texts(tree).join("\n"))
                 })
                 .unwrap_or_else(|error| blocked("the window didn't draw", format!("{error:?}")));
             println!("#1847 load of {PLAIN}: Ok, tree {tree:?}");

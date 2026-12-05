@@ -59,11 +59,8 @@ fn open(
 fn tree(cx: &mut TestAppContext, window: AnyWindowHandle, panel: &Entity<Hosted>) -> String {
     cx.update_window(window, |_, window, cx| {
         window.render_frame(cx);
-        panel
-            .read(cx)
-            .tree()
-            .expect("the panel showed a tree")
-            .debug_tree()
+        deep_app::panel_tree::texts(panel.read(cx).tree().expect("the panel showed a tree"))
+            .join("\n")
     })
     .unwrap()
 }

@@ -14,7 +14,7 @@ use std::sync::OnceLock;
 use gpui_kit::{App, Entity};
 
 use crate::hosted::{FirstCheck, Hosted};
-use crate::panel_tree::{color, number, text_arg, Node};
+use crate::panel_tree::{color, number, text, Node, Value};
 
 /// The kit's revision: what a panel with no record of an earlier install is held to.
 pub const REVISION: u64 = 2;
@@ -106,7 +106,7 @@ pub fn unheld(_: &Node) -> Result<(), String> {
 /// All the text a node shows: its own, and the text under it.
 fn texts<'a>(node: &'a Node, shown: &mut Vec<&'a str>) {
     if node.kind == "text" {
-        shown.extend(node.label.as_deref());
+        shown.extend(node.text.as_deref());
     }
     for child in &node.children {
         texts(child, shown);
@@ -136,14 +136,7 @@ impl Walk {
 
     /// The node by its id, or by its place in the tree when it has none, and as a finding's words name it.
     fn place(&self, node: &Node) -> (String, String) {
-        // A button's own string is its id; a text node's is its text.
-        let id = node
-            .ops
-            .iter()
-            .find(|op| op.name == "id")
-            .and_then(|op| text_arg(&op.args))
-            .or_else(|| node.label.clone().filter(|_| node.kind != "text"));
-        match id {
+        match text(node, "id").map(str::to_owned) {
             // copy-exception: a refusal reason the kit and the loader report, never drawn
             Some(id) => (format!("the {} {id}", node.kind), id),
             None => {
@@ -168,15 +161,13 @@ impl Walk {
 
     /// `ink` and `fill` are the text color and the fill the panel set at this node or above it, nearest first.
     fn node(&mut self, node: &Node, ink: Option<u32>, fill: Option<u32>) {
-        let op = |name: &str| node.ops.iter().find(|op| op.name == name);
-        let ink = op("text_color").and_then(|op| color(&op.args)).or(ink);
-        let fill = op("bg").and_then(|op| color(&op.args)).or(fill);
-        if node.kind == "Button" || op("on_click").is_some() {
-            let labels: Vec<String> = ["label", "accessibility_label", "aria_label"]
+        let ink = node.op("text_color").and_then(color).or(ink);
+        let fill = node.op("bg").and_then(color).or(fill);
+        if node.kind == "Button" || node.op("on_click").is_some() {
+            let mut names: Vec<&str> = ["label", "accessibility_label"]
                 .iter()
-                .filter_map(|name| op(name).and_then(|op| text_arg(&op.args)))
+                .filter_map(|name| text(node, name))
                 .collect();
-            let mut names: Vec<&str> = labels.iter().map(String::as_str).collect();
             texts(node, &mut names);
             names.retain(|name| !name.trim().is_empty());
             // A name that is only its kind's word, such as "button", says nothing.
@@ -194,10 +185,9 @@ impl Walk {
             }
             // The toolkit's button is a tab stop with a focus handle of its own; anything else takes focus by
             // tracking one, which DeepBuild's module makes a tab stop unless the script then refuses the stop.
-            let refused = node.ops.iter().rev().find(|op| op.name == "tab_stop");
             let focus = node.kind == "Button"
-                || op("track_focus").is_some_and(|op| number(&op.args).is_some())
-                    && !refused.is_some_and(|op| op.args.contains("false"));
+                || node.op("track_focus").and_then(number).is_some()
+                    && node.op("tab_stop") != Some(&Value::Flag(false));
             if !focus {
                 // copy-exception: a refusal reason the kit and the loader report, never drawn
                 let why = "takes a press and can't take keyboard focus, so no key reaches it";
@@ -205,7 +195,7 @@ impl Walk {
             }
         }
         let text = node
-            .label
+            .text
             .as_deref()
             .filter(|text| node.kind == "text" && !text.trim().is_empty());
         if let (Some(text), Some(ink)) = (text, ink) {
@@ -247,10 +237,31 @@ impl Walk {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::panel_tree::parse;
 
-    fn codes(tree: &str) -> Vec<(&'static str, String)> {
-        findings(&parse(tree).unwrap())
+    fn el(kind: &'static str, ops: &[(&'static str, Value)], children: Vec<Node>) -> Node {
+        Node {
+            kind,
+            ops: ops.to_vec(),
+            children,
+            text: None,
+        }
+    }
+
+    fn says(text: &str) -> Node {
+        Node {
+            kind: "text",
+            ops: Vec::new(),
+            children: Vec::new(),
+            text: Some(text.to_owned()),
+        }
+    }
+
+    fn named(id: &str) -> (&'static str, Value) {
+        ("id", Value::Text(id.to_owned()))
+    }
+
+    fn codes(tree: &Node) -> Vec<(&'static str, String)> {
+        findings(tree)
             .into_iter()
             .map(|finding| (finding.code, finding.node))
             .collect()
@@ -258,43 +269,52 @@ mod tests {
 
     #[test]
     fn a_press_needs_a_name_and_a_key_and_text_its_floor() {
-        let press = "div :id[Str(\"go\")] :track_focus[Number(1.0)] :on_click(fn)";
-        assert_eq!(codes(press), [("no_name", "go".to_owned())]);
-        assert!(codes(&format!("{press}\n  text \"Refresh\"")).is_empty());
+        let press = [named("go"), ("track_focus", Value::Number(1.)), ("on_click", Value::Handler(0))];
+        assert_eq!(codes(&el("div", &press, vec![])), [("no_name", "go".to_owned())]);
+        assert!(codes(&el("div", &press, vec![says("Refresh")])).is_empty());
         assert_eq!(
-            codes(&format!("{press}\n  text \"div\"")),
+            codes(&el("div", &press, vec![says("div")])),
             [("no_name", "go".to_owned())]
         );
         assert_eq!(
-            codes("div :id[Str(\"go\")] :on_click(fn)\n  text \"Refresh\""),
+            codes(&el("div", &[named("go"), ("on_click", Value::Handler(0))], vec![says("Refresh")])),
             [("pointer_only", "go".to_owned())]
         );
-        let unstopped = "div :id[Str(\"go\")] :track_focus[Number(1.0)] :tab_stop[Bool(true)] :tab_stop[Bool(false)] :on_click(fn)\n  text \"Refresh\"";
-        assert_eq!(codes(unstopped), [("pointer_only", "go".to_owned())]);
+        let unstopped = [
+            named("go"),
+            ("track_focus", Value::Number(1.)),
+            ("tab_stop", Value::Flag(true)),
+            ("tab_stop", Value::Flag(false)),
+            ("on_click", Value::Handler(0)),
+        ];
         assert_eq!(
-            codes("Button \"button\"\n  text \"button\""),
+            codes(&el("div", &unstopped, vec![says("Refresh")])),
+            [("pointer_only", "go".to_owned())]
+        );
+        assert_eq!(
+            codes(&el("Button", &[named("button")], vec![says("button")])),
             [("no_name", "button".to_owned())]
         );
-        assert!(codes("Button \"save\" .accessibility_label[Str(\"Save\")]").is_empty());
+        let labelled = [named("save"), ("accessibility_label", Value::Text("Save".to_owned()))];
+        assert!(codes(&el("Button", &labelled, vec![])).is_empty());
         // Each color is built here, as a script builds one: no literal of the look's sits in the app's source.
-        let hex = |pair: &str| format!("#{}", pair.repeat(3));
+        let hex = |pair: &str| Value::Text(format!("#{}", pair.repeat(3)));
         let (white, faint, clear, pale) = (hex("ff"), hex("9a"), hex("59"), hex("cc"));
-        let on = |ink: &str| {
-            format!("div .bg[Str(\"{white}\")] .text_color[Str(\"{ink}\")]\n  text \"Status\"")
+        let on = |ink: &Value| {
+            el("div", &[("bg", white.clone()), ("text_color", ink.clone())], vec![says("Status")])
         };
         assert_eq!(codes(&on(&faint)), [("low_contrast", "0/0".to_owned())]);
         assert!(codes(&on(&clear)).is_empty());
         // Only the ink is the panel's: it fails on the look's light fills, whatever it reads on in dark.
-        let inked = format!("div .text_color[Str(\"{pale}\")]\n  text \"Status\"");
-        let found = findings(&parse(&inked).unwrap());
+        let found = findings(&el("div", &[("text_color", pale.clone())], vec![says("Status")]));
+        let Value::Text(pale) = pale else { unreachable!() };
         assert!(
             found[0].text.contains("in light") && found[0].text.contains(&pale),
             "{}",
             found[0].text
         );
         // Only the fill is the panel's: not read yet.
-        let filled = format!("div .bg[Str(\"{white}\")]\n  text \"Status\"");
-        assert!(codes(&filled).is_empty());
-        assert!(codes("div\n  text \"Status\"").is_empty());
+        assert!(codes(&el("div", &[("bg", white)], vec![says("Status")])).is_empty());
+        assert!(codes(&el("div", &[], vec![says("Status")])).is_empty());
     }
 }

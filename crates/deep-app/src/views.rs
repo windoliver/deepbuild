@@ -1398,12 +1398,16 @@ pub fn drawn_views() -> Vec<(&'static str, Bounds<Pixels>)> {
 /// accessibility tree, so the replica's snapshot and the live tree carry one `id` that is never drawn or spoken
 /// (#1459). A numbered ID is a place, so it gives the tree no `id`.
 pub(crate) fn observed(id: impl Into<ElementId>) -> ObservedElement<Stateful<Div>> {
+    observed_as(div(), id)
+}
+
+pub(crate) fn observed_as(element: Div, id: impl Into<ElementId>) -> ObservedElement<Stateful<Div>> {
     let id = id.into();
     let author = match &id {
         ElementId::Name(name) => Some(name.clone()),
         _ => None,
     };
-    let element = div().id(id).test_support();
+    let element = element.id(id).test_support();
     match author {
         Some(author) => element.accessibility_id(author),
         None => element,

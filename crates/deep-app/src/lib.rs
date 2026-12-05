@@ -81,8 +81,6 @@ pub mod panel_check;
 #[cfg(feature = "panel-check")]
 mod panel_guest;
 #[cfg(feature = "panel-check")]
-mod panel_host;
-#[cfg(feature = "panel-check")]
 pub mod panel_keys;
 pub mod panel_module;
 #[cfg(feature = "panel-check")]

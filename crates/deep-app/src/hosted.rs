@@ -1,88 +1,205 @@
 use std::{
     cell::RefCell,
+    collections::HashMap,
     path::Path,
     rc::Rc,
     time::Duration,
 };
 
-use deep_panel_runtime::{Answer, Fault, Limits, Move, Panel, Serial, Value};
+use deep_panel_runtime::{Answer, Fault, Limits, Move, Panel, Serial};
+use gpui_kit::base::input::{Input, InputEvent, InputState};
 use gpui_kit::*;
 use serde_json::json;
 
-use crate::panel_tree::{color, number, text_arg, Node, Op};
+use crate::panel_tree::{color, number, text, Node, Value};
 
 pub(crate) type Rect = [f64; 4];
 
 const TICK: Duration = Duration::from_millis(20);
 
-pub(crate) type Press = Rc<dyn Fn(&str, &mut Window, &mut App)>;
+pub(crate) type Press = Rc<dyn Fn(u32, serde_json::Value, bool, &mut Window, &mut App)>;
 
-pub(crate) fn element(
-    node: &Node,
-    bounds: &Rc<RefCell<Vec<Option<Rect>>>>,
-    at: &mut usize,
-    press: Option<&Press>,
-) -> AnyElement {
+pub(crate) struct Drawn<'a> {
+    pub(crate) bounds: &'a Rc<RefCell<Vec<Option<Rect>>>>,
+    pub(crate) press: Option<&'a Press>,
+    pub(crate) inputs: Option<&'a HashMap<u32, Entity<InputState>>>,
+}
+
+pub(crate) fn element(node: &Node, drawn: &Drawn, at: &mut usize) -> AnyElement {
     let index = *at;
     *at += 1;
-    let mut el = styled(node);
     let text = text_of(node);
+    let mut children: Vec<AnyElement> = Vec::new();
     if let Some(text) = &text {
-        el = el.child(text.clone());
+        children.push(text.clone().into_any_element());
     }
     for child in &node.children {
-        el = el.child(element(child, bounds, at, press));
+        children.push(element(child, drawn, at));
     }
-    interactive(node, index, measured(el, text, index, bounds), press)
+    children.push(measured(text, index, drawn.bounds));
+    match node.kind {
+        "Button" => button(node, index, children, drawn.press),
+        "Canvas" => {
+            styled(node)
+                .relative()
+                .child(canvas_of(node).absolute().top_0().left_0().size_full())
+                .children(children)
+                .into_any_element()
+        }
+        "Input" => {
+            let field = node
+                .op("input")
+                .and_then(number)
+                .and_then(|id| drawn.inputs?.get(&(id as u32)));
+            let mut el = styled(node);
+            if let Some(field) = field {
+                el = el.child(Input::new(field));
+            }
+            interactive(node, index, el.children(children), drawn.press)
+        }
+        _ => interactive(node, index, styled(node).children(children), drawn.press),
+    }
 }
 
-pub(crate) fn text_of(node: &Node) -> Option<String> {
-    (node.kind == "text").then(|| node.label.clone().unwrap_or_default())
-}
-
-pub(crate) fn styled(node: &Node) -> Div {
-    let mut el = match node.kind.as_str() {
+fn base(node: &Node) -> Div {
+    match node.kind {
         "v_flex" => div().flex().flex_col(),
         "h_flex" => div().flex().flex_row().items_center(),
         _ => div(),
-    };
-    for op in &node.ops {
-        let value = number(&op.args).map(px);
-        let shade = color(&op.args);
-        el = match (op.name.as_str(), value, shade) {
+    }
+}
+
+pub(crate) fn text_of(node: &Node) -> Option<String> {
+    (node.kind == "text").then(|| node.text.clone().unwrap_or_default())
+}
+
+fn canvas_of(node: &Node) -> Canvas<()> {
+    let items: serde_json::Map<String, serde_json::Value> = text(node, "items")
+        .and_then(|items| serde_json::from_str(items).ok())
+        .unwrap_or_default();
+    let ink = node
+        .op("color")
+        .and_then(color)
+        .map(|shade| rgb(shade).into())
+        .unwrap_or(crate::chrome::chrome(false).session_line);
+    let (id, values) = items
+        .into_iter()
+        .next()
+        .map(|(id, values)| {
+            let values = values
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(serde_json::Value::as_f64)
+                .collect();
+            (id, values)
+        })
+        .unwrap_or_default();
+    crate::canvas::line(&id, values, ink)
+}
+
+fn length(value: &Value) -> Option<Length> {
+    match value {
+        Value::Text(text) => text
+            .strip_suffix('%')
+            .and_then(|percent| percent.trim().parse::<f32>().ok())
+            .filter(|percent| percent.is_finite())
+            .map(|percent| relative(percent / 100.).into()),
+        value => number(value).map(|value| px(value).into()),
+    }
+}
+
+fn definite(value: &Value) -> Option<DefiniteLength> {
+    match value {
+        Value::Text(text) => text
+            .strip_suffix('%')
+            .and_then(|percent| percent.trim().parse::<f32>().ok())
+            .filter(|percent| percent.is_finite())
+            .map(|percent| relative(percent / 100.)),
+        value => number(value).map(|value| px(value).into()),
+    }
+}
+
+pub(crate) fn styled(node: &Node) -> Div {
+    style(base(node), node)
+}
+
+fn style<E: Styled>(mut el: E, node: &Node) -> E {
+    for (name, value) in &node.ops {
+        let size = length(value);
+        let room = definite(value);
+        let shade = color(value);
+        let on = !matches!(value, Value::Flag(false));
+        el = match (*name, size, room, shade) {
+            (_, ..) if !on => el,
             ("flex", ..) => el.flex(),
             ("flex_col", ..) => el.flex_col(),
             ("flex_row", ..) => el.flex_row(),
+            ("flex_wrap", ..) => el.flex_wrap(),
+            ("flex_1", ..) => el.flex_1(),
+            ("flex_shrink_0", ..) => el.flex_shrink_0(),
             ("items_center", ..) => el.items_center(),
+            ("items_start", ..) => el.items_start(),
+            ("items_end", ..) => el.items_end(),
             ("justify_center", ..) => el.justify_center(),
             ("justify_between", ..) => el.justify_between(),
+            ("justify_start", ..) => el.justify_start(),
+            ("justify_end", ..) => el.justify_end(),
             ("size_full", ..) => el.size_full(),
+            ("w_full", ..) => el.w_full(),
+            ("h_full", ..) => el.h_full(),
             ("absolute", ..) => el.absolute(),
             ("relative", ..) => el.relative(),
-            ("text_sm", ..) => el.text_sm(), // size-literal-exception: replays the layout a panel host sent (#358); review 2027-04-30
-            ("flex_1", ..) => el.flex_1(),
+            ("overflow_hidden", ..) => el.overflow_hidden(),
+            ("text_xs", ..) => el.text_xs(), // size-literal-exception: draws the type size a panel's tree names (#4375); review 2027-04-30
+            ("text_sm", ..) => el.text_sm(), // size-literal-exception: draws the type size a panel's tree names (#4375); review 2027-04-30
+            ("text_lg", ..) => el.text_lg(), // size-literal-exception: draws the type size a panel's tree names (#4375); review 2027-04-30
             ("text_right", ..) => el.text_right(),
+            ("text_center", ..) => el.text_center(),
             ("font_semibold", ..) => el.font_weight(FontWeight::SEMIBOLD),
             ("font_bold", ..) => el.font_weight(FontWeight::BOLD),
-            ("text_size", Some(v), _) => el.text_size(v),
-            ("min_h", Some(v), _) => el.min_h(v),
-            ("border", Some(v), _) => bordered(el, v),
-            ("border_color", _, Some(c)) => el.border_color(rgb(c)),
-            ("opacity", ..) => match number(&op.args) {
+            ("text_size", _, _, _) => match number(value) {
+                Some(v) => el.text_size(px(v)),
+                None => el,
+            },
+            ("border", _, _, _) => match number(value) {
+                Some(v) => bordered(el, px(v)),
+                None => el,
+            },
+            ("opacity", ..) => match number(value) {
                 Some(v) => el.opacity(v),
                 None => el,
             },
-            ("left", Some(v), _) => el.left(v),
-            ("top", Some(v), _) => el.top(v),
-            ("w", Some(v), _) => el.w(v),
-            ("h", Some(v), _) => el.h(v),
-            ("p", Some(v), _) => el.p(v),
-            ("px", Some(v), _) => el.px(v),
-            ("py", Some(v), _) => el.py(v),
-            ("gap", Some(v), _) => el.gap(v),
-            ("rounded", Some(v), _) => el.rounded(v),
-            ("bg", _, Some(c)) => el.bg(rgb(c)),
-            ("text_color", _, Some(c)) => el.text_color(rgb(c)),
+            ("rounded", _, _, _) => match number(value) {
+                Some(v) => el.rounded(px(v)),
+                None => el,
+            },
+            ("border_color", _, _, Some(c)) => el.border_color(rgb(c)),
+            ("bg", _, _, Some(c)) => el.bg(rgb(c)),
+            ("text_color", _, _, Some(c)) => el.text_color(rgb(c)),
+            ("w", Some(v), ..) => el.w(v),
+            ("h", Some(v), ..) => el.h(v),
+            ("size", Some(v), ..) => el.size(v),
+            ("min_w", Some(v), ..) => el.min_w(v),
+            ("min_h", Some(v), ..) => el.min_h(v),
+            ("max_w", Some(v), ..) => el.max_w(v),
+            ("max_h", Some(v), ..) => el.max_h(v),
+            ("m", Some(v), ..) => el.m(v),
+            ("mx", Some(v), ..) => el.mx(v),
+            ("my", Some(v), ..) => el.my(v),
+            ("left", Some(v), ..) => el.left(v),
+            ("top", Some(v), ..) => el.top(v),
+            ("right", Some(v), ..) => el.right(v),
+            ("bottom", Some(v), ..) => el.bottom(v),
+            ("inset", Some(v), ..) => el.inset(v),
+            ("p", _, Some(v), _) => el.p(v),
+            ("px", _, Some(v), _) => el.px(v),
+            ("py", _, Some(v), _) => el.py(v),
+            ("pt", _, Some(v), _) => el.pt(v),
+            ("pb", _, Some(v), _) => el.pb(v),
+            ("pl", _, Some(v), _) => el.pl(v),
+            ("pr", _, Some(v), _) => el.pr(v),
+            ("gap", _, Some(v), _) => el.gap(v),
             _ => el,
         };
     }
@@ -90,37 +207,35 @@ pub(crate) fn styled(node: &Node) -> Div {
 }
 
 pub(crate) fn measured(
-    el: Div,
     text: Option<String>,
     index: usize,
     bounds: &Rc<RefCell<Vec<Option<Rect>>>>,
-) -> Div {
+) -> AnyElement {
     let sink = bounds.clone();
-    el.child(
-        canvas(
-            move |frame, window, _| {
-                let size = match &text {
-                    Some(text) => text_extent(text, frame.size, window),
-                    None => Some(frame.size),
-                };
-                if let (Some(slot), Some(size)) = (sink.borrow_mut().get_mut(index), size) {
-                    let origin = frame.origin;
-                    *slot = Some(
-                        [origin.x, origin.y, size.width, size.height]
-                            .map(|value| f64::from(f32::from(value))),
-                    );
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .top_0()
-        .left_0()
-        .size_full(),
+    canvas(
+        move |frame, window, _| {
+            let size = match &text {
+                Some(text) => text_extent(text, frame.size, window),
+                None => Some(frame.size),
+            };
+            if let (Some(slot), Some(size)) = (sink.borrow_mut().get_mut(index), size) {
+                let origin = frame.origin;
+                *slot = Some(
+                    [origin.x, origin.y, size.width, size.height]
+                        .map(|value| f64::from(f32::from(value))),
+                );
+            }
+        },
+        |_, _, _, _| {},
     )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
+    .into_any_element()
 }
 
-fn bordered(mut el: Div, width: Pixels) -> Div {
+fn bordered<E: Styled>(mut el: E, width: Pixels) -> E {
     let width = AbsoluteLength::from(width);
     let edges = &mut el.style().border_widths;
     edges.top = Some(width);
@@ -130,38 +245,98 @@ fn bordered(mut el: Div, width: Pixels) -> Div {
     el
 }
 
-pub(crate) fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
-    let named = node
-        .ops
-        .iter()
-        .find(|op| op.name == "id")
-        .and_then(|op| text_arg(&op.args))
-        .or_else(|| node.label.clone().filter(|_| node.kind == "Button"));
-    let scroll = node.ops.iter().find_map(|op| match op.name.as_str() {
-        "overflow_scroll" => Some((true, true)),
-        "overflow_x_scroll" => Some((true, false)),
-        "overflow_y_scroll" => Some((false, true)),
+fn name_of(node: &Node, index: usize) -> Option<SharedString> {
+    let placed = node.op("overflow_y_scroll").is_some()
+        || node.op("role").is_some()
+        || HANDLERS.iter().any(|name| handler(node, name).is_some());
+    match text(node, "id") {
+        Some(id) => Some(id.to_owned().into()),
+        None if placed => Some(format!("hosted-{index}").into()),
+        None => None,
+    }
+}
+
+fn role(node: &Node) -> Option<Role> {
+    match text(node, "role")? {
+        "button" => Some(Role::Button),
+        "scroll_view" => Some(Role::ScrollView),
         _ => None,
-    });
-    if named.is_none() && scroll.is_none() {
-        return el.into_any_element();
     }
-    let mut el = el.id(ElementId::Name(
-        named
-            .clone()
-            .unwrap_or_else(|| format!("hosted-{index}"))
-            .into(),
-    ));
-    match scroll {
-        Some((true, true)) => el = el.overflow_scroll(),
-        Some((true, false)) => el = el.overflow_x_scroll(),
-        Some((false, _)) => el = el.overflow_y_scroll(),
-        None => {}
+}
+
+const HANDLERS: [&str; 4] = ["on_click", "on_mouse_down", "on_mouse_up", "on_mouse_move"];
+
+fn handler(node: &Node, name: &str) -> Option<u32> {
+    match node.op(name) {
+        Some(Value::Handler(index)) => Some(*index),
+        _ => None,
     }
-    let clicks = node.kind == "Button" || node.ops.iter().any(|op| op.name == "on_click");
-    if let (Some(id), Some(press), true) = (named, press, clicks) {
+}
+
+fn button(node: &Node, index: usize, children: Vec<AnyElement>, press: Option<&Press>) -> AnyElement {
+    let id = name_of(node, index).unwrap_or_else(|| format!("hosted-{index}").into());
+    let mut el = gpui_kit::base::Button::new(ElementId::Name(id));
+    if let Some(label) = text(node, "accessibility_label") {
+        el = el.accessibility_label(label.to_owned());
+    }
+    if matches!(node.op("disabled"), Some(Value::Flag(true))) {
+        el = el.disabled(true);
+    }
+    if let (Some(handler), Some(press)) = (handler(node, "on_click"), press) {
         let press = press.clone();
-        el = el.on_click(move |_, window, cx| press(&id, window, cx));
+        el = el.on_click(move |_, window, cx| press(handler, json!({}), true, window, cx));
+    }
+    style(el, node).children(children).into_any_element()
+}
+
+fn position(at: Point<Pixels>) -> serde_json::Value {
+    json!({ "position": { "x": f32::from(at.x), "y": f32::from(at.y) } })
+}
+
+pub(crate) fn interactive(node: &Node, index: usize, el: Div, press: Option<&Press>) -> AnyElement {
+    let Some(name) = name_of(node, index) else {
+        return el.into_any_element();
+    };
+    let mut el = crate::views::observed_as(el, ElementId::Name(name));
+    if let Some(role) = role(node) {
+        el = el.role(role);
+    }
+    if let Some(label) = text(node, "accessibility_label") {
+        el = el.aria_label(label.to_owned());
+    }
+    if let Some(value) = text(node, "value") {
+        el = el.aria_value(value.to_owned());
+    }
+    if let Some(placeholder) = text(node, "placeholder") {
+        el = el.aria_placeholder(placeholder.to_owned());
+    }
+    if node.op("overflow_y_scroll").is_some() {
+        el = el.overflow_y_scroll();
+    }
+    let Some(press) = press else {
+        return el.into_any_element();
+    };
+    if let Some(handler) = handler(node, "on_click") {
+        let press = press.clone();
+        el = el.on_click(move |_, window, cx| press(handler, json!({}), true, window, cx));
+    }
+    if let Some(handler) = handler(node, "on_mouse_down") {
+        let press = press.clone();
+        el = el.on_mouse_down(MouseButton::Left, move |event, window, cx| {
+            press(handler, position(event.position), true, window, cx)
+        });
+    }
+    if let Some(handler) = handler(node, "on_mouse_up") {
+        let press = press.clone();
+        el = el.on_mouse_up(MouseButton::Left, move |event, window, cx| {
+            press(handler, position(event.position), false, window, cx)
+        });
+    }
+    if let Some(handler) = handler(node, "on_mouse_move") {
+        let press = press.clone();
+        el = el.on_mouse_move(move |event, window, cx| {
+            press(handler, position(event.position), false, window, cx)
+        });
     }
     el.into_any_element()
 }
@@ -190,66 +365,56 @@ fn text_extent(text: &str, frame: Size<Pixels>, window: &Window) -> Option<Size<
     Some(extent)
 }
 
-fn behavior(op: &crate::panel_tree::Op) -> bool {
-    match op.name.as_str() {
-        "track_focus" => number(&op.args).is_some(),
-        "tab_stop" => true,
-        "track_scroll" => false,
-        "id" => text_arg(&op.args).is_some(),
-        "overflow_scroll" | "overflow_x_scroll" | "overflow_y_scroll" => true,
-        "on_action" => false,
-        name => name.starts_with("on_") && op.args == "fn" || op.args == "registered",
+// copy-exception: node kinds a panel's tree may hold, matched, never drawn
+const KINDS: [&str; 10] = ["div", "v_flex", "h_flex", "text", "svg", "Button", "Input", "Label", "Badge", "Canvas"];
+// copy-exception: op names a panel's tree may hold, matched, never drawn
+const BARE: [&str; 26] = [
+    "flex", "flex_col", "flex_row", "flex_wrap", "flex_1", "flex_shrink_0", "items_center", "items_start",
+    "items_end", "justify_center", "justify_between", "justify_start", "justify_end", "size_full", "w_full",
+    "h_full", "absolute", "relative", "overflow_hidden", "text_xs", "text_sm", "text_lg", "text_right",
+    "text_center", "font_semibold", "font_bold",
+];
+// copy-exception: op names a panel's tree may hold, matched, never drawn
+const SIZES: [&str; 25] = [
+    "w", "h", "size", "min_w", "min_h", "max_w", "max_h", "m", "mx", "my", "left", "top", "right", "bottom",
+    "inset", "p", "px", "py", "pt", "pb", "pl", "pr", "gap", "rounded", "text_size",
+];
+// copy-exception: op names a panel's tree may hold, matched, never drawn
+const COLORS: [&str; 4] = ["bg", "text_color", "border_color", "color"];
+// copy-exception: op names a panel's tree may hold, matched, never drawn
+const TEXTS: [&str; 7] = ["id", "accessibility_label", "placeholder", "value", "items", "path", "role"];
+// copy-exception: op names a panel's tree may hold, matched, never drawn
+const KEPT: [&str; 6] = ["transition", "spring", "hover", "tab_stop", "tab_index", "disabled"];
+
+fn drawable(kind: &str, name: &str, value: &Value) -> bool {
+    match (name, value) {
+        (_, Value::Flag(false)) => true,
+        ("on_key_down" | "on_click" | "on_mouse_down" | "on_mouse_up" | "on_mouse_move", value) => {
+            matches!(value, Value::Handler(_))
+        }
+        ("track_focus" | "input" | "opacity" | "border", value) => number(value).is_some(),
+        ("items", Value::Text(_)) => kind == "Canvas",
+        ("role", Value::Text(role)) => matches!(role.as_str(), "button" | "scroll_view"),
+        ("overflow_y_scroll", Value::Flag(true)) => true,
+        (name, Value::Text(_)) if TEXTS.contains(&name) => true,
+        (name, value) if SIZES.contains(&name) => {
+            length(value).is_some() && (number(value).is_some() || !matches!(name, "rounded" | "text_size"))
+        }
+        (name, value) if COLORS.contains(&name) => color(value).is_some(),
+        (name, _) => BARE.contains(&name) || KEPT.contains(&name),
     }
 }
 
-// copy-exception: node kinds a host may send, matched, never drawn
-const KINDS: [&str; 5] = ["div", "v_flex", "h_flex", "text", "Button"];
-
 pub(crate) fn unknown_element(node: &Node) -> Option<String> {
-    const BARE: [&str; 14] = [
-        "flex",
-        "flex_col",
-        "flex_row",
-        "items_center",
-        "justify_center",
-        "justify_between",
-        "size_full",
-        "absolute",
-        "relative",
-        "text_sm",
-        "flex_1",
-        "text_right",
-        "font_semibold",
-        "font_bold",
-    ];
-    const SIZES: [&str; 13] = [
-        "left",
-        "top",
-        "w",
-        "h",
-        "p",
-        "px",
-        "py",
-        "gap",
-        "rounded",
-        "text_size",
-        "min_h",
-        "border",
-        "opacity",
-    ];
-    const COLORS: [&str; 3] = ["bg", "text_color", "border_color"];
-    if !KINDS.contains(&node.kind.as_str()) {
-        return Some(node.kind.clone());
+    if !KINDS.contains(&node.kind) {
+        return Some(node.kind.to_owned());
     }
-    let drawable = |op: &&crate::panel_tree::Op| {
-        let name = op.name.as_str();
-        (!op.style && behavior(op))
-            || BARE.contains(&name)
-            || (SIZES.contains(&name) && number(&op.args).is_some())
-            || (COLORS.contains(&name) && color(&op.args).is_some())
-    };
-    if let Some(op) = node.ops.iter().find(|op| !drawable(op)) {
-        return Some(format!(".{}", op.name));
+    if let Some((name, _)) = node
+        .ops
+        .iter()
+        .find(|(name, value)| !drawable(node.kind, name, value))
+    {
+        return Some(format!(".{name}"));
     }
     node.children.iter().find_map(unknown_element)
 }
@@ -264,13 +429,11 @@ pub(crate) fn stale_mark() -> Div {
         .border_color(crate::chrome::chrome(false).accent)
 }
 
-
 pub type FirstCheck = fn(&Node) -> Result<(), String>;
 
 pub struct Hosted {
     name: String,
     panel: Panel,
-    last: Option<deep_panel_runtime::Node>,
     tree: Option<Node>,
     stale: bool,
     bounds: Rc<RefCell<Vec<Option<Rect>>>>,
@@ -281,6 +444,8 @@ pub struct Hosted {
     owner: Option<u32>,
     ticking: bool,
     slots: Vec<String>,
+    inputs: HashMap<u32, Entity<InputState>>,
+    typed: Vec<Subscription>,
 }
 
 thread_local! {
@@ -351,7 +516,6 @@ impl Hosted {
         Hosted {
             name: name.to_owned(),
             panel,
-            last: None,
             tree: None,
             stale: false,
             bounds: Rc::default(),
@@ -362,6 +526,8 @@ impl Hosted {
             owner: None,
             ticking: false,
             slots: Vec::new(),
+            inputs: HashMap::new(),
+            typed: Vec::new(),
         }
     }
 
@@ -383,35 +549,41 @@ impl Hosted {
             Ok(tree) => tree,
             Err(fault) => return self.failed(&fault),
         };
-        let shown = laid_out(&tree);
-        let taken = match unknown_element(&shown) {
-            None => self.take(Update::Tree(shown)),
+        match unknown_element(&tree) {
+            None => self.take(Update::Tree(tree)),
             Some(kind) => self.take(Update::Failed(refusal(&kind))),
-        };
-        self.last = matches!(taken, Taken::Shown).then_some(tree);
-        taken
+        }
     }
 
     fn failed(&mut self, fault: &Fault) -> Taken {
-        self.last = None;
         self.take(Update::Failed(fault.to_string()))
     }
 
-    fn press(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(handler) = self.last.as_ref().and_then(|tree| click_handler(tree, id)) else {
+    fn press(
+        &mut self,
+        handler: u32,
+        event: serde_json::Value,
+        grants: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.stale || self.tree.is_none() {
             return;
-        };
-        self.serial += 1;
-        let answer = self
-            .panel
-            .press_with(handler, json!({}), Serial(self.serial));
-        self.answered(answer, Some(window), cx);
+        }
+        if grants {
+            self.serial += 1;
+            let answer = self.panel.press_with(handler, event, Serial(self.serial));
+            self.answered(answer, Some(window), cx);
+        } else {
+            let answer = self.panel.ask(&json!({ "press": handler, "event": event }));
+            self.answered(answer, None, cx);
+        }
     }
 
     fn key(&mut self, key: &str, cx: &mut Context<Self>) {
         let Some(handler) = self
             .owner
-            .zip(self.last.as_ref())
+            .zip(self.tree.as_ref().filter(|_| !self.stale))
             .and_then(|(owner, tree)| key_handler(tree, owner))
         else {
             return;
@@ -420,6 +592,39 @@ impl Hosted {
             .panel
             .ask(&json!({ "press": handler, "event": { "key": key } }));
         self.answered(answer, None, cx);
+    }
+
+    fn typed(&mut self, input: u32, text: &str, cx: &mut Context<Self>) {
+        let answer = self
+            .panel
+            .ask(&json!({ "type": { "input": input, "text": text } }));
+        self.answered(answer, None, cx);
+    }
+
+    fn fields(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut wanted = Vec::new();
+        if let Some(tree) = &self.tree {
+            fields_of(tree, &mut wanted);
+        }
+        for (input, placeholder, value) in wanted {
+            if self.inputs.contains_key(&input) {
+                continue;
+            }
+            let state = cx.new(|cx| {
+                let mut state = InputState::new(window, cx).placeholder(placeholder);
+                if !value.is_empty() {
+                    state.set_value(value, window, cx);
+                }
+                state
+            });
+            self.typed.push(cx.subscribe(&state, move |view, state, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Change) {
+                    let text = state.read(cx).value();
+                    view.typed(input, &text, cx);
+                }
+            }));
+            self.inputs.insert(input, state);
+        }
     }
 
     fn advance(&mut self, ms: f64, cx: &mut Context<Self>) -> bool {
@@ -514,7 +719,8 @@ impl Hosted {
 }
 
 impl Render for Hosted {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.fields(window, cx);
         let mut panel = div()
             .relative()
             .size_full()
@@ -533,10 +739,15 @@ impl Render for Hosted {
             slots.resize(tree.count(), None);
             drop(slots);
             let shown = cx.entity().downgrade();
-            let press: Press = Rc::new(move |id, window, cx| {
-                let _ = shown.update(cx, |view, cx| view.press(id, window, cx));
+            let press: Press = Rc::new(move |handler, event, grants, window, cx| {
+                let _ = shown.update(cx, |view, cx| view.press(handler, event, grants, window, cx));
             });
-            panel = panel.child(element(tree, &self.bounds, &mut 0, Some(&press)));
+            let drawn = Drawn {
+                bounds: &self.bounds,
+                press: Some(&press),
+                inputs: Some(&self.inputs),
+            };
+            panel = panel.child(element(tree, &drawn, &mut 0));
         }
         if self.stale {
             panel = panel.child(stale_mark());
@@ -555,41 +766,19 @@ fn refusal(kind: &str) -> String {
     format!("unknown_element {kind}")
 }
 
-fn behavior_name(name: &str) -> bool {
-    matches!(name, "id" | "track_focus" | "tab_stop")
-        || name.starts_with("on_")
-        || (name.starts_with("overflow_") && name.ends_with("scroll"))
-}
-
-pub(crate) fn laid_out(node: &deep_panel_runtime::Node) -> Node {
-    let ops = node
-        .ops
-        .iter()
-        .filter_map(|(name, value)| {
-            let args = match value {
-                Value::Number(number) => format!("Number({number:?})"),
-                Value::Text(text) => format!("Str({text:?})"),
-                Value::Flag(true) => String::new(),
-                Value::Flag(false) => return None,
-                Value::Handler(_) => "fn".to_owned(),
-            };
-            Some(Op {
-                style: !behavior_name(name),
-                name: (*name).to_owned(),
-                args,
-            })
-        })
-        .collect();
-    Node {
-        kind: node.kind.to_owned(),
-        label: node.text.clone(),
-        ops,
-        children: node.children.iter().map(laid_out).collect(),
+fn fields_of(node: &Node, found: &mut Vec<(u32, String, String)>) {
+    if let (Some(input), "Input") = (node.op("input").and_then(number), node.kind) {
+        let placeholder = text(node, "placeholder").unwrap_or_default().to_owned();
+        let value = text(node, "value").unwrap_or_default().to_owned();
+        found.push((input as u32, placeholder, value));
+    }
+    for child in &node.children {
+        fields_of(child, found);
     }
 }
 
-pub(crate) fn click_handler(node: &deep_panel_runtime::Node, id: &str) -> Option<u32> {
-    let named = matches!(node.op("id"), Some(Value::Text(text)) if text == id);
+pub(crate) fn click_handler(node: &Node, id: &str) -> Option<u32> {
+    let named = text(node, "id") == Some(id);
     match node.op("on_click") {
         Some(Value::Handler(index)) if named => Some(*index),
         _ => node
@@ -599,7 +788,7 @@ pub(crate) fn click_handler(node: &deep_panel_runtime::Node, id: &str) -> Option
     }
 }
 
-fn key_handler(node: &deep_panel_runtime::Node, handle: u32) -> Option<u32> {
+fn key_handler(node: &Node, handle: u32) -> Option<u32> {
     let tracks = matches!(node.op("track_focus"), Some(Value::Number(at)) if *at == f64::from(handle));
     match node.op("on_key_down") {
         Some(Value::Handler(index)) if tracks => Some(*index),
@@ -610,7 +799,7 @@ fn key_handler(node: &deep_panel_runtime::Node, handle: u32) -> Option<u32> {
     }
 }
 
-fn scripts_of(dir: &Path) -> Result<Vec<(String, String)>, String> {
+pub(crate) fn scripts_of(dir: &Path) -> Result<Vec<(String, String)>, String> {
     crate::panel_module::scripts(dir)?
         .into_iter()
         .map(|path| {
@@ -698,7 +887,7 @@ mod tests {
     use serde_json::json;
 
     use super::{mount, unknown_element, Hosted, Taken, Update};
-    use crate::panel_tree::{parse, Node};
+    use crate::panel_tree::{Node, Value};
 
     const BLANK: &str = r#"import { View, div } from "@deepbuild/panel";
 export default class Blank extends View { render() { return div(); } }
@@ -757,7 +946,7 @@ export default class Counter extends View {
     fn texts(cx: &mut TestAppContext, window: WindowHandle<Hosted>) -> Vec<String> {
         fn walk(node: &Node, found: &mut Vec<String>) {
             if node.kind == "text" {
-                found.extend(node.label.clone());
+                found.extend(node.text.clone());
             }
             for child in &node.children {
                 walk(child, found);
@@ -774,8 +963,15 @@ export default class Counter extends View {
             .unwrap()
     }
 
-    fn shown(cx: &mut TestAppContext, tree: &str) -> WindowHandle<Hosted> {
-        let tree = parse(tree).unwrap();
+    fn node(kind: &'static str, ops: Vec<(&'static str, Value)>, children: Vec<Node>) -> Node {
+        Node { kind, ops, children, text: None }
+    }
+
+    fn leaf(text: &str) -> Node {
+        Node { kind: "text", ops: Vec::new(), children: Vec::new(), text: Some(text.to_owned()) }
+    }
+
+    fn shown(cx: &mut TestAppContext, tree: Node) -> WindowHandle<Hosted> {
         assert_eq!(unknown_element(&tree), None);
         let window = mounted(cx, "shown", BLANK, None).unwrap();
         window
@@ -821,13 +1017,17 @@ export default class Counter extends View {
 
     #[test]
     fn a_hosted_tree_may_key_its_elements_by_id() {
-        let keyed = parse("v_flex .size_full :id[Str(\"board\")]\n  text \"alpha\"\n").unwrap();
+        let keyed = node(
+            "v_flex",
+            vec![("size_full", Value::Flag(true)), ("id", Value::Text("board".to_owned()))],
+            vec![leaf("alpha")],
+        );
         assert_eq!(unknown_element(&keyed), None);
     }
 
     #[test]
     fn an_id_that_is_not_a_string_is_refused() {
-        let odd = parse("v_flex :id[Number(1.0)]\n").unwrap();
+        let odd = node("v_flex", vec![("id", Value::Number(1.))], Vec::new());
         assert_eq!(unknown_element(&odd), Some(".id".to_owned()));
     }
 
@@ -879,11 +1079,19 @@ export default class Ticks extends View {
 
     #[gpui_kit::test]
     fn a_scrolled_region_moves_its_rows_in_the_app(cx: &mut TestAppContext) {
-        let rows: String = (0..10)
-            .map(|_| "    div .h[Number(50.0)] .min_h[Number(50.0)]\n")
+        let rows = (0..10)
+            .map(|_| node("div", vec![("h", Value::Number(50.)), ("min_h", Value::Number(50.))], Vec::new()))
             .collect();
-        let tree = format!("v_flex .size_full\n  v_flex .h[Number(100.0)] :id[Str(\"rows\")] :overflow_y_scroll[]\n{rows}");
-        let window = shown(cx, &tree);
+        let region = node(
+            "v_flex",
+            vec![
+                ("h", Value::Number(100.)),
+                ("id", Value::Text("rows".to_owned())),
+                ("overflow_y_scroll", Value::Flag(true)),
+            ],
+            rows,
+        );
+        let window = shown(cx, node("v_flex", vec![("size_full", Value::Flag(true))], vec![region]));
         let laid = bounds(cx, window);
         let (before, at) = (laid[2][1], center(laid[1]));
         let mut visual = VisualTestContext::from_window(window.into(), cx);
@@ -924,13 +1132,13 @@ export default class Count extends View { render() { return div().child(`session
     fn a_panel_using_a_component_outside_the_hosted_set_is_refused_by_name(
         cx: &mut TestAppContext,
     ) {
-        let source = r#"import { View, v_flex, Input } from "@deepbuild/panel";
-export default class Field extends View { render() { return v_flex().size_full().child(Input.new()); } }
+        let source = r#"import { View, v_flex, DataTable } from "@deepbuild/panel";
+export default class Table extends View { render() { return v_flex().size_full().child(DataTable.new("rows")); } }
 "#;
-        let refused = mounted(cx, "input", source, None).map(drop);
-        assert_eq!(refused, Err("unknown_element Input".to_owned()));
-        let scrolled = parse("v_flex .size_full :id[Str(\"rows\")] :track_scroll(registered)\n").unwrap();
-        assert_eq!(unknown_element(&scrolled), Some(".track_scroll".to_owned()));
+        let refused = mounted(cx, "table", source, None).map(drop);
+        assert_eq!(refused, Err("unknown_element DataTable".to_owned()));
+        let odd = node("v_flex", vec![("role", Value::Text("slider".to_owned()))], Vec::new());
+        assert_eq!(unknown_element(&odd), Some(".role".to_owned()));
     }
 
     #[gpui_kit::test]
@@ -975,8 +1183,29 @@ export default class Breaks extends View {
 
     #[gpui_kit::test]
     fn the_styles_installed_panels_use_are_drawn(cx: &mut TestAppContext) {
-        let tree = "v_flex .size_full\n  div .border[Number(6.0)] .border_color[Str(\"#336699\")] .min_h[Number(70.0)]\n    div .w[Number(10.0)] .h[Number(10.0)]\n  text \"x\" .flex_1 .text_right .opacity[Number(0.5)] .font_semibold .font_bold .text_size[Number(20.0)]\n";
-        let window = shown(cx, tree);
+        let inner = node("div", vec![("w", Value::Number(10.)), ("h", Value::Number(10.))], Vec::new());
+        let boxed = node(
+            "div",
+            vec![
+                ("border", Value::Number(6.)),
+                ("border_color", Value::Text("#336699".to_owned())),
+                ("min_h", Value::Number(70.)),
+            ],
+            vec![inner],
+        );
+        let grows = node(
+            "div",
+            vec![
+                ("flex_1", Value::Flag(true)),
+                ("text_right", Value::Flag(true)),
+                ("opacity", Value::Number(0.5)),
+                ("font_semibold", Value::Flag(true)),
+                ("font_bold", Value::Flag(true)),
+                ("text_size", Value::Number(20.)),
+            ],
+            vec![leaf("x")],
+        );
+        let window = shown(cx, node("v_flex", vec![("size_full", Value::Flag(true))], vec![boxed, grows]));
         let laid = bounds(cx, window);
         assert_eq!(
             laid[2][0] - laid[0][0],

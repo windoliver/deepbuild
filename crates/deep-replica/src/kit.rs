@@ -135,7 +135,7 @@ pub fn session_rows(
 
 /// The description of the panel `panel` that the view in `dir` registers, mounted in the shell's center over the
 /// state already set, after one frame.
-fn view_tree(dir: &std::path::Path, panel: &str) -> Result<String, String> {
+fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree::Node, String> {
     use deep_app::views::{Layout, LINE, SIDEBAR};
     use gpui_kit::test::TestWindowExt as _;
 
