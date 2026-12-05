@@ -40,12 +40,11 @@ describe(`${TAG} budgets on the reference Mac in the local preflight: deciding w
     const control = await fiveSessionSample(EVERY_READ_AUDITED);
     const every = slotTimes(control);
     console.log(`${TAG} ${machineShown(machine)} five-session sample at audit.rate ${EVERY_READ_AUDITED.rate}: ${slotTimesShown(every)}`);
-    if (every.saved <= 0) throw Error(`BLOCKED: the five-session sample at audit.rate ${EVERY_READ_AUDITED.rate} recorded no "${SAVED}": nothing carried, so there is no share to measure; ${sampleShown(control)}`);
     expect(every.audits, `at audit.rate ${EVERY_READ_AUDITED.rate} every carried read in the five-session sample is audited, so the record must hold "${AUDITS_TOOK}" readings above 0 ms: without them the share at rate ${SAMPLE_AUDIT.rate} is missing, not 0%; ${slotTimesShown(every)}; ${sampleShown(control)}`).toBeGreaterThan(0);
 
     const sample = await fiveSessionSample(SAMPLE_AUDIT);
     const t = slotTimes(sample);
-    if (t.saved <= 0) throw Error(`BLOCKED: the five-session sample at audit.rate ${SAMPLE_AUDIT.rate} recorded no "${SAVED}": nothing carried; ${sampleShown(sample)}`);
+    if (t.saved <= 0 && t.audits <= 0) throw Error(`BLOCKED: the five-session sample at audit.rate ${SAMPLE_AUDIT.rate} recorded no "${SAVED}" and no "${AUDITS_TOOK}": nothing carried and nothing audited, so there is no share to measure; ${sampleShown(sample)}`);
     const share = t.audits / t.saved;
     console.log(`${TAG} ${machineShown(machine)} five-session sample at audit.rate ${SAMPLE_AUDIT.rate}, audit.seed ${SAMPLE_AUDIT.seed}: ${slotTimesShown(t)}; audits took ${(share * 100).toFixed(2)}% of the slot time carrying saved, target under ${SHARE_TARGET * 100}%`);
     expect(share, `at audit.rate ${SAMPLE_AUDIT.rate}, audit.seed ${SAMPLE_AUDIT.seed} the slot time audits took in the five-session sample must stay under ${SHARE_TARGET * 100}% of the slot time carrying saved: it is ${(share * 100).toFixed(2)}% (${slotTimesShown(t)}) on ${machineShown(machine)}; ${sampleShown(sample)}`).toBeLessThan(SHARE_TARGET);

@@ -36,6 +36,16 @@ The gate's idle covers a short span just before the work; in the 50 µs test eac
 has no `judgeLimit` call but the gate, as in the original: its share is a ratio of slot times in the record, not a timing
 `judgeLimit` judges.
 
+## The 6% test's setup, after its first run
+
+Returned once for a BLOCKED at its own setup: at `audit.rate: 1` the sample read `slot time saved by carrying across
+sessions 0 ms; slot time audits took 246458 ms over 4 readings; audits run 4`, and the original's control threw BLOCKED
+for no slot time saved. The issue says an audited read doesn't carry: "A seeded share of the reads that would carry a
+result run the check again on the reader's own claim". At rate 1 every such read runs again, so no slot time is saved
+there by design. The control now asks only what it is for, audit readings above 0 ms at rate 1, and no longer asks for
+slot time saved. At rate 0.05 the sample is BLOCKED only when it recorded neither slot time saved nor audit slot time
+(nothing carried, nothing audited); audit slot time beside no slot time saved is a share over 6% and fails.
+
 ## How to run
 
 On a fit reference Mac (mains, Low Power Mode off, thermal state nominal, a core or more idle), Node 24 first on `PATH`,
