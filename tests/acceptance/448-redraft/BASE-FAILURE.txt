@@ -91,3 +91,29 @@
 #         against the same named light_policy without contact, so the 3.1 ms is the base's contact pass alone, not the
 #         sun's switch from the tent to PCSS. It is one reading under load (AGENTS.md, Delivery: best effort); it was not
 #         rerun.
+#
+# Fourth run, after `clamp@1` steps `cx` and `cz` ([-1,000, 1,000] m) were put before the checker's scaling `sx` and
+# `sz` in AC4 and AC11: first a probe of the base's operator check, then the two changed files once.
+#
+# The probe: this tree's target/debug/deep-gpu at the base, `deep-gpu run` with two view3d calls on a 64 x 40 copy of
+# the colored stage. Each document holds the checker operator with its output named base_color in place of
+# shadow_filter, bound by `op` to a see-through material with the default shadow. The base refuses `shadow: colored` and
+# refuses shadow_filter on any other part (operator_kind_rule) before the value check, so only a base_color binding
+# reaches it. The steps are the test files' own, unguarded and guarded:
+#
+#   unguarded {"code":"operator_compile","reason":"caustic: the operator check refuses it: operator.value: step sx (mul@1)
+#             can produce a NaN or an infinity (overflow) with a in [-340282346638528860000000000000000000000,
+#             340282346638528860000000000000000000000], b in [10, 10]; put a guard step before it that bounds its input
+#             (max, clamp or select), or declare the input's range"}
+#   guarded   {} (answered, no refusal)
+#
+# So the guarded checker passes the base's operator check, and the unguarded one doesn't.
+#
+#   ... node node_modules/vitest/vitest.mjs run --root tests/acceptance/448-redraft --no-file-parallelism --testTimeout=600000 \
+#   ac4-caustic-filter ac11-taste
+#
+# Started 15:52 local at load 25.1 36.5 54.3, ended 15:56 at load 50.3 42.0 52.9 (194.8 s, most of it the lease's build
+# check). 2 files failed, 3 tests failed (exit 1), each as in the second run: AC4's main test on
+# {"code":"out_of_range","reason":"items/glass/params/shadow"}, AC4's twins on `--planted shadow_filter_in_color_pass`
+# refused bad_input, AC11 on {"code":"out_of_range","reason":"items/mat_a/params/shadow"} after the hall. The hall-glazed.png
+# the run left in docs/evidence/448/ was deleted; it is not committed.

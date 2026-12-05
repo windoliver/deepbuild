@@ -1,4 +1,4 @@
-# #448's blind redraft: lux read scene-referred, the sphere sized by its diameter, step IDs in lowercase, contact timed against its own policy
+# #448's blind redraft: lux read scene-referred, the sphere sized by its diameter, step IDs in lowercase, contact timed against its own policy, the checker guarded
 
 Redrafted blind at `2dbca067f` (the base `2d3d772a4` plus the first suite in `../448`) from issue #448, AGENTS.md and
 the first suite, by a job that never saw an implementation of #448, any other worktree, branch, stash or pull request.
@@ -6,7 +6,7 @@ Nothing under `../448` is edited; these six test files stand beside it for the o
 
 ## What it redrafts, and why
 
-Six of the first suite's criteria rest on four assumptions the base contradicts:
+Six of the first suite's criteria rest on five assumptions the base contradicts:
 
 1. **The `linear` target is scene-referred.** view3d writes `targets: ['linear']` in
    `crates/deep-gpu-layer/src/view3d/captured.rs` from the radiance before the look's exposure, so the look passed with
@@ -31,15 +31,23 @@ Six of the first suite's criteria rest on four assumptions the base contradicts:
    PCSS with the tent. Here every AC10 document names a `light_policy`: `{ contact: { length: 0.3, samples: 16 } }` with
    contact on, `{}` without, so the two differ only by `contact`, in the cost test, the shading test, the bare floor and
    the texel probe.
+5. **The operator value check refuses a step that can overflow.** At the base, `crates/deep-canvas-effects/src/values.rs`
+   gives `position@1` the range [−f32::MAX, f32::MAX] (line 1165) and refuses a step that can make a NaN or an infinity
+   from its inputs' ranges (line 765). The first suite's checker scales the position with `mul@1 { a: 'px', b: 10 }`
+   (and `pz`), so a correct program refuses it as `operator_compile`: "operator.value: step sx (mul@1) can produce a NaN
+   or an infinity (overflow) …; put a guard step before it that bounds its input". Here, in AC4 and AC11, `cx` and `cz`
+   (`clamp@1` to [−1,000, 1,000] m) guard `sx` and `sz`, which scale them. Inside the 6 m stage the clamp never acts,
+   so the squares (0.1 m) and their levels (1 and 0.25) are unchanged. `BASE-FAILURE.txt` shows the base's check
+   refusing the unguarded checker at `sx` and taking the guarded one.
 
 | Criterion | File | Changed from `../448` |
 |---|---|---|
 | AC3 `#448.b2d43c5b` | `ac3-colored-shadows.test.ts` | absolute lux under the panes, the box, the leaf and on the card read scene-referred |
-| AC4 `#448.a80cc996` | `ac4-caustic-filter.test.ts` | the checker's and the filter of 2's lux read scene-referred; the checker's step `isOdd` renamed `is_odd` |
+| AC4 `#448.a80cc996` | `ac4-caustic-filter.test.ts` | the checker's and the filter of 2's lux read scene-referred; the checker's step `isOdd` renamed `is_odd`; `clamp@1` guards `cx` and `cz` before its scaling |
 | AC7 `#448.f0497754` | `ac7-area-closed-forms.test.ts` | closed-form lux and the 0 lx behind the plane read scene-referred |
 | AC9 `#448.c63c10d9` | `ac9-sky-ambient.test.ts` | the sphere sized by `size` 2 for radius 1 (it already read π L, unscaled) |
 | AC10 `#448.0a91a3dd` | `ac10-contact-shadows.test.ts` | contact off is `light_policy: {}`, not no policy; the issue's values are kept: at most 10% and at least 50% of unshadowed radiance within 1 cm of the base edge, within 0.5% beyond 0.3 m, seek equals play, under 0.4 ms of GPU at 1080p |
-| AC11 `#448.b21c12c5` | `ac11-taste.test.ts` | only the checker's step `isOdd` renamed `is_odd`; it writes the same fifteen pictures to `docs/evidence/448/` and reads the same `tests/acceptance/448/TASTE.json` with the same fields (`../448/README.md`, The taste call), so one taste call serves both suites |
+| AC11 `#448.b21c12c5` | `ac11-taste.test.ts` | only the checker: its step `isOdd` renamed `is_odd`, and `clamp@1` guards `cx` and `cz` before its scaling; it writes the same fifteen pictures to `docs/evidence/448/` and reads the same `tests/acceptance/448/TASTE.json` with the same fields (`../448/README.md`, The taste call), so one taste call serves both suites |
 
 Everything else is the first suite's, token for token: the fixtures, the cameras, the issue's expected values
 (8,000 / 4,000 / 6,000 and 4,800 / 3,200 / 2,400 lx, 9,000 / 7,000 / 8,000, 10,000 on the card; 10,000 and 2,500 lx at

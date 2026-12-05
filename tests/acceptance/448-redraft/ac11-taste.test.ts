@@ -35,7 +35,8 @@ function checkerDoc(): JsonObject {
         origin: 'composed', about: 'The #448 screenshot: a checker shadow_filter.', inputs: {}, cost: { ns_per_px: 50 }, outputs: { shadow_filter: 'filter' },
         steps: {
           p: step('position@1', { space: 'world' }), px: step('split@1', { x: 'p', pick: 'x' }), pz: step('split@1', { x: 'p', pick: 'z' }),
-          sx: step('mul@1', { a: 'px', b: 10 }), sz: step('mul@1', { a: 'pz', b: 10 }), fx: step('floor@1', { x: 'sx' }), fz: step('floor@1', { x: 'sz' }),
+          cx: step('clamp@1', { x: 'px', lo: -1000, hi: 1000 }), cz: step('clamp@1', { x: 'pz', lo: -1000, hi: 1000 }),
+          sx: step('mul@1', { a: 'cx', b: 10 }), sz: step('mul@1', { a: 'cz', b: 10 }), fx: step('floor@1', { x: 'sx' }), fz: step('floor@1', { x: 'sz' }),
           cells: step('add@1', { a: 'fx', b: 'fz' }), half: step('mul@1', { a: 'cells', b: 0.5 }), odd: step('fract@1', { x: 'half' }), is_odd: step('gt@1', { a: 'odd', b: 0.25 }),
           level: step('select@1', { f: 1, t: 0.25, cond: 'is_odd' }), filter: step('compose@1', { x: 'level', y: 'level', z: 'level' }),
         },
