@@ -341,13 +341,13 @@ export function settle(before: ReadonlyMap<string, Placed>, built: readonly Row[
 }
 
 /**
- * The list as the record holds it: every listed row, in the list's order, read from the `rows` table through `query`
- * (the hub's record, or its database read-only). A database no hub of this version opened has no such table, and so
- * no rows yet.
+ * The list as the record holds it: every listed row, or only the asks' rows, in the list's order, read from the `rows`
+ * table through `query` (the hub's record, or its database read-only). A database no hub of this version opened has no
+ * such table, and so no rows yet.
  */
-export async function listRows(query: Query): Promise<Placed[]> {
+export async function listRows(query: Query, asksOnly = false): Promise<Placed[]> {
   if (!(await query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'rows'")).length) return [];
-  return ((await query('SELECT ord, row FROM rows ORDER BY ord, id')) as { ord: string; row: string }[]).map((r) => ({ order: r.ord, row: JSON.parse(r.row) as Row }));
+  return ((await query(`SELECT ord, row FROM rows${asksOnly ? ' WHERE id >= ? AND id < ?' : ''} ORDER BY ord, id`, asksOnly ? ['ask:', 'ask;'] : [])) as { ord: string; row: string }[]).map((r) => ({ order: r.ord, row: JSON.parse(r.row) as Row }));
 }
 
 export function listedSessions(rows: readonly Row[]): Set<string> {

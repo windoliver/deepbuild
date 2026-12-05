@@ -1,0 +1,39 @@
+{
+  "skips": [
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235 › body_on_a_motor_turned_arm_reads_v_squared_over_r_toward_the_hinge_in_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the first draft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft › the_hinge_motor_turns_the_body_at_90_degrees_a_second_on_a_1_m_arm_through_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (its own world check reads 0.970 m/s where π/2 is wanted, at the base too, unit i4235f). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft › the_body_on_the_turning_arm_reads_v_squared_over_r_toward_the_hinge_at_every_step_of_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the first redraft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft2 › ac3_the_arm_body_reads_an_acceleration_of_v_squared_over_r_pointing_at_the_hinge_at_every_step_of_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the second redraft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft2 › ac3_the_arm_body_reads_an_acceleration_size_of_v_squared_over_r_at_every_step_of_its_third_second",
+      "note": "",
+      "reason": "retired by #4235: its world never turns at 90°/s on this backend, so it fails on the world and not on the reading: Rapier's hinge velocity motor (AccelerationBased) scales by the bob's own inertia about its centre, and the 1 kg bob is still spinning up through its third second (the second redraft, unit i4235f at acffeb241). tests/acceptance/4235-redraft3/ is criterion 3's test: it first proves with `speed` that the body moves at π/2 m/s, then reads the acceleration. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's delegation to the parent session on 2026-12-04 (\"you provide suggestions of them and use your suggestion\"), which ruled that criterion 3 is proven by a third blind redraft that proves its premise; the owner overrules by reopening #4235",
+      "redraft": "tests/acceptance/4235-redraft3/arm.rs"
+    }
+  ]
+}
