@@ -255,6 +255,20 @@
       "reason": "retired by #4395's blind redrafts: in a whole-file run this first draft's planted test reads the record the file's first test seeded, which that test's t.after has already removed, so it fails with \"Cannot open database because the directory does not exist\" (it passes run alone). tests/acceptance/4395-redraft-planted/ and tests/acceptance/4395-redraft2-planted/ are its tests: each seeds its own record, and each passes at its head and fails at base 5aee25592. It still runs and reads as LISTED.",
       "approval": "#4395, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
       "redraft": "tests/acceptance/4395-redraft-planted/"
+    },
+    {
+      "id": "tests/acceptance/3262/ac3-script.test.mjs › AC3 #3262.693f8038 on #3222's 16-session script, every reply of the canvas side equals the reply of a fresh hub that plays every kept call",
+      "note": "",
+      "reason": "retired by a blind redraft under the canvas epic #241: the first draft holds every reply to a fresh hub that plays the kept calls in a world without the sessions that ended, where those calls are refused, and a session's end now changes no document, so the side keeps the ended session's revisions and writer layer as the record holds them (issue 4212's Scope); tests/acceptance/3262-redraft-4212/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "the owner's Scope line in issue 4212 (\"#3262's criterion 3 takes a reference that agrees with the record; redrafting its suite is that job's\") and their answer in the coordinator's session on 2026-12-04 (\"Yes, add them\") to adding these two entries to PR 4829",
+      "redraft": "tests/acceptance/3262-redraft-4212/"
+    },
+    {
+      "id": "tests/acceptance/3262/ac3-suites.test.ts › AC3 #3262.693f8038 every reply equals the reply of a fresh hub that plays every kept call, on the scenarios the suites play › AC3 #3262.693f8038 on the scenarios #806's, #393's, #384's, #1415's and #2694's suites play, and where a session ends, every reply of the canvas side equals a fresh hub's",
+      "note": "",
+      "reason": "retired by a blind redraft under the canvas epic #241: the first draft holds every reply to a fresh hub that plays the kept calls in a world without the sessions that ended, where those calls are refused, and a session's end now changes no document, so the side keeps the ended session's revisions and writer layer as the record holds them (issue 4212's Scope); tests/acceptance/3262-redraft-4212/ is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "the owner's Scope line in issue 4212 (\"#3262's criterion 3 takes a reference that agrees with the record; redrafting its suite is that job's\") and their answer in the coordinator's session on 2026-12-04 (\"Yes, add them\") to adding these two entries to PR 4829",
+      "redraft": "tests/acceptance/3262-redraft-4212/"
     }
   ]
 }
