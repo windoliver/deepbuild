@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the release deep-logic with cargo, then times a step of a 64-node, 128-part circuit@2 board (solving item less its idle twin, from each frame's eval_ns) over five runs, judged by scripts/benchmark.mjs judgeLimit on each run's idle cores with the one-minute load planted above the cores", "timed": ["budget.test.ts"] }
