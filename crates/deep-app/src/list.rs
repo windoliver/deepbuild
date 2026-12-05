@@ -541,7 +541,7 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
                     word = "stalled".to_owned();
                 }
                 Session {
-                    doing: doing_of(view, row, &session, now),
+                    doing: with_landing(&table, &session, doing_of(view, row, &session, now)),
                     hooks: table.hooks(&session),
                     id: text(row, "session"),
                     title: crate::question::visible(&text(row, "title")),
@@ -587,12 +587,28 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
                 since: None,
                 unread: false,
                 why: String::new(),
-                doing: None,
+                doing: with_landing(&table, &id, None),
                 flag: None,
             }
         })
         .collect();
     (asks, sessions)
+}
+
+fn with_landing(
+    table: &crate::states::Table,
+    session: &str,
+    doing: Option<Doing>,
+) -> Option<Doing> {
+    let landed = table.landed(session).map(|at| Doing {
+        words: copy::text("list.added_to_project").to_owned(),
+        at,
+        ago: true,
+    });
+    match (landed, doing) {
+        (Some(landed), Some(doing)) if doing.at > landed.at => Some(doing),
+        (landed, doing) => landed.or(doing),
+    }
 }
 
 fn with_receipts(view: &crate::record::View, asks: &mut Vec<Ask>, now: u64) {
@@ -1160,5 +1176,38 @@ mod tests {
         done.entry = "idle";
         kept.settle(build(&[], &[done]), true, 10);
         assert!(matches!(&kept.drawn()[2], Item::Row(r) if r.word == "finished"));
+    }
+
+    #[test]
+    fn the_plain_words_record_tells_a_landed_change_a_stopped_and_a_stuck_session_and_a_stalled_claim_apart(
+    ) {
+        let text = [
+            include_str!("../../deep-replica/fixtures/plain-words.events.jsonl"),
+            include_str!("../../deep-replica/fixtures/plain-words-states.events.jsonl"),
+        ]
+        .concat();
+        let fixture = crate::events::Fixture::parse(&text).unwrap();
+        let mut view = crate::record::View::default();
+        for event in fixture.events() {
+            view.apply(event);
+        }
+        let now = 1_799_993_000_000;
+        let (asks, sessions) = read(&view, now);
+        let row = |id: &str| {
+            let session = sessions.iter().find(|s| s.id == id).unwrap();
+            let line = session.doing.as_ref().map(|doing| doing.line(now));
+            (session.word.clone(), line)
+        };
+        assert_eq!(
+            row("01PWHEAD000000000000000001").1.as_deref(),
+            Some("Added to the project · 31 min ago")
+        );
+        assert_eq!(row("01PWSRCH000000000000000003").0, "finished");
+        assert_eq!(row("01PWSIGN000000000000000004").0, "stuck");
+        let stalled = asks
+            .iter()
+            .find(|ask| ask.handle == "ask:01PWASK0000000000000000045")
+            .map(|ask| ask.kind.as_str());
+        assert_eq!(stalled, Some("Stopped moving"));
     }
 }

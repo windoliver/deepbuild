@@ -590,6 +590,7 @@ pub struct Table {
     agents: Vec<(String, Value)>,
     /// The asks each ask showed beside in its newest showing of several, the core's, in batch order (#1345).
     batches: HashMap<String, Vec<String>>,
+    landed: HashMap<String, u64>,
 }
 
 /// What a start says of the session it became (#1348): the approval ask of the work run it's part of, and the real
@@ -754,6 +755,19 @@ impl Table {
                 for ask in &asks {
                     self.batches.insert(ask.clone(), asks.clone());
                 }
+            }
+        }
+        if kind == "landing.made" && event["writer"] == "core" && event["data"]["step"] == "landed"
+        {
+            let claim = event["data"]["claim"].as_str().unwrap_or_default();
+            let made = self.sessions.iter().find(|(_, own)| {
+                own.claim
+                    .as_ref()
+                    .is_some_and(|(newest, _)| newest == claim)
+                    || own.verdicts.contains_key(claim)
+            });
+            if let (Some((session, _)), Some(at)) = (made, event["ts"].as_u64()) {
+                self.landed.insert(session.clone(), at);
             }
         }
         if kind == "start.started" {
@@ -1071,6 +1085,10 @@ impl Table {
             .get(&handle(ask))
             .and_then(|reading| reading.deadline)
             .or_else(|| ask["data"]["deadline"].as_u64())
+    }
+
+    pub fn landed(&self, session: &str) -> Option<u64> {
+        self.landed.get(session).copied()
     }
 
     /// The failure of the session's newest run, when it failed (#1348).

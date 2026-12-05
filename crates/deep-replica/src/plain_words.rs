@@ -47,9 +47,17 @@ mod lane {
     }
 
     pub fn run() -> i32 {
-        let path =
-            deep_replica::repo_root().join("crates/deep-replica/fixtures/plain-words.events.jsonl");
-        let fixture = match Fixture::load(&path) {
+        let fixtures = deep_replica::repo_root().join("crates/deep-replica/fixtures");
+        let text: Result<String, String> = [
+            "plain-words.events.jsonl",
+            "plain-words-states.events.jsonl",
+        ]
+        .iter()
+        .map(|name| {
+            std::fs::read_to_string(fixtures.join(name)).map_err(|why| format!("{name}: {why}"))
+        })
+        .collect();
+        let fixture = match text.and_then(|text| Fixture::parse(&text)) {
             Ok(fixture) => fixture,
             Err(why) => {
                 eprintln!("BLOCKED plain words: the fixture run doesn't load: {why}");
