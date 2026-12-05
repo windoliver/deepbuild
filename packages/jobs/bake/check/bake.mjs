@@ -1,5 +1,6 @@
 import { inflateSync } from 'node:zlib';
 import { evaluate, FIELDS, point, points } from '../tool/canvas.mjs';
+import { readMesh } from './mesh.mjs';
 import { readGlb, recast } from './rays.mjs';
 
 const SHOWN = 3;
@@ -59,7 +60,7 @@ function read(job, outputs) {
   const asset = params.from === 'asset';
   const first = (name) => Buffer.from(String([job.inputs?.[name] ?? ''].flat()[0] ?? ''), 'base64');
   const document = asset ? null : JSON.parse(first('document').toString('utf8'));
-  const meshes = [job.inputs?.mesh ?? []].flat().filter(Boolean).map((m) => JSON.parse(Buffer.from(String(m), 'base64').toString('utf8')));
+  const meshes = [job.inputs?.mesh ?? []].flat().filter(Boolean).map((m) => readMesh(Buffer.from(String(m), 'base64')));
   const maps = {};
   for (const map of params.maps) {
     const got = decode(Buffer.from(String(outputs[map] ?? ''), 'base64'), map);

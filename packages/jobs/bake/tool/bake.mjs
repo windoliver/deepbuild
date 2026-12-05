@@ -1,5 +1,6 @@
 import { evaluate, FIELDS, point, points, Refused } from './canvas.mjs';
 import { cast, curvatureCodes, readSource } from './cast.mjs';
+import { readMesh } from './mesh.mjs';
 import { rgba } from './png.mjs';
 
 const PLANT = process.env.DEEP_1912_PLANT;
@@ -171,9 +172,7 @@ function padding(owner, size, reach) {
 
 function lowMesh(meshes) {
   if (meshes.length !== 1) throw new Refused(`an atlas bake reads one mesh, and it was given ${meshes.length}`);
-  const mesh = readJson(meshes[0], 'mesh');
-  if (!Array.isArray(mesh.positions) || !Array.isArray(mesh.faces) || !Array.isArray(mesh.uv1) || mesh.uv1.length !== mesh.positions.length) throw new Refused('the mesh holds positions, faces and one uv1 per vertex');
-  return mesh;
+  return readMesh(meshes[0]);
 }
 
 function write(params, texels, owner, coded) {
