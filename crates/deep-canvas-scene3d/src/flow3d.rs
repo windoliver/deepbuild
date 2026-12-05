@@ -1,7 +1,6 @@
 use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
-use deep_canvas::registry::fields::{Closure, NOTHING};
 use deep_canvas::registry::Registrar;
 use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
@@ -337,25 +336,8 @@ pub fn register(r: &mut Registrar) {
     let Some(spec) = crate::spec::of(KIND) else {
         return;
     };
-    let closed =
-        |reopens_if: &str, instead: &str| Closure::closed("determinism", reopens_if, instead);
     r.kind(crate::spec::entry(&spec, "mesh", "ribbon"), &[], "");
-    crate::descriptions::describe(r, KIND)
-        .closes(
-            "via",
-            closed(
-                "a ribbon needs a course neither an arc nor a curve gives",
-                "a `curve@1` item named in `via`",
-            ),
-        )
-        .closes(
-            "profile",
-            closed("a ribbon needs a section neither flat nor round", NOTHING),
-        )
-        .closes(
-            "dash",
-            closed("never: a ribbon without dashes says `none`", NOTHING),
-        );
+    crate::descriptions::describe(r, KIND);
     r.contribution(
         "scene3d.ribbon",
         "fields",

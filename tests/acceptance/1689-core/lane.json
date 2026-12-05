@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub (deep hub run), which needs deep-hook built under target/ and binds the OTLP port and the socket under its own home", "slow": ["ac2-network-try.test.mjs", "ac2-usage.test.mjs"] }
