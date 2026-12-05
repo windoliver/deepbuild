@@ -5,28 +5,18 @@ links ([One event log, with tables built from it](../../../docs/technical-design
 [Five ways in](../../../docs/technical-design.md#interfaces): adapters declare what they can do, and routes come from
 those flags, never from an agent's name) and base commit `a3a5ba92c`, by a job that never saw an implementation. The
 implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind redraft of this job (design:
-Dogfooding). Node's test runner and built-ins only; the `.mjs` files hold no comments apart from each timer's
-`// deadline:` marker, so what they would say is here.
+Dogfooding).
 
-This suite covers one family of the issue's several, so the pull request says `Part of #1689`.
+This suite covers one family of the issue's several, so the pull request says `Part of #1689`. It now holds no test:
+the two first drafted both came back from their base run unable to prove anything (see "The base run" below) and were
+dropped, not guessed at a second time. What it keeps is the shapes the implementer builds, the must-keep branch for
+the allowlist, and every decision listed as a gap with the suites that cover it.
 
 | AC | ID | Tests | On the base |
 |---|---|---|---|
 | AC1 | `#1689.00dadc56` | none here (`tests/acceptance/1689/` holds the lint's) | - |
-| AC2 | `#1689.a9974a50` | `ac2-codex-child-prompt.test.mjs` (1), `ac2-paseo-permission.test.mjs` (1) | both fail at their assertion on the fake |
-| AC3 | `#1689.4556b56f` | none | the must-keep branches and reasons are listed below for the allowlist |
-
-Each test's name starts with its criterion ID and AC number.
-
-Run, from the repo's root, under Node 24, after `npm ci`, `npm run build --workspaces` and `cargo build -p deep-hook`
-(the hub refuses to start without a deep-hook under `target/`; the tests send lines to the hub's socket themselves):
-
-```
-node --test --test-concurrency=1 'tests/acceptance/1689-paseo-rest/*.test.mjs'
-```
-
-`lane.json` runs the folder alone: each test starts a real hub (`deep hub run`), which binds the OTLP port. Both test
-files are listed as slow.
+| AC2 | `#1689.a9974a50` | none (both drafts dropped after the base run) | open for this family: by hand, through the suites named under the gaps |
+| AC3 | `#1689.4556b56f` | none | the must-keep branch and its reason are listed below for the allowlist |
 
 ## What was read
 
@@ -83,64 +73,38 @@ Must keep, by name, each with its reason (for the allowlist, AC3):
   itself (`paseo --version`, `paseo plugin ls --json`) to say whether DeepBuild's paseo plugin loads; it is paseo's
   install reading and names the program it runs, not a branch an agent's events reach.
 
-The fakes reuse the base's mechanism unchanged (`DEEP_HUB_TEST_FACTS`, `<agent>.facts.json` with a renamed `agent`,
-`<agent>.parts.mjs` whose default export is a shipped adapter's parts from `packages/adapters/dist/unchecked.js`
-without `facts` and `mapHook`), through a one-line module per fake in the facts folder re-exporting the fixture by its
-file URL.
+## The base run
 
-| Fake | Facts | Parts |
-|---|---|---|
-| `brenmaroth` | Codex's | Codex's |
-| `quillomar` | paseo's | paseo's |
+The first draft held two tests, each over a real hub (`deep hub run`) with fakes registered through
+`DEEP_HUB_TEST_FACTS` (`brenmaroth`: Codex's facts and parts; `quillomar`: paseo's facts and parts). Its one base run
+(main `a3a5ba92c`, deep-hook, deep-js-list and deep-evidence built) differed from what this README expected for both,
+so both were dropped:
 
-## The world
-
-A home under `/tmp/d1689p-*` (a Unix socket path must fit in 104 bytes), a git repository `work` every session works
-in, and a facts folder holding copies of the shipped `claude-code`, `codex`, `pi` and `paseo` facts and the two fakes.
-The hub's environment drops this process's `DEEP_`, `NODE_TEST`, `CLAUDE`, `XDG_`, `GIT_`, `CURSOR_`, `PASEO_` and
-billing variables and sets `HOME` and `DEEP_HUB_TEST_FACTS`.
-
-Codex's rollout goes where the base looks for it, under `~/.codex/sessions/<y>/<m>/<d>/`, with a `session_meta`
-naming the newest covered Codex version; `brenmaroth`'s goes under `~/.claude/projects/<cwd slug>/`, where the base
-looks for a session of any agent but Codex (as `1689-delivery-redraft` places its Codex-faced fake), so the fake's
-session is read as Codex's is. paseo-faced lines carry the plugin's required fields (`provider` `copilot`, which the
-paseo facts list as gated by the plugin, `paseo_agent`, `bind`) and the newest covered paseo version as
-`agent_version`. Events are read back through the control socket's `events.read` (a `hello: cli` with the home's
-`control.token`).
-
-## The tests
-
-1. `ac2-codex-child-prompt.test.mjs`: Codex (control) sends SessionStart, a prompt, then a prompt carrying `agent_id`;
-   that prompt's `user.ask` is recorded `from: subagent`, as at the base. Claude Code (control) sends a prompt carrying
-   an `agent_id`; it is not recorded `from: subagent`, as at the base. The fake `brenmaroth` sends Codex's lines; its
-   child prompt must be recorded `from: subagent`.
-2. `ac2-paseo-permission.test.mjs`: paseo (control) sends `agent.turn.before` then `agent.permission.before` for
-   `rm -rf build`; an ask (an `ask.*` event naming the session) is raised within 20 s, as at the base. The fake
-   `quillomar` sends the same lines; an ask must be raised for it too.
-
-## The expected base result
-
-Not run here (this job runs no build and no test; only `node --check` was run on each file).
-
-1. Fails at `assert.equal(fake.child.data?.from, 'subagent', …)`: `childPrompt` reads `meta.agent === 'codex'`, so
-   `brenmaroth`'s child prompt is mapped by its facts' origin rules (`person`). The controls pass.
-2. Fails at `assert.ok(fake.asks.length > 0, …)`: `permission()` reads `meta.agent === 'paseo'`, so `quillomar`'s
-   request finds no saved decision, is left pending and raises no ask. The control passes, unless the base reads
-   paseo's session as watch-only from these lines (no version read from `agent_version`), in which case the control
-   assertion fails first and the run is to be reported back as a fault of this suite's world, not of the base.
-
-Wrong programs each test catches once the hub reads the facts: the name test left in place (both, at the fake);
-`childPrompt` on every `agent_id` (test 1 at Claude Code); permission asked for every agent (not caught here: Codex's
-path is `server.ts`'s, another family's).
+1. `ac2-codex-child-prompt` (shape 4) **passed on the base**. The fake's child prompt (Codex's lines, carrying
+   `agent_id`) was recorded `from: subagent`, as Codex's was. On the base the record's `from: subagent` doesn't come
+   from `childPrompt`'s name test alone: the fake reached it through its facts' mapping too (both Claude Code's and
+   Codex's facts map `common.subagent` to `agent_id`). The name test decides only what follows on the turn side:
+   `core.ts`'s turn reading, `turnSends`, the prompt's context reply, `peer-sender.ts` and `prompt-items.ts`. None of
+   those can be read blind from the record without running them, and four of them sit in other families' files. A test
+   over the `from` field proves nothing, so the decision is a gap below.
+2. `ac2-paseo-permission` (shape 1) **failed at the real paseo control**: paseo's `agent.permission.before` for a
+   session on provider `copilot` raised no `ask.*` event within 20 s, and its `agent.turn.before` was acknowledged with
+   no hold. So this suite's lines never reached `permission()` for paseo itself. At `a3a5ba92c`, `server.ts` sends a
+   line to `paseoHook` by `meta.agent === 'paseo'` (another family's branch), and `hookmap.ts` sets `meta.call` only
+   for a hook whose event reads as `PermissionRequest`. Which of these, or the session's version and verification, kept
+   the control from asking can't be settled blind in one more draft. The decision is a gap below.
 
 ## Not covered (gaps)
 
-- Shapes 2 and 3 (`paseoOwner`, `tokenTaken`, `checked`): driving them needs a plugin line reaching `paseoHook`, whose
-  dispatch is `server.ts`'s (another family), and two verified sessions' bind tokens. Covered at the base by the #55
-  and #2070 suites under `packages/hub/test/` and `tests/acceptance/55*`, `2070*`.
-- Shape 5 (`counterOf`'s SQL): read by the stop rule over the record shape 4 writes; covered by the Codex stop suites
-  (#39, #83). Test 1 binds the rows it reads.
+- Shape 1 (`permission()`'s `shown`): needs a paseo permission line that reaches `permission()`, as the base run
+  showed this suite's didn't. Covered at the base by the #55 suites (`packages/hub/test/`, `tests/acceptance/55*`).
+- Shapes 2 and 3 (`paseoOwner`, `tokenTaken`, `checked`): need a plugin line that reaches `paseoHook`, whose routing
+  is `server.ts`'s by name (another family), and two verified sessions' bind tokens. Covered by the #55 and #2070
+  suites.
+- Shape 4 (`childPrompt`): its record field is written from the facts on the base already (base run, test 1). What
+  the name decides is turn-side (above). Covered by the Codex subagent suites (#39).
+- Shape 5 (`counterOf`'s SQL): read by the stop rule. Covered by the Codex stop suites (#39, #83).
 - Shape 6 (`codexStop`): reached only through `core.ts`'s `meta.agent === 'codex'` call (the core family).
 - Shape 7 (`siblings.ts`): needs a sibling's pull request merged on main, seen by the poll, and an idle session's
-  waiter; covered by the siblings suites under `packages/hub/test/`.
-- "Each moved family keeps its tests green" is by hand: those suites and the merge base's beside the change.
+  waiter. Covered by the siblings suites under `packages/hub/test/`.
+- "Each moved family keeps its tests green" is by hand: those suites, on the change and on the merge base.

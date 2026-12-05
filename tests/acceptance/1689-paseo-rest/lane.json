@@ -1,1 +1,0 @@
-{ "alone": true, "why": "binary: each test starts a real hub (deep hub run), which needs deep-hook built under target/ and binds the OTLP port and a socket under its own home", "slow": ["ac2-codex-child-prompt.test.mjs", "ac2-paseo-permission.test.mjs"] }
