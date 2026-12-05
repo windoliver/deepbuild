@@ -1,5 +1,23 @@
 # #4131: what ran, where, and what it showed
 
+## After the review fix, 2026-12-05
+
+A fresh Claude reviewer traced each value from its writer to its readers. It found that the scope rode in the
+scheduler's module-plant slot, so under `run_per_document` every module saw a plant (`inert.rs` stopped keeping
+whole frames) and a module plant in the same scenario dropped the scope. `schedule::Planted` now has its own
+`scope`, which the view answers through `scope()`. Runs on 061ec5615 in the same clone, no timed test:
+
+| Run | Load (1 min) | Result |
+|---|---|---|
+| `cargo check` of the eight touched crates with tests | 7 | exit 0 |
+| `cargo test -p deep-canvas --lib` | 11 | 405 passed |
+| deep-show `a_replaced_draw_list_is_the_list_a_whole_build_gives` (`forgets_changes`) | 11 | passed |
+| `4131/ac1-statics`, `ac2-cache-per-document` (release), `ac2-vertical-shapers` | under 20 | PASS 2, 2, 3 |
+| `856/ac4` | under 20 | PASS 4 of 4 |
+| twin `scope-not-carried` (now `let _ = scope; spec`), release | under 20 | FAIL 1 of 2 at "the planted cache per document fails the shared-label check" |
+| twin `scope-without-plant`, release | under 20 | FAIL 2 of 2 |
+| `node scripts/canvas-lint.mjs` | 15 | exit 2 with the same 39 lines as main af1cb047c |
+
 ## Final runs on the merged tree, 2026-12-05
 
 One Mac (Apple silicon, rustc 1.99.1), a fresh GitHub clone with `refs/player/*` fetched. `pmset -g therm` recorded
