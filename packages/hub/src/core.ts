@@ -12,7 +12,7 @@ import { openLedger, type Ledger } from '@deepbuild/budget';
 import { canonicalize, contextBoundFor, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { openEvidenceStore, scrubText, type EvidenceStore } from '@deepbuild/evidence';
 import { openExtensionHost, openTrust, type ExtensionHost, type ProjectTrust, type ReleaseEntry } from '@deepbuild/extension-host';
-import { openRecord, RecordError, type Connection, type EventInput, type Message, type RecordStore, type Replaying } from '@deepbuild/record';
+import { openRecord, RecordError, type Connection, type EventInput, type RecordStore, type Replaying } from '@deepbuild/record';
 import { Receiver, type CoreProviders } from './core-providers.js';
 import type { EnvironmentProvider, ComposeResource } from './environment-port.js';
 import { memFree, openCheckouts, type Checkouts, type TaskListFacts } from '@deepbuild/gate';
@@ -36,7 +36,7 @@ import { recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
 import { addGuards, blocksCall, installedEntries } from './guards.js';
-import { captureRejected, repoFolders, syncRejected } from './memory.js';
+import { repoFolders, syncRejected } from './memory.js';
 import { AskTasks } from './ask-tasks.js';
 import { PromptItems } from './prompt-items.js';
 import { SizeScope } from './scope.js';
@@ -332,8 +332,6 @@ export class Core {
     const landed = append.catch((error: unknown) => { process.stderr.write(`deep hub: ${what} was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); }).finally(() => this.after.delete(landed));
     this.after.add(landed);
   }
-  /** What you rejected in a prompt, saved behind its reply, one prompt after another (#111, #2539). */
-  private rejecting: Promise<void> = Promise.resolve();
   private readonly timers: NodeJS.Timeout[] = [];
   /** The background jobs whose beat stops while they have nothing to do, and an event wakes (#2648). */
   private readonly beats = new Beats((name, job) => this.run(name, job), (name) => this.jobs.set(name, null));
@@ -2223,7 +2221,7 @@ export class Core {
       const brief = await briefing(meta.cwd);
       const answers = own && this.options.plant !== 'ended-answer-at-next-prompt'
         // The planted wrong program gives a new session the answers of every session that worked in its folder.
-        ? await this.queue(async () => this.delivery.deliver(await this.delivery.answers.waitingFor(meta.session, this.options.plant === 'ended-answer-to-worktree' ? `a.session_id IN (SELECT id FROM sessions WHERE worktree = '${sql(meta.cwd)}')` : undefined), 'next_prompt', { session: meta.session, id: meta.id }))
+        ? await this.replyWork(meta, async () => this.delivery.deliver(await this.delivery.answers.waitingFor(meta.session, this.options.plant === 'ended-answer-to-worktree' ? `a.session_id IN (SELECT id FROM sessions WHERE worktree = '${sql(meta.cwd)}')` : undefined), 'next_prompt', { session: meta.session, id: meta.id }))
         : undefined;
       // After a compaction or a resume, the open asks' requirement IDs again, in one short block. The planted wrong
       // programs send them only at startup, or 25 ms late on the hook's path.
@@ -2232,9 +2230,9 @@ export class Core {
       if (this.options.plant === 'slow-brief' && (source === 'compact' || source === 'resume')) await new Promise((done) => setTimeout(done, 25));
       const taste = own ? await this.memory.tasteAt(meta.session, meta.cwd, (await headOf(meta.cwd))?.branch ?? '', true) : undefined;
       // Your rules first (#344): every agent's rule files and the rules you typed, recorded as the set this session runs under.
-      const rules = own ? await this.queue(() => this.memory.startRules(meta)).catch((error: unknown) => { process.stderr.write(`deep hub: no rules for ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; }) : undefined;
+      const rules = own ? await this.replyWork(meta, () => this.memory.startRules(meta)).catch((error: unknown) => { process.stderr.write(`deep hub: no rules for ${meta.session}: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; }) : undefined;
       // Who else is in the repo, and on what (#352).
-      const siblings = own ? await this.queue(() => this.siblings.deliver(meta, until)) : undefined;
+      const siblings = own ? await this.replyWork(meta, () => this.siblings.deliver(meta, until)) : undefined;
       const context = await this.fitted(meta, [{ name: 'rules', ...(rules ? { pieces: rules } : {}) }, { name: 'build products', text: await placed }, { name: 'briefing', text: brief }, { name: 'requirement IDs', ...(open ? { pieces: open.text.split('\n').map((text, i) => ({ text, keep: true, ...(i === 0 ? { ids: open.ids } : {}) })) } : {}) }, { name: 'answers', text: answers, keep: true }, { name: 'taste', text: taste }, { name: 'sibling sessions', text: siblings }]);
       return context ? { context } : {};
     }
@@ -2250,7 +2248,8 @@ export class Core {
       // with it, and the status rides beside it where the chat shows it.
       const reply = await this.queue(async (): Promise<{ context?: string; block?: string; message?: string }> => {
         const hasRule = [...prompt.matchAll(TYPED_RULE)].some((m) => m[1]!.trim());
-        const from = hasRule || prompt.includes('rejected:') || isStatusQuestion(prompt) ? await this.promptOrigin(meta) : undefined;
+        const gone = this.abandoned.has(meta.id);
+        const from = hasRule || prompt.includes('rejected:') || (!gone && isStatusQuestion(prompt)) ? await this.promptOrigin(meta) : undefined;
         if (from !== 'person' && hasRule) {
           const reading = `A rule line in a prompt nobody typed was not saved (origin: ${from ?? 'unknown'}).`;
           const said = `${meta.session}\0${reading}`;
@@ -2259,6 +2258,11 @@ export class Core {
           if (!seen) {
             this.unsaved.set(said, this.appendReading(meta.session, meta.agent, reading).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s reading was not recorded: ${error instanceof Error ? error.message : String(error)}\n`); }).finally(() => this.unsaved.delete(said)));
           }
+        }
+        if (gone) {
+          this.memory.captureRejection(meta, prompt, from);
+          if (from === 'person') await this.memory.saveTyped(prompt);
+          return {};
         }
         const held = await loopHoldFor(meta, this.state.live.get(meta.session), this.state.sessions.get(meta.session), this.siblings, this.transcriptReader, (q, p) => this.record.raw(q, p), this.state.sessions, this.options.plant);
         if (held) return { block: held, message: held.split(':')[0]! };
@@ -2296,17 +2300,7 @@ export class Core {
         const notes = this.delivery.takeCarried(meta.session, this.unplaced.get(meta.session)?.drafts);
         const ack = this.acknowledge(meta.session);
         const promised = await this.delivery.promiseCarried(meta.session, 'next_prompt', prompt);
-        // What you reject while a session runs stops it now, not at the next wiki build (#111).
-        // Saved behind the reply, one capture at a time, so each reads the decisions the one before saved: the decision
-        // commits FULL, behind any evidence sync, and the reply never waits for it (#2539).
-        if (from === 'person' && prompt.includes('rejected:')) {
-          const message = { id: meta.id, role: 'user', text: prompt, outside: false } as Message;
-          const unread = [{ session: meta.session.replace(/[^0-9A-Za-z]/g, ''), project: repoOf(meta.cwd) ?? null, messages: [message], from: 0 }];
-          this.rejecting = this.rejecting.then(async () => {
-            await captureRejected(this.record, this.connection('cli'), this.now, unread, true);
-            await syncRejected(this.raw, this.root.dir).catch(() => undefined);
-          }).catch((error: unknown) => { process.stderr.write(`deep hub: ${meta.session}'s rejection was not saved: ${error instanceof Error ? error.message : String(error)}\n`); });
-        }
+        this.memory.captureRejection(meta, prompt, from);
         // A branch's name may not say which screen a session works on, so its first prompt is read too.
         const first = !this.memory.firstPrompted.has(meta.session);
         this.memory.firstPrompted.add(meta.session);
@@ -2323,6 +2317,9 @@ export class Core {
       });
       return reply;
     }
+  private replyWork<T>(meta: HookMeta, work: () => Promise<T>): Promise<T | undefined> {
+    return this.queue(async () => (this.abandoned.has(meta.id) ? undefined : work()));
+  }
   private async buildReply(meta: HookMeta, until: number): Promise<{ context?: string; block?: string; message?: string }> {
     // Event and reply routing use the same ownership evidence before any session-only side effect.
     await (this.replaying ?? Promise.resolve());
@@ -2332,11 +2329,11 @@ export class Core {
     // A tool call's reply carries a message typed mid-turn and the notices waiting for the session (#340, #352), a
     // failed call's too, so a repeat is told in the third failure's own reply (#2019).
     if (own && (meta.event === 'PreToolUse' || meta.event === 'PostToolUse' || meta.event === 'PostToolUseFailure')) {
-      return this.queue(async () => {
+      return (await this.replyWork(meta, async () => {
         const ack = this.acknowledge(meta.session);
         const context = await this.fitted(meta, [{ name: 'acknowledgement', text: ack.context, keep: true }, { name: 'sibling sessions', text: await this.siblings.deliver(meta, until) }], '\n');
         return { ...ack, ...(context ? { context } : {}) };
-      });
+      })) ?? {};
     }
     if (meta.event === 'SessionStart') return this.startReply(meta, until, own);
     if (!own || (meta.event === 'UserPromptSubmit' && childPrompt(meta))) return {};
@@ -2535,7 +2532,7 @@ export class Core {
     for (const session of [...this.unplaced.keys()]) await this.queue(() => this.placeHeld(session)).catch(() => undefined);
     await this.chain;
     // What replies saved behind themselves, a typed rule or a rejection, lands before the record closes (#2539).
-    await Promise.all([this.rejecting, this.memory.saved(), ...this.unsaved.values(), ...this.after]);
+    await Promise.all([this.memory.saved(), ...this.unsaved.values(), ...this.after]);
     await this.tasks.settled();
     await this.state.flushStates();
     // The pass the stop kept from starting, so the rows a stopped hub's database holds are the list as it stood.

@@ -1,0 +1,12 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": [
+        "  if (idle !== null && 2 * idle >= 1000 * cores) {"
+      ],
+      "wrong": [
+        "  if (load < cores) {"
+      ]
+    }
+  ]
+}

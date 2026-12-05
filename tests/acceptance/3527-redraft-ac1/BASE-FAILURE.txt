@@ -1,0 +1,35 @@
+#3527 criterion 1 (#3527.03722d52), blind redraft, at the base 16ebe63b5 on this Mac, 2026-12-05 UTC.
+The [[test]] entry the README names is in crates/deep-canvas-scene3d/Cargo.toml. Built with
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1; every target builds with no warning (cargo's "patch was not
+used" lines from the parent folder's config are left out, as are the Compiling lines).
+
+Summary:
+- At the base the test PASSES: the base's rig already refuses the two-node loop (node_two_parents, at params/sha256),
+  so the base is not the wrong program the criterion names (the issue was read on 5a81b58de).
+- With the twin rig-forgets-the-nodes-it-took laid over gltf.rs, the call does not return and the test FAILS at its
+  5 s deadline, naming gltf::rig. gltf.rs was then restored from a saved copy, touched, and cmp'd identical to
+  `git show 16ebe63b5:crates/deep-canvas-scene3d/src/gltf.rs`.
+
+=== cargo test -p deep-canvas-scene3d --test acceptance_3527_redraft_ac1_two_node_loop, base, 2026-12-05T02:25:52Z
+    Finished `test` profile [unoptimized] target(s) in 1.47s
+     Running ../../tests/acceptance/3527-redraft-ac1/two_node_loop.rs (target/debug/deps/acceptance_3527_redraft_ac1_two_node_loop-39f33ef43c487373)
+running 1 test
+test rig_refuses_two_nodes_that_list_each_other_as_children_at_params_sha256_inside_its_deadline ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+exit 0
+
+=== the same command, twin rig-forgets-the-nodes-it-took laid over the base, 2026-12-05T02:26:07Z
+    Finished `test` profile [unoptimized] target(s) in 5m 06s
+     Running ../../tests/acceptance/3527-redraft-ac1/two_node_loop.rs (target/debug/deps/acceptance_3527_redraft_ac1_two_node_loop-39f33ef43c487373)
+running 1 test
+test rig_refuses_two_nodes_that_list_each_other_as_children_at_params_sha256_inside_its_deadline ... FAILED
+failures:
+---- rig_refuses_two_nodes_that_list_each_other_as_children_at_params_sha256_inside_its_deadline stdout ----
+thread 'rig_refuses_two_nodes_that_list_each_other_as_children_at_params_sha256_inside_its_deadline' (74505727) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527-redraft-ac1/two_node_loop.rs:46:9:
+#3527.03722d52: gltf::rig(<the two-node loop>, 0) did not return within 5 s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+failures:
+    rig_refuses_two_nodes_that_list_each_other_as_children_at_params_sha256_inside_its_deadline
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.01s
+error: test failed, to rerun pass `-p deep-canvas-scene3d --test acceptance_3527_redraft_ac1_two_node_loop`
+exit 101

@@ -1,4 +1,6 @@
 {
+  "wide": { "version": "1.7.1", "class": "exact f32 lanes", "why": "The reverb's comb and flush lanes (#4380): add, multiply, abs, compare, select and lane shuffles on four f32 at once, each lane the IEEE single-precision result of the scalar operation, on arm64 (NEON), x86_64 (SSE) and wasm32 (plain arrays) alike; the reverb calls none of its fused multiply-adds or approximations." },
+  "safe_arch": { "version": "1.2.0", "class": "exact f32 lanes", "why": "wide's x86_64 SSE wrappers: one IEEE single-precision operation or shuffle per lane, the same bits as the scalar form." },
   "libm": { "version": "0.2.16", "class": "pinned math", "why": "The one transcendental implementation the ops module calls: pure Rust, the same bits on arm64, x86_64 and wasm32." },
   "serde": { "version": "1.0.229", "class": "no float math", "why": "Derives the document model's serialization; it moves values and computes nothing from them. A facade over serde_core." },
   "serde_core": { "version": "1.0.229", "class": "no float math", "why": "The traits and impls serde re-exports; moves values, computes nothing from them." },

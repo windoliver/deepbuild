@@ -1206,6 +1206,8 @@ redrafted['tests/acceptance/4373/budgets.test.ts'] = 'tests/acceptance/4373-redr
 byHand.push('tests/acceptance/37/redraft-ac16/budgets.test.ts', 'tests/acceptance/37/redraft-ac16-4373/budgets.test.ts', 'tests/acceptance/4373/budgets.test.ts');
 redrafted['tests/acceptance/1555/budget-load.test.mjs'] = 'tests/acceptance/1555-redraft-4609/';
 byHand.push('tests/acceptance/1555/budget-load.test.mjs');
+redrafted['tests/acceptance/331/budgets.test.ts'] = 'tests/acceptance/331-redraft-ac8-a/';
+byHand.push('tests/acceptance/331/budgets.test.ts');
 for (const file of ['ac1-lint', 'ac2-redrafts', 'ac2-timing', 'ac3-judge']) redrafted[`tests/acceptance/1830/${file}.test.ts`] = 'tests/acceptance/1830-redraft-4609/';
 redrafted['tests/acceptance/1830/helpers.ts'] = 'tests/acceptance/1830-redraft-4609/';
 redrafted['tests/acceptance/568-redraft-1830/judge.test.mjs'] = 'tests/acceptance/1830-redraft-4609/';
@@ -1221,3 +1223,19 @@ redrafted['tests/acceptance/3421/recorded.test.ts'] = 'tests/acceptance/3421-red
 byHand.push('tests/acceptance/3421/recorded.test.ts');
 redrafted['tests/acceptance/4597/ac1-scrubber.test.ts'] = 'tests/acceptance/4597-redraft-fe270f7a/';
 byHand.push('tests/acceptance/4597/ac1-scrubber.test.ts');
+const redrafted4688 = [
+  ['tests/acceptance/29/timing.test.ts', 'tests/acceptance/29-redraft-4688/'],
+  ...['drain', 'grants', 'line', 'turns', 'wait'].map((name) => [`tests/acceptance/3934/${name}.test.mjs`, 'tests/acceptance/3934-redraft-4688/']),
+  ['tests/acceptance/352/load.test.ts', 'tests/acceptance/352-redraft-4688/'],
+  ['tests/acceptance/1116/window.test.mjs', 'tests/acceptance/1116-redraft-4688/'],
+  ['tests/acceptance/1116-redraft-1874/window.test.mjs', 'tests/acceptance/1116-redraft-4688/'],
+];
+Object.assign(redrafted, Object.fromEntries(redrafted4688));
+byHand.push(...redrafted4688.map(([path]) => path));
+redrafted['tests/acceptance/238/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
+redrafted['tests/acceptance/238-redraft-4663-b/budgets.test.ts'] = 'tests/acceptance/238-redraft-4663-a/';
+byHand.push('tests/acceptance/238/budgets.test.ts', 'tests/acceptance/238-redraft-4663-b/budgets.test.ts');
+redrafted['tests/acceptance/1015-redraft-4644a/budgets.test.ts'] = 'tests/acceptance/1015-redraft-4609/';
+redrafted['tests/acceptance/1015-redraft-4644a/helpers.ts'] = 'tests/acceptance/1015-redraft-4609/';
+byHand.push('tests/acceptance/1015-redraft-4644a/budgets.test.ts');
+redrafted['tests/acceptance/4291/ac6-budgets.test.ts'] = 'tests/acceptance/4291-redraft2-merge-base/';

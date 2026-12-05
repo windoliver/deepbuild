@@ -107,7 +107,9 @@ impl Worlds {
         else {
             return Ok(None);
         };
-        let run = Run::new(None).expect("the unplanted runner");
+        let run = Run::new(None)
+            .expect("the unplanted runner")
+            .planting(deep_canvas_physics::Planted::module(planted.as_deref()));
         let span = deep_canvas_media::doc::time(doc, doc.pointer("/transport/span"))
             .unwrap_or(0)
             .max(0);

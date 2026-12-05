@@ -84,3 +84,15 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("simd8"))'
 [[bin]]
 name = "deep-physics"
 path = "src/main.rs"
+
+[[test]]
+name = "acceptance_4235"
+path = "../../tests/acceptance/4235/acceleration.rs"
+
+[[test]]
+name = "acceptance_4235_redraft"
+path = "../../tests/acceptance/4235-redraft/arm.rs"
+
+[[test]]
+name = "acceptance_4235_redraft2"
+path = "../../tests/acceptance/4235-redraft2/arm.rs"

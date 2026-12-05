@@ -41,27 +41,6 @@
       "why": "CARRIED, carried paths by content key, at most 512: a memo of a pure function. CLOCK and MAPPED, the clock a binary that times its frames hands in and the tally of points and milliseconds it takes: a timing reading, which no frame draws and no check reads."
     }
   ],
-  "crates/deep-canvas-motion/src/rows.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "LATEST_SHOWN, the latest time each kept row was shown, by item id. The lint is right: a static item here is state a run could carry on. #164's change added it, and #4132 moves it out; until then this list holds it."
-    }
-  ],
-  "crates/deep-canvas-physics/src/lib.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "PLANTED_NOW, the physics module's planted program, which deep-show sets. The lint is right: a static item here is state a run could carry on. #164's change added it, and #4132 moves it out; until then this list holds it."
-    }
-  ],
-  "crates/deep-canvas-physics/src/plot.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "FRAMES_DRAWN, the frames drawn so far under the planted series_samples_at_frames. The lint is right: a static item here is state a run could carry on. #164's change added it, and #4132 moves it out; until then this list holds it."
-    }
-  ],
   "crates/deep-canvas/src/gauge.rs": [
     {
       "finding": "a static item",

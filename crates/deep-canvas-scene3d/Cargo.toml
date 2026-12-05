@@ -31,3 +31,36 @@ vello_cpu = { version = "0.3", default-features = false, features = ["std", "tex
 # Issue #4394: the font folder's reader for the tests that shape text.
 deep-fonts = { path = "../deep-fonts" }
 deep-canvas-media = { path = "../deep-canvas-media" }
+
+# Issue #3527: the acceptance tests, written blind in tests/acceptance/3527 (README there).
+[[test]]
+name = "acceptance_3527_rig"
+path = "../../tests/acceptance/3527/rig.rs"
+
+[[test]]
+name = "acceptance_3527_document"
+path = "../../tests/acceptance/3527/document.rs"
+
+[[test]]
+name = "acceptance_3527_skin"
+path = "../../tests/acceptance/3527/skin.rs"
+
+[[test]]
+name = "acceptance_3527_hashes"
+path = "../../tests/acceptance/3527/hashes.rs"
+
+# Issue #3527 redraft: two acceptance criteria, each redrafted blind in its own folder (README there):
+# tests/acceptance/3527-redraft-ac1 (the two-node loop read by rig) and tests/acceptance/3527-redraft-ac6 (every
+# tracked .glb fixture's rig, meshes and import, by hash).
+[[test]]
+name = "acceptance_3527_redraft_ac1_two_node_loop"
+path = "../../tests/acceptance/3527-redraft-ac1/two_node_loop.rs"
+
+[[test]]
+name = "acceptance_3527_redraft_ac6_glb_fixture_hashes"
+path = "../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs"
+
+# Issue #3527 redraft b: criterion 1, rig on a .glb whose two nodes list each other as children.
+[[test]]
+name = "acceptance_3527_redraft_ac1b_two_node_loop"
+path = "../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs"
