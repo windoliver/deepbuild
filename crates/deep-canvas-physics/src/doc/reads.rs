@@ -33,6 +33,8 @@ pub enum Read {
     Mass,
     Acceleration,
     AccelerationSize,
+    AngularVelocity,
+    JointVelocity,
     /// #2248: an output's `expr` over its named reads, in place of a read of its own.
     Expr,
     ContactForce,
@@ -40,7 +42,7 @@ pub enum Read {
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 19] = [
+pub const READS: [(&str, Read, bool); 21] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
@@ -60,6 +62,8 @@ pub const READS: [(&str, Read, bool); 19] = [
     ("acceleration_size", Read::AccelerationSize, false),
     ("contact_force", Read::ContactForce, false),
     ("contact_friction", Read::ContactFriction, false),
+    ("angular_velocity", Read::AngularVelocity, false),
+    ("joint_velocity", Read::JointVelocity, true),
 ];
 
 impl Read {
@@ -76,7 +80,7 @@ impl Read {
         READS.iter().find(|r| r.0 == name).map(|r| r.1)
     }
 
-    /// Whether it reads a joint (`joint_coordinate`, `joint_force`) rather than a body.
+    /// Whether it reads a joint rather than a body.
     pub fn of_joint(self) -> bool {
         READS.iter().any(|r| r.1 == self && r.2)
     }
@@ -170,6 +174,8 @@ impl Output {
                     | Read::Energy
                     | Read::ContactForce
                     | Read::ContactFriction
+                    | Read::AngularVelocity
+                    | Read::JointVelocity
             )
             || (self.read == Read::ContactCount && !self.from.contains('#'))
     }
@@ -250,6 +256,17 @@ fn subject(
     } else {
         bodies.contains_key(id)
     }
+}
+
+fn speedless_joint(read: Read, id: &str, joints: &BTreeMap<String, Joint>) -> Option<String> {
+    let kind = joints.get(id)?.kind;
+    let moving = matches!(kind, JointKind::Hinge | JointKind::Slider);
+    let any = crate::planted("joint_velocity_on_any_joint");
+    (read == Read::JointVelocity && !moving && !any)
+        .then(|| {
+            let kind = format!("{kind:?}").to_lowercase();
+            format!("{id} is a {kind} joint; joint_velocity reads a hinge's or a slider's speed along its axis")
+        })
 }
 
 fn unmoving(output: &str, from: impl std::fmt::Display, name: &str) -> String {
@@ -541,6 +558,9 @@ impl Reader {
                             soft,
                         ) => {}
                 Some(read) if subject(read, from, bodies, joints) => {
+                    if let Some(what) = speedless_joint(read, from, joints) {
+                        self.refuse("out_of_range", join(&np, "from"), &r["from"], what);
+                    }
                     let with = self.with(r, &np, read, from, bodies, soft);
                     named.insert(name.clone(), (from.to_string(), read, with));
                 }
@@ -701,6 +721,10 @@ impl Reader {
             self.refuse("ref_unresolved", join(p, "from"), from, what);
             return None;
         };
+        if let Some(what) = speedless_joint(read, id, joints) {
+            self.refuse("out_of_range", join(p, "from"), from, what);
+            return None;
+        }
         if read == Read::Pose || id.contains('#') {
             self.unsampled(o, p, "a pose or a wheel's reading is neither");
         }
@@ -713,7 +737,7 @@ impl Reader {
             {
                 Some(Some(levels)) if read.of_joint() || read.pushes() => crossings = levels,
                 Some(Some(_)) => {
-                    let what = format!("{p} reads {name}; crossings watch a joint's reading, joint_coordinate or joint_force, or a contact_force or contact_friction");
+                    let what = format!("{p} reads {name}; crossings watch a joint's reading, joint_coordinate, joint_velocity or joint_force, or a contact_force or contact_friction");
                     self.refuse("out_of_range", path, v, what);
                 }
                 _ => {

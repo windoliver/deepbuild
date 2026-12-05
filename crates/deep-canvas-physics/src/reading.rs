@@ -115,6 +115,10 @@ fn raw(
     Some(match read {
         Read::Position => body()?.pos.to_vec(),
         Read::Velocity => body()?.linear.to_vec(),
+        Read::AngularVelocity if crate::planted("angular_velocity_in_rad") => {
+            body()?.angular.map(ops::rad).to_vec()
+        }
+        Read::AngularVelocity => body()?.angular.to_vec(),
         Read::Angle => body()?.rot.to_vec(),
         Read::Speed => vec![length(&body()?.linear)],
         Read::Acceleration => change.get(from)?.to_vec(),
@@ -127,6 +131,7 @@ fn raw(
             vec![pushed(read, &body()?.pushes, with, w.step_rate, substeps)]
         }
         Read::JointCoordinate => vec![joint()?.coordinate.unwrap_or(0.0)],
+        Read::JointVelocity => vec![joint()?.velocity.unwrap_or(0.0)],
         Read::JointForce => vec![joint()?.force, joint()?.torque],
         Read::MotorForce => vec![joint()?.motor],
         Read::Grounded => flag(walker()?.grounded),
@@ -187,7 +192,10 @@ pub fn value(
 ) -> Option<Vec<f64>> {
     if let Some(f) = &o.expr {
         let var = |(from, read, with): &(String, Read, Vec<String>)| {
-            let v = shown(*read, raw((*read, from, with), w, s, joints, walkers, change)?);
+            let v = shown(
+                *read,
+                raw((*read, from, with), w, s, joints, walkers, change)?,
+            );
             Some(match v.as_slice() {
                 [x] => V::S(*x),
                 v => {
