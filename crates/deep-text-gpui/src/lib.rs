@@ -9,6 +9,7 @@
 
 #![cfg_attr(not(feature = "gpui"), allow(dead_code, unused_imports))]
 
+use deep_fonts as _;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},

@@ -1,5 +1,6 @@
 //! The panel host's `run` with the switch left alone, so the JIT is on: DEEP_358_PANEL, DEEP_358_RENDERS, DEEP_358_OUT.
 
+use deep_fonts as _;
 use std::{env::var, path::Path};
 
 fn main() {
