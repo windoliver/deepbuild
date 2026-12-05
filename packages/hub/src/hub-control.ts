@@ -8,6 +8,7 @@ import type { HumanControlPort } from './human-control-port.js';
 import type { AnswerDeliveryPort, StopJudgingPort, SessionMemoryPort, TranscriptsPort, SessionStatePort } from './hub-ports.js';
 
 import { realpathSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 
 import { Numbers } from './numbers.js';
 import { homedir } from 'node:os';
@@ -15,7 +16,8 @@ import { homedir } from 'node:os';
 import { signInAgentOf, type Asks } from '@deepbuild/asks';
 
 import { type Evidence, type EvidenceStore, type PutResult } from '@deepbuild/evidence';
-import { type ExtensionHost, type ViewShown } from '@deepbuild/extension-host';
+import { openExtensionHost, type ExtensionHost, type ProjectTrust, type ViewShown } from '@deepbuild/extension-host';
+import type { Supervisor } from '@deepbuild/supervisor';
 import { lookup } from '@deepbuild/reading/lookup';
 import { type RecordStore, ulid } from '@deepbuild/record';
 import type { JsonValue } from '@deepbuild/contracts';
@@ -82,6 +84,7 @@ import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
 import { DoctorTasks } from './doctor-tasks.js';
+import { ExtensionStages } from './extension-stage.js';
 
 interface HubControlOptions {
   settings: CoreOptions & { forge: string };
@@ -94,6 +97,8 @@ interface HubControlOptions {
     readonly agents: Agents;
     readonly box: Box;
     readonly extensions: ExtensionHost | undefined;
+    readonly supervisor: Supervisor;
+    readonly trust: ProjectTrust;
     readonly runs: Runs;
     readonly hosts: Hosts;
     readonly sessionStarts: Starts;
@@ -160,6 +165,13 @@ export class HubControl {
   private readonly drain = new Drain(() => this.options.services.now(), argsOf);
 
   /** Every app or CLI write with an effect runs once per request ID, and its reply names its log position (#1577). */
+  private readonly stages = new ExtensionStages({
+    dir: () => join(this.options.services.root.dir, 'extensions', 'staged'), now: () => this.options.services.now(), extensions: () => this.options.services.extensions,
+    scratch: (home) => openExtensionHost({ record: this.options.services.record, supervisor: this.options.services.supervisor, trust: this.options.services.trust, home, release: [], now: this.options.services.now }),
+    raise: (source, ask, plan) => this.options.services.asks.raise(this.options.events.connection('core'), source, ask, plan),
+    raw: (sql, params) => this.options.services.record.raw(sql, params), appendCore: (kind, data) => this.options.events.appendCore(kind, data), panelKits: (id) => this.authority.panelKits(id),
+  });
+
   private readonly writes = new Writes({ record: () => this.options.services.record, plant: () => this.options.settings.plant });
 
   dispatch(method: string, params: Obj, context: CallContext): Promise<unknown> {
@@ -246,6 +258,7 @@ export class HubControl {
       case 'staged.undo': return this.options.services.staging.undo(params, this.options.events.connection(context.role === 'app' ? 'app' : 'cli'));
       case 'agents.propose': await this.options.kernel.ready; return this.options.services.agents.propose(params);
       case 'agents.read': return this.options.services.agents.read();
+      case 'box.read': await this.options.kernel.ready; return this.options.services.box.reads(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
       case 'box.say': {
         await this.options.kernel.ready;
         const said = await this.options.services.box.say(String(params.words ?? ''), typeof params.repo === 'string' ? params.repo : undefined);
@@ -271,6 +284,13 @@ export class HubControl {
       case 'confirm.enroll': return this.authority.enrollAgain(params, context);
       case 'extension.install': return this.authority.install(params, context);
       case 'extension.restart': return this.authority.restartExtension(params, context);
+      case 'extension.disable': return this.authority.disableExtension(params, context);
+      case 'project.trust': return this.authority.answerTrust(params, context);
+      case 'extension.stage': return this.stages.stage(params, await this.options.state().agentAbove(context.peer));
+      case 'extension.verify': return this.stages.verify(params);
+      case 'extension.activate': return this.stages.activate(params);
+      case 'extension.rollback': return this.stages.rollback(params, await this.options.state().agentAbove(context.peer));
+      case 'view.crashed': return this.stages.crashed(params);
       case 'you.confirm': return this.authority.confirmCommand(params, context);
       case 'ask.confirm': return this.authority.confirmCard(params);
       case 'views.installed': return { views: this.options.services.extensions?.installedViews() ?? [] };
@@ -343,7 +363,7 @@ export class HubControl {
       case 'hub.check': return this.readings.healthClaim();
       case 'build.rolled_back': return this.readings.rolledBack(params);
       case 'test.load': return this.readings.testLoad(params);
-      case 'record.backup': await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
+      case 'record.backup': if (!resolve(String(params.folder ?? '')).startsWith(`${this.options.services.root.dir}/versions/`)) await this.options.state().notAnAgent(context, method); return this.readings.backup(params);
       case 'hub.maintain': await this.options.state().notAnAgent(context, method); await this.evidence.retain(); return { storage: await this.options.services.record.compact() };
       case 'lease.wait': return this.options.services.heavy.wait(params, context.peer, () => this.options.state().agentAbove(context.peer)).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
       case 'lease.started': return this.options.services.heavy.started(params).catch((e: Error) => { throw new Refused(refusal('type', '/params', e.message, method)); });
@@ -396,7 +416,7 @@ export class HubControl {
       }
       case 'job.status': return this.options.services.runner.status(String(params.job));
       case 'job.list': return { jobs: await this.options.services.runner.list() };
-      case 'checks.kinds': return { kinds: (await this.options.services.checkKinds()).list() };
+      case 'checks.kinds': return { kinds: (await this.options.services.checkKinds()).list(), registered: await this.options.services.extensions?.checks() ?? [] };
       case 'job.output': return { stdout: await this.options.services.runner.output(String(params.job)) };
       case 'canvas.show': return this.options.services.canvasSide.showCli(params, context);
       case 'canvas.export': return this.options.services.canvasSide.exportStill(params);
@@ -480,6 +500,8 @@ export class HubControl {
 
   async panelKits(id: string, unrun = false): Promise<string | undefined> { return this.authority.panelKits(id, unrun); }
 
+  async runCommand(action: string): Promise<void> { await this.authority.runCommand({ action }); }
+
   async job(args: Obj, caller: string | undefined): Promise<Obj> { return this.authority.job(args, caller); }
 
   async keep(bytes: Uint8Array, source: string, sealed?: true): Promise<string> { return this.evidence.keep(bytes, source, sealed); }
@@ -534,7 +556,7 @@ export class HubControl {
     });
   }
   briefAnswered(delivery: Delivery): boolean { return this.briefs().answered(delivery); }
-  briefsDue(): Promise<void> { return this.briefs().due(); }
+  briefsDue(): Promise<boolean> { return this.briefs().due(); }
 
   async enteredProject(session: string, cwd: string): Promise<void> { return this.work.enteredProject(session, cwd); }
 

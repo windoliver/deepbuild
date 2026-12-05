@@ -32,7 +32,10 @@ fn reference_build(sealed: &Sealed, interface: &str) -> Option<Sealed> {
             }
         })
         .collect();
-    crate::assemble(sealed.build_set, held).seal().ok()
+    crate::assemble(sealed.build_set, held)
+        .seal()
+        .ok()
+        .map(|s| s.lend(deep_effects_source::front_end()))
 }
 
 /// `bit`: each of the module's kit fixtures, evaluated here and in the reference's build, gives

@@ -2,8 +2,10 @@
 //! view drawing scene3d through the shipped effects and, where status can show, the status stage
 //! after the finish; and one frame drawn into a free slot, its bytes and targets read back.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
+use deep_canvas_effects::interp::Image;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
@@ -18,6 +20,15 @@ use serde_json::{json, Value};
 
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
+
+pub(crate) const PLANTED: [&str; 6] = [
+    "shafts_ignore_shadow",
+    "shafts_offset_from_frames_drawn",
+    "probe_key_influence_only",
+    "probe_key_omits_lights",
+    "probe_capture_ignores_far",
+    "probe_parallax_none",
+];
 
 pub use deep_scene3d_render::status::lock;
 
@@ -72,6 +83,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
             ignores_occlusion: p == Some(Planted::FlareIgnoresOcclusion),
         },
+        shafts: deep_scene3d_render::shafts::Planted {
+            ignores_shadow: p == Some(Planted::Named(PLANTED[0])),
+            offset_from_frames_drawn: p == Some(Planted::Named(PLANTED[1])),
+        },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
@@ -97,6 +112,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         drops_clouds: p == Some(Planted::DropsClouds),
         cascade_cache_keeps_stale: p == Some(Planted::CascadeCacheKeepsStale),
         prefilter_over_frames: p == Some(Planted::PrefilterOverFrames),
+        prefilter_fast_always: p == Some(Planted::Named("prefilter_fast_always")),
+        atmosphere_tables_every_frame: p == Some(Planted::Named("atmosphere_tables_every_frame")),
         video_background_prefiltered: p == Some(Planted::VideoBackgroundPrefiltered),
         add_writes_depth: p == Some(Planted::AddWritesDepth),
         add_without_depth_test: p == Some(Planted::AddWithoutDepthTest),
@@ -114,6 +131,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             after_status: p == Some(Planted::HiddenViewAfterStatus),
         },
         cuts_color_only: p == Some(Planted::CutsColorOnly),
+        probe_grid_no_visibility: p
+            == Some(Planted::Named(deep_canvas_scene3d::bake::NO_VISIBILITY)),
         local: deep_scene3d_render::local::Planted {
             stale: p == Some(Planted::LocalMapStale),
             ignores_t: p == Some(Planted::LocalMapIgnoresT),
@@ -129,6 +148,12 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             tile_hysteresis: p == Some(Planted::TileHysteresis),
             tile_filter_in_texels: p == Some(Planted::TileFilterInTexels),
             tile_key_without_size: p == Some(Planted::TileKeyWithoutSize),
+        },
+        captures: deep_scene3d_render::captures::Planted {
+            influence_only: p == Some(Planted::Named(PLANTED[2])),
+            omits_lights: p == Some(Planted::Named(PLANTED[3])),
+            ignores_far: p == Some(Planted::Named(PLANTED[4])),
+            parallax_none: p == Some(Planted::Named(PLANTED[5])),
         },
         fill: deep_scene3d_render::fill::Planted {
             top_32: p == Some(Planted::FillTop32),
@@ -259,6 +284,7 @@ pub fn open_doc(
     timings: bool,
     with_stage: bool,
     doc: &Value,
+    images: BTreeMap<String, Image>,
     samples: Option<u32>,
 ) -> Result<Opened, Value> {
     let (options, planted) = effects::operator_plants(app.planted);
@@ -268,6 +294,7 @@ pub fn open_doc(
     open_with(&on, size, timings, with_stage, samples, move |fx| {
         fx.op_doc = Some((doc, options, planted));
         fx.op_hooks = hooks;
+        fx.op_images = images;
     })
 }
 
@@ -731,6 +758,31 @@ pub fn shadows(app: &App) -> Result<Vec<u8>, Value> {
             let r = shared.renderer.as_ref().ok_or("no renderer")?;
             r.read_shadows(&device)
                 .ok_or("no shadow map read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<[f64; 3]>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<[f64; 3]>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let mut shared = lock(&s.shared);
+            let r = shared.renderer.as_mut().ok_or("no renderer")?;
+            r.probe_irradiance(&device, &at)
+                .ok_or("no probe points read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn shafts(app: &App) -> Result<Vec<u8>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<u8>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let shared = lock(&s.shared);
+            let r = shared.renderer.as_ref().ok_or("no renderer")?;
+            r.read_shafts(&device).ok_or("no shafts read back".into())
         })
         .map_err(|e| refused("render_failed", e))
 }

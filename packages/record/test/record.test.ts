@@ -808,15 +808,15 @@ describe('a late event never replaces newer state', () => {
     const { record: r, S } = await record();
     const A = 'session:01K74G1Z3X5V7T9R1P3N5M7K9H';
     const B = 'session:01K74H5C7E9G1J3M5P7R9T1V3X';
-    await r.append(core(S), event('lease.acquired', T0 + 10, undefined, { holder: A }));
-    // A's release reached the hub late: B already holds the port.
-    await r.append(core(S), event('lease.acquired', T0 + 20, undefined, { holder: B }));
-    await r.append(core(S), event('lease.released', T0 + 30, undefined, { holder: A }));
+    await r.append(core(S), event('lease.acquired', T0 + 10, undefined, { holder: A, mode: 'shared' }));
+    // A's release reached the hub late: B already holds the port beside it.
+    await r.append(core(S), event('lease.acquired', T0 + 20, undefined, { holder: B, mode: 'shared' }));
+    await r.append(core(S), event('lease.released', T0 + 30, undefined, { holder: A, mode: 'shared' }));
     for (const when of ['live', 'rebuilt']) {
       if (when === 'rebuilt') await r.rebuild();
-      const row = (await r.table('leases')).rows[0];
+      const rows = (await r.table('leases')).rows.map((l) => [l.holder, l.state]).sort();
       // A record that applies every release to the key frees B's port.
-      expect([when, row?.holder, row?.state]).toEqual([when, B, 'held']);
+      expect([when, rows]).toEqual([when, [[A, 'released'], [B, 'held']]]);
     }
   });
   it('a session.start arriving after its worktree.created keeps the worktree', async () => {

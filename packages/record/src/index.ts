@@ -6,6 +6,7 @@
 import { ulid } from '@deepbuild/record/ids';
 import { closeSync, copyFileSync, existsSync, fsyncSync, openSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { clearTimeout, setTimeout } from 'node:timers';
 import Database from 'better-sqlite3';
 import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
@@ -93,8 +94,9 @@ export interface RecordOptions {
   evidence?: EvidenceStore;
   readers?: readonly TranscriptReader[];
   contentFree?: boolean;
-  /** Commit each stream event in its own commit, in its append call, so the durable write points depend only on the events (the hub, #16). */
+  /** Commit each stream event in its own commit, in its append call, so the durable write points depend only on the events (#16). */
   commitEach?: boolean;
+  batched?: { busy(): boolean };
   schemas?: readonly SchemaEntry[];
   migrations?: readonly Migration[];
   /** A planted wrong program; only tests set it. #1014's: the turn walk takes a subagent's stop as a turn end. */
@@ -209,6 +211,9 @@ const BLOCK = 1024;
 const SCHEMA_VERSION = 1;
 /** Events a replay reads at a time. */
 const REPLAY_PAGE = 5000;
+const BATCH_MS = 2;
+const BATCH_EVENTS = 256;
+const BATCH_HELD_MS = 250;
 /** The kinds that record a decision: only the core appends them, and each commits FULL, in its own commit. */
 const CORE_ONLY = new Set(['verdict.made', 'verdict.stale', 'workspace.created', 'workspace.moved', 'state.read', 'work.read', 'work.delivery', 'definition.locked', 'definition.revised', 'definition.stood_in', 'definition.checked', 'variant.spent', 'decision.created', 'decision.applied', 'decision.revoked', 'decision.overruled', 'ask.answered', 'ask.defaulted', 'default.undone', 'deadline.moved',
   'approval.held', 'approval.started', 'approval.withdrawn', 'spend.approved', 'spend.reserved', 'spend.charged', 'spend.asked', 'card_rule.set', 'claim.progress', 'quote.checked']);
@@ -347,6 +352,10 @@ class SqliteRecord implements RecordStore {
   /** The FULL appends made in this turn of the event loop: they share one FULL commit at its end (#22). */
   private readonly fulls: Pending[] = [];
   private scheduled = false;
+  private window: NodeJS.Timeout | undefined;
+  private windowFrom = 0;
+  private windowSize = 0;
+  private flushing = 0;
   /**
    * The commits that may wait, each for an earlier one or for the evidence it names to sync (#1410), in arrival order:
    * its session (null for an event of none, and for a batch) and whether it resumes an ended session, read from the log
@@ -672,9 +681,10 @@ class SqliteRecord implements RecordStore {
       }
     }
     this.sealed(prepared);
-    if (CORE_ONLY.has(input.kind) || this.options.commitEach) {
+    if (CORE_ONLY.has(input.kind) || this.options.commitEach || (this.options.batched && this.resumes([prepared]))) {
       // FULL appends made in one turn sync once, so an answer and the decision it saves cost one sync, not two (#22).
       if (CORE_ONLY.has(input.kind) || this.resumes([prepared])) {
+        if (this.options.batched && this.queue.length) this.flushNow();
         return new Promise<Appended>((resolve, reject) => {
           this.fulls.push({ prepared, resolve, reject });
           if (this.fulls.length === 1) queueMicrotask(() => this.commitFulls(this.takeFulls()));
@@ -729,11 +739,29 @@ class SqliteRecord implements RecordStore {
       if (checked && byRule) this.queue.push({ prepared: checked, resolve: () => undefined, reject: () => undefined });
       this.queue.push({ prepared, resolve, reject });
       if (checked && !byRule) this.queue.push({ prepared: checked, resolve: () => undefined, reject: () => undefined });
-      if (!this.scheduled) {
+      if (this.options.batched) {
+        if (this.queue.length >= BATCH_EVENTS) this.flushNow();
+        else if (!this.window) {
+          this.windowFrom = Date.now();
+          this.windowSize = this.queue.length;
+          this.window = setTimeout(() => this.windowEnded(), BATCH_MS);
+        }
+      } else if (!this.scheduled) {
         this.scheduled = true;
         setImmediate(() => void this.flush());
       }
     });
+  }
+  private windowEnded(): void {
+    const grew = this.queue.length > this.windowSize;
+    this.windowSize = this.queue.length;
+    if ((grew || this.options.batched!.busy()) && Date.now() - this.windowFrom < BATCH_HELD_MS) this.window = setTimeout(() => this.windowEnded(), BATCH_MS);
+    else this.flushNow();
+  }
+  private flushNow(): void {
+    clearTimeout(this.window);
+    this.window = undefined;
+    void this.flush();
   }
 
   /**
@@ -742,20 +770,39 @@ class SqliteRecord implements RecordStore {
    * queue waits for it too.
    */
   private async flush(): Promise<void> {
-    const batch = this.queue.splice(0);
+    this.flushing++;
+    const queued = this.queue.splice(0);
     const fulls = this.takeFulls();
-    // A batch may hold several sessions' events, so it waits as an event of no session does.
-    const me = batch.length ? this.arrive(null, () => this.resumes(batch.map((p) => p.prepared)), new Set(batch.map((p) => p.prepared.session))) : undefined;
     try {
       this.commitFulls(fulls);
-      if (me) await this.commitPending(batch, false, me);
+      await Promise.all(this.batches(queued).map((batch) => {
+        // A batch may hold several sessions' events, so it waits as an event of no session does.
+        const me = this.arrive(null, () => this.resumes(batch.map((p) => p.prepared)), new Set(batch.map((p) => p.prepared.session)));
+        return this.commitPending(batch, false, me);
+      }));
     } finally {
+      this.flushing--;
       this.scheduled = false;
-      if (this.queue.length) {
+      if (this.queue.length && !this.options.batched) {
         this.scheduled = true;
         setImmediate(() => void this.flush());
       }
     }
+  }
+
+  private batches(queued: Pending[]): Pending[][] {
+    if (!queued.length) return [];
+    if (!this.options.batched || !this.waiting.length) return [queued];
+    const held = new Map<string | null, Pending[]>();
+    const free: Pending[] = [];
+    for (const p of queued) {
+      const s = p.prepared.session;
+      if (s === null || this.waiting.some((w) => w.session === s || w.holds?.has(s) === true)) held.set(s, [...(held.get(s) ?? []), p]);
+      else free.push(p);
+    }
+    const none = held.get(null) ?? [];
+    held.delete(null);
+    return [free, ...held.values(), none].filter((batch) => batch.length);
   }
 
   /**
@@ -825,7 +872,8 @@ class SqliteRecord implements RecordStore {
    * turn: each earlier one of its session or holding its events, or every earlier one when it has none.
    */
   private earlier(me: Waiting): Promise<unknown> | undefined {
-    const before = this.waiting.slice(0, this.waiting.indexOf(me)).filter((w) => me.session === null || w.session === me.session || w.holds?.has(me.session) === true);
+    const mine = me.holds ?? new Set([me.session]);
+    const before = this.waiting.slice(0, this.waiting.indexOf(me)).filter((w) => mine.has(null) || mine.has(w.session) || [...mine].some((s) => w.holds?.has(s) === true));
     return before.length ? Promise.all(before.map((w) => w.done)) : undefined;
   }
   private landed(me: Waiting): void {
@@ -1152,7 +1200,8 @@ class SqliteRecord implements RecordStore {
 
   async compact(): ReturnType<RecordStore['storage']> {
     if (this.closing) throw new RecordError('closed', 'the record is closed');
-    while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.waiting.length) await new Promise<void>((resolve) => setImmediate(resolve));
+    if (this.window) this.flushNow();
+    while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.flushing || this.waiting.length) await new Promise<void>((resolve) => setImmediate(resolve));
     const tip = () => JSON.stringify(this.db.prepare('SELECT count(*) AS n, (SELECT seq FROM events ORDER BY log_pos DESC LIMIT 1) AS seq FROM events').safeIntegers(true).get(), (_, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
     const before = tip();
     this.db.pragma('wal_checkpoint(TRUNCATE)');
@@ -1183,7 +1232,8 @@ class SqliteRecord implements RecordStore {
 
   /** Waits for every queued stream event to commit or be refused. */
   private async settle(): Promise<void> {
-    while (this.queue.length || this.fulls.length || this.scheduled) await new Promise<void>((resolve) => setImmediate(resolve));
+    if (this.window) this.flushNow();
+    while (this.queue.length || this.fulls.length || this.scheduled || this.flushing) await new Promise<void>((resolve) => setImmediate(resolve));
   }
 
   /** A clean stop: no new appends, every one accepted committed or refused, the state recorded FULL. */
@@ -1193,7 +1243,7 @@ class SqliteRecord implements RecordStore {
   }
   private async stop(): Promise<void> {
     await this.indexing.catch(() => undefined);
-    while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled) await new Promise<void>((resolve) => setImmediate(resolve));
+    while (this.inFlight || this.queue.length || this.fulls.length || this.scheduled || this.flushing || this.window) await new Promise<void>((resolve) => setImmediate(resolve));
     const lost = this.db.prepare('INSERT OR IGNORE INTO lost_sessions (session) VALUES (?)');
     const put = this.db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value');
     this.full(() => {
@@ -1287,6 +1337,18 @@ function syncFolder(dir: string): void {
 
 /** A backup made ready to put in place of the record: `put` swaps it in, `discard` drops it and leaves the record. */
 export interface PreparedRestore { generation: number; put(): void; discard(): void }
+
+export function newerSchema(path: string): number | undefined {
+  if (!existsSync(path)) return undefined;
+  const db = openReadOnly(path);
+  try {
+    const hasMeta = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get() !== undefined;
+    const schema = hasMeta ? Number((db.prepare("SELECT value FROM meta WHERE key = 'schema'").get() as { value: string } | undefined)?.value ?? SCHEMA_VERSION) : SCHEMA_VERSION;
+    return schema > SCHEMA_VERSION ? schema : undefined;
+  } finally {
+    db.close();
+  }
+}
 
 export type RestoreLoss = { kind: 'none' } | { kind: 'later'; events: number; newest?: number } | { kind: 'earlier' } | { kind: 'other'; events: number };
 type Last = { id: string; log_pos: number } | undefined;

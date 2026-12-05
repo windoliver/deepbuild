@@ -59,9 +59,9 @@ export function saveScript(journey: Journey, text: string, secrets: Record<strin
   return lines.join('\n');
 }
 /** The journey a saved script carries, as its file's data; null when it carries none. */
-export function embeddedJourney(script: string): { id: string; doc: Record<string, unknown> } | null {
+export function embeddedJourney(script: string): { id: string; doc: Record<string, unknown>; text: string } | null {
   const m = new RegExp(`/\\* ${MARK}\\n([\\s\\S]*?)\\n\\*/`).exec(script);
   if (!m) return null;
   const doc = parse(m[1]!) as Record<string, unknown> | null;
-  return doc && typeof doc.journey === 'string' ? { id: doc.journey, doc } : null;
+  return doc && typeof doc.journey === 'string' ? { id: doc.journey, doc, text: m[1]! } : null;
 }

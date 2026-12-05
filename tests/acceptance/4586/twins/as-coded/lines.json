@@ -1,0 +1,143 @@
+{
+  "packages/hub/src/promote.ts": [
+    {
+      "find": [
+        "import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';"
+      ],
+      "wrong": [
+        "import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';"
+      ]
+    },
+    {
+      "find": [
+        "import { endPromotion, inNow, promoterRuns, readPromotion, recordCopy, switchTo, versionsOf, writePromotion, type Promotion } from './promotion.js';"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "const NOTICE_MS = 30_000;"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "  const versions = versionsOf(root);",
+        "  const abandoned = readPromotion(versions);",
+        "  if (abandoned && !(await promoterRuns(abandoned))) {",
+        "    if (inNow(versions) === abandoned.commit) switchTo(versions, abandoned.previous);",
+        "    const back = (await restart(root)) ?? (await up(root, SLOW_UP_MS, false));",
+        "    return refused(`${commit} isn't promoted: the promotion of ${abandoned.commit} ended before its health check answered, and ${back ? `${abandoned.previous} didn't come back: ${back}` : `${abandoned.previous}, the last good build, is back`}; run deep hub promote again`, back ? 3 : 1);",
+        "  }"
+      ],
+      "wrong": [
+        "  const versions = join(root.dir, 'versions');"
+      ]
+    },
+    {
+      "find": [
+        "  let promotion: Promotion | undefined;"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "  const rollingBack = (why: string) => { if (promotion) writePromotion(versions, { ...promotion, why }); };"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "  const interrupted = () => { stopping = true; void renewal.catch(() => undefined).then(() => { if (switched) { rollingBack('deep hub promote was stopped before its health check answered'); putBack(); } }).then(lift).finally(() => process.exit(1)); };"
+      ],
+      "wrong": [
+        "  const interrupted = () => { stopping = true; void renewal.catch(() => undefined).then(() => { if (switched) putBack(); }).then(lift).finally(() => process.exit(1)); };"
+      ]
+    },
+    {
+      "find": [
+        "  if (previous) {",
+        "    let record: string | undefined;",
+        "    if (await helloAt(root.socket)) {",
+        "      record = recordCopy(versions);",
+        "      rmSync(record, { recursive: true, force: true });",
+        "      try {",
+        "        await control(root.socket, rootToken(root), 'record.backup', { folder: record }, 30_000, 600_000);",
+        "      } catch (error) {",
+        "        unhook();",
+        "        await lift();",
+        "        return refused(`${commit} isn't promoted: the record couldn't be copied before its first write: ${message(error)}`, 3);",
+        "      }",
+        "    }",
+        "    promotion = { commit, previous, pid: process.pid, start: started ? Date.parse(started) : 0, ...(record ? { record } : {}) };",
+        "    writePromotion(versions, promotion);",
+        "  }"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "  switchTo(versions, commit);"
+      ],
+      "wrong": [
+        "/* TWIN as-coded: the base's order, current switched before the health check judges and no copy of the record taken */  switchTo(versions, commit);"
+      ]
+    },
+    {
+      "find": [
+        "  if (stuck) {",
+        "    endPromotion(versions);"
+      ],
+      "wrong": [
+        "  if (stuck) {"
+      ]
+    },
+    {
+      "find": [
+        "  if (!why) {",
+        "    endPromotion(versions);"
+      ],
+      "wrong": [
+        "  if (!why) {"
+      ]
+    },
+    {
+      "find": [
+        "  rollingBack(why);"
+      ],
+      "wrong": []
+    },
+    {
+      "find": [
+        "  for (const deadline = Date.now() + NOTICE_MS; readPromotion(versions);) {",
+        "    if (Date.now() >= deadline) return refused(`${commit} was rolled back (${why}) and ${previous} is back, but its notice wasn't recorded within ${NOTICE_MS / 1000} s`, 3);",
+        "    await sleep(250);"
+      ],
+      "wrong": [
+        "  try {",
+        "    await control(root.socket, rootToken(root), 'build.rolled_back', { commit, restored: previous, why }, 30_000);",
+        "  } catch (error) {",
+        "    return refused(`${commit} was rolled back (${why}) and ${previous} is back, but its notice wasn't recorded: ${message(error)}`, 3);"
+      ]
+    },
+    {
+      "find": [
+        "  return `the hub's restart budget (${String(RESTARTS)} restarts in any 60 minutes) has ${String(restarts.left)} left, and a promotion needs ${String(PROMOTE_RESTARTS)}${when}; stop and start the hub yourself with deep hub stop and deep hub start`;"
+      ],
+      "wrong": [
+        "  return `the hub's restart budget (${String(RESTARTS)} restarts in any 60 minutes) has ${String(restarts.left)} left, and a promotion needs ${String(PROMOTE_RESTARTS)}${when}; stop and start the hub yourself with deep hub stop and deep hub start`;",
+        "}",
+        "/** The build `current` names now, by its folder's name; undefined before the first promotion. */",
+        "function inNow(versions: string): string | undefined {",
+        "  try { return readlinkSync(join(versions, 'current')).split('/').filter(Boolean).at(-1); } catch { return undefined; }",
+        "}",
+        "/** One rename of a new link over the old: `current` names the old build or the new, never neither. */",
+        "function switchTo(versions: string, name: string): void {",
+        "  const link = join(versions, `.current-${process.pid}`);",
+        "  rmSync(link, { force: true });",
+        "  symlinkSync(name, link);",
+        "  renameSync(link, join(versions, 'current'));"
+      ]
+    }
+  ]
+}

@@ -13,6 +13,8 @@
 //! #1056 adds `index_record` and `cross_index`: a pixel look's per-frame index records, compared
 //! across GPU families (records.rs).
 
+use deep_fonts as _;
+
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
@@ -26,6 +28,7 @@ mod compile;
 mod conformance;
 mod counting;
 mod effects;
+mod emission;
 mod envelope;
 #[cfg(feature = "test-faults")]
 mod faults;
@@ -52,14 +55,17 @@ mod liveview;
 mod lod;
 mod look_ops;
 mod marks2d;
+mod material_at;
 mod op_transition;
 mod opframe;
+mod others;
 mod parity;
 mod particles;
 mod passes;
 mod physics;
 mod plugin;
 mod print2d;
+mod probes;
 mod records;
 mod reference;
 mod regions;
@@ -88,7 +94,7 @@ mod video;
 mod view3d;
 mod waiver;
 mod warm;
-#[cfg_attr(not(target_os = "macos"), path = "window_none.rs")]
+#[cfg_attr(not(any(target_os = "macos", windows)), path = "window_none.rs")]
 mod window;
 mod worker;
 
@@ -132,6 +138,7 @@ pub enum Planted {
     NoDivergenceRule,
     BackdropAfterSeeThrough,
     PeriodFirstOctave,
+    VoronoiTrigHash,
     /// #458's wrong programs (tests/acceptance/458/pairs/README.md: Planted programs): an
     /// `instance@1`'s elements write nothing to the velocity target; the GPU layer composites a
     /// group whose blend is multiply as screen.
@@ -576,6 +583,9 @@ pub enum Planted {
     RepeatsLastReading,
     DropsUnresolvedFrames,
     LadderActsInBudgetRun,
+    ReaderCountsEveryProcess,
+    JudgeIgnoresGpuOthers,
+    ReaderZeroWhenUnread,
     /// #1903's wrong programs (tests/acceptance/1903/README.md: Planted programs).
     TimesEachPassAlone,
     TakesFirstMeasurementAsLimit,
@@ -703,6 +713,7 @@ impl Planted {
             "no_divergence_rule" => Planted::NoDivergenceRule,
             "backdrop_after_see_through" => Planted::BackdropAfterSeeThrough,
             "period_first_octave" => Planted::PeriodFirstOctave,
+            "voronoi_trig_hash" => Planted::VoronoiTrigHash,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
@@ -1055,6 +1066,9 @@ impl Planted {
             "repeats_last_reading" => Planted::RepeatsLastReading,
             "drops_unresolved_frames" => Planted::DropsUnresolvedFrames,
             "ladder_acts_in_budget_run" => Planted::LadderActsInBudgetRun,
+            "reader_counts_every_process" => Planted::ReaderCountsEveryProcess,
+            "judge_ignores_gpu_others" => Planted::JudgeIgnoresGpuOthers,
+            "reader_zero_when_unread" => Planted::ReaderZeroWhenUnread,
             "times_each_pass_alone" => Planted::TimesEachPassAlone,
             "takes_first_measurement_as_limit" => Planted::TakesFirstMeasurementAsLimit,
             "holds_input" => Planted::HoldsInput,
@@ -1084,9 +1098,14 @@ impl Planted {
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
+                        .chain(deep_scene3d_render::air::PLANTED)
+                        .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(worker::PLANTED)
+                        .chain(deep_canvas_scene3d::bake::PLANTED)
+                        .chain(emission::PLANTED)
+                        .chain(session3::PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1169,6 +1188,7 @@ impl App {
         match self.backend {
             Backend::Noop => "noop",
             Backend::Gpu if cfg!(target_os = "macos") => "metal",
+            Backend::Gpu if cfg!(windows) => "dx12",
             Backend::Gpu => "gpu",
         }
     }

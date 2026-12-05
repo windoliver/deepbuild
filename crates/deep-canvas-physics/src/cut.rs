@@ -24,7 +24,7 @@ pub fn at(cuts: &Cuts, o: &Output, k: u64) -> bool {
     let reads = o
         .expr
         .iter()
-        .flat_map(|f| f.reads.iter().map(|(from, _)| from));
+        .flat_map(|f| f.reads.iter().map(|(from, _, _)| from));
     std::iter::once(&o.from)
         .chain(reads)
         .any(|from| cuts.get(body(from)).is_some_and(|s| s.contains(&k)))

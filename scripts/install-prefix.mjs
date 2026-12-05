@@ -8,7 +8,7 @@
 // crates/deep-hook/default-rules.json, #3108); of every workspace package the root's `bin` loads, as `npm pack` lists it plus its built dist/ (no package lists dist in a `files` list yet),
 // each linked at node_modules/<name> as npm links a workspace; of the third-party packages those depend on; and of the
 // canvas core, the newer of target/release and target/debug deep-show, shipped in the hub's dist/ beside its
-// native helper, and of the packages' own helpers as built there (deep-js-list in the checks command's dist/). <dir>/bin/deep is npm's link to the root's bin.
+// native helper, and of the packages' own helpers as built there (deep-js-list in the checks command's dist/, deep-evidence in the evidence store's). <dir>/bin/deep is npm's link to the root's bin.
 // `--plant checkout-fallback` lays out the wrong program #41's AC20 catches: the same tree, with a <dir>/bin/deep
 // that reads any file missing from that tree from the checkout's copy instead.
 import { spawnSync } from 'node:child_process';
@@ -110,7 +110,8 @@ const core = ['release', 'debug'].map((p) => join(REPO, 'target', p, 'deep-show'
   .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0];
 if (!hub || !core) fail(`no canvas core is built under ${join(REPO, 'target')}; run cargo build -p deep-show --bin deep-show first`);
 copyFileSync(core, join(tree, relative(REPO, hub), 'dist', 'deep-show'), constants.COPYFILE_FICLONE);
-const PACKAGE_HELPERS = [['@deepbuild/checks-command', 'deep-js-list']];
+cpSync(join(REPO, 'crates', 'deep-text', 'fonts'), join(tree, relative(REPO, hub), 'dist', 'fonts'), { recursive: true });
+const PACKAGE_HELPERS = [['@deepbuild/checks-command', 'deep-js-list'], ['@deepbuild/evidence', 'deep-evidence']];
 for (const [name, bin] of PACKAGE_HELPERS) {
   const dir = [...workspaces].find((w) => readJson(w).name === name);
   const built = ['release', 'debug'].map((p) => join(REPO, 'target', p, bin)).filter((p) => existsSync(p))

@@ -24,6 +24,12 @@
     ],
     "exceptions": [
       {
+        "package": "opuscule",
+        "version": "0.2.2",
+        "license": "MPL-2.0",
+        "why": "Issue #294: the web player's Opus decoder, linked into deep-codecs unchanged from crates.io; its license covers its own files."
+      },
+      {
         "package": "option-ext",
         "version": "0.2.0",
         "license": "MPL-2.0",
@@ -85,7 +91,36 @@
       }
     ]
   },
+  "singleVersion": [
+    "vello_cpu",
+    "vello_common",
+    "wasm-encoder",
+    "glam",
+    "png",
+    "zune-jpeg",
+    "gif"
+  ],
   "deps": {
+    "tests/vendor-raster/Cargo.toml": {
+      "dependencies": {
+        "glam": {
+          "spec": "^0.33",
+          "why": "Issue #4370: convert through the vendored nalgebra's glam 0.33 conversions, the one glam left in the lock; test-only."
+        },
+        "nalgebra": {
+          "spec": "* path=../../vendor/nalgebra",
+          "why": "Issue #4370: run the vendored nalgebra without its glam 0.30 to 0.32 conversions through its public API; test-only."
+        },
+        "resvg": {
+          "spec": "* path=../../vendor/resvg",
+          "why": "Issue #4370: draw PNG, JPEG and GIF pictures through the vendored resvg on gif 0.14 and zune-jpeg 0.5; test-only."
+        },
+        "tiny-skia": {
+          "spec": "* path=../../vendor/tiny-skia",
+          "why": "Issue #4370: decode and encode PNG pixmaps and masks through the vendored tiny-skia on png 0.18; test-only."
+        }
+      }
+    },
     "tests/mitex-archive/Cargo.toml": {
       "dependencies": {
         "new-spec": {
@@ -151,6 +186,10 @@
         "jest": {
           "spec": "30.5.2",
           "why": "Issue #30: AC3's Jest run, which the acceptance tests run from the repo's node_modules; the user approved adding it."
+        },
+        "playwright": {
+          "spec": "1.64.1",
+          "why": "Issue #4373: development only now that journeys run on the direct CDP engine (crates/deep-journey-cdp); acceptance tests, spikes and evidence scripts still drive a browser with it, and `npx playwright install chromium` fills the browser cache the engine finds Chromium in."
         },
         "vitest": {
           "spec": "5.0.5",
@@ -229,8 +268,8 @@
           "why": "Issue #1454: the app signs its answers as the device you paired; the version already in the tree."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #339: the captured frame as gpui's RenderImage, and the held run's frame written as a PNG; on every platform the app builds on since the frame's pixels became a gpui image (show.rs). Already in gpui's tree."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #339: the captured frame as gpui's RenderImage, and the held run's frame written as a PNG; on every platform the app builds on since the frame's pixels became a gpui image (show.rs). Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "deep-text": {
           "spec": "* path=../deep-text",
@@ -255,6 +294,10 @@
         "deep-local-socket": {
           "spec": "* path=../deep-local-socket",
           "why": "Issue #1355: the hub's local socket as each platform has it, a Unix socket or on Windows a named pipe only you can open, and where the installed hub's files are; deep-hook and the app both reach the hub through it."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         }
       },
       "dev-dependencies": {
@@ -360,6 +403,12 @@
           "spec": "^0.28",
           "why": "Issue #177: the hdr-fixture build times each frame's passes, the HDR pass among them, for the budgets' added GPU per frame."
         }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "gpui-pre-windows": {
+          "spec": "=0.3.14",
+          "why": "Issue #4155: the Direct3D 11 renderer's shared-surface reports, which release a GPU-layer slot once the window is done sampling it, on Windows; the vendored tree carries the patch."
+        }
       }
     },
     "crates/deep-panel-host/Cargo.toml": {
@@ -383,6 +432,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #358: the host's JSON lines; already in gpui-kit's tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         }
       }
     },
@@ -409,8 +462,8 @@
           "why": "Issue #124: deep_drive names its snapshots, screenshots, frames and trace by SHA-256, as the evidence store does. Already in the workspace tree."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #124: masks, highlight strips and PNG encoding of deep_drive's screenshots and recorded frames, on GPUI's own RgbaImage. Already in gpui's tree."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #124: masks, highlight strips and PNG encoding of deep_drive's screenshots and recorded frames, on GPUI's own RgbaImage. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "crc32fast": {
           "spec": "^1",
@@ -463,6 +516,10 @@
         "deep-gpu": {
           "spec": "* path=../deep-gpu",
           "why": "Issue #1431: the process's footprint beside its gauges, and the planted GPU memory the suites must see in it."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1003,6 +1060,16 @@
         "unicode-security": {
           "spec": "^0.1.3",
           "why": "Issue #297: UTS #39 skeletons, so two seats' look-alike names are told apart; its confusables table is the one the locked version pins (Unicode 18.0.0)."
+        },
+        "sha2": {
+          "spec": "^0.11",
+          "why": "Issue #4394: checks each face file against its SHA-256 before it is shaped in; 0.11 on the CPU's SHA-2 instructions hashes the 8 MB CJK face in about 3 ms where 0.10 takes about 20, and every crate under it is integer-only."
+        }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
         }
       }
     },
@@ -1015,6 +1082,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #390: the deep-text CLI's JSON lines; already in the workspace tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for this crate's binaries and tests."
         }
       }
     },
@@ -1035,6 +1106,10 @@
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #1431: the text cache's gauges, for the app's footprint."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
         }
       }
     },
@@ -1082,6 +1157,22 @@
         }
       }
     },
+    "crates/deep-journey-cdp/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4373: the pipe pair Chromium is controlled over, placed at its descriptors 3 and 4 between fork and exec; already in the lockfile."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #4373: inflates a screenshot's PNG so a settled screen is two frames equal outside the masks, as the Node driver did with zlib; already in the lockfile."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4373: the DevTools Protocol messages, one JSON value each; already in the lockfile."
+        }
+      }
+    },
     "crates/deep-text-render/Cargo.toml": {
       "dependencies": {
         "deep-replica": {
@@ -1103,6 +1194,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #390: the render's JSON lines; already in the workspace tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         }
       }
     },
@@ -1136,6 +1231,12 @@
           "spec": "* path=../deep-canvas-marks",
           "why": "Issue #494: a path key's SVG `d`, read and flattened by the marks module's path reader."
         }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
+        }
       }
     },
     "crates/deep-motion/Cargo.toml": {
@@ -1159,6 +1260,10 @@
         "deep-text": {
           "spec": "* path=../deep-text",
           "why": "Issue #491: the shaper the auto layout measures text with, for a frame's layout glide."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for this crate's binaries and tests."
         }
       }
     },
@@ -1195,6 +1300,10 @@
         "deep-canvas-drawn": {
           "spec": "* path=../deep-canvas-drawn",
           "why": "Issue #149: a drawn look's spec, geometry and media, which the marks module lowers a drawn item through."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for this crate's binaries and tests."
         }
       }
     },
@@ -1225,8 +1334,8 @@
           "why": "Issue #391: shapes and paints each text mark through the canvas's atlas, never GPUI's text system."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #391: the RgbaImage a writer-layer cache holds and hands GPUI as a RenderImage; already in the workspace tree through gpui."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #391: the RgbaImage a writer-layer cache holds and hands GPUI as a RenderImage. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "serde_json": {
           "spec": "^1",
@@ -1279,6 +1388,10 @@
         "deep-canvas-media": {
           "spec": "* path=../deep-canvas-media",
           "why": "Issues #499 and #1489: a video item's start, in and rate, and the frame its source time falls in, and an image item's `frames` read as a video's are, on every platform."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for this crate's binaries and tests."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1317,6 +1430,10 @@
         "deep-text-gpui": {
           "spec": "* path=../deep-text-gpui",
           "why": "Issue #230: on macOS with its gpui feature, where a text mark is painted through the GPUI patch; every platform shapes through it with the feature off."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4454: the facade's `gpui` feature, which hands its pictures to GPUI as frames and takes GPUI's captures back, only where gpui-kit is."
         }
       }
     },
@@ -1337,6 +1454,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #1162: table columns inlined from the evidence store, shared with the hub; already in the tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
         }
       }
     },
@@ -1389,6 +1510,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #394: the taste call's ask data and the deep-sheet CLI's JSON lines. Already in the workspace tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for this crate's binaries and tests."
         }
       }
     },
@@ -1481,8 +1606,12 @@
           "why": "Issue #393: the canvas's own shaper for text in snapshots, and the bundled faces the look resolves against."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG; already in the workspace tree."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #393: decodes an image asset from the evidence store and encodes snapshots as PNG. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
+        },
+        "rusqlite": {
+          "spec": "^0.43",
+          "why": "Issue #4395: the record a terminal's readings are written to and its events read from, with bound parameters in place of the sqlite3 CLI and SQL quoted by hand; SQLite bundled."
         },
         "serde_json": {
           "spec": "^1",
@@ -1531,6 +1660,10 @@
         "deep-relay": {
           "spec": "* path=../deep-relay",
           "why": "Issue #309: the network seam's macOS backend, which the seam_suite and relay_client calls run, and relay@1's wire."
+        },
+        "deep-local-socket": {
+          "spec": "* path=../deep-local-socket",
+          "why": "Issue #4155: the GPU lease asks the hub over its local socket, a Unix socket or, on Windows, the named pipe that stands for it, under the installed hub's root."
         },
         "deep-net": {
           "spec": "* path=../deep-net",
@@ -1652,9 +1785,21 @@
           "spec": "^0.8",
           "why": "Issue #1042: the platform's own authorities, which the export's one request to a declared public source trusts; already in the lockfile."
         },
+        "deep-cpu-time": {
+          "spec": "* path=../deep-cpu-time",
+          "why": "Issue #4155: a frame's thread CPU time and a settled patch's process CPU time, on each platform."
+        },
         "serde": {
           "spec": "^1",
           "why": "Issue #3887: a decode reply read straight into its typed conversion. Already in the tree."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: the front end this host lends the effects module at the seal, and its asset reader and op table."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1693,6 +1838,10 @@
         "objc2-foundation": {
           "spec": "^0.3",
           "why": "Issue #1551: the point (NSPoint) a `wake` posts its pointer move at; already in the lockfile."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4454: the facade's `gpui` feature, which hands its pictures to GPUI as frames and takes GPUI's captures back, only where gpui-kit is."
         }
       }
     },
@@ -1812,6 +1961,16 @@
           "spec": "^1.5.5",
           "why": "Issue #501: the CPU hash the GPU frame hash is tested against."
         }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #4155: wgpu's Direct3D 12 backend on Windows, where a slot is a shared D3D12 texture wrapped as a wgpu texture."
+        },
+        "windows": {
+          "spec": "^0.62",
+          "why": "Issue #4155: the shared slot's committed D3D12 resource and its NT handle; the version wgpu-hal and gpui-pre-windows use, already in the lockfile."
+        }
       }
     },
     "crates/deep-gpu-layer/Cargo.toml": {
@@ -1857,8 +2016,8 @@
           "why": "Issue #377: the test render module's region records, written to a storage buffer."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #377: window captures written as PNGs, and the blank guard's comparisons read from PNGs."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #377: window captures written as PNGs, and the blank guard's comparisons read from PNGs. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "serde_json": {
           "spec": "^1",
@@ -1947,6 +2106,14 @@
         "deep-groups-render": {
           "spec": "* path=../deep-groups-render",
           "why": "Issue #1561: the group compositor and the drawn passes, moved to a render crate so deep-show draws a drawn look's 2D frame through them too."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: the front end this host lends the effects module at the seal, and its asset reader and op table."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -1969,6 +2136,24 @@
         "gpui-shell": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #377: the ScriptView the plug-in fixture's panel runs in, read back as its described tree. Issue #230: a macOS dependency, so the headless Linux build links no window toolkit."
+        },
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4454: the facade's `gpui` feature, which hands its pictures to GPUI as frames and takes GPUI's captures back, only where gpui-kit is."
+        }
+      },
+      "target.'cfg(windows)'.dependencies": {
+        "deep-app": {
+          "spec": "* path=../deep-app",
+          "why": "Issue #4155: the GPU-layer view painted into the headless window on Windows, as on macOS."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #4155: the headless window, the page and the view the handoff is captured from, on Windows as on macOS."
+        },
+        "gpui-pre-windows": {
+          "spec": "=0.3.14",
+          "why": "Issue #4155: the Direct3D 11 renderer as the headless window's renderer, so a capture is what the app's windows draw."
         }
       }
     },
@@ -2011,6 +2196,10 @@
         "deep-canvas-media": {
           "spec": "* path=../deep-canvas-media",
           "why": "Issue #1821: the media module's bell fixture, which the 3D module's emitter tests read; the media module no longer depends on the 3D one."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
         }
       }
     },
@@ -2031,6 +2220,12 @@
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #506: camera.framing reads a film's shot spans and the document posed at each sampled time."
+        }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
         }
       }
     },
@@ -2075,6 +2270,10 @@
         "meshopt": {
           "spec": "^0.7",
           "why": "Issue #2738 (from #425): a proxy band's mesh, simplified once per content key where a scene is drawn, so scene3d links no C++; already in the tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
         }
       },
       "dev-dependencies": {
@@ -2106,13 +2305,15 @@
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #486: scene3d's entries of gpu.output@1 and gpu.function@1 (the lobe outputs, occlusion, normal, core.bump@1) and which lobe each output needs, which the operator check types, inlines and refuses by; effects already depends on scene3d as a canvas module."
         },
-        "naga": {
-          "spec": "=30.0.1 path=../../vendor/naga",
-          "why": "Issue #205: the pinned front end that parses an operator's WGSL-subset or GLSL source for the effects module to lower to public steps; its WGSL and GLSL readers only. Carried under vendor/naga (docs/adr/0041) so its constant folding calls the pinned libm, diffed against crates.io naga 30.0.1, sha256 a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130 (Cargo.lock's registry entry); the render crates keep the crates.io release."
-        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #380: GPU operators are JSON documents (gpu.step@1); the check reads them and the shipped library writes them."
+        }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
         }
       }
     },
@@ -2167,8 +2368,34 @@
           "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a frame's 2D view and the mediums an item's paint lays. Already in the workspace tree."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. The version already in the tree."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #3517: the drawn passes moved here from deep-groups-render, so the app's 3D view draws a drawing look as render-back does: a paper tooth given as a gray PNG. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
+        },
+        "deep-effects-source": {
+          "spec": "* path=../deep-effects-source",
+          "why": "Issue #4299: a sourced operator's lowering and the host's asset reader and op table, which left the canvas crate."
+        }
+      }
+    },
+    "crates/deep-effects-source/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #4299: the graph, the source's types and the operator check a lowered graph runs, through its crate root."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #205: a lowered graph is JSON steps; already in the tree."
+        },
+        "naga": {
+          "spec": "=30.0.1 path=../../vendor/naga",
+          "why": "Issue #205: the WGSL and GLSL front ends that parse a source before it lowers to steps; moved here from deep-canvas-effects for #4299, so the canvas crates link no naga. Carried under vendor/naga (docs/adr/0041) so its constant folding calls the pinned libm, diffed against crates.io naga 30.0.1, sha256 a616d2fb8c89516ac2723a581f69d6c18576046bed761bd6b305e5618e6ae130 (Cargo.lock's registry entry); the render crates keep the crates.io release."
+        }
+      },
+      "dev-dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #205: carried_naga checks the carried naga's folded constants against the core's ops, the pinned libm; already in the tree."
         }
       }
     },
@@ -2215,8 +2442,8 @@
           "why": "Issue #1561: #2032's occluder segments and bins cast to bytes for the light pass's buffers (moved with lightfx.rs from deep-gpu-layer)."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #1561: a layer read back as straight RGBA, and a paper tooth read from a gray PNG (moved with the compositor from deep-gpu-layer)."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #1561: a layer read back as straight RGBA, and a paper tooth read from a gray PNG (moved with the compositor from deep-gpu-layer). Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "serde_json": {
           "spec": "^1",
@@ -2241,6 +2468,10 @@
         "gpui-kit": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #380: the window a mark's mesh is painted into, as one GPUI path."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
         }
       }
     },
@@ -2463,16 +2694,20 @@
           "why": "Issue #498: every job names the file it read or wrote by its SHA-256; already in the tree."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #498: PNG images decoded in the worker; already in the tree (deep-show, deep-app)."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #498: PNG images decoded in the worker. Issue #4370: through the workspace's one picture facade, not image@0.25; keyed `image` so the code and tests keep their paths (#4454)."
         },
         "png": {
           "spec": "^0.18",
           "why": "Issue #1488: a still converted at intake is written as a PNG tagged sRGB; already in the tree (image's PNG codec)."
         },
-        "basisu_c_sys": {
-          "spec": "^0.9.1",
-          "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker."
+        "basisu": {
+          "spec": "=0.1.0",
+          "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC or ASTC in the decode worker. Issue #4380: a pure-Rust port of the reference transcoder with the same output, so no C++ is built; pinned because maps.rs transcodes a UASTC level's rows in bands through its per-block entry."
+        },
+        "ruzstd": {
+          "spec": "^0.7.3",
+          "why": "Issue #4380: inflates a UASTC map's Zstandard levels before they are transcoded in bands; the version basisu uses, already in the tree through it."
         },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
@@ -2511,6 +2746,30 @@
         "libc": {
           "spec": "^0.2",
           "why": "Issue #498: sysctlbyname for the platform codecs' version and the sandbox's C strings; already in the tree."
+        }
+      },
+      "target.'cfg(not(any(target_os = \"macos\", target_arch = \"wasm32\")))'.dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Issue #4380: reads the AV1 decoder's try-again code, which is the platform's EAGAIN; already in the tree."
+        },
+        "rav1d": {
+          "spec": "^1.1.0",
+          "why": "Issue #4380: AV1 decoded off macOS in the decode worker, in software and pure Rust, built without its assembly so every target builds it."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Issue #4380: the encode job's AV1 off macOS, in software and pure Rust; already in the tree (deep-show's test encode tools)."
+        }
+      },
+      "dev-dependencies": {
+        "rav1d": {
+          "spec": "^1.1.0",
+          "why": "Issue #4380: the AV1 round trip's unit test runs on macOS too."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Issue #4380: the AV1 round trip's unit test runs on macOS too."
         }
       }
     },
@@ -2578,6 +2837,12 @@
           "spec": "^1",
           "why": "Issue #398: a vector item's params and the items it draws as, as the document holds them. Already in the workspace tree."
         }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
+        }
       }
     },
     "crates/deep-canvas-sandbox/Cargo.toml": {
@@ -2619,8 +2884,8 @@
           "why": "Issue #238: deep-sandbox's JSON lines and the kit's file. Already in the workspace tree."
         },
         "wat": {
-          "spec": "=1.263.0",
-          "why": "Issue #238: assembles sandbox@1's kit programs from their text; the version wasmtime 49.0.5 already pulls in."
+          "spec": "=1.258.3",
+          "why": "Issue #238: assembles sandbox@1's kit programs from their text; #4370: the release on wasmparser 0.258.3, the one wasmtime 49.0.5 parses with, so the lock holds one wasmparser and one wasm-encoder."
         },
         "web-time": {
           "spec": "=1.1.0",
@@ -2630,7 +2895,15 @@
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "wasmtime": {
           "spec": "=49.0.5",
-          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only."
+          "why": "Issue #238: sandbox@1's engine in the app, the version the design pins (Logic: sandbox), cranelift and runtime only; #4371 adds its pooling allocator, which shared engines instantiate from."
+        },
+        "wasmi": {
+          "spec": "=1.1.0",
+          "why": "Issue #4371: the fast tier, an interpreter that runs a cold check-time program in under 2 ms with no Cranelift compile."
+        },
+        "sha2": {
+          "spec": "^0.10",
+          "why": "Issue #4371: the AOT cache's key and its artifacts' digest, checked before any deserialized bytes run. Already in the workspace tree."
         }
       },
       "target.'cfg(target_arch = \"wasm32\")'.dependencies": {
@@ -2693,12 +2966,20 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2009: deep-physics's JSON lines. Already in the workspace tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
         }
       },
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #524: a soft volume's particles are its source item's welded vertices and a balloon's its geodesic ball's, built by the scene3d builders the skin draws, so the two lattices are one. Native only: scene3d links meshopt, whose C++ doesn't build for wasm32 (#2466)."
+        },
+        "deep-cpu-time": {
+          "spec": "* path=../deep-cpu-time",
+          "why": "Issue #4155: a live view's threads' CPU time on each platform, the Windows clock included, with no libc."
         }
       },
       "dev-dependencies": {
@@ -2778,10 +3059,6 @@
           "spec": "0.0.0",
           "why": "Issue #37: the Depth type a run and a requirement carry (journey or live), types only."
         },
-        "playwright": {
-          "spec": "1.64.1",
-          "why": "Issue #37: the browser driver journeys run on; the design names Playwright, and its Chromium is the fixed browser build of the environment profile."
-        },
         "yaml": {
           "spec": "2.9.1",
           "why": "Issue #37: journey files and feature entries under .deepbuild/ are YAML; env-local's pinned parser."
@@ -2814,6 +3091,12 @@
           "spec": "^1",
           "why": "Issue #308: reads controls and the input track's entries; already in the tree."
         }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
+        }
       }
     },
     "crates/deep-canvas-media/Cargo.toml": {
@@ -2833,6 +3116,16 @@
         "unicode-normalization": {
           "spec": "^0.1",
           "why": "Issue #509: normalizer@1's NFKC on both sides of a heard-back comparison; table-driven, already in the tree for deep-canvas."
+        },
+        "wide": {
+          "spec": "^1.7.1",
+          "why": "Issue #4380: the reverb's comb lanes four at a time (NEON, SSE, or plain arrays on the web player) with plain multiplies and adds, so its output stays bit-identical; already in the tree."
+        }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
         }
       }
     },
@@ -2845,6 +3138,10 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #308: the binary's JSON lines, one reply per line; already in the tree."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader, set before main, for this crate's binaries and tests."
         }
       }
     },
@@ -2887,8 +3184,8 @@
           "why": "Issue #531: an item's bake key and its step and state hashes; issue #534 takes 0.11, already in the tree (deep-gpu-layer), whose SHA-256 uses the CPU's SHA instructions, for a 4 MiB checkpoint's and save's hashes."
         },
         "wat": {
-          "spec": "=1.263.0",
-          "why": "Issue #532: assembles logic.budget's calibration programs."
+          "spec": "=1.258.3",
+          "why": "Issue #532: assembles logic.budget's calibration programs; #4370: the release on wasmparser 0.258.3, the one wasmtime 49.0.5 parses with, so the lock holds one wasmparser and one wasm-encoder."
         },
         "web-time": {
           "spec": "=1.1.0",
@@ -2902,11 +3199,15 @@
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
         "libc": {
           "spec": "^0.2",
-          "why": "Issue #532: reads thread CPU time for logic.budget's fixed cost; already in the tree."
+          "why": "Issue #532: the copy-on-write step blocks' mapped file (mmap) on macOS and Linux; already in the tree. Thread CPU time comes from deep-cpu-time (#4155)."
         },
         "wasmtime": {
           "spec": "=49.0.5",
           "why": "Issue #531: runs the rewritten program; the version deep-sandbox-wasmtime pins, cranelift and runtime only."
+        },
+        "deep-cpu-time": {
+          "spec": "* path=../deep-cpu-time",
+          "why": "Issue #4155: a logic step's CPU time, the thread's CPU clock on each platform, read through one crate with deep-physics-rapier and deep-show."
         }
       },
       "dev-dependencies": {
@@ -2967,12 +3268,12 @@
           "why": "Issue #1486: the pinned sRGB transfer the levels average through, in linear light."
         },
         "image": {
-          "spec": "^0.25",
-          "why": "Issue #1486: PNG and JPEG pictures decoded inside the decode caps; already in the tree (deep-codecs, deep-show, deep-app)."
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4370: PNG and JPEG pictures decoded inside the decode caps, through the workspace's one picture facade."
         },
         "sha2": {
-          "spec": "^0.10",
-          "why": "Issue #1486: a picture's sha256 checked against the content store, and the hash that names each stored level; already in the tree."
+          "spec": "^0.11",
+          "why": "Issue #1486: a picture's sha256 checked against the content store, and the hash that names each stored level; already in the tree. Issue #4454: 0.11, which hashes on the CPU's SHA-256 instructions where 0.10 needs its `asm` feature."
         },
         "web-time": {
           "spec": "=1.1.0",
@@ -2989,6 +3290,22 @@
         "png": {
           "spec": "^0.18",
           "why": "Issue #1489: an animated GIF, WebP or APNG composited a frame at a time by the image crate's own decoders, used directly so a frame source can move between the service's workers; already in the tree under image."
+        },
+        "wide": {
+          "spec": "^1",
+          "why": "Issue #4370: a level's block sums four lanes at a time (NEON, AVX or SSE2); already in the tree (rapier, simba)."
+        }
+      }
+    },
+    "crates/deep-bake/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-effects": {
+          "spec": "* path=../deep-canvas-effects",
+          "why": "Issue #1912: the canvas's own evaluation of a material at a point, built to wasm for the bake job's tool and checks."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1912: the bake call's document and points in, as JSON. Already in the workspace tree."
         }
       }
     },
@@ -3114,6 +3431,12 @@
           "spec": "^1",
           "why": "Issue #162: the Lottie file's JSON, keys in order and floats that round-trip. Already in the workspace tree."
         }
+      },
+      "dev-dependencies": {
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4394: the font folder's reader for this crate's tests that shape text; test-only."
+        }
       }
     },
     "crates/deep-lottie/Cargo.toml": {
@@ -3181,6 +3504,26 @@
         "zune-inflate": {
           "spec": "=0.2.54",
           "why": "Issue #732: inflates a deck's deflated zip entries in the pptx export's fidelity reader, apart from the writer's packing; already in the workspace tree."
+        }
+      }
+    },
+    "spikes/4373/Cargo.toml": {
+      "dependencies": {
+        "libc": {
+          "spec": "^0.2",
+          "why": "Spike #4373: the two pipes Chromium's --remote-debugging-pipe reads on fd 3 and writes on fd 4, and the driver's own peak RSS."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #4373: the DevTools protocol's messages and the probe's report."
+        },
+        "rav1e": {
+          "spec": "^0.8.1",
+          "why": "Spike #4373: the AV1 encoder a WebM journey video would take in Rust, already in the workspace's lock (BSD-2-Clause), read for its memory and speed."
+        },
+        "zune-jpeg": {
+          "spec": "^0.5.15",
+          "why": "Spike #4373: decodes the screencast's JPEG frames for the encoder; already in the workspace's lock."
         }
       }
     },
@@ -3906,6 +4249,50 @@
         }
       }
     },
+    "crates/deep-pixels/Cargo.toml": {
+      "dependencies": {
+        "bytemuck": {
+          "spec": "^1",
+          "why": "Issue #4370: a buffer's bytes read as pixels without a copy; already in the tree."
+        },
+        "gpui-kit": {
+          "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
+          "why": "Issue #4454: behind the `gpui` feature only, GPUI's own picture and frame types, which the vendored gpui re-exports, so no workspace crate names image@0.25."
+        },
+        "png": {
+          "spec": "^0.18",
+          "why": "Issue #4370: the picture facade's codecs, in place of image@0.25; already in the tree."
+        },
+        "zune-core": {
+          "spec": "^0.5",
+          "why": "Issue #4370: the picture facade's codecs, in place of image@0.25; already in the tree."
+        },
+        "zune-jpeg": {
+          "spec": "^0.5",
+          "why": "Issue #4370: the picture facade's codecs, in place of image@0.25; already in the tree."
+        }
+      }
+    },
+    "crates/deep-evidence/Cargo.toml": {
+      "dependencies": {
+        "aho-corasick": {
+          "spec": "^1.1.5",
+          "why": "Issue #4597: the scrubber finds every gitleaks keyword, field trigger and held-value form in one SIMD-prefiltered automaton pass, where scrub.ts read three bytes at a time; already in the lockfile."
+        },
+        "memchr": {
+          "spec": "^2.8.3",
+          "why": "Issue #4597: the scrubber's line and substring searches (memchr, memrchr, memmem) over transcript bytes; already in the lockfile."
+        },
+        "regex": {
+          "spec": "^1.13.1",
+          "why": "Issue #4597: the gitleaks rules matched over raw bytes with Unicode off, as JavaScript reads them over latin1, on regex-automata's lazy DFA; already in the lockfile."
+        },
+        "sha2": {
+          "spec": "^0.11.1",
+          "why": "Issue #4482: the evidence store's SHA-256 through its raw compression, whose eight state words a continuation saves; 0.11 uses the ARMv8 and x86 SHA instructions, already in the lockfile."
+        }
+      }
+    },
     "crates/deep-supervisor/Cargo.toml": {
       "target.'cfg(unix)'.dependencies": {
         "libc": {
@@ -3921,6 +4308,32 @@
         "cc": {
           "spec": "^1",
           "why": "Issue #4483: compiles packages/supervisor/native/pty.c into deep-supervisor so helper pty keeps working until #4384 retires pty.c; already in the lockfile."
+        }
+      }
+    },
+    "tests/acceptance/4454/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-images": {
+          "spec": "* path=../../../../crates/deep-images",
+          "why": "Issue #4454: the acceptance probe decodes and reduces #1486's pictures through deep-images' public entry, built from each checkout's own copy; test-only, outside the workspace."
+        }
+      }
+    },
+    "crates/deep-fonts/Cargo.toml": {
+      "dependencies": {
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #4394: the reader this crate sets is deep-text's."
+        }
+      },
+      "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
+        "memmap2": {
+          "spec": "^0.9",
+          "why": "Issue #4394: maps each face file read-only, so a face costs its pages only as they are read; already in the tree through fontique."
+        },
+        "ctor": {
+          "spec": "^1.0",
+          "why": "Issue #4394: sets the reader before main, so a binary or test links the folder with one use line and the canvas crates never name a file or a clock."
         }
       }
     }

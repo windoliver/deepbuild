@@ -4,6 +4,10 @@
 //! trap to its kind, and names the function and the offset in the program as written, through the
 //! offset map the rewrite carries.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod cache;
+#[cfg(not(target_arch = "wasm32"))]
+mod fast;
 pub mod layouts;
 pub mod service;
 // #172: in the web player the browser's own WebAssembly engine stands in for wasmtime, behind the
@@ -16,9 +20,9 @@ use std::cell::UnsafeCell;
 #[cfg(not(target_arch = "wasm32"))]
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
-use std::sync::{mpsc, Arc};
+use std::sync::{mpsc, Arc, OnceLock};
 use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -29,7 +33,10 @@ use deep_canvas_sandbox::trap::Trap;
 #[cfg(not(target_arch = "wasm32"))]
 pub use wasmtime::Val;
 #[cfg(not(target_arch = "wasm32"))]
-use wasmtime::{Config, Engine, Instance, Module, Store, WasmBacktrace};
+use wasmtime::{
+    Config, Engine, Instance, InstanceAllocationStrategy, Module, PoolingAllocationConfig, Store,
+    UpdateDeadline, WasmBacktrace,
+};
 #[cfg(target_arch = "wasm32")]
 pub use web::{Runner, Val};
 
@@ -48,6 +55,16 @@ pub struct Faults {
     pub wasmtime_fuel: bool,
     /// Reports every engine trap as `unreachable`.
     pub every_trap_unreachable: bool,
+    pub engine_per_call: bool,
+    pub fast_tier_drops_fuel: bool,
+    pub fast_tier_drops_nan_canonicalization: bool,
+    pub aot_cache_skips_digest: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier {
+    Fast,
+    Optimized,
 }
 
 /// One call into a program: an export, its arguments and its budgets.
@@ -69,7 +86,7 @@ pub struct Outcome {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-static COMPILES: AtomicU64 = AtomicU64::new(0);
+pub(crate) static COMPILES: AtomicU64 = AtomicU64::new(0);
 
 /// #2662: how many modules this process has compiled; instantiating one doesn't count.
 #[cfg(not(target_arch = "wasm32"))]
@@ -95,13 +112,93 @@ pub(crate) fn rewrote() {
     REWRITES.fetch_add(1, Ordering::Relaxed);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) static CRANELIFT: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn cranelift_compiles() -> u64 {
+    CRANELIFT.load(Ordering::Relaxed)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn drop_memory_cache() {
+    cache::drop_all();
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const POOL_SLOTS: u32 = 64;
+
+#[cfg(not(target_arch = "wasm32"))]
+fn config(faults: Faults, pooled: bool) -> Config {
+    let mut config = Config::new();
+    config
+        .wasm_backtrace_max_frames(std::num::NonZeroUsize::new(1))
+        .cranelift_nan_canonicalization(false)
+        .consume_fuel(faults.wasmtime_fuel)
+        .epoch_interruption(true)
+        .max_wasm_stack(NATIVE_STACK)
+        .wasm_simd(false)
+        .wasm_relaxed_simd(false)
+        .wasm_tail_call(false)
+        .wasm_multi_memory(false)
+        .wasm_memory64(false)
+        .wasm_extended_const(false)
+        .wasm_custom_page_sizes(false)
+        .wasm_wide_arithmetic(false);
+    if pooled {
+        let mut pool = PoolingAllocationConfig::default();
+        pool.total_core_instances(POOL_SLOTS)
+            .total_memories(POOL_SLOTS)
+            .total_tables(4 * POOL_SLOTS)
+            .max_tables_per_module(4)
+            .table_elements(deep_canvas_sandbox::check::MAX_TABLE as usize)
+            .max_memory_size(1 << 32)
+            .linear_memory_keep_resident(1 << 32)
+            .table_keep_resident(1 << 32)
+            .max_unused_warm_slots(64);
+        config.allocation_strategy(InstanceAllocationStrategy::Pooling(pool));
+    }
+    config
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn shared_engine(faults: Faults, pooled: bool) -> Result<Engine, String> {
+    static ENGINES: [OnceLock<Result<Engine, String>>; 4] = [const { OnceLock::new() }; 4];
+    ENGINES[usize::from(faults.wasmtime_fuel) * 2 + usize::from(pooled)]
+        .get_or_init(|| Engine::new(&config(faults, pooled)).map_err(|e| e.to_string()))
+        .clone()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn optimized(sized: &[u8], faults: Faults, pooled: bool) -> Result<(Engine, Module), String> {
+    let engine = shared_engine(faults, pooled)?;
+    let module = cache::module(&engine, sized, faults.aot_cache_skips_digest)?;
+    Ok((engine, module))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+type Spare = Arc<OnceLock<Result<(Engine, Module), String>>>;
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Clone)]
+enum Code {
+    Optimized {
+        engine: Engine,
+        module: Module,
+        spare: Spare,
+    },
+    Fast(wasmi::Module),
+}
+
 /// #2662: a program compiled once. Each `runner` is a fresh instance of it in a store of its own,
 /// so every runner keeps its own memory, globals, fuel and trap.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone)]
 pub struct Program {
-    engine: Engine,
-    module: Module,
+    code: Code,
+    source: Arc<[u8]>,
+    sized: Arc<[u8]>,
+    pages: Option<u64>,
     map: Arc<[Entry]>,
     shift: i64,
     written: bool,
@@ -124,32 +221,47 @@ impl Program {
         faults: Faults,
         written: bool,
     ) -> Result<Program, String> {
-        let (sized, shift) = match pages {
-            Some(p) => deep_canvas_sandbox::rewrite::sized(bytes, p)?,
-            None => (bytes.to_vec(), 0),
-        };
-        let mut config = Config::new();
-        config
-            .wasm_backtrace_max_frames(std::num::NonZeroUsize::new(1))
-            .cranelift_nan_canonicalization(false)
-            .consume_fuel(faults.wasmtime_fuel)
-            .epoch_interruption(true)
-            .max_wasm_stack(NATIVE_STACK)
-            .wasm_simd(false)
-            .wasm_relaxed_simd(false)
-            .wasm_tail_call(false)
-            .wasm_multi_memory(false)
-            .wasm_memory64(false)
-            .wasm_extended_const(false)
-            .wasm_custom_page_sizes(false)
-            .wasm_wide_arithmetic(false);
-        let engine = Engine::new(&config).map_err(|e| e.to_string())?;
         COMPILES.fetch_add(1, Ordering::Relaxed);
-        let module = Module::new(&engine, &sized).map_err(|e| e.to_string())?;
+        Program::compiled(bytes, pages, faults, written, Tier::Optimized)
+    }
+
+    fn compiled(
+        bytes: &[u8],
+        pages: Option<u64>,
+        faults: Faults,
+        written: bool,
+        tier: Tier,
+    ) -> Result<Program, String> {
+        let source: Arc<[u8]> = bytes.into();
+        let (sized, shift) = match pages {
+            Some(p) => {
+                let (sized, shift) = deep_canvas_sandbox::rewrite::sized(bytes, p)?;
+                (sized.into(), shift)
+            }
+            None => (source.clone(), 0),
+        };
+        let code = match tier {
+            Tier::Fast => Code::Fast(fast::compile(&sized, faults)?),
+            Tier::Optimized => {
+                let (engine, module) = optimized(&sized, faults, true)
+                    .or_else(|_| optimized(&sized, faults, false))?;
+                Code::Optimized {
+                    engine,
+                    module,
+                    spare: Spare::default(),
+                }
+            }
+        };
+        let map = match code {
+            Code::Fast(_) => Arc::default(),
+            Code::Optimized { .. } => offsets(bytes).into(),
+        };
         Ok(Program {
-            engine,
-            module,
-            map: offsets(bytes).into(),
+            code,
+            map,
+            source,
+            sized,
+            pages,
             shift,
             written,
             faults,
@@ -165,25 +277,45 @@ impl Program {
         faults: Faults,
         written: bool,
     ) -> Result<Program, String> {
-        let key: ProgramKey = (
-            bytes.to_vec(),
+        Program::kept_on(bytes, pages, faults, written, Tier::Optimized)
+    }
+
+    pub(crate) fn kept_on(
+        bytes: &[u8],
+        pages: Option<u64>,
+        faults: Faults,
+        written: bool,
+        tier: Tier,
+    ) -> Result<Program, String> {
+        let key = cache::Key {
+            bytes,
             pages,
-            faults.wasmtime_fuel,
-            faults.every_trap_unreachable,
+            faults,
             written,
-        );
-        if let Some(p) = PROGRAMS.with(|c| c.borrow().get(&key).cloned()) {
-            return Ok(p);
-        }
-        let program = Program::new(bytes, pages, faults, written)?;
-        PROGRAMS.with(|c| {
-            let mut c = c.borrow_mut();
-            if c.len() >= PROGRAMS_MAX {
-                c.clear();
+            tier,
+        };
+        cache::kept(key, || {
+            Program::compiled(bytes, pages, faults, written, tier)
+        })
+    }
+
+    pub(crate) fn source(&self) -> Arc<[u8]> {
+        self.source.clone()
+    }
+
+    pub(crate) fn size(&self) -> usize {
+        let code = match &self.code {
+            Code::Optimized { module, .. } => {
+                let image = module.image_range();
+                image.end as usize - image.start as usize
             }
-            c.insert(key, program.clone());
-        });
-        Ok(program)
+            Code::Fast(_) => 4 * self.sized.len(),
+        };
+        let sized = match Arc::ptr_eq(&self.source, &self.sized) {
+            true => 0,
+            false => self.sized.len(),
+        };
+        code + sized + self.source.len() + self.map.len() * std::mem::size_of::<Entry>()
     }
 
     pub fn lent(&self) -> Result<Lent, String> {
@@ -192,20 +324,61 @@ impl Program {
 
     /// A fresh instance, in the state the module starts in.
     pub fn runner(&self) -> Result<Runner, String> {
-        let mut store = Store::new(&self.engine, ());
+        let (engine, module, spare) = match &self.code {
+            Code::Fast(module) => {
+                return Ok(Runner {
+                    backend: Backend::Fast(fast::Fast::new(self, module)?),
+                })
+            }
+            Code::Optimized {
+                engine,
+                module,
+                spare,
+            } => (engine, module, spare),
+        };
+        if self.faults.engine_per_call {
+            let engine = Engine::new(&config(self.faults, false)).map_err(|e| e.to_string())?;
+            let module = cache::module(&engine, &self.sized, self.faults.aot_cache_skips_digest)?;
+            return self.instantiate(&engine, &module);
+        }
+        match self.instantiate(engine, module) {
+            Err(e) if e.contains("concurrent") || e.contains("pool") => {
+                let (engine, module) = spare
+                    .get_or_init(|| optimized(&self.sized, self.faults, false))
+                    .as_ref()
+                    .map_err(Clone::clone)?;
+                self.instantiate(engine, module)
+            }
+            made => made,
+        }
+    }
+
+    fn instantiate(&self, engine: &Engine, module: &Module) -> Result<Runner, String> {
+        let mut store = Store::new(engine, ());
+        let expired = Arc::new(AtomicBool::new(false));
+        let flag = expired.clone();
+        store.epoch_deadline_callback(move |_| {
+            Ok(match flag.load(Ordering::Acquire) {
+                true => UpdateDeadline::Interrupt,
+                false => UpdateDeadline::Continue(1),
+            })
+        });
         store.set_epoch_deadline(1);
         if self.faults.wasmtime_fuel {
             store.set_fuel(u64::MAX).map_err(|e| e.to_string())?;
         }
-        let instance = Instance::new(&mut store, &self.module, &[]).map_err(|e| e.to_string())?;
+        let instance = Instance::new(&mut store, module, &[]).map_err(|e| format!("{e:#}"))?;
         Ok(Runner {
-            engine: self.engine.clone(),
-            store: Rc::new(UnsafeCell::new(store)),
-            instance,
-            map: self.map.clone(),
-            shift: self.shift,
-            written: self.written,
-            faults: self.faults,
+            backend: Backend::Optimized(Optimized {
+                engine: engine.clone(),
+                store: Rc::new(UnsafeCell::new(store)),
+                expired,
+                instance,
+                map: self.map.clone(),
+                shift: self.shift,
+                written: self.written,
+                faults: self.faults,
+            }),
         })
     }
 }
@@ -242,9 +415,21 @@ impl Borrowed<'_> {
 /// A program instantiated once; calls run in turn on its memory and globals.
 #[cfg(not(target_arch = "wasm32"))]
 pub struct Runner {
+    backend: Backend,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+enum Backend {
+    Optimized(Optimized),
+    Fast(fast::Fast),
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct Optimized {
     engine: Engine,
     /// Its own store, but for the planted `shared` runner's.
     store: Rc<UnsafeCell<Store<()>>>,
+    expired: Arc<AtomicBool>,
     instance: Instance,
     /// The rewrite's offset map, and whether a trap names the offset in the program as written.
     map: Arc<[Entry]>,
@@ -253,23 +438,6 @@ pub struct Runner {
     written: bool,
     faults: Faults,
 }
-
-/// What a `Program` is made from: its bytes, its memory's pages, its two faults and `written`.
-#[cfg(not(target_arch = "wasm32"))]
-type ProgramKey = (Vec<u8>, Option<u64>, bool, bool, bool);
-
-#[cfg(not(target_arch = "wasm32"))]
-thread_local! {
-    /// #1172: the programs `Program::kept` compiled on this thread. Per thread, because a
-    /// runner's deadline interrupts by its engine's epoch: an engine shared across threads would
-    /// let one call's deadline stop another's.
-    static PROGRAMS: std::cell::RefCell<std::collections::HashMap<ProgramKey, Program>> =
-        Default::default();
-}
-
-/// The most programs a thread keeps compiled; past it, the thread starts over.
-#[cfg(not(target_arch = "wasm32"))]
-const PROGRAMS_MAX: usize = 256;
 
 #[cfg(not(target_arch = "wasm32"))]
 impl Runner {
@@ -286,7 +454,17 @@ impl Runner {
         faults: Faults,
         written: bool,
     ) -> Result<Runner, String> {
-        Program::kept(bytes, pages, faults, written)?.runner()
+        Runner::tiered(bytes, pages, faults, written, Tier::Optimized)
+    }
+
+    pub fn tiered(
+        bytes: &[u8],
+        pages: Option<u64>,
+        faults: Faults,
+        written: bool,
+        tier: Tier,
+    ) -> Result<Runner, String> {
+        Program::kept_on(bytes, pages, faults, written, tier)?.runner()
     }
 
     /// #2662's planted wrong engine: a second runner on this one's store and instance, so a call
@@ -296,19 +474,31 @@ impl Runner {
     /// No slice `memory` or `memory_mut` gave from one of the two is held across a call on the other.
     #[doc(hidden)]
     pub unsafe fn shared(&self) -> Runner {
-        Runner {
-            engine: self.engine.clone(),
-            store: self.store.clone(),
-            instance: self.instance,
-            map: self.map.clone(),
-            shift: self.shift,
-            written: self.written,
-            faults: self.faults,
+        let backend = match &self.backend {
+            Backend::Fast(f) => Backend::Fast(f.shared()),
+            Backend::Optimized(o) => Backend::Optimized(Optimized {
+                engine: o.engine.clone(),
+                store: o.store.clone(),
+                expired: o.expired.clone(),
+                instance: o.instance,
+                map: o.map.clone(),
+                shift: o.shift,
+                written: o.written,
+                faults: o.faults,
+            }),
+        };
+        Runner { backend }
+    }
+
+    fn alone(&self) -> bool {
+        match &self.backend {
+            Backend::Fast(f) => f.alone(),
+            Backend::Optimized(o) => Rc::strong_count(&o.store) == 1,
         }
     }
 
     pub fn each<'a, T: Send>(jobs: Vec<(&'a mut Runner, Job<'a, T>)>) -> Vec<T> {
-        if jobs.len() < 2 || jobs.iter().any(|(r, _)| Rc::strong_count(&r.store) != 1) {
+        if jobs.len() < 2 || jobs.iter().any(|(r, _)| !r.alone()) {
             return jobs.into_iter().map(|(r, job)| job(r)).collect();
         }
         std::thread::scope(|scope| {
@@ -331,6 +521,77 @@ impl Runner {
 
     /// Sets an exported mutable global.
     pub fn set(&mut self, name: &str, v: Val) -> Result<(), String> {
+        match &mut self.backend {
+            Backend::Fast(f) => f.set(name, v),
+            Backend::Optimized(o) => o.set(name, v),
+        }
+    }
+
+    /// A global's value, by its export name.
+    pub fn global(&mut self, name: &str) -> Option<Val> {
+        match &mut self.backend {
+            Backend::Fast(f) => f.global(name),
+            Backend::Optimized(o) => o.global(name),
+        }
+    }
+
+    /// Whether the program exports a function of this name.
+    pub fn exports(&mut self, name: &str) -> bool {
+        match &mut self.backend {
+            Backend::Fast(f) => f.exports(name),
+            Backend::Optimized(o) => o.instance.get_func(st(&mut o.store), name).is_some(),
+        }
+    }
+
+    /// The exported memory's bytes.
+    pub fn memory(&mut self, name: &str) -> Option<&[u8]> {
+        match &mut self.backend {
+            Backend::Fast(f) => f.memory(name),
+            Backend::Optimized(o) => {
+                let m = o.instance.get_memory(st(&mut o.store), name)?;
+                Some(m.data(&*st(&mut o.store)))
+            }
+        }
+    }
+
+    /// The exported memory's bytes, to write in place.
+    pub fn memory_mut(&mut self, name: &str) -> Option<&mut [u8]> {
+        match &mut self.backend {
+            Backend::Fast(f) => f.memory_mut(name),
+            Backend::Optimized(o) => {
+                let m = o.instance.get_memory(st(&mut o.store), name)?;
+                Some(m.data_mut(st(&mut o.store)))
+            }
+        }
+    }
+
+    /// Writes bytes into the exported memory at `at`.
+    pub fn write(&mut self, name: &str, at: usize, bytes: &[u8]) -> Result<(), String> {
+        match &mut self.backend {
+            Backend::Fast(f) => f.write(name, at, bytes),
+            Backend::Optimized(o) => {
+                let m = o
+                    .instance
+                    .get_memory(st(&mut o.store), name)
+                    .ok_or_else(|| format!("the program exports no memory {name}"))?;
+                m.write(st(&mut o.store), at, bytes)
+                    .map_err(|e| e.to_string())
+            }
+        }
+    }
+
+    pub fn call(&mut self, call: &Call) -> Result<Outcome, String> {
+        RUNS.fetch_add(1, Ordering::Relaxed);
+        match &mut self.backend {
+            Backend::Fast(f) => f.call(call),
+            Backend::Optimized(o) => o.call(call),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Optimized {
+    fn set(&mut self, name: &str, v: Val) -> Result<(), String> {
         let g = self
             .instance
             .get_global(st(&mut self.store), name)
@@ -338,41 +599,12 @@ impl Runner {
         g.set(st(&mut self.store), v).map_err(|e| e.to_string())
     }
 
-    /// A global's value, by its export name.
-    pub fn global(&mut self, name: &str) -> Option<Val> {
+    fn global(&mut self, name: &str) -> Option<Val> {
         let g = self.instance.get_global(st(&mut self.store), name)?;
         Some(g.get(st(&mut self.store)))
     }
 
-    /// Whether the program exports a function of this name.
-    pub fn exports(&mut self, name: &str) -> bool {
-        self.instance.get_func(st(&mut self.store), name).is_some()
-    }
-
-    /// The exported memory's bytes.
-    pub fn memory(&mut self, name: &str) -> Option<&[u8]> {
-        let m = self.instance.get_memory(st(&mut self.store), name)?;
-        Some(m.data(&*st(&mut self.store)))
-    }
-
-    /// The exported memory's bytes, to write in place.
-    pub fn memory_mut(&mut self, name: &str) -> Option<&mut [u8]> {
-        let m = self.instance.get_memory(st(&mut self.store), name)?;
-        Some(m.data_mut(st(&mut self.store)))
-    }
-
-    /// Writes bytes into the exported memory at `at`.
-    pub fn write(&mut self, name: &str, at: usize, bytes: &[u8]) -> Result<(), String> {
-        let m = self
-            .instance
-            .get_memory(st(&mut self.store), name)
-            .ok_or_else(|| format!("the program exports no memory {name}"))?;
-        m.write(st(&mut self.store), at, bytes)
-            .map_err(|e| e.to_string())
-    }
-
-    pub fn call(&mut self, call: &Call) -> Result<Outcome, String> {
-        RUNS.fetch_add(1, Ordering::Relaxed);
+    fn call(&mut self, call: &Call) -> Result<Outcome, String> {
         if self.faults.wasmtime_fuel {
             // wasmtime's own fuel in place of the rewrite's, which is set past any budget.
             st(&mut self.store)
@@ -391,13 +623,16 @@ impl Runner {
             .ok_or_else(|| format!("the program exports no function {}", call.export))?;
         let n = f.ty(&*st(&mut self.store)).results().len();
         let mut results = vec![Val::I32(0); n];
+        self.expired.store(false, Ordering::Release);
         st(&mut self.store).set_epoch_deadline(1);
         // The watchdog and its channel, only for a call with a deadline (#2662).
         let watchdog = call.deadline.map(|limit| {
             let (done, wait) = mpsc::channel::<()>();
             let engine = self.engine.clone();
+            let expired = self.expired.clone();
             let thread = std::thread::spawn(move || {
                 if wait.recv_timeout(limit).is_err() {
+                    expired.store(true, Ordering::Release);
                     engine.increment_epoch();
                 }
             });

@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
+import { cpus, homedir, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
@@ -205,6 +205,27 @@ function qosApart(current, base) {
   return `the change ran ${(now[top(now)] * 100).toFixed(0)}% at ${QOS_CLASSES[top(now)]} QoS and the merge base ${(then[top(then)] * 100).toFixed(0)}% at ${QOS_CLASSES[top(then)]}`;
 }
 
+function coreTicks() {
+  let read;
+  try {
+    read = cpus().map(({ times }) => ({ busy: times.user + times.nice + times.sys + times.irq, all: times.user + times.nice + times.sys + times.irq + times.idle }));
+  } catch {
+    return null;
+  }
+  return read.length && read.every(({ busy, all }) => Number.isFinite(busy) && Number.isFinite(all)) ? read : null;
+}
+
+const IDLE_FLOOR_MS = 100;
+
+export const idleMark = () => ({ at: performance.now(), ticks: coreTicks() });
+
+export function idleSince(mark) {
+  const ticks = coreTicks();
+  if (performance.now() - mark.at < IDLE_FLOOR_MS || !mark.ticks || !ticks || ticks.length !== mark.ticks.length) return null;
+  const busy = ticks.reduce((sum, now, k) => sum + (now.all > mark.ticks[k].all ? (now.busy - mark.ticks[k].busy) / (now.all - mark.ticks[k].all) : 0), 0);
+  return Math.max(0, Math.round(1000 * (ticks.length - busy)));
+}
+
 // stream shows the command's output as it runs instead of capturing it; either run is stopped after timeoutMs.
 // Every child is counted, which costs the run and each child a few ms to start, so a run judged on time passes
 // follow = false: it runs as it would alone, and its count is parseInstructions's.
@@ -224,6 +245,7 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
     const argv = build ? [build.run, follow && build.library ? build.library : '-', ...command] : command;
     const env = build ? { ...bare(), DEEP_COUNT_LOG: counted } : bare();
     const loadStart = loadavg()[0];
+    const mark = idleMark();
     const started = performance.now();
     // The run leads its own process group: spawnSync stops only /usr/bin/time at the timeout or maxBuffer, so the
     // group is stopped with it, or the measured command and its children, a streamed run's too, run on (#1322).
@@ -231,6 +253,7 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
       ? { cwd, env, stdio: ['ignore', 'inherit', 'inherit'], timeout: timeoutMs, detached: true }
       : { cwd, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, detached: true });
     const elapsedMs = performance.now() - started;
+    const idle = idleSince(mark);
     const loadEnd = loadavg()[0];
     if (result.error) {
       const stopped = watch && result.pid > 0 ? watch.stop(result.pid) : null;
@@ -248,7 +271,7 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
     const own = parseInstructions(report, process.platform);
     const { instructions, uncounted, qos } = build && !build.library ? countLinux(readFileSync(counted, 'utf8'))
       : !follow ? { instructions: own, uncounted: [], qos: null } : build && own !== null ? countChildren(readFileSync(counted, 'utf8'), command) : { instructions: null, uncounted: [], qos: null };
-    return { elapsedMs, loadStart, loadEnd, cpuMs: parseCpuMs(report, process.platform), peakBytes, instructions, uncounted, qos, status: result.status, output: stream ? '' : result.stdout + result.stderr, stdout: stream ? '' : result.stdout };
+    return { elapsedMs, loadStart, loadEnd, idle, cpuMs: parseCpuMs(report, process.platform), peakBytes, instructions, uncounted, qos, status: result.status, output: stream ? '' : result.stdout + result.stderr, stdout: stream ? '' : result.stdout };
   } finally {
     watch?.disarm();
     rmSync(directory, { recursive: true, force: true });
@@ -408,10 +431,11 @@ export function fingerprint() {
 // Judges one limit on five runs taken after warm-up. On a reference Mac it passes when all five
 // are within the limit and fails when all five are over it by more than the margin, the larger of
 // 5% and the five runs' spread, both as fractions of the limit. Anything else, and every result off
-// the reference Macs, is INCONCLUSIVE with the five runs attached. So is any run whose one-minute load average, read
-// at its start or its end, is above the core count or can't be read: a loaded run counts neither way (design: How we
-// know version 0 works). loads is one { start, end } per run.
-export function judgeLimit({ limit, runs, fingerprint: machine, loads }) {
+// the reference Macs, is INCONCLUSIVE with the five runs attached. So is any run that left under one core idle, or whose
+// idle cores weren't read: a loaded run counts neither way (design: How we know version 0 works; #4609). idle is one
+// idleSince reading per run, in thousandths of a core; loads, one { start, end } per run, is a reading that decides nothing.
+export const GPU_OTHERS_LINE = 0.05;
+export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle, others }) {
   if (!Array.isArray(runs) || runs.length !== 5 || runs.some((run) => !Number.isFinite(run) || run < 0))
     return { status: 'BLOCKED', limit, runs, reason: `a limit is judged on five readings taken after warm-up, got ${JSON.stringify(runs)}` };
   const margin = Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit);
@@ -419,11 +443,17 @@ export function judgeLimit({ limit, runs, fingerprint: machine, loads }) {
     : [`${hardware.map((key) => `${key} is ${JSON.stringify(machine?.[key] ?? null)}`).join(', ')}: none of ${referenceNames}`];
   off.push(...conditions.filter(([key, value]) => machine?.[key] !== value).map(([key, value, label]) => `${label} is ${JSON.stringify(machine?.[key] ?? null)}, not ${JSON.stringify(value)}`));
   if (!machine?.macosBuild) off.push('the macOS build is missing');
-  const cores = availableParallelism();
-  const readings = Array.isArray(loads) && loads.length === runs.length ? loads.flatMap((load) => [load?.start, load?.end]) : null;
-  if (!readings || readings.some((load) => !Number.isFinite(load) || load < 0)) off.push(`the load at each run's start and end can't be read: ${JSON.stringify(loads ?? null)}`);
-  else if (readings.some((load) => load > cores)) off.push(`load ${Math.max(...readings)} at a run's start or end is above the ${cores} cores`);
+  if (!Array.isArray(idle) || idle.length !== runs.length || idle.some((cores) => !Number.isFinite(cores) || cores < 0))
+    off.push(`the cores weren't read: each run's idle cores over it are ${JSON.stringify(idle ?? null)}, not ${runs.length} readings`);
+  else off.push(...idle.flatMap((cores, k) => (cores < 1000 ? [`run ${k + 1} left ${cores / 1000} cores idle (${cores} thousandths), under one core: loaded`] : [])));
   if (off.length) return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `a reading, not a budget result: off the reference Macs (${referenceNames}; mains power, Low Power Mode off, thermal state nominal): ${off.join('; ')}` };
+  if (others !== undefined) {
+    const each = Array.isArray(others) && others.length === runs.length ? others : runs.map(() => ({ unread: 'no reading for the run' }));
+    const unread = each.flatMap((run, k) => (Number.isFinite(run?.share) ? [] : [`run ${k + 1}: ${run?.unread ?? 'no reading'}`]));
+    if (unread.length) return { status: 'INCONCLUSIVE', limit, runs, margin, others: each, reason: `the GPU's other users weren't read (${unread.join('; ')}), so no GPU time counts` };
+    const shared = each.flatMap(({ share, top }, k) => (share > GPU_OTHERS_LINE ? [`run ${k + 1}'s gpu_others is ${share.toFixed(2)}${top ? `, most by ${top.command}` : ''}`] : []));
+    if (shared.length) return { status: 'INCONCLUSIVE', limit, runs, margin, others: each, reason: `${shared.join('; ')}: over the line of ${GPU_OTHERS_LINE}, another process's GPU work is in the time, so the run doesn't count` };
+  }
   if (runs.every((run) => run <= limit)) return { status: 'PASS', limit, runs, margin };
   if (runs.every((run) => run > limit * (1 + margin))) return { status: 'FAIL', limit, runs, margin, reason: `all five runs are over ${limit} by more than the ${(margin * 100).toFixed(1)}% margin` };
   return { status: 'INCONCLUSIVE', limit, runs, margin, reason: `the five runs are neither all within ${limit} nor all over it by more than the ${(margin * 100).toFixed(1)}% margin` };
@@ -628,9 +658,10 @@ export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerp
   const runs = Object.keys(held.limits).some((metric) => metric !== 'instructions') ? (once(), Array.from({ length: 5 }, once)) : [];
   const machine = machineOf();
   const loads = runs.map(({ loadStart, loadEnd }) => ({ start: loadStart, end: loadEnd }));
+  const idle = runs.map((run) => run.idle);
   const limits = Object.fromEntries(Object.entries(held.limits).map(([metric, limit]) => [metric, metric === 'instructions' ? judgeCount({ limit, runs: now.instructions })
     : isCount(metric) ? judgeCount({ limit, runs: runs.map(({ stdout }) => reported(stdout, metric.slice('report.'.length))) })
-    : judgeLimit({ limit, runs: runs.map((run) => (metric === 'peakBytes' ? run.peakBytes : run.elapsedMs)), fingerprint: machine, loads })]));
+    : judgeLimit({ limit, runs: runs.map((run) => (metric === 'peakBytes' ? run.peakBytes : run.elapsedMs)), fingerprint: machine, loads, idle })]));
   // Judged off the reference Macs too, where the limits are only readings; it never changes a limit's verdict. Sides that
   // ran at different QoS don't compare: what waits counts its waiting, so a count moves with how the side was scheduled.
   const judged = then && judgeInstructions(now.instructions.map((current, round) => ({ current, base: then.instructions[round] })), [...new Set([...now.uncounted, ...then.uncounted])]);
@@ -643,7 +674,7 @@ export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerp
   } catch (error) {
     regression = error.message;
   }
-  return { now, then, machine, loads, limits, instructions: unlike ? null : instructions, work, lowering: held === established ? refusedLowering(budget, established, now, then, runs) : null, outcome, regression };
+  return { now, then, machine, loads, idle, limits, instructions: unlike ? null : instructions, work, lowering: held === established ? refusedLowering(budget, established, now, then, runs) : null, outcome, regression };
 }
 
 // A task's report is its command's last stdout line; `<bench> judge` reads it on stdin and prints its verdict.

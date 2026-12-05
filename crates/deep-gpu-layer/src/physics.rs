@@ -55,6 +55,8 @@ pub(crate) fn bake(
         if let Some(track) = tracks.get(id) {
             call["track"] = track.clone();
         }
+        let (soft, posed) = written::kept(&w, doc);
+        (call["read"], call["poses"]) = (json!(soft), json!(posed));
         let reply = run.answer(&call).unwrap_or(Value::Null);
         if reply["ok"] != json!(true) {
             return Err(
@@ -74,6 +76,7 @@ pub(crate) fn bake(
             &reply,
             &frames,
             false,
+            Default::default(),
             &mut channels,
         )
         .map_err(

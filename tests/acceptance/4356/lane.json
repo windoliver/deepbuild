@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file brings the debug deep-physics build up to date with cargo (#191's prebuild) and runs it from target/; no file times anything, and each bake is 2.5 s of world or less", "timed": [], "slow": [] }

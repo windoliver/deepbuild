@@ -5,7 +5,7 @@
 //! yet the world check refuses. A point is (x, y) and a turn is about +Z, so every state reads
 //! back with z at 0 and its rotation about +Z.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, HashMap};
 use std::f32::consts::PI;
 
 use deep_canvas_physics::backend::{BodyState, Canonical, Checkpoint, Held, State, FLAT_FIELDS};
@@ -15,7 +15,7 @@ use deep_canvas_physics::occurrence::{built_order, code, Payload, Raw};
 use rapier2d::prelude::*;
 use serde_json::{json, Value};
 
-use crate::refusal;
+use crate::{refusal, Twin};
 
 /// Rapier's cap on a body's turn in one step (its solver's `MAX_ROTATION`), rad.
 const MAX_TURN: f32 = PI / 4.0;
@@ -26,8 +26,9 @@ type Pair = (Key, Key);
 
 /// The world as a step found it: its touching pairs, and each body's sleep, velocity, turn rate
 /// and centre of mass, in the bodies' order.
+#[derive(Default)]
 struct Before {
-    touching: BTreeSet<Pair>,
+    touching: Vec<Pair>,
     bodies: Vec<(bool, Vector, f32, Vector)>,
 }
 
@@ -43,6 +44,9 @@ pub(crate) struct World2 {
     hit_threshold: f32,
     /// What the last step wrote.
     pub(crate) last: Vec<Raw>,
+    uses: HashMap<ColliderHandle, (u32, u32)>,
+    found: Before,
+    pub(crate) twin: Twin,
 }
 
 fn v2(a: [f64; 3]) -> Vector {
@@ -232,13 +236,15 @@ impl World2 {
                     }
                     _ => c,
                 };
-                me.world.insert_collider(c, Some(h));
+                let at = me.world.insert_collider(c, Some(h));
+                me.uses.insert(at, (me.bodies.len() as u32, i as u32));
                 let tag = b.shapes[i].material.as_ref();
                 let tag = tag.and_then(|m| w.contact_materials[m].tag.clone());
                 me.tags.extend(tag.map(|t| ((id.clone(), i as u32), t)));
             }
             me.bodies.push((id.clone(), h));
         }
+        crate::tally("uses");
         if out.is_empty() {
             Ok(me)
         } else {
@@ -262,10 +268,12 @@ impl World2 {
     pub(crate) fn step(&mut self) {
         #[cfg(feature = "test-nan-plant")]
         self.plant_nan();
-        let before = self.before();
+        let mut before = std::mem::take(&mut self.found);
+        self.before(&mut before);
         self.world.step();
         self.step += 1;
         self.last = self.gather(&before);
+        self.found = before;
         let faults = self.nan_faults();
         self.last.extend(faults);
     }
@@ -341,6 +349,7 @@ impl World2 {
                     linear: back(rb.linvel()),
                     angular: [0.0, 0.0, f64::from(rb.angvel() * (180.0 / PI))],
                     contact_impulse: f64::from(impulse.length()),
+                    pushes: Vec::new(),
                     sleeping: rb.is_sleeping(),
                     // #2248: its mass, its energy and the pairs of shape uses it touches.
                     mass: f64::from(rb.mass()),
@@ -383,23 +392,40 @@ impl World2 {
         }
     }
 
-    fn before(&self) -> Before {
+    fn before(&self, out: &mut Before) {
         let touching = self.world.contact_pairs();
         let touching = touching.filter(|p| p.has_any_active_contact());
         let key = |p: &ContactPair| (p.collider1.into_raw_parts(), p.collider2.into_raw_parts());
-        let at = |(_, h): &(String, RigidBodyHandle)| {
-            let rb = &self.world.bodies[*h];
-            (
-                rb.is_sleeping(),
-                rb.linvel(),
-                rb.angvel(),
-                rb.center_of_mass(),
-            )
-        };
-        Before {
-            touching: touching.map(key).collect(),
-            bodies: self.bodies.iter().map(at).collect(),
+        if self.twin != Twin::FlatTouchingKept {
+            out.touching.clear();
         }
+        out.touching.extend(touching.map(key));
+        out.touching.sort_unstable();
+        out.touching.dedup();
+        out.bodies.clear();
+        out.bodies
+            .extend(self.bodies.iter().map(|(_, h)| self.snapshot(*h)));
+    }
+
+    fn snapshot(&self, h: RigidBodyHandle) -> (bool, Vector, f32, Vector) {
+        let rb = &self.world.bodies[h];
+        (
+            rb.is_sleeping(),
+            rb.linvel(),
+            rb.angvel(),
+            rb.center_of_mass(),
+        )
+    }
+
+    fn rebuilt(&self) -> BTreeMap<Key, (&str, u32)> {
+        crate::tally("uses");
+        let mut uses = BTreeMap::new();
+        for (id, h) in &self.bodies {
+            for (i, c) in self.world.bodies[*h].colliders().iter().enumerate() {
+                uses.insert(c.into_raw_parts(), (id.as_str(), i as u32));
+            }
+        }
+        uses
     }
 
     /// What the step that ran since `before` wrote: contacts begun, with a `hit` when one's normal
@@ -407,41 +433,49 @@ impl World2 {
     /// come to rest or woken; and a `fault {kind: speed_cap}` for each body the backend capped.
     fn gather(&self, before: &Before) -> Vec<Raw> {
         let kind = |name: &str| code(name).expect("a physics kind");
-        let mut uses = BTreeMap::new();
-        let mut owner = BTreeMap::new();
-        for (n, (id, h)) in self.bodies.iter().enumerate() {
-            for (i, c) in self.world.bodies[*h].colliders().iter().enumerate() {
-                uses.insert(c.into_raw_parts(), (id.as_str(), i as u32));
-                owner.insert(c.into_raw_parts(), n);
-            }
+        if self.twin == Twin::FlatLookupPerStep {
+            std::hint::black_box(self.rebuilt());
         }
+        let handle = |k: &Key| ColliderHandle::from_raw_parts(k.0, k.1);
+        let use_of = |k: &Key| {
+            let (n, u) = self.uses.get(&handle(k))?;
+            Some((self.bodies[*n as usize].0.as_str(), *u))
+        };
         let row = |name: &str, p: &Pair, payload: Payload| {
-            let ((a, au), (b, bu)) = (uses.get(&p.0)?, uses.get(&p.1)?);
+            let ((a, au), (b, bu)) = (use_of(&p.0)?, use_of(&p.1)?);
             Some(Raw {
                 kind: kind(name),
                 a: a.to_string(),
-                a_use: Some(*au),
+                a_use: Some(au),
                 b: Some(b.to_string()),
-                b_use: Some(*bu),
+                b_use: Some(bu),
                 payload,
             })
         };
-        // A body's velocity at `p` as the step found it.
-        let velocity = |c: &Key, p: Vector| match owner.get(c).map(|n| before.bodies[*n]) {
-            Some((_, v, w, com)) => v + Vector::new(-(p.y - com.y), p.x - com.x) * w,
-            None => Vector::ZERO,
+        let velocity = |c: &Key, p: Vector| {
+            let found = self.uses.get(&handle(c)).map(|(n, _)| {
+                if self.twin == Twin::FlatHitAfterSolve {
+                    self.snapshot(self.bodies[*n as usize].1)
+                } else {
+                    before.bodies[*n as usize]
+                }
+            });
+            match found {
+                Some((_, v, w, com)) => v + Vector::new(-(p.y - com.y), p.x - com.x) * w,
+                None => Vector::ZERO,
+            }
         };
         let arr = |v: Vector| [v.x, v.y, 0.0];
         let mut out = Vec::new();
-        let mut now = BTreeSet::new();
+        let mut stayed = vec![false; before.touching.len()];
         let touching = self.world.contact_pairs();
         for pair in touching.filter(|p| p.has_any_active_contact()) {
             let key = (
                 pair.collider1.into_raw_parts(),
                 pair.collider2.into_raw_parts(),
             );
-            now.insert(key);
-            if before.touching.contains(&key) {
+            if let Ok(i) = before.touching.binary_search(&key) {
+                stayed[i] = true;
                 continue;
             }
             let manifolds = pair.solver_manifolds();
@@ -467,8 +501,8 @@ impl World2 {
             }
             let mut tags: Vec<String> = [key.0, key.1]
                 .iter()
-                .filter_map(|k| uses.get(k))
-                .filter_map(|(id, u)| self.tags.get(&(id.to_string(), *u)).cloned())
+                .filter_map(|k| use_of(k))
+                .filter_map(|(id, u)| self.tags.get(&(id.to_string(), u)).cloned())
                 .collect();
             tags.sort();
             tags.dedup();
@@ -481,8 +515,10 @@ impl World2 {
             };
             out.extend(row("hit", &key, hit));
         }
-        let ended = before.touching.difference(&now);
-        out.extend(ended.filter_map(|p| row("contact_end", p, Payload::None)));
+        if self.twin != Twin::FlatTouchingKept {
+            let gone = before.touching.iter().zip(&stayed).filter(|(_, s)| !**s);
+            out.extend(gone.filter_map(|(p, _)| row("contact_end", p, Payload::None)));
+        }
         let p = &self.world.integration_parameters;
         let (most, turn) = (p.max_linear_velocity(), MAX_TURN / p.dt);
         for ((id, h), (slept, v0, w0, _)) in self.bodies.iter().zip(&before.bodies) {

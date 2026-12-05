@@ -21,7 +21,7 @@ const LIMITS = process.platform === 'darwin' ? { build: 4, 'bay-pair': 1, test: 
 const CLASSES = Object.keys(LIMITS);
 const SLOTS = { ...LIMITS, watch: 1 };
 const POLL_MS = 200, LEND_MS = 1_000;
-// A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours. And the minutes a drained top-level timed request stops the machine for a load at or above the cores before it stands aside (#3934).
+// A CLI grant's default bound, in minutes: the longest full run seen on the Spark was about 9 hours. And the minutes a drained top-level timed request stops the machine with under half the cores idle before it stands aside (#3934, #4609).
 const HOLD = 720, ASIDE_MIN = 5;
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
@@ -383,11 +383,11 @@ function grantable(table, procs, request, seen) {
     return (!request.disk || freeDisk() >= request.disk) && roomForTest(slots, seen, Date.now(), true);
   }
   const inWay = blockers(table, procs, request).length > 0;
-  // A top-level request waits for load below the cores, as the log shows. A nested one, in a chain that holds a grant
-  // and waits on it, doesn't, so two nested chains finish in their waits on a loaded machine. A top-level one that no holder blocks, still at a load of the cores after the bound, stands aside: the load is outside's, and no drain lowers it. It drains again once the load is below the cores with a holder in its way (#3934).
+  // A top-level request waits for half the cores or more idle over five seconds, the load a reading only (#4609). A nested one, in a chain that holds a grant
+  // and waits on it, doesn't, so two nested chains finish in their waits on a loaded machine. A top-level one that no holder blocks, still short of idle cores after the bound, stands aside: the work is outside's, and no drain lowers it. It drains again once half the cores are idle with a holder in its way (#3934).
   if (request.nested) return !inWay;
-  const load = loadavg()[0], cores = cpus().length, now = Date.now();
-  if (load < cores) {
+  const load = loadavg()[0], cores = cpus().length, now = Date.now(), idle = idleOver(now);
+  if (idle !== null && 2 * idle >= 1000 * cores) {
     if (request.aside && inWay) log({ event: 'drain', class: 'timed', id: request.id, pid: request.pid });
     delete request.aside;
     delete request.drained;
@@ -396,13 +396,34 @@ function grantable(table, procs, request, seen) {
   if (inWay && !request.aside) delete request.drained;
   else if (!request.aside && now - (request.drained ??= now) >= (process.env.DEEP_THROTTLE_ASIDE_MIN !== undefined && own() ? Number(process.env.DEEP_THROTTLE_ASIDE_MIN) : ASIDE_MIN) * 60_000) {
     request.aside = true;
-    log({ event: 'aside', class: 'timed', id: request.id, pid: request.pid, load, cores });
+    log({ event: 'aside', class: 'timed', id: request.id, pid: request.pid, load, idle: idle === null ? null : idle / 1000, cores });
   }
   return false;
 }
 
 // The holders the last timed request to time out waited on, or a stalled one's of its class, for its INCONCLUSIVE line.
 let blocked = [];
+
+/** Each CPU's ticks, busy and in all, as os.cpus() counts them. */
+const ticks = () => cpus().map(({ times }) => ({ busy: times.user + times.nice + times.sys + times.irq, all: times.user + times.nice + times.sys + times.irq + times.idle }));
+const busyBetween = (first, last) => Math.round(1000 * last.reduce((sum, now, k) => sum + (now.all > first[k].all ? (now.busy - first[k].busy) / (now.all - first[k].all) : 0), 0));
+const IDLE_MS = 5_000;
+let looked = [];
+function idleOver(now) {
+  let read;
+  try {
+    read = ticks();
+  } catch {
+    return null;
+  }
+  if (!read.length || read.some(({ busy, all }) => !Number.isFinite(busy) || !Number.isFinite(all))) return null;
+  looked.push({ at: now, read });
+  const from = looked.findLastIndex(({ at }) => now - at >= IDLE_MS);
+  if (from < 0) return null;
+  looked = looked.slice(from);
+  const first = looked[0].read;
+  return first.length === read.length ? 1000 * read.length - busyBetween(first, read) : null;
+}
 
 /**
  * Takes a grant of `cls`, waiting at most `wait` minutes; null when none came, or an ENOSPC marked `waited` thrown when
@@ -716,13 +737,59 @@ function gpuClients() {
   for (const line of listing.stdout.split('\n')) {
     const object = line.match(/\+-o .*<class [^,]+, id (0x[0-9a-f]+)/);
     if (object) entry = { id: object[1], ns: 0 };
-    const creator = line.match(/"IOUserClientCreator" = "pid (\d+),/);
-    if (creator && entry.id) clients.set(entry.id, Object.assign(entry, { pid: Number(creator[1]) }));
+    const creator = line.match(/"IOUserClientCreator" = "pid (\d+), ?(.*?)"?\s*$/);
+    if (creator && entry.id) clients.set(entry.id, Object.assign(entry, { pid: Number(creator[1]), command: creator[2] }));
     const usage = line.match(/"AppUsage" = \((.*)\)/);
     if (usage && entry.id) entry.ns = [...usage[1].matchAll(/"accumulatedGPUTime"=(\d+)/g)].reduce((sum, [, ns]) => sum + Number(ns), 0);
   }
   if (!clients.size) throw Error('ioreg listed no GPU client');
   return clients;
+}
+export function gpuMark() {
+  const at = performance.now();
+  try {
+    return { at, clients: gpuClients() };
+  } catch (error) {
+    return { at, unread: error.message };
+  }
+}
+export function gpuOthersSince(mark) {
+  let clients, procs;
+  try {
+    if (mark.unread) throw Error(mark.unread);
+    clients = gpuClients();
+    procs = processes({ fresh: true });
+  } catch (error) {
+    return { unread: error.message };
+  }
+  const used = new Map();
+  for (const [id, { pid, ns, command }] of clients) {
+    if (chain(procs, pid).includes(process.pid)) continue;
+    const before = mark.clients.get(id)?.ns ?? 0;
+    const at = used.get(pid) ?? { command, ns: 0 };
+    used.set(pid, { command, ns: at.ns + (ns >= before ? ns - before : ns) });
+  }
+  const seconds = [...used.values()].reduce((sum, { ns }) => sum + ns, 0) / 1e9;
+  const top = [...used.values()].filter(({ ns }) => ns > 0).sort((a, b) => b.ns - a.ns)[0];
+  return { share: seconds / ((performance.now() - mark.at) / 1000), seconds, ...top && { top: { command: top.command, seconds: top.ns / 1e9 } } };
+}
+export function gpuUngranted(from, to) {
+  let lines;
+  try {
+    lines = readFileSync(join(folder(), 'load.log'), 'utf8').split('\n');
+  } catch {
+    lines = [];
+  }
+  const taken = lines.flatMap((line) => {
+    try {
+      const entry = JSON.parse(line);
+      return Date.parse(entry.at) >= Date.parse(from) && Date.parse(entry.at) <= Date.parse(to) ? [entry] : [];
+    } catch {
+      return [];
+    }
+  });
+  const read = taken.filter((entry) => typeof entry.outside?.gpu === 'number');
+  return { seconds: seconds(read.reduce((sum, entry) => sum + Math.round(1000 * entry.outside.gpu), 0)), samples: read.length, unread: taken.length - read.length };
 }
 // The GPU clients at the last read made: a client's change is from there, so a read that wasn't made loses nothing.
 let gpuBefore = null;
@@ -766,9 +833,6 @@ function compilesAsked(procs, byTree) {
   }
   return new Map(compiles.filter(([, key]) => clients.has(key)).map(([pid, key]) => [pid, clients.get(key)]));
 }
-
-/** Each CPU's ticks, busy and in all, as os.cpus() counts them. */
-const ticks = () => cpus().map(({ times }) => ({ busy: times.user + times.nice + times.sys + times.irq, all: times.user + times.nice + times.sys + times.irq + times.idle }));
 
 /**
  * One sample: the load, the cores, and each running process's CPU, by ps, under the outermost held grant whose holder
@@ -876,7 +940,7 @@ function sample() {
   const waiting = Object.fromEntries(CLASSES.map((cls) => [cls, 0]));
   for (const request of requests) if (Object.hasOwn(waiting, request.class) && procs.get(request.pid)?.start === request.start) waiting[request.class] += 1;
   // Each CPU's share of busy ticks over the sample's wait and reads, in thousandths of a core; the rest is idle.
-  const busy = Math.round(1000 * ticks().reduce((sum, now, k) => sum + (now.all > first[k].all ? (now.busy - first[k].busy) / (now.all - first[k].all) : 0), 0));
+  const busy = busyBetween(first, ticks());
   const counted = (mine) => ({ ...shares(mine), ...!unread && { gpu: seconds(mine.gpu) }, ...threads && { procs: mine.procs, threads: mine.threads, runnable: mine.runnable } });
   return {
     ...reading,

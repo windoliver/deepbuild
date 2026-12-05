@@ -10,6 +10,12 @@
     }
   },
   "when": "2026-12-01T08:06:24+00:00",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
   "screenshots": {
     "lit-recording.mp4": "56cd2b5cbb5b1b7f161ede7c481a19ba169516622f6e5c195df90950e622ebb8",
     "lit-still-0.png": "68dfabe0b28d4aa31078d43492deb5a2b8a6093bb9dd20e3249d68198da826ec",

@@ -1,0 +1,93 @@
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+use serde_json::{json, Value};
+
+const ACCESS_CODES: [&str; 6] = [
+    "access.rebind",
+    "access.hold",
+    "access.caption",
+    "access.text",
+    "access.color",
+    "access.motion",
+];
+
+#[test]
+fn the_dump_lists_the_actions_controls_toggle_with_its_default_none() {
+    let dir = std::env::temp_dir().join(format!("deep-show-access-{}", std::process::id()));
+    let status = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .args(["kinds", "--dump"])
+        .arg(&dir)
+        .status()
+        .expect("deep-show starts");
+    assert!(status.success());
+    let file = std::fs::read_dir(&dir)
+        .expect("the dump folder")
+        .next()
+        .expect("one dump")
+        .expect("an entry")
+        .path();
+    let dump: Value =
+        serde_json::from_slice(&std::fs::read(file).expect("the dump")).expect("JSON");
+    let _ = std::fs::remove_dir_all(&dir);
+    let controls = dump["registries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|r| r["name"] == "control@1")
+        .expect("the dump lists control@1");
+    let actions = controls["entries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|e| e["name"] == "actions")
+        .expect("control@1 lists actions");
+    let fields = actions["fields"].as_array().expect("fields");
+    let toggle = fields.iter().find(|f| f["name"] == "toggle");
+    let toggle = toggle.unwrap_or_else(|| panic!("actions lists toggle: {fields:?}"));
+    assert_eq!(toggle["type"], json!("string"));
+    assert_eq!(toggle["default"], json!("none"));
+}
+
+#[test]
+fn the_check_kind_slot_lists_access_game_with_its_codes() {
+    let evidence =
+        std::env::temp_dir().join(format!("deep-show-access-run-{}", std::process::id()));
+    let scenario = json!({
+        "evidence": evidence,
+        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "processes": [{"pid": 3002, "ppid": 1, "start": 3000}],
+        "panels": {"main": {"rect": [0, 0, 640, 360]}},
+        "docs": {},
+        "installed": [
+            {"slot": "check.kind@1", "fill": "access.game", "codes": ACCESS_CODES, "kit": {"verdict": "PASS"}},
+            {"slot": "check.kind@1", "fill": "side.feel", "codes": ["side.feel"], "kit": {"verdict": "PASS"}},
+        ],
+        "calls": [{"call": "deep_kinds", "op": "list", "registry": "check.kind@1"}],
+    });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .arg("run")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-show starts");
+    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
+    let out = child.wait_with_output().expect("deep-show exits");
+    let _ = std::fs::remove_dir_all(&evidence);
+    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON line");
+    assert_eq!(answer["ok"], json!(true), "{answer}");
+    let reply = &answer["replies"][0];
+    let slot = reply["registries"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|r| r["name"] == "check.kind@1")
+        .unwrap_or_else(|| panic!("the listing holds check.kind@1: {reply}"));
+    let fills = slot["fills"].as_array().expect("fills");
+    let codes_of = |name: &str| {
+        let f = fills.iter().find(|f| f["name"] == name);
+        f.unwrap_or_else(|| panic!("check.kind@1 lists {name}: {fills:?}"))["codes"].clone()
+    };
+    assert_eq!(codes_of("access.game"), json!(ACCESS_CODES));
+    assert_eq!(codes_of("side.feel"), json!(["side.feel"]));
+}

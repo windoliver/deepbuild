@@ -429,7 +429,7 @@ export class SessionState {
    * its session.gone, lease or not (#992). Only a process two of its hooks named is watched. A process is checked each tick, and its start time, which tells a reused
    * ID apart, every half minute; a ps that fails proves nothing.
    */
-  async goneSessions(): Promise<void> {
+  async goneSessions(): Promise<boolean> {
     const now = Date.now();
     // An agent the last hub watched, whose session no hook has brought to this one yet.
     for (const [id, cursor] of [...this.options.transcripts().cursors]) {
@@ -470,6 +470,7 @@ export class SessionState {
       this.endedOrder.add(session.id);
       this.forgetEnded();
     }
+    return [...this.options.transcripts().cursors.values()].some((c) => c.watch) || [...this.sessions.values()].some((s) => !s.ended && s.pid && s.watched);
   }
 
   /**
@@ -505,9 +506,10 @@ export class SessionState {
    * end: the rollout is copied from there and the session ends as a SessionEnd ends it (#342). An interrupted session's Archive
    * ends it too. One whose rollout is back where it was has been unarchived, and goes on.
    */
-  async archivedThreads(): Promise<void> {
+  async archivedThreads(): Promise<boolean> {
+    const watching = [...this.sessions.values()].some((s) => !s.ended || s.interrupted);
     const open = [...this.sessions.values()].filter((s) => (!s.ended || s.interrupted) && !existsSync(s.transcript));
-    if (!open.length) return;
+    if (!open.length) return watching;
     const archived = await this.options.services.archivedSessions!();
     for (const session of open) {
       if (!archived.has(letters(session.id)) || (session.ended && !session.interrupted)) continue;
@@ -519,6 +521,7 @@ export class SessionState {
       this.endedOrder.add(session.id);
       this.forgetEnded();
     }
+    return watching;
   }
 
   /**
@@ -1136,7 +1139,8 @@ export class SessionState {
     const raw: RecordStore['raw'] = (q, values) => this.options.services.record.raw(q, values);
     // A reader sees a session whose events it may see (#1337); a session that ended without a turn ending settles there.
     const visible = seen ? ` AND id IN (SELECT session_id FROM events WHERE session_id IS NOT NULL${seen})` : '';
-    const table = `(SELECT sessions.*, coalesce(ended_log_pos, (SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))) AS settled_at FROM sessions WHERE 1${visible})`;
+    const ended = "(SELECT max(log_pos) FROM events WHERE session_id = sessions.id AND kind IN ('session.start', 'session.end') AND kind = 'session.end' AND log_pos > coalesce(sessions.status_at, 0))";
+    const table = `(SELECT sessions.*, ended_log_pos AS settled_at FROM sessions WHERE ended_log_pos IS NOT NULL${visible} UNION ALL SELECT sessions.*, ${ended} AS settled_at FROM sessions WHERE ended_log_pos IS NULL${visible})`;
     const older = (at: { at: number; id: string }) => ['settled_at IS NOT NULL AND (settled_at < ? OR (settled_at = ? AND id < ?))', [at.at, at.at, at.id]] as const;
     const from = params.page === undefined ? undefined : cursorAt(params.page);
     let found: Record<string, unknown>[];

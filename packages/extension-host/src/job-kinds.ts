@@ -18,6 +18,8 @@ export interface JobKind {
   output_checks: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
+  runner?: boolean;
+  outside?: boolean;
 }
 /** A weight file an open model's tool runs, by its name on the host and its hash (#1924). */
 export interface Weight { name: string; sha256: string }
@@ -133,7 +135,9 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (!Array.isArray(k.output_checks) || !k.output_checks.every((c) => typeof c === 'string' && c)) throw Error(`the job kind ${kind} lists its output checks by check kind`);
   const core = isPlain(k.qualification) ? k.qualification.core : undefined;
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
-  if (!fixtures.length && core === undefined) throw Error(`the job kind ${kind} declares no qualification fixtures`);
+  if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
+  if (k.outside !== undefined && typeof k.outside !== 'boolean') throw Error(`the job kind ${kind}'s outside is true for a kind whose tools you install`);
+  if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
   for (const f of fixtures as Partial<JobFixture>[]) {
     if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !texts(f.expect)) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs (as text or {base64}) and expected outputs as text`);
     try {

@@ -105,6 +105,8 @@ One page per module topic. Each decision names the file and the symbol it govern
 - [0065](0065-config-eval-cases.md): config-eval's tool cases: their model, repeats and runs at once, which edits run every case, a case that isn't one, a merged case the change rewrites, the case's agent and what it must have read, the answering server's tunnels, and the hosted refusal
 - [0066](0066-remote-starts-root-plan-folders-and-followers.md): a remote start and its read-back take turns on the runs folder's lock, a start with no state is read from its unit, a root plan's folder is root's alone and its run is handed back to the sudo user's own group with its shell's PID, and one follower per run is stopped by its PID and start time
 - [0067](0067-film-motion-readings.md): the `film.motion` check kind: what a reading samples and projects, a stretch by flicks, the net beside the sampled peak
+- [0069](0069-access-game-reads-data.md): the `access.game` check kind: the replica reports and the plug-in judges, which run judges what, the look it reads, the color, size and tier thresholds, text sizes, captions, reduced motion's flashes and shakes, and its frames as evidence
+- [0078](0078-flow-ribbons.md): flow ribbons: what a 3D flow expands into, where its width and dashes are read, and why items keep anchors
 
 ## Open
 

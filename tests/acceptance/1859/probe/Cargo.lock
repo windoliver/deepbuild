@@ -1067,6 +1067,14 @@ name = "gpui-pre-macos"
 version = "0.3.14"
 
 [[patch.unused]]
+name = "gpui-pre-windows"
+version = "0.3.14"
+
+[[patch.unused]]
+name = "nalgebra"
+version = "0.35.0"
+
+[[patch.unused]]
 name = "parry2d"
 version = "0.31.1"
 
@@ -1091,13 +1099,16 @@ name = "rapier3d"
 version = "0.36.1"
 
 [[patch.unused]]
-name = "rquickjs"
-version = "0.12.9"
-source = "git+https://github.com/longbridge/gpui-kit?rev=1676826d9d49b90f4d7b6808b69924f58796f6f1#1676826d9d49b90f4d7b6808b69924f58796f6f1"
+name = "resvg"
+version = "0.45.1"
 
 [[patch.unused]]
 name = "symphonia-codec-vorbis"
 version = "0.6.1"
+
+[[patch.unused]]
+name = "tiny-skia"
+version = "0.11.4"
 
 [[patch.unused]]
 name = "mitex-spec"

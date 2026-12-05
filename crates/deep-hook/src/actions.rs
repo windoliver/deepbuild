@@ -40,11 +40,11 @@ fn supported() -> Value {
     let alone = McpMetaProtocolVersion::ALL
         .iter()
         .rev()
-        .map(|v| v.to_json());
+        .map(|v| text(v.as_str()));
     let held = McpHandshakeProtocolVersion::ALL
         .iter()
         .rev()
-        .map(|v| v.to_json());
+        .map(|v| text(v.as_str()));
     Value::Array(alone.chain(held).collect())
 }
 
@@ -117,6 +117,25 @@ fn object(members: Vec<(&str, Value)>) -> Value {
             .map(|(k, v)| (k.to_string(), v))
             .collect(),
     )
+}
+fn with_next(error: Value, next: Option<Value>) -> Value {
+    match (error, next) {
+        (Value::Object(mut members), Some(next)) => {
+            members.push(("next".to_string(), next));
+            Value::Object(members)
+        }
+        (error, _) => error,
+    }
+}
+fn without_next(value: Value) -> (Value, Option<Value>) {
+    match value {
+        Value::Object(members) => {
+            let (next, rest): (Vec<_>, Vec<_>) =
+                members.into_iter().partition(|(k, _)| k == "next");
+            (Value::Object(rest), next.into_iter().next().map(|(_, v)| v))
+        }
+        other => (other, None),
+    }
 }
 fn text(s: &str) -> Value {
     Value::String(s.to_string())
@@ -364,8 +383,9 @@ impl Hub {
                 let (id, reply) = match parse(line) {
                     Ok(reply) => {
                         let id = string(member(&reply, "id")).to_string();
+                        let next = member(&reply, "next").cloned();
                         match (taken(&reply, "error"), taken(&reply, "result")) {
-                            (Some(at), _) => (id, Reply::Refused(take(reply, at))),
+                            (Some(at), _) => (id, Reply::Refused(with_next(take(reply, at), next))),
                             (None, Some(at)) => (id, Reply::Result(take(reply, at))),
                             (None, None) => (id, Reply::Result(Value::Null)),
                         }
@@ -804,12 +824,12 @@ pub fn serve(rest: &[String]) -> ExitCode {
                             McpHandshakeProtocolVersion::ALL
                                 [McpHandshakeProtocolVersion::ALL.len() - 1],
                         )
-                        .to_json();
+                        .as_str();
                     send(
                         &id,
                         "result",
                         object(vec![
-                            ("protocolVersion", version),
+                            ("protocolVersion", text(version)),
                             ("capabilities", capabilities()),
                             ("serverInfo", info()),
                             // #2897: what a client that loads tools by search reads at the start.
@@ -940,14 +960,26 @@ pub fn serve(rest: &[String]) -> ExitCode {
                             }
                         };
                         // A plug-in action that started and failed is an error the agent sees, with its report (#363).
+                        let (value, next) = if ok { (value, None) } else { without_next(value) };
                         let status = string(member(&value, "status"));
                         let failed = ok && ((!deep && status == "failed") || (name == "deep_env" && status == "BLOCKED"));
                         let content = object(vec![
                             ("type", text("text")),
                             ("text", Value::String(ordered(&value))),
                         ]);
+                        let mut blocks = vec![content];
+                        if let Some(next) = next {
+                            blocks.push(object(vec![
+                                ("type", text("resource")),
+                                ("resource", object(vec![
+                                    ("uri", text("deep://next")),
+                                    ("mimeType", text("application/json")),
+                                    ("text", Value::String(ordered(&object(vec![("next", next)])))),
+                                ])),
+                            ]));
+                        }
                         let mut result = vec![
-                            ("content", Value::Array(vec![content])),
+                            ("content", Value::Array(blocks)),
                             ("isError", Value::Bool(!ok || failed)),
                         ];
                         if ok {

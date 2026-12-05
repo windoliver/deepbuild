@@ -30,6 +30,7 @@ pub struct Host<'a> {
     pub fired: &'a dyn Fn(&Value) -> Vec<Fired>,
     pub modules_first: bool,
     pub whole_transform: bool,
+    pub planted: deep_canvas_physics::Planted,
     pub assets: Option<deep_physics_rapier::source::Assets<'a>>,
     pub pool: Option<(&'a dyn Pool, usize)>,
 }
@@ -40,15 +41,22 @@ impl Default for Host<'_> {
             fired: &|_| Vec::new(),
             modules_first: false,
             whole_transform: false,
+            planted: deep_canvas_physics::Planted::default(),
             assets: None,
             pool: None,
         }
     }
 }
 
-pub fn bakes(pool: Option<(&dyn Pool, usize)>, calls: &[Value]) -> Vec<Value> {
+pub fn bakes(
+    pool: Option<(&dyn Pool, usize)>,
+    calls: &[Value],
+    planted: deep_canvas_physics::Planted,
+) -> Vec<Value> {
     let answer = |call: &Value| {
-        let run = Run::new(None).expect("the unplanted runner");
+        let run = Run::new(None)
+            .expect("the unplanted runner")
+            .planting(planted);
         run.answer(call).unwrap_or(Value::Null)
     };
     let Some((pool, threads)) = pool else {
@@ -83,17 +91,7 @@ pub fn steps_of(form: &Value, world: &Value, transport: i64, step: i64) -> i64 {
     (span_of(form, world, transport) + step - 1) / step
 }
 
-/// The readings `form`'s mark-set columns read of world `id` (`<id>.<ID>.<read>`), each baked
-/// from the body's state after every step in the shape the core's column view folds: one vec3
-/// element, held between steps, each step that changes it with the range it hands the view. A
-/// reading of no body of the world is left to the view, which names it; a read this host can't
-/// bake from a body's states is refused, naming #2248.
-pub fn readings(
-    form: &Value,
-    id: &str,
-    w: &World,
-    bodies: &Value,
-) -> Result<Map<String, Value>, Value> {
+fn named(form: &Value, id: &str) -> std::collections::BTreeSet<String> {
     let mut named = std::collections::BTreeSet::new();
     for p in form["items"]
         .as_object()
@@ -115,8 +113,45 @@ pub fn readings(
             }
         }
     }
+    named
+}
+
+pub fn kept_series(
+    form: &Value,
+    id: &str,
+    w: &World,
+    planted: deep_canvas_physics::Planted,
+) -> (Value, Value) {
+    let (soft, mut posed) = written::kept(w, form);
+    let mut read: std::collections::BTreeSet<String> = named(form, id)
+        .iter()
+        .filter_map(|n| Some(n[id.len() + 1..].rsplit_once('.')?.0.to_string()))
+        .filter(|b| w.bodies.contains_key(b))
+        .collect();
+    read.extend(soft);
+    let every = || w.bodies.keys().cloned().collect();
+    if planted.is("play_bake_keeps_every_body") {
+        read = every();
+    }
+    if planted.is("play_bake_poses_only") {
+        (read, posed) = (Default::default(), every().into_iter().collect());
+    }
+    (json!(read), json!(posed))
+}
+
+/// The readings `form`'s mark-set columns read of world `id` (`<id>.<ID>.<read>`), each baked
+/// from the body's state after every step in the shape the core's column view folds: one vec3
+/// element, held between steps, each step that changes it with the range it hands the view. A
+/// reading of no body of the world is left to the view, which names it; a read this host can't
+/// bake from a body's states is refused, naming #2248.
+pub fn readings(
+    form: &Value,
+    id: &str,
+    w: &World,
+    bodies: &Value,
+) -> Result<Map<String, Value>, Value> {
     let mut out = Map::new();
-    for name in named {
+    for name in named(form, id) {
         let Some((body, read)) = name[id.len() + 1..].rsplit_once('.') else {
             continue;
         };
@@ -222,34 +257,37 @@ pub fn inline(
             break;
         }
         let fired = (host.fired)(form);
-        let kept = match crate::derive::kept(form, id, &w, core, &fired, host.modules_first) {
-            Ok(k) => k,
-            Err(r) => {
-                stopped = Some(refused(
-                    id,
-                    json!([{"code": r.code, "path": r.path, "what": r.what}]),
-                ));
-                break;
-            }
-        };
+        let kept =
+            match crate::derive::kept(form, id, &w, core, &fired, host.modules_first, host.planted)
+            {
+                Ok(k) => k,
+                Err(r) => {
+                    stopped = Some(refused(
+                        id,
+                        json!([{"code": r.code, "path": r.path, "what": r.what}]),
+                    ));
+                    break;
+                }
+            };
         let step = step_flicks(&w);
         // #525: over its own span; its inputs the ones the core input track derives (#522).
         let steps = steps_of(form, doc, span, step);
         let mut call = json!({"call": "bake", "scene": &*scene, "world": id, "steps": steps, "frame_rate": rate,
                           "track": crate::derive::track_of(&kept)});
+        (call["read"], call["poses"]) = kept_series(form, id, &w, host.planted);
         if deep_canvas_physics::plot::plots(form) {
             call["values"] = json!(true);
         }
         baking.push((id, w, call));
     }
     let calls: Vec<Value> = baking.iter().map(|(_, _, c)| c.clone()).collect();
-    for ((id, w, _), reply) in baking.iter().zip(bakes(host.pool, &calls)) {
+    for ((id, w, _), reply) in baking.iter().zip(bakes(host.pool, &calls, host.planted)) {
         if reply["ok"] != json!(true) {
             return Err(Box::new(refused(id, reply)));
         }
         let rows = reply["occurrences"].as_array().cloned().unwrap_or_default();
         lists.insert(format!("{id}.occurrences"), json!(timed(&rows, w)));
-        output_channels(id, w, &reply, &frames, whole, &mut channels)
+        output_channels(id, w, &reply, &frames, whole, host.planted, &mut channels)
             .map_err(|e| refused(id, e))?;
         arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
         arrays.extend(written::arrays(id, w, form, &reply));
@@ -281,7 +319,7 @@ pub fn inline(
             doc.insert("sampled".into(), Value::Object(sampled));
         }
     }
-    deep_canvas_physics::plot::write(form, 0);
+    deep_canvas_physics::plot::write(form, 0, None);
     Ok(())
 }
 

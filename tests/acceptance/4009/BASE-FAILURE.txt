@@ -1,0 +1,31 @@
+Expected failures at the base commit 513165b9d (reasoned from the base source; the suite was not run at the base, see the report).
+
+reference.test.ts
+  #4009.29b97315 steps_reference ... within 1e-4 on every value
+    The base op table (crates/deep-canvas/src/steps.rs TABLE) has none of the nine new steps, so steps_reference
+    returns no row for them: "each new step against its CPU reference" lists "voronoi_3d@1: no reference run" and
+    the eight others.
+  #4009.29b97315 each procedural step and variant ...
+    check_operator refuses every case with operator_unknown_op ("voronoi_3d@1 is not in the op table
+    (gpu.step@1)"), so "voronoi_3d f1 checks and runs" expects 'accepted' and receives 'refused'.
+
+caps.test.ts
+  #4009.f7d1594c fbm_3d with 12 octaves ...
+    fbm_3d@1 is unknown at the base, so the 8-octave control is refused with operator_unknown_op: "fbm_3d with
+    8 octaves checks" expects 'accepted' and receives 'refused'. No op.octaves_cap or op.ramp_stops_cap code
+    exists at the base.
+
+cost.test.ts
+  #4009.250ce72c op_table lists each new step ...
+    "every new step is a public op_table entry with a weight and fetches" lists all nine names.
+  #4009.250ce72c triplanar_sample repeated past ... 16 material fetches ...
+    op_table has no triplanar_sample@1, so "triplanar_sample counts its fetches" expects > 0 and receives 0.
+  #4009.250ce72c fbm_3d at 8 octaves repeated past its declared ALU cost ...
+    "one fbm_3d checks" expects 'accepted' and receives 'refused' (operator_unknown_op).
+
+planted.test.ts
+  #4009.61fb5806 under the planted voronoi_trig_hash ...
+    The unplanted half fails first: check_operator refuses voronoi_3d@1 with operator_unknown_op. The planted
+    name is also unknown at the base: deep-gpu run --planted voronoi_trig_hash exits 2 with bad_input.
+
+Off macOS every test fails with "INCONCLUSIVE: the GPU layer runs on macOS's Metal device; ...".

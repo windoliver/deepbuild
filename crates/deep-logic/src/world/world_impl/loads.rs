@@ -167,6 +167,7 @@ impl World {
             asked: None,
             // The restore wrote every page.
             dirty: (0..pages).collect(),
+            table: Vec::new(),
             kdirty: (0..pages).collect(),
             rdirty: (0..pages).collect(),
             stored: Vec::new(),

@@ -8,8 +8,9 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
-import { fingerprint, judgeLimit, references } from '../scripts/benchmark.mjs';
-import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, judgeDrawFinish, judgeFloor, loadsOf, named, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
+import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
+import { gpuMark, gpuOthersSince } from '../scripts/throttle.mjs';
+import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, gpuTime, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, othersOf, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
 import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
@@ -356,16 +357,16 @@ workloads.class = () => {
       if (first.sessions[0]?.state !== 'live') throw Error(`${cls}: the fixture isn't live: ${JSON.stringify(first.sessions[0]).slice(0, 800)}`);
     }
     // The five warm runs share one deep-gpu process, so each carries the one-minute load at that process's start and end (#2870).
-    const loadStart = loadavg()[0];
+    const loadStart = loadavg()[0], mark = idleMark(), gpu = gpuMark();
     const runs = liveCalls(dir, Array.from({ length: 5 }, () => ({ docs: [doc], frames: WARM_UP + WARM_FRAMES })));
-    const loadEnd = loadavg()[0];
+    const loadEnd = loadavg()[0], idle = idleSince(mark), gpu_others = gpuOthersSince(gpu);
     // #140: the seams' backends that drew the frames, as the live view names them.
     report.backends = runs[0]?.backends;
     report.warm = {
       limits: CLASS_LIMITS[cls],
       runs: runs.map((r) => {
         const frames = r.frames.slice(WARM_UP);
-        return { frames: frames.length, gpu_p95_ms: p95(frames.map((f) => f.gpu_ms)), cpu_p95_ms: p95(frames.map((f) => f.cpu_ms)), loadStart, loadEnd };
+        return { frames: frames.length, gpu_p95_ms: p95(frames.map((f) => f.gpu_ms)), cpu_p95_ms: p95(frames.map((f) => f.cpu_ms)), loadStart, loadEnd, idle, gpu_others };
       }),
     };
     if (!warmOnly) {
@@ -580,7 +581,7 @@ workloads.judge = () => {
   for (const key of ['gpu', 'cpu']) {
     const limit = limits[`${key}_ms`];
     warm[key] = limit === null ? { status: 'PASS', reason: `the ${cls} class has no frame cap` }
-      : judgeLimit({ limit, runs: warmRuns.map((r) => r[`${key}_p95_ms`]), fingerprint: current.fingerprint, loads: loadsOf(warmRuns) });
+      : judgeLimit({ limit, runs: warmRuns.map((r) => r[`${key}_p95_ms`]), fingerprint: current.fingerprint, loads: loadsOf(warmRuns), idle: idleOf(warmRuns), ...key === 'gpu' && { others: othersOf(warmRuns) } });
   }
   const statuses = Object.values(warm).map((v) => v.status);
   let status = statuses.includes('FAIL') ? 'FAIL' : statuses.every((s) => s === 'PASS') ? 'PASS' : 'INCONCLUSIVE';
@@ -628,8 +629,8 @@ workloads['cell-grid-60hz'] = terminal(true);
 const runs = (once) => {
   once(true);
   return Array.from({ length: RUNS }, () => {
-    const loadStart = loadavg()[0];
-    return { ...once(false), loadStart, loadEnd: loadavg()[0] };
+    const loadStart = loadavg()[0], mark = idleMark(), gpu = gpuMark();
+    return { ...once(false), loadStart, loadEnd: loadavg()[0], idle: idleSince(mark), gpu_others: gpuOthersSince(gpu) };
   });
 };
 const toolchain = () => spawnSync('rustc', ['-V'], { cwd: root, encoding: 'utf8' }).stdout.trim();
@@ -1020,7 +1021,7 @@ function judgeEfficiency(current) {
   const { targets } = JSON.parse(budgetsText(join(root, 'benchmarks', 'budgets.json'))).tasks.find((t) => t.id === task);
   const judged = {};
   const reasons = [];
-  const loads = loadsOf(current.runs ?? []);
+  const loads = loadsOf(current.runs ?? []), idle = idleOf(current.runs ?? []);
   for (const [name, limit] of Object.entries(targets)) {
     const values = (current.runs ?? []).map(EFFICIENCY[task][name]);
     const why = (current.runs ?? []).map((r) => unjudged[name]?.(r)).find(Boolean);
@@ -1036,11 +1037,11 @@ function judgeEfficiency(current) {
         ? (values.some((v) => v > limit) ? { status: 'FAIL', limit, runs: values } : { status: 'PASS', limit, runs: values })
         : { status: 'BLOCKED', limit, runs: values, reason: `a count is judged on five runs, got ${JSON.stringify(values)}` };
     } else if (FLOORS.has(name)) {
-      verdict = judgeFloor({ limit, runs: values, fingerprint: current.fingerprint, loads });
+      verdict = judgeFloor({ limit, runs: values, fingerprint: current.fingerprint, loads, idle });
     } else if (task === 'canvas-gpu-draw-finish') {
-      verdict = judgeDrawFinish({ limit, runs: values, fingerprint: current.fingerprint, loads });
+      verdict = judgeDrawFinish({ limit, runs: values, fingerprint: current.fingerprint, loads, idle });
     } else {
-      verdict = judgeLimit({ limit, runs: values, fingerprint: current.fingerprint, loads });
+      verdict = judgeLimit({ limit, runs: values, fingerprint: current.fingerprint, loads, idle, ...gpuTime(name) && { others: othersOf(current.runs ?? []) } });
     }
     if (verdict.status === 'FAIL') {
       verdict.reason = [`${name} ${FLOORS.has(name) ? 'under' : 'over'} ${limit}`, ...(named[name]?.(current.runs, limit) ?? [verdict.reason])].join('; ');

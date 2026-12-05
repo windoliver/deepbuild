@@ -56,6 +56,7 @@ pub(crate) fn evaluate_sourced(
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
     follow_effects(&mut scene, doc)?;
+    crate::emission::attach(&mut scene, doc, assets, outlines.planted)?;
     if doc["planted"] == shared::NORMALS_BY_SCALE {
         shared::normals_by_scale(&mut scene, doc);
     }
@@ -539,7 +540,7 @@ pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, 
     }
     let operators = stepped::operators(doc, app.planted)?;
     stepped::bake(app, call, doc, &operators)?;
-    stepped::publish(app, doc, &operators);
+    stepped::publish(app, call, doc, &operators);
     Ok(operators)
 }
 

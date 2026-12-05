@@ -5,7 +5,7 @@ import { stableText } from '@deepbuild/contracts';
 import { moreRuns, runsNeeded } from './runs.js';
 import type {
   CheckResult, ClaimCheck, ClaimInput, Contradiction, Depth, Failure, FixTask, OpenItem, OpenItemScope, PointsTo, Prediction,
-  Requirement, RequirementOutcome, Result, Run, RunOutcome, SendBack, Verdict, VerdictAsk, VerdictKey,
+  Requirement, RequirementOutcome, Result, Run, RunOutcome, SendBack, Verdict, VerdictAsk, VerdictKey, Waiver,
 } from './types.js';
 
 /** A sha256 as evidence records it: only captured evidence with one supports a PASS. */
@@ -94,6 +94,7 @@ function segmentMatch(segment: string, part: string): boolean {
   return next[0] === 1;
 }
 const declared = (c: ClaimCheck): readonly string[] => c.inputs ?? [];
+const SHARED = /(?:^|\/)(?:package(?:-lock)?\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-(?:lock|workspace)\.yaml|bun\.lockb?|Cargo\.(?:lock|toml)|go\.(?:mod|sum)|Gemfile(?:\.lock)?|poetry\.lock|uv\.lock|Pipfile(?:\.lock)?|pyproject\.toml|requirements[^/]*\.txt|tsconfig[^/]*\.json|\.npmrc|\.yarnrc(?:\.yml)?|\.nvmrc|\.node-version|\.tool-versions|rust-toolchain(?:\.toml)?)$|^\.deepbuild\//;
 const sameMap = (a: Record<string, string>, b: Record<string, string>): boolean => {
   const ka = Object.keys(a);
   return ka.length === Object.keys(b).length && ka.every((k) => Object.hasOwn(b, k) && a[k] === b[k]);
@@ -142,7 +143,7 @@ class Selection {
   /**
    * Whether the claim's commit keeps a check's result from an earlier commit: the claim names the change, and no
    * changed path is an input of the check. A path is an input when the check declares none, matches one of its
-   * globs, was read by its runs there, or matches no glob any check on the claim declares.
+   * globs, was read by its runs there, is a `SHARED` manifest, or matches no glob any check on the claim declares.
    */
   private carry(c: ClaimCheck, from: string): boolean {
     const key = `${c.check}\0${from}`;
@@ -157,7 +158,7 @@ class Selection {
   private declaredCarry(c: ClaimCheck, from: string): boolean {
     const paths = this.changes.get(from);
     return paths !== undefined && !paths.some((p) =>
-      declared(c).length === 0 || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p));
+      declared(c).length === 0 || SHARED.test(p) || declared(c).some((g) => globMatch(g, p)) || !this.isCovered(p));
   }
   /** The changed paths, in order, that runs of the check on `from` read. */
   private readChanged(c: ClaimCheck, from: string): string[] {
@@ -250,9 +251,10 @@ interface Judged {
   unblocks: string[];
 }
 
-/** A failure a live waiver accepts by its exact error text: approved by someone other than the claimant, not ended. */
+export const approvedByYou = (w: Waiver): boolean => w.approved_by === 'you';
+/** A failure a live waiver accepts by its exact error text, in the test it names: approved by you, not ended. */
 function waivedFailure(claim: ClaimInput, check: string, f: Failure): boolean {
-  return claim.waivers.some((w) => w.check === check && w.approved_by !== claim.agent
+  return claim.waivers.some((w) => w.check === check && approvedByYou(w) && (w.test === undefined || w.test === f.test)
     && ('date' in w.ends ? w.ends.date > claim.now : !w.ends.met) && normalize(w.error) === normalize(f.message));
 }
 const waived = (claim: ClaimInput, r: Run): boolean =>

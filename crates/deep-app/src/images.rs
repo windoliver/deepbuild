@@ -81,7 +81,7 @@ impl Thumbnails {
         }
         let bytes = bgra.len() as u64;
         let frame = image::RgbaImage::from_raw(level.size[0], level.size[1], bgra)?;
-        let image = Arc::new(RenderImage::new([image::Frame::new(frame)]));
+        let image = Arc::new(RenderImage::new([image::gpui::frame(frame)]));
         let replaced = self.made.remove(path);
         self.made
             .insert(path.clone(), (level.sha256, image.clone()), bytes);
