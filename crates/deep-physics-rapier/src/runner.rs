@@ -51,6 +51,7 @@ mod posed;
 mod replay;
 mod rows;
 pub mod through;
+mod time;
 mod timeline;
 mod validate_warnings;
 pub mod vehicle;
@@ -111,6 +112,8 @@ pub struct Run {
     centre: centre::Plant,
     /// #2371's twin: a track keeps both of two `set`s of one target and path on one step.
     set_applies_both: bool,
+    rebuild_uses: bool,
+    reads_twice: bool,
     /// #3258's planted reading of what passed through what.
     through: deep_canvas_physics::through::Planted,
     module: deep_canvas_physics::Planted,
@@ -461,6 +464,8 @@ impl Run {
             vehicle: crate::VehiclePlant::None,
             centre: centre::Plant::None,
             set_applies_both: false,
+            rebuild_uses: false,
+            reads_twice: false,
             through: deep_canvas_physics::through::Planted::None,
             module: deep_canvas_physics::Planted::default(),
             acceleration: deep_canvas_physics::reading::Planted::None,
@@ -503,6 +508,8 @@ impl Run {
             Some("set_applies_both") => run.set_applies_both = true,
             Some("joint_ignores_frame_b_axis") => run.twin = Twin::IgnoresFrameBAxis,
             Some("shapeless_mass_ignored") => run.twin = Twin::ShapelessMassIgnored,
+            Some("occurrences_rebuild_uses") => run.rebuild_uses = true,
+            Some("take_reads_twice") => run.reads_twice = true,
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
             Some(name)
@@ -588,6 +595,7 @@ impl Run {
         let w = laws::check(v, self).map_err(refused)?;
         let mut b = Rapier {
             restore_any_version: self.restore_any_version,
+            rebuild_uses: self.rebuild_uses,
             reverse_pairs: cfg!(feature = "test-reverse-pairs"),
             twin: self.twin,
             module: self.module,
@@ -655,9 +663,16 @@ impl Run {
             };
             t.positions.entry(id.clone()).or_default().push(p);
         }
+        let due = (k - start).is_multiple_of(plan.every);
+        let valued = w.outputs.values().any(|o| o.valued());
+        let read = (due || valued).then(|| b.read());
         let inputs = plan.track.by_step.get(&k.wrapping_sub(1));
         let inputs = inputs.filter(|_| k > start);
-        let walkers = walk::readings(b, w, (&joints, inputs), t);
+        let walkers = walk::readings(b, w, (&joints, inputs), read.as_ref(), t);
+        let read = match self.reads_twice && valued {
+            true => due.then(|| b.read()),
+            false => read,
+        };
         for (id, o) in w.outputs.iter().filter(|(_, o)| o.read.of_joint()) {
             if let Some(j) = joints.iter().find(|j| j.id == o.from && !o.valued()) {
                 let (pair, v) = match o.read {
@@ -671,8 +686,7 @@ impl Run {
         }
         vehicle::take(b, w, t, (k, start, plan.every));
         centre::take(self, b, w, &c, t);
-        if (k - start).is_multiple_of(plan.every) {
-            let read = b.read();
+        if let Some(read) = read.filter(|_| due) {
             let dropped = self
                 .module
                 .is("play_bake_drops_read_body")
@@ -1036,32 +1050,7 @@ impl Run {
             "pairs" => {
                 Some(self.pairs(call.get("world")?, call.get("brief").unwrap_or(&json!({})))?)
             }
-            "time" => {
-                let built = self
-                    .subject(call)?
-                    .and_then(|(world, _)| self.build(&world));
-                let (w, mut b) = match built {
-                    Ok(x) => x,
-                    Err(e) => return Some(e),
-                };
-                let track = match self.track(&w, call) {
-                    Ok(t) => t,
-                    Err(e) => return Some(e),
-                };
-                let mut ms = Vec::new();
-                let mut top = Vec::new();
-                for k in 0..steps()? {
-                    let inputs = track.by_step.get(&k).map_or(&[][..], Vec::as_slice);
-                    let at = std::time::Instant::now();
-                    let stepped = motor::step(&mut b, &w, self.falls, inputs, &Targets::default());
-                    ms.push(at.elapsed().as_secs_f64() * 1e3);
-                    if let Err(r) = stepped {
-                        return Some(json!({"ok": false, "issues": [issue(&r)]}));
-                    }
-                    top.push(most_tested(&w, &b));
-                }
-                Some(json!({"ok": true, "target": self.build.target, "ms": ms, "top": top}))
-            }
+            "time" => self.time(call),
             "time_build" => {
                 let built = self
                     .subject(call)?
