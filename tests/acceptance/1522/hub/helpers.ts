@@ -1,6 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, watch, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -143,13 +143,13 @@ export async function startHub(w: World): Promise<Hub> {
   let err = '';
   child.stderr!.setEncoding('utf8').on('data', (d: string) => (err = `${err}${d}`.slice(-8000)));
   const exit = new Promise<void>((resolve) => child.on('exit', () => resolve()));
-  const ready = await Promise.race([
-    new Promise<Line | undefined>((resolve) => {
-      child.stdout!.setEncoding('utf8').on('data', (d: string) => { out += d; if (out.includes('\n')) resolve(parseObject(out.split('\n')[0]!)); });
-    }),
-    exit.then(() => undefined),
-    sleep(LOCK_MS).then(() => undefined),
-  ]);
+  const ready = await new Promise<Line | undefined>((resolve) => {
+    // deadline: the hub's ready line on its stdout, on a loaded machine
+    const timer = setTimeout(() => resolve(undefined), LOCK_MS);
+    const settled = (line: Line | undefined): void => { clearTimeout(timer); resolve(line); };
+    child.stdout!.setEncoding('utf8').on('data', (d: string) => { out += d; if (out.includes('\n')) settled(parseObject(out.split('\n')[0]!)); });
+    void exit.then(() => settled(undefined));
+  });
   if (!ready || ready.ready !== true) throw Error(`BLOCKED: the hub did not start: ${err.slice(-1500)}`);
   return { pid: Number(ready.pid ?? child.pid), socket: String(ready.socket), home: w.home, root: w.root, child, exit, readyAt: Date.now(), plant: undefined, stderr: () => err };
 }
@@ -296,13 +296,22 @@ export class Session {
   }
   async deep(args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
     const dir = mkdtempSync(join(this.w.tmp, 'own-'));
+    const text = (name: string): string => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
+    const ended = (): boolean => text('code').endsWith('\n');
+    const watcher = watch(dir);
+    watcher.on('error', () => undefined);
+    const written = new Promise<void>((resolve) => {
+      watcher.on('change', () => { if (ended()) resolve(); });
+      // deadline: the agent's own command ending and writing its exit code, on a loaded machine
+      const timer = setTimeout(resolve, ANSWER_MS);
+      watcher.on('close', () => clearTimeout(timer));
+    });
     const quoted = [NODE, CLI, ...args].map((word) => `'${word.replace(/'/g, `'\\''`)}'`).join(' ');
     const r = await this.agent.send({ op: 'background', command: `${quoted} > ${dir}/out 2> ${dir}/err; echo $? > ${dir}/code`, cwd: this.w.tmp }, { pid: true });
     own(Number(r.pid));
-    const until = Date.now() + ANSWER_MS;
-    while (!existsSync(join(dir, 'code')) && Date.now() < until) await sleep(200);
-    const text = (name: string): string => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : '');
-    return { code: existsSync(join(dir, 'code')) ? Number(text('code').trim()) : null, stdout: text('out'), stderr: text('err') };
+    if (!ended()) await written;
+    watcher.close();
+    return { code: ended() ? Number(text('code').trim()) : null, stdout: text('out'), stderr: text('err') };
   }
   async stop(words = 'Done.'): Promise<Ran> {
     this.entry(assistant([{ type: 'text', text: words }], 'end_turn'));
@@ -351,9 +360,15 @@ export async function judge(b: Began, changes: Record<string, string>, words = '
   const decided = (events: readonly Ev[]): boolean => events.some((e) => e.kind === 'stop.held' && e.log_pos > since)
     && startedOf(events).every((e) => events.some((f) => f.kind === 'run.finished' && f.data.run === e.data.run))
     && ![undefined, 'pending'].includes(verdictsOf(events).at(-1)?.data.outcome as string | undefined);
-  await settle(b.hub, decided, VERDICT_MS);
-  await sleep(LANDING_MS);
-  const events = await settle(b.hub, decided, VERDICT_MS);
+  const asksOf = (events: readonly Ev[]): Ev[] => { const claims = claimsOf(events); return events.filter((e) => e.log_pos > since && e.kind === 'ask.created' && (e.session === b.s.id || [...claims, b.task].some((handle) => JSON.stringify(e.data).includes(handle)))); };
+  const landed = (events: readonly Ev[]): number => startedOf(events).length + verdictsOf(events).length + asksOf(events).length;
+  let events = await settle(b.hub, decided, VERDICT_MS);
+  for (;;) {
+    const before = landed(events);
+    events = await settle(b.hub, (now) => landed(now) > before, LANDING_MS);
+    if (landed(events) === before) break;
+    events = await settle(b.hub, decided, VERDICT_MS);
+  }
   const verdicts = verdictsOf(events);
   const last = verdicts.at(-1);
   const runs = startedOf(events).map((started) => {
@@ -363,12 +378,10 @@ export async function judge(b: Began, changes: Record<string, string>, words = '
   });
   const out = parseObject(stop.stdout.trim());
   const reply = `${typeof out?.reason === 'string' ? out.reason : stop.code === 2 ? stop.stderr : ''}\n${typeof out?.systemMessage === 'string' ? out.systemMessage : ''}`.trim();
-  const claims = claimsOf(events);
-  const mine = (e: Ev): boolean => e.session === b.s.id || [...claims, b.task].some((handle) => JSON.stringify(e.data).includes(handle));
   const listedOn = [...(last ? [last] : []), ...startedOf(events).flatMap((started) => events.filter((e) => e.kind === 'run.finished' && e.data.run === started.data.run))];
   return {
     claim: String(last?.data.claim ?? last?.subject ?? 'none'), outcome: String(last?.data.outcome ?? 'none'), said: saidOf(last?.data), reply, runs,
-    directives: listedIn(listedOn), asks: events.filter((e) => e.log_pos > since && e.kind === 'ask.created' && mine(e)).map((e) => `${String(e.data.kind ?? '')}: ${String(e.data.question ?? '')}`),
+    directives: listedIn(listedOn), asks: asksOf(events).map((e) => `${String(e.data.kind ?? '')}: ${String(e.data.question ?? '')}`),
   };
 }
 export const outcomesOf = (j: Judged, check: string): string[] => j.runs.filter((r) => r.check === check).map((r) => r.outcome);

@@ -47,7 +47,10 @@ and now and then one run's control lands on another's line, which makes the clai
 
 `judge` in `helpers.ts` is one round: the session writes the round's files, calls `deep_claim`, and stops. It waits
 until the stop is held, every run started since for a claim of the task has finished, and the task's newest
-`verdict.made` is not `pending`; then 20 s more, so a late run or ask lands; then reads the record again.
+`verdict.made` is not `pending`. Then it waits for one more run, verdict or ask of the round to land, for at most
+20 s; when one does, it waits for the above again and starts the 20 s over. The record it reads is the one that
+stayed 20 s without any, so a late run or ask a wrong program adds is in it. That 20 s is a window, not a deadline: a
+right program adds nothing, so the window runs out on every passing round; no event in the record says a round is over.
 
 ## Criteria to tests
 
