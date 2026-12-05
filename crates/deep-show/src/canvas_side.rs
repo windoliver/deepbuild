@@ -409,6 +409,7 @@ impl hub::Hub<'_> {
             renderer: self.renderer,
             inset_pictures: self.inset_pictures,
             tour_anchors: self.tour_anchors,
+            shown_before: self.shown_before,
             background: self.background,
             session_state: self.session_state,
             tracks: self.tracks,

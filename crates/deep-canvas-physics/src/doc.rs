@@ -71,7 +71,7 @@ pub struct Body {
     pub angular: [f64; 3],
     pub mass: Option<f64>,
     /// #2098: kg·m², its moments about its own axes through its centre of mass, when written.
-    pub inertia: Option<[f64; 3]>,
+    pub inertia: Option<crate::inertia::Principal>,
     /// #2240: the local point its weight acts at, m; `None` leaves it where its shapes put it.
     pub centre_of_mass: Option<[f64; 3]>,
     pub linear_damping: f64,
@@ -299,7 +299,14 @@ const RULES: &[(&str, Rule)] = &[
 
 /// Reads `doc`, a world document, or returns every refusal it raised, each at its path.
 pub fn read(doc: &Value) -> Result<World, Vec<Refusal>> {
-    let mut r = Reader::default();
+    read_planted(doc, crate::Planted::default())
+}
+
+pub fn read_planted(doc: &Value, planted: crate::Planted) -> Result<World, Vec<Refusal>> {
+    let mut r = Reader {
+        planted,
+        ..Reader::default()
+    };
     let w = r.world(doc);
     if r.out.is_empty() {
         Ok(w)
@@ -315,6 +322,7 @@ struct Reader {
     flat: bool,
     seed: u64,
     flats: BTreeMap<String, Flat>,
+    planted: crate::Planted,
 }
 
 fn join(path: &str, key: &str) -> String {
@@ -1277,10 +1285,19 @@ impl Reader {
         }
         let limits = j.get("limits").map(|l| {
             let m = &self.obj(l, &join(p, "limits"), &["min", "max"]);
-            [
+            let range = [
                 self.num(m, "min", &join(p, "limits"), f64::MIN, f64::MIN, f64::MAX),
                 self.num(m, "max", &join(p, "limits"), f64::MAX, f64::MIN, f64::MAX),
-            ]
+            ];
+            if range[0] > range[1] {
+                let id = p.rsplit('/').next().unwrap_or(p);
+                let what = format!(
+                    "joint {id}'s limits have min {} above max {}, so no coordinate is inside them",
+                    range[0], range[1]
+                );
+                self.refuse("out_of_range", join(p, "limits"), l, what);
+            }
+            range
         });
         let spring = j.get("spring").map(|s| {
             let sp = join(p, "spring");
