@@ -28,3 +28,24 @@ The export's `jobs.json` says `x64-linux`. Its three graphs have the sha256 belo
 | plate-faces | `4664e85a853bfe8f336582e816c8437dc99a0c1abac823220d8b8b15f42cb981` | `4664e85a853bfe8f336582e816c8437dc99a0c1abac823220d8b8b15f42cb981` |
 
 Every graph is the same bytes on both.
+
+## Pictures
+
+`pictures/` holds top views drawn from real outputs: the navigate job's `nav.graph@1` bytes and the `deep-physics` nav.reach replies for the blind suite's scenes. No app surface draws a nav graph, so these are drawings of the job's output, not app screens. Each picture prints the graph's sha and the reply it shows; the level's graph is `4b12e48f…`, the level-grid sha in the table above.
+
+| Picture | Shows |
+| --- | --- |
+| `ac01-level.png` | the level's grid graph (shade = floor height); nav.reach PASS for all three goals |
+| `ac01-walled.png` | the gate's corridor plugged; FAIL naming the start, the third goal and nearest node 4044 |
+| `ac03-paths.png` | a logic item's three search paths; PASS, no crossings |
+| `ac03-cut.png` | the planted corner cut; FAIL naming `cutter.to_goal_1`, step 0, segment 22 and the first point off the graph |
+| `ac04-gap.png` | the `skip_erosion` graph through the 0.5 m gap; the capsule's sweep hits `gap_east` |
+| `ac08-step599.png`, `ac08-step600.png` | the overlay `rules.blocked`: every goal reachable at step 599; at 600 the 18 gate nodes are blocked and the third goal fails |
+| `ac13-classes.png` | land, all_terrain, hover and ship graphs on the 128 × 128 m plate, each with a route through its own graph; nav.reach PASS for each |
+
+To redraw them, copy `pictures/scenes.ts` to `target/evidence-183/gen.test.ts` and run it, then render:
+
+```bash
+node node_modules/vitest/vitest.mjs run --root target/evidence-183
+node docs/evidence/183/pictures/render.mjs target/evidence-183/scenes.json "$PWD/target/evidence-183/png"
+```
