@@ -1,0 +1,14 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "    while let Some((i, parent)) = stack.pop() {"
+      ],
+      "wrong": [
+        "    let mut came_from: Option<String> = None;",
+        "    while let Some((i, _)) = stack.pop() {",
+        "        let parent = came_from.replace(name(i));"
+      ]
+    }
+  ]
+}

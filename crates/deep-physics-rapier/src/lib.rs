@@ -42,8 +42,8 @@ mod delta;
 mod dim2;
 mod follow;
 mod forces;
-mod hits;
 pub mod fp;
+mod hits;
 mod inputs;
 mod joints;
 mod kinematic;
@@ -73,6 +73,18 @@ fn tally(_method: &'static str) {
     }
 }
 
+fn timed(spent: &mut std::time::Duration, solve: impl FnOnce()) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let at = std::time::Instant::now();
+    solve();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        *spent += at.elapsed();
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = spent;
+}
+
 /// The code of a checkpoint refused at restore.
 pub const CHECKPOINT_REFUSED: &str = "physics.checkpoint_refused";
 
@@ -91,6 +103,9 @@ pub enum Twin {
     CoordinateWraps,
     /// A restored checkpoint keeps no turn count.
     CheckpointDropsTurns,
+    FlatHitAfterSolve,
+    FlatTouchingKept,
+    FlatLookupPerStep,
     /// The backend caps as before but writes no `fault {kind: speed_cap}`.
     SpeedCapSilent,
     FollowKeepsRotation,
@@ -189,6 +204,9 @@ pub enum Twin {
     LawWithoutTwo,
     LawWithoutCutoff,
     SubstepsAdmitted,
+    SlidingHeldByStatic,
+    RestingHeldByKinetic,
+    SlipFromEndState,
     InertiaTwice,
     FrictionZero,
     AngularDamped,
@@ -227,6 +245,9 @@ pub struct Rapier {
     step_flicks: i64,
     /// #523's planted twin, if any.
     pub twin: Twin,
+    pub module: deep_canvas_physics::Planted,
+    last_coordinates: Vec<(String, f64)>,
+    coordinates_after_step: Vec<(String, f64)>,
     motors: Vec<(String, ImpulseJointHandle, JointKind, Motor)>,
     /// #2310: every articulated joint, by ID, with its kind; and those whose motor target a
     /// channel sets.
@@ -259,6 +280,8 @@ pub struct Rapier {
     walked: Vec<Raw>,
     up: Vector,
     fall: f32,
+    slip: f32,
+    ended: Vec<(ColliderHandle, ColliderHandle, bool)>,
     /// #2243: within a step's character moves, what the later ones cast against.
     stage: Option<character::Stage>,
     /// #251: its vehicle bodies, and the wheel contacts this step's places and drives wrote.
@@ -272,6 +295,9 @@ pub struct Rapier {
     /// #2098: the triangles a wind pushes, by body, in the body's frame.
     aero: BTreeMap<String, Vec<deep_canvas_physics::wind::Triangle>>,
     pub(crate) breaks: breakable::Breakables,
+    found: occurrences::Before,
+    pub rebuild_uses: bool,
+    solved: std::time::Duration,
 }
 
 /// #189's test builds of the physics implementation: a document's every world built as if it
@@ -561,7 +587,8 @@ impl Rapier {
                 InteractionTestMode::And,
             ))
             .sensor(u.sensor);
-        c = belt::carrying(c, m.tangent_speed, belt::turns(w, id, self.twin), self.twin);
+        let surface = (m.tangent_speed, m.friction_static);
+        c = belt::carrying(c, surface, belt::turns(w, id, self.twin), self.twin);
         // #191: a sensor reports every body that overlaps it, kinematic ones included, which the
         // engine's default pair filter would skip against a static or kinematic sensor.
         if u.sensor && self.twin != Twin::DefaultPairFilter {
@@ -781,8 +808,13 @@ impl Rapier {
         }
     }
 
+    pub fn solved(&self) -> std::time::Duration {
+        self.flat.as_ref().map_or(self.solved, |f| f.solved)
+    }
+
     fn handle_of(&self, id: &str) -> Option<RigidBodyHandle> {
-        self.bodies.iter().find(|(b, _)| b == id).map(|(_, h)| *h)
+        let at = self.bodies.binary_search_by(|(b, _)| b.as_str().cmp(id));
+        at.ok().map(|i| self.bodies[i].1)
     }
 
     /// #523: body `id`'s mass as its shapes give it, density × volume, kg.
@@ -859,10 +891,9 @@ impl Backend for Rapier {
         tally("build");
         self.flat = None;
         if w.dimensions == 2 && self.twin != Twin::FlatOnRapier3d {
-            self.flat = Some(dim2::World2::build(
-                w,
-                self.twin != Twin::ShapelessMassIgnored,
-            )?);
+            let mut flat = dim2::World2::build(w, self.twin != Twin::ShapelessMassIgnored)?;
+            flat.twin = self.twin;
+            self.flat = Some(flat);
             return Ok(());
         }
         let mut out = Vec::new();
@@ -886,6 +917,7 @@ impl Backend for Rapier {
         self.last.clear();
         self.shapes = w.shapes.clone();
         self.hit_threshold = w.solver.hit_threshold as f32;
+        (self.slip, self.ended) = (w.solver.slip_speed as f32, Vec::new());
         self.tags = w
             .bodies
             .iter()
@@ -1056,6 +1088,7 @@ impl Backend for Rapier {
             handles.insert(id.clone(), h);
             self.bodies.push((id.clone(), h));
         }
+        tally("uses");
         self.aero = forces::aero(w);
         // #2310: an articulated joint is a link of the engine's articulation; in kinematic mode
         // the solve places every body, so it is built as any other.
@@ -1101,16 +1134,25 @@ impl Backend for Rapier {
         self.moved.clear();
         let (turns, flips) = self.turns(targets)?;
         let resting = self.vehicles.resting(&self.world);
+        let before_inputs = self.readings();
         self.apply(inputs)?;
         self.walk();
         let before = self.before();
         let start = self.start();
-        let watched = self.readings();
+        self.last_coordinates = std::mem::take(&mut self.coordinates_after_step);
+        let watched = self.speeds_before_inputs(self.readings(), before_inputs);
         self.aim(targets, &turns);
         self.push(targets);
         self.spring_half_kicks(targets);
         let vehicles = self.vehicles.ids();
-        let belts = belt::hook(&mut self.world, &self.bodies, self.twin, self.up);
+        let mut belts = belt::hook(
+            &mut self.world,
+            &self.bodies,
+            (self.twin, self.up, self.slip),
+        );
+        if self.twin == Twin::SlipFromEndState {
+            belts.ended = Some(std::mem::take(&mut self.ended));
+        }
         // #251: a world never stepped has no broad phase yet, so a wheel's ray would meet nothing
         // on the first step; it is built first, as the world stands.
         if self.step == 0 && !vehicles.is_empty() {
@@ -1146,13 +1188,17 @@ impl Backend for Rapier {
         if std::mem::take(&mut self.cold) {
             self.world.integration_parameters.warmstart_coefficient = 0.0;
         }
-        let torn = self.soft.step(&mut self.world, &belts);
+        let torn = self.soft.step(&mut self.world, &belts, &mut self.solved);
         self.world.integration_parameters.warmstart_coefficient = warm;
         self.spring_half_kicks(targets);
+        if self.twin == Twin::SlipFromEndState {
+            self.ended = belt::ended(&self.world, self.slip);
+        }
         self.step += 1;
         self.vehicles.rouse(&mut self.world, &resting);
         self.last = self.gather(&before);
         self.last.extend(flips);
+        self.keep(before);
         self.last.append(&mut self.walked);
         let turned = self.turned(&start);
         self.last.extend(turned);
@@ -1173,6 +1219,7 @@ impl Backend for Rapier {
         self.last.extend(faults);
         let faults = self.nan_faults();
         self.last.extend(faults);
+        self.hold_coordinates_after_step();
         // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
         // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run
         // and a seek from any checkpoint pass through the same states.
@@ -1203,7 +1250,7 @@ impl Backend for Rapier {
             .map(|(id, h)| {
                 let rb = &self.world.bodies[*h];
                 let q = rb.rotation();
-                let (impulse, pushes) = self.pushes(rb);
+                let (impulse, pushes, contacts) = self.pushes(rb);
                 BodyState {
                     id: id.clone(),
                     pos: back(rb.translation()),
@@ -1218,6 +1265,7 @@ impl Backend for Rapier {
                     contact_impulse: f64::from(impulse.length()),
                     pushes,
                     sleeping: rb.is_sleeping(),
+                    contacts,
                     ..self.measured(rb)
                 }
             })
@@ -1289,6 +1337,8 @@ impl Backend for Rapier {
 
     fn restore(&mut self, cp: &Checkpoint) -> Result<(), Box<Refusal>> {
         tally("restore");
+        self.last_coordinates.clear();
+        self.coordinates_after_step.clear();
         self.placed.clear();
         self.moved.clear();
         let pin = self.pin();

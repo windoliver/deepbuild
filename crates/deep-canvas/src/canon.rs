@@ -78,14 +78,33 @@ impl fmt::Display for CanonError {
 
 impl std::error::Error for CanonError {}
 
-/// The canonical bytes of `value` under `shape`, written in one pass: only a member that has a
-/// default is canonicalized as a value first, to compare with it, and the path to each field
+/// The canonical bytes of `value` under `shape`, written in one pass: a member that has a default
+/// is written, then dropped if its default writes the same bytes, and the path to each field
 /// borrows the document's own keys, so a document costs about one allocation per member it
 /// writes.
 pub fn canonical_bytes(value: &Value, shape: &dyn Shape) -> Result<Vec<u8>, CanonError> {
     let mut out = Vec::new();
-    write_canonical(value, shape, &mut Vec::new(), &mut out)?;
+    canonical_into(value, shape, &mut out)?;
     Ok(out)
+}
+
+pub fn canonical_member<'a>(
+    path: &[&'a str],
+    member: &'a Value,
+    shape: &dyn Shape,
+    out: &mut Vec<u8>,
+    first: &mut bool,
+) -> Result<(), CanonError> {
+    let mut steps: Steps<'a> = path.iter().map(|step| Cow::Borrowed(*step)).collect();
+    write_member(member, shape, &mut steps, out, first)
+}
+
+pub fn canonical_into(
+    value: &Value,
+    shape: &dyn Shape,
+    out: &mut Vec<u8>,
+) -> Result<(), CanonError> {
+    write_canonical(value, shape, &mut Vec::new(), out)
 }
 
 /// A path whose steps borrow the document's keys where they are already NFC.
@@ -191,11 +210,16 @@ fn write_member<'a>(
     };
     match with_steps(path, |p| shape.default_at(p)) {
         Some(default) => {
-            let mut at = owned(path);
-            let member = canonical_at(member, shape, &mut at)?;
-            if canonical_at(default, shape, &mut at)? != member {
-                separate(out, first, at.last().map_or("", String::as_str));
-                write_value(&member, shape, &mut at, out);
+            let (mark, was_first) = (out.len(), *first);
+            separate(out, first, path.last().map_or("", |k| k.as_ref()));
+            let start = out.len();
+            write_canonical(member, shape, path, out)?;
+            let mut steps: Steps<'_> = path.iter().map(|k| Cow::Borrowed(k.as_ref())).collect();
+            let mut fallback = Vec::with_capacity(out.len() - start);
+            write_canonical(default, shape, &mut steps, &mut fallback)?;
+            if fallback == out[start..] {
+                out.truncate(mark);
+                *first = was_first;
             }
         }
         None => {
@@ -354,44 +378,6 @@ fn canonical_number(
         path: path(),
         what: format!("{f} is not finite at its declared width"),
     })
-}
-
-/// Writes an already canonical value. Every number in it is finite and, at an `F32` field,
-/// already an `f32` value, so the cast here is exact.
-fn write_value(value: &Value, shape: &dyn Shape, path: &mut Vec<String>, out: &mut Vec<u8>) {
-    match value {
-        Value::Null => out.extend_from_slice(b"null"),
-        Value::Bool(true) => out.extend_from_slice(b"true"),
-        Value::Bool(false) => out.extend_from_slice(b"false"),
-        Value::Number(n) => write_number(n, width_of(shape, path), out),
-        Value::String(s) => write_string(s, out),
-        Value::Array(items) => {
-            out.push(b'[');
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push(b',');
-                }
-                path.push(i.to_string());
-                write_value(item, shape, path, out);
-                path.pop();
-            }
-            out.push(b']');
-        }
-        Value::Object(members) => {
-            out.push(b'{');
-            for (i, (key, member)) in members.iter().enumerate() {
-                if i > 0 {
-                    out.push(b',');
-                }
-                write_string(key, out);
-                out.push(b':');
-                path.push(key.clone());
-                write_value(member, shape, path, out);
-                path.pop();
-            }
-            out.push(b'}');
-        }
-    }
 }
 
 fn write_string(s: &str, out: &mut Vec<u8>) {

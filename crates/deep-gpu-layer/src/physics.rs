@@ -68,13 +68,13 @@ pub(crate) fn bake(
             posed.extend((0..=pool).map(|k| deep_physics_rapier::breakable::slot_name(bid, k)));
         }
         (call["read"], call["poses"]) = (json!(soft), json!(posed));
-        let reply = run.answer(&call).unwrap_or(Value::Null);
+        let (reply, poses) = run.answer_posed(&call).unwrap_or_default();
         if reply["ok"] != json!(true) {
             return Err(
                 json!({"code": "physics_refused", "reason": format!("worlds/{id}"), "bake": reply}),
             );
         }
-        arrays.extend(written::arrays(id, &w, doc, &reply));
+        arrays.extend(written::arrays(id, &w, doc, &reply, &poses));
         // #524: an output to an item path draws as the channels deep_show writes for it.
         let frame = deep_canvas_physics::bake::frame_rate(&rate).map_or(step, |(_, f)| f);
         let frames: Vec<i64> = (0..)
@@ -85,8 +85,10 @@ pub(crate) fn bake(
             id,
             &w,
             &reply,
+            &poses,
             &frames,
             false,
+            Default::default(),
             &mut channels,
         )
         .map_err(
@@ -98,7 +100,7 @@ pub(crate) fn bake(
             &reply["particles"],
         ));
         let mut items = doc["items"].as_object().cloned().unwrap_or_default();
-        let shown = deep_physics_rapier::channels::breakables(id, &w, &reply, &frames, &mut items, &mut channels);
+        let shown = deep_physics_rapier::channels::breakables(id, &w, &reply, &poses, &frames, &mut items, &mut channels);
         for sha in w.breakables.values().filter_map(|b| b.fracture.source.as_ref()) {
             if let (Some(root), false) = (evidence, assets.contains_key(sha)) {
                 assets.insert(sha.clone(), root.join(&sha[..2]).join(&sha[2..]));

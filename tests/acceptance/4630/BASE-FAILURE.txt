@@ -1,0 +1,193 @@
+Base commit: 9ed09eace ("Merge pull request #4801 from windoliver/claude/1820-redraft-alone-reason-4723")
+Machine: Mac17,10 (a reference Mac), on mains power, load average about 200
+Command: node --test --test-concurrency=1 --test-reporter=spec tests/acceptance/4630/*.test.mjs
+  (cargo 1.99.1 on PATH, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0; each file builds through sh scripts/lease)
+
+Result: 11 tests, 0 pass, 11 fail, each for the expected reason. Home folders are written ~, temp folders <tmp>,
+and the stack lines under each failure are left out.
+
+- 7 tests run `frame_budget` on the base, which answers with #1899's Result and no `gpu_others`: each fails at
+  "<what>: run 1 carries gpu_others: {"p95_ms": …, "invalid": []}".
+    judged.test.mjs  #4630.fe82f4f1 at 0.30 and at 0.01; #4630.c9396ebc (run 3 at 0.30)
+    unread.test.mjs  #4630.786ffdd7 (run 2 unread)
+    beside.test.mjs  #4630.e123e510 (the first way, nothing started beside it)
+    tree.test.mjs    #4630.195516f0 outside the tree (beside the running neighbour) and with none started
+  The base ignores `stub_others` and `child`, so the stub runs answer as #1899's do (p95 14 ms and 3 ms). The real
+  runs drew on Metal: run 1's p95 read 3.69 ms with nothing beside it and 10.16 ms beside the always-drawing
+  neighbour, so neighbour.mjs draws and the run feels it, and nothing reads it.
+- 4 tests start `deep-gpu run --planted <name>` with judge_ignores_gpu_others (twice), reader_counts_every_process or
+  reader_zero_when_unread: none is in the base's Planted::parse, so deep-gpu prints {"ok":false,"code":"bad_input"}
+  and exits 2, and each fails at "deep-gpu run … --planted <name> exits 0".
+
+Output:
+
+exit 1  after 1286 s
+▶ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one
+  ✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (21819.663458ms)
+✖ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one (21820.84ms)
+▶ #4630.fe82f4f1 five runs over the limit, each with gpu_others 0.30
+  ✖ #4630.fe82f4f1 five runs over the 10 ms limit by more than the margin, each at gpu_others 0.30, read INCONCLUSIVE naming each run's share (3043.231334ms)
+  ✖ #4630.fe82f4f1 the same five runs at gpu_others 0.01 read FAIL (779.222208ms)
+  ✖ #4630.fe82f4f1 a planted judge that never reads gpu_others answers FAIL and fails this criterion (25.473083ms)
+✖ #4630.fe82f4f1 five runs over the limit, each with gpu_others 0.30 (3848.481792ms)
+▶ #4630.c9396ebc five runs within the limit, one of them at gpu_others 0.30
+  ✖ #4630.c9396ebc five runs within the limit with run 3 at 0.30 read INCONCLUSIVE naming run 3, never PASS; at 0.01 each they pass (793.943792ms)
+  ✖ #4630.c9396ebc a planted judge that never reads gpu_others answers PASS and fails this criterion (100.201125ms)
+✖ #4630.c9396ebc five runs within the limit, one of them at gpu_others 0.30 (894.364167ms)
+▶ #4630.195516f0 gpu_others counts only processes outside the run's tree
+  ✖ #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5 (41256.667416ms)
+  ✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (10142.015875ms)
+  ✖ #4630.195516f0 a planted reader that counts every process calls the child another's and fails this criterion (54.152833ms)
+✖ #4630.195516f0 gpu_others counts only processes outside the run's tree (51454.409333ms)
+▶ #4630.786ffdd7 a reading of the GPU's other users that fails
+  ✖ #4630.786ffdd7 with run 2's reading made to fail, the check reads INCONCLUSIVE and says run 2's GPU others weren't read (2677.757333ms)
+  ✖ #4630.786ffdd7 a planted reader answering 0 when it can't read passes the shared run and fails this criterion (21.020292ms)
+✖ #4630.786ffdd7 a reading of the GPU's other users that fails (2699.288125ms)
+ℹ tests 11
+ℹ suites 5
+ℹ pass 0
+ℹ fail 11
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1285394.495667
+
+✖ failing tests:
+
+test at tests/acceptance/4630/beside.test.mjs:23:3
+✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (21819.663458ms)
+  AssertionError [ERR_ASSERTION]: nothing started beside it: run 1 carries gpu_others: {"p95_ms":3.687708020210266,"invalid":[]}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/judged.test.mjs:50:3
+✖ #4630.fe82f4f1 five runs over the 10 ms limit by more than the margin, each at gpu_others 0.30, read INCONCLUSIVE naming each run's share (3043.231334ms)
+  AssertionError [ERR_ASSERTION]: 14 ms frames with gpu_others [0.3,0.3,0.3,0.3,0.3]: run 1 carries gpu_others: {"p95_ms":14,"invalid":[]}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/judged.test.mjs:54:3
+✖ #4630.fe82f4f1 the same five runs at gpu_others 0.01 read FAIL (779.222208ms)
+  AssertionError [ERR_ASSERTION]: 14 ms frames with gpu_others [0.01,0.01,0.01,0.01,0.01]: run 1 carries gpu_others: {"p95_ms":14,"invalid":[]}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/judged.test.mjs:62:3
+✖ #4630.fe82f4f1 a planted judge that never reads gpu_others answers FAIL and fails this criterion (25.473083ms)
+  AssertionError [ERR_ASSERTION]: deep-gpu run --backend noop --planted judge_ignores_gpu_others exits 0; stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: 
+  
+  2 !== 0
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/judged.test.mjs:69:3
+✖ #4630.c9396ebc five runs within the limit with run 3 at 0.30 read INCONCLUSIVE naming run 3, never PASS; at 0.01 each they pass (793.943792ms)
+  AssertionError [ERR_ASSERTION]: 3 ms frames with gpu_others [0.01,0.01,0.3,0.01,0.01]: run 1 carries gpu_others: {"p95_ms":3,"invalid":[]}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/judged.test.mjs:76:3
+✖ #4630.c9396ebc a planted judge that never reads gpu_others answers PASS and fails this criterion (100.201125ms)
+  AssertionError [ERR_ASSERTION]: deep-gpu run --backend noop --planted judge_ignores_gpu_others exits 0; stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: 
+  
+  2 !== 0
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/tree.test.mjs:33:3
+✖ #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5 (41256.667416ms)
+  AssertionError [ERR_ASSERTION]: the always-drawing process started outside the run: run 1 carries gpu_others: {"p95_ms":10.162584006786346,"invalid":[]}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/tree.test.mjs:45:3
+✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (10142.015875ms)
+  AssertionError [ERR_ASSERTION]: nothing started: run 1 carries gpu_others: {"p95_ms":1.8933329582214355,"invalid":[]}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/tree.test.mjs:50:3
+✖ #4630.195516f0 a planted reader that counts every process calls the child another's and fails this criterion (54.152833ms)
+  AssertionError [ERR_ASSERTION]: deep-gpu run --planted reader_counts_every_process exits 0; stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: 
+  
+  2 !== 0
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/unread.test.mjs:36:3
+✖ #4630.786ffdd7 with run 2's reading made to fail, the check reads INCONCLUSIVE and says run 2's GPU others weren't read (2677.757333ms)
+  AssertionError [ERR_ASSERTION]: 3 ms frames with run 2's reading failed: run 1 carries gpu_others: {"p95_ms":3,"invalid":[]}
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/unread.test.mjs:40:3
+✖ #4630.786ffdd7 a planted reader answering 0 when it can't read passes the shared run and fails this criterion (21.020292ms)
+  AssertionError [ERR_ASSERTION]: deep-gpu run --backend noop --planted reader_zero_when_unread exits 0; stdout: {"ok":false,"code":"bad_input"}
+  ; stderr: 
+  
+  2 !== 0
+  
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 2,
+    expected: 0,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+

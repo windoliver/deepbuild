@@ -247,6 +247,7 @@ mod heightfield;
 mod inputs;
 mod laws;
 mod line;
+mod materials;
 mod reads;
 mod soft;
 mod solver;
@@ -307,7 +308,14 @@ const RULES: &[(&str, Rule)] = &[
 
 /// Reads `doc`, a world document, or returns every refusal it raised, each at its path.
 pub fn read(doc: &Value) -> Result<World, Vec<Refusal>> {
-    let mut r = Reader::default();
+    read_planted(doc, crate::Planted::default())
+}
+
+pub fn read_planted(doc: &Value, planted: crate::Planted) -> Result<World, Vec<Refusal>> {
+    let mut r = Reader {
+        planted,
+        ..Reader::default()
+    };
     let w = r.world(doc);
     if r.out.is_empty() {
         Ok(w)
@@ -323,6 +331,7 @@ struct Reader {
     flat: bool,
     seed: u64,
     flats: BTreeMap<String, Flat>,
+    planted: crate::Planted,
 }
 
 fn join(path: &str, key: &str) -> String {
@@ -555,6 +564,7 @@ impl Reader {
         );
         let defaults = Material {
             friction: self.num(d, "friction", "defaults", 0.5, 0.0, f64::MAX),
+            friction_static: None,
             restitution: self.num(d, "restitution", "defaults", 0.0, 0.0, f64::MAX),
             density: None,
             rolling_resistance: 0.0,

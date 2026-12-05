@@ -1,6 +1,7 @@
 //! `deep-physics`: physics.world@1 on Rapier 0.36.1 over JSON lines, one reply a line, on stdin and stdout
 //! (`deep_physics_rapier::runner` answers each line). `--planted <name>` runs one criterion's wrong program.
 
+use deep_fonts as _;
 use std::io::{BufRead, Write};
 
 use deep_physics_rapier::runner::{
@@ -28,7 +29,8 @@ fn main() {
                         || links::PLANTED.contains(&name.as_str())
                         || through::PLANTED.contains(&name.as_str())
                         || breaking::PLANTED.contains(&name.as_str())
-                        || laws::PLANTED.contains(&name.as_str())) =>
+                        || laws::PLANTED.contains(&name.as_str())
+                        || deep_canvas_physics::SPEED_PLANTED.contains(&name.as_str())) =>
             {
                 planted = Some(name.as_str())
             }

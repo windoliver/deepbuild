@@ -331,6 +331,8 @@ test-cast-sorts-by-id = ["deep-physics-rapier/test-cast-sorts-by-id"]
 test-motion-reads-physics-array = []
 
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 # Issue #1561: a 2D frame under a drawn look, through the compositor and the drawn passes the
 # live window and `film2d` run, on macOS; and #1250's clips read their frames' indices through
 # its indexed reader on every platform.
@@ -391,6 +393,9 @@ deep-text = { path = "../deep-text" }
 # Issue #402: a terminal's PTY (openpty, login_tty, the window size) and stopping what serve
 # started, by PID; already in the lockfile.
 libc = "0.2"
+# Issue #4395: the record a terminal's readings are written to and its events read from, through SQLite's own
+# bound parameters in place of the sqlite3 CLI; bundled, so no system SQLite is needed.
+rusqlite = { version = "0.43", default-features = false, features = ["bundled"] }
 # #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
 image = { package = "deep-pixels", path = "../deep-pixels" }
 # Issue #1250: a clip of a play on an indexed look, a GIF of its index frames, and a still, an

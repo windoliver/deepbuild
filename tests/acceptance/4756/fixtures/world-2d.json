@@ -1,0 +1,44 @@
+{
+  "kind": "physics.world@1",
+  "dimensions": 2,
+  "step_rate": 120,
+  "substeps": 4,
+  "seed": 4756,
+  "mode": "dynamic",
+  "capacity": { "bodies": 16, "shapes": 16, "joints": 0, "contacts": 128, "particles": 0 },
+  "backend": { "name": "rapier2d", "version": "=0.36.1" },
+  "collision_groups": ["walls", "balls", "ghosts"],
+  "solver": { "max_speed": 40 },
+  "contact_materials": {
+    "stone": { "friction": 0.6, "restitution": 0.1, "density": 800, "tag": "stone" },
+    "rubber": { "friction": 0.9, "restitution": 0.8, "density": 300, "tag": "rubber" },
+    "wood": { "friction": 0.5, "restitution": 0.3, "density": 500 }
+  },
+  "shapes": {
+    "ground": { "kind": "segment", "a": [-6, 0], "b": [6, 0] },
+    "bowl": { "kind": "chain", "points": [[-6, 4], [-6, 0], [6, 0], [6, 4]], "loop": false },
+    "ball": { "kind": "circle", "radius": 0.2 },
+    "pebble": { "kind": "circle", "radius": 0.08 },
+    "plank": { "kind": "polygon", "points": [[-0.5, -0.1], [0.5, -0.1], [0.5, 0.1], [-0.5, 0.1]] },
+    "wedge": { "kind": "polygon", "points": [[-0.3, -0.2], [0.3, -0.2], [0, 0.3]] }
+  },
+  "bodies": {
+    "ground": { "kind": "static", "shapes": [{ "shape": "ground", "contact_material": "stone", "member": ["walls"], "collides": ["walls", "balls", "ghosts"] }] },
+    "bowl": { "kind": "static", "shapes": [{ "shape": "bowl", "contact_material": "stone", "member": ["walls"], "collides": ["balls", "ghosts"] }] },
+    "rubber_ball": { "kind": "dynamic", "shapes": [{ "shape": "ball", "contact_material": "rubber", "member": ["balls"], "collides": ["walls", "balls"] }], "pose": { "pos": [-3, 2.5] }, "velocity": { "linear": [1.5, 0] } },
+    "stone_ball": { "kind": "dynamic", "shapes": [{ "shape": "ball", "contact_material": "stone", "member": ["balls"], "collides": ["walls", "balls"] }], "pose": { "pos": [-2.2, 3.5] } },
+    "ghost": { "kind": "dynamic", "shapes": [{ "shape": "pebble", "contact_material": "wood", "member": ["ghosts"], "collides": ["walls"] }], "pose": { "pos": [-1.5, 1.2] }, "velocity": { "linear": [2, 0] } },
+    "raft": {
+      "kind": "dynamic",
+      "shapes": [
+        { "shape": "plank", "contact_material": "wood", "member": ["balls"], "collides": ["walls", "balls"] },
+        { "shape": "wedge", "contact_material": "stone", "member": ["balls"], "collides": ["walls", "balls"], "offset": { "pos": [0.4, 0.3] } },
+        { "shape": "pebble", "contact_material": "rubber", "member": ["balls"], "collides": ["walls", "balls"], "offset": { "pos": [-0.4, 0.2] } }
+      ],
+      "pose": { "pos": [1.5, 0.2] },
+      "sleep": true
+    },
+    "late_ball": { "kind": "dynamic", "shapes": [{ "shape": "ball", "contact_material": "rubber", "member": ["balls"], "collides": ["walls", "balls"] }], "pose": { "pos": [1.5, 14] } },
+    "rocket": { "kind": "dynamic", "shapes": [{ "shape": "pebble", "contact_material": "stone", "member": ["balls"], "collides": ["walls", "balls"] }], "pose": { "pos": [4, 3] }, "velocity": { "linear": [30, 120] }, "gravity_scale": 0 }
+  }
+}

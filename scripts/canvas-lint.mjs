@@ -65,6 +65,9 @@ const acceptedList = 'lint/canvas/accepted.json';
 const acceptable = ['a static item', 'a target predicate', 'a macro definition', 'a raw pointer'];
 const canvasPrefix = 'deep-canvas';
 const colorCrates = ['deep-codecs', 'deep-gpu-layer', 'deep-scene3d-render', 'deep-effects-render'];
+const outOfScope = {
+  'deep-fonts': "The font folder's reader (#4394): it maps a face's file and hands deep-text the bytes, which deep-text checks against the face's SHA-256 before a text is shaped in it, so nothing it reads reaches a check unverified. Only a binary root or test code may name it.",
+};
 // `fn_to_numeric_cast_any` refuses a function pointer cast to a number: a code address.
 const lints = ['clippy::disallowed_methods', 'clippy::disallowed_types', 'clippy::iter_over_hash_type', 'clippy::fn_to_numeric_cast_any', 'static_mut_refs'];
 // The one file in a scope crate that may name libm: everything else reaches it through this module.
@@ -85,6 +88,7 @@ const fixes = {
   build: 'Remove the build script from the crate in scope: generate nothing at build time, or move the generation to a crate a check never reads.',
   allow: "Remove the attribute: the canvas lint's lints are forbidden, so no allow, expect or warn in the code lifts one.",
   include: 'Include or #[path] only a literal path to a .rs file inside the crate (include_bytes! and include_str! a file inside it), keep no symlinks under it, or make the code a plain module of the crate.',
+  hot: 'Read the document arena\'s typed columns and the bakes\' column slices in the module, and keep serde_json at the ingress and egress boundary (parse, reply, CLI, file) outside it.',
   srgb: 'Decode and encode sRGB through deep_canvas::color::srgb_decode and srgb_encode, the core\'s curve on its pinned power.',
 };
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
@@ -168,6 +172,7 @@ function readScope(list) {
   const walk = (id) => {
     if (closure.has(id) || thirdParty.has(id)) return;
     const pkg = packages.get(id);
+    if (!pkg.source && Object.hasOwn(outOfScope, pkg.name)) return;
     // A path crate is in scope whether or not it's a workspace member: its code compiles into
     // the crate just the same (a listed release at vendor/<name> aside). A sourced package is listed instead, and
     // keyed by package, not name: Cargo can resolve one crate at two versions for two crates in
@@ -225,7 +230,8 @@ function readScope(list) {
     };
   }).sort((a, b) => a.name.localeCompare(b.name));
   const colored = metadata.workspace_members.map((id) => packages.get(id)).filter((pkg) => colorCrates.includes(pkg.name) || closure.has(pkg.id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
-  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored };
+  const workspace = metadata.workspace_members.map((id) => packages.get(id)).map((pkg) => ({ name: pkg.name, root: dirname(pkg.manifest_path) })).sort((a, b) => a.name.localeCompare(b.name));
+  return { crates: scope.map((crate) => crate.name), scope, thirdParty, colored, workspace };
 }
 
 const platformPower = /(?:\.|\bf(?:32|64)\s*::\s*)powf\s*\(/g;
@@ -245,6 +251,51 @@ function scanColor(colored) {
         if (!srgbConstant.test(statement)) continue;
         const before = source.slice(0, match.index);
         report('FAIL', `${relativeFile(path)}:${before.split('\n').length}:${match.index - before.lastIndexOf('\n')} an sRGB curve through the platform's powf, which differs in its last bits per machine`, fixes.srgb);
+      }
+    }
+  }
+}
+
+const hotModules = ['eval', 'frame', 'view3d', 'marks2d'];
+const hotCrates = ['deep-gpu', 'deep-gpu-layer', 'deep-logic', 'deep-play', 'deep-physics-rapier', 'deep-show'];
+const drawsCanvas = (name) => name.startsWith(canvasPrefix) || name.endsWith('-render') || hotCrates.includes(name);
+const untypedJson = /\bserde_json\b|\bjson\s*!\s*[([{]|\bValue\b/g;
+
+function hotPath(inCrate) {
+  const steps = inCrate.replace(/\.rs$/, '').split('/').filter((step) => step !== 'src' && step !== 'mod');
+  if (steps.some((step) => step === 'tests' || step.endsWith('_tests')) || steps.at(-1) === 'main' || steps.at(-1) === 'lib') return false;
+  return steps.some((step, k) => hotModules.includes(step) || (step === 'read' && steps[k - 1] === 'bake'));
+}
+
+function testSpans(code) {
+  const spans = [];
+  for (const match of code.matchAll(/#\s*\[\s*cfg\s*\(\s*test\s*\)\s*\]\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+\w+\s*\{/g)) {
+    let end = match.index + match[0].length;
+    for (let depth = 1; end < code.length && depth > 0; end++) {
+      if (code[end] === '{') depth++;
+      else if (code[end] === '}') depth--;
+    }
+    spans.push([match.index, end]);
+  }
+  return spans;
+}
+
+function scanHotPaths(workspace) {
+  for (const { name, root: crateRoot } of workspace) {
+    const src = join(crateRoot, 'src');
+    if (!drawsCanvas(name)) continue;
+    if (!existsSync(src)) continue;
+    for (const file of readdirSync(src, { recursive: true, withFileTypes: true })) {
+      const path = join(file.parentPath ?? file.path, file.name);
+      const inCrate = toPosix(relative(crateRoot, path));
+      if (!file.isFile() || !file.name.endsWith('.rs') || !hotPath(inCrate)) continue;
+      const source = readFileSync(path, 'utf8');
+      const code = stripRust(source);
+      const tests = testSpans(code);
+      for (const match of code.matchAll(untypedJson)) {
+        if (tests.some(([start, end]) => match.index >= start && match.index < end)) continue;
+        const before = source.slice(0, match.index);
+        report('FAIL', `${relativeFile(path)}:${before.split('\n').length}:${match.index - before.lastIndexOf('\n')} untyped JSON (${match[0].replace(/\s+/g, '')}) in a hot-path module, which evaluates or draws every frame or reads a bake`, fixes.hot);
       }
     }
   }
@@ -358,7 +409,7 @@ function scanLibm(scope) {
     const binaryHandle = /^\(\s*"CARGO_BIN_EXE_/;
     const ambientModule = /\bstd\s*::\s*(fs|env|net|process|thread|os|backtrace)\b(?:\s*::\s*([A-Za-z_]\w*))?|\b(fs|env|net|process|thread|os|backtrace)\s*::\s*([A-Za-z_]\w*)?/g;
     const ownInput = (module, item, { binary, integrationTest }) =>
-      (binary && module === 'env' && /^args(_os)?$/.test(item ?? '')) || (binary && module === 'fs' && item === 'write') || (module === 'process' && ((binary && item === 'exit') || integrationTest));
+      (binary && module === 'env' && /^args(_os)?$/.test(item ?? '')) || (binary && module === 'fs' && item === 'write') || (binary && module === 'thread' && /^(scope|available_parallelism)$/.test(item ?? '')) || (module === 'process' && ((binary && item === 'exit') || integrationTest));
     const ambientGroup = /\bstd\s*::\s*\{/g;
     const ambientName = /\b(fs|env|net|process|thread|os|backtrace)\b/;
     // An alias of the root itself (`use std as host;`, `extern crate core as machine;`,
@@ -402,6 +453,7 @@ function scanLibm(scope) {
     const rootAlias = /\b(std|core)\s+as\b/g;
     const rootGroup = /\b(std|core)\s*::\s*\{/g;
     const selfAlias = /\bself\s+as\b/;
+    const outOfScopeName = new RegExp(`\\b(?:${Object.keys(outOfScope).map((name) => name.replace(/-/g, '_')).join('|')})\\b`, 'g');
     // Every Rust file under the crate, whatever Cargo target paths point at, but not its build output.
     // A symlink is refused: rustc follows it, the walk doesn't, and it can leave the crate.
     const crateReal = realpathSync(crateRoot);
@@ -487,6 +539,7 @@ function scanLibm(scope) {
       for (const match of code.matchAll(archModule)) report('FAIL', `${where(match.index)} the arch module, whose intrinsics and asm! read hardware clocks and entropy and compute per platform`, fixes.finding);
       const integrationTest = testRoots.some((file) => samePath(file, path));
       const binary = binRoots.some((file) => samePath(file, path));
+      for (const match of code.matchAll(outOfScopeName)) if (!binary && !integrationTest && !inTest(match.index)) report('FAIL', `${where(match.index)} ${match[0].replace(/_/g, '-')} outside a binary root or test code: ${outOfScope[match[0].replace(/_/g, '-')]}`, fixes.finding);
       if (!binary && !integrationTest) {
         for (const match of code.matchAll(streamName)) report('FAIL', `${where(match.index)} the ${match[1]} stream, the process's own input and output, which a binary root alone reads and writes`, fixes.finding);
       }
@@ -594,15 +647,18 @@ function checkList(thirdParty, list) {
 // that tries to lift one (rustc's E0453) is a finding too (#1432), never a blocked run.
 function runClippy(scope) {
   const members = scope.filter((crate) => crate.member).map((crate) => crate.name);
-  if (members.length) clippyRun(members.flatMap((name) => ['-p', name]), root);
+  const binaryRoots = scope.flatMap((crate) => crate.binRoots);
+  if (members.length) clippyRun(members.flatMap((name) => ['-p', name]), root, null, binaryRoots);
   // Cargo puts clippy only on workspace members (its workspace wrapper), so a path crate outside
   // the workspace is linted as the root of its own, into the same target directory.
   // Inside the crate a disallowed path names (a vendored glam, a stub rand), that path is the
   // definition, not a use, so those findings are the crate's own and skipped.
-  for (const { name, root: crateRoot, member } of scope) if (!member) clippyRun(['--manifest-path', join(crateRoot, 'Cargo.toml'), '--target-dir', join(root, 'target')], crateRoot, name);
+  for (const { name, root: crateRoot, member, binRoots } of scope) if (!member) clippyRun(['--manifest-path', join(crateRoot, 'Cargo.toml'), '--target-dir', join(root, 'target')], crateRoot, name, binRoots);
 }
 
-function clippyRun(cargoArgs, base, own = null) {
+const replyClock = /^use of a disallowed (?:type `std::time::Instant`|method `std::time::Instant::(?:now|elapsed)`)/;
+
+function clippyRun(cargoArgs, base, own = null, binaryRoots = []) {
   // Every target and every feature, so code behind a Cargo feature or a cfg is read too.
   const result = cargo(['clippy', ...cargoArgs, '--all-targets', '--all-features', '--keep-going', '--message-format=json', '--', ...lints.flatMap((lint) => ['-F', lint])]);
   const seen = new Set();
@@ -614,12 +670,14 @@ function clippyRun(cargoArgs, base, own = null) {
     const { message } = event;
     const code = message.code?.code;
     const span = message.spans.find((candidate) => candidate.is_primary) ?? message.spans[0];
-    const where = span ? `${relativeFile(isAbsolute(span.file_name) ? span.file_name : join(base, span.file_name))}:${span.line_start}:${span.column_start} ` : '';
+    const spanFile = span && (isAbsolute(span.file_name) ? span.file_name : join(base, span.file_name));
+    const where = span ? `${relativeFile(spanFile)}:${span.line_start}:${span.column_start} ` : '';
     // E0453: an attribute in the code that tries to lift one of the forbidden lints.
     const lifted = code === 'E0453' && lints.includes(/^\w+\(([\w:]+)\) incompatible with previous forbid/.exec(message.message)?.[1]);
     if (lints.includes(code) || lifted) {
       messages++;
       if (own && !lifted && /`([A-Za-z0-9_]+)::/.exec(message.message)?.[1] === own) continue;
+      if (!lifted && replyClock.test(message.message) && binaryRoots.some((file) => samePath(file, spanFile))) continue;
       const key = `${where}${code}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -637,7 +695,7 @@ try {
   const { list, error } = readList();
   const listing = readAccepted();
   accepted = listing.accepted ?? {};
-  const { crates, scope, thirdParty, colored } = readScope(list ?? {});
+  const { crates, scope, thirdParty, colored, workspace } = readScope(list ?? {});
   if (error) report('INVALID', error, fixes.config);
   if (listing.error) report('INVALID', listing.error, fixes.config);
   if (!crates.length) report('INVALID', `no workspace crate has the ${canvasPrefix} prefix or registers a check kind`, fixes.scope);
@@ -645,6 +703,7 @@ try {
     const listed = list ? checkList(thirdParty, list) : false;
     scanLibm(scope);
     scanColor(colored);
+    scanHotPaths(workspace);
     let lines = 0;
     for (const [file, entries] of Object.entries(accepted))
       for (const { finding, count } of entries) {
