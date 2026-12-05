@@ -133,6 +133,10 @@ pub fn check(dir: &Path) -> Result<(), String> {
                     "{at} imports \"{specifier}\", the toolkit under DeepBuild's module; a panel imports only \"{MODULE}\""
                 ));
             }
+            let bare = !specifier.starts_with(['.', '/']);
+            if import.called && bare && specifier != MODULE {
+                continue;
+            }
             let plain_name = specifier
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'/' | b'-'));
@@ -264,6 +268,7 @@ struct Import {
     specifier: Result<String, Unread>,
     line: usize,
     names: Option<Vec<String>>,
+    called: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -331,6 +336,7 @@ fn imports(source: &str) -> Vec<Import> {
         } else {
             Ok(text.to_owned())
         };
+        let mut by_call = false;
         let names = if let Some(head) = keyword_end(before, "from") {
             let Some(statement) = statement(head) else {
                 continue;
@@ -342,6 +348,7 @@ fn imports(source: &str) -> Vec<Import> {
                         specifier: Err(Unread::SecondFrom),
                         line: line(start),
                         names: None,
+                        called: false,
                     },
                 ));
                 continue;
@@ -357,6 +364,7 @@ fn imports(source: &str) -> Vec<Import> {
             if !word.is_some_and(|word| called.contains(&(call.len() - word.len()))) {
                 continue;
             }
+            by_call = true;
             None
         } else {
             continue;
@@ -367,6 +375,7 @@ fn imports(source: &str) -> Vec<Import> {
                 specifier,
                 line: line(start),
                 names,
+                called: by_call,
             },
         ));
     }
@@ -374,6 +383,7 @@ fn imports(source: &str) -> Vec<Import> {
         specifier: Err(why),
         line: line(at),
         names: None,
+        called: false,
     };
     for &start in &templates {
         let before = &code[..solid_end[start]];

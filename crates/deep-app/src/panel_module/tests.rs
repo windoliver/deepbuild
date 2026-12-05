@@ -246,6 +246,7 @@ fn templates_before_a_call_are_read_in_one_pass() {
             specifier: Ok("x".to_owned()),
             line: 1,
             names: None,
+            called: true,
         }]
     );
 }

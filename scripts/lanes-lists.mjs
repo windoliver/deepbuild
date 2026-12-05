@@ -185,7 +185,7 @@ export const timed = [
   'tests/acceptance/37/budgets.test.ts', 'tests/acceptance/37/redraft-ac16/budgets.test.ts',
   'tests/acceptance/340/flow/budgets.test.ts', 'tests/acceptance/348/budgets.test.ts',
   'tests/acceptance/356/budgets.test.ts', 'tests/acceptance/356/click.test.ts',
-  'tests/acceptance/358/spike.live.test.mjs', 'tests/acceptance/365/budgets.test.ts', 'tests/acceptance/66/budgets.test.ts',
+  'tests/acceptance/365/budgets.test.ts', 'tests/acceptance/66/budgets.test.ts',
   'tests/acceptance/377/budgets.test.ts', 'tests/acceptance/379/reasons.test.ts',
   'tests/acceptance/380/budgets.test.ts', 'tests/acceptance/383/city.test.ts', 'tests/acceptance/385/spike.test.ts',
   'tests/acceptance/386/budgets.test.ts', 'tests/acceptance/387/budgets.test.ts',
@@ -1129,6 +1129,14 @@ Object.assign(redrafted, { 'tests/acceptance/2854/ac5-facts.test.ts': 'tests/acc
 byHand.push('tests/acceptance/2854/ac5-facts.test.ts');
 redrafted['tests/acceptance/358/installed/installed.live.test.ts'] = 'tests/acceptance/358-redraft-c98ecd01/';
 byHand.push('tests/acceptance/358/installed/installed.live.test.ts', 'tests/acceptance/358-redraft-c98ecd01/');
+redrafted['tests/acceptance/358/spike.live.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358/spike.live.test.mjs', 'tests/acceptance/358-redraft-4375/');
+redrafted['tests/acceptance/358/spike.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358/spike.test.mjs', 'tests/acceptance/358-redraft-4375/');
+redrafted['tests/acceptance/358/validator.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358/validator.test.mjs', 'tests/acceptance/358-redraft-4375/');
+redrafted['tests/acceptance/358/keys.live.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358/keys.live.test.mjs', 'tests/acceptance/358-redraft-4375/');
+redrafted['tests/acceptance/358/stale/stale.live.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358/stale/stale.live.test.mjs', 'tests/acceptance/358-redraft-4375/');
+redrafted['tests/acceptance/358-redraft-2956/bench-shape.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358-redraft-2956/bench-shape.test.mjs', 'tests/acceptance/358-redraft-4375/');
+redrafted['tests/acceptance/358-redraft-2956/budget.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358-redraft-2956/budget.test.mjs', 'tests/acceptance/358-redraft-4375/');
+redrafted['tests/acceptance/358-redraft-2956/decision.test.mjs'] = 'tests/acceptance/358-redraft-4375/'; byHand.push('tests/acceptance/358-redraft-2956/decision.test.mjs', 'tests/acceptance/358-redraft-4375/');
 byHand.push('tests/acceptance/1437/ac2-leave.live.test.ts', 'tests/acceptance/1437/ac4-xdr.live.test.ts', 'tests/acceptance/1437/ac7-budgets.live.test.ts', 'tests/acceptance/1437/ac8-recording.live.test.ts');
 byHand.push('tests/acceptance/1716/checkpoint.live.test.ts');
 Object.assign(redrafted, {
