@@ -1,6 +1,22 @@
 # #183: the navigate job's graphs on macOS arm64 and Linux x86_64
 
-The blind suite's AC6 and AC9 triple tests read a `deep job export` made on Linux x86_64; none was made, so they read INCONCLUSIVE. This folder holds the bytes check that stands in for them: the same three jobs the suite writes (the 12 × 12 m level in the grid and the mesh form, and the faces plate), baked by `packages/jobs/asset-tools/nav/run-navigate.mjs` on both machines, compared by the SHA-256 of the `graph` output.
+The blind suite's AC6 and AC9 triple tests read a `deep job export` made on Linux x86_64, named by `DEEP_183_X64_LINUX_EXPORT`. One was made on Dec 5, 2026 by a real Linux x86_64 hub, and AC6 and AC9 pass against it (3/3).
+
+The hub ran with Linux binaries built for this tree's sources, so the sandbox ran in full:
+- A `colima` VM made with `--arch x86_64`, so the kernel is x86_64: 6.8, Landlock ABI 4. Under the arm64 VM's qemu-user emulation, Landlock reads 0 and the sandbox refuses to run.
+- In it, the Dec 1 `deepbuild-headless` image with Debian's `bubblewrap` added.
+- This checkout's built `packages/` and `crates/` mounted over the image's.
+- `deep-supervisor` (the sandbox's helper), `deep-hook` and `deep-evidence` cross-built for `x86_64-unknown-linux-gnu`, offline from the headless builder's cargo cache.
+
+`linux-hub.sh` starts that container, and `linux-hub.mjs` drives it:
+1. starts `deep hub run`;
+2. runs `deep install packages/jobs/asset-tools`;
+3. runs the three jobs the suite writes to `$TMPDIR/deep-183-proof/` through `deep_job {op: run}`;
+4. runs `deep job export`.
+
+The export's `jobs.json` says `x64-linux`. Its three graphs have the sha256 below, the same as macOS arm64's.
+
+`sha.sh` is the earlier, lighter check: it runs `run-navigate.mjs` alone under emulated x86_64 Node 24.22.0.
 
 - macOS arm64: Node v26.14.0, this checkout.
 - Linux x86_64: Node 24.22.0 in a `linux/amd64` container (`uname -m`: x86_64), the same `nav` folder mounted read-only, run by `sha.sh`.
