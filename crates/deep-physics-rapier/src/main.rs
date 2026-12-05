@@ -26,7 +26,8 @@ fn main() {
                         || fast::PLANTED.contains(&name.as_str())
                         || links::PLANTED.contains(&name.as_str())
                         || through::PLANTED.contains(&name.as_str())
-                        || laws::PLANTED.contains(&name.as_str())) =>
+                        || laws::PLANTED.contains(&name.as_str())
+                        || deep_canvas_physics::SPEED_PLANTED.contains(&name.as_str())) =>
             {
                 planted = Some(name.as_str())
             }

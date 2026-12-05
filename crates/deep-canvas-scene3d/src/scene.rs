@@ -943,6 +943,7 @@ pub struct Scene {
     /// Its light probes (#427; Light probe `light.probe@1`), each with its own capture or bake,
     /// in item order. They draw nothing in the look.
     pub probes: Vec<crate::probe::Probe>,
+    pub grids: Vec<(std::sync::Arc<crate::bake::Ready>, f32)>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
     pub covers: Vec<crate::cover::Cover>,
@@ -1612,13 +1613,37 @@ mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod air;
 mod chunked;
+mod probes;
 mod puff;
 use chunked::encode8;
+use probes::probes;
 use puff::puff;
 
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
+    doc: &Value,
+    program: &Program,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Option<Assets<'_>>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    let mut scene = evaluate_one(doc, program, t, look, labels, assets, outlines)?;
+    let alone = Outlines {
+        memo: None,
+        clock_ms: None,
+        ..outlines
+    };
+    crate::probe::at_times(&mut scene, |at| {
+        evaluate_one(doc, program, at, look, &mut Labels::new(), assets, alone)
+    })?;
+    Ok(scene)
+}
+
+fn evaluate_one(
     doc: &Value,
     program: &Program,
     t: i64,
@@ -1771,6 +1796,7 @@ pub(crate) fn evaluate_compiled(
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
     let mut dof: Option<crate::dof::Spec> = None;
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
+    let timeline = probes::timeline(program);
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
     let mut covers = Vec::new();
@@ -2321,7 +2347,13 @@ pub(crate) fn evaluate_compiled(
                     });
                 }
                 "sky@1" if sky.is_none() => {
-                    sky = Some(crate::sky::parse(id, params, look, assets)?);
+                    sky = Some(crate::sky::parse(
+                        id,
+                        params,
+                        look,
+                        assets,
+                        outlines.planted,
+                    )?);
                 }
                 k if light::KINDS.contains(&k) => {
                     let m = world(&items, id);
@@ -2392,7 +2424,8 @@ pub(crate) fn evaluate_compiled(
                 // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {
                     let pos = origin(&world(&items, id));
-                    probe_items.push(crate::probe::read(id, params, pos, &path)?);
+                    let clock = (&timeline, program.motion.transport.start);
+                    probe_items.push(crate::probe::read(id, params, pos, &path, clock)?);
                 }
                 k if crate::contributed::draws(k) => crate::contributed::drawn(
                     &ask,
@@ -2734,7 +2767,7 @@ pub(crate) fn evaluate_compiled(
     if puffs > cap {
         return refused("out_of_range", "budget/puffs");
     }
-    crate::sets::compile(map, &mut lights, &mut layers)?;
+    crate::sets::compile(map, &mut lights, &mut layers, &mut probe_items)?;
     // #1634: a document holds its class's `fill_shaded` fill lights at most, and a light that
     // names no range ends where the shot's exposure cuts it.
     let class = deep_canvas::budget::of(&budget).map(|(class, _)| class);
@@ -2745,7 +2778,9 @@ pub(crate) fn evaluate_compiled(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
-    let probes = probes(map, probe_items, &lights, &layers, sky.as_ref())?;
+    let doc = (map, &*kept);
+    air::settle(sky.as_mut(), sun.as_mut(), &mut lights, camera.eye[1], doc)?;
+    let probes = probes(map, probe_items, (&lights, &layers), sky.as_ref(), t)?;
     // #149: a drawing look lights its marks from its own light, with no Light item.
     if let (None, true, Some(l)) = (&sun, lights.is_empty(), drawn_light(look)) {
         sun = Some(l);
@@ -2793,6 +2828,7 @@ pub(crate) fn evaluate_compiled(
         read_foam: false,
         read_normal: false,
         probes,
+        grids: Vec::new(),
         tints: crate::tints::tints(map, look, t)?,
         covers,
         volumes,
@@ -2876,45 +2912,6 @@ pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t:
         &mut Vec::new(),
     );
     world(&items, id)
-}
-
-/// The document's light probes, each captured or baked from what it sees (#427). Figures and
-/// data views refuse probes, and `budget.probes` caps each type (reflection 8, irradiance 4).
-fn probes(
-    map: &Map<String, Value>,
-    wanted: Vec<crate::probe::Wanted>,
-    lights: &[crate::light::Light],
-    layers: &[Layer3],
-    sky: Option<&crate::sky::Sky>,
-) -> Result<Vec<crate::probe::Probe>, Refused> {
-    use crate::probe::{ProbeKind, MAX_IRRADIANCE, MAX_REFLECTION};
-    let Some(first) = wanted.first() else {
-        return Ok(Vec::new());
-    };
-    if matches!(
-        map.get("profile").and_then(Value::as_str),
-        Some("figure" | "view" | "chart" | "sheet" | "cells")
-    ) {
-        return refused("out_of_range", format!("items/{}/kind", first.id));
-    }
-    for (kind, name, most) in [
-        (ProbeKind::Reflection, "reflection", MAX_REFLECTION),
-        (ProbeKind::Irradiance, "irradiance", MAX_IRRADIANCE),
-    ] {
-        let cap = map
-            .get("budget")
-            .and_then(|b| b.pointer(&format!("/probes/{name}")))
-            .and_then(Value::as_u64)
-            .map_or(most, |c| (c as usize).min(most));
-        if wanted.iter().filter(|w| w.kind == kind).count() > cap {
-            return refused("out_of_range", format!("budget/probes/{name}"));
-        }
-    }
-    let around = crate::probe::Surroundings::of(layers, sky.map(|s| s.ambient));
-    Ok(wanted
-        .into_iter()
-        .map(|w| crate::probe::capture(w, lights, &around))
-        .collect())
 }
 
 /// Whether `id` and each of its parents are visible (Item: `visible`, inherited).

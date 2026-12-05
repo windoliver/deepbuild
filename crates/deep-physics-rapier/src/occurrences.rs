@@ -72,6 +72,7 @@ impl Rapier {
             .intersection_pairs()
             .filter(|(_, c1, _, c2, _)| {
                 c1.collision_groups().test(c2.collision_groups())
+                    && !(self.twin == crate::Twin::SensorDropsSleeping && self.asleep(c1, c2))
                     && intersection_test(c1.position(), c1.shape(), c2.position(), c2.shape())
                         .is_ok_and(|i| i.intersecting)
             })
@@ -81,6 +82,13 @@ impl Rapier {
             out.reverse();
         }
         out
+    }
+
+    fn asleep(&self, c1: &Collider, c2: &Collider) -> bool {
+        [c1, c2].iter().any(|c| {
+            c.parent()
+                .is_some_and(|h| self.world.bodies[h].is_sleeping())
+        })
     }
 
     /// The world as the next step finds it.
