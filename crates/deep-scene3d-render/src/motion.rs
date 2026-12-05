@@ -35,7 +35,7 @@ impl Planted {
                 wgpu::TextureFormat::Rgba32Float,
                 wgpu::TextureFormat::Rgba32Float,
             ),
-            Planted::EightBit => (wgpu::TextureFormat::Rgba8Snorm, TILES),
+            Planted::EightBit => (wgpu::TextureFormat::Rgba8Unorm, TILES),
         }
     }
 
@@ -50,7 +50,16 @@ impl Planted {
                     "near_out: texture_storage_2d<rgba16float",
                     "near_out: texture_storage_2d<rgba32float",
                 ),
-            _ => SHADER.to_string(),
+            Planted::EightBit => SHADER
+                .replace(
+                    "return vec4<f32>(v, 0.0, 0.0);",
+                    "return vec4<f32>(v * 0.5 + 0.5, 0.0, 0.0);",
+                )
+                .replace(
+                    "textureLoad(vel, p, 0).xy",
+                    "(textureLoad(vel, p, 0).xy * 2.0 - 1.0)",
+                ),
+            Planted::None => SHADER.to_string(),
         }
     }
 }
