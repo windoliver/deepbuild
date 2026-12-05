@@ -1,4 +1,4 @@
-# 0079: static friction rides the contact hook, read from the step's start
+# 0080: static friction rides the contact hook, read from the step's start
 
 Decisions in `carrying`, `held`, `held_by`, `slipping` and `Belts::modify_solver_contacts` in `crates/deep-physics-rapier/src/belt.rs`, `held_still` in `crates/deep-canvas-physics/src/small.rs`, `held_still` in `crates/deep-canvas-physics/src/doc.rs` and `unrun` in `src/doc/dims.rs`, from #4233.
 

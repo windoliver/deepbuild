@@ -1246,10 +1246,19 @@ impl Reader {
         }
         let limits = j.get("limits").map(|l| {
             let m = &self.obj(l, &join(p, "limits"), &["min", "max"]);
-            [
+            let range = [
                 self.num(m, "min", &join(p, "limits"), f64::MIN, f64::MIN, f64::MAX),
                 self.num(m, "max", &join(p, "limits"), f64::MAX, f64::MIN, f64::MAX),
-            ]
+            ];
+            if range[0] > range[1] {
+                let id = p.rsplit('/').next().unwrap_or(p);
+                let what = format!(
+                    "joint {id}'s limits have min {} above max {}, so no coordinate is inside them",
+                    range[0], range[1]
+                );
+                self.refuse("out_of_range", join(p, "limits"), l, what);
+            }
+            range
         });
         let spring = j.get("spring").map(|s| {
             let sp = join(p, "spring");

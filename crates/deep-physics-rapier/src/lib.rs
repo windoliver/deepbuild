@@ -33,8 +33,6 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 
 mod articulated;
 mod belt;
-mod built;
-pub use built::{build, build_2d};
 pub mod bound;
 pub mod cast;
 pub mod channels;
@@ -50,11 +48,13 @@ mod laws;
 mod motor_caps;
 mod occurrences;
 pub mod planted;
+mod resolved;
 pub mod runner;
 pub mod scene;
 mod soft;
 pub mod source;
 mod vehicle;
+pub use resolved::{build, build_2d};
 pub use vehicle::Plant as VehiclePlant;
 
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
