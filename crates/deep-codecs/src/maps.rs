@@ -200,50 +200,13 @@ fn transcode(
         Role::Single => (T::Bc4R, "bc4-r-unorm"),
         Role::Data => (T::Bc7Rgba, "bc7-rgba-unorm"),
     };
-    // Basis Universal's BC5 takes x from red and y from alpha, its own normal-map layout (UASTC's
-    // RRRG, or ETC1S with an alpha slice). A normal map that keeps y in green, as its data format
-    // descriptor says, takes BC5 from red and green: per block from UASTC, decoded first from ETC1S.
+    // Basis Universal's BC5 takes x from red and y from alpha (UASTC's RRRG, ETC1S's alpha slice).
+    // A normal map with y in green, as its data format descriptor says, takes BC5 from red and green:
+    // per block from UASTC, and from ETC1S's blocks, each holding four values a channel.
     let green = role == Role::Normal && !xy_in_red_alpha(data);
     let uastc = t.source_format() == basisu::SourceFormat::UastcLdr;
     if green && !uastc {
-        let mut px = texels(&t, data, T::Rgba32, levels, false)?;
-        if swaps {
-            px.as_chunks_mut::<4>()
-                .0
-                .iter_mut()
-                .for_each(|p| p.swap(0, 1));
-        }
-        let total: u32 = (0..levels).map(|l| height_at(&t, l).div_ceil(4)).sum();
-        let per = total.div_ceil(cores()).max(1);
-        let (mut bands, mut room, mut rest) = (vec![Vec::new()], per, px.as_slice());
-        for level in 0..levels {
-            let (w, h) = (width_at(&t, level), height_at(&t, level));
-            let (level_px, after) = rest.split_at((w * h * 4) as usize);
-            rest = after;
-            let (rows, mut row) = (h.div_ceil(4), 0);
-            while row < rows {
-                if room == 0 {
-                    bands.push(Vec::new());
-                    room = per;
-                }
-                let n = room.min(rows - row);
-                bands
-                    .last_mut()
-                    .expect("a band")
-                    .push((level_px, w, h, row..row + n));
-                (row, room) = (row + n, room - n);
-            }
-        }
-        let jobs = bands.into_iter().map(|band| {
-            move || {
-                let mut out = Vec::new();
-                for (level_px, w, h, rows) in band {
-                    bc5(level_px, w, h, rows, &mut out);
-                }
-                out
-            }
-        });
-        return Ok(ready(format, in_parallel(jobs.collect()).concat()));
+        return Ok(ready(format, etc1s_bc5(&t, levels, swaps)?));
     }
     let mut out = texels(&t, data, target, levels, green)?;
     if swaps {
@@ -281,14 +244,6 @@ fn texels(
             .concat());
     }
     let header = basisu::ktx2::Ktx2Header::parse(data).ok_or("a KTX2 the transcoder can't read")?;
-    let raw = in_parallel(
-        header.levels[..levels as usize]
-            .iter()
-            .map(|l| move || uastc_level(data, header.supercompression, l))
-            .collect(),
-    )
-    .into_iter()
-    .collect::<Result<Vec<_>, String>>()?;
     let sizes = (0..levels)
         .map(|level| t.output_size(level, target))
         .collect::<Result<Vec<_>, _>>()
@@ -296,58 +251,130 @@ fn texels(
     let mut out = vec![0u8; sizes.iter().sum()];
     let rows: u32 = (0..levels).map(|l| (height_at(t, l)).div_ceil(4)).sum();
     let per_band = rows.div_ceil(cores()).max(1);
-    let mut bands = Vec::new();
+    let alpha = header.has_alpha;
     let mut rest = out.as_mut_slice();
-    for (level, src) in raw.iter().enumerate() {
-        let (w, h) = (width_at(t, level as u32), height_at(t, level as u32));
-        let (bx, by) = (w.div_ceil(4), h.div_ceil(4));
-        let (mut left, after) = std::mem::take(&mut rest).split_at_mut(sizes[level]);
-        rest = after;
-        let mut row = 0;
-        while row < by {
-            let n = per_band.min(by - row);
-            let ph = (h - row * 4).min(n * 4);
-            let len = sizes[level] * n as usize / by as usize;
-            let len = if target == basisu::TargetFormat::Rgba32 {
-                (w * ph * 4) as usize
-            } else {
-                len
-            };
-            let (band, after) = std::mem::take(&mut left).split_at_mut(len);
-            left = after;
-            let blocks = src
-                .get((row * bx * 16) as usize..((row + n) * bx * 16) as usize)
-                .ok_or("a KTX2 level shorter than its blocks")?;
-            let alpha = header.has_alpha;
-            bands.push(move || match green {
-                true => blocks
-                    .as_chunks::<16>()
-                    .0
-                    .iter()
-                    .zip(band.as_chunks_mut::<16>().0)
-                    .try_for_each(|(b, o)| {
-                        *o = basisu::uastc::bc3_bc5::transcode_uastc_to_bc5(b, false, 0, 1)?;
-                        Some(())
-                    }),
-                false => basisu::dispatch::transcode_uastc(
-                    blocks,
-                    alpha,
-                    bx,
-                    n,
-                    w,
-                    ph,
-                    target as i32,
-                    0,
-                    band,
-                ),
-            });
-            row += n;
+    let read = std::thread::scope(|s| {
+        let (mut done, mut running) = (Vec::new(), Vec::new());
+        for (level, l) in header.levels[..levels as usize].iter().enumerate() {
+            let (w, h) = (width_at(t, level as u32), height_at(t, level as u32));
+            let (bx, by) = (w.div_ceil(4), h.div_ceil(4));
+            let (mut left, after) = std::mem::take(&mut rest).split_at_mut(sizes[level]);
+            rest = after;
+            let mut source = uastc_level(data, header.supercompression, l)?;
+            let mut row = 0;
+            while row < by {
+                let n = per_band.min(by - row);
+                let ph = (h - row * 4).min(n * 4);
+                let len = sizes[level] * n as usize / by as usize;
+                let len = if target == basisu::TargetFormat::Rgba32 {
+                    (w * ph * 4) as usize
+                } else {
+                    len
+                };
+                let (band, after) = std::mem::take(&mut left).split_at_mut(len);
+                left = after;
+                let mut blocks = vec![0u8; (n * bx * 16) as usize];
+                source
+                    .read_exact(&mut blocks)
+                    .map_err(|e| format!("a KTX2 level that doesn't inflate: {e}"))?;
+                let mut job = move || match green {
+                    true => blocks
+                        .as_chunks::<16>()
+                        .0
+                        .iter()
+                        .zip(band.as_chunks_mut::<16>().0)
+                        .try_for_each(|(b, o)| {
+                            *o = basisu::uastc::bc3_bc5::transcode_uastc_to_bc5(b, false, 0, 1)?;
+                            Some(())
+                        }),
+                    false => basisu::dispatch::transcode_uastc(
+                        &blocks,
+                        alpha,
+                        bx,
+                        n,
+                        w,
+                        ph,
+                        target as i32,
+                        0,
+                        band,
+                    ),
+                };
+                match cfg!(target_arch = "wasm32") {
+                    true => done.push(job()),
+                    false => running.push(s.spawn(job)),
+                }
+                row += n;
+            }
         }
-    }
-    match in_parallel(bands).into_iter().all(|b| b.is_some()) {
+        done.extend(
+            running
+                .into_iter()
+                .map(|r| r.join().expect("a transcode thread")),
+        );
+        Ok::<_, String>(done.into_iter().all(|b| b.is_some()))
+    })?;
+    match read {
         true => Ok(out),
         false => Err("a KTX2 with a block the transcoder can't read".into()),
     }
+}
+
+fn etc1s_bc5(t: &basisu::Transcoder, levels: u32, swaps: bool) -> Result<Vec<u8>, String> {
+    let each = (0..levels)
+        .map(|level| {
+            move || {
+                t.transcode(
+                    level,
+                    basisu::TargetFormat::Etc1Rgb,
+                    basisu::DecodeFlags::NONE,
+                )
+            }
+        })
+        .collect();
+    let etc1 = in_parallel(each)
+        .into_iter()
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(unreadable)?;
+    let total: u32 = (0..levels).map(|l| height_at(t, l).div_ceil(4)).sum();
+    let per = total.div_ceil(cores()).max(1);
+    let mut jobs = Vec::new();
+    for (level, blocks) in etc1.iter().enumerate() {
+        let (w, h) = (width_at(t, level as u32), height_at(t, level as u32));
+        let across = w.div_ceil(4) as usize;
+        let rows = blocks.as_chunks::<8>().0.chunks(across);
+        for (first, band) in rows.collect::<Vec<_>>().chunks(per as usize).enumerate() {
+            let band = band.to_vec();
+            let first = first * per as usize;
+            jobs.push(move || {
+                let mut out = Vec::new();
+                for (by, row) in band.iter().enumerate() {
+                    for (bx, b) in row.iter().enumerate() {
+                        let left = (w - bx as u32 * 4, h - (first + by) as u32 * 4);
+                        out.extend(etc1_bc5(b, left.0, left.1, swaps));
+                    }
+                }
+                out
+            });
+        }
+    }
+    Ok(in_parallel(jobs).concat())
+}
+
+fn etc1_bc5(b: &[u8; 8], w: u32, h: u32, swaps: bool) -> [u8; 16] {
+    let colors = basisu::etc::block::DecoderEtcBlock { m_bytes: *b }.get_block_colors(0);
+    let planes = u32::from_be_bytes([b[4], b[5], b[6], b[7]]);
+    let picks: [usize; 16] = std::array::from_fn(|k| {
+        let p = (k as u32 % 4).min(w - 1) * 4 + (k as u32 / 4).min(h - 1);
+        [2, 3, 1, 0][((planes >> (16 + p) & 1) << 1 | (planes >> p & 1)) as usize]
+    });
+    let mut out = [0u8; 16];
+    for (half, c) in out.as_chunks_mut::<8>().0.iter_mut().zip(match swaps {
+        false => [0, 1],
+        true => [1, 0],
+    }) {
+        *half = bc4(colors.map(|x| x.c[c]), &picks);
+    }
+    out
 }
 
 fn width_at(t: &basisu::Transcoder, level: u32) -> u32 {
@@ -362,21 +389,15 @@ fn uastc_level<'a>(
     data: &'a [u8],
     scheme: u32,
     l: &basisu::ktx2::LevelIndex,
-) -> Result<std::borrow::Cow<'a, [u8]>, String> {
-    use ruzstd::io::Read;
+) -> Result<Box<dyn ruzstd::io::Read + 'a>, String> {
     let stored = data
         .get(l.byte_offset as usize..(l.byte_offset + l.byte_length) as usize)
         .ok_or("a KTX2 level past its data")?;
     match scheme {
-        0 => Ok(stored.into()),
-        2 => {
-            let mut out = vec![0u8; l.uncompressed_byte_length as usize];
-            ruzstd::StreamingDecoder::new(stored)
-                .map_err(|e| format!("a KTX2 level that doesn't inflate: {e}"))?
-                .read_exact(&mut out)
-                .map_err(|e| format!("a KTX2 level that doesn't inflate: {e}"))?;
-            Ok(out.into())
-        }
+        0 => Ok(Box::new(stored)),
+        2 => Ok(Box::new(ruzstd::StreamingDecoder::new(stored).map_err(
+            |e| format!("a KTX2 level that doesn't inflate: {e}"),
+        )?)),
         n => Err(format!("a KTX2 with supercompression scheme {n}")),
     }
 }
@@ -417,49 +438,33 @@ fn xy_in_red_alpha(data: &[u8]) -> bool {
     }
 }
 
-/// One BC4 block of 16 values: its two endpoints and 3-bit indices into the 8 values between
-/// them, each value's nearest.
-fn bc4(v: &[u8; 16], out: &mut Vec<u8>) {
-    let (hi, lo) = (*v.iter().max().unwrap(), *v.iter().min().unwrap());
+fn bc4(values: [u8; 4], picks: &[usize; 16]) -> [u8; 8] {
+    let (hi, lo) = (
+        picks.iter().map(|&p| values[p]).max().unwrap(),
+        picks.iter().map(|&p| values[p]).min().unwrap(),
+    );
     let palette: [f32; 8] = std::array::from_fn(|i| match i {
         0 => f32::from(hi),
         1 => f32::from(lo),
         i => ((8 - i) as f32 * f32::from(hi) + (i - 1) as f32 * f32::from(lo)) / 7.0,
     });
-    let mut bits = 0u64;
-    for (k, x) in v.iter().enumerate() {
-        let best = if hi == lo {
-            0
-        } else {
-            (0..8)
-                .min_by(|a, b| {
-                    (palette[*a] - f32::from(*x))
-                        .abs()
-                        .total_cmp(&(palette[*b] - f32::from(*x)).abs())
-                })
-                .unwrap()
-        };
-        bits |= (best as u64) << (3 * k);
-    }
-    out.push(hi);
-    out.push(lo);
-    out.extend_from_slice(&bits.to_le_bytes()[..6]);
-}
-
-/// RGBA8 texels' red and green as BC5 blocks, edge texels repeated to fill a block.
-fn bc5(px: &[u8], w: u32, h: u32, rows: std::ops::Range<u32>, out: &mut Vec<u8>) {
-    for by in rows {
-        for bx in 0..w.div_ceil(4) {
-            for c in 0..2 {
-                let v: [u8; 16] = std::array::from_fn(|k| {
-                    let x = (bx * 4 + k as u32 % 4).min(w - 1);
-                    let y = (by * 4 + k as u32 / 4).min(h - 1);
-                    px[((y * w + x) * 4) as usize + c]
-                });
-                bc4(&v, out);
-            }
-        }
-    }
+    let nearest = values.map(|x| match hi == lo {
+        true => 0,
+        false => (0..8)
+            .min_by(|a, b| {
+                (palette[*a] - f32::from(x))
+                    .abs()
+                    .total_cmp(&(palette[*b] - f32::from(x)).abs())
+            })
+            .unwrap() as u64,
+    });
+    let bits = picks
+        .iter()
+        .enumerate()
+        .fold(0u64, |bits, (k, &p)| bits | nearest[p] << (3 * k));
+    let mut out = [hi, lo, 0, 0, 0, 0, 0, 0];
+    out[2..].copy_from_slice(&bits.to_le_bytes()[..6]);
+    out
 }
 
 fn to_linear(c: u8) -> f32 {

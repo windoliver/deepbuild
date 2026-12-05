@@ -5,12 +5,15 @@ Status: accepted (#4380).
 ## Decision
 
 - The decode worker transcodes KTX2 maps with `basisu` 0.1.0, a pure-Rust port of the reference transcoder that
-  gives the same bytes for every source and target. It is pinned exactly because `maps.rs` uses three of its public
-  modules (`ktx2`, `dispatch` and `uastc::bc3_bc5`), outside its stable surface. With them it splits a UASTC level's
-  block rows into one band per core, and inflates Zstandard levels with `ruzstd` at the version that crate uses.
-  ETC1S levels go through the crate's own per-level entry, one level per thread. A UASTC normal map that keeps y in
-  green goes to BC5 per block from red and green. A map that isn't one 2D image (layers, cube faces or video frames)
-  is refused.
+  gives the same bytes for every source and target. It is pinned exactly because `maps.rs` uses four of its public
+  modules (`ktx2`, `dispatch`, `uastc::bc3_bc5` and `etc::block`), outside its stable surface. With them it splits a
+  UASTC level's block rows into one band per core, and inflates Zstandard levels with `ruzstd` at the version that
+  crate uses; each band starts on its own thread as soon as its blocks are inflated, so the serial inflate and the
+  transcode overlap.
+  ETC1S levels go through the crate's own per-level entry, one level per thread. A normal map that keeps y in green
+  goes to BC5 from red and green: per block from UASTC, and from ETC1S through its ETC1 blocks, each channel's four
+  values encoded once and their picks spread over the block. `basisu`'s own ETC1S-to-BC4 table reads under 40 dB on
+  small levels, so it isn't used. A map that isn't one 2D image (layers, cube faces or video frames) is refused.
 - The web player's meshopt C++ took its `operator new` and `delete` from the libc++ the C++ transcoder vendored. On
   wasm32 the 3D renderer now defines those two over Rust's allocator, with the size kept in a 16-byte head.
 - Off macOS, the decode worker decodes AV1 with `rav1d` (no assembly features, so it builds without nasm on every
@@ -25,11 +28,15 @@ Status: accepted (#4380).
 
 ## Readings and what falls short
 
-- At 1,024 px, p50 of 7 runs under a load of 70: UASTC to BC7, BC5, BC4 and ASTC 4×4 at 1.62 to 2.12 times the
-  reference's speed, ETC1S at 0.48 to 1.34 times (its codebook and Huffman decode run in series inside a level), and
-  1.46 times over every case together.
+- At 1,024 px, p50 of 7 runs under a load of 28: UASTC to BC7, BC5, BC4 and ASTC 4×4 at 1.44 to 2.26 times the
+  reference's speed, ETC1S at 0.88 to 1.36 times (its Huffman decode runs in series inside a level), and 1.62 times
+  over every case together.
 - The reverb's comb stage is near the floor of the four-wide form: 3.2 times the base's scalar reverb, measured under a
-  load of 76.
+  load of 76, and 3.1 times by CPU time (0.66 s against 0.21 s for ten minutes). Folding the damping into the feedback
+  and running the four allpasses in one pass reached 3.5 times, at the cost of bit-identity with the frame-by-frame
+  form, so it isn't kept. What remains is the 4 × 4 transposes between line-major delay lines and lane-per-line
+  feedback; removing them needs interleaved loads and stores (`ld4`, `st4`) or wider vectors, which `wide` doesn't
+  offer and the canvas lint's ban on `unsafe` and the `arch` module rules out.
 - The packed state is 5.8 times smaller than the JSON it replaces. Lossless packing of the samples (deflate, LZMA,
   byte shuffles) reaches about 7 times, so a bit-exact checkpoint can't be 10 times smaller. The owner lowered #4380's
   target to 5 times on 2026-12-04.
