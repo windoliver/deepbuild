@@ -16,7 +16,7 @@ impl Image {
         }
     }
 
-    fn at(&self, x: i64, y: i64) -> [f64; 4] {
+    pub(super) fn at(&self, x: i64, y: i64) -> [f64; 4] {
         let x = x.clamp(0, i64::from(self.w) - 1) as usize;
         let y = y.clamp(0, i64::from(self.h) - 1) as usize;
         self.px[y * self.w as usize + x]
