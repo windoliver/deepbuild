@@ -126,6 +126,21 @@ Wrong programs each catches once the hub reads the caps: the name test left in p
 alone, or every `continuation` sent on (test 2 at Codex); a resume continue dropped for every agent (test 1 at Claude
 Code).
 
+## The planted twin
+
+Test 2 passes on the base, so `twins.json` names one twin under `#1689.a9974a50` for it to fail on:
+`twins/codex-woken-idle/`, in the line form (`tests/acceptance/1832/README.md`, "The line form"). It edits one line
+that the base has and the shape doesn't touch: Codex's caps in `packages/adapters/src/shipped.ts` change from
+`wakeIdle: false` to `wakeIdle: true`. Laid over the change, the shape then reads Codex as holding a stop and as
+wakeable when idle, so Codex is sent on exactly as the wrong program that reads `holdStop` alone would send it. Codex's
+heartbeat after its resume sets `resumed`, and its cut-off turn did work with its ask unmet. So its stop's reply blocks
+with "one automatic continue", and test 2 fails at `assert.equal(continued(codex), false, …)`. No setup step before that
+assertion reads `wakeIdle`: the lock, the `tool.after`, the `session.end`, the resumed start and the prompt's
+`continuation` origin don't depend on it. Codex's stop is held either way, by Codex's own hold after work, so each step
+is met as it is on the change. The twin's one other effect is that Codex's hold is no longer capped at the
+answer-delivery wait (`noWake` in `stop-reply.ts`). That changes only how long a stop with nothing to send waits, and
+this stop has something to send.
+
 ## Gaps
 
 - pi and paseo are not driven: neither holds a stop for an open ask (`holdStop` false), so the shape leaves them as at
