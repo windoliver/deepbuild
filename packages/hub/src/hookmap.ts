@@ -6,7 +6,7 @@ import { isAbsolute } from 'node:path';
 import { ADAPTERS, FOREIGN, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
-import { scrubText } from '@deepbuild/evidence';
+import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
 export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
@@ -247,7 +247,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const said = caller?.agent;
   const named = request.agent === name ? ownAgent(name) : request.agent;
   const agent = said && said !== ownAgent(name) ? said : request.agent;
-  const scrub = (text: string) => scrubText(text, { held });
+  const scrub = (text: string) => (helperBuilt() ? scrubText(text, { held }) : text && UNSCRUBBED);
   const meta: HookMeta = {
     id: request.id, seq: request.seq, agent, event, session: str(payload.session_id), cwd: str(payload.cwd),
     transcript: str(payload.transcript_path), pid: request.pid, ppid: request.ppid, matched: request.matched,
