@@ -33,9 +33,13 @@ pub struct Terms {
     pub bytes_per_item: f64,
     pub bytes_per_px: f64,
     pub ns_per_pass: f64,
+    pub rw_bytes_per_px: f64,
+    pub us_per_mb: f64,
+    pub step_mb: f64,
+    pub us_per_mb_above: f64,
 }
 
-const TERMS: [&str; 8] = [
+const TERMS: [&str; 12] = [
     "ns_per_item",
     "ns_per_vertex",
     "ns_per_glyph",
@@ -44,6 +48,10 @@ const TERMS: [&str; 8] = [
     "bytes_per_item",
     "bytes_per_px",
     "ns_per_pass",
+    "rw_bytes_per_px",
+    "us_per_mb",
+    "step_mb",
+    "us_per_mb_above",
 ];
 
 impl Terms {
@@ -58,7 +66,21 @@ impl Terms {
             bytes_per_item: n(TERMS[5]),
             bytes_per_px: n(TERMS[6]),
             ns_per_pass: n(TERMS[7]),
+            rw_bytes_per_px: n(TERMS[8]),
+            us_per_mb: n(TERMS[9]),
+            step_mb: n(TERMS[10]),
+            us_per_mb_above: n(TERMS[11]),
         }
+    }
+
+    pub fn pixels_ns(&self, px: f64) -> f64 {
+        let mb = px * self.rw_bytes_per_px / 1e6;
+        let us_per_mb = if self.step_mb > 0.0 && mb >= self.step_mb {
+            self.us_per_mb_above
+        } else {
+            self.us_per_mb
+        };
+        self.ns_per_px * px + mb * us_per_mb * 1e3
     }
 
     pub fn priced_at_nothing(&self) -> bool {
@@ -66,6 +88,8 @@ impl Terms {
             && self.ns_per_vertex == 0.0
             && self.ns_per_item == 0.0
             && self.ns_per_pass == 0.0
+            && self.us_per_mb == 0.0
+            && self.us_per_mb_above == 0.0
     }
 
     /// A glyph's cost in a frame: warm where it is measured apart, since a run is shaped once.
@@ -88,6 +112,10 @@ impl Terms {
             self.bytes_per_item,
             self.bytes_per_px,
             self.ns_per_pass,
+            self.rw_bytes_per_px,
+            self.us_per_mb,
+            self.step_mb,
+            self.us_per_mb_above,
         ];
         let map: Map<String, Value> = TERMS
             .iter()
@@ -174,6 +202,8 @@ impl Coefficients {
             t.ns_per_glyph_warm *= factor;
             t.ns_per_px *= factor;
             t.ns_per_pass *= factor;
+            t.us_per_mb *= factor;
+            t.us_per_mb_above *= factor;
         }
         out
     }
@@ -614,7 +644,7 @@ pub(crate) fn estimate_by(
         }
         for pass in &m.shapes.passes {
             let t = coefficients.get(&pass.name);
-            let own_ns = t.ns_per_pass + t.ns_per_px * px;
+            let own_ns = t.ns_per_pass + t.pixels_ns(px);
             gpu_ns += own_ns;
             bytes += t.bytes_per_px * px;
             out.passes.push(ItemCost {

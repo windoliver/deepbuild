@@ -15,8 +15,9 @@ import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, w
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
-import { EFFECT_BYTES, effectsDoc, effectsLook, effectTimes, FOGGED_SKY, unlayered } from './effects-scene.mjs';
+import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, FOGGED_SKY, unlayered } from './effects-scene.mjs';
 import { costsFit, fitPass } from './pass-fit.mjs';
+import { PASS_SIZES, passTerms } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -192,13 +193,14 @@ workloads['map-deepest-level'] = () => {
 // The cost model's micro-benchmark (issue #379): every operator the shipped build seals, timed by an optimized
 // `deep-show`'s `costs` call over generated boards (issue #855: the release build, whose profile and toolchain the
 // file records, since the cost model reads no file a debug build measured), and scene3d's two passes timed by their timestamps on the device through
-// `deep-gpu`'s live window at two sizes and two box counts. It prints the measured terms beside the declared ones
+// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, and two box counts. It prints the measured terms beside the declared ones
 // with this machine's fingerprint; `--write` on a reference Mac makes them the build's coefficients
 // (crates/deep-canvas/costs.json). Off macOS the passes keep their declared terms.
 const COSTS = join(root, 'crates', 'deep-canvas', 'costs.json');
 const LOOK = join(root, 'tests', 'acceptance', '379', 'fixtures', 'look.json');
 // Bytes per pixel from the passes' formats: the linear, object-ID and depth targets, and three BGRA slots.
 const PASS_BYTES = { 'scene3d.geometry': 16, 'scene3d.output': 12 };
+const PASS_RW_BYTES = { 'scene3d.geometry': 20, 'scene3d.output': 12 };
 // Passes the bench doesn't time, which keep their declared terms (#200): the shadow map, which its scenes don't cast,
 // and the object-ID writes, which run and are timed inside scene3d.geometry, whose bytes count the object-ID target.
 const DECLARED_ONLY = ['scene3d.shadow', 'scene3d.object_id'];
@@ -253,6 +255,10 @@ function guardOf(dir, doc, look) {
   return guard;
 }
 
+function trafficTerms(pass, rw, fixed, runs) {
+  return passTerms({ pass, rw_bytes_per_px: rw, readings: runs.map(({ size, times }) => ({ size, ns: (times[pass] ?? 0) - fixed })) });
+}
+
 function guarded(passes, scenes, refused) {
   const failed = scenes.filter((s) => s.guard.fails.length > 0 && planted() !== 'writes_unguarded_terms');
   return passes.filter((pass) => {
@@ -286,6 +292,7 @@ workloads.costs = () => {
     for (const pass of DECLARED_ONLY) if (declared.terms[pass]) terms[pass] = declared.terms[pass];
   }
   const refused = [];
+  const readings = {};
   if (process.platform === 'darwin') {
     const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
     try {
@@ -295,26 +302,32 @@ workloads.costs = () => {
         const doc = scene(spec);
         return { name: spec.title, guard: guardOf(dir, doc, look), times: passTimes(dir, doc) };
       };
-      const small = timed({ title: 'Small', budgetClass: 'showpiece', size: [256, 256], boxes: 8 });
+      const sized = PASS_SIZES.map((size) => ({ size, ...timed({ title: size.join(' × '), budgetClass: 'showpiece', size, boxes: 8 }) }));
+      const [small] = sized;
+      readings.scene = sized.map(({ size, times }) => ({ size, times }));
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
       const many = timed({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 });
-      for (const pass of guarded(Object.keys(PASS_BYTES), [small, large, many], refused)) {
+      for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, many], refused)) {
         const perVertex = Math.max((many.times[pass] - small.times[pass]) / ((64 - 8) * 24), 0);
-        terms[pass] = { ...fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] }), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
+        const { ns_per_pass } = fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
+        terms[pass] = { ns_per_pass, ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
       }
       if (!passesOnly) {
-        const fx = (size) => ({ name: `Effects ${size[0]}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
-        const fxSmall = fx([256, 256]);
+        const fx = (size) => ({ size, name: `Effects ${size.join(' × ')}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
+        const fxSized = PASS_SIZES.map(fx);
+        const [fxSmall] = fxSized;
+        readings.effects = fxSized.map(({ size, times }) => ({ size, times }));
         const fxLarge = fx([1024, 1024]);
-        for (const pass of guarded(Object.keys(EFFECT_BYTES), [fxSmall, fxLarge], refused)) {
-          terms[pass] = { ...fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] }), bytes_per_px: EFFECT_BYTES[pass] };
+        for (const pass of guarded(Object.keys(EFFECT_BYTES), [...fxSized, fxLarge], refused)) {
+          const { ns_per_pass } = fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] });
+          terms[pass] = { ns_per_pass, bytes_per_px: EFFECT_BYTES[pass], ...trafficTerms(pass, EFFECT_RW_BYTES[pass], ns_per_pass, fxSized) };
         }
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  const report = { fingerprint: machine, build: measured.build, terms, refused, caches: measured.caches, declared: declared.terms, declaredFingerprint: declared.fingerprint };
+  const report = { fingerprint: machine, build: measured.build, terms, refused, readings, caches: measured.caches, declared: declared.terms, declaredFingerprint: declared.fingerprint };
   if (write) {
     if (passesOnly) throw Error('--write takes every term: run the bench without --passes-only');
     if (!references.some((reference) => reference.model === machine.model)) throw Error(`coefficients come from a reference Mac; this is ${machine.model}`);

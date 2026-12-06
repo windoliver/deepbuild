@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas/src/cost.rs": [
+    {
+      "find": [
+        "        let us_per_mb = if self.step_mb > 0.0 && mb >= self.step_mb {",
+        "            self.us_per_mb_above",
+        "        } else {",
+        "            self.us_per_mb",
+        "        };"
+      ],
+      "wrong": [
+        "        let us_per_mb = self.us_per_mb;"
+      ]
+    }
+  ]
+}

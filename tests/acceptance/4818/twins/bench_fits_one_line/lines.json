@@ -1,0 +1,12 @@
+{
+  "benchmarks/pass-terms.mjs": [
+    {
+      "find": [
+        "  return { rw_bytes_per_px, us_per_mb: rounded(best.under, 4), step_mb: rounded(best.step, 1), us_per_mb_above: rounded(best.above, 4) };"
+      ],
+      "wrong": [
+        "  return { rw_bytes_per_px, us_per_mb: rounded(one, 4) };"
+      ]
+    }
+  ]
+}
