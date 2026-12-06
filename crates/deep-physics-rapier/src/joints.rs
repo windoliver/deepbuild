@@ -11,7 +11,7 @@ use std::f32::consts::PI;
 use deep_canvas_physics::backend::{hinge_angle, turn, BodyState, JointState, Push};
 use deep_canvas_physics::doc::{JointKind, Output, Read};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
-use deep_canvas_physics::reading::contact_force;
+use deep_canvas_physics::reading::pushed;
 use rapier3d::prelude::*;
 
 use crate::{Rapier, Twin};
@@ -58,7 +58,7 @@ pub(crate) fn reads_pushes(o: &Output) -> bool {
         .expr
         .iter()
         .flat_map(|f| f.reads.iter().map(|(_, r, _)| *r));
-    o.read == Read::ContactForce || reads.any(|r| r == Read::ContactForce)
+    o.read.pushes() || reads.any(Read::pushes)
 }
 
 impl Rapier {
@@ -242,13 +242,14 @@ impl Rapier {
         }
         let states = self.joint_states();
         let rate = deep_canvas::grammar::FLICKS_PER_SECOND as f64 / self.step_flicks as f64;
+        let substeps = self.world.integration_parameters.num_solver_iterations as f64;
         self.watched
             .iter()
             .map(|(_, o)| {
-                if o.read == Read::ContactForce {
+                if o.read.pushes() {
                     let (_, h) = self.bodies.iter().find(|(id, _)| *id == o.from)?;
                     let (_, pushes, _) = self.pushes(&self.world.bodies[*h]);
-                    return Some(contact_force(&pushes, &o.with, rate));
+                    return Some(pushed(o.read, &pushes, &o.with, rate, substeps));
                 }
                 let s = states.iter().find(|s| s.id == o.from)?;
                 match o.read {
@@ -319,7 +320,7 @@ impl Rapier {
 
     pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>, u32) {
         let (mut net, mut contacts) = (Vector::ZERO, 0);
-        let mut by_body: Vec<(&str, Vector)> = Vec::new();
+        let mut by_body: Vec<(&str, Vector, Vector)> = Vec::new();
         for c in rb.colliders() {
             for pair in self.world.contact_pairs_with(*c) {
                 let (sign, other) = if pair.collider1 == *c {
@@ -336,19 +337,44 @@ impl Rapier {
                 let Some(u) = self.uses.get(&other) else {
                     continue;
                 };
-                match by_body.iter_mut().find(|(with, _)| *with == u.body) {
-                    Some((_, v)) => *v += impulse,
-                    None => by_body.push((&u.body, impulse)),
+                let friction = pair
+                    .solver_manifolds()
+                    .iter()
+                    .flat_map(|m| {
+                        let links = &self.world.multibody_joints;
+                        let linked = [m.data.rigid_body1, m.data.rigid_body2]
+                            .iter()
+                            .flatten()
+                            .any(|h| links.rigid_body_link(*h).is_some());
+                        let shares = if linked {
+                            m.data.solver_contacts.len()
+                        } else {
+                            1
+                        };
+                        m.data.solver_contacts.iter().take(shares).filter_map(|c| {
+                            let at = c.contact_indices()[0] as usize;
+                            Some(m.points.get(at)?.data.warmstart_tangent_world)
+                        })
+                    })
+                    .sum::<Vector>()
+                    * -sign;
+                match by_body.iter_mut().find(|(with, _, _)| *with == u.body) {
+                    Some((_, v, f)) => {
+                        *v += impulse;
+                        *f += friction;
+                    }
+                    None => by_body.push((&u.body, impulse, friction)),
                 }
             }
         }
         if by_body.is_empty() {
             return (net, Vec::new(), contacts);
         }
-        by_body.sort_unstable_by_key(|(with, _)| *with);
-        let pushes = by_body.into_iter().map(|(with, v)| Push {
+        by_body.sort_unstable_by_key(|(with, _, _)| *with);
+        let pushes = by_body.into_iter().map(|(with, v, f)| Push {
             with: with.to_string(),
             impulse: [v.x, v.y, v.z].map(f64::from),
+            friction: [f.x, f.y, f.z].map(f64::from),
         });
         (net, pushes.collect(), contacts)
     }

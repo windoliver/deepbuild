@@ -3008,11 +3008,7 @@ impl Registry {
             .collect();
         outlines.sort_by(|a, b| (&a.module, &a.entry).cmp(&(&b.module, &b.entry)));
         let fills = crate::contributed::sealed(&shapes[1..]);
-        let costs = self
-            .costs
-            .take()
-            .unwrap_or_else(crate::cost::Coefficients::reference);
-        priced::every_pass(&shapes[1..], &costs)?;
+        let costs = priced::every_pass(&shapes[1..], self.costs.take())?;
         // Digests: each module's own; the core's shapes are no module's. Each module's shapes
         // hash to its interface's digest: its reference's, registered beside it when the module
         // isn't that reference (Canvas module: interface and implementation).
