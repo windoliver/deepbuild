@@ -1116,6 +1116,7 @@ impl Planted {
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
                         .chain(deep_scene3d_render::air::PLANTED)
+                        .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)

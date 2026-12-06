@@ -20,6 +20,8 @@ export interface Left { test: string; file: string; filter: string }
 /** A value the check's command gives an option that chooses tests. */
 export interface Filter { option: string; value: string }
 
+export class HelperNotBuilt extends Error {}
+
 const listings = new Map<string, { source: string; result: Listed[] }>();
 const LISTINGS = 1024;
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
@@ -34,7 +36,7 @@ function program(): string {
     if (existsSync(shipped)) return shipped;
   } catch { }
   const built = ['release', 'debug'].map((p) => join(ROOT, 'target', p, PROGRAM)).filter((p) => existsSync(p));
-  if (!built.length) throw Error(`no deep-js-list is built under ${join(ROOT, 'target')}; run cargo build -p deep-js-list first`);
+  if (!built.length) throw new HelperNotBuilt(`no deep-js-list is built under ${join(ROOT, 'target')}; run cargo build -p deep-js-list first`);
   return built.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]!;
 }
 

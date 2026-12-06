@@ -1,0 +1,33 @@
+# #448 acceptance suite at the base, 2d3d772a4 (Merge pull request #4831), before any implementation.
+#
+# INCONCLUSIVE: the suite was started once and stopped by PID at the one-hour testing bound (AGENTS.md, Delivery),
+# before any test drew a frame. No criterion's assertion ran, so this record proves no base failure.
+#
+#   DEEP_LEASE_WAIT=90 PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<this tree's own target> \
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+#   node node_modules/vitest/vitest.mjs run --root tests/acceptance/448 --no-file-parallelism --testTimeout=600000
+#
+# Apple M-series Mac, screen locked (view3d draws offscreen; no window is used), load average 7 to 19 on the shared
+# machine. The run started at 01:23 local. Its first file (ac6-budgets.test.ts) asked scripts/lease for a build grant
+# for `cargo build --locked --bin deep-gpu` into a target folder this tree had never built. The request waited sixth in
+# the throttle's build queue behind four builds granted to other trees. The grant came at 02:33, 70 minutes in, and
+# cargo had just started compiling (proc-macro2, unicode-ident). The build request, cargo, its build scripts and vitest
+# were then stopped by PID. What the run printed:
+#
+#    RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-448-61543a/<tree>/tests/acceptance/448
+#
+#    ❯ ac6-budgets.test.ts (2 tests | 2 skipped) 4213170ms
+#
+# What did run:
+#
+#   node node_modules/typescript/bin/tsc -p tests/acceptance/448/tsconfig.json: exit 0, so no file fails at an import.
+#   twins.json's planted names: none is in crates/deep-gpu-layer/src/main.rs's planted table at the base, which refuses
+#   an unknown name with bad_input (as #447's run recorded); not run here.
+#
+# What the base's code says each criterion will meet, from reading it and not from a run (README: What the base already
+# does): `shadow: colored` is refused out_of_range at items/<material>/params/shadow (AC3, AC4's checker, AC11's panes);
+# the `environment` row has no `prefilters` (AC5's sweep); `passes_ms` has no scene3d.atmosphere_tables,
+# scene3d.probe_capture.<probe> or scene3d.shadow_local.<light> (AC6); the perf lane has no task naming #448 (AC6). AC7's
+# and AC9's first tests, AC8's cache test and the sun_from refusal may pass at the base.
+#
+# A rerun on a machine with a free build slot, or with this tree's deep-gpu already built, is the base run still owed.
