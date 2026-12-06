@@ -96,10 +96,11 @@ export class HumanAnswers {
     }).filter((r) => person === undefined || (r.routes.includes(person) && (r.closed_at !== null || REACHED.has(r.status))));
     const afterOpen = typeof params.page === 'string' && params.page.startsWith(OPEN_CURSOR) ? params.page.slice(OPEN_CURSOR.length) : undefined;
     const from = params.page === undefined || afterOpen !== undefined ? undefined : cursorAt(params.page);
-    const open = from ? [] : all.filter((r) => r.closed_at === null);
-    const shownLast = afterOpen === undefined ? -1 : open.findIndex((r) => r.ask === afterOpen);
-    const later = afterOpen === undefined ? -1 : open.findIndex((r) => r.ask > afterOpen);
-    const resumed = afterOpen === undefined ? 0 : shownLast >= 0 ? shownLast + 1 : later >= 0 ? later : open.length;
+    const open = from ? [] : all.filter((r) => r.closed_at === null).sort((a, b) => (a.ask < b.ask ? -1 : a.ask > b.ask ? 1 : 0));
+    const after = afterOpen === undefined ? 0 : open.findIndex((r) => r.ask > afterOpen);
+    const older = all.filter((r) => r.closed_at !== null && (!from || r.closed_at < from.at || (r.closed_at === from.at && r.ask < from.id)))
+      .sort((a, b) => b.closed_at! - a.closed_at! || (a.ask < b.ask ? 1 : -1));
+    const settled = older.slice(0, SETTLED_PAGE);
     const raw: RecordStore['raw'] = (sql, values) => this.options.services.record.raw(sql, values);
     // An authority ask's plan, by the digest an approval binds: what `deep inbox` shows before you answer (#69).
     // The first the core proposed for each ask, as the asks core holds it; an agent's plan.proposed binds nothing.
@@ -136,21 +137,23 @@ export class HumanAnswers {
     };
     const page: { ask: Obj; rows: Placed[] }[] = [];
     let bytes = 0;
-    let at = resumed;
-    for (let full = false; !full && at < open.length;) {
-      for (const one of await shown(open.slice(at, at + OPEN_BATCH))) {
+    let at = after < 0 ? open.length : after;
+    let openLeft = false;
+    for (let done = false; !done && !openLeft;) {
+      const batch = open.slice(at, at + OPEN_BATCH);
+      done = at + batch.length >= open.length;
+      const asked = done ? [...batch, ...settled] : batch;
+      if (!asked.length) break;
+      const got = await shown(asked);
+      for (const one of got.slice(0, batch.length)) {
         const size = Buffer.byteLength(JSON.stringify(one.ask)) + Buffer.byteLength(JSON.stringify(one.rows.map((p) => p.row)));
-        if (page.length && bytes + size > OPEN_PAGE_BYTES) { full = true; break; }
+        if (page.length && bytes + size > OPEN_PAGE_BYTES) { openLeft = true; break; }
         page.push(one);
         bytes += size;
         at++;
       }
+      if (done && !openLeft) page.push(...got.slice(batch.length));
     }
-    const openLeft = at < open.length;
-    const older = openLeft ? [] : all.filter((r) => r.closed_at !== null && (!from || r.closed_at < from.at || (r.closed_at === from.at && r.ask < from.id)))
-      .sort((a, b) => b.closed_at! - a.closed_at! || (a.ask < b.ask ? 1 : -1));
-    const settled = older.slice(0, SETTLED_PAGE);
-    page.push(...(await shown(settled)));
     const last = settled.at(-1);
     const rest = openLeft ? all.filter((r) => r.closed_at !== null).length : older.length - settled.length;
     return {
