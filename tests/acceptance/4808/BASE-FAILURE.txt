@@ -1,0 +1,31 @@
+# #4808 acceptance suite at the base, a7d2b6384 (Merge pull request #4839), before any implementation.
+#
+# BLOCKED: the suite has not run at the base. deep-gpu could not be built, because the machine's disk was full.
+#
+# Attempted once on December 4-5, 2026, on an Apple M-series Mac, with this tree's own target folder:
+#
+#   PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<this tree>/target \
+#   CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=90 scripts/lease cargo build --locked --bin deep-gpu
+#
+# The lease waited about 60 minutes for a build grant (mean load 79, then 21, on 18 cores). The build then failed with
+# 8 error lines, all from the full volume:
+#
+#   error: failed to build archive at `<this tree>/target/debug/deps/libgimli-<hash>.rlib`: No space left on device (os error 28)
+#   error: error writing dependencies to `<this tree>/target/debug/deps/rust_i18n-<hash>.d`: No space left on device (os error 28)
+#   error: failed to write <this tree>/target/debug/deps/<tmp>/lib.rmeta: No space left on device (os error 28)
+#   error: could not compile `gimli`, `rust-i18n`, `gpui-pre`, `gpui-kit-assets`, `deep-canvas-marks` (lib)
+#
+#   df: /System/Volumes/Data  1.8Ti size, 142Mi free (100%) when it failed; 2.5Gi free after this tree's partial
+#   target/debug (2.0G) was deleted, too little for a debug deep-gpu build.
+#
+# vitest was not started: with no binary, both files would fail at "the binary builds", which proves nothing about the
+# criteria. What the run should show at the base, by the issue (not yet seen):
+#
+#   AC1  ground        fails: rows of the lit ground at 2°-4° off by more than one level with shadow: true
+#   AC1  twin          fails at its refusal: --planted sun_shadow_acne does not exist at the base
+#   AC2  box shadow    expected to pass at the base: the issue says the shadow pass draws shadows; its lit-ground
+#                      reading may fail at 4° if the acne darkens the ground beside the box
+#   AC2  twin          expected to pass (the check fails under loop_shadow_one); whether that plant reaches a plain
+#                      material's light loop is not yet seen
+#
+# node node_modules/typescript/bin/tsc -p tests/acceptance/4808/tsconfig.json: exit 0.

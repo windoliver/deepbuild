@@ -1774,7 +1774,7 @@ impl<'a> Hub<'a> {
                 // #1801: the meter holds each asset's bytes on the device and a mesh's vertices.
                 let sizes = self.asset_sizes(&doc);
                 let started = Instant::now();
-                let result = match planted_costs(&self.scenario, &self.startup.sealed.costs) {
+                let result = match planted_costs(self.scenario, &self.startup.sealed.costs) {
                     Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
                     None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };

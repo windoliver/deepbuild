@@ -6,11 +6,10 @@
 //! them. A step that would turn a hinge 180° or more, or whose start finds a body past the speed
 //! the backend caps, writes `fault {kind: speed_cap}` naming it, so no cap is silent.
 
-use std::collections::BTreeMap;
 use std::f32::consts::PI;
 
 use deep_canvas_physics::backend::{hinge_angle, turn, BodyState, JointState, Push};
-use deep_canvas_physics::doc::{JointKind, Read};
+use deep_canvas_physics::doc::{JointKind, Output, Read};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
 use deep_canvas_physics::reading::contact_force;
 use rapier3d::prelude::*;
@@ -52,6 +51,14 @@ pub(crate) fn fault(id: &str, kind: &'static str) -> Raw {
         b_use: None,
         payload: Payload::Fault { kind },
     }
+}
+
+pub(crate) fn reads_pushes(o: &Output) -> bool {
+    let mut reads = o
+        .expr
+        .iter()
+        .flat_map(|f| f.reads.iter().map(|(_, r, _)| *r));
+    o.read == Read::ContactForce || reads.any(|r| r == Read::ContactForce)
 }
 
 impl Rapier {
@@ -312,7 +319,7 @@ impl Rapier {
 
     pub(crate) fn pushes(&self, rb: &RigidBody) -> (Vector, Vec<Push>, u32) {
         let (mut net, mut contacts) = (Vector::ZERO, 0);
-        let mut by_body: BTreeMap<String, Vector> = BTreeMap::new();
+        let mut by_body: Vec<(&str, Vector)> = Vec::new();
         for c in rb.colliders() {
             for pair in self.world.contact_pairs_with(*c) {
                 let (sign, other) = if pair.collider1 == *c {
@@ -323,13 +330,24 @@ impl Rapier {
                 let impulse = pair.total_impulse() * sign;
                 net += impulse;
                 contacts += u32::from(pair.has_any_active_contact());
-                if let Some(u) = self.uses.get(&other) {
-                    *by_body.entry(u.body.clone()).or_insert(Vector::ZERO) += impulse;
+                if !self.pushes_read {
+                    continue;
+                }
+                let Some(u) = self.uses.get(&other) else {
+                    continue;
+                };
+                match by_body.iter_mut().find(|(with, _)| *with == u.body) {
+                    Some((_, v)) => *v += impulse,
+                    None => by_body.push((&u.body, impulse)),
                 }
             }
         }
+        if by_body.is_empty() {
+            return (net, Vec::new(), contacts);
+        }
+        by_body.sort_unstable_by_key(|(with, _)| *with);
         let pushes = by_body.into_iter().map(|(with, v)| Push {
-            with,
+            with: with.to_string(),
             impulse: [v.x, v.y, v.z].map(f64::from),
         });
         (net, pushes.collect(), contacts)
@@ -412,5 +430,40 @@ impl Rapier {
             self.coordinates_after_step =
                 states.filter_map(|s| Some((s.id, s.coordinate?))).collect();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::runner::Run;
+
+    #[test]
+    fn an_expr_alone_reads_the_contact_force_a_resting_cube_takes_from_the_floor() {
+        let cube = json!({"kind": "dynamic", "shapes": [{"shape": "cube", "contact_material": "m"}],
+                          "pose": {"pos": [0, 0.5, 0]}, "mass": 2});
+        let floor = json!({"kind": "static", "shapes": [{"shape": "floor", "contact_material": "m"}],
+                           "pose": {"pos": [0, -0.1, 0]}});
+        let reads = json!({"f": {"from": "cube", "read": "contact_force", "with": "floor"}});
+        let world = json!({"kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
+            "gravity": [0, -9.81, 0], "mode": "dynamic",
+            "capacity": {"bodies": 4, "shapes": 4, "joints": 1, "contacts": 16, "particles": 0},
+            "contact_materials": {"m": {"friction": 0.5, "restitution": 0, "density": 1000}},
+            "shapes": {"cube": {"kind": "box", "half": [0.5, 0.5, 0.5]}, "floor": {"kind": "box", "half": [10, 0.1, 10]}},
+            "bodies": {"cube": cube, "floor": floor},
+            "outputs": {"weight": {"expr": "f", "unit": "N", "reads": reads}}});
+        let call = json!({"call": "bake", "world": world, "steps": 120, "frame_rate": "120/1"});
+        let run = Run::new(None).expect("the runner");
+        let reply = run.answer(&call).expect("a bake reply");
+        let last = reply["outputs"]["series"]["weight"]
+            .as_array()
+            .and_then(|s| s.last()?.as_f64());
+        let weight = 2.0 * 9.81;
+        assert!(
+            last.is_some_and(|f| (f - weight).abs() < 0.01 * weight),
+            "{last:?} N, not the cube's weight {weight} N: {}",
+            reply["outputs"]
+        );
     }
 }

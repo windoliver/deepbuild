@@ -18810,6 +18810,135 @@ deep_contracts::record!(VerdictMadeV2 {
 } {}}
 
 deep_contracts::hub! {{
+pub type VerdictMadeV3Requirements = Vec<VerdictMadeRequirementsItem>;
+
+pub type VerdictMadeV3Key = VerdictMadeKey;
+
+deep_contracts::record!(VerdictMadeV3DataPassDirectivesItem {
+    pub file: String => req, RULE_6;
+    pub line: i64 => req, RULE_49;
+    pub directive: String => req, RULE_6;
+    pub hid: Vec<String> => req, RULE_13;
+} [req directive, req file, req hid, req line]);
+
+deep_contracts::record!(VerdictMadeV3DataPass {
+    pub outcome: VerdictMadeDataPassOutcome => req;
+    pub verdict: String => req, RULE_127;
+    pub claim: String => req, RULE_161;
+    pub reasons: Vec<String> => req, RULE_13;
+    pub requirements: Vec<VerdictMadeDataPassRequirementsItem> => req;
+    pub smallest: Option<String> => req, RULE_16;
+    pub points_to: Option<String> => req, RULE_16;
+    pub commit: String => req, RULE_111;
+    pub key: VerdictMadeKey => req;
+    pub why: Vec<VerdictMadeV2DataPassWhyItem> => opt;
+    pub directives: Vec<VerdictMadeV3DataPassDirectivesItem> => opt;
+} [req claim, req commit, opt directives, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict, opt why]);
+
+deep_contracts::record!(VerdictMadeV3DataFail {
+    pub outcome: VerdictMadeDataFailOutcome => req;
+    pub verdict: String => req, RULE_127;
+    pub claim: String => req, RULE_161;
+    pub reasons: Vec<String> => req, RULE_13;
+    pub requirements: Vec<VerdictMadeRequirementsItem> => req;
+    pub smallest: Option<String> => req, RULE_16;
+    pub points_to: Option<String> => req, RULE_16;
+    pub commit: String => req, RULE_111;
+    pub key: VerdictMadeKey => req;
+    pub why: Vec<VerdictMadeV2DataPassWhyItem> => opt;
+    pub directives: Vec<VerdictMadeV3DataPassDirectivesItem> => opt;
+} [req claim, req commit, opt directives, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict, opt why]);
+
+deep_contracts::record!(VerdictMadeV3DataInvalid {
+    pub outcome: VerdictMadeDataInvalidOutcome => req;
+    pub verdict: String => req, RULE_127;
+    pub claim: String => req, RULE_161;
+    pub reasons: Vec<String> => req, RULE_13;
+    pub requirements: Vec<VerdictMadeRequirementsItem> => req;
+    pub smallest: Option<String> => req, RULE_16;
+    pub points_to: Option<String> => req, RULE_16;
+    pub commit: String => req, RULE_111;
+    pub key: VerdictMadeKey => req;
+    pub why: Vec<VerdictMadeV2DataPassWhyItem> => opt;
+    pub directives: Vec<VerdictMadeV3DataPassDirectivesItem> => opt;
+} [req claim, req commit, opt directives, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict, opt why]);
+
+deep_contracts::record!(VerdictMadeV3DataBlocked {
+    pub outcome: PromiseBlockedDataStatus => req;
+    pub verdict: String => req, RULE_127;
+    pub claim: String => req, RULE_161;
+    pub reasons: Vec<String> => req, RULE_13;
+    pub requirements: Vec<VerdictMadeRequirementsItem> => req;
+    pub smallest: Option<String> => req, RULE_16;
+    pub points_to: Option<String> => req, RULE_16;
+    pub commit: String => req, RULE_111;
+    pub key: VerdictMadeKey => req;
+    pub why: Vec<VerdictMadeV2DataPassWhyItem> => opt;
+    pub directives: Vec<VerdictMadeV3DataPassDirectivesItem> => opt;
+} [req claim, req commit, opt directives, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict, opt why]);
+
+deep_contracts::record!(VerdictMadeV3DataInconclusive {
+    pub outcome: VerdictMadeDataInconclusiveOutcome => req;
+    pub verdict: String => req, RULE_127;
+    pub claim: String => req, RULE_161;
+    pub reasons: Vec<String> => req, RULE_13;
+    pub requirements: Vec<VerdictMadeRequirementsItem> => req;
+    pub smallest: Option<String> => req, RULE_16;
+    pub points_to: Option<String> => req, RULE_16;
+    pub commit: String => req, RULE_111;
+    pub key: VerdictMadeKey => req;
+    pub why: Vec<VerdictMadeV2DataPassWhyItem> => opt;
+    pub directives: Vec<VerdictMadeV3DataPassDirectivesItem> => opt;
+} [req claim, req commit, opt directives, req key, req outcome, req points_to, req reasons, req requirements, req smallest, req verdict, opt why]);
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum VerdictMadeV3Data {
+    Pass(VerdictMadeV3DataPass),
+    Fail(VerdictMadeV3DataFail),
+    Invalid(VerdictMadeV3DataInvalid),
+    Blocked(VerdictMadeV3DataBlocked),
+    Inconclusive(VerdictMadeV3DataInconclusive),
+}
+
+impl Contract for VerdictMadeV3Data {
+    fn read(node: Node<'_>, at: &Path<'_>) -> Result<Self, String> {
+        match deep_contracts::tag(node, at, "outcome")?.as_str() {
+            "\"PASS\"" => Ok(Self::Pass(<VerdictMadeV3DataPass as Contract>::read(node, at)?)),
+            "\"FAIL\"" => Ok(Self::Fail(<VerdictMadeV3DataFail as Contract>::read(node, at)?)),
+            "\"INVALID\"" => Ok(Self::Invalid(<VerdictMadeV3DataInvalid as Contract>::read(node, at)?)),
+            "\"BLOCKED\"" => Ok(Self::Blocked(<VerdictMadeV3DataBlocked as Contract>::read(node, at)?)),
+            "\"INCONCLUSIVE\"" => Ok(Self::Inconclusive(<VerdictMadeV3DataInconclusive as Contract>::read(node, at)?)),
+            other => Err(format!("{at}{}: {other} is not a listed tag", "/outcome")),
+        }
+    }
+    fn write_json(&self, out: &mut String) {
+        match self {
+            Self::Pass(inner) => inner.write_json(out),
+            Self::Fail(inner) => inner.write_json(out),
+            Self::Invalid(inner) => inner.write_json(out),
+            Self::Blocked(inner) => inner.write_json(out),
+            Self::Inconclusive(inner) => inner.write_json(out),
+        }
+    }
+}
+
+deep_contracts::record!(VerdictMadeV3 {
+    pub v: AgentStopV3V => req;
+    pub id: String => req, RULE_0;
+    pub kind: VerdictMadeKind => req;
+    pub subject: String => opt, RULE_2;
+    pub writer: AcceptanceStateWriter => req;
+    pub actor: String => req, RULE_3;
+    pub scope: String => req, RULE_3;
+    pub ts: i64 => req, RULE_4;
+    pub seq: deep_contracts::Seq => opt;
+    pub log_pos: i64 => opt, RULE_5;
+    pub data: VerdictMadeV3Data => req;
+    pub evidence: Vec<String> => opt, RULE_9;
+} [req actor, req data, opt evidence, req id, req kind, opt log_pos, req scope, opt seq, opt subject, req ts, req v, req writer]);
+} {}}
+
+deep_contracts::hub! {{
 pub type VerdictOutcome = LandingIntentDataOutcome;
 } {}}
 
@@ -20041,6 +20170,7 @@ pub fn roundtrip(schema: &str, json: &str) -> Result<String, String> {
         "variant.spent@1" => deep_contracts::hub!({deep_contracts::encode::<VariantSpent>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "verdict.made@1" => deep_contracts::hub!({deep_contracts::encode::<VerdictMade>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "verdict.made@2" => deep_contracts::hub!({deep_contracts::encode::<VerdictMadeV2>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
+        "verdict.made@3" => deep_contracts::hub!({deep_contracts::encode::<VerdictMadeV3>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "verdict.outcome@1" => deep_contracts::hub!({deep_contracts::encode::<VerdictOutcome>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "verdict.reason@1" => deep_contracts::hub!({deep_contracts::encode::<VerdictReason>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
         "verdict.stale@1" => deep_contracts::hub!({deep_contracts::encode::<VerdictStale>(node, None, &mut out)} {Err(format!("no generated type for {schema}"))})?,
