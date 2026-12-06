@@ -219,6 +219,7 @@ pub(crate) fn play(
         };
         std::fs::read(assets.get(sha)?).ok()
     };
+    let fn_rows = crate::particles::light_fn::rows(&args.doc, &args.call, &read, app.planted)?;
     // Each import's report; every image's path by hash for the decode worker and paper (#1871).
     let mut map_paths = args.assets.clone();
     // #428's planted import: dispersion dropped from each report and drawn as 0.
@@ -1651,9 +1652,7 @@ pub(crate) fn play(
             if drawn.counts.fragments_capped {
                 row.notice(Notice::FragmentsCapped(drawn.counts.fragments));
             }
-            for (op, t) in &drawn.counts.light_response_range {
-                row.notice(Notice::LightResponseRange(op.clone(), *t));
-            }
+            row.operator_notices(&drawn.counts, fn_rows.as_ref());
             let c = &drawn.counts;
             if c.lights_left_out != left_out || c.shadows_dropped != dropped {
                 left_out.clone_from(&c.lights_left_out);

@@ -1305,6 +1305,7 @@ impl<'a> Prog<'a> {
     }
 }
 
+pub mod filters;
 mod inputs;
 pub use inputs::*;
 mod points;

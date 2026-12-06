@@ -79,6 +79,7 @@ pub(crate) fn read_light_in(
     if l.fill && l.shadow {
         return refused("out_of_range", field("shadow"));
     }
+    l.function = crate::light_fn::read(l.kind, params, &field)?;
     l.receivers = names(params.get("receivers"), &field("receivers"))?;
     l.casters = names(params.get("casters"), &field("casters"))?;
     let from_file = params.get("power").and_then(Value::as_str) == Some("from_file");
