@@ -21,8 +21,9 @@ number below is in `record.json`, and each section's raw readings are in `raw/`.
   all three worlds. The planted batch whose copies share one buffer differs at once: copy 0 at step 60.
 - **The kit on the GPU.** Float and integer steps read free fall 4.946 m, the projectile 10.135 m, the bounce
   0.788 m and the slide 3.165 m, inside the kit's tolerances. Float runs repeat and compute as `same_machine`.
-  Integer steps hash the same on the GPU, on the CPU natively and in wasm32, and compute as `exact`. The second
-  machine's GPU is BLOCKED: there is none.
+  Integer steps hash the same on the GPU, on the CPU natively and in wasm32, and compute as `exact`. At 1/64 µm an
+  i32 holds ±33.55 m: the free fall and the projectile leave it after their answers, at steps 358 and 416, and wrap
+  alike everywhere. The second machine's GPU is BLOCKED: there is none.
 - **The crossing.** The GPU first steps more a second than every core for the slide in float steps at 64 copies, by
   1.17 times, at a load of 63. Every fixture both ways crosses at 1,024 copies, by 3 to 15 times, and at 4,096 by 22
   to 53 times.
@@ -139,6 +140,13 @@ fall reads over 4.905 m and the 2.7% the bounce reads under 0.81 m. A float oper
 check, naming its first float step (`not_exact`). The integer rows on a second machine's GPU are BLOCKED: the record's
 second machine is missing, so whether another GPU gives the same bits is not read.
 
+**The integer range.** At 1/64 µm a unit, an i32 holds ±33.55 m. The free fall passes −33.55 m at step 358 and the
+projectile at step 416, and from there their integer state wraps. The GPU, native code and wasm32 wrap alike, so the
+hashes still agree, but the checkpoints from step 360 of the free fall (5 of 10) and from step 420 of the projectile
+(4 of 10) hash wrapped positions. Both answers are read before that, at steps 120 and 172. The bounce and the slide
+stay in range. The check accepts these integer operators with no declared range (#4924). Every step read back, drawn against
+the float steps and wasm32, is in `docs/evidence/4284`.
+
 **The check's class.** On main the check gave every stepped operator at least `same_machine`, whatever its steps
 (#252). The design says integer steps are `exact`. This spike changes `crates/deep-canvas-effects/src/check/inner.rs`
 so a stepped operator's carried state takes its steps' class: integer steps `exact`, float steps `same_machine` as
@@ -203,3 +211,5 @@ the boxes have no GPU row.
   in wasm32, and `same_machine` in float steps.
 - A world on the GPU is refused unless it is `exact` wherever its state feeds a check or a golden read on another
   machine; a `same_machine` world compares only on the machine that recorded it.
+- An integer world declares the range its state keeps, and the check refuses a step that can leave it, as it refuses
+  a float step that can overflow: at 1/64 µm an i32 holds ±33.55 m, which a body falling from 10 m leaves in 3 s.
