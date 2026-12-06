@@ -148,10 +148,11 @@ impl ModuleParser {
         if let Some(validator) = &mut self.validator {
             validator.import_section(&section)?;
         }
-        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 reads imports in groups.
-        let imports = section
-            .into_imports()
-            .map(|import| import.map(Import::from).map_err(Error::from));
+        // DeepBuild patch (windoliver/deepbuild#4678): grouped imports; 0.258 validates an exact one, wasmi refuses it.
+        let imports = section.into_imports().map(|import| match import? {
+            i if matches!(i.ty, wasmparser::TypeRef::FuncExact(_)) => Err(Error::new("wasmi does not support the `custom-descriptors` Wasm proposal")),
+            i => Ok(Import::from(i)),
+        });
         module.push_imports(imports)?;
         Ok(())
     }
