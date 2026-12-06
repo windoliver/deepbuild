@@ -1,0 +1,46 @@
+#4815 acceptance suite, one run at base 2d3d772a4 on a Mac17,10, 2026-12-05.
+
+PATH=/opt/homebrew/opt/rustup/bin:$PATH node --test --test-concurrency=1 --test-reporter=spec \
+  tests/acceptance/4815/target-size.test.mjs tests/acceptance/4815/design-size.test.mjs \
+  tests/acceptance/4815/travel.test.mjs tests/acceptance/4815/motion-time.test.mjs
+
+The machine was grant-starved: the throttle table held 4 build grants (two for 65 min) with 17 build requests in
+line. design-size.test.mjs's `sh scripts/lease cargo build --locked --bin deep-gpu` waited its 30 minutes for a build
+grant and got none; the next file's build was still waiting when the run was stopped by PID at 33 minutes, under the
+hour AGENTS.md gives a test run. No deep-gpu binary was built from the base or from this tree.
+
+## What the base showed
+
+design-size.test.mjs (#4815.5d8751dc), its planted twins, which need no build: the design links lane ran on a copy
+of the tree (15,973 files, DEEP_OPEN_ISSUES an empty list) with each velocity line planted to name 12 B:
+
+  #4815.5d8751dc cost_line_names_12_bytes: exit 0; design links and names: 189 links checked from 2 docs and 0 open
+    issues, each landing on a heading or an <a id>; ... the design states what main holds in each place
+    scripts/design-drift.mjs compares, ...
+  ✖ planted cost_line_names_12_bytes ...: AssertionError: the design links lane fails  0 !== 1
+  #4815.5d8751dc inputs_line_names_12_bytes: exit 0; design links and names: 189 links checked ...
+  ✖ planted inputs_line_names_12_bytes ...: AssertionError: the design links lane fails  0 !== 1
+
+  The base's lane passes a design line naming 12 B a pixel (docs/canvas-primitives.md:6882, the cost line, and :5686,
+  the target-inputs line, both "4" at the base): it reads neither line. The expected base failure.
+
+## Not run at the base: BLOCKED, no build grant
+
+  ✖ design-size.test.mjs: the design's cost line and its target-inputs line name the bytes a pixel ...:
+    AssertionError: deep-gpu builds from this tree
+    'sh scripts/lease cargo build --locked --bin deep-gpu in <repo> failed:
+     scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu`
+     runs under the throttle's grant with no lease'
+    (the lease's stdout, `INCONCLUSIVE no grant: no build grant came within 30 min`, was not kept by that run's
+    helper; helpers.mjs now keeps it)
+  ✖ target-size.test.mjs (#4815.3c4175fc), travel.test.mjs (#4815.afcd531c), motion-time.test.mjs (#4815.aee96601):
+    stopped while their build waited for a grant.
+
+Expected at the base once a build is granted, from the surfaces read:
+- target-size: the base's view3d frames carry no motion_targets, so the first test fails with "the frame reports no
+  motion_targets"; the base's 16 B a pixel (Rgba32Float, motion.rs:18) is read under the change as the planted
+  velocity_target_four_f32. The planted test fails at the base: --planted velocity_target_four_f32 is bad_input.
+- travel: at the base "the change" is the base, so the first test reads the base against itself; the planted test
+  fails at the base: --planted velocity_target_8bit is bad_input.
+- design-size first test: fails at the base, no motion_targets.
+- motion-time: INCONCLUSIVE unless a budget window is granted and every run is unloaded and alone on the GPU.

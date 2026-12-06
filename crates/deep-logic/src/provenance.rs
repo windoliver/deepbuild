@@ -4,6 +4,7 @@ use std::process::{Command, Stdio};
 use serde_json::{json, Map, Value};
 use wasmparser::{Parser, Payload};
 
+pub const KIND: &str = "logic.provenance";
 const HOSTS: [(&str, &str, &str, &str); 2] = [
     ("macos-arm64", "macos", "aarch64", "macOS arm64"),
     ("linux-x86_64", "linux", "x86_64", "Linux x86_64"),
@@ -253,76 +254,145 @@ fn blocked(ask: String) -> Judged {
     }
 }
 
+struct Program<'a> {
+    key: String,
+    item: String,
+    role: &'static str,
+    named: &'a Value,
+    source: &'a Value,
+}
+
+fn listed<'a>(v: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
+    v[key].as_array().into_iter().flatten()
+}
+
+fn logic_items(piece: &Value) -> impl Iterator<Item = (&String, &Value)> {
+    piece["items"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .filter(|(_, i)| i["kind"].as_str().is_some_and(|k| k.starts_with("logic@")))
+}
+
+fn provider<'a>(packs: &[&'a Value], gen: &str) -> Option<&'a Value> {
+    let (pack, name) = gen.split_once('.')?;
+    packs
+        .iter()
+        .filter(|p| p["name"] == pack)
+        .find_map(|p| p["providers"].get(name))
+}
+
+fn programs<'a>(piece: &'a Value, call: &'a Value) -> Vec<Program<'a>> {
+    let packs: Vec<&Value> = listed(piece, "packs")
+        .chain(listed(call, "packs"))
+        .collect();
+    let mut found: Vec<(String, &'static str, &Value, &Value)> = Vec::new();
+    for (id, i) in logic_items(piece) {
+        let params = &i["params"];
+        let mut add = |role, named: &'a Value, v: &'a Value| {
+            found.push((id.clone(), role, named, &v["source"]))
+        };
+        add("logic", &params["program"], params);
+        listed(params, "links").for_each(|l| add("library", &l["asset"], l));
+        listed(&params["saves"], "migrate").for_each(|m| add("migration", &m["by"], m));
+        let gens = listed(params, "assets")
+            .chain(std::iter::once(&params["pages"]["init"]))
+            .filter_map(|a| a["gen"].as_str());
+        for p in gens.filter_map(|g| provider(&packs, g)) {
+            add("provider", &p["program"], p);
+            listed(p, "links").for_each(|l| add("library", &l["asset"], l));
+        }
+    }
+    listed(&call["playtest"], "bots")
+        .filter(|b| b["logic"].is_object())
+        .for_each(|b| {
+            found.push((
+                "bot".into(),
+                "bot",
+                &b["logic"]["program"],
+                &b["logic"]["source"],
+            ))
+        });
+    let mut seen: Vec<(String, &str)> = Vec::new();
+    found
+        .into_iter()
+        .map(|(item, role, named, source)| {
+            let n = seen
+                .iter()
+                .filter(|(i, r)| *i == item && *r == role)
+                .count();
+            seen.push((item.clone(), role));
+            let key = match (role, n) {
+                ("logic", 0) => item.clone(),
+                _ => format!("{item}/{role}/{n}"),
+            };
+            Program {
+                key,
+                item,
+                role,
+                named,
+                source,
+            }
+        })
+        .collect()
+}
+
 fn item(
-    id: &str,
-    params: &Value,
-    claim: (&str, &str),
-    store: &[(String, Value)],
+    p: &Program,
+    read: &Value,
+    commit: &str,
     hosts: &[String],
     refusals: &mut Vec<Value>,
     passes_sourceless: bool,
 ) -> Judged {
-    let source = &params["source"];
-    if source.is_null() {
+    let (id, role) = (p.item.as_str(), p.role);
+    if p.source.is_null() {
         return match passes_sourceless {
             true => judged("PASS"),
-            false => blocked(format!("{id}'s program declares no source: give it source: {{paths, build: {{toolchain, lockfile, target, command}}}}, so logic.provenance can rebuild it")),
+            false => blocked(format!("{id}'s {role} program declares no source: give it source: {{paths, build: {{toolchain, lockfile, target, command}}}}, so logic.provenance can rebuild it")),
         };
     }
-    let key = match build_key(source, claim.0, claim.1) {
-        Ok(k) => k,
-        Err(e) => {
-            return blocked(format!(
-                "{id}'s build key can't be read at {}: {e}",
-                claim.1
-            ))
-        }
+    let Some(key) = read["build_key"].as_str() else {
+        return blocked(format!(
+            "{id}'s {role} build key can't be read at {commit}: {}",
+            read["error"].as_str().unwrap_or("no reading")
+        ));
     };
-    let mut old: Vec<&str> = store
-        .iter()
-        .filter(|(k, r)| *k != key && r["item"] == id && r["commit"] == claim.1)
-        .map(|(k, _)| k.as_str())
-        .collect();
-    old.sort();
-    old.dedup();
     refusals.extend(
-        old.into_iter()
-            .map(|k| json!({"rule": "old_key", "item": id, "build_key": k})),
+        read["old_keys"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|k| json!({"rule": "old_key", "item": id, "role": role, "build_key": k})),
     );
-    let under: Vec<&Value> = store
-        .iter()
-        .filter(|(k, _)| *k == key)
-        .map(|(_, r)| r)
-        .collect();
+    let under: Vec<&Value> = read["receipts"].as_array().into_iter().flatten().collect();
     let ask_rebuild = |what: String| {
         blocked(format!(
-            "{what}: run node scripts/rebuild.mjs on {id} at {}",
-            claim.1
+            "{what}: run node scripts/rebuild.mjs on {id}'s {role} program at {commit}"
         ))
     };
     if under.is_empty() {
         return ask_rebuild(format!(
-            "no runner has rebuilt {id} under its build key {key}"
+            "no runner has rebuilt {id}'s {role} program under its build key {key}"
         ));
     }
-    let mut modules: Vec<&str> = under.iter().filter_map(|r| r["module"].as_str()).collect();
-    modules.sort();
-    modules.dedup();
+    let modules = modules_of(&under);
     if modules.len() > 1 {
-        let differs = json!({"item": id, "section": first_differing(modules[0], modules[1]), "modules": modules});
+        let differs =
+            json!({"item": id, "role": role, "section": read["section"], "modules": modules});
         return Judged {
             differs: Some(differs),
             ..judged("INCONCLUSIVE")
         };
     }
     let (named, rebuilt) = (
-        params["program"].as_str().unwrap_or_default(),
+        p.named.as_str().unwrap_or_default(),
         modules.first().copied().unwrap_or_default(),
     );
     if named != rebuilt {
         return Judged {
             failure: Some(
-                json!({"rule": "hash_mismatch", "item": id, "named": named, "rebuilt": rebuilt}),
+                json!({"rule": "hash_mismatch", "item": id, "role": role, "named": named, "rebuilt": rebuilt}),
             ),
             ..judged("FAIL")
         };
@@ -342,32 +412,82 @@ fn item(
     });
     match unbuilt {
         Some(h) => ask_rebuild(format!(
-            "{} hasn't rebuilt {id} under its build key {key}",
+            "{} hasn't rebuilt {id}'s {role} program under its build key {key}",
             h.3
         )),
         None => judged("PASS"),
     }
 }
 
-pub fn provenance(piece: &Value, claim: &Value, passes_sourceless: bool) -> Value {
-    let (Some(repo), Some(commit)) = (claim["repo"].as_str(), claim["commit"].as_str()) else {
-        return json!({"ok": false, "code": "bad_input", "what": "claim is {repo, commit, receipts?}"});
-    };
-    let mut refusals: Vec<Value> = claim["receipts"].as_array().into_iter().flatten()
+fn modules_of<'a>(receipts: &[&'a Value]) -> Vec<&'a str> {
+    let mut modules: Vec<&str> = receipts
+        .iter()
+        .filter_map(|r| r["module"].as_str())
+        .collect();
+    modules.sort();
+    modules.dedup();
+    modules
+}
+
+fn read_programs(programs: &[Program], repo: &str, commit: &str) -> Value {
+    let store = stored();
+    let items: Map<String, Value> = programs
+        .iter()
+        .filter(|p| !p.source.is_null())
+        .map(|p| {
+            let read = match build_key(p.source, repo, commit) {
+                Err(e) => json!({"error": e}),
+                Ok(key) => {
+                    let mut old: Vec<&str> = store
+                        .iter()
+                        .filter(|(k, r)| {
+                            *k != key
+                                && r["item"] == p.item.as_str()
+                                && r["role"] == p.role
+                                && r["commit"] == commit
+                        })
+                        .map(|(k, _)| k.as_str())
+                        .collect();
+                    old.sort();
+                    old.dedup();
+                    let under: Vec<&Value> = store.iter().filter(|(k, _)| *k == key).map(|(_, r)| r).collect();
+                    let modules = modules_of(&under);
+                    let section = match modules[..] {
+                        [a, b, ..] => first_differing(a, b),
+                        _ => Value::Null,
+                    };
+                    json!({"build_key": key, "receipts": under, "old_keys": old, "section": section})
+                }
+            };
+            (p.key.clone(), read)
+        })
+        .collect();
+    json!({"commit": commit, "hosts": configured(), "items": items})
+}
+
+fn judge_programs(
+    programs: &[Program],
+    carried: &Value,
+    readings: &Value,
+    passes_sourceless: bool,
+) -> Value {
+    let mut refusals: Vec<Value> = carried.as_array().into_iter().flatten()
         .map(|r| json!({"rule": "carried_receipt", "build_key": r["build_key"], "what": "a receipt the claim carries is never evidence: only the runner job writes one"}))
         .collect();
-    let (store, hosts) = (stored(), configured());
-    let empty = Map::new();
-    let items = piece["items"].as_object().unwrap_or(&empty);
-    let judged: Vec<Judged> = items
+    let commit = readings["commit"].as_str().unwrap_or_default();
+    let hosts: Vec<String> = readings["hosts"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|h| h.as_str().map(str::to_string))
+        .collect();
+    let judged: Vec<Judged> = programs
         .iter()
-        .filter(|(_, i)| i["kind"].as_str().is_some_and(|k| k.starts_with("logic@")))
-        .map(|(id, i)| {
+        .map(|p| {
             item(
-                id,
-                &i["params"],
-                (repo, commit),
-                &store,
+                p,
+                &readings["items"][p.key.as_str()],
+                commit,
                 &hosts,
                 &mut refusals,
                 passes_sourceless,
@@ -385,10 +505,37 @@ pub fn provenance(piece: &Value, claim: &Value, passes_sourceless: bool) -> Valu
     };
     let asks: Vec<&str> = judged.iter().filter_map(|j| j.ask.as_deref()).collect();
     let ask = match (judged.is_empty(), asks.is_empty()) {
-        (true, _) => json!("the piece has no logic item for logic.provenance to rebuild"),
+        (true, _) => json!("the piece names no program for logic.provenance to rebuild"),
         (_, true) => Value::Null,
         _ => json!(asks.join("; ")),
     };
-    json!({"ok": true, "kind": "logic.provenance", "verdict": verdict, "failures": judged.iter().filter_map(|j| j.failure.clone()).collect::<Vec<_>>(),
+    json!({"ok": true, "kind": KIND, "verdict": verdict, "failures": judged.iter().filter_map(|j| j.failure.clone()).collect::<Vec<_>>(),
         "refusals": refusals, "ask": ask, "differs": judged.iter().find_map(|j| j.differs.clone())})
+}
+
+pub fn readings(piece: &Value, repo: &str, commit: &str) -> Value {
+    read_programs(&programs(piece, &Value::Null), repo, commit)
+}
+
+pub fn judge(piece: &Value, carried: &Value, readings: &Value, passes_sourceless: bool) -> Value {
+    judge_programs(
+        &programs(piece, &Value::Null),
+        carried,
+        readings,
+        passes_sourceless,
+    )
+}
+
+pub fn provenance(line: &Value, passes_sourceless: bool) -> Value {
+    let claim = &line["claim"];
+    let (Some(repo), Some(commit)) = (claim["repo"].as_str(), claim["commit"].as_str()) else {
+        return json!({"ok": false, "code": "bad_input", "what": "claim is {repo, commit, receipts?}"});
+    };
+    let programs = programs(&line["piece"], line);
+    judge_programs(
+        &programs,
+        &claim["receipts"],
+        &read_programs(&programs, repo, commit),
+        passes_sourceless,
+    )
 }
