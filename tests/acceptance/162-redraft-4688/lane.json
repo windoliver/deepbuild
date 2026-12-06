@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: export.test.mjs times a Lottie export of a 200-item title with 2,000 keys, and import.test.mjs times and weighs the import of a 1 MB Lottie file, five runs each judged on a reference Mac", "timed": ["export.test.mjs", "import.test.mjs"] }
