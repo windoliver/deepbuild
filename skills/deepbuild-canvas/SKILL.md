@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 06bee9b1bc542d08108b826cd86827fbbcb6fd6a4fbaf587e31dd7e449214599; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 199311b82465ef6e60e7446e6af0b27e2ccd649f4724e78999e73bc37ab981c3; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 06bee9b1bc542d08108b826cd86827fbbcb6fd6a4fbaf587e31dd7e449214599)
+## Kinds (module set 199311b82465ef6e60e7446e6af0b27e2ccd649f4724e78999e73bc37ab981c3)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -178,6 +178,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - effect@1: kind: flare | dof | wave_field | plume | arc | airflow = "flare"; anchor: ID; axis: [x, y, z] = [0,1,0]; seed: item | u64 = "item"; resolution: full | half | quarter = "half"; wave_field: {amplitude?: 0 to 64, wavelength?: 0.001 to 1000 m, speed?: -1000 to 1000 m/s, radius?: 0.001 to 10000 m, role?: role}; plume: {radius?: 0.001 to 100 m, reach?: 0 to 1000 m, heat?: 0 to 64, shock_cells?: 0 to 4, turbulence?: 0 to 100 m, seed?: 0 to 4294967295, haze?: {strength?: 0 to 32 px, scale?: 0.001 to 100 m}}; arc: {to: ID, intensity?: 0 to 64, width?: 0.25 to 64 px, jitter?: 0 to 256 px, rate?: 0 to 120 Hz, waves?: 1 to 64, role?: role}; airflow: {paths: [curve ID] ≤ 8 (at least 1), around?: {axis?: [x, y, z], copies?: 1 to 16, span?: [-360 to 360 deg, -360 to 360 deg]}, count?: 1 to 65536, speed?: 0.001 to 1000 m/s, length?: 0.001 to 1000 m, fade?: {in?: 0 to 60 s, out?: 0 to 60 s}}; dof: {focus: ID | m, coc?: physical, max_coc?: px, taps?: 64 | 96 | 128, rotate?: pixel_hash, far_over_near?: refuse, projection?: perspective | orthographic, ortho_coc?: f32, band?: {center: ID | px, width: px, feather?: px, angle?: deg, amount: px}}; flare: {from: lights | {emissive: EV100}, ghosts: u8 ≤ 8, streak: {count: 0 | 2 | 4 | 6, length: ratio, anamorphic: bool}, halo: ratio, starburst: {blades: u8}, intensity: f32, tint: role}
 - inset@1: face: named part (ID#part or ID#anchor); size: [m, m] m; px_per_unit: px | {proxy: auto}; recess: {depth: m, bezel?: m} m; content: {ID → {kind: text, order?: text, params?}}; view: {camera?: ID | none, include?: collection | [collection], exclude?: collection | [collection], map?: face | eye, through?: ID}; overflow: mask; project: {onto?: ID | [ID], from?: down | axis | ID, depth?: m | auto, fade?: {edge?: m, angle?: deg}, shading?: lit | unlit | auto, opacity?: f32}
 - volume@1: kind: fog | cloud | smoke | data = "fog"; shape: box | ellipsoid | world = "box"; size: [x, y, z] m = [1,1,1]; density: 1/m 1/m = 0.1; albedo: [r, g, b] = [1,1,1]; emission: [r, g, b] = [0,0,0]; edge: m m = 0.5; noise: {scale?: m, amount?: 0 to 1, drift?: m/s, seed?: u32} | none; bottom: m m = 1500; top: m m = 1800; coverage: f32 = 0.5; steps: u8; grid: sha256; dims: [u16, u16, u16]; dtype: `u8` | `u16` | `f32`; window: [f32, f32]; ramp: [{at, role, opacity}]; slice_planes: [{normal: [x, y, z], offset: m}]; mode: composite | max = "composite"; fallback: ID | none = "none"
+- mark.bar@1: anchor: ID; fill: {array: <logic>.<name>, as, part, range}; offset: f64 px = 12; hide_at: f64 = 0.99; role: role = "health"
 - mesh.logic@1: logic: ID; chunks: u16; max_vertices: u32; max_indices: u32; positions: name; normals: name; uv0: name; colors: name; indices: name; counts: name; skin: {logic: ID, positions: name, item?: ID, material?: ID, lattice?: {plate: [u16, u16]} | {tube: m} | {ball: u16}}
 - mesh.ribbon@1: from: ID (or ID#anchor); to: ID (or ID#anchor); via: curve ID | auto = "auto"; value: number; scale: number m; profile: flat | round = "flat"; dash: {length: m, speed: m/s} | none = "none"
 - fixture.world@1: step_hz: Hz; span: s | time; gravity: number (m/s²); floor: m; restitution: f32; bodies: {ID → {radius: m, pos: [x, y, z], vel: [x, y, z], density: f32}}; buoyancy: {level: m, density: f32}; inputs: [{step: u32, kind: poke, target: ID, data: {push: [x, y, z]}}]; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}
