@@ -5439,6 +5439,7 @@ For: an arrow at the frame's edge toward a teammate out of view; a callout that 
 - `mark.box | mark.cylinder | mark.sphere {size: m}` (wrappers over builders)
 - `mark.text`, `mark.image` (as in 2D); `mark.mesh {sha256 (glTF), node}`
 - `mark.image {asset: sha256; alt: string; size: [w, h], px | m}` (its picture on one quad centred on the item, named by hash as Image `image@1` names one)
+- `mark.bar {anchor: instancer ID; fill: f64 column; offset: px = 12; hide_at: f32 = 0.99; role = health}` (a bar over each unit of a logic-fed instancer, filled from the column, hidden at or above hide_at unless the unit is selected; up to four stack on one instancer)
 - Common: `size_space: screen | world = screen`; `paint`; `status` (optional)
 - `fog: bool` (true for `mark.line`, `mark.point` and `mark.image`; false for `mark.text`)
 
@@ -5452,6 +5453,7 @@ For: an arrow at the frame's edge toward a teammate out of view; a callout that 
 
 | Entry | rays | final | web |
 |---|---|---|---|
+| `mark.bar@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `mark.box@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `mark.cylinder@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `mark.image@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
@@ -5914,6 +5916,7 @@ The buffer is carried state (Carried state): a checkpoint each `every` steps in 
 **Fields**
 
 - `lod: {bands: [{below_px: f32, show: full | proxy | box | dot | label_only | none, params}], margin: f32 = 0.1}`
+- On a logic-fed instancer, a band `show: icon` with `below_px = 12` and `params: {image: {array, as, assets: [sha256]}, tint: {array, as, roles: [role]}, size: px = 16}`: each unit's picture by its kind column, tinted by its side column's role, chosen by the unit's projected size in the view's px
 - `open: {at_px: f32, doc: doc handle}` (optional)
 
 **Semantics:** A band is a pure function of projected size in device pixels. Within the margin of a threshold the item draws both bands, blended by an integer blend level the CPU computes from the canonical view in f64; the GPU compares it with complementary masks keyed by pixel hash and item ID (never by frame), the same in the color, depth, shadow and object-ID passes, so coverage stays whole and the discard stays exact, so a band change neither pops nor depends on how the view got there. Salience can pin a minimum band. `open` loads a deeper document by reference, off the frame loop; until it's ready the item keeps its band and shows a loading notice.

@@ -6,6 +6,7 @@ use crate::icons::{Unit, Units};
 use crate::image::ImagePick;
 use crate::look::Look3;
 use crate::scene::{Camera, Facing, Image, Layer3, Refused, Scene};
+use crate::spec::{p, Spec, G, S};
 
 pub const KIND: &str = "mark.bar@1";
 
@@ -27,6 +28,43 @@ pub struct Bar {
     pub color: [u8; 3],
     pub stack: usize,
     pub fill: Vec<Option<f64>>,
+}
+
+pub(crate) fn spec() -> Spec {
+    let none =
+        |name, ty, unit, class| p(name, ty, unit, Value::Null, class, Value::Null, Value::Null);
+    let number = |name, unit, default: f64, to: f64| {
+        p(
+            name,
+            "f64",
+            unit,
+            json!(default),
+            S,
+            json!(default),
+            json!(to),
+        )
+    };
+    Spec {
+        kind: KIND,
+        module: "scene3d",
+        params: vec![
+            none("anchor", "ID", "", G),
+            none("fill", "f64 column", "", S).takes("{array: <logic>.<name>, as, part, range}"),
+            number("offset", "px", OFFSET_PX, 16.0),
+            number("hide_at", "", HIDE_AT, 0.5),
+            p(
+                "role",
+                "role",
+                "",
+                json!("health"),
+                S,
+                json!("health"),
+                json!("accent"),
+            ),
+        ],
+        reads: None,
+        fixture: json!({}),
+    }
 }
 
 pub(crate) fn readers(id: &str, item: &Value) -> Vec<Reader> {
@@ -229,5 +267,83 @@ pub fn plant_previous_step(doc: &Value, arrays: &mut Arrays) {
         {
             s.step += 1;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frames::Frames;
+    use crate::scene::Labels;
+
+    fn bar_over_two_units() -> Value {
+        let array = |ty: &str, values: Value| {
+            json!({"type": ty, "count": 2, "every": 1, "linear": false,
+                "steps": [{"step": 0, "changed": [[0, 2]], "values": [[0, values]]}]})
+        };
+        json!({
+            "format": 1, "profile": "figure", "title": "A bar over a damaged unit",
+            "description": "Two units of a logic-fed instancer, one at full health and one at half, with a health bar.",
+            "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1"}},
+            "arrays": {
+                "army.live": array("bool", json!([true, true])),
+                "army.gen": array("i32", json!([0, 0])),
+                "army.pos": array("vec3", json!([[-1, 0, 0], [1, 0, 0]])),
+                "army.hp": array("f64", json!([1.0, 0.5])),
+            },
+            "items": {
+                "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
+                        "params": {"projection": "perspective", "position": [0, 3, 6], "target": [0, 0, 0], "fov": 40}},
+                "tank": {"id": "tank", "kind": "mark.box@1", "name": "Tank", "order": "a1", "visible": false,
+                         "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}},
+                "units": {"id": "units", "kind": "instance@1", "name": "Units", "order": "a2",
+                          "params": {"of": ["tank"],
+                                     "live": {"array": "army.live", "as": "bool"},
+                                     "gen": {"array": "army.gen", "as": "u32"},
+                                     "pos": {"array": "army.pos", "as": "f32"}}},
+                "health": {"id": "health", "kind": KIND, "name": "Health", "order": "a3",
+                           "params": {"anchor": "units", "fill": {"array": "army.hp", "as": "f64"}}},
+            },
+        })
+    }
+
+    #[test]
+    fn a_bar_draws_over_the_damaged_unit_only() {
+        let look = Look3::read(&json!({"roles": {"ink": "#202020", "health": "#2fbf5f"}})).unwrap();
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&bar_over_two_units(), &look, &mut labels).unwrap();
+        frames
+            .at(0, [480, 360], &Default::default(), &mut labels)
+            .unwrap();
+        let scene = frames.scene();
+        let drawn: Vec<&str> = (scene.layers.iter().flat_map(|l| &l.images))
+            .map(|i| i.id.as_str())
+            .collect();
+        assert!(
+            drawn.contains(&"health#1"),
+            "a bar over the unit at half health: {drawn:?}"
+        );
+        assert!(
+            !drawn.contains(&"health#0"),
+            "none over the unit at full health: {drawn:?}"
+        );
+        let slots = reading(scene, "health").expect("the bar's reading");
+        assert_eq!(slots[1]["fill_px"], json!(WIDTH_PX / 2.0));
+    }
+
+    #[test]
+    fn the_bars_schema_gives_its_defaults() {
+        let spec = spec();
+        let default = |name: &str| {
+            spec.params
+                .iter()
+                .find(|q| q.name == name)
+                .map(|q| q.default.clone())
+        };
+        assert_eq!(default("offset"), Some(json!(OFFSET_PX)));
+        assert_eq!(default("hide_at"), Some(json!(HIDE_AT)));
+        assert_eq!(default("role"), Some(json!("health")));
+        assert_eq!(default("anchor"), Some(Value::Null));
+        assert_eq!(default("fill"), Some(Value::Null));
     }
 }
