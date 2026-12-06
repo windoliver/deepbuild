@@ -455,7 +455,6 @@
   "tests/look-regions-paths.test.ts": 22,
   "tests/look-switch-paper.test.ts": 4,
   "tests/look-type.test.ts": 5,
-  "tests/mitex-archive.test.mjs": 1,
   "tests/motion-lane.test.mjs": 3,
   "tests/package-deps.test.mjs": 6,
   "tests/panel-host.live.test.mjs": 4,

@@ -1,7 +1,7 @@
 // The design against main (#1876), read by the design links lane: nine places where docs/technical-design.md states
 // what a file on main holds, each found by what it is and compared with that file, so a change that leaves the design
-// behind fails the lane. The game route is read in the canvas reference too. A finding names its line of the design
-// and what main has; a place or a file that can't be read is a finding too, never a pass.
+// behind fails the lane. The game route and the velocity target's size are read in the canvas reference. A finding
+// names its line of the design and what main has; a place or a file that can't be read is a finding too, never a pass.
 import { readdirSync, readFileSync } from 'node:fs';
 
 const DESIGN = 'docs/technical-design.md';
@@ -13,6 +13,8 @@ const SCHEMAS = 'packages/contracts/schemas';
 const CODEX = 'adapters/codex.facts.json';
 const PROOF = 'packages/proof/src/types.ts';
 const RECORD = 'packages/record/src/index.ts';
+const MOTION = 'crates/deep-scene3d-render/src/motion.rs';
+const TEXEL = { Rg16Float: ['rg16float', 4], Rgba16Float: ['rgba16float', 8], Rg32Float: ['rg32float', 8], Rgba32Float: ['rgba32float', 16] };
 // How the design names each runner the proof plug-in's spec takes.
 const RUNNERS = { lean4: '`lake comparator`', kani: 'Kani' };
 // The two items that say when a blocked issue is ready.
@@ -108,6 +110,27 @@ export function drift() {
       }
       const row = place('| Bounded games on the canvas |');
       if (!/game shell/i.test(row.line)) fail(at(row), "the Decided row Bounded games on the canvas doesn't name the canvas game shell (#851)");
+    },
+    'the velocity target': () => {
+      const text = read(MOTION);
+      const made = ['VELOCITY', 'TARGET'].map((name) => {
+        const format = need(text.match(new RegExp(`^(?:pub )?const ${name}: wgpu::TextureFormat = wgpu::TextureFormat::(\\w+);$`, 'm'))?.[1], `${MOTION} makes no ${name} format`);
+        return [name, ...need(TEXEL[format], `scripts/design-drift.mjs has no size for ${format}, ${MOTION}'s ${name}`)];
+      });
+      const canvas = read(CANVAS).split(/\r?\n/);
+      const line = (what, find) => {
+        const number = canvas.findIndex(find) + 1;
+        return { where: `${CANVAS}:${need(number || null, `no line of ${CANVAS} is ${what}`)}`, line: canvas[number - 1] };
+      };
+      const blur = canvas.findIndex((l) => l === '#### Motion blur: velocity');
+      const cost = line("Motion blur: velocity's cost", (l, i) => i > blur && blur >= 0 && l.startsWith('**Cost:**'));
+      const inputs = line("the target inputs' cost", (l) => l.startsWith('**Cost:** A normal target adds'));
+      const costSays = [...cost.line.matchAll(/(\d+)-byte velocity target/g)].map((m) => Number(m[1]));
+      const inputsSay = [...inputs.line.matchAll(/velocity (\d+) B \((\w+)\)/g)].map((m) => [Number(m[1]), m[2]]);
+      for (const [name, format, bytes] of made) {
+        if (costSays.length !== 1 || costSays[0] !== bytes) fail(cost.where, `Motion blur: velocity's cost names ${costSays.map((b) => `a ${b}-byte`).join(' and ') || 'no'} velocity target; ${MOTION}'s ${name} is ${format}, ${bytes} bytes a pixel`);
+        if (inputsSay.length !== 1 || inputsSay[0][0] !== bytes || inputsSay[0][1] !== format) fail(inputs.where, `the target inputs' cost names velocity ${inputsSay.map(([b, f]) => `${b} B (${f})`).join(' and ') || 'at no size'}; ${MOTION}'s ${name} is ${format}, ${bytes} bytes a pixel`);
+      }
     },
     'the events table and the hook protocol': () => {
       const record = read(RECORD);

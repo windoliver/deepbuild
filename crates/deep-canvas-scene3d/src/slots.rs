@@ -7,6 +7,7 @@
 //! despawns or moves rewrites its own records alone.
 
 use std::collections::BTreeMap;
+use std::mem::take;
 
 use deep_canvas::camera::Vec3;
 use deep_canvas::columns::baked::Arrays;
@@ -526,6 +527,8 @@ type Sink<'s, 'a> = (
     &'s mut Vec<(&'a str, Shape, Option<Material>)>,
     &'s mut Layer3,
     &'s mut Vec<crate::scene::Placed>,
+    &'s mut crate::icons::Units,
+    &'s mut Kept,
 );
 
 /// A fed instancer's solids at `t`: each prototype solid of each slot that draws, addressed
@@ -542,8 +545,7 @@ pub(crate) fn place<'a>(
     t: i64,
     (at, of, from, assets): (&Affine3, &[String], &[Affine3], Option<Assets<'_>>),
     protos: &BTreeMap<String, Vec<Solid>>,
-    (batches_all, layer, placed): Sink<'_, 'a>,
-    kept: &mut Kept,
+    (batches_all, layer, placed, units, kept): Sink<'_, 'a>,
 ) -> Result<bool, Refused> {
     if !fed(params) {
         return Ok(false);
@@ -554,6 +556,8 @@ pub(crate) fn place<'a>(
     let (drawn, cols) = kept.columns.get_mut(id).expect("kept above");
     *drawn = true;
     folded((map, logic), id, params, t, cols)?;
+    let icon = crate::icons::Columns::read((map, logic), id, t)?;
+    let read = icon.band.is_some() || anchored(map, id);
     let mut next = layer.solids.len();
     if let Some(list) = kept.spare.take(&layer.id) {
         adopt(&mut layer.solids, list);
@@ -624,6 +628,13 @@ pub(crate) fn place<'a>(
             .map(|p| protos.get(p).into_iter().flatten().map(blank).collect())
             .collect();
         let mut own = String::new();
+        units.feds.push(crate::icons::Fed {
+            id: id.to_string(),
+            slots: n,
+            band: icon.band.clone(),
+            units: Vec::new(),
+        });
+        let fed = units.feds.last_mut().expect("pushed above");
         Ok(move |unit: Unit, shown: bool| {
             let (true, Some(solids), Some(batches)) =
                 (shown, protos.get(&of[unit.proto]), batch_of.get(unit.proto))
@@ -633,6 +644,7 @@ pub(crate) fn place<'a>(
             let place = matmul(&matmul(at, &unit.at), &from[unit.proto]);
             own.clear();
             unit.write_id(id, None, &mut own);
+            let first = *cursor;
             let rig = rigs[unit.proto].as_ref().filter(|_| !unit.poses.is_empty());
             let blanks = &blanks[unit.proto];
             for ((proto, blank), &batch) in solids.iter().zip(blanks).zip(batches) {
@@ -670,10 +682,23 @@ pub(crate) fn place<'a>(
                     }
                 }
             }
+            if read && !unit.unseen {
+                let at = matmul(at, &unit.at);
+                let drawn = &layer.solids[first..*cursor];
+                fed.units
+                    .push(icon.unit(unit.slot, own.clone(), &at, drawn));
+            }
         })
     })?;
     kept.loose.extend(layer.solids.drain(next..));
     Ok(true)
+}
+
+fn anchored(map: &Map<String, Value>, id: &str) -> bool {
+    let items = map.get("items").and_then(Value::as_object).into_iter();
+    items.flatten().any(|(_, item)| {
+        item["kind"].as_str() == Some(crate::bars::KIND) && item["params"]["anchor"] == id
+    })
 }
 
 fn blank(s: &Solid) -> Solid {
@@ -685,7 +710,7 @@ fn blank(s: &Solid) -> Solid {
 }
 
 fn rewrite(s: &mut Solid, blank: &Solid, own: &str) {
-    let mut id = std::mem::take(&mut s.id);
+    let mut id = take(&mut s.id);
     s.clone_from(blank);
     id.clear();
     id.push_str(own);
@@ -705,8 +730,8 @@ fn adopt(solids: &mut Vec<Solid>, list: Vec<Solid>) {
 #[derive(Default)]
 pub(crate) struct Kept {
     columns: BTreeMap<String, (bool, BTreeMap<String, Mapped>)>,
-    pub(crate) bounds: Vec<Vec3>,
-    pub(crate) placed: Vec<crate::scene::Placed>,
+    bounds: Vec<Vec3>,
+    placed: Vec<crate::scene::Placed>,
     pub(crate) spare: crate::scene::Spare,
     loose: Vec<Solid>,
     cube: Option<std::sync::Arc<crate::geom::Mesh>>,
@@ -718,10 +743,38 @@ impl std::fmt::Debug for Kept {
     }
 }
 
+type Memo = std::cell::RefCell<crate::contributed::Memo>;
+
 impl Kept {
-    pub(crate) fn end_frame(&mut self) {
+    pub(crate) fn taken(memo: Option<&Memo>) -> Kept {
+        let Some(m) = memo else {
+            return Kept::default();
+        };
+        let mut kept = take(&mut m.borrow_mut().slots);
+        if !kept.spare.is_held() {
+            kept.spare = crate::scene::Spare::held();
+        }
+        kept
+    }
+
+    pub(crate) fn lend(&mut self) -> (Vec<Vec3>, Vec<crate::scene::Placed>) {
+        let (mut bounds, mut placed) = (take(&mut self.bounds), take(&mut self.placed));
+        bounds.clear();
+        placed.clear();
+        (bounds, placed)
+    }
+
+    pub(crate) fn keep(
+        mut self,
+        lent: (Vec<Vec3>, Vec<crate::scene::Placed>),
+        memo: Option<&Memo>,
+    ) {
+        (self.bounds, self.placed) = lent;
         self.loose.clear();
-        self.columns.retain(|_, (drawn, _)| std::mem::take(drawn));
+        self.columns.retain(|_, (drawn, _)| take(drawn));
+        if let Some(m) = memo {
+            m.borrow_mut().slots = self;
+        }
     }
 }
 

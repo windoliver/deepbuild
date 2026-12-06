@@ -14,7 +14,8 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_scene3d_render::created;
 use serde_json::{json, Value};
 
-/// Each control's value a session holds, by control ID: a toggle's bool, a choice's option name.
+/// Each control's value a session holds, by control ID: a toggle's bool, a choice's option name,
+/// a stage's ID or a press's value.
 pub type Choices = BTreeMap<String, Value>;
 
 /// The most states the warm-up enumerates; past it the cap refuses the document anyway.
@@ -23,8 +24,7 @@ const MAX_STATES: usize = 4096;
 /// The look's cap on reachable feature sets, and a session's on operator pipelines.
 pub const CAP: usize = 32;
 
-/// The value a toggle writes where it binds: its range's or options' entry for off and on, or the
-/// bool itself.
+/// A toggle's value where it binds: its range's or options' entry for off and on, or the bool.
 fn toggle_value(control: &Value, on: bool) -> Value {
     let pick = |k: &str| {
         control[k]
@@ -35,6 +35,38 @@ fn toggle_value(control: &Value, on: bool) -> Value {
     pick("range")
         .or_else(|| pick("options"))
         .unwrap_or(json!(on))
+}
+
+fn pressed(control: &Value) -> Value {
+    control["keys"]
+        .as_object()
+        .and_then(|keys| keys.values().next())
+        .cloned()
+        .unwrap_or(json!(1))
+}
+
+fn stage_ids(control: &Value) -> Vec<Value> {
+    let mut ids: Vec<Value> = control["stages"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(id, _)| json!(id))
+        .collect();
+    if let Some(d) = control["default"].as_str() {
+        ids.sort_by_key(|id| id != d);
+    }
+    ids
+}
+
+fn write_binds(doc: &mut Value, control: &Value, v: &Value) {
+    for b in control["binds"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        deep_canvas::document::variants::set_path(doc, b, v.clone());
+    }
 }
 
 /// The document a session draws: `payload` with each control's value (its entry in `choices`,
@@ -48,14 +80,13 @@ pub fn applied(payload: &Value, choices: &Choices) -> Value {
         match c["kind"].as_str() {
             Some("toggle") => {
                 let on = value.and_then(Value::as_bool).unwrap_or(false);
-                let v = toggle_value(c, on);
-                for b in c["binds"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .filter_map(Value::as_str)
-                {
-                    deep_canvas::document::variants::set_path(&mut doc, b, v.clone());
+                write_binds(&mut doc, c, &toggle_value(c, on));
+            }
+            Some("press") => write_binds(&mut doc, c, value.unwrap_or(&json!(0))),
+            Some("stages") => {
+                if let Some(stage) = value.cloned().or_else(|| stage_ids(c).into_iter().next()) {
+                    let at = format!("controls/{id}/default");
+                    deep_canvas::document::variants::set_path(&mut doc, &at, stage);
                 }
             }
             Some("choice") => {
@@ -69,8 +100,8 @@ pub fn applied(payload: &Value, choices: &Choices) -> Value {
     deep_canvas::document::variants::applied(&doc, &picked)
 }
 
-/// Every combination of the controls' values a viewer can reach: each toggle off and on, each
-/// variant choice's options; the default first.
+/// Every combination of the controls' values a viewer can reach: each toggle and press off and
+/// on, each variant choice's options and each stage; the default first.
 pub fn reachable(payload: &Value) -> Vec<Choices> {
     let mut states = vec![Choices::new()];
     let sets = &payload["variants"];
@@ -80,6 +111,8 @@ pub fn reachable(payload: &Value) -> Vec<Choices> {
                 let first = c["default"].as_bool().unwrap_or(false);
                 vec![json!(first), json!(!first)]
             }
+            Some("press") => vec![json!(0), pressed(c)],
+            Some("stages") => stage_ids(c),
             Some("choice") => match c["variant"].as_str().map(|s| &sets[s]) {
                 Some(set) => {
                     let mut names: Vec<Value> = set["options"]

@@ -25,7 +25,7 @@ use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
 use crate::memo::Memo;
 use crate::sway_shear::{rest_of, shear_of, swaying_shape};
-use crate::{light, look::Look3, slots::place, trail::frame_interval};
+use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -329,22 +329,7 @@ pub struct Label {
     pub fog: bool,
 }
 
-/// A picture on one quad (#1992; Marks in 3D), placed and turned as a label is.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Image {
-    pub id: String,
-    /// Its picture's SHA-256: the host makes its texels ready, as a material's maps (the
-    /// scene's `texels`).
-    pub asset: String,
-    pub pos: Vec3,
-    /// Its width and height, in m with `world`, else in px.
-    pub size: [f64; 2],
-    pub world: bool,
-    pub facing: Facing,
-    /// The item's own axes, for `facing: fixed`.
-    pub axes: [Vec3; 2],
-    pub fog: bool,
-}
+pub use crate::image::Image;
 
 /// A 3D writer layer's marks, each family in item order.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -388,29 +373,6 @@ pub struct Puff {
     pub shade: f64,
     /// Inside this distance of the camera it fades out, in m.
     pub near_fade: f64,
-}
-
-impl Layer3 {
-    pub(crate) fn draws_nothing(&self) -> bool {
-        self.solids.is_empty()
-            && self.lines.is_empty()
-            && self.points.is_empty()
-            && self.labels.is_empty()
-            && self.images.is_empty()
-            && self.puffs.is_empty()
-    }
-
-    /// Every item it draws, in its families' order.
-    pub fn items(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        out.extend(self.solids.iter().map(|s| s.id.clone()));
-        out.extend(self.lines.iter().map(|s| s.id.clone()));
-        out.extend(self.points.iter().map(|s| s.id.clone()));
-        out.extend(self.labels.iter().map(|s| s.id.clone()));
-        out.extend(self.images.iter().map(|s| s.id.clone()));
-        out.extend(self.puffs.iter().map(|s| s.id.clone()));
-        out
-    }
 }
 
 /// A 2D shape in an overlay's frame, in px from the frame's origin.
@@ -853,52 +815,7 @@ pub struct Scene {
     /// resolves at its own camera; `None` while they are unresolved.
     pub sources: Option<Arc<Vec<Layer3>>>,
     pub spare: Spare,
-}
-
-type Lists = std::sync::Mutex<Vec<(String, Vec<Solid>)>>;
-
-#[derive(Clone, Default)]
-pub struct Spare(Option<Arc<Lists>>);
-
-impl std::fmt::Debug for Spare {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("Spare")
-    }
-}
-
-impl PartialEq for Spare {
-    fn eq(&self, _: &Spare) -> bool {
-        true
-    }
-}
-
-impl Spare {
-    pub(crate) fn held() -> Spare {
-        Spare(Some(Arc::default()))
-    }
-
-    pub(crate) fn take(&self, layer: &str) -> Option<Vec<Solid>> {
-        let mut lists = self.0.as_ref()?.lock().ok()?;
-        let at = lists.iter().position(|(id, _)| id == layer)?;
-        Some(lists.swap_remove(at).1)
-    }
-}
-
-impl Drop for Scene {
-    fn drop(&mut self) {
-        let Some(lists) = self.spare.0.as_ref() else {
-            return;
-        };
-        let Ok(mut lists) = lists.lock() else {
-            return;
-        };
-        for l in self.layers.iter_mut().filter(|l| !l.fed.is_empty()) {
-            lists.retain(|(id, _)| *id != l.id);
-            if lists.len() < 8 {
-                lists.push((std::mem::take(&mut l.id), std::mem::take(&mut l.solids)));
-            }
-        }
-    }
+    pub units: crate::icons::Units,
 }
 
 impl Scene {
@@ -1262,6 +1179,9 @@ fn rotation_of(m: &Affine3) -> [Vec3; 3] {
 
 mod rest;
 pub use rest::*;
+mod layer_items;
+mod spare;
+pub use spare::Spare;
 
 /// A solid's color: its paint's role, or the look's `muted` when it names none.
 /// A linear RGB value: three (or four, alpha last) finite numbers at least 0.
@@ -1689,16 +1609,8 @@ fn evaluate_one(
     let mut layers = Vec::new();
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
-    let mut fed_kept = (outlines.memo)
-        .map(|m| std::mem::take(&mut m.borrow_mut().slots))
-        .unwrap_or_default();
-    if outlines.memo.is_some() && fed_kept.spare.0.is_none() {
-        fed_kept.spare = Spare::held();
-    }
-    let mut bounds: Vec<Vec3> = std::mem::take(&mut fed_kept.bounds);
-    let mut placed: Vec<Placed> = std::mem::take(&mut fed_kept.placed);
-    bounds.clear();
-    placed.clear();
+    let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
+    let (mut bounds, mut placed) = fed_kept.lend();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -1737,7 +1649,7 @@ fn evaluate_one(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
-    let mut instancers: Vec<(usize, String)> = Vec::new();
+    let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
     let mut dof: Option<crate::dof::Spec> = None;
@@ -2329,6 +2241,7 @@ fn evaluate_one(
                 "camera@1" | "sky@1" | "material@1" | "group@1" => {}
                 // #424: an instancer's elements, placed once its prototypes are read.
                 "instance@1" => instancers.push((layers.len(), id.clone())),
+                crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
                 // other effect kind.
                 "effect@1" if params.get("kind").and_then(Value::as_str) == Some("dof") => {
@@ -2466,18 +2379,15 @@ fn evaluate_one(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
-        let sink = (&mut batches, &mut layers[*l], &mut placed);
-        let fed_at = (&at, &of[..], &from[..], assets);
-        if place(
-            (map, outlines.logic),
-            id,
-            params,
-            t,
-            fed_at,
-            &protos,
-            sink,
+        let sink = (
+            &mut batches,
+            &mut layers[*l],
+            &mut placed,
+            &mut units,
             &mut fed_kept,
-        )? {
+        );
+        let fed_at = (&at, &of[..], &from[..], assets);
+        if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
             continue;
         }
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,
@@ -2626,6 +2536,8 @@ fn evaluate_one(
         &cam_path,
     )?;
     chunked::cull(&mut layers, &camera);
+    units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
+    crate::icons::draw(map, &mut layers, &mut units, &camera, look);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
     let optics = crate::lens::read(cam_params, &cam_path, has(cam_params, "fov"))?;
     let rate = frame_interval(map) as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
@@ -2808,12 +2720,9 @@ fn evaluate_one(
         views: insets.views,
         sources: None,
         spare: fed_kept.spare.clone(),
+        units,
     };
-    (fed_kept.bounds, fed_kept.placed) = (bounds, placed);
-    fed_kept.end_frame();
-    if let Some(m) = outlines.memo {
-        m.borrow_mut().slots = fed_kept;
-    }
+    fed_kept.keep((bounds, placed), outlines.memo);
     if let Some(s) = &look.strokes {
         let solids = scene
             .layers
