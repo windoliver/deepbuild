@@ -490,7 +490,7 @@ pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
     let ask = |handle: String, question: &str| {
         let made = created.get(&handle);
         Ask {
-            kind: made.map_or_else(String::new, |a| crate::kinds::Kind::of(a).plain()),
+            kind: made.map_or_else(String::new, |a| crate::kinds::Kind::of(a).row_word()),
             applies: made.and_then(|a| table.deadline(a)),
             status: status(&handle),
             question: crate::question::visible(question),
@@ -1208,6 +1208,7 @@ mod tests {
             .iter()
             .find(|ask| ask.handle == "ask:01PWASK0000000000000000045")
             .map(|ask| ask.kind.as_str());
-        assert_eq!(stalled, Some("Stopped moving"));
+        assert_eq!(stalled, Some("Stopped"));
+        assert_eq!(crate::kinds::Kind::StalledClaim.plain(), "Stopped moving");
     }
 }
