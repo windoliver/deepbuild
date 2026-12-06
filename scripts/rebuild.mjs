@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const PLANTS = ['rebuild_ignores_key', 'build_path_section', 'key_drops_toolchain'];
+const ROLES = ['logic', 'library', 'bot', 'provider', 'migration'];
 const HOSTS = { 'macos-arm64': { os: 'macos', arch: 'aarch64' }, 'linux-x86_64': { os: 'linux', arch: 'x86_64' } };
 const NO_NETWORK = '(version 1)(allow default)(deny network*)';
 const BUILD_MS = 1_800_000;
@@ -21,8 +22,8 @@ if (args.length && !planted) {
 const job = JSON.parse(readFileSync(0, 'utf8').split('\n').find((l) => l.trim()) ?? 'null');
 const { repo, commit, item, role, source } = job ?? {};
 const { toolchain, lockfile, target, command } = source?.build ?? {};
-if (!repo || !/^[0-9a-f]{40}$/.test(commit ?? '') || !item || role !== 'logic' || !Array.isArray(source?.paths) || !toolchain?.includes('@') || !lockfile || !target || !command?.length) {
-  console.error('the job takes one line, {repo, commit: 40 hex, item, role: "logic", source: {paths, build: {toolchain: name@version, lockfile, target, command}}}');
+if (!repo || !/^[0-9a-f]{40}$/.test(commit ?? '') || !item || !ROLES.includes(role) || !Array.isArray(source?.paths) || !toolchain?.includes('@') || !lockfile || !target || !command?.length) {
+  console.error(`the job takes one line, {repo, commit: 40 hex, item, role: ${ROLES.join(' | ')}, source: {paths, build: {toolchain: name@version, lockfile, target, command}}}`);
   process.exit(2);
 }
 const [name, version] = toolchain.split('@');
