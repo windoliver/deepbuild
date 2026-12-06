@@ -80,9 +80,9 @@ impl Image {
         let taps = |i: u32, n: u32, odd: bool| {
             if odd {
                 let d = f64::from(2 * n + 1);
-                [f64::from(n - i) / d, f64::from(n) / d, f64::from(i + 1) / d]
+                vec![f64::from(n - i) / d, f64::from(n) / d, f64::from(i + 1) / d]
             } else {
-                [0.5, 0.5, 0.0]
+                vec![0.5, 0.5]
             }
         };
         for y in 0..h {
@@ -97,8 +97,8 @@ impl Image {
                     }
                 } else {
                     let (wx, wy) = (taps(x, w, odd.0), taps(y, h, odd.1));
-                    for (dy, ky) in (0..3).zip(wy) {
-                        for (dx, kx) in (0..3).zip(wx) {
+                    for (dy, ky) in (0..).zip(wy) {
+                        for (dx, &kx) in (0..).zip(&wx) {
                             let p = self.at(i64::from(2 * x + dx), i64::from(2 * y + dy));
                             for i in 0..4 {
                                 c[i] += p[i] * kx * ky;

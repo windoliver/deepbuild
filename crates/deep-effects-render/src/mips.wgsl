@@ -1,5 +1,5 @@
-// The core's mip step for a compute texture's output (issues #483, #4387; canvas primitives: Operator
-// output): each level the area mean of the one above in f32, a 2 × 2 box or three taps on an odd side.
+// The mip step for a compute output (issues #483, #4387; canvas primitives: Operator output):
+// each level the area mean of the one above in f32, a 2 × 2 box or three taps along an odd side.
 
 @group(0) @binding(0) var above: texture_2d<f32>;
 @group(0) @binding(1) var below: texture_storage_2d<FORMAT, write>;
@@ -32,10 +32,11 @@ fn main(@builtin(global_invocation_id) g: vec3<u32>) {
     }
     let wx = taps(g.x, size.x, odd.x);
     let wy = taps(g.y, size.y, odd.y);
+    let n = select(vec2<u32>(2u), vec2<u32>(3u), odd);
     var s = vec4<f32>(0.0);
-    for (var y = 0u; y < 3u; y++) {
+    for (var y = 0u; y < n.y; y++) {
         var row = vec4<f32>(0.0);
-        for (var x = 0u; x < 3u; x++) {
+        for (var x = 0u; x < n.x; x++) {
             row += wx[x] * textureLoad(above, min(p + vec2<u32>(x, y), top), 0);
         }
         s += wy[y] * row;
