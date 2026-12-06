@@ -18,7 +18,7 @@ test('AC3 #4214.b9df09dd over 3,200 shows of four six-item documents, no line of
   const most = run.lines.reduce((a, l) => (l.played.length > a.played.length ? l : a));
   const first = run.lines.find((l) => l.played.length > bound);
   t.diagnostic(`${run.lines.length} lines in ${run.minutes} min; the most a line played: ${most.played.length}, at ${describeLine(most)}`);
-  assert.ok(first === undefined, `AC3 ${AC3}: ${describeLine(first)} plays ${first?.played.length} calls, more than the ${run.docs} documents the core holds plus one (${bound}); the most any line plays is ${most.played.length}, at ${describeLine(most)}`);
+  assert.ok(first === undefined, first && `AC3 ${AC3}: ${describeLine(first)} plays ${first?.played.length} calls, more than the ${run.docs} documents the core holds plus one (${bound}); the most any line plays is ${most.played.length}, at ${describeLine(most)}`);
 });
 
 test('AC3 #4214.b9df09dd after 3,200 shows of four six-item documents, the footprint of deep-show canvas is within 16 MiB of its footprint after 50', { timeout: 50 * 60_000 }, async (t) => {
