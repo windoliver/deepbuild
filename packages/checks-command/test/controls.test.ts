@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { plantControls, removeControls } from '../src/controls.js';
+import { plantControls, removeControls, withoutControls } from '../src/controls.js';
 
 const SOURCE = "import { test } from 'node:test';\ntest('the cart is in cents', () => {});\n";
 const folders: string[] = [];
@@ -46,4 +46,17 @@ it('the test file is back as it was once every run in the checkout has ended, in
   expect(readFileSync(file, 'utf8')).not.toBe(SOURCE);
   await removeControls(dir, second);
   expect(readFileSync(file, 'utf8')).toBe(SOURCE);
+});
+
+it('a test file read with every run\'s controls in it gives back its text as it was before any was planted, in an ES module and in CommonJS', async () => {
+  const { dir, file } = checkout();
+  const cjs = join(dir, 'tax.test.cjs');
+  const cjsSource = "const { test } = require('node:test');\ntest('tax is in cents', () => {});\n";
+  writeFileSync(cjs, cjsSource);
+  const first = await plantControls(dir);
+  await plantControls(dir);
+  await removeControls(dir, first);
+  expect(readFileSync(file, 'utf8')).not.toBe(SOURCE);
+  expect(withoutControls(readFileSync(file, 'utf8'))).toBe(SOURCE);
+  expect(withoutControls(readFileSync(cjs, 'utf8'))).toBe(cjsSource);
 });
