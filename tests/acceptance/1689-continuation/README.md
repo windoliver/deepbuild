@@ -144,7 +144,9 @@ this stop has something to send.
 A second twin, `twins/continue-by-name/`, was added once the fix landed on main. Test 1 then passed on the merge base,
 and the only twin failed test 2 alone, so the proof's before step found nothing to prove test 1. This twin puts back the
 old base's branch in `packages/hub/src/core.ts`, keyed by the agent's name:
-`from === 'continuation' && live.agent === 'claude-code'`. Claude Code still gets its continue, but the fake loses it.
+`from === 'continuation' && live.agent === 'claude-code' && !noWake(live.agent)`. It keeps the `noWake` call so
+`core.ts` still compiles without an unused import; for Claude Code that call is always true. Claude Code still gets its
+continue, but the fake loses it.
 Test 1 therefore fails at `assert.ok(continued(fake), …)`, after its Claude Code assertion passes. That is the base
 failure the suite was written to catch.
 
