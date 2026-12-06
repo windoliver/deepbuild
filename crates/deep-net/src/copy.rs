@@ -141,6 +141,9 @@ pub trait Stepper {
     fn arrays(&mut self) -> Vec<Array> {
         Vec::new()
     }
+    fn put(&mut self, path: &str, index: usize, _values: &[f64]) -> Result<(), Value> {
+        Err(json!({"code": "no_array", "path": path, "index": index}))
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
