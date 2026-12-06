@@ -36,6 +36,8 @@ Status: accepted (#448).
 
 - **A probe's bakes at its times are mixed once, before upload.** Irradiance is linear in the SH coefficients, so `grids::merged` blends them by their shares, and the frame samples one grid where it would have sampled each. The visibility is the same at every time, so it comes from the first bake.
 
+- **A grid's irradiance never drops below its non-linear L1 floor.** `probe_cell_irradiance` keeps the linear L1 value, mean + lobe · n, wherever it is at least mean × (1 − r) ÷ (1 + r), where r is the lobe's length over twice the mean. That floor is the least value the non-linear L1 reconstruction reaches, opposite the lobe. Below it, the floor is used. A probe just above a sunlit patch has a strong downward lobe, and in the house at dusk the linear value went negative for the floor beside the patch, which drew black blots. Where the linear value stays above the floor it is unchanged, so a grid still matches the light job's CPU reference.
+
 ## Timing and still frames
 
 - **Work timed apart from the frame's GPU timer is reported in `apart_ms`, by key.** That covers the atmosphere's tables and each reflection capture's faces (`scene3d.probe_capture.<probe>`), each measured as its own timer's busy time (`module::busy_ms`). Busy time counts each pass's time past the passes that ended before it, so the gaps between submits don't count.
