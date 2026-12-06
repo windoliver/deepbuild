@@ -89,6 +89,9 @@ pub(super) fn serve(
         if let Some(id) = asked_id.take() {
             reply["id"] = id;
         }
+        if let Some(reply) = reply.as_object_mut() {
+            reply.entry("played").or_insert(json!([]));
+        }
         answer(reply)
     };
     while let Some(line) = carried.take().or_else(&mut next) {
@@ -107,6 +110,7 @@ pub(super) fn serve(
             answer(bad_input());
             continue;
         };
+        let mut replayed = Vec::new();
         let mut hub = match kept.take() {
             Some(hub) => hub.onto(&scenario, startup),
             None => {
@@ -116,11 +120,12 @@ pub(super) fn serve(
                 };
                 let mut hub = hub::Hub::new(&played, startup);
                 hub.run_calls();
+                replayed = side.docs_kept();
                 hub.onto(&scenario, startup)
             }
         };
         loop {
-            answer(side.play(&mut hub, startup, call));
+            answer(side.play(&mut hub, startup, call, std::mem::take(&mut replayed)));
             call = match next().map(|line| line.map(call_of)) {
                 None => return,
                 Some(Some(Ok(call))) => call,
@@ -180,6 +185,14 @@ impl CanvasSide {
         Value::Object(sessions)
     }
 
+    fn docs_kept(&self) -> Vec<Value> {
+        let mut docs: Vec<Value> = (self.calls.newest_first())
+            .map(|call| call.get("doc").cloned().unwrap_or(Value::Null))
+            .collect();
+        docs.reverse();
+        docs
+    }
+
     /// Stamps a call with the time it is played at, one spacing after the call before it.
     fn timed(&self, call: &mut Map<String, Value>) {
         let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
@@ -236,9 +249,9 @@ impl CanvasSide {
 
     /// #3262: whether a fresh hub would play the kept calls in the world as it is now, with the
     /// record's objects `record`, as they were played in `before` with the side's own. So it is
-    /// when nothing differs but a session that is new, a document newly on a panel, and the
-    /// record's objects, and no kept call names one of those. A session that ended, a claim or a
-    /// pack that changed, and anything else the hub was built on, are played again.
+    /// when nothing differs but a session that is new or ended (#4214: a fresh hub's world keeps
+    /// it), a document newly on a panel, and the record's objects' values, which the hub reads
+    /// from its world, and no kept call names a new one, an object or its owner that changed.
     fn played_the_same(
         &self,
         before: &Map<String, Value>,
@@ -255,7 +268,10 @@ impl CanvasSide {
             part(before, "sessions", &none),
             part(&self.world, "sessions", &none),
         );
-        if was.iter().any(|(id, s)| is.get(id) != Some(s)) {
+        if was
+            .iter()
+            .any(|(id, s)| is.get(id).is_some_and(|now| now != s))
+        {
             return false;
         }
         for (id, s) in is.iter().filter(|(id, _)| !was.contains_key(*id)) {
@@ -283,11 +299,8 @@ impl CanvasSide {
                 return false;
             }
         }
-        let same = |a: &RecordObject, b: &RecordObject| {
-            a.session == b.session && a.state == b.state && a.value == b.value && a.as_of == b.as_of
-        };
         let mut changed = (self.record.iter())
-            .filter(|&(handle, o)| record.get(handle).is_none_or(|n| !same(o, n)))
+            .filter(|&(handle, o)| record.get(handle).is_none_or(|n| n.session != o.session))
             .map(|(handle, _)| handle)
             .chain(record.keys().filter(|&h| !self.record.contains_key(h)));
         !changed.any(|handle| self.names(handle))
@@ -309,6 +322,7 @@ impl CanvasSide {
         hub: &mut hub::Hub,
         startup: &Startup,
         mut call: Map<String, Value>,
+        replayed: Vec<Value>,
     ) -> Value {
         let out = call.remove("out");
         let room = room(&mut call);
@@ -324,6 +338,9 @@ impl CanvasSide {
         if !read || out.is_some() {
             self.calls.push(Value::Object(call));
         }
+        let mut played = replayed;
+        played.extend(out.map(|_| self.docs_kept()).unwrap_or_default());
+        played.push(doc.as_ref().map_or(Value::Null, |d| json!(d)));
         // The window as the calls leave it, drawn and written to `out` by a hub of its own, which
         // plays them all: drawing the window changes the hub that draws it.
         let drawn = out.map(|out| match self.scenario(true, true) {
@@ -353,7 +370,7 @@ impl CanvasSide {
         };
         query::set_room(None);
         let Some(mut drawn) = drawn else {
-            return self.answer(hub, reply, doc.as_deref());
+            return self.answer(hub, reply, doc.as_deref(), played);
         };
         // The reply is the `screen` call's own, with the picture's size and each item's box beside it.
         let Some(Value::Array(mut replies)) = drawn.get_mut("replies").map(Value::take) else {
@@ -363,12 +380,12 @@ impl CanvasSide {
         for k in ["width", "height", "items"] {
             reply[k] = drawn[k].take();
         }
-        json!({"ok": true, "reply": reply, "held": self.calls.count()})
+        json!({"ok": true, "reply": reply, "held": self.calls.count(), "played": played})
     }
 
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
     /// the side holds after it.
-    fn answer(&self, hub: &hub::Hub, reply: Value, doc: Option<&str>) -> Value {
+    fn answer(&self, hub: &hub::Hub, reply: Value, doc: Option<&str>, played: Vec<Value>) -> Value {
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
@@ -382,7 +399,8 @@ impl CanvasSide {
             }
             _ => None,
         };
-        json!({"ok": true, "reply": reply, "presented": presented, "held": self.calls.count()})
+        let held = self.calls.count();
+        json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
     }
 }
 
