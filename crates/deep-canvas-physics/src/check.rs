@@ -133,6 +133,7 @@ pub fn check_planted(
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
             out.extend(crate::doc::held(&w));
+            out.extend(crate::doc::floats(&w));
             if out.is_empty() {
                 return Ok(w);
             }
@@ -144,6 +145,7 @@ pub fn check_planted(
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
             out.extend(crate::doc::held(&w));
+            out.extend(crate::doc::floats(&w));
         }
         Err(e) => out.extend(e),
     }
