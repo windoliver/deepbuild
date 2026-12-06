@@ -1,7 +1,6 @@
 use super::*;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::scene::Labels;
-use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::json;
 
