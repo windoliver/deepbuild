@@ -982,6 +982,7 @@ class Hub {
     }
     // A patch the adapter can't read is Codex's deny, with its reason and nothing else.
     if (meta.denied && !this.off) return line({ exit: 0, stdout: JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: meta.denied } }), stderr: '' });
+    if (meta.prUnchecked && !this.off && meta.watchOnly !== true) return line({ exit: 2, stdout: '', stderr: `DeepBuild blocked this: ${meta.prUnchecked}\n` });
     const before = meta.event === 'PreToolUse' || (meta.event === 'PermissionRequest' && adapterOf(meta.agent)?.caps.nativeTools === false);
     if (!before || (!meta.matched.length && this.plant !== 'matches-text')) return EMPTY_REPLY;
     // A watch-only session (one past its facts, #1501) gets the reply every session gets under `deep off`: a matched

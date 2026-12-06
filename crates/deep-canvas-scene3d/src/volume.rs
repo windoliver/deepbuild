@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas::ops::sqrt;
 use serde_json::{json, Map, Value};
 
 use crate::look::Look3;
@@ -180,7 +181,7 @@ pub(crate) fn media<'a>(
 }
 
 fn unit(v: Vec3) -> Vec3 {
-    let n = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-12);
+    let n = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).max(1e-12);
     v.map(|c| c / n)
 }
 
