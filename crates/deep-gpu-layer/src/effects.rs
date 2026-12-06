@@ -378,6 +378,7 @@ pub fn reference(app: &mut App, out: &str, call: &Value) -> Value {
                                 params.insert("light.clip".into(), json!(l.to_vec()));
                             }
                         }
+                        "ink.edges@1" => params = s.edges.clone().unwrap_or_default(),
                         "outline.select@1" => {
                             let mut bits = vec![0u64; 16];
                             for id in &s.selection {

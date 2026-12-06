@@ -1602,6 +1602,21 @@ use chunked::encode8;
 use probes::probes;
 use puff::puff;
 
+fn data_at(map: &Map<String, Value>, program: &Program, state: &State) -> Value {
+    let mut data = map.get("data").cloned().unwrap_or(Value::Null);
+    let keyed = program.fields.iter().filter(|f| f.written && f.width == 1);
+    for (name, x) in keyed.filter_map(|f| Some((f.data.as_deref()?, state.slots[f.slot]))) {
+        match data.get_mut(name) {
+            Some(Value::Object(e)) => {
+                e.insert("value".into(), serde_json::json!(x));
+            }
+            Some(e) => *e = serde_json::json!(x),
+            None => {}
+        }
+    }
+    data
+}
+
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
     doc: &Value,
@@ -2587,6 +2602,13 @@ fn evaluate_one(
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
+    for l in &mut layers {
+        l.solids.retain(|s| {
+            s.mesh
+                .as_ref()
+                .is_none_or(|m| !m.positions.is_empty() && !m.indices.is_empty())
+        });
+    }
     layers.retain(|l| !l.items().is_empty());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
@@ -2665,6 +2687,7 @@ fn evaluate_one(
     // #506: the insets: their windows join the layers; their pictures, views and casts, the scene.
     let get = |k: &str| items.get(k);
     let world_of = |k: &str| world(&items, k);
+    let data = data_at(map, program, &state);
     let mut insets = crate::inset::evaluate(
         &crate::inset::Ctx {
             doc: map,
@@ -2673,6 +2696,7 @@ fn evaluate_one(
             bounds: (&bounds, &placed),
             camera: &camera,
             planted: outlines.planted,
+            data: &data,
         },
         look,
         &mut layers,

@@ -202,3 +202,123 @@ fn a_mesh_asset_of_lines_alone_is_refused_under_mode_unread_naming_its_primitive
         assert!(refused.path.contains("primitive 0/0"), "{}", refused.path);
     }
 }
+
+#[test]
+fn a_built_slab_whose_material_inks_draws_its_outline_in_the_ink_role() {
+    let look =
+        Look3::read(&json!({"roles": {"ink": "#102030", "block": "#808080", "ground": "#ffffff"}}))
+            .expect("the look reads");
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+            "inked": {"id": "inked", "kind": "material@1", "layer": "main", "name": "M", "order": "a1",
+                "params": {"ink": {"role": "ink", "weight": 2}}},
+            "book": {"id": "book", "kind": "slab@1", "layer": "main", "name": "B", "order": "b0", "material": "inked",
+                "params": {"size": [1, 0.2, 1.4], "paint": {"fill": {"role": "block"}}}},
+        }
+    });
+    let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
+    let book = scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.solids)
+        .find(|s| s.id == "book")
+        .expect("the book is drawn");
+    assert!(matches!(book.shape, Shape::Built(_)), "{:?}", book.shape);
+    assert_eq!(
+        book.stroke,
+        Some(Stroke {
+            color: [0x10, 0x20, 0x30],
+            width: 2.0,
+            exact: false
+        })
+    );
+}
+
+#[test]
+fn a_ribbon_at_value_zero_draws_no_empty_mesh_and_leaves_its_anchors() {
+    let look = Look3::read(
+        &json!({"roles": {"block": "#808080", "ground": "#ffffff", "accent": "#ff8000"}}),
+    )
+    .expect("the look reads");
+    let block = |id: &str, x: f64| {
+        json!({"id": id, "kind": "mark.box@1", "layer": "main", "name": id, "order": "a1",
+            "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "block"}}}, "at": {"pos": [x, 0, 0]}})
+    };
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+            "a": block("a", -3.0),
+            "b": block("b", 3.0),
+            "flow": {"id": "flow", "kind": "mesh.ribbon@1", "layer": "main", "name": "F", "order": "b0",
+                "params": {"from": "a", "to": "b", "value": 0, "scale": 1, "paint": {"fill": {"role": "block"}}}},
+        }
+    });
+    let scene = evaluate(&doc, 0, &look, &mut Labels::new()).expect("the scene evaluates");
+    let solids: Vec<&Solid> = scene.layers.iter().flat_map(|l| &l.solids).collect();
+    assert!(
+        solids.iter().all(|s| s
+            .mesh
+            .as_ref()
+            .is_none_or(|m| !m.indices.is_empty() && !m.positions.is_empty())),
+        "{:?}",
+        solids
+            .iter()
+            .map(|s| (&s.id, s.mesh.as_ref().map(|m| m.indices.len())))
+            .collect::<Vec<_>>()
+    );
+    let mut ids: Vec<&str> = solids.iter().map(|s| s.id.as_str()).collect();
+    ids.sort();
+    assert_eq!(ids, ["a", "b"]);
+}
+
+#[test]
+fn an_inset_whose_text_templates_a_keyed_data_value_draws_its_value_at_t() {
+    let look =
+        Look3::read(&json!({"roles": {"block": "#808080", "ground": "#ffffff", "ink": "#000000"}}))
+            .expect("the look reads");
+    let doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "data": {"j": {"value": 0, "source": "story"}},
+        "channels": {"fill": {"target": "data/j", "type": "f32",
+            "keys": {"k0": {"t": "0s", "value": 2, "interp": "linear"}, "k1": {"t": "1s", "value": 12}}}},
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+            "tag": {"id": "tag", "kind": "mark.box@1", "layer": "main", "name": "Tag", "order": "a1",
+                "params": {"size": [4, 4, 0.2], "paint": {"fill": {"role": "block"}}}},
+            "label": {"id": "label", "kind": "inset@1", "layer": "main", "name": "Label", "order": "a2",
+                "params": {"size": [2, 1], "project": {"onto": "tag"},
+                    "content": {"value": {"kind": "text@1", "order": "a0",
+                        "params": {"template": "{data/j} J", "at": [4, 4], "size": 24, "font": "body", "paint": {"fill": {"role": "ink"}}}}}}},
+        }
+    });
+    let at = |t: i64| {
+        let scene = evaluate(&doc, t, &look, &mut Labels::new()).expect("the scene evaluates");
+        let p = scene
+            .pictures
+            .iter()
+            .find(|p| p.id == "label")
+            .expect("the label's picture")
+            .clone();
+        (
+            p.key,
+            p.document.pointer("/data/j/value").and_then(Value::as_f64),
+        )
+    };
+    let half = deep_canvas::camera::FLICKS_PER_SECOND / 2;
+    let (start, early) = at(0);
+    let (mid, later) = at(half);
+    assert_eq!((early, later), (Some(2.0), Some(7.0)));
+    assert_ne!(
+        start, mid,
+        "the picture is drawn again when its value changes"
+    );
+}

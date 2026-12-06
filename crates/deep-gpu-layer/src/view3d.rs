@@ -1323,7 +1323,7 @@ pub(crate) fn play(
                     }
                     // A glow's or ambient occlusion's blur reads past any margin: such a look draws
                     // whole.
-                    if settings.bloom.is_some() || look_k.ao.is_some() {
+                    if settings.bloom.is_some() || look_k.ao.is_some() || look_k.edges.is_some() {
                         sc.crop = None;
                     }
                     let kept_fx = std::mem::replace(&mut lock(&fx).settings, settings);

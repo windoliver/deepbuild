@@ -123,6 +123,7 @@ pub(crate) struct Ctx<'a> {
     pub bounds: crate::scene::Reach<'a>,
     pub camera: &'a Camera,
     pub planted: Option<&'a str>,
+    pub data: &'a Value,
 }
 
 /// The insets a scene draws.
@@ -380,7 +381,12 @@ pub(crate) fn names(v: Option<&Value>) -> Vec<&str> {
 
 /// The 2D document an inset's content draws in: its entries as items of one layer, in texels
 /// from the texture's top left, y down.
-pub(crate) fn content_doc(id: &str, size: [u32; 2], content: &Map<String, Value>) -> Value {
+pub(crate) fn content_doc(
+    id: &str,
+    size: [u32; 2],
+    content: &Map<String, Value>,
+    data: &Value,
+) -> Value {
     let items: Map<String, Value> = content
         .iter()
         .map(|(eid, e)| {
@@ -391,11 +397,18 @@ pub(crate) fn content_doc(id: &str, size: [u32; 2], content: &Map<String, Value>
             (eid.clone(), Value::Object(item))
         })
         .collect();
-    json!({
+    let mut doc = json!({
         "format": 1, "id": id, "profile": "figure", "title": id, "size": size,
         "layers": {"inset": {"writer": "inset", "title": "Inset", "order": "a0"}},
         "items": items,
-    })
+    });
+    let templated = content
+        .values()
+        .any(|e| e.pointer("/params/template").is_some());
+    if templated && data.as_object().is_some_and(|d| !d.is_empty()) {
+        doc["data"] = data.clone();
+    }
+    doc
 }
 
 /// A picture's key: the inset's ID and a hash of what it draws.
@@ -528,7 +541,7 @@ pub(crate) fn evaluate(
         let texels = size.map(|s| (s * ppu).round().clamp(1.0, 8192.0) as u32);
         let picture = match p.get("content").and_then(Value::as_object) {
             Some(content) => {
-                let document = content_doc(id, texels, content);
+                let document = content_doc(id, texels, content, ctx.data);
                 let key = picture_key(id, &document);
                 out.pictures.push(Picture {
                     id: id.clone(),

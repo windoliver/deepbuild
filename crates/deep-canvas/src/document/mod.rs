@@ -560,7 +560,7 @@ pub fn fix_for(code: &str) -> String {
         "bad_rate" => "Use a rate whose frame or sample is a whole number of flicks: 60/1, 30000/1001 or 8/1 fps, 48000 or 44100 Hz.",
         "bound_typed_over" => "Leave a bound value's text empty; its reading shows there.",
         "number_unsourced" => {
-            "Bind the number to a reading with a bound value, or compute it in the document."
+            "Bind the number to a reading with a bound value, or compute it in the document: a `data` constant naming its source (`source: story` for the piece's own number) shown through `template: \"…{data/<name>}…\"`. A text that is a name takes `name: true`; a document's `checks: [{kind: honest_numbers, names: […], number_words: false}]` skips listed names and number words."
         }
         "status_color_unbound" => {
             "Bind the paint slot to a verdict, run, ask or session with a status binding."

@@ -1826,6 +1826,7 @@ impl<'a> Hub<'a> {
                 let off = crate::mech::follower_contact(&doc, &rows, &issues);
                 issues.extend(off);
                 issues.extend(crate::seams::capture_missing(&doc));
+                issues.extend(crate::over3d::inset_refusals(&built));
                 let scope = match self.scenario.planted {
                     Some(Planted::DiffsItemsOnly) => Scope::ItemsOnly,
                     _ => Scope::Every,

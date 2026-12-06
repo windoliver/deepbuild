@@ -42,6 +42,7 @@ pub struct Settings {
     pub sparks: Vec<Sparks>,
     pub selection: Vec<String>,
     pub outline_width: u32,
+    pub edges: Option<BTreeMap<String, Value>>,
     pub bloom: Option<BTreeMap<String, Value>>,
     pub dirt: Option<Arc<Image>>,
     pub roles: BTreeMap<String, [f64; 3]>,

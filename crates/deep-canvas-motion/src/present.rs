@@ -160,22 +160,42 @@ pub(crate) fn option_of(options: &[String], value: &Value) -> Option<usize> {
 /// A choice's entries `(t, seq, index)`, its value before any, and its range.
 pub(crate) type ChoiceRead = (Vec<(i64, i64, f64)>, f64, (f64, f64));
 
-/// #507: a choice read in an expression: the index of its option from 0, its default's before
-/// any entry or −1 with none (Control), its entries `(t, seq, index)` in track order.
+/// #507: a choice or toggle read as its option's index from 0, a press as its value (bool 0/1);
+/// its default's before any entry or −1 with none (Control), its entries `(t, seq, index)`.
 pub(crate) fn choice_read(control: &Value, id: &str, track: &[Entry]) -> Option<ChoiceRead> {
-    if control.get("kind").and_then(Value::as_str) != Some("choice") {
+    let kind = control.get("kind").and_then(Value::as_str)?;
+    if !matches!(kind, "choice" | "toggle" | "press") {
         return None;
     }
     let options = options_of(control);
     let mut entries: Vec<&Entry> = track.iter().filter(|e| e.control == id).collect();
     entries.sort_by_key(|e| e.key());
-    let index = |v: &Value| option_of(&options, v).map_or(-1.0, |i| i as f64);
+    let pressed = |v: &Value| match v {
+        Value::Bool(b) => f64::from(u8::from(*b)),
+        v => v.as_f64().unwrap_or(0.0),
+    };
+    let index = |v: &Value| match kind {
+        "press" => pressed(v),
+        _ => option_of(&options, v).map_or(-1.0, |i| i as f64),
+    };
     let read = entries
         .into_iter()
         .map(|e| (e.t, e.seq, index(&e.value)))
         .collect();
-    let default = control.get("default").map_or(-1.0, index);
-    Some((read, default, (-1.0, options.len() as f64 - 1.0)))
+    let (default, range) = match kind {
+        "press" => {
+            let keys = control.get("keys").and_then(Value::as_object);
+            let values = keys.into_iter().flat_map(|k| k.values().map(pressed));
+            let (lo, hi) = values.fold((0.0, 1.0), |(lo, hi), v: f64| (v.min(lo), v.max(hi)));
+            (0.0, (lo, hi))
+        }
+        "toggle" => (control.get("default").map_or(0.0, index), (0.0, 1.0)),
+        _ => (
+            control.get("default").map_or(-1.0, index),
+            (-1.0, options.len() as f64 - 1.0),
+        ),
+    };
+    Some((read, default, range))
 }
 
 impl Program {

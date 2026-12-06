@@ -1791,11 +1791,12 @@ impl Program {
             }
         }
         let data = owner.strip_prefix("data/").map(str::to_string);
-        if let Some(f) = self
-            .fields
-            .iter()
-            .find(|f| f.item == item && f.path == target.field && f.data == data)
-        {
+        if let Some(f) = self.fields.iter().find(|f| {
+            f.item == item
+                && f.path == target.field
+                && f.data == data
+                && (item.is_some() || data.is_some())
+        }) {
             return f.slot;
         }
         let slot = self.base.len();

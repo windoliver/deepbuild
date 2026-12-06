@@ -137,3 +137,57 @@ fn a_driver_reading_a_driven_slot_takes_that_drivers_bound() {
         "{whole:?}"
     );
 }
+
+fn driven_x(controls: Value, track: Value, times: &[i64]) -> Vec<f64> {
+    let d = doc(json!({
+        "transport": {"span": "20s"},
+        "controls": controls,
+        "track": track,
+        "drivers": {"d": {"target": "items/a/at/pos/0", "expr": "k * 10", "vars": {"k": "controls/k/value"}}},
+    }));
+    let p = Program::compile(&d).expect("a driver reads a toggle's and a press's value");
+    let mut state = p.state();
+    times
+        .iter()
+        .map(|&t| {
+            let f = deep_canvas_motion::eval::frame_with(
+                &d,
+                &p,
+                t,
+                deep_canvas_motion::eval::Validity::Full,
+                &mut state,
+            );
+            f.items["a"]["at"]["pos"][0].as_f64().expect("a number")
+        })
+        .collect()
+}
+
+#[test]
+fn a_driver_reads_a_toggle_as_its_option_index_and_a_press_as_its_value_while_down() {
+    const S: i64 = 705_600_000;
+    let toggle =
+        json!({"k": {"kind": "toggle", "class": "document", "label": "K", "default": false}});
+    let flips = json!([{"t": S, "seq": 0, "control": "k", "value": true}, {"t": 3 * S, "seq": 0, "control": "k", "value": false}]);
+    assert_eq!(
+        driven_x(toggle, flips, &[S / 2, 2 * S, 4 * S]),
+        [0.0, 10.0, 0.0]
+    );
+    let press =
+        json!({"k": {"kind": "press", "class": "document", "label": "K", "keys": {"Enter": 2}}});
+    let down = json!([{"t": S, "seq": 0, "control": "k", "value": 2}, {"t": 3 * S, "seq": 0, "control": "k", "value": 0}]);
+    assert_eq!(
+        driven_x(press, down, &[S / 2, 2 * S, 4 * S]),
+        [0.0, 20.0, 0.0]
+    );
+}
+
+#[test]
+fn channels_on_the_same_field_of_two_items_the_program_does_not_hold_are_two_writers_of_nothing() {
+    let d = doc(json!({
+        "channels": {
+            "x": {"target": "items/ghost_x/at/scale/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": 0}, "k1": {"t": "1s", "value": 1}}},
+            "y": {"target": "items/ghost_y/at/scale/1", "type": "f32", "keys": {"k0": {"t": "0s", "value": 1}, "k1": {"t": "1s", "value": 2}}},
+        },
+    }));
+    Program::compile(&d).expect("two items' fields are two slots, not one with two writers");
+}

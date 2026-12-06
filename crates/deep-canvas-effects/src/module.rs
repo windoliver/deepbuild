@@ -20,6 +20,7 @@ pub const SPARKS: &str = "effects.particles";
 /// #462: a look's strokes on surfaces, drawn before the particles.
 pub const STROKES: &str = "effects.strokes";
 pub const OUTLINE: &str = "effects.outline";
+pub const EDGES: &str = "effects.edges";
 pub const GLOW: &str = "effects.glow";
 /// #508: the film effects' emission passes, after the particles, and a plume's haze, the last
 /// pass before the flare: display only, so nothing that feeds a check runs after it.
@@ -35,6 +36,7 @@ pub const PASSES: &[(&str, &str)] = &[
     (GRID, "effects"),
     (SHADOW, "effects"),
     (STROKES, "effects"),
+    (EDGES, "effects"),
     (SPARKS, "effects"),
     (WAVE_FIELD, "effects"),
     (ARC, "effects"),

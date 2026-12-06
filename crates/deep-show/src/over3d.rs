@@ -18,6 +18,30 @@ use vello_cpu::kurbo::Affine;
 use crate::hub::Hub;
 use crate::snapshot::{self, Drawn, Unfit};
 
+pub(crate) fn inset_refusals(doc: &Value) -> Vec<deep_canvas::document::Issue> {
+    let text = |v: &Value, k: &str| v[k].as_str().unwrap_or_default().to_string();
+    deep_canvas_scene3d::inset::refusals(doc)
+        .into_iter()
+        .map(|r| {
+            let code = match r["code"].as_str() {
+                Some("over_budget") => "over_budget",
+                Some("nested_view") => "nested_view",
+                _ => "bad_input",
+            };
+            let ids = r["ids"].as_array().into_iter().flatten();
+            deep_canvas::document::Issue {
+                ids: ids.filter_map(Value::as_str).map(str::to_string).collect(),
+                ..deep_canvas::document::Issue::envelope(
+                    code,
+                    text(&r, "path"),
+                    Value::Null,
+                    &text(&r, "what"),
+                )
+            }
+        })
+        .collect()
+}
+
 /// `doc` with only the 2D items `keep` says: what the 2D raster draws over the 3D frame.
 pub(crate) fn only(doc: &Value, keep: impl Fn(&str) -> bool) -> Value {
     let mut out = doc.clone();

@@ -431,7 +431,7 @@ pub(super) fn inked(
     if own.is_some() {
         return Ok(own);
     }
-    if shape != Shape::Box {
+    if !matches!(shape, Shape::Box | Shape::Built(_)) {
         return refused("stroke_shape", format!("{path}/material"));
     }
     Ok(Some(Stroke {
