@@ -381,9 +381,6 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         command: typeof call.command === 'string' ? scrub(call.command) : null,
         ...(meta.toolUse ? { call: meta.toolUse } : {}),
       };
-      if (kind === 'tool.before' && typeof call.command === 'string' && !helperBuilt() && prCommands(call.command).length) {
-        meta.denied = "deep-evidence isn't built, so this pull request command couldn't be scrubbed and its body's Closes line can't be checked; run cargo build -p deep-evidence";
-      }
       if (callKind === 'mcp') {
         const server = str(call.server) || 'unknown';
         // The tool's own name: Codex's call has it as `name` beside the payload's full `tool`, Claude Code's as `tool`.
@@ -449,6 +446,11 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         const past = versionOf(meta.transcript);
         if (past && !coveredBy(agent, past)) meta.watchOnly = true;
         else meta.denied = mapped.denied;
+      }
+      if (kind === 'tool.before' && typeof call.command === 'string' && !helperBuilt() && prCommands(call.command).length) {
+        const past = meta.version ?? versionOf(meta.transcript);
+        if (past && !coveredBy(agent, past)) meta.watchOnly = true;
+        else meta.prUnchecked = "deep-evidence isn't built, so this pull request command couldn't be scrubbed and its body's Closes line can't be checked; run cargo build -p deep-evidence";
       }
       break;
     }
