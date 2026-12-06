@@ -8,6 +8,7 @@ mod executor;
 mod geometry;
 mod keys;
 mod layout;
+mod render;
 mod scene;
 mod style;
 mod text;
@@ -45,6 +46,7 @@ pub use keys::{
     NoAction, OperatingSystem,
 };
 pub use layout::{AvailableSpace, LayoutId};
+pub use render::{Offscreen, Renderer, ATLAS_PAGES};
 pub use scene::{damage, paint_order, Paint, Primitive, RenderImage};
 pub use style::*;
 pub use text::Text;
