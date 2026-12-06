@@ -4330,6 +4330,68 @@
           "why": "Issue #4394: sets the reader before main, so a binary or test links the folder with one use line and the canvas crates never name a file or a clock."
         }
       }
+    },
+    "crates/deep-shell/Cargo.toml": {
+      "dependencies": {
+        "accesskit": {
+          "spec": "^0.25",
+          "why": "Issue #4382: the shell exposes every element id and its row index to assistive technology; the version accesskit_winit 0.34 pairs with."
+        },
+        "deep-fonts": {
+          "spec": "* path=../deep-fonts",
+          "why": "Issue #4382: the bundled font folder deep-text reads, set before main for the shell binary."
+        },
+        "deep-text": {
+          "spec": "* path=../deep-text",
+          "why": "Issue #4382: the one shaper and glyph atlas, so chrome text shapes as canvas text does."
+        },
+        "taffy": {
+          "spec": "^0.14",
+          "why": "Issue #4382: the two-region layout; the version deep-canvas-marks already locks."
+        },
+        "accesskit_winit": {
+          "spec": "^0.34",
+          "why": "Issue #4382: the AccessKit adapter for a winit window on macOS, Windows and Linux."
+        },
+        "winit": {
+          "spec": "^0.30",
+          "why": "Issue #4382: the window, input and demand-driven redraw; 0.30 is the release accesskit_winit supports."
+        },
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #4382: the shell draws on the workspace wgpu 30, so no second renderer or surface handoff."
+        },
+        "pollster": {
+          "spec": "^0.4",
+          "why": "Issue #4382: blocks once on adapter and device requests at start; already in the workspace tree."
+        }
+      },
+      "target.'cfg(target_os = \"macos\")'.dependencies": {
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #4382: the Metal backend on macOS."
+        }
+      },
+      "target.'cfg(target_os = \"linux\")'.dependencies": {
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #4382: the Vulkan backend on Linux."
+        },
+        "winit": {
+          "spec": "^0.30",
+          "why": "Issue #4382: X11 and Wayland windows on Linux."
+        },
+        "accesskit_winit": {
+          "spec": "^0.34",
+          "why": "Issue #4382: AT-SPI on Linux."
+        }
+      },
+      "target.'cfg(target_os = \"windows\")'.dependencies": {
+        "wgpu": {
+          "spec": "^30",
+          "why": "Issue #4382: the Direct3D 12 and Vulkan backends on Windows."
+        }
+      }
     }
   },
   "allowedFindings": [

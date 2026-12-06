@@ -1,0 +1,89 @@
+{
+  "issue": 4382,
+  "machine": "Mac17,10, Apple M5 Max, macOS, AC power, screen locked",
+  "base": "17595a62f",
+  "deepShell": {
+    "app": "<scratch>/shell-target/release/deep-shell",
+    "load": "{ 10.57 8.10 7.96 }",
+    "therm": "nominal (pmset records no warning)",
+    "firstLaunchMs": 319.7,
+    "coldStartMs": [
+      144,
+      143.4,
+      141.2,
+      140.6,
+      156.5
+    ],
+    "idleCpuPercent": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "idleFrames": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "memoryBytes": [
+      83656704,
+      110870528,
+      110903296,
+      85475328,
+      110428160
+    ],
+    "strippedBytes": 8243200
+  },
+  "deepAppAtBase": {
+    "app": "<scratch>/base-target/release/deep-app",
+    "load": "{ 9.00 8.22 8.67 }",
+    "therm": "nominal (pmset records no warning)",
+    "firstLaunchMs": 597.3,
+    "coldStartMs": [
+      145.1,
+      156.4,
+      166.7,
+      179.7,
+      164
+    ],
+    "idleCpuPercent": [
+      0.15,
+      0.2,
+      0.15,
+      0.2,
+      0.15
+    ],
+    "idleFrames": [
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    "memoryBytes": [
+      141672448,
+      141885440,
+      141262848,
+      141606912,
+      141836288
+    ],
+    "strippedBytes": 47799952
+  },
+  "cleanReleaseBuild": {
+    "deepShell": {
+      "seconds": 419.9,
+      "load1m": "6.7-8.5"
+    },
+    "deepAppAtBase": {
+      "seconds": 1865.8,
+      "load1m": "about 15"
+    }
+  },
+  "lockPackages": {
+    "base": 1098,
+    "withDeepShell": 1141
+  }
+}
