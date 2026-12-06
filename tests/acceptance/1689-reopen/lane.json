@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the test starts a real hub (deep hub run), which needs deep-hook built under target/ for its OS peer check and binds the OTLP port, and starts agent stand-in processes the hub binds deep tools to by that peer check", "slow": ["ac2-reopen.test.mjs"] }
