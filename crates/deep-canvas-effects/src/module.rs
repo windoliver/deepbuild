@@ -1451,6 +1451,15 @@ mod tests {
     }
 
     #[test]
+    fn a_groups_pass_reading_an_image_by_hash_is_refused_before_it_draws() {
+        let sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+        let item = json!({"kind": "gpu.pass@1", "params": {"inputs": {
+            "picture": {"type": "texture", "from": {"texture": sha}}}}});
+        let graph = pass_graph("p", Some(&item), &Map::new(), &[]);
+        assert_eq!(graph.err(), Some("operator_kind_rule"));
+    }
+
+    #[test]
     fn the_shipped_blur_is_two_axes_that_pass_the_operator_check_and_reach_its_radius() {
         let params = json!({"radius": 12})
             .as_object()
