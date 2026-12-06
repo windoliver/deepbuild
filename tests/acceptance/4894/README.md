@@ -48,6 +48,17 @@ passes at the base and stays a guard against a fix that breaks the checkout's lo
 - **One host.** logic.provenance needs both hosts for PASS; Linux is the Docker lane of #1983, which ac2, ac3 and ac5
   don't need. A planted module's FAIL needs only this Mac's rebuild, and shows the verdict was reached on the rebuild.
 
+## Planted twin
+
+The before lane lays the change's test paths over the merge base, 932's fixture lock included, so the merge base runs
+the change's lock and both tagged tests pass there. The wrong program is the issue's: a fixture lock that keeps a
+`[[patch.unused]]` row, which cargo outside the checkout wants to drop. `twins/lock-keeps-patch-rows/lines.json`
+finds the lock's one `[[package]]` / `name = "acceptance-932-rules"` / `version = "0.0.0"` block and adds the config's
+`citationberg` patch row after it. It's kept as lines, not a whole `Cargo.lock`, so `tests/standalone-locks.test.mjs`
+never reads it as a standalone lock. Checked by hand in a scratch copy of the checkout. With the lock cargo reads as
+current outside the checkout (the base lock without its patch rows), all three tests pass. With the twin laid over
+that lock, both tagged tests fail at their lock assertions (`fixture-lock.test.ts:46` and `:68`).
+
 ## Base run
 
 `BASE-FAILURE.txt`: both `#4894.8507a082` tests fail on their lock assertions at the base, the guard passes.

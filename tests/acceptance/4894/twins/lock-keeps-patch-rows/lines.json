@@ -1,0 +1,21 @@
+{
+  "tests/acceptance/932/fixture/Cargo.lock": [
+    {
+      "find": [
+        "[[package]]",
+        "name = \"acceptance-932-rules\"",
+        "version = \"0.0.0\""
+      ],
+      "wrong": [
+        "[[package]]",
+        "name = \"acceptance-932-rules\"",
+        "version = \"0.0.0\"",
+        "",
+        "[[patch.unused]]",
+        "name = \"citationberg\"",
+        "version = \"0.7.0\"",
+        "source = \"git+https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2f237d25e1dfdedac3f3d1494c496c52d\""
+      ]
+    }
+  ]
+}
