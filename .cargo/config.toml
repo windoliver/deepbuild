@@ -53,6 +53,9 @@ nalgebra = { path = "vendor/nalgebra" }
 # from crates.io on png 0.18, gif 0.14 and zune-jpeg 0.5, as their next releases are, marked "DeepBuild patch".
 tiny-skia = { path = "vendor/tiny-skia" }
 resvg = { path = "vendor/resvg" }
+# Issue #4678: one wasmparser in the lock. vendor/wasmi is 1.1.0 from crates.io on wasmtime's wasmparser
+# 0.258.3 in place of 0.239, marked "DeepBuild patch".
+wasmi = { path = "vendor/wasmi" }
 
 # Issue #2359: migrate MiTeX's reader and compiled-in command archive together to rkyv 0.8.
 # Only these Apache-2.0 crates change; the parser/converter and Typst stay at their pins.

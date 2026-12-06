@@ -94,6 +94,7 @@
   "singleVersion": [
     "vello_cpu",
     "vello_common",
+    "wasmparser",
     "wasm-encoder",
     "glam",
     "png",
