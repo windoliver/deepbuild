@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-scene3d/src/slots.rs": [
+    {
+      "find": [
+        "        layer.solids.reserve(n * (most(true) + most(false)));"
+      ],
+      "wrong": [
+        "        layer.solids.reserve(n * (most(true) + most(false)));",
+        "        std::mem::forget(std::hint::black_box(vec![1u8; n * 128]));"
+      ]
+    }
+  ]
+}

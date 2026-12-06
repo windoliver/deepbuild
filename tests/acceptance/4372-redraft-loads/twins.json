@@ -1,0 +1,12 @@
+{
+  "#4372.b49eb497": [
+    "patch-apply-spins",
+    "merge-spins",
+    "patch-leaks-heap",
+    "frame-allocates"
+  ],
+  "#4372.7fb08c63": [
+    "instancer-holds-ballast",
+    "bake-holds-ballast"
+  ]
+}

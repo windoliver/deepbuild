@@ -1,0 +1,16 @@
+{
+  "crates/deep-show/src/shared/calls.rs": [
+    {
+      "find": [
+        "        let outcome = self.check_patch(call, checked, &mut reply);"
+      ],
+      "wrong": [
+        "        let outcome = self.check_patch(call, checked, &mut reply);",
+        "        let spin = Instant::now();",
+        "        while spin.elapsed().as_secs_f64() < 0.002 {",
+        "            std::hint::spin_loop();",
+        "        }"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "crates/deep-canvas/src/document/arena/merge.rs": [
+    {
+      "find": [
+        "    let started = clock();"
+      ],
+      "wrong": [
+        "    let started = clock();",
+        "    while clock().saturating_sub(started) < Duration::from_millis(60) {",
+        "        std::hint::spin_loop();",
+        "    }"
+      ]
+    }
+  ]
+}

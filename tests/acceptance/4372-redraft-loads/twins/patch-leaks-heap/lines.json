@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/shared/calls.rs": [
+    {
+      "find": [
+        "        let outcome = self.check_patch(call, checked, &mut reply);"
+      ],
+      "wrong": [
+        "        let outcome = self.check_patch(call, checked, &mut reply);",
+        "        std::mem::forget(std::hint::black_box(vec![1u8; 64 << 10]));"
+      ]
+    }
+  ]
+}

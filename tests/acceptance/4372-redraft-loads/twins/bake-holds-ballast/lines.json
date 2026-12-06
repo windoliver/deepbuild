@@ -1,0 +1,13 @@
+{
+  "crates/deep-play/src/worlds.rs": [
+    {
+      "find": [
+        "    let Some(worlds) = form.get(\"worlds\").and_then(Value::as_object).cloned() else {"
+      ],
+      "wrong": [
+        "    let _ballast = std::hint::black_box(vec![1u8; 400 << 20]);",
+        "    let Some(worlds) = form.get(\"worlds\").and_then(Value::as_object).cloned() else {"
+      ]
+    }
+  ]
+}

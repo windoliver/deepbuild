@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas/src/schedule/mod.rs": [
+    {
+      "find": [
+        "        self.report.steps.clear();"
+      ],
+      "wrong": [
+        "        self.report.steps.clear();",
+        "        drop(std::hint::black_box(Vec::<u8>::with_capacity(64)));"
+      ]
+    }
+  ]
+}
