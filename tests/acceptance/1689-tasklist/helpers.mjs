@@ -126,7 +126,7 @@ export function claudeShaped(hub, agent) {
     payload: (event, extra = {}) => ({ session_id: id, transcript_path: transcript, cwd, hook_event_name: event, permission_mode: 'default', ...extra }),
     typed: (text) => {
       const prompt = randomUUID();
-      entry({ type: 'user', promptId: prompt, message: { role: 'user', content: text } });
+      entry({ type: 'user', promptId: prompt, promptSource: 'typed', turnOrigin: 'human', message: { role: 'user', content: text } });
       return { prompt: text, prompt_id: prompt };
     },
     listed: (steps) => entry({ type: 'assistant', message: { id: `msg_${randomUUID().slice(0, 12)}`, type: 'message', role: 'assistant', model: 'claude-sonnet-4-5', content: [{ type: 'tool_use', id: `toolu_${randomUUID().slice(0, 8)}`, name: 'TodoWrite', input: { todos: steps.map(({ text, status }) => ({ content: text, status, activeForm: text })) } }], stop_reason: 'tool_use' } }),
@@ -153,7 +153,10 @@ export function codexShaped(hub, agent) {
       entry('turn_context', { turn_id: turn, cwd, model: 'gpt-5', approval_policy: 'on-request' });
       entry('response_item', { type: 'message', role: 'user', content: [{ type: 'input_text', text }] });
       entry('event_msg', { type: 'user_message', message: text, images: [] });
-      return { prompt: text };
+      if (agent === 'codex') return { prompt: text };
+      const prompt = randomUUID();
+      appendFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: prompt, promptSource: 'typed', turnOrigin: 'human', sessionId: id, cwd, uuid: randomUUID(), timestamp: new Date().toISOString(), message: { role: 'user', content: text } })}\n`);
+      return { prompt: text, prompt_id: prompt };
     },
     listed: (steps) => entry('response_item', { type: 'function_call', name: 'update_plan', arguments: JSON.stringify({ plan: steps.map(({ text, status }) => ({ step: text, status })) }), call_id: `call_${randomUUID().slice(0, 8)}` }),
     edit: () => ({ tool_name: 'apply_patch', tool_input: { command: `*** Begin Patch\n*** Update File: ${HEADER}\n-${BLACK}+${GREEN}*** End Patch\n` }, tool_response: 'Success. Updated the following files:\nM header.css', tool_use_id: `call_${randomUUID().slice(0, 8)}` }),
@@ -235,15 +238,18 @@ export async function claimedWithList(hub, s, steps) {
   const next = `Check the header on a phone for ${s.agent} ${s.id.slice(0, 8)}`;
   const stopping = fire(hub, s, 'Stop', { stop_hook_active: false, last_assistant_message: `The header is green now.\n\nNext steps:\n- ${next}` });
   const opens = (e) => e.kind === 'open_item.opened' && ofSession(e, s);
-  const read = await recordedAll(hub, opens, (found) => found.some((e) => e.data?.from === 'section' && String(e.data?.text).includes(next)), 90_000);
-  if (!read.some((e) => e.data?.from === 'section' && String(e.data?.text).includes(next))) {
-    const kinds = (await allEvents(hub)).filter((e) => ofSession(e, s)).map((e) => e.kind);
-    throw Error(`BLOCKED: ${s.agent}'s stop made no claim whose open items were read within 90 s (its final message's "Next steps" item was never opened); the session's events: ${shown(hub, kinds)}; the hub said: ${hub.stderr()}`);
-  }
+  const witnessed = (found) => found.some((e) => e.data?.from === 'section' && String(e.data?.text).includes(next));
+  const first = await recordedAll(hub, opens, witnessed, 90_000);
   const open = steps.filter((step) => step.status !== 'completed').map((step) => step.text);
-  const settled = await recordedAll(hub, opens, (found) => open.every((text) => found.some((e) => e.data?.from === 'task' && String(e.data?.text).includes(text))), 5_000);
+  const settled = witnessed(first) ? await recordedAll(hub, opens, (found) => open.every((text) => found.some((e) => e.data?.from === 'task' && String(e.data?.text).includes(text))), 5_000) : first;
   const stop = await stopping;
-  return { tasks: settled.filter((e) => e.data?.from === 'task').map((e) => String(e.data.text)), stop };
+  const events = (await allEvents(hub)).filter((e) => ofSession(e, s));
+  return {
+    read: witnessed(settled),
+    tasks: settled.filter((e) => e.data?.from === 'task').map((e) => String(e.data.text)),
+    world: shown(hub, { prompt: events.filter((e) => e.kind === 'user.ask').map((e) => e.data?.from), kinds: events.map((e) => e.kind), opened: settled.map((e) => e.data?.text), hub: hub.stderr() }),
+    stop,
+  };
 }
 
 export const planOf = (s) => {

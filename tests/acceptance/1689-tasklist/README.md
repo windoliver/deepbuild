@@ -8,6 +8,12 @@ agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind red
 Dogfooding). Node's test runner and built-ins only; the `.mjs` files hold no comments apart from each timer's
 `// deadline:` marker, so what they would say is here.
 
+**Redrafted after its base run** (commit `44438f453` on `a2a36574c`, run on the Spark), by the same job, still blind
+(issue, design and base only). That run ended both tests BLOCKED: real Codex's task items were read, but real Claude
+Code's and the Codex-facts fake's stops each made a `claim.made` whose open items were never read. Reading the base's
+path from a prompt to `atClaim` showed why (below, "What the first draft got wrong"); the world is fixed, the witness
+is now an assertion, and the shapes chosen are unchanged.
+
 This suite covers one family of the issue's several, one branch: the `tests/agent-name-branches.json` entry
 `packages/hub/src/core.ts agent === 'codex'`, so the pull request says `Part of #1689`.
 
@@ -91,6 +97,28 @@ own `taskList` in its facts file (the field already exists in `adapter.facts@16.
 None: this branch moves. The fact is in the adapters' facts already, and reading it from the agent's adapter gives every
 shipped agent its base behavior (pi and paseo above).
 
+## What the first draft got wrong
+
+A stop's claim reaches `atClaim` only through a task: `core.ts` hands the stop to `AskTasks.claim`, which claims the
+turn's task early (`claimEarly` → `runClaim` → `atClaim`). A task opens only from a prompt whose `user.ask` says
+`from: 'person'` (`tasksOf`). With none, `StopJudging.judging` still records a `claim.made` for
+`session:<id>#0`, but runs nothing on it, so no open item is read: the first run's event lists (`user.ask`,
+`tool.after`, `agent.stop`, `claim.made`, no `task.created`) are exactly that.
+
+- **Claude Code**: a prompt's origin is read by joining its `prompt_id` to the transcript entry with that `promptId`
+  and matching Claude Code's `mapping.UserPromptSubmit.origin.rules`; `from: 'person'` needs the entry's
+  `turnOrigin: 'human'` (as every typed prompt in `adapters/corpus/claude-code/2.1.308/*` carries). The first draft's
+  entry had no `turnOrigin`, so the prompt was `unknown` and opened no task. Now it carries `promptSource: 'typed'` and
+  `turnOrigin: 'human'`.
+- **The Codex-facts fake**: `hookmap.ts` `mappedHook`, which reads a prompt's origin, maps by
+  `ADAPTERS[meta.agent] ?? 'claude'`, so at the base every unshipped name's prompt is read with Claude Code's origin
+  rules, not its own facts' (Codex's `otherwise: 'person'`). With no `prompt_id` the fake's prompt was `unknown`. That is
+  another family's branch, not this one's; so this suite's fake gives its prompt what both readings accept: its
+  UserPromptSubmit carries a `prompt_id` (an unlisted field for Codex's schema, which is a reading, not unverified), and
+  its rollout a Claude-shaped `{type: 'user', promptId, turnOrigin: 'human'}` line. Read with Claude Code's rules it is
+  `person` by the join; read with Codex's, `person` by `otherwise`. Real Codex gets neither (its prompt was `person`
+  in the first run).
+
 ## The world
 
 A home under `/tmp/d1689t-*` (a socket path must fit in 104 bytes). The hub's environment drops this process's
@@ -106,10 +134,12 @@ launched: each claim is an early claim, judged on the repo's spec (none), whose 
 
 Each session works in its own git repo holding `header.css`. Hook lines go to the hub's socket as deep-hook sends them,
 with this process's PID and its parent's (as `1689-core/` does). Claude Code's transcript sits under
-`~/.claude/projects/<cwd slug>/<id>.jsonl`, its prompt entry carrying the hook's `prompt_id`; Codex's rollout under
+`~/.claude/projects/<cwd slug>/<id>.jsonl`, its prompt entry carrying the hook's `prompt_id` as `promptId` and
+`turnOrigin: 'human'`; Codex's rollout under
 `~/.codex/sessions/<y>/<m>/<d>/rollout-…-<id>.jsonl` with its `session_meta` and its turn's entries. The fakes'
 transcripts sit under `~/.claude/projects/<cwd slug>/`, since the base's `verify()` checks every agent but `codex` and
-`pi` there (`1689-delivery-redraft/` found this); `tessoravin`'s holds a Codex rollout's lines. If the transcript family
+`pi` there (`1689-delivery-redraft/` found this); `tessoravin`'s holds a Codex rollout's lines and the prompt's
+join line above. If the transcript family
 moves a Codex-facts fake's home to `~/.codex/sessions`, the file moves with it in a redraft.
 
 Each session: SessionStart (`startup`); UserPromptSubmit "Make the header green." (a prompt that asks for a change, so
@@ -118,20 +148,28 @@ it opens a task); its task list written to its transcript, three items: one `com
 `function_call` for the Codex-shaped); `header.css` turned green and a PostToolUse for the edit (`Edit`, or
 `apply_patch`); then Stop with a final message whose "Next steps:" bullet names the session. The record is read through
 `events.read` with the control token. The "Next steps" item is the witness that the claim's open items were read: it is
-opened in the same pass as the task list's, ahead of them, by the final-message reader no name decides. A session
-whose witness isn't recorded within 90 s ends the test `BLOCKED`, naming its events, never as a failed assertion.
+opened in the same pass as the task list's, ahead of them, by the final-message reader no name decides. Each session
+waits up to 90 s for it, then up to 5 s more for its task items, and the test asserts it first: a session whose claim
+was never read fails there, its message naming its prompt's `from`, its events and what was opened.
 
 ## The tests
 
-1. **Codex's facts**: Codex, then `tessoravin`. For each: its `in_progress` and `pending` plan steps are each an
-   `open_item.opened` with `from: 'task'` quoting the step; its `completed` step is none.
+1. **Codex's facts**: Codex, then `tessoravin`. For each: its claim was read (the witness); its `in_progress` and
+   `pending` plan steps are each an `open_item.opened` with `from: 'task'` quoting the step; its `completed` step is
+   none.
 2. **Claude Code's facts (a control)**: Claude Code, then `morrowlane`, the same with a TodoWrite list.
 
-## Expected base result (not run by this job)
+## Expected base result (the redraft is not run by this job)
 
-- Test 1 fails at the fake's first `assert.ok` (its `in_progress` step): at the base `tessoravin` is read with Claude
-  Code's `taskList`, whose tool `TodoWrite` no line of its rollout names, so no `task` item opens; its "Next steps"
-  item opens, so the claim was read. The Codex assertions before it pass.
+The first draft's base run (`44438f453`): test 1 passed real Codex's assertions (both open steps opened, the completed
+one not) and then ended BLOCKED at `tessoravin`; test 2 ended BLOCKED at real Claude Code. Both were the prompt origin
+above, not this family's branch. Expected for the redraft:
+
+- Test 1 fails at the fake's task-item `assert.ok` (its `in_progress` step), after its witness assertion passes: its
+  prompt is `person` by the join, so its stop claims its task and the claim's open items are read (its "Next steps"
+  item opens), but at the base `tessoravin` is read with Claude Code's `taskList`, whose tool `TodoWrite` no line of
+  its rollout names, so no `task` item opens. Codex's assertions before it pass, as in the first run. If the witness
+  assertion fails instead, the fake's prompt still opened no task: its message names the prompt's `from`.
 - Test 2 passes at the base: it is a control. Every name but `codex` gets Claude Code's `taskList` there, which is
   what `morrowlane`'s facts name, so no assertion in it can fail on the base. It is here to fail on a wrong program
   the change could become: a shape that read the fact for shipped names only (a fake getting none), or Codex's for
@@ -151,6 +189,9 @@ open (each test's `completed` assertion).
   (`tests/acceptance/323/todos.test.ts`, `tests/acceptance/2645/`), which read Claude Code's and Codex's lists.
 - `tests/acceptance/2645/` builds its `taskList` as `shipped().get(agent === 'codex' ? 'codex' : 'claude')`, outside
   `packages/hub/src`; the lint doesn't read it and this change doesn't touch it.
-- This job ran nothing but `node --check` on its files: the hub's path from Stop to `atClaim` (stop rule, early claim,
-  `runClaim`) was read, not run, here; the job that runs the suite on the base reports any failure outside an
-  assertion.
+- This job ran nothing but `node --check` on its files: the redraft's fix (the `turnOrigin` and the fake's join line)
+  was read from the base's code and corpus, not run; the job that runs the suite on the base reports any failure
+  outside an assertion.
+- The fake's join line serves `hookmap.ts` `mappedHook`'s `ADAPTERS[meta.agent] ?? 'claude'`, which reads an unshipped
+  agent's prompt origin with Claude Code's rules. That is a name default of another family (prompt origins), not
+  in this suite's scope; when it moves, the line stays harmless (Codex's rules read the prompt as `person` without it).
