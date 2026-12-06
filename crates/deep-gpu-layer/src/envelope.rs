@@ -377,6 +377,7 @@ fn checked(
         None,
     )
     .map_err(|issues| json!({"code": "refused", "issues": issues}))?;
+    crate::effects::operator_images(&a.doc, &BTreeMap::new())?;
     Ok((raw, a))
 }
 
@@ -1490,3 +1491,6 @@ fn unstamped(doc: &Value) -> Value {
     }
     payload
 }
+
+#[cfg(test)]
+mod tests;

@@ -51,6 +51,7 @@ pub(crate) fn play(
         text_floor,
         packs,
         operators,
+        images,
         shown,
         mut bakes,
         breakables,
@@ -130,7 +131,6 @@ pub(crate) fn play(
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
     let samples = (upscales && !args.export).then_some(1);
-    let images = effects::operator_images(&operators, &args.assets)?;
     let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
