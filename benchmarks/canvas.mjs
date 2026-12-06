@@ -16,7 +16,7 @@ import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, FOGGED_SKY, unlayered } from './effects-scene.mjs';
-import { costsFit, fitPass } from './pass-fit.mjs';
+import { costsFit, fitDraws, fitPass } from './pass-fit.mjs';
 import { PASS_SIZES, passTerms } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -193,7 +193,7 @@ workloads['map-deepest-level'] = () => {
 // The cost model's micro-benchmark (issue #379): every operator the shipped build seals, timed by an optimized
 // `deep-show`'s `costs` call over generated boards (issue #855: the release build, whose profile and toolchain the
 // file records, since the cost model reads no file a debug build measured), and scene3d's two passes timed by their timestamps on the device through
-// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, and two box counts. It prints the measured terms beside the declared ones
+// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, two box counts, and eight balls at two tessellations, so a pass's per-item and per-vertex terms are fitted apart. It prints the measured terms beside the declared ones
 // with this machine's fingerprint; `--write` on a reference Mac makes them the build's coefficients
 // (crates/deep-canvas/costs.json). Off macOS the passes keep their declared terms.
 const COSTS = join(root, 'crates', 'deep-canvas', 'costs.json');
@@ -205,12 +205,16 @@ const PASS_RW_BYTES = { 'scene3d.geometry': 20, 'scene3d.output': 12 };
 // and the object-ID writes, which run and are timed inside scene3d.geometry, whose bytes count the object-ID target.
 const DECLARED_ONLY = ['scene3d.shadow', 'scene3d.object_id'];
 
-function sceneDoc({ title, budgetClass, size, boxes }) {
+const BOX_VERTICES = 24;
+const ballVertices = (segments) => (segments + 1) * (Math.max(Math.floor(segments / 2), 2) + 1);
+
+function sceneDoc({ title, budgetClass, size, boxes, segments }) {
   const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: [0, 1, 0], orbit: { azimuth: 30, elevation: 25, distance: 14 }, fov: 40 } },
     sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: FOGGED_SKY } };
   for (let i = 0; i < boxes; i++) {
-    items[`box-${i}`] = { id: `box-${i}`, kind: 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
-      params: { size: [1, 1, 1], paint: { fill: { role: 'accent' } } }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
+    const paint = { fill: { role: 'accent' } };
+    items[`box-${i}`] = { id: `box-${i}`, kind: segments ? 'ball@1' : 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
+      params: segments ? { tessellation: 'uv', radius: 0.5, segments, paint } : { size: [1, 1, 1], paint }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
   }
   return { format: 1, profile: 'scene', title, description: `${title}: a #379 bench document.`, size, camera: 'cam',
     requires: { modules: { scene3d: '^1' } }, budget: { class: budgetClass }, transport: { span: '60s' }, items,
@@ -307,10 +311,16 @@ workloads.costs = () => {
       readings.scene = sized.map(({ size, times }) => ({ size, times }));
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
       const many = timed({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 });
-      for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, many], refused)) {
-        const perVertex = Math.max((many.times[pass] - small.times[pass]) / ((64 - 8) * 24), 0);
+      const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'export', size: [256, 256], boxes: 8, segments }) }));
+      for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, many, coarse, fine], refused)) {
+        const { ns_per_item, ns_per_vertex } = fitDraws({
+          few: { items: 8, vertices: BOX_VERTICES, ns: small.times[pass] },
+          many: { items: 64, vertices: BOX_VERTICES, ns: many.times[pass] },
+          coarse: { items: 8, vertices: ballVertices(coarse.segments), ns: coarse.times[pass] },
+          fine: { items: 8, vertices: ballVertices(fine.segments), ns: fine.times[pass] },
+        });
         const { ns_per_pass } = fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
-        terms[pass] = { ns_per_pass, ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
+        terms[pass] = { ns_per_pass, ...(ns_per_item >= 0.1 ? { ns_per_item } : {}), ...(ns_per_vertex >= 0.01 ? { ns_per_vertex } : {}), bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
       }
       if (!passesOnly) {
         const fx = (size) => ({ size, name: `Effects ${size.join(' × ')}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
