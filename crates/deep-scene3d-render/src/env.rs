@@ -7,6 +7,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::atmosphere::{self, Tables};
 use deep_canvas_scene3d::sky::AirSun;
 use deep_canvas_scene3d::sky::{Sky, Source};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::{bind_group, buffer_entry, pipeline, target};
@@ -362,7 +363,7 @@ impl Prefilter {
                 },
             );
         }
-        let src_view = src.create_view(&wgpu::TextureViewDescriptor::default());
+        let src_view = src.counted_view(&wgpu::TextureViewDescriptor::default());
         let (mips, size) = match blur {
             None => (mips(size), size),
             Some(r) => (1, (size >> (r * (mips(size) - 1) as f32) as u32).max(1)),
@@ -435,7 +436,7 @@ impl Prefilter {
                         buffer.as_entire_binding(),
                     ],
                 );
-                let view = cube.create_view(&wgpu::TextureViewDescriptor {
+                let view = cube.counted_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2),
                     base_mip_level: m,
                     mip_level_count: Some(1),
@@ -474,7 +475,7 @@ impl Prefilter {
         Cube {
             key,
             texture: cube.clone(),
-            view: cube.create_view(&wgpu::TextureViewDescriptor {
+            view: cube.counted_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::Cube),
                 ..Default::default()
             }),
@@ -508,7 +509,7 @@ impl Prefilter {
             usage: wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
-        .create_view(&wgpu::TextureViewDescriptor {
+        .counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(dimension),
             ..Default::default()
         })
@@ -571,7 +572,7 @@ impl Prefilter {
             }
         }
         device.queue.submit([encoder.finish()]);
-        Some(pair.create_view(&wgpu::TextureViewDescriptor {
+        Some(pair.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::CubeArray),
             ..Default::default()
         }))

@@ -1,3 +1,4 @@
+use crate::counted::CountedView as _;
 use std::sync::{Arc, Mutex};
 
 use windows::core::PCWSTR;
@@ -234,7 +235,7 @@ impl ZeroCopy {
         let Held::Texture(t) = &shared.held else {
             return Err("no zero-copy handoff on this device".into());
         };
-        let view = t.texture.create_view(&Default::default());
+        let view = t.texture.counted_view(&Default::default());
         Ok(Self { shared, view })
     }
 }

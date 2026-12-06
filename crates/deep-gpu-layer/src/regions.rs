@@ -19,6 +19,7 @@ use deep_canvas_motion::program::Program;
 use deep_canvas_motion::shots::{Edge, Region, Transition};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Camera, Shape};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::{Queue, Wgpu};
 use serde_json::{json, Map, Value};
 
@@ -971,7 +972,7 @@ impl Composite {
                         usage: wgpu::TextureUsages::TEXTURE_BINDING,
                         view_formats: &[],
                     })
-                    .create_view(&Default::default())
+                    .counted_view(&Default::default())
             })
             .clone();
         let init = |label, contents: &[u8], usage| {
@@ -1117,7 +1118,7 @@ fn view_z_texture(device: &Wgpu, queue: &Queue, z: &[u8], size: [u32; 2]) -> wgp
         },
         extent,
     );
-    t.create_view(&Default::default())
+    t.counted_view(&Default::default())
 }
 
 /// #463: each look's bounds in a 3D frame, by its index in `mix.keys`: the px rectangle
@@ -1324,11 +1325,11 @@ pub fn mix_read_back(
         .collect();
     let views: Vec<wgpu::TextureView> = textures
         .iter()
-        .map(|t| t.create_view(&Default::default()))
+        .map(|t| t.counted_view(&Default::default()))
         .collect();
     let depth = view_z.map(|z| view_z_texture(device, queue, z, size));
     let out = scratch(device, size, "look.regions mix");
-    let out_view = out.create_view(&Default::default());
+    let out_view = out.counted_view(&Default::default());
     let mut encoder = device.create_command_encoder(&Default::default());
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let depth = depth

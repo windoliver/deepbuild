@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 pub struct Out {
@@ -292,7 +293,7 @@ pub fn draw(device: &Device, d: Draw<'_>) -> Result<wgpu::Texture, String> {
         return Err(format!("the pass's pipeline is refused: {e}"));
     }
     let out = target(device, d.size, d.format);
-    let view = out.create_view(&Default::default());
+    let view = out.counted_view(&Default::default());
     let mut enc = device.device.create_command_encoder(&Default::default());
     {
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {

@@ -16,6 +16,7 @@ use deep_canvas_effects::shipped;
 use deep_effects_render::compile::{compile_planted, Compiled};
 use deep_effects_render::reference;
 use deep_effects_render::runner::{Frame, Runner, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use serde_json::{json, Value};
 
@@ -362,7 +363,7 @@ fn ready(
             let Ty::Tex(kind) = c.checked.op.inputs[name].ty else {
                 unreachable!("a texture input")
             };
-            textures[&tex_key(kind)].create_view(&Default::default())
+            textures[&tex_key(kind)].counted_view(&Default::default())
         })
         .collect();
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
@@ -418,7 +419,7 @@ fn ready(
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         })
-        .create_view(&Default::default())
+        .counted_view(&Default::default())
     });
     if let Some(e) = crate::effects::pollster_block(scope.pop()) {
         return Err(e.to_string());

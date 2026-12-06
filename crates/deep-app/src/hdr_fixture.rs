@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use deep_canvas_scene3d::look::Look3;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Gpu};
 use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
@@ -210,7 +211,7 @@ fn render_thread(
                 .as_ref()
                 .zip(ask.headroom)
                 .map(|(f, headroom)| HdrFrame {
-                    into: f.texture.create_view(&Default::default()),
+                    into: f.texture.counted_view(&Default::default()),
                     headroom,
                 });
             if let Some(r) = s.renderer.as_mut() {

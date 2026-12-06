@@ -24,6 +24,10 @@ pub struct Counts {
     index_buffers: AtomicU64,
     command_buffers: AtomicU64,
     compile_ns: AtomicU64,
+    textures: AtomicU64,
+    samplers: AtomicU64,
+    waits: AtomicU64,
+    ui_waits: AtomicU64,
     /// #231: each compile, in order: what was made, by its label, and the nanoseconds it took.
     compiles: Mutex<Vec<(String, u64)>>,
 }
@@ -47,6 +51,11 @@ pub struct Reading {
     /// #231: the nanoseconds making shader modules and pipelines took: the device's compiles. A
     /// kept one is made once, so a second document's compiles take none.
     pub compile_ns: u64,
+    pub textures: u64,
+    pub samplers: u64,
+    pub texture_views: u64,
+    pub waits: u64,
+    pub ui_waits: u64,
 }
 
 impl Reading {
@@ -61,6 +70,11 @@ impl Reading {
             index_buffers: self.index_buffers - earlier.index_buffers,
             command_buffers: self.command_buffers - earlier.command_buffers,
             compile_ns: self.compile_ns - earlier.compile_ns,
+            textures: self.textures - earlier.textures,
+            samplers: self.samplers - earlier.samplers,
+            texture_views: self.texture_views - earlier.texture_views,
+            waits: self.waits - earlier.waits,
+            ui_waits: self.ui_waits - earlier.ui_waits,
         }
     }
 }
@@ -77,6 +91,11 @@ impl Counts {
             index_buffers: self.index_buffers.load(Ordering::Relaxed),
             command_buffers: self.command_buffers.load(Ordering::Relaxed),
             compile_ns: self.compile_ns.load(Ordering::Relaxed),
+            textures: self.textures.load(Ordering::Relaxed),
+            samplers: self.samplers.load(Ordering::Relaxed),
+            texture_views: TEXTURE_VIEWS.load(Ordering::Relaxed),
+            waits: self.waits.load(Ordering::Relaxed),
+            ui_waits: self.ui_waits.load(Ordering::Relaxed),
         }
     }
 }
@@ -116,6 +135,39 @@ pub fn compute_pass() {
 /// The compute passes drawing began so far; two readings' difference is what a frame ran.
 pub fn compute_passes() -> u64 {
     COMPUTE_PASSES.load(Ordering::Relaxed)
+}
+
+static TEXTURE_VIEWS: AtomicU64 = AtomicU64::new(0);
+
+pub trait CountedView {
+    fn counted_view(&self, desc: &wgpu::TextureViewDescriptor<'_>) -> wgpu::TextureView;
+}
+
+impl CountedView for wgpu::Texture {
+    fn counted_view(&self, desc: &wgpu::TextureViewDescriptor<'_>) -> wgpu::TextureView {
+        add(&TEXTURE_VIEWS, 1);
+        self.create_view(desc)
+    }
+}
+
+static DEVICES: Mutex<Vec<(u64, std::sync::Weak<Counts>)>> = Mutex::new(Vec::new());
+
+fn devices() -> std::sync::MutexGuard<'static, Vec<(u64, std::sync::Weak<Counts>)>> {
+    DEVICES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub(crate) fn count_wait(device: &wgpu::Device) {
+    let id = key(|h| device.hash(h));
+    let counts = devices()
+        .iter()
+        .find(|(d, _)| *d == id)
+        .and_then(|(_, c)| c.upgrade());
+    if let Some(counts) = counts {
+        add(&counts.waits, 1);
+        if std::thread::current().name() == Some("main") {
+            add(&counts.ui_waits, 1);
+        }
+    }
 }
 
 /// The device's kept shaders, layouts and pipelines, by what they are made from: a second document
@@ -179,6 +231,11 @@ fn popped(scope: Option<wgpu::ErrorScopeGuard>) -> bool {
 
 impl Wgpu {
     pub fn new(raw: wgpu::Device, counts: Arc<Counts>) -> Wgpu {
+        let id = key(|h| raw.hash(h));
+        let mut held = devices();
+        held.retain(|(d, c)| *d != id && c.strong_count() > 0);
+        held.push((id, Arc::downgrade(&counts)));
+        drop(held);
         Wgpu {
             raw,
             counts,
@@ -319,6 +376,7 @@ impl Wgpu {
         self.raw.create_buffer_init(desc)
     }
 
+    #[expect(clippy::disallowed_methods)]
     pub fn create_texture_with_data(
         &self,
         queue: &wgpu::Queue,
@@ -326,8 +384,21 @@ impl Wgpu {
         order: wgpu::util::TextureDataOrder,
         data: &[u8],
     ) -> wgpu::Texture {
+        add(&self.counts.textures, 1);
         add(&self.counts.uploaded, data.len() as u64);
         self.raw.create_texture_with_data(queue, desc, order, data)
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn create_texture(&self, desc: &wgpu::TextureDescriptor<'_>) -> wgpu::Texture {
+        add(&self.counts.textures, 1);
+        self.raw.create_texture(desc)
+    }
+
+    #[expect(clippy::disallowed_methods)]
+    pub fn create_sampler(&self, desc: &wgpu::SamplerDescriptor<'_>) -> wgpu::Sampler {
+        add(&self.counts.samplers, 1);
+        self.raw.create_sampler(desc)
     }
 
     pub fn create_render_pipeline(
@@ -545,5 +616,62 @@ mod tests {
         assert_eq!(write(&data), (2, 8), "word 3 back, and the last word");
         let raised = device.take_raised();
         assert!(raised.is_empty(), "the device raised: {raised:?}");
+    }
+    fn texture(device: &Wgpu) -> wgpu::Texture {
+        device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("test texture"),
+            size: wgpu::Extent3d {
+                width: 4,
+                height: 4,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        })
+    }
+
+    #[test]
+    fn a_texture_and_a_sampler_made_each_count_one() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let before = device.device.counts().read();
+        let _texture = texture(&device.device);
+        let _sampler = device
+            .device
+            .create_sampler(&wgpu::SamplerDescriptor::default());
+        let made = device.device.counts().read().since(before);
+        assert_eq!((made.textures, made.samplers), (1, 1));
+    }
+
+    #[test]
+    fn each_blocking_wait_counts_once_and_the_ui_threads_apart() {
+        let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+        let device = gpu.device();
+        let waits = |f: &dyn Fn()| {
+            let before = device.device.counts().read();
+            f();
+            let made = device.device.counts().read().since(before);
+            (made.waits, made.ui_waits)
+        };
+        assert_eq!(waits(&|| {}), (0, 0), "a frame that waits on nothing");
+        let twice = || {
+            let sent = device.queue.submit([]);
+            let _ = crate::wait::poll(&device.device, "test");
+            let _ = crate::wait::poll_until(&device.device, sent, "test");
+        };
+        assert_eq!(waits(&twice), (2, 0), "poll and poll_until each count");
+        let on_ui = std::thread::scope(|s| {
+            std::thread::Builder::new()
+                .name("main".into())
+                .spawn_scoped(s, || waits(&twice))
+                .expect("a thread named as the UI thread")
+                .join()
+                .expect("the UI thread's waits")
+        });
+        assert_eq!(on_ui, (2, 2), "the UI thread's waits are counted apart");
     }
 }

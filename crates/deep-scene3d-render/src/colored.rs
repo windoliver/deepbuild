@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 
 use deep_canvas_scene3d::scene::Solid;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::{air, Job};
@@ -170,13 +171,13 @@ impl Colored {
                 | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let array = t.create_view(&wgpu::TextureViewDescriptor {
+        let array = t.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
         let views = (0..layers)
             .map(|z| {
-                t.create_view(&wgpu::TextureViewDescriptor {
+                t.counted_view(&wgpu::TextureViewDescriptor {
                     dimension: Some(wgpu::TextureViewDimension::D2),
                     base_array_layer: z,
                     array_layer_count: Some(1),

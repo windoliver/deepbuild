@@ -5,6 +5,7 @@
 pub mod finite;
 
 use deep_canvas::registry::{LightQuery, LightSums};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::{read_back, IDS, LINEAR};
@@ -286,7 +287,7 @@ impl Kept {
                 to.as_image_copy(),
                 crate::extent(size),
             );
-            to.create_view(&Default::default())
+            to.counted_view(&Default::default())
         };
         let (pre_tone, ids) = (copy(pre_tone, LINEAR), copy(ids, IDS));
         device.queue.submit([encoder.finish()]);

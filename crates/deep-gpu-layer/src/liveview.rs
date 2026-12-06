@@ -24,6 +24,7 @@ use deep_canvas_scene3d::scene::{Depth, Labels, Refused};
 use deep_effects_render::docops::{item_of_mark, DocOps, Fusing, Pool, Rec, Row, Times};
 use deep_effects_render::runner::Frame;
 use deep_gpu::alloc::outside;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::memory;
 use deep_gpu::meter::{Rung, MAX_PASSES};
@@ -549,7 +550,7 @@ fn target_of(
         Some((t, v)) if t.width() == size[0] && t.height() == size[1] => v.clone(),
         _ => {
             let t = crate::regions::scratch(&device.device, size, "look.regions render");
-            let v = t.create_view(&Default::default());
+            let v = t.counted_view(&Default::default());
             *kept = Some((t, v.clone()));
             v
         }

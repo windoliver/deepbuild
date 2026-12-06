@@ -13,6 +13,7 @@ use deep_canvas_scene3d::scene::{Scene, Shape};
 use deep_canvas_scene3d::water::{
     Swell, Water, MAX_RINGS, MAX_WAKE, MAX_WAVES, RING_GRID, SEA_DRAWN, SEA_WAVES,
 };
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -571,7 +572,7 @@ impl Waterer {
             LINEAR,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let no_field = crate::texture2d(
             d,
             WATER_PASS,
@@ -579,7 +580,7 @@ impl Waterer {
             FIELD,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let no_flow = crate::texture2d(
             d,
             WATER_PASS,
@@ -587,7 +588,7 @@ impl Waterer {
             FLOW,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let kept = d.create_buffer(&wgpu::BufferDescriptor {
             label: Some(WATER_PASS),
             size: 1024 * 4,
@@ -682,8 +683,8 @@ impl Waterer {
             });
             self.bed = Some(Bed {
                 size,
-                color_view: color.create_view(&Default::default()),
-                depth_view: bed_depth.create_view(&Default::default()),
+                color_view: color.counted_view(&Default::default()),
+                depth_view: bed_depth.counted_view(&Default::default()),
                 color,
                 source,
             });
@@ -839,7 +840,7 @@ impl Waterer {
                     wgpu::util::TextureDataOrder::LayerMajor,
                     bytemuck::cast_slice(&f.cells),
                 );
-                self.field = Some((f.key.clone(), texture.create_view(&Default::default())));
+                self.field = Some((f.key.clone(), texture.counted_view(&Default::default())));
             }
         }
         let field_view = match (shore, &self.field) {
@@ -893,7 +894,7 @@ impl Waterer {
                     wgpu::util::TextureDataOrder::LayerMajor,
                     bytemuck::cast_slice(&g.cells),
                 );
-                self.flow = Some((g.key.clone(), texture.create_view(&Default::default())));
+                self.flow = Some((g.key.clone(), texture.counted_view(&Default::default())));
             }
         }
         let flow_view = match (flow, &self.flow) {

@@ -11,6 +11,7 @@ use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate as evaluate3, Labels, Scene};
 use deep_effects_render::frame::Settings;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::ring::Mark as RingMark;
 use deep_gpu::surface::Path;
@@ -643,7 +644,7 @@ fn frames2d_on(
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
         view_formats: &[],
     });
-    let view = target.create_view(&Default::default());
+    let view = target.counted_view(&Default::default());
     let period = device.timestamps.period_ns.map(f64::from);
     let query = period.map(|_| {
         let set = d.create_query_set(&wgpu::QuerySetDescriptor {
