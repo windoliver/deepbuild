@@ -10,7 +10,7 @@ const bin = process.argv[2] ?? 'target/release/deep-gpu';
 const evidence = JSON.parse(readFileSync(join(here, '../1903/envelope.json'), 'utf8'));
 const look = JSON.parse(readFileSync(join(here, '../../../tests/acceptance/1903/fixtures/look.json'), 'utf8'));
 
-const readings = [[2560, 1600], [1280, 800]].map((pixels) => {
+const readings = [[1600, 1000], [1280, 800]].map((pixels) => {
   const dir = mkdtempSync(join(tmpdir(), 'deep-4797-evidence-'));
   const write = (name: string, doc: unknown): string => {
     const path = join(dir, `${name}.json`);
