@@ -1,0 +1,49 @@
+Base: a2a36574c. Run b4903a on the Spark (Linux aarch64), 2026-12-06 10:57-11:03Z, Node 24.22.0, after
+npm ci, npm run build --workspaces and cargo build -j 1 --locked -p deep-hook -p deep-js-list -p deep-evidence (all exit 0).
+Output redacted (home as ~) and ANSI stripped.
+
+node node_modules/typescript/bin/tsc -p tests/acceptance/4903/tsconfig.json: exit 0, no output.
+
+node node_modules/vitest/vitest.mjs run --root tests/acceptance/4903 --no-file-parallelism: exit 1
+
+ ❯ ac1-absent-evidence-blocked.test.ts (1 test | 1 failed) 33175ms
+   × AC1 #4903 with deep-evidence absent, the hub keeps answering events.read and seeded-bug's claim reads BLOCKED naming cargo build -p deep-evidence 33174ms
+ ❯ ac2-built-evidence-as-before.test.ts (1 test | 1 failed) 2176ms
+   × AC2 #4903 with deep-evidence built, seeded-bug's claim reads FAIL naming test/cart.test.js:7 and its twin PASS, as before 2175ms
+
+ FAIL  ac1-absent-evidence-blocked.test.ts > AC1 #4903 with deep-evidence absent, the hub keeps answering events.read and seeded-bug's claim reads BLOCKED naming cargo build -p deep-evidence
+AssertionError: AC1 #4903: the kit reads the record through events.read: expected 'INCONCLUSIVE seeded-bug twin: none — …' not to contain 'the hub stopped answering'
++ INCONCLUSIVE seeded-bug twin: none — the hub stopped answering
++ INCONCLUSIVE seeded-bug claim: none — the hub stopped answering
++ INCONCLUSIVE gate@1: 1 cases
+
+ FAIL  ac2-built-evidence-as-before.test.ts > AC2 #4903 with deep-evidence built, seeded-bug's claim reads FAIL naming test/cart.test.js:7 and its twin PASS, as before
+AssertionError: AC2 #4903: PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items: expected 'PASS seeded-bug claim: FAIL — .deepbu…' to contain 'test/cart.test.js:7'
+
+Expected: "test/cart.test.js:7"
+Received: "PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items"
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+
+AC1 fails at the base for the issue's reason: with deep-evidence absent, the hub stops answering events.read, so the
+kit reads the claim and the twin "INCONCLUSIVE ... none — the hub stopped answering" instead of a BLOCKED claim naming
+cargo build -p deep-evidence.
+
+AC2 fails at the base, and not for its criterion. With deep-evidence built, the claim reads FAIL as the kit case
+expects (judgement PASS), but its line names the check's failing requirement ("the cart total is the sum of its
+items"), not test/cart.test.js:7. The test's assertion that the line names test/cart.test.js:7 is wrong at the base, so
+AC2 shows nothing here. A blind redraft of AC2 (tests/acceptance/4903-redraft-ac2) is being written for it. This file
+doesn't edit the test.
+
+AC2 against a planted wrong program: a clone of this checkout with all three helpers built, whose
+packages/evidence/dist/helper.js throws "no deep-evidence is built under target; run cargo build -p deep-evidence first"
+from its helper lookup every time (the helper reads as missing while it is built). AC2 from that clone: exit 1
+
+ FAIL  ac2-built-evidence-as-before.test.ts > AC2 #4903 with deep-evidence built, seeded-bug's claim reads FAIL naming test/cart.test.js:7 and its twin PASS, as before
+AssertionError: AC2 #4903: INCONCLUSIVE seeded-bug claim: none — the hub stopped answering: expected 'none' to be 'FAIL' // Object.is equality
+
+Expected: "FAIL"
+Received: "none"
+
+The planted clone fails at the claim's outcome, before the wrong line assertion is reached.
