@@ -587,10 +587,16 @@ impl Locals {
             let Some(texture) = views.first().map(|v| v.texture()) else {
                 return Vec::new();
             };
-            let read = |layer| crate::read_layer(device, texture, [0, layer], [self.size; 2], texel as u32);
+            let read = |layer| {
+                crate::read_layer(device, texture, [0, layer], [self.size; 2], texel as u32)
+            };
             return (self.list.iter().zip(&self.labels))
                 .filter_map(|(m, id)| {
-                    let faces = m.map.faces.iter().map(|&(offset, _)| read(m.first + offset));
+                    let faces = m
+                        .map
+                        .faces
+                        .iter()
+                        .map(|&(offset, _)| read(m.first + offset));
                     Some((id.clone(), faces.collect::<Option<Vec<_>>>()?.concat()))
                 })
                 .collect();
