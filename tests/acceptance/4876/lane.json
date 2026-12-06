@@ -1,0 +1,1 @@
+{"alone":true,"why":"each kit play copies the built packages, starts its own hub from that copy and plays seeded-bug claim and twin (up to 180 s of verdict wait each), several minutes a file; no criterion names a time, so nothing is timed","slow":["ac1-blocked-naming-helper.test.ts","ac2-passes-when-built.test.ts"]}

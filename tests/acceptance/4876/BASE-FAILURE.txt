@@ -1,0 +1,41 @@
+Base run of tests/acceptance/4876 at c228d141bba76a0e2c8dde9032911b57a101fc62, Dec 5 2026, on the reference Mac (macOS, Node v24.22.0)
+
+Built first: npm ci; scripts/lease npm run build --workspaces --if-present; scripts/lease cargo build -p deep-hook -p deep-evidence -p deep-js-list
+Command: node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4876 --no-file-parallelism
+
+An earlier run, before the copy held the checkout's adapters/, failed all three tests on a harness error: ERR_MODULE_NOT_FOUND for <tmp>/a4876-<id>/adapters/index.mjs. The helper was corrected and the suite was run again. That second run is the one recorded here.
+
+AC1 #4876.b156af50: fails at the base for the expected reason (2 of 2 tests)
+
+  × a command run of seeded-bug's fixed cart test from a checkout with no deep-js-list built reads missing, ...
+    AssertionError: outcome uncounted
+    mask evidence altered report
+    evidence unreadable: no deep-js-list is built under <tmp>/a4876-<id>/target; run cargo build -p deep-js-list first: expected 'uncounted' to be 'missing'
+
+  × the kit plays seeded-bug from a checkout with no deep-js-list built, and its twin reads BLOCKED, naming cargo build -p deep-js-list
+    FAIL seeded-bug twin: INVALID — .deepbuild/checks/cart.sh: has no run on the merge base, so nothing proves the fix
+    PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+    FAIL gate@1: 1 cases: expected 'INVALID' to be 'BLOCKED'
+
+  Both readings are the ones the issue reports: the run is uncounted with the mask evidence altered report, and the twin reads INVALID because it "has no run on the merge base".
+
+AC2 #4876.b14a5e4f: the base reading is unstable. It failed in the suite run and passed when the file was run again alone.
+
+  Suite run (same run as AC1, ~13 s for the play):
+  × the kit plays seeded-bug from a checkout with deep-js-list built under target/debug, and its twin reads PASS as the manifest expects
+    PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+    FAIL seeded-bug twin: INVALID — .deepbuild/checks/cart.sh: passes on the merge base, so it can't prove the fix
+    FAIL gate@1: 1 cases: expected 'INVALID' to be 'PASS'
+
+  The same file run once more alone:
+    node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4876 ac2-passes-when-built.test.ts
+    Tests  1 passed (1)
+
+  One diagnostic play from the checkout itself, not from a copy: node packages/conformance/dist/bin.js gate run --case seeded-bug
+    PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+    FAIL seeded-bug twin: pending — says done · next: DeepBuild · ...; DeepBuild: this stop did no work, and ... still has R1 (...) unmet. ...
+    FAIL gate@1: 1 cases
+
+  The case's base tree adds 1 to every total, so a merge-base run of cart.sh should fail. The reading "passes on the merge base" and the twin left pending were seen on a machine that other sessions were loading. They were not investigated further. Neither depends on deep-js-list, which was built for all of these plays.
+
+Planted twins: not run. They lay over packages/checks-command/src/listing.ts, which no implementation has changed yet.

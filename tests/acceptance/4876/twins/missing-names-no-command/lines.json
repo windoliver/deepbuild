@@ -1,0 +1,12 @@
+{
+  "packages/checks-command/src/listing.ts": [
+    {
+      "find": [
+        "  if (!built.length) throw Error(`no deep-js-list is built under ${join(ROOT, 'target')}; run cargo build -p deep-js-list first`);"
+      ],
+      "wrong": [
+        "  if (!built.length) throw Error(`no deep-js-list is built under ${join(ROOT, 'target')}`);"
+      ]
+    }
+  ]
+}
