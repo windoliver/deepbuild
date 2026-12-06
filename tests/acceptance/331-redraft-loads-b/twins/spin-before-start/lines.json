@@ -1,0 +1,13 @@
+{
+  "packages/env-local/src/stack.ts": [
+    {
+      "find": [
+        "  const listen = Object.values(given).map((p) => `127.0.0.1:${p}`);"
+      ],
+      "wrong": [
+        "  for (const until = Date.now() + 3000; Date.now() < until;);",
+        "  const listen = Object.values(given).map((p) => `127.0.0.1:${p}`);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "packages/env-local/src/stack.ts": [
+    {
+      "find": [
+        "  const exited = host.wait(run).then(() => true, () => true);"
+      ],
+      "wrong": [
+        "  for (const until = Date.now() + 8000; Date.now() < until;);",
+        "  const exited = host.wait(run).then(() => true, () => true);"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+{"alone": true, "why": "timing: budgets.test.ts starts a dev hub and times five deep env up runs against the repo's own start and five deep env down runs, reading each run's load and idle cores, then runs the perf lane's env-up and env-down tasks", "timed": ["budgets.test.ts"], "slow": []}
