@@ -279,8 +279,9 @@ pub(crate) fn play(
             crate::axes::plant_name(app.planted),
         );
         tl.check(|t| {
-            let sc = evaluate_sourced(&args.doc, t, &args.look, &mut labels, &read, outlines)?;
-            Ok((crate::regions::Seen::Camera(sc.camera), sc.volumes))
+            let mut sc = evaluate_sourced(&args.doc, t, &args.look, &mut labels, &read, outlines)?;
+            let volumes = std::mem::take(&mut sc.volumes);
+            Ok((crate::regions::Seen::Camera(sc.camera.clone()), volumes))
         })?;
     }
     let (doc_look, doc_look_json) = (args.look.clone(), args.look_json.clone());
