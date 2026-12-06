@@ -67,6 +67,10 @@ impl From<wasmparser::Import<'_>> for Import {
             TypeRef::Table(ty) => ExternTypeIdx::Table(TableType::from_wasmparser(ty)),
             TypeRef::Memory(ty) => ExternTypeIdx::Memory(MemoryType::from_wasmparser(ty)),
             TypeRef::Global(ty) => ExternTypeIdx::Global(GlobalType::from_wasmparser(ty)),
+            // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 adds exact function imports.
+            TypeRef::FuncExact(ty) => panic!(
+                "wasmi does not support the `custom-descriptors` Wasm proposal but found: {ty:?}"
+            ),
             TypeRef::Tag(tag) => panic!(
                 "wasmi does not support the `exception-handling` Wasm proposal but found: {tag:?}"
             ),

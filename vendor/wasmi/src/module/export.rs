@@ -97,6 +97,10 @@ impl ExternIdx {
             wasmparser::ExternalKind::Tag => {
                 panic!("wasmi does not support the `exception-handling` Wasm proposal")
             }
+            // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 adds exact function exports.
+            wasmparser::ExternalKind::FuncExact => {
+                panic!("wasmi does not support the `custom-descriptors` Wasm proposal")
+            }
         }
     }
 }

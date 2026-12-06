@@ -26,7 +26,8 @@ where
     ) -> Result<Self, Error> {
         let offset = offset.into().unwrap_or(0);
         let features = translator.features();
-        let reader = BinaryReader::new_features(bytes, offset, features);
+        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets are u64.
+        let reader = BinaryReader::new_features(bytes, offset as u64, features);
         let func_body = FunctionBody::new(reader);
         Ok(Self {
             func_body,
@@ -67,7 +68,8 @@ where
         for _ in 0..len_locals {
             let offset = reader.original_position();
             let (amount, value_type) = reader.read()?;
-            self.translator.update_pos(offset);
+            // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets are u64.
+            self.translator.update_pos(offset as usize);
             self.translator.translate_locals(amount, value_type)?;
         }
         self.translator.finish_translate_locals()?;
@@ -81,10 +83,12 @@ where
         let mut reader = self.func_body.get_operators_reader()?;
         while !reader.eof() {
             let pos = reader.original_position();
-            self.translator.update_pos(pos);
+            // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets are u64.
+            self.translator.update_pos(pos as usize);
             reader.visit_operator(&mut self.translator)??;
         }
         reader.finish()?;
-        Ok(reader.original_position())
+        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets are u64.
+        Ok(reader.original_position() as usize)
     }
 }

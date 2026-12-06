@@ -66,7 +66,8 @@ impl ModuleParser {
     }
 
     /// Processes the end of the Wasm binary.
-    fn process_end(&mut self, offset: usize) -> Result<(), Error> {
+    // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets and ranges are u64.
+    fn process_end(&mut self, offset: u64) -> Result<(), Error> {
         if let Some(validator) = &mut self.validator {
             // This only checks if the number of code section entries and data segments match
             // their expected numbers thus we must avoid this check in header-only mode because
@@ -80,8 +81,9 @@ impl ModuleParser {
     fn process_version(
         &mut self,
         num: u16,
+        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets and ranges are u64.
         encoding: Encoding,
-        range: Range<usize>,
+        range: Range<u64>,
     ) -> Result<(), Error> {
         if let Some(validator) = &mut self.validator {
             validator.version(num, encoding, &range)?;
@@ -146,8 +148,9 @@ impl ModuleParser {
         if let Some(validator) = &mut self.validator {
             validator.import_section(&section)?;
         }
+        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 reads imports in groups.
         let imports = section
-            .into_iter()
+            .into_imports()
             .map(|import| import.map(Import::from).map_err(Error::from));
         module.push_imports(imports)?;
         Ok(())
@@ -311,8 +314,9 @@ impl ModuleParser {
     /// If the start function declaration fails to validate.
     fn process_start(
         &mut self,
+        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets and ranges are u64.
         func: u32,
-        range: Range<usize>,
+        range: Range<u64>,
         module: &mut ModuleBuilder,
     ) -> Result<(), Error> {
         if let Some(validator) = &mut self.validator {
@@ -364,7 +368,8 @@ impl ModuleParser {
     ///
     /// This is part of the bulk memory operations Wasm proposal and not yet supported
     /// by Wasmi.
-    fn process_data_count(&mut self, count: u32, range: Range<usize>) -> Result<(), Error> {
+    // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets and ranges are u64.
+    fn process_data_count(&mut self, count: u32, range: Range<u64>) -> Result<(), Error> {
         if let Some(limit) = self.engine.config().get_enforced_limits().max_data_segments {
             if count > limit {
                 return Err(Error::from(EnforcedLimitsError::TooManyDataSegments {
@@ -425,8 +430,9 @@ impl ModuleParser {
     /// If the code start section fails to validate.
     fn process_code_start(
         &mut self,
+        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets and ranges are u64.
         count: u32,
-        range: Range<usize>,
+        range: Range<u64>,
         size: u32,
     ) -> Result<(), Error> {
         let enforced_limits = self.engine.config().get_enforced_limits();
@@ -484,7 +490,8 @@ impl ModuleParser {
         module: &mut ModuleBuilder,
     ) -> Result<(), Error> {
         let (func, engine_func) = self.next_func(module);
-        let offset = func_body.get_binary_reader().original_position();
+        // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets are u64.
+        let offset = func_body.get_binary_reader().original_position() as usize;
         let func_to_validate = match &mut self.validator {
             Some(validator) => Some(validator.code_section_entry(&func_body)?),
             None => None,

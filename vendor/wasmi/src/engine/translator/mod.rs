@@ -155,8 +155,9 @@ impl<T> ValidatingFuncTranslator<T> {
     }
 
     /// Returns the current position within the Wasm binary while parsing operators.
-    fn current_pos(&self) -> usize {
-        self.pos
+    // DeepBuild patch (windoliver/deepbuild#4678): wasmparser 0.258 offsets are u64.
+    fn current_pos(&self) -> u64 {
+        self.pos as u64
     }
 
     /// Translates into Wasmi bytecode if the current code path is reachable.
