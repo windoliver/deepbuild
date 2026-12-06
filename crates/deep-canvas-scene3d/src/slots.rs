@@ -550,15 +550,16 @@ pub(crate) fn place<'a>(
         return Ok(false);
     }
     if !kept.columns.contains_key(id) {
-        kept.columns.insert(id.to_string(), BTreeMap::new());
+        kept.columns.insert(id.to_string(), (true, BTreeMap::new()));
     }
-    let cols = kept.columns.get_mut(id).expect("kept above");
+    let (drawn, cols) = kept.columns.get_mut(id).expect("kept above");
+    *drawn = true;
     folded((map, logic), id, params, t, cols)?;
     let mut next = layer.solids.len();
-    if let Some(list) = kept.spare.take() {
+    if let Some(list) = kept.spare.take(&layer.id) {
         adopt(&mut layer.solids, list);
     }
-    let (cursor, solids_of) = (&mut next, &mut *layer);
+    let (cursor, solids_of, loose) = (&mut next, &mut *layer, &mut kept.loose);
     each_unit((cols, map), id, params, |n| {
         let layer = solids_of;
         let path = format!("items/{id}/params/of");
@@ -633,7 +634,9 @@ pub(crate) fn place<'a>(
                     crate::cycle::of(&mut layer.cycles, batch, frames).set(unit.slot as usize, at);
                 }
                 if *cursor == layer.solids.len() {
-                    layer.solids.push(blank.clone());
+                    layer
+                        .solids
+                        .push(loose.pop().unwrap_or_else(|| blank.clone()));
                 }
                 let s = &mut layer.solids[*cursor];
                 *cursor += 1;
@@ -649,7 +652,6 @@ pub(crate) fn place<'a>(
                 s.row = unit.slot;
                 s.batch = batch;
                 s.model = matmul(&place, &s.model);
-                s.op = None;
                 if unit.unseen {
                     (s.cast_only, s.cast_shadow) = (true, false);
                 } else {
@@ -661,7 +663,7 @@ pub(crate) fn place<'a>(
             }
         })
     })?;
-    layer.solids.truncate(next);
+    kept.loose.extend(layer.solids.drain(next..));
     Ok(true)
 }
 
@@ -691,12 +693,26 @@ fn adopt(solids: &mut Vec<Solid>, list: Vec<Solid>) {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub(crate) struct Kept {
-    columns: BTreeMap<String, BTreeMap<String, Mapped>>,
+    columns: BTreeMap<String, (bool, BTreeMap<String, Mapped>)>,
     pub(crate) bounds: Vec<Vec3>,
     pub(crate) placed: Vec<crate::scene::Placed>,
     pub(crate) spare: crate::scene::Spare,
+    loose: Vec<Solid>,
+}
+
+impl std::fmt::Debug for Kept {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Kept")
+    }
+}
+
+impl Kept {
+    pub(crate) fn end_frame(&mut self) {
+        self.loose.clear();
+        self.columns.retain(|_, (drawn, _)| std::mem::take(drawn));
+    }
 }
 
 /// #537: fed instancer `id`'s reading at `t`, as a proof surface evaluates it: `elements`, each

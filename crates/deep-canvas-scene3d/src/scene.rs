@@ -855,7 +855,7 @@ pub struct Scene {
     pub spare: Spare,
 }
 
-type Lists = std::sync::Mutex<Vec<Vec<Solid>>>;
+type Lists = std::sync::Mutex<Vec<(String, Vec<Solid>)>>;
 
 #[derive(Clone, Default)]
 pub struct Spare(Option<Arc<Lists>>);
@@ -877,8 +877,10 @@ impl Spare {
         Spare(Some(Arc::default()))
     }
 
-    pub(crate) fn take(&self) -> Option<Vec<Solid>> {
-        self.0.as_ref()?.lock().ok()?.pop()
+    pub(crate) fn take(&self, layer: &str) -> Option<Vec<Solid>> {
+        let mut lists = self.0.as_ref()?.lock().ok()?;
+        let at = lists.iter().position(|(id, _)| id == layer)?;
+        Some(lists.swap_remove(at).1)
     }
 }
 
@@ -891,8 +893,9 @@ impl Drop for Scene {
             return;
         };
         for l in self.layers.iter_mut().filter(|l| !l.fed.is_empty()) {
-            if lists.len() < 2 {
-                lists.push(std::mem::take(&mut l.solids));
+            lists.retain(|(id, _)| *id != l.id);
+            if lists.len() < 8 {
+                lists.push((std::mem::take(&mut l.id), std::mem::take(&mut l.solids)));
             }
         }
     }
@@ -2807,6 +2810,7 @@ fn evaluate_one(
         spare: fed_kept.spare.clone(),
     };
     (fed_kept.bounds, fed_kept.placed) = (bounds, placed);
+    fed_kept.end_frame();
     if let Some(m) = outlines.memo {
         m.borrow_mut().slots = fed_kept;
     }
