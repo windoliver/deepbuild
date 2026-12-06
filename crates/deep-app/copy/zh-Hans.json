@@ -1091,6 +1091,10 @@
     "text": "你的步骤",
     "source": "87baa07c313be9984076f0638c49d8787c37ff4c006d0f5512acb8d63a3575f8"
   },
+  "kinds.row_stalled_claim": {
+    "text": "停滞",
+    "source": "1a4f630ac1b69fd00728fa8a672ded71d0eae8516cb23e78f94529113399b79b"
+  },
   "kinds.reference_agents": {
     "text": "智能体自己的",
     "source": "b7fe4b84614467937fb29a0bc2c393aecc0f9d8f2ce59613fe96e1a7e48683b9"
@@ -1118,6 +1122,10 @@
   "lib.no_hub": {
     "text": "没有中枢",
     "source": "266e51e7470e609f37f753d6f8739e23b20d4dda261aa1d75138f8792a0a8284"
+  },
+  "list.added_to_project": {
+    "text": "已加入项目",
+    "source": "0668b6bceb30081be3845e082885957012a5b8c6878ef8b0252a5ca7d973d8ef"
   },
   "list.agent_stopped": {
     "text": "智能体已停止",

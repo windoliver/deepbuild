@@ -345,6 +345,21 @@ pub(crate) struct RowDrawn {
     undo: bool,
 }
 
+fn problem_of(session: &str) -> Option<String> {
+    crate::record::with_view(|view| {
+        let table = view.table();
+        let (happened, next) = crate::plain::problem(&table, session)?;
+        let problem = format!("{happened} {next}");
+        Some(match table.failure(session) {
+            Some(failure) if crate::plain::planted("page-shows-trace") => {
+                format!("{problem}\n{failure}")
+            }
+            _ => problem,
+        })
+    })
+    .flatten()
+}
+
 impl RowDrawn {
     pub(crate) fn of(
         row: &crate::list::Row,
@@ -422,6 +437,10 @@ impl RowDrawn {
         // Its one flag beside its word (#2019), with what it says: the row is one line, so its name holds the rest.
         let name = match &row.flag {
             Some(flag) => format!("{name} · {}: {}", flag.code, flag.text),
+            None => name,
+        };
+        let name = match row.id.strip_prefix("session:").and_then(problem_of) {
+            Some(problem) => format!("{name} · {problem}"),
             None => name,
         };
         let id = if ask && cfg!(feature = "plant-row-index-ids") {
