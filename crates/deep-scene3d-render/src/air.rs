@@ -22,6 +22,8 @@ pub const ATLAS: [u32; 2] = [
 
 pub const TINT_FORMAT: wgpu::TextureFormat = FORMAT;
 
+// wide-target: multi_fs divides the gathered sums by 1 - fms, so a half float's rounding of
+// fms, up to 4.9e-4, grows by fms / (1 - fms): at fms = 0.9 the multiple scattering moves 0.44%
 const TABLE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const FILTERED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const DIRS: usize = 8;
