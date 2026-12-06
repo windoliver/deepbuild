@@ -1038,9 +1038,15 @@ pub(crate) mod tests {
             "outputs": {"color": "out", "blend": "replace"}, "chain": "effects", "order": "a0",
             "resolution": "full", "cost": {"ns_per_px": 50}, "fallback": "look"}});
         let items = [
-            ("cam", json!({"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 20],
-                           "target": [0, 0, 0], "view_width": 6.4, "near": 0.1, "far": 100}})),
-            ("grey", json!({"kind": "material@1", "params": {"base_color": [0.5, 0.5, 0.5, 1], "unlit": true}})),
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 20],
+                           "target": [0, 0, 0], "view_width": 6.4, "near": 0.1, "far": 100}}),
+            ),
+            (
+                "grey",
+                json!({"kind": "material@1", "params": {"base_color": [0.5, 0.5, 0.5, 1], "unlit": true}}),
+            ),
             ("wall", wall),
             ("show", show),
         ];
@@ -1063,8 +1069,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn refused_naming_picture(e: &Value) -> bool {
-        e["code"] == "asset_missing"
-            && e.to_string().contains("items/show/params/inputs/picture")
+        e["code"] == "asset_missing" && e.to_string().contains("items/show/params/inputs/picture")
     }
 
     #[test]

@@ -31,10 +31,16 @@ fn stepped_reading_picture() -> Value {
 
 fn scene() -> Value {
     let items = [
-        ("cam", json!({"kind": "camera@1", "params": {"projection": "perspective",
-                       "position": [0, 2, 7], "target": [0, 0, 0], "fov": 40}})),
-        ("b0", json!({"kind": "mark.box@1", "params": {"size": [1, 1, 1],
-                      "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0, 0]}})),
+        (
+            "cam",
+            json!({"kind": "camera@1", "params": {"projection": "perspective",
+                       "position": [0, 2, 7], "target": [0, 0, 0], "fov": 40}}),
+        ),
+        (
+            "b0",
+            json!({"kind": "mark.box@1", "params": {"size": [1, 1, 1],
+                      "paint": {"fill": {"role": "accent"}}}, "at": {"pos": [0, 0, 0]}}),
+        ),
         ("grow", stepped_reading_picture()),
     ];
     let mut named = serde_json::Map::new();
