@@ -334,6 +334,7 @@ pub struct AccessNode {
     pub active_descendant: Option<String>,
     pub focusable: bool,
     pub focused: bool,
+    pub focus: Option<FocusId>,
     pub bounds: Bounds<Pixels>,
     pub parent: Option<usize>,
 }
@@ -1487,6 +1488,14 @@ impl Window {
 
     pub fn focus_handle(&self) -> FocusHandle {
         FocusHandle::new(&self.focus_counts)
+    }
+
+    pub fn focus_id(&mut self, id: FocusId) {
+        if self.focus != Some(id) {
+            self.focus = Some(id);
+            self.pending_keys.clear();
+            self.refresh();
+        }
     }
 
     pub fn focus(&mut self, handle: &FocusHandle) {

@@ -489,6 +489,7 @@ impl Div {
         if let Some(f) = &self.interactivity.focus_handle {
             node.focusable = true;
             node.focused = f.is_focused(window);
+            node.focus = Some(f.id);
         }
         if node.id.is_none() {
             node.id = id.map(|g| {

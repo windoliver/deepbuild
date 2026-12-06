@@ -1,3 +1,4 @@
+mod access;
 mod app;
 mod canvas;
 mod color;
@@ -8,6 +9,7 @@ mod executor;
 mod geometry;
 mod keys;
 mod layout;
+mod platform;
 mod render;
 mod scene;
 mod style;
@@ -46,6 +48,8 @@ pub use keys::{
     NoAction, OperatingSystem,
 };
 pub use layout::{AvailableSpace, LayoutId};
+pub use access::{node_id as access_node_id, tree as access_tree, WINDOW_NODE};
+pub use platform::{application, keystroke, Application};
 pub use render::{Offscreen, Renderer, ATLAS_PAGES};
 pub use scene::{damage, paint_order, Paint, Primitive, RenderImage};
 pub use style::*;
