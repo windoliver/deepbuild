@@ -1,0 +1,15 @@
+{
+  "packages/hub/src/workspace-actions.ts": [
+    {
+      "find": [
+        "  async envUp(params: Obj, context: CallContext): Promise<Obj> {",
+        "    const worktree = this.options.services.stacks.worktreeOf(params);"
+      ],
+      "wrong": [
+        "  async envUp(params: Obj, context: CallContext): Promise<Obj> {",
+        "    await new Promise((resolve) => setTimeout(resolve, 2500));",
+        "    const worktree = this.options.services.stacks.worktreeOf(params);"
+      ]
+    }
+  ]
+}
