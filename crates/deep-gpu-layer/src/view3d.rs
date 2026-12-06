@@ -136,7 +136,7 @@ pub(crate) fn play(
     if args.cull_on_cpu {
         session3::cull_on_cpu(app);
     }
-    session3::set_occlusion(app, !args.occlusion_off);
+    session3::set_switches(app, !args.occlusion_off, !args.effects_off);
     // The core targets the document's operators read, built only then (#431); the planted core
     // builds both for every frame.
     let builds_all = app.planted == Some(Planted::BuildsUnreadTargets);

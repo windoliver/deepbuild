@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "49e1964c28bb85d16d467d7e71df8d4d68cd3af0b5cc4b92fa94ccc41c27d28b",
+  "set_digest": "f8eb6ae0567435cfb99ec009e623996d1359a0acd4995c88a6743d07b11c60e5",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -93,7 +93,7 @@
       }
     },
     "graph@1": {
-      "digest": "8f171c5908aca109d31fcc934fdc67381853e0fbe7e9780d3e04139048d90621",
+      "digest": "d91019003d7ecb1b1c7bb7b26b56b59baec0f1a1964aab5aebad6b573ccd3d7b",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -238,7 +238,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "87922ae4f40529f905eafd415b197e6a98900b4cbade26f4031b6d8c487e1b6f",
+      "digest": "fce5f50ba487ea631b7287a6971b47293f5dbcfade35033399ed7ee3bed4fae1",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -762,6 +762,22 @@
         "per": "item"
       },
       {
+        "operator": "scene3d.ribbon",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t",
+          "motion.program",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "scene3d.ribbon"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "scene3d.shade",
         "module": "scene3d",
         "version": "1.0.0",
@@ -1048,6 +1064,7 @@
       "marks2d.warp",
       "motion.fields",
       "motion.flip",
+      "scene3d.ribbon",
       "text.columns"
     ],
     "core.glyphs": [

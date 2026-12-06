@@ -603,6 +603,7 @@ pub fn all() -> Vec<Fixture> {
     out.extend(super::scales::all());
     out.extend(super::grips::all());
     out.extend(super::speeds::all());
+    out.extend(super::soft::all());
     out
 }
 

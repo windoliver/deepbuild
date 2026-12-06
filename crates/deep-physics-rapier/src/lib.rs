@@ -195,9 +195,8 @@ pub enum Twin {
     ShapelessMassIgnored,
     Small(runner::contact::Small),
     /// #1931's wrong laws: an inverse square that falls off as 1 ÷ r; a magnetic law that holds
-    /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; and one
-    /// without the cutoff. And its wrong check, which admits a held central force at any
-    /// substeps.
+    /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; one
+    /// without the cutoff; and a check that admits a held central force at any substeps.
     LawFallsAsR,
     LawHoldsQvb,
     LawTakesBv,
@@ -212,6 +211,7 @@ pub enum Twin {
     AngularDamped,
     GyroscopicOff,
     SensorDropsSleeping,
+    Kit(planted::Kit),
     Breaks(breakable::Plant),
 }
 
@@ -1102,7 +1102,7 @@ impl Backend for Rapier {
         self.kinematic(w);
         self.walked.clear();
         self.characters_build(w);
-        self.soft.build(w, &mut self.world, &handles);
+        self.soft.build(w, &mut self.world, &handles, self.twin);
         self.breaks.build(w, &mut self.world, &mut self.bodies, &mut self.uses, sleep, &mut out);
         self.particle_capacity = w.capacity.get("particles").copied().unwrap_or(u64::MAX);
         self.checkpoint_every = w.checkpoint_every;
