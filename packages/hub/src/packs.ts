@@ -204,6 +204,7 @@ export class Packs {
     }
     return undefined;
   }
+  owners(sha: string): string[] { return [...this.held.values()].filter((p) => p.assets.some((a) => a.sha256 === sha)).map((p) => p.ref); }
   /** Assets actually named by a document or a kind's inputs; merely installing a pack fetches none. */
   used(document: Obj): { pack: string; asset: PackAsset }[] {
     const hashes = new Set<string>();
