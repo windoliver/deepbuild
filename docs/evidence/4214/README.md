@@ -58,4 +58,4 @@ How the read after an idle session's end grows, with four six-item documents:
 | 1,600 | 14.92 s | 11.71 s | 7.9 ms | 0.00 s | 1 |
 | 3,200 | 29.44 s | 22.52 s | 17.9 ms | 0.01 s | 1 |
 
-The base ran at a load of 7.8 rising to 33.2; the change at 29.7 to 38.8. The change's read follows its warm read, which grows with the revisions the reply lists: 15.5 ms at 3,200. The resident memory each run read isn't compared here. Other work pushed the change's run past a load of 30, where macOS compresses pages. #4214's AC3 test reads the memory instead: +8.7 and +8.6 MiB over two runs at a load of about 4.
+The base ran at a load of 7.8 rising to 33.2; the change at 29.7 to 38.8. The change's read follows its warm read, which grows with the revisions the reply lists: 15.5 ms at 3,200. The resident memory each run read isn't compared here. Other work pushed the change's run past a load of 30, where macOS compresses pages. #4214's AC3 reads the memory instead, as its two blind redrafts read the core's physical footprint: -2.3 MiB with the peak unmoved, and a peak growth of 0 B, both at memory pressure level 2 (`tests/acceptance/4214-redraft-ac3/DISPUTE.md`).
