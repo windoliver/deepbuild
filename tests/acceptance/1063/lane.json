@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-logic with cargo and the fixture crate for wasm32 with rustup's 1.99.1, and runs the runner job scripts/rebuild.mjs, which rebuilds the fixture on this Mac once for each of the four roles", "slow": ["ac1-roles.test.ts"] }

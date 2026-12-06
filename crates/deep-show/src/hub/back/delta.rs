@@ -1,13 +1,4 @@
-use serde_json::{Map, Value};
-
-pub(crate) enum Delta {
-    Same,
-    Whole(Value),
-    Map {
-        changes: Vec<(String, Option<Delta>)>,
-        order: Option<Vec<String>>,
-    },
-}
+use serde_json::{json, Map, Value};
 
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
@@ -25,66 +16,76 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-pub(crate) fn diff(newer: &Value, older: &Value) -> Delta {
-    if same(newer, older) {
-        return Delta::Same;
-    }
-    let (Value::Object(n), Value::Object(o)) = (newer, older) else {
-        return Delta::Whole(older.clone());
-    };
-    let mut changes = Vec::new();
-    for (k, v) in o {
-        match n.get(k) {
-            Some(was) => match diff(was, v) {
-                Delta::Same => {}
-                d => changes.push((k.clone(), Some(d))),
-            },
-            None => changes.push((k.clone(), Some(Delta::Whole(v.clone())))),
-        }
-    }
-    changes.extend(
-        n.keys()
-            .filter(|k| !o.contains_key(*k))
-            .map(|k| (k.clone(), None)),
-    );
-    let kept = n.keys().filter(|k| o.contains_key(*k));
-    let added = o.keys().filter(|k| !n.contains_key(*k));
-    let order = (!kept.chain(added).eq(o.keys())).then(|| o.keys().cloned().collect());
-    Delta::Map { changes, order }
+pub(crate) fn diff(newer: &Value, older: &Value) -> Box<str> {
+    delta(newer, older).to_string().into()
 }
 
-pub(crate) fn apply(value: &mut Value, delta: &Delta) {
-    match delta {
-        Delta::Same => {}
-        Delta::Whole(v) => *value = v.clone(),
-        Delta::Map { changes, order } => {
-            let Value::Object(map) = value else {
-                return;
-            };
-            for (k, change) in changes {
-                match change {
-                    None => drop(map.shift_remove(k)),
-                    Some(Delta::Whole(v)) => drop(map.insert(k.clone(), v.clone())),
-                    Some(d) => apply(map.entry(k.clone()).or_insert(Value::Null), d),
-                }
+fn delta(newer: &Value, older: &Value) -> Value {
+    match (newer, older) {
+        (Value::Object(n), Value::Object(o)) => changes(n, o),
+        _ if same(newer, older) => json!({}),
+        _ => json!({"w": older}),
+    }
+}
+
+fn changes(n: &Map<String, Value>, o: &Map<String, Value>) -> Value {
+    let mut out = Map::new();
+    for (k, v) in o {
+        match (n.get(k), v) {
+            (Some(was), _) if same(was, v) => {}
+            (Some(Value::Object(was)), Value::Object(v)) => {
+                out.insert(format!(".{k}"), changes(was, v));
             }
-            if let Some(order) = order {
-                let mut sorted = Map::new();
-                for k in order {
-                    if let Some(v) = map.shift_remove(k) {
-                        sorted.insert(k.clone(), v);
-                    }
-                }
-                *map = sorted;
+            _ => drop(out.insert(format!("={k}"), v.clone())),
+        }
+    }
+    for k in n.keys().filter(|k| !o.contains_key(*k)) {
+        out.insert(format!("-{k}"), Value::Null);
+    }
+    let kept = n.keys().filter(|k| o.contains_key(*k));
+    let added = o.keys().filter(|k| !n.contains_key(*k));
+    if !kept.chain(added).eq(o.keys()) {
+        out.insert("o".to_string(), json!(o.keys().collect::<Vec<_>>()));
+    }
+    Value::Object(out)
+}
+
+pub(crate) fn apply(value: &mut Value, delta: &str) {
+    patch(value, &serde_json::from_str(delta).unwrap_or_default());
+}
+
+fn patch(value: &mut Value, delta: &Value) {
+    if let Some(whole) = delta.get("w") {
+        *value = whole.clone();
+        return;
+    }
+    let (Some(changes), Value::Object(map)) = (delta.as_object(), value) else {
+        return;
+    };
+    for (k, change) in changes {
+        let (mark, key) = k.split_at(k.chars().next().map_or(0, char::len_utf8));
+        match mark {
+            "-" => drop(map.shift_remove(key)),
+            "=" => drop(map.insert(key.to_string(), change.clone())),
+            "." => patch(map.entry(key.to_string()).or_insert(Value::Null), change),
+            _ => {}
+        }
+    }
+    if let Some(Value::Array(order)) = changes.get("o") {
+        let mut sorted = Map::new();
+        for k in order.iter().filter_map(Value::as_str) {
+            if let Some(v) = map.shift_remove(k) {
+                sorted.insert(k.to_string(), v);
             }
         }
+        *map = sorted;
     }
 }
 
 #[derive(Default)]
 pub(crate) struct Stack {
     newest: Option<Value>,
-    older: Vec<Delta>,
+    older: Vec<Box<str>>,
 }
 
 impl Stack {
@@ -128,6 +129,17 @@ impl Stack {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_change_a_hundred_objects_deep_comes_back_through_the_stack() {
+        let nest = |leaf: Value| (0..100).fold(leaf, |v, k| json!({"w": k, "o": [k], "": v}));
+        let (older, newer) = (nest(json!(1)), nest(json!(2)));
+        let mut stack = Stack::default();
+        stack.push(older.clone());
+        stack.push(newer.clone());
+        let held: Vec<String> = stack.newest_first().map(|v| v.to_string()).collect();
+        assert_eq!(held, [newer.to_string(), older.to_string()]);
+    }
 
     #[test]
     fn a_stack_gives_back_each_value_it_holds_after_pushes_and_pops() {
