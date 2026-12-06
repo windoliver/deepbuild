@@ -128,6 +128,7 @@ pub struct Planted {
     /// #1634: the fill lights' wrong programs.
     pub fill: fill::Planted,
     pub captures: captures::Planted,
+    pub colored: crate::colored::Planted,
     /// #484: the cull's wrong programs.
     pub cull: cull::Plants,
     /// #484: the object-ID pass writes a row's place in the compacted list.

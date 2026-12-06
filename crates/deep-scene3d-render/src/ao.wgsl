@@ -81,11 +81,17 @@ fn basis(n: vec3<f32>) -> mat3x3<f32> {
 fn contact(p: vec3<f32>, n: vec3<f32>) -> f32 {
     let count = ao.steps.x;
     let span = ao.contact.w;
+    if dot(n, ao.contact.xyz) <= 0.0 {
+        return 1.0;
+    }
     let stride = span / f32(max(count, 1u));
-    let start = p + n * stride * 0.5;
+    let start = p + n * span * 0.004;
+    let start_clip = ao.clip * vec4<f32>(start, 1.0);
+    let toward_clip = ao.clip * vec4<f32>(ao.contact.xyz * span, 0.0);
     for (var i = 0u; i < count; i++) {
-        let s = start + ao.contact.xyz * stride * (f32(i) + 0.5);
-        let c = ao.clip * vec4<f32>(s, 1.0);
+        let share = (f32(i) + 0.5) / f32(count);
+        let along = share * share;
+        let c = start_clip + toward_clip * along;
         if c.w <= 1e-6 {
             return 1.0;
         }
@@ -97,8 +103,8 @@ fn contact(p: vec3<f32>, n: vec3<f32>) -> f32 {
         let q_px = vec2<i32>(at);
         let dq = textureLoad(depth_t, q_px, 0);
         if dq > c.z / c.w {
-            if distance(world_at(q_px, dq), s) < 2.0 * stride {
-                return (f32(i) + 0.5) / f32(count);
+            if distance(world_at(q_px, dq), start + ao.contact.xyz * span * along) < 2.0 * stride {
+                return along;
             }
         }
     }

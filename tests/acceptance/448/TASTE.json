@@ -1,0 +1,31 @@
+{
+  "issue": 448,
+  "criterion": "#448.b21c12c5",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #448",
+  "when": "2026-12-06T04:28:16Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
+  "screenshots": {
+    "hall-glazed.png": "e82c84bf5a35146f56b011ff62fc74a6020ee98aac8eedf17561ea6ea8ad4151",
+    "colored-panes.png": "acd3acf5a345fdd14b3ebc414b8ccc010ded741e28ef8b9fb00c6cde44276238",
+    "caustic-checker.png": "10eee8ea83b3bcbc32447367974431ff40a88e72caae6f8e67b1cfd413e130c5",
+    "house-dusk.png": "0a8450a96f39b588a614ee72616bc2f38b9efee285bda63130bc432b7ca0a5f4",
+    "dusk-crossfade-10s.png": "3889abba7766b9cc2b93a808575d52d1c086529cb0f91b84fc2de52b9d0c14b8",
+    "dusk-crossfade-13s.png": "7bc0ec1f0fade1178c19aa2f55cefee72d61da221cc865676229ee623d2a120a",
+    "dusk-crossfade-16s.png": "ae0e89ee6ac5ee3103253fc7bf700507f6c2d7c1bc1224e2cdd0d8f40da427f6",
+    "dusk-crossfade-19s.png": "b9a53af125e41c3f410e9e256f61ef5d481e44b3d497aaea3ce0b398da81379d",
+    "dusk-crossfade-22s.png": "fff75041ceef0f619d82b2bc91e3974c4ce0df46e4ae199e9e38d67eaaa1c7d4",
+    "dusk-crossfade-25s.png": "e93dba6ae31eca4e92b6476a23368b718f8b43928600eaca6cbf82d1525e0eb6",
+    "dusk-crossfade-28s.png": "21e4311f65f9db5268cbf4438fb1134a95cda09b2606c7f7c4538c4262f69906",
+    "dusk-crossfade-31s.png": "898cec31e724f1c85a2cca9eabc04774e084f59638c22eeaa6537f8a6b13a1d4",
+    "dusk-crossfade-34s.png": "42f6358fef60e40f8d10c60999674bdeea76384dddf3ce09d350758cb6267b8d",
+    "dusk-crossfade-37s.png": "ff4bfd97f0d0a5073e9befe71077fdfc2b904648f949392504660363b747f9de",
+    "dusk-crossfade-40s.png": "a34adbaba4199d528488c41d07754b523fef1de4931bc144e875a707955d8105"
+  },
+  "note": "Hall: the glazed window passes the sun to a floor patch with its shaft through the haze, as the unglazed window does. Colored panes: each pane's shadow takes its own color and the overlap their product, darker brown, with no tint on the panes' unshadowed floor. Caustic checker: the floor under the white pane carries the checker in two clean levels with sharp squares. House at dusk: no black blots on the probe-lit floor; the sunlit patch lengthens across the floor as the sun sets, and by 40 s the room is lit by the lamps and the probes alone, the HDR crossfade showing no step between frames."
+}

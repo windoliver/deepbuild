@@ -242,7 +242,7 @@ struct Env {
 @group(1) @binding(3) var env_cube: texture_cube_array<f32>;
 @group(1) @binding(4) var env_sampler: sampler;
 @group(1) @binding(5) var<uniform> env: Env;
-@group(1) @binding(19) var air: texture_2d<f32>;
+@group(1) @binding(19) var air: texture_2d_array<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
 
@@ -1772,70 +1772,6 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
     return lit / f32(count);
 }
 
-// A local light's visibility at `world` (#446; Light policy: local shadows): PCSS (taps read where each lands, so a
-// disk crosses a cube's faces; the blur its one-texel floor adds falls on the lit side, so none leaks past a wall's
-// edge), Castaño's filter or the tent. Biased as `cascade_lit` is: flat faces along the ray, half a texel deep (#2033).
-fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
-    if l.size.z > 0.5 {
-        return tile_lit(l, world, n, px);
-    }
-    let to = world - l.pos.xyz;
-    let dist = max(length(to), 1e-4);
-    let ray = to / dist;
-    let size = lights.local_size.x;
-    let texel = 2.0 * l.info.z * dist / size;
-    let p = world + select(-ray * (1.0 + 1.5 * min(tan(acos(clamp(dot(n, -ray), 0.05, 1.0))), 4.0)), n * 1.5 - ray, curved) * texel;
-    let t = local_tap(l, p);
-    if !inside_map(t) {
-        return 1.0;
-    }
-    let bias = local_bias(l, texel);
-    var lit = 1.0;
-    if lights.soft.x > 0.5 && lights.soft.x < 1.5 {
-        lit = castano(local_maps, t.uv, t.z - bias, t.layer, size);
-    } else if lights.soft.x < 0.5 {
-        let h = 0.5 / size;
-        lit = 0.0;
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, -h), t.layer, t.z - bias);
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, -h), t.layer, t.z - bias);
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, h), t.layer, t.z - bias);
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, h), t.layer, t.z - bias);
-        lit *= 0.25;
-    } else {
-        let b = onb(ray);
-        let most = lights.soft.w * texel;
-        let turn = disk_turn(px);
-        let r = l.size.x;
-        let search = clamp(r * (dist - l.info.x) / dist, texel, most);
-        let taps = u32(lights.soft.y);
-        var sum = 0.0;
-        var found = 0.0;
-        for (var j = 0u; j < taps; j++) {
-            let v = vogel(j, taps, turn) * search;
-            let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
-            let at = clamp(vec2<i32>(q.uv * size), vec2<i32>(0), vec2<i32>(i32(size) - 1));
-            let d = textureLoad(local_maps, at, q.layer, 0);
-            if d < q.z - bias {
-                sum += local_distance(l, d);
-                found += 1.0;
-            }
-        }
-        if found > 0.5 {
-            let blocker = sum / found;
-            let radius = clamp(r * max(dist - blocker, 0.0) / blocker, texel, most);
-            let count = u32(lights.soft.z);
-            lit = 0.0;
-            for (var j = 0u; j < count; j++) {
-                let v = vogel(j, count, turn) * radius;
-                let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
-                lit += textureSampleCompareLevel(local_maps, shadow_cmp, q.uv, q.layer, q.z - bias);
-            }
-            lit = saturate((lit / f32(count) - 0.5 * texel / radius) / (1.0 - 0.5 * texel / radius));
-        }
-    }
-    return mix(1.0, lit, l.size.y);
-}
-
 // An IES table's value toward `w` from a light, unit along its axis and across it (#446).
 fn ies_at(layer: u32, axis: vec3<f32>, right: vec3<f32>, up: vec3<f32>, w: vec3<f32>) -> f32 {
     let v = acos(clamp(dot(w, axis), -1.0, 1.0)) / PI;
@@ -2171,6 +2107,7 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
     if (in.flags & NO_RECEIVE) == 0u {
         if lights.count.y == i + 1u {
             shadow = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
+            a.e = a.e * sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
         if local > 0u {
@@ -2297,8 +2234,10 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         // The key sun's cascades shadow what receives (#422); a catcher keeps the light and
         // reports the share its shadow removes.
         var lit = 1.0;
+        var tint = vec3<f32>(1.0);
         if lights.count.y == i + 1u && (in.flags & NO_RECEIVE) == 0u {
             lit = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
+            tint = sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
         if local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
@@ -2309,7 +2248,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             total += y;
             removed += y * (1.0 - lit);
         } else {
-            add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS));
+            add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS)) * tint;
         }
         // A thin subsurface part lets the key sun through from behind by the thickness its
         // cascades measure, exp(−d ÷ radius), into its share (#481).
@@ -2637,11 +2576,13 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         direct = select(0.0, frame.light.w * facing, frame.light.w > 0.0);
     }
     // Under the key sun's cascades (#422) a painted solid is shadowed as a material is.
+    var tint = vec3<f32>(1.0);
     if lights.count.w > 0u && (in.flags & NO_RECEIVE) == 0u {
         direct = direct * lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
+        tint = sun_tint(in.world, n, curved);
     }
     let albedo = overlaid_paint(select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
-    let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct);
+    let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct) * tint;
     let a = in.emission.w;
     return targets(vec4<f32>(fogged(adjusted(albedo * lit + in.emission.rgb, in.op.w), in.world) * a, a), in.pick);
 }

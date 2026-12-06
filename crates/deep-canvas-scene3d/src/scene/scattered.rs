@@ -414,7 +414,7 @@ pub(super) fn shadows(item: &Value, name: &str) -> bool {
 
 /// Whether a solid casts: its Object flag, and its material's `shadow` (#421).
 pub(super) fn casts(item: &Value, material: &Option<Material>) -> bool {
-    shadows(item, "cast_shadow") && material.as_ref().is_none_or(|m| m.casts)
+    shadows(item, "cast_shadow") && material.as_ref().is_none_or(|m| m.casts || m.colored)
 }
 
 /// A solid's outline: its own stroke, else its material's ink in the ink's role at its weight;

@@ -47,6 +47,7 @@ pub struct Renderer {
     pub(super) lights_generation: u64,
     /// The key sun's cascades (#422).
     pub(super) cascaded: Cascaded,
+    pub(super) colored: crate::colored::Colored,
     /// The local lights' shadow maps (#446).
     pub(super) locals: local::Locals,
     /// What a shadow frame's `light.w` holds: −1, or −2 to pancake its near plane.
