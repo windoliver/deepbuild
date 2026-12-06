@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/typeset",
   "version": "1.0.0",
-  "digest": "d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df",
+  "digest": "d1:8d8ed9b6982eae20c64f5468520c5380f03260ec6d182fc5a1077c0c2a684eb6",
   "checks": [
     "typeset.unknown_command",
     "typeset.parts_apart",
