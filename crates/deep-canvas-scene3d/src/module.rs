@@ -98,7 +98,7 @@ pub const OBJECT_ID_PASS: &str = "scene3d.object_id";
 /// times the world point (#200).
 pub const SHADOW_STEPS: &[&str] = &["camera@1", "compose@1", "dot@1", "add@1", "mul@1"];
 /// The steps the object-ID writes compile from: the pick ID selected where coverage is at least
-/// one half (scene3d.wgsl's `line_fs`, `point_fs` and `text_fs`).
+/// one half (lines.wgsl's `line_fs`, scene3d_labels_sky.wgsl's `point_fs` and `text_fs`).
 pub const OBJECT_ID_STEPS: &[&str] = &["ge@1", "select@1"];
 
 fn manifest() -> Manifest {

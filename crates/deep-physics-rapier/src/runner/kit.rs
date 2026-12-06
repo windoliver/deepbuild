@@ -16,9 +16,10 @@ use deep_canvas_physics::kit::{self, Planted};
 use serde_json::{json, Value};
 
 use super::Run;
+use crate::planted::Kit;
 use crate::{Rapier, Twin};
 
-/// A test backend's caps: Rapier's, without soft bodies, which no fixture tests yet.
+/// A test backend's caps: Rapier's, without soft bodies.
 const TEST_CAPS: Caps = Caps {
     claims: &["ccd"],
     ..RAPIER3D
@@ -147,8 +148,17 @@ pub fn test_backend(name: &str) -> Option<&'static TestBackend> {
 
 /// The planted programs this file runs: two planted kits, two planted backend wrappers over Rapier
 /// and the planted recipe.
-pub const PLANTED: [&str; 5] = [
+pub const PLANTED: [&str; 14] = [
     "kit_runs_excluded",
+    "kit_without_soft_body_fixtures",
+    "soft_never_steps",
+    "drag_per_substep",
+    "spring_without_mass",
+    "buoyancy_whole_sphere",
+    "balloon_drops_inflate",
+    "tear_at_twice_strain",
+    "tear_at_half_strain",
+    "spring_held_over_substeps",
     "kit_admits_unfixtured",
     "pair_filter_default",
     "swept_collision_off",
@@ -160,9 +170,18 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
     match name {
         "kit_runs_excluded" => run.kit_planted = Planted::RunsExcluded,
         "kit_admits_unfixtured" => run.kit_planted = Planted::AdmitsUnfixtured,
+        "kit_without_soft_body_fixtures" => run.kit_planted = Planted::WithoutSoft,
         "pair_filter_default" => run.twin = Twin::DefaultPairFilter,
         "swept_collision_off" => run.twin = Twin::NoSweep,
         "recipe_leaves_ccd_off" => run.leave_ccd_off = true,
+        "soft_never_steps" => run.twin = Twin::Kit(Kit::SoftUnstepped),
+        "drag_per_substep" => run.twin = Twin::Kit(Kit::DragEachSubstep),
+        "spring_without_mass" => run.twin = Twin::Kit(Kit::SpringMassless),
+        "buoyancy_whole_sphere" => run.twin = Twin::Kit(Kit::WholeUnderwater),
+        "balloon_drops_inflate" => run.twin = Twin::Kit(Kit::InflateDropped),
+        "tear_at_twice_strain" => run.twin = Twin::Kit(Kit::TearsLate),
+        "tear_at_half_strain" => run.twin = Twin::Kit(Kit::TearsEarly),
+        "spring_held_over_substeps" => run.twin = Twin::Kit(Kit::SpringHeld),
         _ => return false,
     }
     true
@@ -177,6 +196,9 @@ fn fixtures(planted: Planted) -> Vec<kit::Fixture> {
     }
     if planted == Planted::WithoutLaws {
         all.retain(|f| !f.caps.iter().any(|c| LAWS.contains(c)));
+    }
+    if planted == Planted::WithoutSoft {
+        all.retain(|f| !f.caps.contains(&"soft_bodies"));
     }
     all
 }

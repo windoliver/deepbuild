@@ -53,6 +53,7 @@ pub(crate) fn play(
         operators,
         shown,
         mut bakes,
+        breakables,
     } = prep;
     // #463: a look's operator finish over a render's bytes (BGRA), status boxes kept, its GPU
     // time added to the frame's.
@@ -1520,6 +1521,7 @@ pub(crate) fn play(
                 });
             }
             row.put("frame", n);
+            row.breakables(&breakables, t);
             row.put("settled", settled);
             let fx2 = fx.clone();
             let carried = app.worker.run(move |_| {
@@ -1704,15 +1706,13 @@ pub(crate) fn play(
             )?;
             row.probes(app, &args, &probes_shown, &evaluated)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {
-                let apart = drawn.counts.apart_ms.iter().map(|(k, v)| (k.clone(), *v));
-                let passes: BTreeMap<String, f64> = passes.clone().into_iter().chain(apart).collect();
                 let fx_size = match args.surface.scale < 1.0 {
                     true => surface::scaled(size, args.surface.scale),
                     false => size,
                 };
                 let effects_declared = lock(&fx).declared_ms(fx_size);
                 row.timing(
-                    (*gpu_ms, cpu_ms, &passes),
+                    (*gpu_ms, cpu_ms, passes),
                     &drawn.declared,
                     &effects_declared,
                     op_declared,

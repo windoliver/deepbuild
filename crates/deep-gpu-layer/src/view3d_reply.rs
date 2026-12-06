@@ -153,6 +153,10 @@ impl Row {
         crate::probes::report(app, &mut self.0, asked, shown, scene)
     }
 
+    pub(crate) fn breakables(&mut self, drawn: &Map<String, Value>, t: i64) {
+        crate::physics::report(drawn, t, &mut self.0);
+    }
+
     pub(crate) fn carried(&mut self, carried: Option<Value>) {
         if let Some(c) = carried.filter(|c| c.as_object().is_some_and(|m| !m.is_empty())) {
             self.0.insert("carried".into(), c);

@@ -1009,7 +1009,10 @@ pub fn draw_on(
                 gpu_bytes: profiler2
                     .as_ref()
                     .and_then(|_| deep_gpu::memory::allocated(&device)),
-                timing,
+                timing: timing.map(|(gpu_ms, mut passes)| {
+                    passes.extend(r.counts().apart_ms.clone());
+                    (gpu_ms, passes)
+                }),
                 declared: r.declared_ms(),
                 moved,
             })

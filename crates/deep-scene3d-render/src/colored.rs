@@ -1,4 +1,4 @@
-
+use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 
 use deep_canvas_scene3d::scene::Solid;
@@ -104,7 +104,12 @@ pub struct Colored {
     pub layout: wgpu::BindGroupLayout,
     pub lobes: wgpu::BindGroup,
     pub pipeline: Option<wgpu::RenderPipeline>,
-    pub texture: Option<(wgpu::Texture, wgpu::TextureView, Vec<wgpu::TextureView>, u32)>,
+    pub texture: Option<(
+        wgpu::Texture,
+        wgpu::TextureView,
+        Vec<wgpu::TextureView>,
+        u32,
+    )>,
     copied: Option<(wgpu::Texture, u64)>,
 }
 
@@ -293,4 +298,47 @@ pub fn pipeline(
         multiview_mask: None,
         cache: None,
     })
+}
+
+impl crate::Renderer {
+    pub(crate) fn colored_draws(&self, only: Option<&BTreeSet<String>>) -> Vec<Draw> {
+        let mut draws = Vec::new();
+        let Some(plain) = &self.colored.pipeline else {
+            return draws;
+        };
+        for id in &self.order {
+            let batch = &self.batches[id];
+            let Some(buffer) = &batch.clear.buffer else {
+                continue;
+            };
+            for (k, ((shape, maps), _)) in batch.clear_draws.iter().enumerate() {
+                if !batch.clear_colored.get(k).copied().unwrap_or(false) {
+                    continue;
+                }
+                let owner = batch.clear.owners.get(k);
+                if only.is_some_and(|o| owner.is_none_or(|i| !o.contains(i))) {
+                    continue;
+                }
+                let Some(mesh) = self.meshes.peek(shape) else {
+                    continue;
+                };
+                let op = batch.clear_ops.get(k).copied().unwrap_or(0);
+                let (pipeline, group) = match self.see_through_op(op, *maps) {
+                    Some((m, g)) if m.colored.is_some() => (m.colored.clone(), g.clone()),
+                    _ => (Some(plain.clone()), self.maps.by_index(*maps).clone()),
+                };
+                let Some(pipeline) = pipeline else { continue };
+                draws.push(Draw {
+                    vertices: mesh.vertices.clone(),
+                    indices: mesh.indices.clone(),
+                    count: mesh.count,
+                    instances: buffer.clone(),
+                    at: k as u32,
+                    pipeline,
+                    group,
+                });
+            }
+        }
+        draws
+    }
 }
