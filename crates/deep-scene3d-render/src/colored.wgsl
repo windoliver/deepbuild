@@ -1,4 +1,4 @@
-const COLORED: u32 = 0x80000000u;
+const COLORED: u32 = 32u;
 
 const COLORED_NO_DEPTH: u32 = 1u;
 const FILTER_IN_COLOR_PASS: u32 = 2u;
@@ -92,7 +92,7 @@ fn tint_tap(i: u32, t: Tap) -> vec3<f32> {
 }
 
 fn sun_tint(world: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
-    if (lights.count.z & COLORED) == 0u {
+    if !colored_planted(COLORED) {
         return vec3<f32>(1.0);
     }
     let d = dot(world - lights.view.xyz, lights.forward.xyz);
@@ -113,7 +113,7 @@ fn sun_tint(world: vec3<f32>, n: vec3<f32>, curved: bool) -> vec3<f32> {
 }
 
 fn shaft_tint(p: vec3<f32>) -> vec3<f32> {
-    if (lights.count.z & COLORED) == 0u {
+    if !colored_planted(COLORED) {
         return vec3<f32>(1.0);
     }
     let d = dot(p - lights.view.xyz, lights.forward.xyz);

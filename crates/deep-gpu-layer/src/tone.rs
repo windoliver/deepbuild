@@ -6,7 +6,8 @@
 use deep_canvas_scene3d::look::Look3;
 use serde_json::{json, Value};
 
-use crate::view3d::{pair, write_named};
+use crate::view3d_args::pair;
+use crate::view3d_reply::write_named;
 use crate::{refused, App};
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {

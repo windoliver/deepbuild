@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and window: it builds deep-app, deep-show, deep-replica and deep-hook with cargo, then starts a real hub, deep install's sandboxed packages and the real deep-app window, which it reads with the screen and Accessibility probe of tests/acceptance/1454", "slow": ["ac2-views.test.ts"] }

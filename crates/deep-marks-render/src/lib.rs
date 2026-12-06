@@ -1448,6 +1448,7 @@ mod neon;
 mod place;
 mod raster;
 mod status;
+mod strips;
 #[cfg(target_os = "macos")]
 mod video;
 pub use counting::{Counting, ALLOCATIONS, SERVICE_ALLOCATIONS};

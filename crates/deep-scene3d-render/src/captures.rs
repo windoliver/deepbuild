@@ -11,6 +11,8 @@ use deep_gpu::device::Device;
 
 use crate::{env, Renderer, OUTPUT_PASS};
 
+type Faces = Vec<(Vec<[f32; 3]>, [u32; 2])>;
+
 pub const MOST: usize = 8;
 pub const PASS: &str = "scene3d probe capture";
 pub const TIMED: &str = "scene3d.probe_capture";
@@ -308,6 +310,7 @@ impl Capturer {
 }
 
 impl Renderer {
+    #[allow(clippy::too_many_arguments)]
     fn capture_faces(
         &mut self,
         c: &mut Capturer,
@@ -317,7 +320,7 @@ impl Renderer {
         r: &Reflection,
         drawn: &BTreeSet<String>,
         look: &Look3,
-    ) -> Option<Vec<(Vec<[f32; 3]>, [u32; 2])>> {
+    ) -> Option<Faces> {
         let mut faces = Vec::with_capacity(6);
         for f in 0..6 {
             let face = probe::face(scene, p, r, drawn, f);
@@ -347,6 +350,7 @@ impl Renderer {
         Some(faces)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn capture(
         &mut self,
         c: &mut Capturer,

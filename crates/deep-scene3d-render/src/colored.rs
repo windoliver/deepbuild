@@ -75,11 +75,11 @@ pub const BLEND: wgpu::BlendState = wgpu::BlendState {
 };
 
 pub fn colors(s: &Solid) -> bool {
-    s.cast_shadow && s.material.is_some_and(|m| m.colored)
+    s.cast_shadow && s.material.as_ref().is_some_and(|m| m.colored)
 }
 
 pub fn hash_color(s: &Solid, h: &mut impl Hasher) {
-    let Some(m) = s.material.filter(|m| m.colored) else {
+    let Some(m) = s.material.as_ref().filter(|m| m.colored) else {
         return;
     };
     for v in m.base.iter().chain([&m.lobes.transmission, &s.alpha]) {
