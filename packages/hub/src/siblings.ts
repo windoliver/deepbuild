@@ -17,6 +17,9 @@ import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { ulid, type EventInput } from '@deepbuild/record';
 import { run } from './children.js';
+import { FOREIGN } from '@deepbuild/adapters';
+import { adapterOf } from './hookmap.js';
+import { placesItself } from './hub-shared.js';
 import type { LeaseView } from '@deepbuild/leases';
 import { PathLeases, realSync } from './path-leases.js';
 import { gitDirs, headOf } from './session-facts.js';
@@ -585,7 +588,7 @@ export class Siblings {
         this.queue(m, { type, source: source ? handle(source.id) : null, files, pr, key: `pr:${pr}:${type}`, version: sha, text: `DeepBuild: ${by} merged into ${main} and touched ${files.join(', ')}, which this session changed (a ${type} change). Rebase onto ${main} before you say done.` });
       }
       // An idle Claude Code session hears of it now, through its waiter, unless it waits on you.
-      const waiting = kinds.size && (m.agent === 'claude-code' || m.agent === 'claude') ? this.pending.get(m.id) : undefined;
+      const waiting = kinds.size && !FOREIGN.has(m.agent) && adapterOf(m.agent)?.caps.wakeIdle === true && !placesItself(m.agent) ? this.pending.get(m.id) : undefined;
       if (waiting?.size && await this.o.wake(m.id, [...waiting.values()].map((n) => n.text).join('\n'))) await this.handed(m, [...waiting.values()], 'waiter');
     }
   }
