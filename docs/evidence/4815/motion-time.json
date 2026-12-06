@@ -1,0 +1,113 @@
+{
+ "criterion": "#4815.aee96601",
+ "fixture": "crates/deep-gpu-layer/fixtures/parity/relation/translation.json (base side)",
+ "size": [
+  1920,
+  1080
+ ],
+ "pass": "scene3d.motion",
+ "machine": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "macosBuild": "26B8119",
+  "power": "ac",
+  "thermalState": "fair"
+ },
+ "median_of_runs_ms": {
+  "base": 1.319749979302287,
+  "change": 1.2406239984557033
+ },
+ "change_over_base": 0.9400447190092661,
+ "readings": [
+  {
+   "side": "base",
+   "run": 1,
+   "motion_ms": 1.3914579758420587,
+   "frames": 25,
+   "idle_cores": 9.469,
+   "gpu_others": 0.15344977342565488,
+   "top": "WindowServer"
+  },
+  {
+   "side": "change",
+   "run": 1,
+   "motion_ms": 1.2406239984557033,
+   "frames": 25,
+   "idle_cores": 7.363,
+   "gpu_others": 0.16265582152530456,
+   "top": "WindowServer"
+  },
+  {
+   "side": "base",
+   "run": 2,
+   "motion_ms": 1.319749979302287,
+   "frames": 25,
+   "idle_cores": 9.567,
+   "gpu_others": 0.1650887011440283,
+   "top": "WindowServer"
+  },
+  {
+   "side": "change",
+   "run": 2,
+   "motion_ms": 1.3326669577509165,
+   "frames": 25,
+   "idle_cores": 9.617,
+   "gpu_others": 0.17865746654686473,
+   "top": "WindowServer"
+  },
+  {
+   "side": "base",
+   "run": 3,
+   "motion_ms": 1.2364588910713792,
+   "frames": 25,
+   "idle_cores": 7.479,
+   "gpu_others": 0.15456911867069398,
+   "top": "WindowServer"
+  },
+  {
+   "side": "change",
+   "run": 3,
+   "motion_ms": 1.3320419238880277,
+   "frames": 25,
+   "idle_cores": 8.005,
+   "gpu_others": 0.15094322713371988,
+   "top": "WindowServer"
+  },
+  {
+   "side": "base",
+   "run": 4,
+   "motion_ms": 1.351166982203722,
+   "frames": 25,
+   "idle_cores": 7.866,
+   "gpu_others": 0.16152891878518505,
+   "top": "WindowServer"
+  },
+  {
+   "side": "change",
+   "run": 4,
+   "motion_ms": 1.049540936946869,
+   "frames": 25,
+   "idle_cores": 9.066,
+   "gpu_others": 0.1790535037929479,
+   "top": "WindowServer"
+  },
+  {
+   "side": "base",
+   "run": 5,
+   "motion_ms": 1.2612499995157123,
+   "frames": 25,
+   "idle_cores": 8.1,
+   "gpu_others": 0.16118827350659484,
+   "top": "WindowServer"
+  },
+  {
+   "side": "change",
+   "run": 5,
+   "motion_ms": 1.041749957948923,
+   "frames": 25,
+   "idle_cores": 7.509,
+   "gpu_others": 0.14815234290362145,
+   "top": "WindowServer"
+  }
+ ]
+}
