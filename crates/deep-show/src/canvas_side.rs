@@ -353,7 +353,7 @@ impl CanvasSide {
         };
         query::set_room(None);
         let Some(mut drawn) = drawn else {
-            return self.answer(hub, reply, doc.as_deref());
+            return self.answer(hub, reply, doc.as_deref().filter(|_| !read));
         };
         // The reply is the `screen` call's own, with the picture's size and each item's box beside it.
         let Some(Value::Array(mut replies)) = drawn.get_mut("replies").map(Value::take) else {
