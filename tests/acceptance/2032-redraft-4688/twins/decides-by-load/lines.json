@@ -1,8 +1,8 @@
 {
   "scripts/benchmark.mjs": [
     {
-      "find": ["export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle }) {"],
-      "wrong": ["export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle: _idle }) {"]
+      "find": ["export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle, others }) {"],
+      "wrong": ["export function judgeLimit({ limit, runs, fingerprint: machine, loads, idle: _idle, others }) {"]
     },
     {
       "find": [
