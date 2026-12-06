@@ -89,7 +89,7 @@ pub(crate) fn marked(
     let words = div().flex_1().min_w_0().truncate();
     // #1458's planted row draws in the canvas's face, not the chrome's.
     let words = if crate::plain::planted("row-label-canvas-face") {
-        words.font_family(deep_text_gpui::Role::Body.family())
+        words.font_family("Inter Variable")
     } else {
         words
     };

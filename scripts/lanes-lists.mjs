@@ -1312,3 +1312,12 @@ byHand.push('tests/acceptance/2135-redraft-4375/ac2-views.test.ts', 'tests/accep
 redrafted['tests/proof/1355/panel.test.ts'] = 'tests/proof/1355/redraft-4375/';
 redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
+
+redrafted['tests/acceptance/417/fonts.test.ts'] = 'tests/acceptance/417-redraft-4841/';
+redrafted['tests/acceptance/417/fallback.test.ts'] = 'tests/acceptance/417-redraft-4841/';
+redrafted['tests/acceptance/297-oracle/graphemes.test.ts'] = 'tests/acceptance/297-oracle-redraft-4841/';
+redrafted['tests/acceptance/297-oracle/normalization.test.ts'] = 'tests/acceptance/297-oracle-redraft-4841/';
+redrafted['tests/acceptance/4394/size.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+redrafted['tests/acceptance/4394/refusal.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+redrafted['tests/acceptance/4394/mapping.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-4841/')));
