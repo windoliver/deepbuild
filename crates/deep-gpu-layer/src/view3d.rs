@@ -53,6 +53,7 @@ pub(crate) fn play(
         operators,
         shown,
         mut bakes,
+        breakables,
     } = prep;
     // #463: a look's operator finish over a render's bytes (BGRA), status boxes kept, its GPU
     // time added to the frame's.
@@ -1521,6 +1522,7 @@ pub(crate) fn play(
                 });
             }
             row.put("frame", n);
+            row.breakables(&breakables, t);
             row.put("settled", settled);
             let fx2 = fx.clone();
             let carried = app.worker.run(move |_| {
