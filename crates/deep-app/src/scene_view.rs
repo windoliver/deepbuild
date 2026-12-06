@@ -6,9 +6,11 @@
 //! asked for when the last one's `valid_until` has passed on the display's clock (Transport), so a still document
 //! draws once. A revision the view can't evaluate or draw gives its reason, which the panel shows in the layer's place.
 
+use std::cell::Cell;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::{mpsc, Arc, Mutex, MutexGuard, OnceLock};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use deep_canvas::camera::Offsets;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
@@ -27,7 +29,7 @@ use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
-use gpui_kit::{px, size, Bounds, Pixels, Window};
+use gpui_kit::{px, size, App, Bounds, Pixels, Task, Window};
 use serde_json::{json, Map, Value};
 
 /// Flicks a second (canvas primitives: Time and the flick).
@@ -144,10 +146,13 @@ struct Told {
     /// When the frame drawn last changes next, on the view's clock; none for a still one.
     valid_until: Option<i64>,
     t: Option<i64>,
+    took: Duration,
     /// Why the view draws nothing.
     reason: Option<Reason>,
     #[cfg(feature = "canvas-fixture")]
     times: Vec<(u64, i64)>,
+    #[cfg(feature = "canvas-fixture")]
+    finished: Vec<(u64, Instant)>,
 }
 
 /// The panel's side of one layer's view.
@@ -159,12 +164,15 @@ pub struct SceneView {
     session: Session,
     /// Frames asked for, the room the last was asked for in px, and whether the view holds a revision no frame
     /// was asked for yet.
-    asked: u64,
+    asked: Rc<Cell<u64>>,
     room: [u32; 2],
     fresh: bool,
+    wake_at: Option<(i64, Task<()>)>,
     /// #2494's fixture: the frame the last paint latched.
     #[cfg(feature = "canvas-fixture")]
     pub(crate) latched: Option<u64>,
+    #[cfg(feature = "canvas-fixture")]
+    pub(crate) latched_at: i64,
 }
 
 impl SceneView {
@@ -179,11 +187,14 @@ impl SceneView {
             render: std::thread::spawn(move || render(evidence, asked, theirs)),
             clock: (Instant::now(), 0),
             session: Session::default(),
-            asked: 0,
+            asked: Rc::default(),
             room: [0, 0],
             fresh: false,
+            wake_at: None,
             #[cfg(feature = "canvas-fixture")]
             latched: None,
+            #[cfg(feature = "canvas-fixture")]
+            latched_at: 0,
         }
     }
 
@@ -226,9 +237,9 @@ impl SceneView {
     }
 
     /// Paints the newest ready slot in `bounds`, from its top left at the size its frame fits there, and returns
-    /// the frame it holds. A frame that is due is asked for, one at a time, and while one is under way, not shown
-    /// yet or still to come, the window draws again.
-    pub fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window) -> Option<u64> {
+    /// the frame it holds. A frame that is due is asked for, one at a time, and while one is under way or not shown
+    /// yet, the window draws again. One still to come wakes the window at its time.
+    pub fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &App) -> Option<u64> {
         let told = lock(&self.told).clone();
         let side = |i: usize| px(told.size[i] as f32 / window.scale_factor());
         let fitted = Bounds {
@@ -238,7 +249,7 @@ impl SceneView {
         let shown = (told.ui.as_ref()).and_then(|ui| crate::gpu_view::paint(ui, fitted, window));
         #[cfg(feature = "canvas-fixture")]
         {
-            self.latched = shown;
+            (self.latched, self.latched_at) = (shown, self.t());
         }
         if told.reason.is_some() && !self.fresh {
             return shown;
@@ -248,22 +259,75 @@ impl SceneView {
         let room = [device(bounds.size.width), device(bounds.size.height)];
         let t = self.t();
         let playing = self.session.playhead.is_none();
-        let under_way = self.asked > told.answered;
+        let under_way = self.asked.get() > told.answered;
         let stale = match playing {
             true => told.valid_until.is_some_and(|v| v <= t),
             false => told.t != Some(t),
         };
         let due = self.fresh || room != self.room || stale;
         if due && !under_way {
-            (self.fresh, self.room, self.asked) = (false, room, self.asked + 1);
+            (self.fresh, self.room) = (false, room);
+            self.asked.set(self.asked.get() + 1);
             let offsets = self.session.offsets;
             let _ = self.asks.send(Ask::Frame { t, room, offsets });
         }
-        let moving = playing && told.valid_until.is_some();
-        if due || under_way || moving || shown.unwrap_or(0) != told.drawn {
+        let draws_again = due || under_way || shown.unwrap_or(0) != told.drawn;
+        #[cfg(feature = "canvas-fixture")]
+        let draws_again = match crate::canvas_fixture::view_plant() {
+            Some("arms_every_refresh") => true,
+            Some("waits_for_its_timer") => draws_again && shown.is_none(),
+            _ => draws_again,
+        };
+        if draws_again {
+            self.wake_at = None;
             window.request_animation_frame();
+        } else if let Some(until) = told.valid_until.filter(|_| playing) {
+            self.sleep_until(until, t, told.took, window, cx);
         }
         shown
+    }
+
+    fn sleep_until(&mut self, until: i64, t: i64, took: Duration, window: &Window, cx: &App) {
+        if self.wake_at.as_ref().is_some_and(|(at, _)| *at == until) {
+            return;
+        }
+        let flicks = (until - t).max(0) as u128;
+        let wake = Duration::from_nanos((flicks * 1_000_000_000).div_ceil(FLICKS) as u64);
+        #[cfg(feature = "canvas-fixture")]
+        let wake = match crate::canvas_fixture::view_plant() {
+            Some("sleeps_past_valid_until") => wake + Duration::from_millis(250),
+            _ => wake,
+        };
+        let lead = took
+            + window
+                .refresh_interval(cx)
+                .unwrap_or(Duration::from_millis(17));
+        let ask = wake.saturating_sub(lead);
+        let (asks, asked, room, offsets) = (
+            self.asks.clone(),
+            self.asked.clone(),
+            self.room,
+            self.session.offsets,
+        );
+        let view = window.current_view();
+        let now = Instant::now();
+        let woken = window.spawn(cx, async move |cx| {
+            until_instant(cx, now + ask).await;
+            asked.set(asked.get() + 1);
+            let _ = asks.send(Ask::Frame {
+                t: until,
+                room,
+                offsets,
+            });
+            until_instant(cx, now + wake).await;
+            let _ = cx.update(|_, cx| cx.notify(view));
+        });
+        self.wake_at = Some((until, woken));
+    }
+
+    #[cfg(feature = "canvas-fixture")]
+    pub(crate) fn finished(&self) -> Vec<(u64, Instant)> {
+        lock(&self.told).finished.clone()
     }
 
     #[cfg(feature = "canvas-fixture")]
@@ -281,6 +345,20 @@ impl SceneView {
         let (to, from) = mpsc::channel();
         self.asks.send(Ask::Read(frame, to)).ok()?;
         from.recv().ok()?
+    }
+}
+
+async fn until_instant(cx: &gpui_kit::AsyncWindowContext, at: Instant) {
+    loop {
+        let left = at.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return;
+        }
+        let step = match left < Duration::from_millis(2) {
+            true => left,
+            false => left.mul_f64(0.8),
+        };
+        cx.background_executor().timer(step).await;
     }
 }
 
@@ -520,6 +598,7 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
             }
         };
         frame += 1;
+        let started = Instant::now();
         // The frame at `t`: evaluated as render-back evaluates it, drawn into a free slot and waited for here, never
         // on the UI thread. With no free slot the frame is skipped.
         let drawn = scene.as_ref().map_err(Reason::clone).and_then(|held| {
@@ -540,6 +619,7 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
                 view.wait_done(d.slot);
                 #[cfg(feature = "canvas-fixture")]
                 {
+                    lock(&told).finished.push((d.frame, Instant::now()));
                     slots.retain(|(_, slot, _)| *slot != d.slot);
                     slots.push((d.frame, d.slot, d.size));
                     // The planted view reads every frame it draws back, as `draw_offscreen` does.
@@ -565,6 +645,7 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
         });
         let mut told = lock(&told);
         told.answered += 1;
+        told.took = started.elapsed();
         match drawn {
             Ok((drawn, valid_until)) => {
                 if let Some((frame, size)) = drawn {

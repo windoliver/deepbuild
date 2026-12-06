@@ -12,8 +12,9 @@
 //! the scenario's `capture_ms` is captured under `out`: the window as the compositor received it, and each slot's own
 //! bytes. `DEEP_CANVAS_PLANT=reads_every_frame_back` selects a view that reads every frame it draws back.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -22,6 +23,29 @@ use crate::show::Presented;
 
 /// The planted decode, ms.
 static DECODE_MS: AtomicU64 = AtomicU64::new(0);
+
+static ON_ASK: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static WINDOW_DRAWS: RefCell<Vec<(Instant, Vec<Value>)>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) fn drew_window() {
+    if ON_ASK.load(Ordering::Relaxed) {
+        WINDOW_DRAWS.with_borrow_mut(|draws| draws.push((Instant::now(), Vec::new())));
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
+    let Some(frame) = view.latched.filter(|_| ON_ASK.load(Ordering::Relaxed)) else {
+        return;
+    };
+    let path = crate::scene_view::PATH.name();
+    let slot = serde_json::json!({"layer": layer, "frame_seq": frame, "path": path,
+                                  "t": view.time_of(frame), "view_t": view.latched_at});
+    WINDOW_DRAWS.with_borrow_mut(|draws| draws.last_mut().map(|(_, slots)| slots.push(slot)));
+}
 
 /// Whether `DEEP_CANVAS_PLANT` selects the merge base's decode on the UI thread.
 pub(crate) fn in_place() -> bool {
@@ -37,6 +61,17 @@ pub(crate) fn reads_back() -> bool {
 #[cfg(target_os = "macos")]
 fn planted(name: &str) -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == name)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn view_plant() -> Option<&'static str> {
+    let plant = std::env::var("DEEP_CANVAS_PLANT").ok()?;
+    let plants = [
+        "arms_every_refresh",
+        "sleeps_past_valid_until",
+        "waits_for_its_timer",
+    ];
+    plants.into_iter().find(|p| *p == plant)
 }
 
 #[cfg(target_os = "macos")]
@@ -139,6 +174,8 @@ pub struct Scenario {
     out: PathBuf,
     replies: Vec<(f64, Value)>,
     follow: bool,
+    on_ask: bool,
+    resizes: Vec<(f64, [f32; 2])>,
 }
 
 impl Scenario {
@@ -179,6 +216,18 @@ impl Scenario {
                 .collect::<Option<Vec<_>>>()
                 .ok_or("each reply is {at_ms, reply}")?,
             follow: v["follow"].as_bool().unwrap_or(false),
+            on_ask: match v["draws"].as_str() {
+                None | Some("every_vsync") => false,
+                Some("on_ask") => true,
+                Some(_) => return Err("draws is on_ask or every_vsync".into()),
+            },
+            resizes: (v["resizes"].as_array().into_iter().flatten())
+                .map(|r| {
+                    let side = |i: usize| Some(r["window"].get(i)?.as_f64()? as f32);
+                    Some((r["at_ms"].as_f64()?, [side(0)?, side(1)?]))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or("each resize is {at_ms, window: [w, h]}")?,
         })
     }
 }
@@ -266,6 +315,10 @@ mod live {
             show: false,
             ..Default::default()
         };
+        let options = WindowOptions {
+            inactive_frame_interval: options.inactive_frame_interval.filter(|_| !scenario.on_ask),
+            ..options
+        };
         let Scenario {
             evidence,
             revisions,
@@ -275,6 +328,8 @@ mod live {
             read_every_ms,
             replies,
             follow,
+            on_ask,
+            resizes,
             ..
         } = scenario;
         open_window(options, cx, move |window, cx| {
@@ -304,6 +359,13 @@ mod live {
                 read_next: 0.0,
                 readings: Vec::new(),
             };
+            if on_ask {
+                let (shown, revisions) = (panel.clone(), run.revisions.into_iter().collect());
+                visible(window, 0, move |window, cx| {
+                    asked(window, cx, shown, revisions, resizes, run_ms)
+                });
+                return panel;
+            }
             visible(window, 0, move |window, cx| {
                 let mut run = Run {
                     start: Instant::now(),
@@ -317,6 +379,68 @@ mod live {
             panel
         })
         .expect("open the window");
+    }
+
+    enum Step {
+        Hand(Presented),
+        Resize([f32; 2]),
+        End,
+    }
+
+    fn asked(
+        window: &mut Window,
+        cx: &mut App,
+        panel: Entity<CanvasPanel>,
+        revisions: Vec<(f64, Presented)>,
+        resizes: Vec<(f64, [f32; 2])>,
+        run_ms: f64,
+    ) {
+        super::ON_ASK.store(true, Ordering::Relaxed);
+        super::WINDOW_DRAWS.with_borrow_mut(Vec::clear);
+        let start = Instant::now();
+        let mut steps: Vec<(f64, Step)> = (revisions.into_iter())
+            .map(|(at, p)| (at, Step::Hand(p)))
+            .chain(resizes.into_iter().map(|(at, w)| (at, Step::Resize(w))))
+            .chain([(run_ms, Step::End)])
+            .collect();
+        steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        window
+            .spawn(cx, async move |cx| {
+                let ms = |at: Instant| at.saturating_duration_since(start).as_secs_f64() * 1e3;
+                let (mut handed, mut resized) = (Vec::new(), Vec::new());
+                for (at, step) in steps {
+                    let due = start + std::time::Duration::from_secs_f64(at / 1e3);
+                    let wait = due.saturating_duration_since(Instant::now());
+                    cx.background_executor().timer(wait).await;
+                    let now = ms(Instant::now());
+                    let _ = match step {
+                        Step::Hand(p) => cx.update(|_, cx| {
+                            handed.push(json!({"rev": p.rev, "at_ms": now}));
+                            panel.update(cx, |panel, cx| panel.present(p, cx));
+                            cx.refresh_windows();
+                        }),
+                        Step::Resize(w) => cx.update(|window, _| {
+                            resized.push(json!({"at_ms": now, "window": w}));
+                            window.resize(size(px(w[0]), px(w[1])));
+                        }),
+                        Step::End => cx.update(|window, cx| {
+                            let draws = super::WINDOW_DRAWS.with_borrow_mut(std::mem::take);
+                            let frames: Vec<Value> = (draws.into_iter().enumerate())
+                                .map(|(k, (at, slots))| json!({"frame": k, "at_ms": ms(at), "slots": slots}))
+                                .collect();
+                            let finished: Vec<Value> = (panel.read(cx).finished().into_iter())
+                                .map(|(layer, frame, at)| json!({"layer": layer, "frame_seq": frame, "done_ms": ms(at)}))
+                                .collect();
+                            let refresh = window.refresh_interval(cx).map(|r| r.as_nanos() as u64);
+                            println!("{}", json!({"canvas": 1485, "draws": "on_ask", "scale": window.scale_factor(),
+                                "refresh_ns": refresh, "frames": frames, "finished": finished,
+                                "handed": handed, "resized": resized}));
+                            cx.quit();
+                        }),
+                    };
+                }
+            })
+            .detach();
     }
 
     fn window_view(window: &Window) -> &NSView {
