@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "d7745b5e386db44c59fa7a66d50dc8fe59440e7b07e229617742df8a20e16a85",
+  "set_digest": "e78a13b91f3b401dfd33eef33f93e23cd3a8bf16c547e5a92ab3e7a76752b372",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -306,7 +306,7 @@
       }
     },
     "marks2d@1": {
-      "digest": "b748193d592d7e6e716ce8ae664e97cc8c462c088e4caf52f5363d18146d610d",
+      "digest": "db176045abafdb568e00f9680a63557cf72158b8e7bd47d9023491e405e1fc5c",
       "reference": "marks2d",
       "kit": [
         "fixtures",
@@ -994,20 +994,6 @@
         "per": "item"
       },
       {
-        "operator": "marks2d.atlas_frame",
-        "module": "marks2d",
-        "version": "1.0.0",
-        "reads": [
-          "self",
-          "refs",
-          "t"
-        ],
-        "writes": [
-          "marks2d.atlas_frame"
-        ],
-        "per": "item"
-      },
-      {
         "operator": "marks2d.warp",
         "module": "marks2d",
         "version": "1.0.0",
@@ -1525,7 +1511,6 @@
       "data.match",
       "data.vector_field",
       "graph.bands",
-      "marks2d.atlas_frame",
       "marks2d.warp",
       "motion.fields",
       "motion.flip",
