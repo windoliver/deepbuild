@@ -252,8 +252,8 @@ fn pushes(one: &One, world: &PhysicsWorld) -> (Vec<[f64; 3]>, Vec<f64>) {
             Some(f) if h.3 > f.3 + slack => f.0,
             _ => h.0,
         };
-        for d in 0..3 {
-            vector[k][d] += h.2[d];
+        for (v, x) in vector[k].iter_mut().zip(h.2) {
+            *v += x;
         }
         size[k] += ops::sqrt(dot(h.2, h.2));
     }
@@ -657,7 +657,7 @@ impl Breakables {
             out.extend(g);
             out.extend_from_slice(&one.used.to_le_bytes());
             out.extend_from_slice(&one.passes.to_le_bytes());
-            out.extend_from_slice(&one.first.map_or(u64::MAX, |s| s).to_le_bytes());
+            out.extend_from_slice(&one.first.unwrap_or(u64::MAX).to_le_bytes());
             for s in &one.of {
                 out.extend_from_slice(&s.to_le_bytes());
             }

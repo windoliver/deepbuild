@@ -300,7 +300,7 @@ pub fn breakables(
                     .filter(|m| {
                         m[1].as_u64() == Some(k as u64) && m[0].as_u64().is_some_and(|s| s <= state)
                     })
-                    .last()
+                    .next_back()
                     .and_then(|m| m[2].as_u64())
                     .unwrap_or(0) as usize
             };
