@@ -1,0 +1,1 @@
+{ "alone": true, "why": "build: kept.rs and shipped.rs run through cargo as the README says, and shipped.rs builds and runs the deep-gpu binary on wgpu's noop backend, no GPU; nothing is timed; goldens.test.mjs only reads the checkout's git history", "timed": [], "slow": [] }

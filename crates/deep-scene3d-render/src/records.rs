@@ -5,7 +5,7 @@
 use bytemuck::{Pod, Zeroable};
 
 deep_gpu::paired! { segment_record:
-    SEGMENT => "outline.wgsl", outline_vs; LINE => "scene3d.wgsl", line_vs;
+    SEGMENT => "outline.wgsl", outline_vs; LINE => "lines.wgsl", line_vs;
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub(crate) struct SegmentRecord {

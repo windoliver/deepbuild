@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { approvedByYou, type Waiver } from '@deepbuild/verdicts';
 
 const JS = ['js', 'jsx', 'mjs', 'cjs', 'ts', 'tsx', 'mts', 'cts'];
 const PY = ['py', 'pyi'];
@@ -176,3 +177,25 @@ export function bared(text: string, directives: Added[]): string {
   }
   return out;
 }
+
+export interface Silenced { file: string; line: number; directive: string; hid: string[] }
+interface Failed { test: string; file: string; line: number; stack: string | null; message: string }
+
+export function unhidden<F extends Failed>(mine: Added[], failures: F[], dir: string): { directives: Silenced[]; texts: string[]; failures: F[] } {
+  const texts = failures.map((f) => ((f.test === '(run)' ? f.stack : null) ?? f.message).split(`${dir}/`).join('') || f.test || 'a failure with no message');
+  const names = (t: string, file: string): boolean => new RegExp(`(?<![\\w./-])${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`).test(t);
+  const hid = (d: Added): string[] => texts.filter((t) => names(t, d.file) || !mine.some((x) => names(t, x.file)));
+  const named = mine.map((d) => `${d.file}:${d.line} ${d.directive}`).join(', ');
+  const over = (t: string): Added => mine.find((d) => hid(d).includes(t)) ?? mine[0]!;
+  return {
+    texts, directives: mine.map((d) => ({ file: d.file, line: d.line, directive: d.directive, hid: hid(d) })),
+    failures: failures.map((f, i) => ({ ...f, test: named, file: over(texts[i]!).file, line: over(texts[i]!).line, message: texts[i]! })),
+  };
+}
+
+export function waivedByYou(waivers: Waiver[], check: string, error: string, now: number): boolean {
+  const same = (text: string): string => text.replace(/\s+/g, ' ').trim();
+  return waivers.some((w) => w.check === check && approvedByYou(w) && ('date' in w.ends ? w.ends.date > now : !w.ends.met) && same(w.error) === same(error));
+}
+
+export const hiddenReasons = (check: string, directives: Silenced[], ended: string): string[] => directives.map((d) => `${check}: ${d.directive} at ${d.file}:${d.line} hid ${d.hid.join('; ').slice(0, 2000) || `a run that ended ${ended}`}`);
