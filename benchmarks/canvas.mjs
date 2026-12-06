@@ -311,7 +311,7 @@ workloads.costs = () => {
       readings.scene = sized.map(({ size, times }) => ({ size, times }));
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
       const many = timed({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 });
-      const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'showpiece', size: [256, 256], boxes: 8, segments }) }));
+      const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'export', size: [256, 256], boxes: 8, segments }) }));
       for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, many, coarse, fine], refused)) {
         const { ns_per_item, ns_per_vertex } = fitDraws({
           few: { items: 8, vertices: BOX_VERTICES, ns: small.times[pass] },
