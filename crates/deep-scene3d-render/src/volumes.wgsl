@@ -206,7 +206,28 @@ fn volume_chord(o: vec3<f32>, d: vec3<f32>, reach: f32) -> f32 {
     return tau;
 }
 
-fn froxel_seen(k: u32, p: vec3<f32>) -> f32 {
+fn froxel_held(m: texture_depth_2d_array, uv: vec2<f32>, size: f32, origin: vec2<i32>, layer: i32) -> f32 {
+    let at = uv * size - 0.5;
+    let base = vec2<i32>(floor(at));
+    let f = at - floor(at);
+    let last = vec2<i32>(i32(size) - 1);
+    let d00 = textureLoad(m, origin + clamp(base, vec2<i32>(0), last), layer, 0);
+    let d10 = textureLoad(m, origin + clamp(base + vec2<i32>(1, 0), vec2<i32>(0), last), layer, 0);
+    let d01 = textureLoad(m, origin + clamp(base + vec2<i32>(0, 1), vec2<i32>(0), last), layer, 0);
+    let d11 = textureLoad(m, origin + clamp(base + vec2<i32>(1, 1), vec2<i32>(0), last), layer, 0);
+    return mix(mix(d00, d10, f.x), mix(d01, d11, f.x), f.y);
+}
+
+fn froxel_share(held: f32, za: f32, zb: f32) -> f32 {
+    let lo = min(za, zb);
+    let hi = max(za, zb);
+    if hi - lo < 1e-7 {
+        return select(0.0, 1.0, lo <= held);
+    }
+    return clamp((held - lo) / (hi - lo), 0.0, 1.0);
+}
+
+fn froxel_seen(k: u32, p: vec3<f32>, pa: vec3<f32>, pb: vec3<f32>) -> f32 {
     let li = lights.items[k];
     if li.pos.w < 0.5 {
         if lights.count.y != k + 1u {
@@ -219,7 +240,9 @@ fn froxel_seen(k: u32, p: vec3<f32>) -> f32 {
                 if !inside_map(t) {
                     return 1.0;
                 }
-                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z - SUN_BIAS_STEPS * SHADOW_STEP);
+                let size = f32(textureDimensions(shadow_map).x);
+                let held = froxel_held(shadow_map, t.uv, size, vec2<i32>(0), i32(i)) + SUN_BIAS_STEPS * SHADOW_STEP;
+                return froxel_share(held, cascade_tap(i, pa).z, cascade_tap(i, pb).z);
             }
         }
         return 1.0;
@@ -233,10 +256,13 @@ fn froxel_seen(k: u32, p: vec3<f32>) -> f32 {
     if !inside_map(t) {
         return 1.0;
     }
+    var held = 0.0;
     if l.size.z > 0.5 {
-        return tile_cmp(l, t.uv, t.z - LOCAL_BIAS_STEPS * SHADOW_STEP, t.layer);
+        held = froxel_held(local_maps, t.uv, l.size.z, vec2<i32>(tile_origin(l.size.z, u32(t.layer))), 0);
+    } else {
+        held = froxel_held(local_maps, t.uv, lights.local_size.x, vec2<i32>(0), t.layer);
     }
-    return textureSampleCompareLevel(local_maps, shadow_cmp, t.uv, t.layer, t.z - LOCAL_BIAS_STEPS * SHADOW_STEP);
+    return froxel_share(held + LOCAL_BIAS_STEPS * SHADOW_STEP, local_tap(l, pa).z, local_tap(l, pb).z);
 }
 
 fn volume_ambient() -> vec3<f32> {
@@ -249,7 +275,7 @@ fn volume_ambient() -> vec3<f32> {
     return vec3<f32>(0.0);
 }
 
-fn volume_lit(p: vec3<f32>, dir: vec3<f32>, g: f32) -> vec3<f32> {
+fn volume_lit(p: vec3<f32>, pa: vec3<f32>, pb: vec3<f32>, dir: vec3<f32>, g: f32) -> vec3<f32> {
     var sum = vec3<f32>(0.0);
     for (var k = 0u; k < lights.count.x; k++) {
         let li = lights.items[k];
@@ -262,7 +288,7 @@ fn volume_lit(p: vec3<f32>, dir: vec3<f32>, g: f32) -> vec3<f32> {
             reach = distance(li.pos.xyz, p);
         }
         let through = exp(-volume_chord(p, a.l, reach));
-        sum += a.e * (froxel_seen(k, p) * through * shaft_phase(g, dot(dir, a.l)));
+        sum += a.e * (froxel_seen(k, p, pa, pb) * through * shaft_phase(g, dot(dir, a.l)));
     }
     return sum;
 }
@@ -343,7 +369,7 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> 
             let sigma = sky_fog_sigma(at) * piece + select(0.0, env.fog.w * height_overlap(o, dir, a, b), env.fog.w > 0.0);
             if sigma > 0.0 {
                 tau += sigma;
-                source += sigma * sky_albedo * (volume_lit(p, dir, g) + ambient);
+                source += sigma * sky_albedo * (volume_lit(p, o + dir * a, o + dir * b, dir, g) + ambient);
             }
         }
         for (var i = 0u; i < volumes.opts.y; i++) {
@@ -358,7 +384,7 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> 
             let sigma = volume_density(v, p) * (hi - lo);
             if sigma > 0.0 {
                 tau += sigma;
-                source += sigma * (v.albedo.rgb * (volume_lit(p, dir, 0.0) + ambient) + v.emission.rgb);
+                source += sigma * (v.albedo.rgb * (volume_lit(p, o + dir * lo, o + dir * hi, dir, 0.0) + ambient) + v.emission.rgb);
             }
         }
         if tau > 0.0 {
