@@ -22,10 +22,16 @@ struct Volumes {
 @group(2) @binding(32) var volume_cloud: texture_2d<f32>;
 
 const FROXEL_PIECES: u32 = 8u;
+const FROXEL_PIECE_SPREAD: f32 = 1.0 / (12.0 * f32(FROXEL_PIECES * FROXEL_PIECES));
 const FROXEL_NEAREST_CELL: u32 = 1u;
 const FROXEL_NEAREST_SLICE: u32 = 2u;
 const CLOUD_PHASE: f32 = 0.3;
 const CLOUD_SUN_STEPS: u32 = 6u;
+
+struct FroxelOut {
+    @location(0) cells: vec4<f32>,
+    @location(1) moments: vec4<f32>,
+};
 
 struct VolumeOut {
     @location(0) shafts: vec4<f32>,
@@ -62,29 +68,35 @@ fn volume_fbm(p: vec3<f32>, seed: u32) -> f32 {
     return 0.5714 * volume_noise(p, seed) + 0.2857 * volume_noise(p * 2.03, seed + 1u) + 0.1429 * volume_noise(p * 4.01, seed + 2u);
 }
 
-fn froxel_texel(k: i32, c: vec2<i32>) -> vec4<f32> {
+fn froxel_texel(k: i32, c: vec2<i32>, band: i32) -> vec4<f32> {
     let cols = i32(env.froxel_at.x);
     let cells = vec2<i32>(env.froxel.xy);
-    let tile = vec2<i32>(k % cols, k / cols);
+    let rows = (i32(env.froxel.z) + cols - 1) / cols;
+    let tile = vec2<i32>(k % cols, k / cols + band * rows);
     return textureLoad(air, tile * cells + c + vec2<i32>(0, i32(env.froxel_at.y)), 0);
+}
+
+fn froxel_between(k: i32, uv: vec2<f32>, band: i32) -> vec4<f32> {
+    let cells = env.froxel.xy;
+    let top = vec2<i32>(cells) - vec2<i32>(1);
+    let p = clamp(uv * cells - 0.5, vec2<f32>(0.0), cells - 1.0);
+    let p0 = vec2<i32>(floor(p));
+    let p1 = min(p0 + vec2<i32>(1), top);
+    let f = p - floor(p);
+    let a = mix(froxel_texel(k, p0, band), froxel_texel(k, vec2<i32>(p1.x, p0.y), band), f.x);
+    let b = mix(froxel_texel(k, vec2<i32>(p0.x, p1.y), band), froxel_texel(k, p1, band), f.x);
+    return mix(a, b, f.y);
 }
 
 fn froxel_slice(k: i32, uv: vec2<f32>) -> vec4<f32> {
     if k < 0 {
         return vec4<f32>(0.0, 0.0, 0.0, 1.0);
     }
-    let cells = env.froxel.xy;
-    let top = vec2<i32>(cells) - vec2<i32>(1);
     if (u32(env.froxel_at.z) & FROXEL_NEAREST_CELL) != 0u {
-        return froxel_texel(k, clamp(vec2<i32>(floor(uv * cells)), vec2<i32>(0), top));
+        let cells = env.froxel.xy;
+        return froxel_texel(k, clamp(vec2<i32>(floor(uv * cells)), vec2<i32>(0), vec2<i32>(cells) - vec2<i32>(1)), 0);
     }
-    let p = clamp(uv * cells - 0.5, vec2<f32>(0.0), cells - 1.0);
-    let p0 = vec2<i32>(floor(p));
-    let p1 = min(p0 + vec2<i32>(1), top);
-    let f = p - floor(p);
-    let a = mix(froxel_texel(k, p0), froxel_texel(k, vec2<i32>(p1.x, p0.y)), f.x);
-    let b = mix(froxel_texel(k, vec2<i32>(p0.x, p1.y)), froxel_texel(k, p1), f.x);
-    return mix(a, b, f.y);
+    return froxel_between(k, uv, 0);
 }
 
 fn froxel_lookup(uv: vec2<f32>, depth: f32) -> vec4<f32> {
@@ -93,27 +105,28 @@ fn froxel_lookup(uv: vec2<f32>, depth: f32) -> vec4<f32> {
     if (u32(env.froxel_at.z) & (FROXEL_NEAREST_CELL | FROXEL_NEAREST_SLICE)) != 0u {
         return froxel_slice(i32(round(w)), uv);
     }
-    let last = i32(slices) - 1;
     let k = i32(floor(w));
+    let own = min(k + 1, i32(slices) - 1);
     let p1 = froxel_slice(k, uv);
-    let p2 = froxel_slice(min(k + 1, last), uv);
-    let p3 = froxel_slice(min(k + 2, last), uv);
-    var p0 = 2.0 * p1 - p2;
-    if k > -1 {
-        p0 = froxel_slice(k - 1, uv);
+    let p2 = froxel_slice(own, uv);
+    let m = froxel_between(own, uv, 1);
+    let t = w - floor(w);
+    var light = froxel_spread(0.5, 0.5, t);
+    if m.z > 1e-20 {
+        let centre = m.x / m.z;
+        light = froxel_spread(centre, sqrt(3.0 * max(m.y / m.z - centre * centre, 0.0)), t);
     }
-    return p1 + froxel_inside(p1 - p0, p2 - p1, p3 - p2, w - floor(w));
+    let fog = froxel_spread(m.w, 0.5, t);
+    return p1 + (p2 - p1) * vec4<f32>(light, light, light, fog);
 }
 
-fn froxel_inside(before: vec4<f32>, own: vec4<f32>, after: vec4<f32>, t: f32) -> vec4<f32> {
-    let s = sign(own);
-    let a = max(before * s, vec4<f32>(0.0));
-    let b = abs(own);
-    let c = max(after * s, vec4<f32>(0.0));
-    let sum = a + c;
-    let front = b * a / max(sum, vec4<f32>(1e-30));
-    let shaped = min(a * t, front) + max(vec4<f32>(0.0), b - front - c * (1.0 - t));
-    return s * select(b * t, shaped, sum >= b);
+fn froxel_spread(centre: f32, half: f32, t: f32) -> f32 {
+    let c = clamp(centre, 0.0, 1.0);
+    let h = min(half, min(c, 1.0 - c));
+    if h < 1e-4 {
+        return select(0.0, 1.0, t >= c);
+    }
+    return clamp((t - c + h) / (2.0 * h), 0.0, 1.0);
 }
 
 fn froxel_depth(world: vec3<f32>) -> f32 {
@@ -324,7 +337,7 @@ fn height_overlap(o: vec3<f32>, d: vec3<f32>, a: f32, b: f32) -> f32 {
 }
 
 @fragment
-fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> FroxelOut {
     let cells = vec2<u32>(volumes.grid.xy);
     let px = vec2<u32>(floor(pos.xy));
     let tile = px / cells;
@@ -332,7 +345,7 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> 
     let k = tile.y * volumes.opts.z + tile.x;
     let slices = u32(volumes.grid.z);
     if k >= slices {
-        return vec4<f32>(0.0, 0.0, 0.0, 1.0);
+        return FroxelOut(vec4<f32>(0.0, 0.0, 0.0, 1.0), vec4<f32>(0.0, 0.0, 0.0, 0.5));
     }
     let uv = (vec2<f32>(cell) + 0.5) / volumes.grid.xy;
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
@@ -358,7 +371,10 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> 
     }
     var scattered = vec3<f32>(0.0);
     var keep = 1.0;
+    var moments = vec3<f32>(0.0);
+    var fog = vec2<f32>(0.0);
     for (var j = 0u; j < FROXEL_PIECES; j++) {
+        let middle = (f32(j) + 0.5) / f32(FROXEL_PIECES);
         let a = t0 + piece * f32(j);
         let b = a + piece;
         let at = a + piece * volume_hash(cell.x + cell.y * 4099u, k, volumes.opts.x, j);
@@ -389,11 +405,15 @@ fn froxel_light_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> 
         }
         if tau > 0.0 {
             let share = select(1.0 - 0.5 * tau, (1.0 - exp(-tau)) / tau, tau > 1e-4);
-            scattered += keep * source * share;
+            let added = keep * source * share;
+            let light = added.r + added.g + added.b;
+            scattered += added;
+            moments += light * vec3<f32>(middle, middle * middle + FROXEL_PIECE_SPREAD, 1.0);
+            fog += tau * vec2<f32>(middle, 1.0);
             keep *= exp(-tau);
         }
     }
-    return vec4<f32>(scattered, keep);
+    return FroxelOut(vec4<f32>(scattered, keep), vec4<f32>(moments, select(0.5, fog.x / fog.y, fog.y > 0.0)));
 }
 
 fn cloud_density(p: vec3<f32>) -> f32 {

@@ -106,7 +106,7 @@ impl Air {
         if air.is_none() && froxels.is_none() {
             return self.atlas.take().is_some();
         }
-        let size = froxels.map_or(ATLAS, |f| [ATLAS[0].max(f[0]), ATLAS[1] + f[1]]);
+        let size = froxels.map_or(ATLAS, |f| [ATLAS[0].max(f[0]), ATLAS[1] + 2 * f[1]]);
         let rebind = self.atlas.as_ref().is_none_or(|a| a.2 != size);
         if rebind {
             let t = device.device.create_texture(&wgpu::TextureDescriptor {

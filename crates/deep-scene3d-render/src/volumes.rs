@@ -269,6 +269,7 @@ struct Targets {
 struct Cells {
     size: [u32; 2],
     view: wgpu::TextureView,
+    moments: wgpu::TextureView,
     sum_bind: wgpu::BindGroup,
 }
 
@@ -339,6 +340,7 @@ impl Pass {
             entries: &[
                 texture(0, wgpu::TextureSampleType::Float { filterable: false }),
                 uniform(1),
+                texture(2, wgpu::TextureSampleType::Float { filterable: false }),
             ],
         });
         let layout = |own: &wgpu::BindGroupLayout| {
@@ -354,7 +356,7 @@ impl Pass {
             Some(&layout(&own_layout)),
             module,
             ("sky_vs", &[]),
-            Some(("froxel_light_fs", &[target(CELLS, None)])),
+            Some(("froxel_light_fs", &[target(CELLS, None), target(CELLS, None)])),
             None,
         );
         let march = pipeline(
@@ -487,14 +489,17 @@ impl Pass {
     fn cells(&mut self, device: &Device, size: [u32; 2]) -> &Cells {
         if self.cells.as_ref().is_none_or(|c| c.size != size) {
             let d = &device.device;
-            let view = texture2d(
-                d,
-                FROXEL_PASS,
-                size,
-                CELLS,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            )
-            .create_view(&Default::default());
+            let made = || {
+                texture2d(
+                    d,
+                    FROXEL_PASS,
+                    size,
+                    CELLS,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                )
+                .create_view(&Default::default())
+            };
+            let (view, moments) = (made(), made());
             let sum_bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(NAMES[1]),
                 layout: &self.sum_layout,
@@ -507,11 +512,16 @@ impl Pass {
                         binding: 1,
                         resource: self.grid.as_entire_binding(),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 2,
+                        resource: wgpu::BindingResource::TextureView(&moments),
+                    },
                 ],
             });
             self.cells = Some(Cells {
                 size,
                 view,
+                moments,
                 sum_bind,
             });
         }
@@ -543,7 +553,7 @@ impl Pass {
         });
         let (light, sum) = (self.light.clone(), self.sum.clone());
         let c = self.cells(device, size);
-        let (cells, sum_bind) = (c.view.clone(), c.sum_bind.clone());
+        let (cells, moments, sum_bind) = (c.view.clone(), c.moments.clone(), c.sum_bind.clone());
         let (atlas, frame, lights, profiler) = (
             atlas.clone(),
             frame.clone(),
@@ -555,7 +565,7 @@ impl Pass {
             crate::timed(&profiler, FROXEL_PASS, encoder, |encoder, timestamps| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(FROXEL_PASS),
-                    color_attachments: &[Some(attach(&cells, true))],
+                    color_attachments: &[Some(attach(&cells, true)), Some(attach(&moments, true))],
                     timestamp_writes: timestamps,
                     ..Default::default()
                 });
@@ -571,8 +581,8 @@ impl Pass {
                 ..Default::default()
             });
             pass.uses(&sum);
-            pass.set_viewport(0.0, y0 as f32, size[0] as f32, size[1] as f32, 0.0, 1.0);
-            pass.set_scissor_rect(0, y0, size[0], size[1]);
+            pass.set_viewport(0.0, y0 as f32, size[0] as f32, 2.0 * size[1] as f32, 0.0, 1.0);
+            pass.set_scissor_rect(0, y0, size[0], 2 * size[1]);
             pass.set_bind_group(0, &sum_bind, &[]);
             pass.draw(0..3, 0..1);
         }))
