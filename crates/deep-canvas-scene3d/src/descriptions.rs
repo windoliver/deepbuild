@@ -36,6 +36,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "mesh.ribbon@1" => "a ribbon between two anchors along an arc or a curve, value × scale m wide, flat or round, its dashes marching from `from` to `to`",
         "cutaway@1" => "cuts the scene away past up to four planes to show what is inside",
         "instance@1" => "many copies of an item, placed by columns, a scatter or a logic item's rows",
+        "volume@1" => "fog that takes the light, a cloud layer, baked smoke or a data grid, drawn as a volume",
         "effect@1" => "a GPU effect anchored in the scene: flare, depth of field, plumes, arcs or airflow",
         "test.attrs@1" => "a fixture box carrying the attributes its params list, for test builds",
         "arch.wall@1" => "a wall between two points, with thickness and height, cut by its openings",
