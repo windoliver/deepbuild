@@ -16,6 +16,8 @@ pub mod codecs;
 mod dynamic;
 #[cfg(feature = "gpui")]
 pub mod gpui;
+#[cfg(feature = "shell")]
+pub mod shell;
 pub mod imageops;
 pub mod metadata;
 mod reader;

@@ -5,26 +5,63 @@ use std::sync::Arc;
 use crate::bands::Band;
 
 use super::color::Hsla;
-use super::geometry::{Bounds, Corners, Edges, Pixels, Point};
+use super::geometry::{Bounds, Corners, DevicePixels, Edges, Pixels, Point, Size};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct RenderImage {
     pub id: u64,
+    frames: Vec<ImageFrame>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImageFrame {
     pub width: u32,
     pub height: u32,
-    pub rgba: Arc<[u8]>,
+    pub bgra: Vec<u8>,
+}
+
+impl ImageFrame {
+    pub fn new(width: u32, height: u32, bgra: Vec<u8>) -> ImageFrame {
+        ImageFrame {
+            width,
+            height,
+            bgra,
+        }
+    }
+}
+
+impl PartialEq for RenderImage {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
 }
 
 impl RenderImage {
-    pub fn new(width: u32, height: u32, rgba: impl Into<Arc<[u8]>>) -> RenderImage {
+    pub fn new(frames: impl IntoIterator<Item = ImageFrame>) -> RenderImage {
         use std::sync::atomic::{AtomicU64, Ordering};
         static NEXT: AtomicU64 = AtomicU64::new(1);
         RenderImage {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
-            width,
-            height,
-            rgba: rgba.into(),
+            frames: frames.into_iter().collect(),
         }
+    }
+
+    pub fn as_bytes(&self, frame_index: usize) -> Option<&[u8]> {
+        self.frames.get(frame_index).map(|f| f.bgra.as_slice())
+    }
+
+    pub fn size(&self, frame_index: usize) -> Size<DevicePixels> {
+        self.frames
+            .get(frame_index)
+            .map(|f| Size {
+                width: DevicePixels(f.width as i32),
+                height: DevicePixels(f.height as i32),
+            })
+            .unwrap_or_default()
+    }
+
+    pub fn frame_count(&self) -> usize {
+        self.frames.len()
     }
 }
 

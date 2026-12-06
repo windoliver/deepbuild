@@ -4227,6 +4227,10 @@
           "spec": "^1",
           "why": "Issue #4370: a buffer's bytes read as pixels without a copy; already in the tree."
         },
+        "deep-shell": {
+          "spec": "* path=../deep-shell",
+          "why": "Issue #4382: behind the `shell` feature only, deep-shell's picture frame, which replaces GPUI's as each crate leaves gpui-kit."
+        },
         "gpui-kit": {
           "spec": "* git+https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba",
           "why": "Issue #4454: behind the `gpui` feature only, GPUI's own picture and frame types, which the vendored gpui re-exports, so no workspace crate names image@0.25."

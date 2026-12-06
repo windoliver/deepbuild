@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::ops::Range;
+use std::sync::{Arc, Weak};
 
 use deep_text::{Atlas, PAGE};
 use wgpu::util::DeviceExt;
@@ -91,7 +92,7 @@ pub struct Renderer {
     atlas_seen: Vec<(u32, u64)>,
     sampler: wgpu::Sampler,
     blank: wgpu::BindGroup,
-    images: HashMap<u64, wgpu::BindGroup>,
+    images: HashMap<u64, (Weak<RenderImage>, wgpu::BindGroup)>,
     surfaces: HashMap<u64, wgpu::BindGroup>,
     pub glyphs_left_out: u64,
 }
@@ -315,39 +316,39 @@ impl Renderer {
         self.surfaces.remove(&id);
     }
 
-    pub fn drop_image(&mut self, id: u64) {
-        self.images.remove(&id);
-    }
-
-    fn upload_image(&mut self, image: &RenderImage) {
+    fn upload_image(&mut self, image: &Arc<RenderImage>) {
         if self.images.contains_key(&image.id) {
             return;
         }
+        let Some(bgra) = image.as_bytes(0) else {
+            return;
+        };
+        let size = image.size(0);
         let texture = self.device.create_texture_with_data(
             &self.queue,
             &wgpu::TextureDescriptor {
                 label: Some("deep-shell ui image"),
                 size: wgpu::Extent3d {
-                    width: image.width.max(1),
-                    height: image.height.max(1),
+                    width: (size.width.0 as u32).max(1),
+                    height: (size.height.0 as u32).max(1),
                     depth_or_array_layers: 1,
                 },
                 mip_level_count: 1,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
+                format: wgpu::TextureFormat::Bgra8Unorm,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             },
             wgpu::util::TextureDataOrder::LayerMajor,
-            &image.rgba,
+            bgra,
         );
         let group = picture_group(
             &self.device,
             &self.picture_layout,
             &texture.create_view(&Default::default()),
         );
-        self.images.insert(image.id, group);
+        self.images.insert(image.id, (Arc::downgrade(image), group));
     }
 
     pub fn upload_atlas(&mut self, atlas: &Atlas) {
@@ -410,6 +411,7 @@ impl Renderer {
         damage: Option<&[Bounds<Pixels>]>,
         clear: Hsla,
     ) {
+        self.images.retain(|_, (image, _)| image.strong_count() > 0);
         let device_rect = |b: &Bounds<Pixels>| {
             [
                 b.origin.x.0 * scale,
@@ -619,7 +621,7 @@ impl Renderer {
                         }
                         Op::Picture(key, index) => {
                             let group = match key {
-                                PictureKey::Image(id) => self.images.get(id),
+                                PictureKey::Image(id) => self.images.get(id).map(|(_, g)| g),
                                 PictureKey::Surface(id) => self.surfaces.get(id),
                             };
                             let Some(group) = group else {

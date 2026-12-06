@@ -2566,6 +2566,7 @@ name = "deep-pixels"
 version = "0.0.0"
 dependencies = [
  "bytemuck",
+ "deep-shell",
  "gpui-kit",
  "png",
  "zune-core",
