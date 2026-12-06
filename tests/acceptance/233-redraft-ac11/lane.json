@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and timing: both files build deep-show with cargo into this checkout's target/, debug and release, and frame-time.test.ts times a math@1 document's frames against its hand-written expansion's, judged on each run's idle cores", "timed": ["frame-time.test.ts"] }

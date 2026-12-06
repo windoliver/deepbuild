@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/frames.rs": [
+    {
+      "find": ["        if self.scenario.pack_planted.as_deref() == Some(crate::math_twins::EXPANDS_EACH_FRAME) {"],
+      "wrong": ["        if self.scenario.pack_planted.as_deref() != Some(crate::math_twins::EXPANDS_EACH_FRAME) {"]
+    }
+  ]
+}
