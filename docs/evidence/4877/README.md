@@ -25,6 +25,7 @@ A probe in a worker thread, at load 50, watched 12 empty folders and timed two t
 |---|---|---|
 | base `c228d141b` | 45.9 | 13000 ms |
 | change | 35.5 | 2734 ms |
+| change merged with main `f53b38294` | 39.7 | 3084 ms |
 
 That is under half the hub's 20 s window. Each is one reading under a test grant.
 
