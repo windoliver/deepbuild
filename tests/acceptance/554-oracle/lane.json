@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: synctest.test.ts builds deep-show with the full set and the #544 assembler with cargo, copies deep-show out of target/ and plays five matches in process over the test relay", "slow": ["synctest.test.ts"] }
