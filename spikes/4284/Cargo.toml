@@ -1,0 +1,24 @@
+[package]
+name = "spike-4284"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[workspace]
+members = [".", "fixed"]
+
+[dependencies]
+spike-4284-fixed = { path = "fixed" }
+deep-physics-rapier = { path = "../../crates/deep-physics-rapier" }
+deep-canvas-physics = { path = "../../crates/deep-canvas-physics" }
+deep-logic = { path = "../../crates/deep-logic" }
+deep-canvas-sandbox = { path = "../../crates/deep-canvas-sandbox" }
+rapier3d = { version = "=0.36.1", default-features = false, features = ["dim3", "f32", "std", "enhanced-determinism", "serde-serialize"] }
+bincode = "1"
+base64 = "0.22"
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+wat = "=1.258.3"
+
+[profile.release]
+opt-level = 3
