@@ -265,7 +265,7 @@ impl Ring {
         }
     }
 
-    /// It and every buffer committed before it completed (ADR 0083): their retiring slots free.
+    /// It and every buffer committed before it completed (ADR 0084): their retiring slots free.
     pub fn completed(&mut self, buffer: u64, gpu_ns: u64) {
         let Some(at) = self
             .unfinished_in_commit_order

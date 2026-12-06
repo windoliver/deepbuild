@@ -1,4 +1,4 @@
-# 0083: GPU surface slots free in GPUI's commit order and show renders in the order they began
+# 0084: GPU surface slots free in GPUI's commit order and show renders in the order they began
 
 Status: accepted (#3930).
 
