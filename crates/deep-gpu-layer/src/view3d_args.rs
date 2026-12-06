@@ -136,6 +136,7 @@ pub(crate) struct Prepared {
     pub(crate) operators: Value,
     pub(crate) shown: Vec<Shown>,
     pub(crate) bakes: crate::probes::Bakes,
+    pub(crate) breakables: Map<String, Value>,
 }
 
 pub(crate) struct Shown {
@@ -988,7 +989,8 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
         return Err(json!({"code": "refused", "issues": broken}));
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
-    crate::physics::bake(&mut args.doc, &call["tracks"], &args.assets)?;
+    let evidence = call["evidence"].as_str().map(std::path::Path::new);
+    let breakables = crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
     let operators = crate::particles::refuse(app, call, &mut args.doc)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
@@ -1006,6 +1008,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
         operators,
         shown,
         bakes,
+        breakables,
     };
     let played = view3d::play(app, out, prepared, sub).map_err(Value::from)?;
     let mut reply = played.reply();

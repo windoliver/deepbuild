@@ -11,7 +11,16 @@ pub mod air;
 mod albedo;
 pub mod ao;
 mod backdrop;
+mod band_masks;
 pub mod captures;
+/// The shadow maps' pipelines for each caster kind the frame draws into them (#432, #2888):
+/// the opaque and mask-alpha casters', for the sun's maps and the local maps, each made the first
+/// time a frame casts that kind and named by its casters and maps; none before a kind casts with
+/// no pipeline yet (#2657). The planted warms_view_only's warm-up leaves them to the first frame.
+/// `shadow_pipeline` makes a shadow map's pipeline: the solids' vertex stage under a light's clip
+/// matrix, depth only, nearest the light kept, with what lies past its near and far planes clamped
+/// where the device can (`fs`, its fragment stage, only discards).
+mod casters;
 mod clear;
 pub mod clouds;
 mod cover;
@@ -67,25 +76,26 @@ mod ties;
 mod tint;
 mod tone;
 pub mod water;
+use band_masks::mask_dump_source;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex, MutexGuard};
 
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::gpu;
 use deep_canvas_scene3d::label::{half_fraction, PAGE, PAGES};
 use deep_canvas_scene3d::light::{self, AlphaMode, LightKind, SHADED};
 use deep_canvas_scene3d::look::{Look3, ToneMap};
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
-use deep_canvas_scene3d::{clusters, cut};
+use deep_canvas_scene3d::{clusters, cut, gpu};
 use deep_gpu::degradations::{Bundle, Bundled as _, Pipelined as _};
 use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surface::FORMAT};
 
 use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
+use crate::casters::shadow_pipeline;
 use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, passes as diag_passes, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
@@ -125,6 +135,8 @@ pub const FORWARD_FAR: f64 = 10_000.0;
 
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("side_passes.wgsl"),
+    include_str!("lines.wgsl"),
     include_str!("cycle.wgsl"),
     include_str!("area.wgsl"),
     include_str!("scene3d_labels_sky.wgsl"),
@@ -157,13 +169,6 @@ fn shader(planted: &Planted) -> String {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
     captures::planted_source(source, planted.captures)
-}
-
-/// #425's band masks out of the scene's shader, with the mask dump's stages.
-fn mask_dump_source(scene: &str) -> Option<String> {
-    let start = scene.find("// Issue #425: a band's mask")?;
-    let end = scene.find("// End of #425's band masks.")?;
-    Some(format!("{}\n{MASK_DUMP}", &scene[start..end]))
 }
 
 deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;
@@ -1036,49 +1041,6 @@ pub(crate) fn target(
         format,
         blend,
         write_mask: wgpu::ColorWrites::ALL,
-    })
-}
-
-/// A shadow map's pipeline: the solids' vertex stage under a light's clip matrix, depth only,
-/// nearest the light kept, with what lies past its near and far planes clamped where the device
-/// can (`fs`, its fragment stage, only discards).
-pub(crate) fn shadow_pipeline(
-    d: &deep_gpu::counted::Wgpu,
-    label: &str,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    (vs, buffers): (&str, &[Option<wgpu::VertexBufferLayout>]),
-    fs: &str,
-) -> wgpu::RenderPipeline {
-    d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some(vs),
-            compilation_options: Default::default(),
-            buffers,
-        },
-        primitive: wgpu::PrimitiveState {
-            unclipped_depth: d.features().contains(wgpu::Features::DEPTH_CLIP_CONTROL),
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: shadow::FORMAT,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Less),
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(fs),
-            compilation_options: Default::default(),
-            targets: &[],
-        }),
-        multiview_mask: None,
-        cache: None,
     })
 }
 
@@ -4090,112 +4052,6 @@ impl Renderer {
             }
         };
         self.log_new();
-    }
-
-    /// The shadow maps' pipelines for each caster kind the frame draws into them (#432): the
-    /// opaque casters' and the mask-alpha casters', each made the first time a frame casts that
-    /// kind, named by its casters and the maps it draws into. The planted warms_view_only's
-    /// warm-up leaves them to the first frame.
-    #[doc(hidden)]
-    pub fn ensure_casters(&mut self, device: &Device, scene: &Scene) {
-        let mask = |s: &Solid| {
-            s.material
-                .as_ref()
-                .is_some_and(|m| m.alpha_mode == AlphaMode::Mask)
-        };
-        let casting = || {
-            scene
-                .layers
-                .iter()
-                .flat_map(|l| &l.solids)
-                .filter(|s| s.cast_shadow)
-        };
-        self.mask_casts = casting().any(mask);
-        let sun_maps = scene.sun.as_ref().is_some_and(|s| s.shadow)
-            && (!self.cascaded.list.is_empty() || self.shadow.clip.is_some());
-        let wanted = [sun_maps, !self.locals.list.is_empty()];
-        let has =
-            |p: &[Option<wgpu::RenderPipeline>; 2]| (0..2).all(|k| !wanted[k] || p[k].is_some());
-        let made = (has(&self.shadow.pipeline), has(&self.shadow.mask));
-        let any = self
-            .shadow
-            .pipeline
-            .iter()
-            .chain(&self.shadow.mask)
-            .any(Option::is_some);
-        if self.planted.casters_once_any && any {
-            return;
-        }
-        // #2657: nothing is built before a kind is found that casts and has no pipeline yet, so a
-        // frame whose kinds all have theirs allocates nothing here.
-        let wants = |kind_mask: bool, made: bool| !made && casting().any(|s| mask(s) == kind_mask);
-        if !wants(false, made.0) && !wants(true, made.1) {
-            return;
-        }
-        let mut maps: Vec<String> = Vec::new();
-        if let Some(sun) = scene.sun.as_ref().filter(|s| s.shadow) {
-            if !self.cascaded.list.is_empty() {
-                maps.push(format!("{}/cascades", sun.id));
-            } else if self.shadow.clip.is_some() {
-                maps.push(format!("{}/shadow", sun.id));
-            }
-        }
-        for m in &self.locals.list {
-            if let Some(l) = scene.lights.get(m.light) {
-                if !maps.contains(&l.id) {
-                    maps.push(l.id.clone());
-                }
-            }
-        }
-        if maps.is_empty() || (self.log.warming && !self.warm_shadows) {
-            return;
-        }
-        let target = maps.join(", ");
-        for kind_mask in [false, true] {
-            let made = if kind_mask { made.1 } else { made.0 };
-            let casters: Vec<&Solid> = casting().filter(|s| mask(s) == kind_mask).collect();
-            if made || casters.is_empty() {
-                continue;
-            }
-            let (name, fs) = if kind_mask {
-                (
-                    "scene3d.shadow_mask",
-                    ["shadow_mask_fs", "local_shadow_mask_fs"],
-                )
-            } else {
-                (SHADOW_PASS, ["shadow_fs", "local_shadow_fs"])
-            };
-            let module = &self.scene_module;
-            let layout = &self.families.draw_layout;
-            let slots = if kind_mask {
-                &mut self.shadow.mask
-            } else {
-                &mut self.shadow.pipeline
-            };
-            for (k, slot) in slots.iter_mut().enumerate() {
-                if wanted[k] && slot.is_none() {
-                    *slot = Some(shadow_pipeline(
-                        &device.device,
-                        name,
-                        layout,
-                        module,
-                        ("mesh_vs", &mesh_buffers()),
-                        fs[k],
-                    ));
-                }
-            }
-            let mut sets: Vec<&str> = casters.iter().map(|s| created::caster_set(s)).collect();
-            sets.sort_unstable();
-            sets.dedup();
-            let items = casters
-                .iter()
-                .map(|s| created::item_of(&s.id).to_string())
-                .collect();
-            self.made_for
-                .insert(name, (items, sets.join(","), target.clone()));
-            self.compiled += 1;
-            self.names.push(name);
-        }
     }
 
     /// Logs each pipeline compiled since the last call, with what it was made for (#432).
