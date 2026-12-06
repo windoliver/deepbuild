@@ -309,3 +309,30 @@ export function fogLinear({ root, release, once, runs }) {
     rmSync(dir, { recursive: true, force: true });
   }
 }
+
+export function showpieceLight({ root, release, once, runs }) {
+  const fingerprint = release('deep-gpu-layer', 'deep-gpu');
+  const castle = JSON.parse(readFileSync(join(root, 'packs/examples/castle.json'), 'utf8'));
+  const look = JSON.parse(readFileSync(join(root, 'packs/examples/castle.look.json'), 'utf8'));
+  Object.values(castle.items).find((i) => i.kind === 'sky@1').params.atmosphere = 'physical';
+  castle.light_policy = { soft: { method: 'pcss' }, contact: { length: 0.3, samples: 16 } };
+  const probe = (id, pos, size, order) => ({ id, name: id, kind: 'light.probe@1', order, params: { type: 'reflection', size }, at: { pos } });
+  castle.items.court = probe('court', [0, 3, 0], [12, 6, 12], 'z0');
+  castle.items.hall = probe('hall', [0, 6, 0], [6, 12, 6], 'z1');
+  const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
+  try {
+    const doc = join(dir, 'castle-light.json');
+    writeFileSync(doc, JSON.stringify(castle));
+    const measured = runs(() => {
+      const drawn = once('deep-gpu', ['run'], { out: dir, calls: [{ call: 'view3d', doc, look, size: castle.size, packs: [join(root, 'packs', 'composites-1.0.0')], frames: 300, fps: 30, timings: true }] });
+      if (drawn.ok !== true || drawn.replies[0]?.code) throw Error(`deep-gpu answered ${JSON.stringify(drawn).slice(0, 1500)}`);
+      const [first, ...rest] = drawn.replies[0].frames;
+      const passes = first.passes_ms ?? {};
+      const captures = Object.entries(passes).filter(([k]) => k.startsWith('scene3d.probe_capture.')).map(([, ms]) => ms);
+      return { showpiece_gpu_p50_ms: p50(rest.slice(1).map((f) => f.gpu_ms)), atmosphere_tables_ms: passes['scene3d.atmosphere_tables'] ?? null, capture_max_ms: captures.length ? Math.max(...captures) : null };
+    });
+    console.log(JSON.stringify({ task: 'canvas-showpiece-light', fingerprint, runs: measured }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}

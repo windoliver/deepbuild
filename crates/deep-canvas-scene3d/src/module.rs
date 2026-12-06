@@ -75,6 +75,7 @@ pub const CASCADE_PASS: &str = "scene3d.cascade";
 /// One face of a local light's shadow map (#446; Light policy: local shadows), by the shadow
 /// pass's steps.
 pub const LOCAL_SHADOW_PASS: &str = "scene3d.local_shadow";
+pub const COLORED_PASS: &str = "scene3d.colored";
 /// Instancers above 256 elements culled per view and per shadow map on the GPU (#484; Instance
 /// `instance@1`), the core's own compute pass before the frame's draws.
 pub const CULL_PASS: &str = "scene3d.cull";
@@ -97,7 +98,7 @@ pub const OBJECT_ID_PASS: &str = "scene3d.object_id";
 /// times the world point (#200).
 pub const SHADOW_STEPS: &[&str] = &["camera@1", "compose@1", "dot@1", "add@1", "mul@1"];
 /// The steps the object-ID writes compile from: the pick ID selected where coverage is at least
-/// one half (scene3d.wgsl's `line_fs`, `point_fs` and `text_fs`).
+/// one half (lines.wgsl's `line_fs`, scene3d_labels_sky.wgsl's `point_fs` and `text_fs`).
 pub const OBJECT_ID_STEPS: &[&str] = &["ge@1", "select@1"];
 
 fn manifest() -> Manifest {
@@ -611,6 +612,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     r.pass(CASCADE_PASS, "shadows").pass_steps(SHADOW_STEPS);
     r.pass(LOCAL_SHADOW_PASS, "shadows")
         .pass_steps(SHADOW_STEPS);
+    r.pass(COLORED_PASS, "shadows").pass_steps(SHADOW_STEPS);
     r.pass(OBJECT_ID_PASS, "geometry")
         .pass_steps(OBJECT_ID_STEPS);
     r.pass(MIRROR_PASS, "geometry");

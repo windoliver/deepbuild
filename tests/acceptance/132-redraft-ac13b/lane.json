@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts runs the physics-breakable task's release timings of the 300-piece wall and the 15-body dummy on a reference Mac at rest, after debug bakes of the 300-piece wall under both loadings", "timed": ["budgets.test.ts"], "slow": ["budgets.test.ts"] }

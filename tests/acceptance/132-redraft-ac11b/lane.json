@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and cargo; the test builds deep-physics and deep-gpu with cargo and draws the breaking wall's frames on the Metal GPU through deep-gpu run", "slow": ["source-then-pieces.test.ts"] }
