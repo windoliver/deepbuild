@@ -33,6 +33,7 @@ fn mix(seed: u64, n: u64) -> u64 {
 /// step, what its modules made at each step, its record's track and how its match ended.
 struct Left {
     hashes: BTreeMap<i64, u64>,
+    parts: BTreeMap<i64, Vec<(String, String, u64)>>,
     made: BTreeMap<i64, Value>,
     track: Vec<Value>,
     end: Option<End>,
@@ -45,7 +46,9 @@ fn left<S: Stepper>(played: &mut Played<S>) -> Vec<Left> {
         .iter_mut()
         .map(|c| {
             let settled = c.settled();
+            let parts = (0..settled).filter_map(|k| Some((k, c.parts_at(k)?.clone())));
             Left {
+                parts: parts.collect(),
                 hashes: c
                     .hashes()
                     .into_iter()
@@ -74,6 +77,26 @@ fn first_apart<V: PartialEq>(a: &BTreeMap<i64, V>, b: &BTreeMap<i64, V>) -> Opti
         .copied()
         .filter(|k| a.get(k) != b.get(k))
         .min()
+}
+
+fn field_apart(
+    a: Option<&Vec<(String, String, u64)>>,
+    b: Option<&Vec<(String, String, u64)>>,
+) -> Option<(String, String)> {
+    let (a, b) = (a?, b?);
+    let theirs: BTreeMap<(&str, &str), u64> =
+        b.iter().map(|(m, f, h)| ((m.as_str(), f.as_str()), *h)).collect();
+    let mine: BTreeMap<(&str, &str), u64> =
+        a.iter().map(|(m, f, h)| ((m.as_str(), f.as_str()), *h)).collect();
+    let apart: Vec<(&str, &str)> = mine
+        .keys()
+        .chain(theirs.keys())
+        .filter(|k| mine.get(*k) != theirs.get(*k))
+        .copied()
+        .collect();
+    let first = (apart.iter().find(|(_, f)| f.contains(".pages.")))
+        .or_else(|| apart.first())?;
+    Some((first.0.to_string(), first.1.to_string()))
 }
 
 /// #553: the kind of the first occurrence row one of two steps' `made` holds and the other
@@ -180,10 +203,10 @@ pub fn rollback<S: Stepper>(
             make,
         )?;
         let got = left(&mut held);
-        let mut fail = |copy: u8, step: Option<i64>, kind: Option<Value>, what: String| {
+        let mut fail = |copy: u8, step: Option<i64>, more: Option<Value>, what: String| {
             let mut f = json!({"schedule": name, "copy": copy, "step": step, "what": what});
-            if let Some(kind) = kind {
-                f["kind"] = kind;
+            for (k, v) in more.as_ref().and_then(Value::as_object).into_iter().flatten() {
+                f[k] = v.clone();
             }
             failures.push(f);
         };
@@ -212,14 +235,26 @@ pub fn rollback<S: Stepper>(
                 );
             }
             if let Some(step) = first_apart(&a.hashes, &b.hashes) {
-                fail(
-                    me,
-                    Some(step),
-                    None,
-                    format!(
-                        "copy {me}'s full-state hash at match step {step} isn't the on-time run's"
-                    ),
+                let what = format!(
+                    "copy {me}'s full-state hash at match step {step} isn't the on-time run's"
                 );
+                match field_apart(a.parts.get(&step), b.parts.get(&step)) {
+                    Some((module, field)) => {
+                        let page = field
+                            .rsplit_once(".pages.")
+                            .and_then(|(_, n)| n.parse::<u32>().ok());
+                        let named = match page {
+                            Some(n) => format!("{what}: its page map entry for page {n} differs"),
+                            None => format!("{what}: {module} field {field} differs"),
+                        };
+                        let mut more = json!({"field": field});
+                        if let Some(n) = page {
+                            more["page"] = json!(n);
+                        }
+                        fail(me, Some(step), Some(more), named);
+                    }
+                    None => fail(me, Some(step), None, what),
+                }
             }
             if let Some(step) = first_apart(&a.made, &b.made) {
                 // #553: an occurrence the copy keeps or lacks there is named by its kind.
@@ -227,7 +262,7 @@ pub fn rollback<S: Stepper>(
                     Some(kind) => {
                         let named = kind.as_str().unwrap_or("unnamed");
                         let what = format!("copy {me} keeps another {named} occurrence at step {step} than the on-time run");
-                        fail(me, Some(step), Some(kind), what);
+                        fail(me, Some(step), Some(json!({"kind": kind})), what);
                     }
                     None => fail(me, Some(step), None, format!("copy {me} keeps an occurrence, a step hash or a checkpoint at step {step} that the on-time run doesn't")),
                 }

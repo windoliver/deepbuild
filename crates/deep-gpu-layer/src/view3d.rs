@@ -219,6 +219,7 @@ pub(crate) fn play(
         };
         std::fs::read(assets.get(sha)?).ok()
     };
+    let fn_rows = crate::particles::light_fn::rows(&args.doc, &args.call, &read, app.planted)?;
     // Each import's report; every image's path by hash for the decode worker and paper (#1871).
     let mut map_paths = args.assets.clone();
     // #428's planted import: dispersion dropped from each report and drawn as 0.
@@ -1651,9 +1652,7 @@ pub(crate) fn play(
             if drawn.counts.fragments_capped {
                 row.notice(Notice::FragmentsCapped(drawn.counts.fragments));
             }
-            for (op, t) in &drawn.counts.light_response_range {
-                row.notice(Notice::LightResponseRange(op.clone(), *t));
-            }
+            row.operator_notices(&drawn.counts, fn_rows.as_ref());
             let c = &drawn.counts;
             if c.lights_left_out != left_out || c.shadows_dropped != dropped {
                 left_out.clone_from(&c.lights_left_out);
@@ -1705,29 +1704,14 @@ pub(crate) fn play(
                 &mut row, app, out, &args, &drawn, &choices, capture, noop,
             )?;
             if velocity_on {
-                let rows: Vec<serde_json::Value> = session3::motion_targets(app)
-                    .into_iter()
-                    .map(|(target, size, device_bytes)| {
-                        serde_json::json!({"target": target, "size": size, "device_bytes": device_bytes})
-                    })
-                    .collect();
-                row.put("motion_targets", rows);
+                view3d_reply::motion_targets(&mut row, app);
             }
             row.probes(app, &args, &probes_shown, &evaluated)?;
-            if let Some((gpu_ms, passes)) = &drawn.timing {
-                let fx_size = match args.surface.scale < 1.0 {
-                    true => surface::scaled(size, args.surface.scale),
-                    false => size,
-                };
-                let effects_declared = lock(&fx).declared_ms(fx_size);
-                row.timing(
-                    (*gpu_ms, cpu_ms, passes),
-                    &drawn.declared,
-                    &effects_declared,
-                    op_declared,
-                );
-                view3d_reply::fill_lights(&mut row, &drawn);
-            }
+            let fx_size = match args.surface.scale < 1.0 {
+                true => surface::scaled(size, args.surface.scale),
+                false => size,
+            };
+            view3d_reply::timed(&mut row, &drawn, &fx, fx_size, cpu_ms, op_declared);
             if !clicks.is_empty() {
                 let ids = drawn.targets.as_ref().map(|(_, ids)| ids.as_slice());
                 let answered: Vec<_> = clicks
