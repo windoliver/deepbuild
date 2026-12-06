@@ -13,7 +13,9 @@ struct AirParams {
 
 @group(0) @binding(0) var<uniform> air: AirParams;
 @group(1) @binding(0) var transmittance_t: texture_2d<f32>;
+@group(1) @binding(1) var transmittance_s: sampler;
 @group(2) @binding(0) var multi_t: texture_2d<f32>;
+@group(2) @binding(1) var multi_s: sampler;
 
 const PI: f32 = 3.14159265358979;
 const TRANSMITTANCE: vec2<u32> = vec2<u32>(256u, 64u);
@@ -85,17 +87,6 @@ fn optical_depth(r: f32, alt: f32, mu: f32) -> vec3<f32> {
     return tau;
 }
 
-fn bilinear(t: texture_2d<f32>, size: vec2<u32>, uv: vec2<f32>) -> vec3<f32> {
-    let s = vec2<f32>(size);
-    let p = clamp(clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)) * s - 0.5, vec2<f32>(0.0), s - 1.0);
-    let p0 = vec2<u32>(floor(p));
-    let p1 = min(p0 + 1u, size - 1u);
-    let f = p - floor(p);
-    let a = mix(textureLoad(t, p0, 0).rgb, textureLoad(t, vec2<u32>(p1.x, p0.y), 0).rgb, f.x);
-    let b = mix(textureLoad(t, vec2<u32>(p0.x, p1.y), 0).rgb, textureLoad(t, p1, 0).rgb, f.x);
-    return mix(a, b, f.y);
-}
-
 fn transmittance(rp: f32, alt: f32, mu: f32) -> vec3<f32> {
     let t = height();
     let b = bottom();
@@ -106,7 +97,8 @@ fn transmittance(rp: f32, alt: f32, mu: f32) -> vec3<f32> {
     let d = to_top(r, a, mu);
     let dmin = t - a;
     let dmax = rho + h;
-    return bilinear(transmittance_t, TRANSMITTANCE, vec2<f32>((d - dmin) / max(dmax - dmin, 1e-3), rho / h));
+    let uv = vec2<f32>((d - dmin) / max(dmax - dmin, 1e-3), rho / h);
+    return textureSampleLevel(transmittance_t, transmittance_s, clamp(uv, vec2<f32>(0.0), vec2<f32>(1.0)), 0.0).rgb;
 }
 
 fn sun_seen(rp: f32, alt: f32, mu_s: f32) -> vec3<f32> {
@@ -117,7 +109,8 @@ fn sun_seen(rp: f32, alt: f32, mu_s: f32) -> vec3<f32> {
 }
 
 fn multi(alt: f32, mu_s: f32) -> vec3<f32> {
-    return bilinear(multi_t, MULTI, vec2<f32>(0.5 * (mu_s + 1.0), alt / height())) * air.planet.z;
+    let uv = clamp(vec2<f32>(0.5 * (mu_s + 1.0), alt / height()), vec2<f32>(0.0), vec2<f32>(1.0));
+    return textureSampleLevel(multi_t, multi_s, uv, 0.0).rgb * air.planet.z;
 }
 
 @fragment
@@ -139,53 +132,89 @@ fn transmittance_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     return vec4<f32>(exp(-optical_depth(r, alt, mu)), 1.0);
 }
 
+const DIRS: u32 = 8u;
+
+struct Gathered {
+    @location(0) lum: vec4<f32>,
+    @location(1) f: vec4<f32>,
+}
+
+@group(3) @binding(0) var gathered_lum: texture_2d<f32>;
+@group(3) @binding(1) var gathered_f: texture_2d<f32>;
+
 @fragment
-fn multi_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
-    let mu_s = 2.0 * pos.x / f32(MULTI.x) - 1.0;
-    let alt = height() * pos.y / f32(MULTI.y);
+fn multi_dir_fs(@builtin(position) pos: vec4<f32>) -> Gathered {
+    let p = vec2<u32>(pos.xy);
+    let cell = p / DIRS;
+    let dir = p % DIRS;
+    let mu_s = 2.0 * (f32(cell.x) + 0.5) / f32(MULTI.x) - 1.0;
+    let alt = height() * (f32(cell.y) + 0.5) / f32(MULTI.y);
     let r = bottom() + alt;
     let sun = vec3<f32>(sqrt(max(1.0 - mu_s * mu_s, 0.0)), mu_s, 0.0);
-    const DIRS: u32 = 8u;
     const STEPS: u32 = 20u;
     let iso = 1.0 / (4.0 * PI);
+    let theta = PI * (f32(dir.x) + 0.5) / f32(DIRS);
+    let phi = 2.0 * PI * (f32(dir.y) + 0.5) / f32(DIRS);
+    let d = vec3<f32>(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
+    let mu = d.y;
+    let ground = to_ground(r, alt, mu);
+    let dist = select(to_top(r, alt, mu), ground, ground >= 0.0);
+    let dx = dist / f32(STEPS);
+    var through = vec3<f32>(1.0);
+    var lum = vec3<f32>(0.0);
+    var f = vec3<f32>(0.0);
+    for (var s = 0u; s < STEPS; s++) {
+        let x = dx * (f32(s) + 0.5);
+        let q = along(r, alt, mu, x);
+        let up = vec3<f32>(d.x * x, r + d.y * x, d.z * x) / q.x;
+        let sc = scattering(q.y);
+        let ext = extinction(q.y);
+        let ts = sun_seen(q.x, q.y, dot(up, sun));
+        let scat = sc.rgb + sc.w;
+        let step_t = exp(-ext * dx);
+        let integ = select(vec3<f32>(dx), (1.0 - step_t) / ext, ext > vec3<f32>(0.0));
+        lum += through * scat * ts * iso * integ;
+        f += through * scat * integ;
+        through *= step_t;
+    }
+    if ground >= 0.0 {
+        let q = along(r, alt, mu, ground);
+        let up = vec3<f32>(d.x * ground, r + d.y * ground, d.z * ground) / q.x;
+        let n_s = max(dot(up, sun), 0.0);
+        lum += through * transmittance(q.x, q.y, n_s) * n_s * air.albedo.rgb / PI;
+    }
+    let w = sin(theta) * PI / f32(DIRS) * 2.0 * PI / f32(DIRS) * iso;
+    var out: Gathered;
+    out.lum = vec4<f32>(lum * w, 1.0);
+    out.f = vec4<f32>(f * w, 1.0);
+    return out;
+}
+
+@fragment
+fn multi_rows_fs(@builtin(position) pos: vec4<f32>) -> Gathered {
+    let p = vec2<u32>(pos.xy);
+    var lum = vec3<f32>(0.0);
+    var f = vec3<f32>(0.0);
+    for (var k = 0u; k < DIRS; k++) {
+        let q = vec2<u32>(p.x, p.y * DIRS + k);
+        lum += textureLoad(gathered_lum, q, 0).rgb;
+        f += textureLoad(gathered_f, q, 0).rgb;
+    }
+    var out: Gathered;
+    out.lum = vec4<f32>(lum, 1.0);
+    out.f = vec4<f32>(f, 1.0);
+    return out;
+}
+
+@fragment
+fn multi_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let p = vec2<u32>(pos.xy);
     var l2 = vec3<f32>(0.0);
     var fms = vec3<f32>(0.0);
-    for (var di = 0u; di < DIRS; di++) {
-        for (var dj = 0u; dj < DIRS; dj++) {
-            let theta = PI * (f32(di) + 0.5) / f32(DIRS);
-            let phi = 2.0 * PI * (f32(dj) + 0.5) / f32(DIRS);
-            let d = vec3<f32>(sin(theta) * cos(phi), cos(theta), sin(theta) * sin(phi));
-            let mu = d.y;
-            let ground = to_ground(r, alt, mu);
-            let dist = select(to_top(r, alt, mu), ground, ground >= 0.0);
-            let dx = dist / f32(STEPS);
-            var through = vec3<f32>(1.0);
-            var lum = vec3<f32>(0.0);
-            var f = vec3<f32>(0.0);
-            for (var s = 0u; s < STEPS; s++) {
-                let x = dx * (f32(s) + 0.5);
-                let q = along(r, alt, mu, x);
-                let up = vec3<f32>(d.x * x, r + d.y * x, d.z * x) / q.x;
-                let sc = scattering(q.y);
-                let ext = extinction(q.y);
-                let ts = sun_seen(q.x, q.y, dot(up, sun));
-                let scat = sc.rgb + sc.w;
-                let step_t = exp(-ext * dx);
-                let integ = select(vec3<f32>(dx), (1.0 - step_t) / ext, ext > vec3<f32>(0.0));
-                lum += through * scat * ts * iso * integ;
-                f += through * scat * integ;
-                through *= step_t;
-            }
-            if ground >= 0.0 {
-                let q = along(r, alt, mu, ground);
-                let up = vec3<f32>(d.x * ground, r + d.y * ground, d.z * ground) / q.x;
-                let n_s = max(dot(up, sun), 0.0);
-                lum += through * transmittance(q.x, q.y, n_s) * n_s * air.albedo.rgb / PI;
-            }
-            let w = sin(theta) * PI / f32(DIRS) * 2.0 * PI / f32(DIRS);
-            l2 += lum * w * iso;
-            fms += f * w * iso;
-        }
+    for (var k = 0u; k < DIRS; k++) {
+        let q = vec2<u32>(p.x * DIRS + k, p.y);
+        l2 += textureLoad(gathered_lum, q, 0).rgb;
+        fms += textureLoad(gathered_f, q, 0).rgb;
     }
     return vec4<f32>(l2 / max(1.0 - fms, vec3<f32>(1e-6)), 1.0);
 }
@@ -256,7 +285,7 @@ fn sky_view_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
 fn aerial_fs(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32> {
     let p = vec2<u32>(pos.xy) - vec2<u32>(0u, SKY_VIEW.y);
     let k = p.x / AERIAL.x;
-    let uv = (vec2<f32>(p.x % AERIAL.x, p.y) + 0.5) / vec2<f32>(AERIAL.xy);
+    let uv = (vec2<f32>(f32(p.x % AERIAL.x), f32(p.y)) + 0.5) / vec2<f32>(AERIAL.xy);
     let w = air.inverse_clip * vec4<f32>(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y, 0.5, 1.0);
     let d = normalize(w.xyz / w.w - air.eye.xyz);
     let slice = air.view.z * (f32(k) + 0.5) / f32(AERIAL.z);

@@ -3652,11 +3652,10 @@ impl Renderer {
                 &device.device,
                 SHADER,
                 layouts,
-                self.planted.forward_z,
+                &self.planted,
                 options,
                 self.families.samples,
                 o,
-                self.planted.colored,
             );
             if made.is_ok() {
                 self.compiled += 1;

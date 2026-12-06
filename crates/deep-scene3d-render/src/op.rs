@@ -309,12 +309,12 @@ pub(crate) fn compile(
     d: &deep_gpu::counted::Wgpu,
     scene: &str,
     groups: [&wgpu::BindGroupLayout; 4],
-    forward_z: bool,
+    planted: &crate::Planted,
     options: emit::Options,
     samples: u32,
     op: &SolidOp,
-    planted: crate::colored::Planted,
 ) -> Result<MatOp, String> {
+    let forward_z = planted.forward_z;
     let item = module::operator_of(&op.id, &op.item).ok_or("not a gpu.material@1 item")?;
     let refused = |issues: Vec<graph::Issue>| {
         let first = issues
@@ -487,7 +487,7 @@ pub(crate) fn compile(
             bind_group_layouts: &[Some(groups[0]), Some(groups[3]), None, Some(&inputs_layout)],
             immediate_size: 0,
         });
-        crate::colored::pipeline(d, &layout, &module, "op_colored_fs", planted)
+        crate::colored::pipeline(d, &layout, &module, "op_colored_fs", planted.colored)
     });
     if let Some(e) = scope.and_then(|s| block_on(s.pop())) {
         return Err(format!("the device rejects its pipeline: {e}"));

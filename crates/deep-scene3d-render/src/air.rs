@@ -23,6 +23,10 @@ pub const ATLAS: [u32; 2] = [
 pub const TINT_FORMAT: wgpu::TextureFormat = FORMAT;
 
 const TABLE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+const FILTERED: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const DIRS: usize = 8;
+const GATHERED: [usize; 2] = [MULTI[0] * DIRS, MULTI[1] * DIRS];
+const ROWS: [usize; 2] = [MULTI[0] * DIRS, MULTI[1]];
 const SOURCE: &str = include_str!("air.wgsl");
 
 deep_gpu::paired! { air_params: "air.wgsl", AirParams;
@@ -46,7 +50,11 @@ struct Kit {
     params: wgpu::BindGroup,
     through: (wgpu::TextureView, wgpu::BindGroup),
     multi: (wgpu::TextureView, wgpu::BindGroup),
+    gathered: ([wgpu::TextureView; 2], wgpu::BindGroup),
+    rows: ([wgpu::TextureView; 2], wgpu::BindGroup),
     transmittance_pipe: wgpu::RenderPipeline,
+    gather_pipe: wgpu::RenderPipeline,
+    rows_pipe: wgpu::RenderPipeline,
     multi_pipe: wgpu::RenderPipeline,
     sky_pipe: wgpu::RenderPipeline,
     aerial_pipe: wgpu::RenderPipeline,
@@ -62,18 +70,45 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
             wgpu::BufferBindingType::Uniform,
         )],
     });
+    let texture_entry = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::FRAGMENT,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2,
+            multisampled: false,
+        },
+        count: None,
+    };
     let table_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
         label: Some(label),
-        entries: &[wgpu::BindGroupLayoutEntry {
-            binding: 0,
-            visibility: wgpu::ShaderStages::FRAGMENT,
-            ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: false },
-                view_dimension: wgpu::TextureViewDimension::D2,
-                multisampled: false,
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
             },
-            count: None,
-        }],
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
+    let gathered_layout = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some(label),
+        entries: &[texture_entry(0), texture_entry(1)],
+    });
+    let sum_layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: Some(label),
+        bind_group_layouts: &[None, None, None, Some(&gathered_layout)],
+        immediate_size: 0,
     });
     let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
@@ -81,24 +116,27 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
     });
     let layouts = [1, 2, 3].map(|n| {
         let groups = [&uniform_layout, &table_layout, &table_layout];
-        let groups: Vec<Option<&wgpu::BindGroupLayout>> = groups[..n].iter().map(|g| Some(*g)).collect();
+        let groups: Vec<Option<&wgpu::BindGroupLayout>> =
+            groups[..n].iter().map(|g| Some(*g)).collect();
         d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some(label),
             bind_group_layouts: &groups,
             immediate_size: 0,
         })
     });
-    let pipe = |layout: &wgpu::PipelineLayout, fs: &str, format| {
+    let pipes = |layout: &wgpu::PipelineLayout, fs: &str, formats: &[wgpu::TextureFormat]| {
+        let targets: Vec<_> = formats.iter().map(|f| crate::target(*f, None)).collect();
         crate::pipeline(
             d,
             label,
             Some(layout),
             &module,
             ("air_vs", &[]),
-            Some((fs, &[crate::target(format, None)])),
+            Some((fs, &targets)),
             None,
         )
     };
+    let pipe = |layout: &wgpu::PipelineLayout, fs: &str, format| pipes(layout, fs, &[format]);
     let uniform = d.create_buffer(&wgpu::BufferDescriptor {
         label: Some(label),
         size: std::mem::size_of::<Params>() as u64,
@@ -106,42 +144,120 @@ fn kit(d: &deep_gpu::counted::Wgpu) -> Kit {
         mapped_at_creation: false,
     });
     let params = crate::bind_group(d, label, &uniform_layout, [uniform.as_entire_binding()]);
-    let table = |size: [usize; 2]| {
-        let view = crate::texture2d(
+    let target = |size: [usize; 2], format| {
+        crate::texture2d(
             d,
             label,
             size.map(|v| v as u32),
-            TABLE,
+            format,
             wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .create_view(&Default::default())
+    };
+    let sampler = d.create_sampler(&wgpu::SamplerDescriptor {
+        label: Some(label),
+        mag_filter: wgpu::FilterMode::Linear,
+        min_filter: wgpu::FilterMode::Linear,
+        ..Default::default()
+    });
+    let table = |size: [usize; 2]| {
+        let view = target(size, FILTERED);
         let group = crate::bind_group(
             d,
             label,
             &table_layout,
-            [wgpu::BindingResource::TextureView(&view)],
+            [
+                wgpu::BindingResource::TextureView(&view),
+                wgpu::BindingResource::Sampler(&sampler),
+            ],
         );
         (view, group)
+    };
+    let pair = |size: [usize; 2]| {
+        let views = [0; 2].map(|_| target(size, TABLE));
+        let group = crate::bind_group(
+            d,
+            label,
+            &gathered_layout,
+            views.each_ref().map(wgpu::BindingResource::TextureView),
+        );
+        (views, group)
     };
     Kit {
         uniform,
         params,
         through: table(TRANSMITTANCE),
         multi: table(MULTI),
-        transmittance_pipe: pipe(&layouts[0], "transmittance_fs", TABLE),
-        multi_pipe: pipe(&layouts[1], "multi_fs", TABLE),
+        gathered: pair(GATHERED),
+        rows: pair(ROWS),
+        transmittance_pipe: pipe(&layouts[0], "transmittance_fs", FILTERED),
+        gather_pipe: pipes(&layouts[1], "multi_dir_fs", &[TABLE; 2]),
+        rows_pipe: pipes(&sum_layout, "multi_rows_fs", &[TABLE; 2]),
+        multi_pipe: pipe(&sum_layout, "multi_fs", FILTERED),
         sky_pipe: pipe(&layouts[2], "sky_view_fs", FORMAT),
         aerial_pipe: pipe(&layouts[2], "aerial_fs", FORMAT),
+    }
+}
+
+fn whole(s: [usize; 2]) -> [u32; 4] {
+    [0, 0, s[0] as u32, s[1] as u32]
+}
+
+impl Kit {
+    fn planet_tables(&self, encoder: &mut wgpu::CommandEncoder, profiler: &Option<Profiler>) {
+        let (params, through) = (Some(&self.params), Some(&self.through.1));
+        let [lum, f] = &self.gathered.0;
+        let clear = wgpu::LoadOp::Clear(wgpu::Color::BLACK);
+        let t = &self.transmittance_pipe;
+        let trans = [(whole(TRANSMITTANCE), t, &[params][..])];
+        table_pass(encoder, profiler, &[&self.through.0], clear, &trans);
+        let gather = [(whole(GATHERED), &self.gather_pipe, &[params, through][..])];
+        table_pass(encoder, profiler, &[lum, f], clear, &gather);
+        let [row_lum, row_f] = &self.rows.0;
+        let gathered = [None, None, None, Some(&self.gathered.1)];
+        let rows = [(whole(ROWS), &self.rows_pipe, &gathered[..])];
+        table_pass(encoder, profiler, &[row_lum, row_f], clear, &rows);
+        let sum = [None, None, None, Some(&self.rows.1)];
+        let multi = [(whole(MULTI), &self.multi_pipe, &sum[..])];
+        table_pass(encoder, profiler, &[&self.multi.0], clear, &multi);
+    }
+
+    fn view_groups(&self) -> [Option<&wgpu::BindGroup>; 3] {
+        [
+            Some(&self.params),
+            Some(&self.through.1),
+            Some(&self.multi.1),
+        ]
     }
 }
 
 fn params(a: &Atmosphere, s: &AirSun, (inv, eye): (&[f64; 16], [f64; 3]), azimuth: f64) -> Params {
     let f = |v: f64| v as f32;
     Params {
-        planet: [f(a.ground_radius), f(a.top), f(a.multi_scattering), f(a.mie_g)],
-        rayleigh: [f(a.rayleigh[0]), f(a.rayleigh[1]), f(a.rayleigh[2]), f(a.rayleigh_height)],
-        mie: [f(a.mie_scattering), f(a.mie_absorption), f(a.mie_height), f(a.aerial_start)],
-        ozone: [f(a.ozone[0]), f(a.ozone[1]), f(a.ozone[2]), f(a.ozone_center)],
+        planet: [
+            f(a.ground_radius),
+            f(a.top),
+            f(a.multi_scattering),
+            f(a.mie_g),
+        ],
+        rayleigh: [
+            f(a.rayleigh[0]),
+            f(a.rayleigh[1]),
+            f(a.rayleigh[2]),
+            f(a.rayleigh_height),
+        ],
+        mie: [
+            f(a.mie_scattering),
+            f(a.mie_absorption),
+            f(a.mie_height),
+            f(a.aerial_start),
+        ],
+        ozone: [
+            f(a.ozone[0]),
+            f(a.ozone[1]),
+            f(a.ozone[2]),
+            f(a.ozone_center),
+        ],
         albedo: [
             f(a.ground_albedo[0]),
             f(a.ground_albedo[1]),
@@ -155,37 +271,50 @@ fn params(a: &Atmosphere, s: &AirSun, (inv, eye): (&[f64; 16], [f64; 3]), azimut
     }
 }
 
+type Draw<'a> = (
+    [u32; 4],
+    &'a wgpu::RenderPipeline,
+    &'a [Option<&'a wgpu::BindGroup>],
+);
+
 fn table_pass(
     encoder: &mut wgpu::CommandEncoder,
     profiler: &Option<Profiler>,
-    target: &wgpu::TextureView,
-    rect: [u32; 4],
-    pipeline: &wgpu::RenderPipeline,
-    groups: &[&wgpu::BindGroup],
+    targets: &[&wgpu::TextureView],
+    load: wgpu::LoadOp<wgpu::Color>,
+    draws: &[Draw],
 ) {
     timed(profiler, TIMED, encoder, |encoder, timestamps| {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(TIMED),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: target,
-                resolve_target: None,
-                depth_slice: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
+            color_attachments: &targets
+                .iter()
+                .map(|view| {
+                    Some(wgpu::RenderPassColorAttachment {
+                        view,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })
+                })
+                .collect::<Vec<_>>(),
             timestamp_writes: timestamps,
             ..Default::default()
         });
-        let [x, y, w, h] = rect;
-        pass.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
-        pass.set_scissor_rect(x, y, w, h);
-        pass.uses(pipeline);
-        for (i, g) in groups.iter().enumerate() {
-            pass.set_bind_group(i as u32, *g, &[]);
+        for ([x, y, w, h], pipeline, groups) in draws {
+            pass.set_viewport(*x as f32, *y as f32, *w as f32, *h as f32, 0.0, 1.0);
+            pass.set_scissor_rect(*x, *y, *w, *h);
+            pass.uses(pipeline);
+            for (i, g) in groups.iter().enumerate() {
+                if let Some(g) = g {
+                    pass.set_bind_group(i as u32, *g, &[]);
+                }
+            }
+            pass.draw(0..3, 0..1);
         }
-        pass.draw(0..3, 0..1);
     });
 }
 
@@ -320,35 +449,30 @@ impl Air {
             let profiler = self.timer.clone().filter(|_| timing);
             let k = self.kit.get_or_insert_with(|| kit(d));
             let u = params(a, s, view, azimuth);
-            device.queue.write_buffer(&k.uniform, 0, bytemuck::bytes_of(&u));
+            device
+                .queue
+                .write_buffer(&k.uniform, 0, bytemuck::bytes_of(&u));
             let mut encoder = d.create_command_encoder(&Default::default());
-            let size = |s: [usize; 2]| [0, 0, s[0] as u32, s[1] as u32];
             if built[0] {
+                k.planet_tables(&mut encoder, &profiler);
+            }
+            let groups = k.view_groups();
+            let aerial = [0, SKY_VIEW[1] as u32, ATLAS[0], AERIAL[1] as u32];
+            let draws: Vec<Draw> = [
+                (built[2], (whole(SKY_VIEW), &k.sky_pipe, &groups[..])),
+                (built[3], (aerial, &k.aerial_pipe, &groups[..])),
+            ]
+            .into_iter()
+            .filter_map(|(on, draw)| on.then_some(draw))
+            .collect();
+            if !draws.is_empty() {
                 table_pass(
                     &mut encoder,
                     &profiler,
-                    &k.through.0,
-                    size(TRANSMITTANCE),
-                    &k.transmittance_pipe,
-                    &[&k.params],
+                    &[target],
+                    wgpu::LoadOp::Load,
+                    &draws,
                 );
-                table_pass(
-                    &mut encoder,
-                    &profiler,
-                    &k.multi.0,
-                    size(MULTI),
-                    &k.multi_pipe,
-                    &[&k.params, &k.through.1],
-                );
-            }
-            let groups = [&k.params, &k.through.1, &k.multi.1];
-            if built[2] {
-                let rect = size(SKY_VIEW);
-                table_pass(&mut encoder, &profiler, target, rect, &k.sky_pipe, &groups);
-            }
-            if built[3] {
-                let rect = [0, SKY_VIEW[1] as u32, ATLAS[0], AERIAL[1] as u32];
-                table_pass(&mut encoder, &profiler, target, rect, &k.aerial_pipe, &groups);
             }
             device.queue.submit([encoder.finish()]);
             self.ms = profiler.and_then(|t| busy_ms(device, &t, TIMED));
@@ -363,5 +487,73 @@ impl Air {
             (aerial_key, built[3]),
         ]);
         rebind
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas_scene3d::atmosphere::sky_view;
+    use deep_gpu::device::{Backend, Gpu};
+
+    fn gpu_sky_view(device: &Device, a: &Atmosphere, s: &AirSun) -> Vec<[f32; 3]> {
+        let d = &device.device;
+        let k = kit(d);
+        let identity: [f64; 16] = std::array::from_fn(|i| f64::from(u8::from(i % 5 == 0)));
+        let u = params(a, s, (&identity, [0.0, s.height, 0.0]), 0.0);
+        device
+            .queue
+            .write_buffer(&k.uniform, 0, bytemuck::bytes_of(&u));
+        let atlas = crate::texture2d(
+            d,
+            "sky view read",
+            ATLAS,
+            FORMAT,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+        );
+        let target = atlas.create_view(&Default::default());
+        let mut encoder = d.create_command_encoder(&Default::default());
+        k.planet_tables(&mut encoder, &None);
+        let groups = k.view_groups();
+        let sky = [(whole(SKY_VIEW), &k.sky_pipe, &groups[..])];
+        table_pass(&mut encoder, &None, &[&target], wgpu::LoadOp::Load, &sky);
+        device.queue.submit([encoder.finish()]);
+        let bytes = crate::read_texture(device, &atlas, ATLAS, 8).expect("the atlas reads back");
+        let half = |i: usize| crate::f16_to_f32(u16::from_le_bytes([bytes[i], bytes[i + 1]]));
+        (0..SKY_VIEW[1])
+            .flat_map(|j| (0..SKY_VIEW[0]).map(move |i| (j * ATLAS[0] as usize + i) * 8))
+            .map(|o| [half(o), half(o + 2), half(o + 4)])
+            .collect()
+    }
+
+    #[test]
+    fn the_gpu_sky_view_matches_the_cpu_tables_at_noon_and_at_sunset() {
+        let gpu = Gpu::open(Backend::Gpu).expect("this test runs on the machine's GPU");
+        let device = gpu.device();
+        let a = Atmosphere::default();
+        for elevation in [30.0f64, 0.5] {
+            let e = elevation.to_radians();
+            let s = AirSun {
+                id: "sun".into(),
+                toward: [0.0, e.sin(), -e.cos()],
+                light: [1.0; 3],
+                tint: [1.0; 3],
+                angle: 0.5,
+                height: 2.0,
+            };
+            let gpu = gpu_sky_view(&device, &a, &s);
+            let cpu = sky_view(&Tables::build(&a), s.height, s.toward, 0.0);
+            let worst = gpu
+                .iter()
+                .zip(&cpu)
+                .flat_map(|(g, c)| {
+                    (0..3).map(move |k| (f64::from(g[k]) - c[k]).abs() / c[k].max(1e-4))
+                })
+                .fold(0.0, f64::max);
+            assert!(
+                worst < 0.01,
+                "sun at {elevation}°: worst relative gap {worst}"
+            );
+        }
     }
 }

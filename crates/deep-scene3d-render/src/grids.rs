@@ -134,7 +134,12 @@ fn merged<'a>(grids: &[(&'a Ready, f32)]) -> Vec<(&'a Ready, f32, Vec<f32>)> {
         match out.iter_mut().find(same) {
             Some((_, total, cells)) if *total + share > 0.0 => {
                 let k = share / (*total + share);
-                for (c, v) in cells.chunks_exact_mut(CELL).zip(g.cells.chunks_exact(CELL)) {
+                for (c, v) in cells
+                    .as_chunks_mut::<CELL>()
+                    .0
+                    .iter_mut()
+                    .zip(g.cells.as_chunks::<CELL>().0)
+                {
                     for i in 0..12 {
                         c[i] += k * (v[i] - c[i]);
                     }

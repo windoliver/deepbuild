@@ -28,7 +28,9 @@ Status: accepted (#448).
 
 ## The atmosphere's tables
 
-- **The tables build on the GPU** (`air.rs`, `air.wgsl`). The transmittance and multiple-scattering tables live in their own Rgba32Float textures. The sky view and the aerial volume are drawn into the atlas the frame reads. Each table is rebuilt only when what it reads changed.
+- **The tables build on the GPU** (`air.rs`, `air.wgsl`). The transmittance and multiple-scattering tables live in their own Rgba16Float textures, which the sky view, the aerial volume and the multiple-scattering march sample with the hardware's bilinear filter: one fetch where four loads were. The sky view and the aerial volume are drawn into the atlas the frame reads, in one render pass. Each table is rebuilt only when what it reads changed.
+- **The multiple-scattering table is gathered per direction, then summed in two passes.** One texel per cell and direction (32 × 32 cells × 64 directions) marches its 20 steps into two Rgba32Float targets, luminance and transfer. A pass sums the 8 directions of each column, and the last sums the 8 rows and divides by 1 − transfer. One texel a cell marching all 64 directions left the GPU nearly idle and took about 5 ms; a single 128-load sum took 0.5 ms, and 8 directions a texel took 1 ms. Split this way, the four planet passes and the atlas pass take about 0.47 ms on a warm GPU.
+- **A unit test compares the GPU's sky view with the CPU's tables** at noon and at sunset (`air::tests`). The device only logs an invalid shader module and goes on drawing, so a table pipeline that fails validation draws nothing and the sky goes black without any check refusing.
 - **They run on their own submit, ahead of the frame's.** `scene3d.atmosphere_tables` reports their GPU's busy time from their own timer. The CPU build took about a second in the debug build, against a 0.5 ms budget.
 - **The CPU's tables stay, only for an environment the sky lights.** The prefiltered cube draws from them (`Air::cpu_tables`), once per atmosphere key.
 
@@ -36,7 +38,7 @@ Status: accepted (#448).
 
 - **A probe's bakes at its times are mixed once, before upload.** Irradiance is linear in the SH coefficients, so `grids::merged` blends them by their shares, and the frame samples one grid where it would have sampled each. The visibility is the same at every time, so it comes from the first bake.
 
-- **A grid's irradiance never drops below its non-linear L1 floor.** `probe_cell_irradiance` keeps the linear L1 value, mean + lobe · n, wherever it is at least mean × (1 − r) ÷ (1 + r), where r is the lobe's length over twice the mean. That floor is the least value the non-linear L1 reconstruction reaches, opposite the lobe. Below it, the floor is used. A probe just above a sunlit patch has a strong downward lobe, and in the house at dusk the linear value went negative for the floor beside the patch, which drew black blots. Where the linear value stays above the floor it is unchanged, so a grid still matches the light job's CPU reference.
+- **A grid's irradiance never drops below half its non-linear L1 floor.** `probe_cell_irradiance` keeps the linear L1 value, mean + lobe · n, wherever it is at least 0.5 × mean × (1 − r) ÷ (1 + r), where r is the lobe's length over twice the mean. Without the half, that floor is the least value the non-linear L1 reconstruction reaches, opposite the lobe. Below the halved floor, the halved floor is used. A probe just above a sunlit patch has a strong downward lobe, and in the house at dusk the linear value went negative for the floor beside the patch, which drew black blots. The whole floor lifted the rooms' shaded side 4.99% above the light job's CPU reference, past #447's 3% line. The half floor stays inside it and still removes the blots.
 
 ## Timing and still frames
 
