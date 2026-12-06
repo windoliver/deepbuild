@@ -1,0 +1,19 @@
+{
+  "issue": 478,
+  "criterion": "#478.cd1c9008",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #478",
+  "when": "2026-12-06T03:53:29Z",
+  "maker": {
+    "agent": {
+      "model": null,
+      "session": null
+    }
+  },
+  "screenshots": {
+    "fog-box-sun.png": "4a05331a1a2c87fc6af7545fcc0b5b10489e5d907cf3960aa11e833d244d47be",
+    "hall-spot-shafts.png": "534432de584cebdd5dc0e6f16e0ef6cd24863070bd0b5ea37a2d7eef471fd45a",
+    "cloud-layer-sunset.png": "2161584fc97449c44dae4337b108093b7d8d85ff6d8b0e2d4369b904a76266d2"
+  },
+  "note": "Fog box: a box of fog under the sun, soft at its edges and brighter through its thick middle. Hall: the spot's cone fans across the hall in the fog and the partition's shadow cuts it cleanly; a faint glow of fog near the light shows under that edge. Cloud layer: gold sun-lit tops, grey hollows and haze toward the horizon under the low sun."
+}

@@ -26,6 +26,7 @@
     "crates/deep-scene3d-render/src/fill_arrival.wgsl",
     "crates/deep-scene3d-render/src/flare.wgsl",
     "crates/deep-scene3d-render/src/fog.wgsl",
+    "crates/deep-scene3d-render/src/froxel_sum.wgsl",
     "crates/deep-scene3d-render/src/grid.wgsl",
     "crates/deep-scene3d-render/src/hdr.wgsl",
     "crates/deep-scene3d-render/src/hidden.wgsl",
@@ -36,6 +37,7 @@
     "crates/deep-scene3d-render/src/local_tone.wgsl",
     "crates/deep-scene3d-render/src/mirror.wgsl",
     "crates/deep-scene3d-render/src/motion.wgsl",
+    "crates/deep-scene3d-render/src/oklab.wgsl",
     "crates/deep-scene3d-render/src/op.wgsl",
     "crates/deep-scene3d-render/src/outline.wgsl",
     "crates/deep-scene3d-render/src/output.wgsl",
@@ -50,6 +52,7 @@
     "crates/deep-scene3d-render/src/sway.wgsl",
     "crates/deep-scene3d-render/src/tiles.wgsl",
     "crates/deep-scene3d-render/src/tint.wgsl",
+    "crates/deep-scene3d-render/src/volumes.wgsl",
     "crates/deep-scene3d-render/src/water.wgsl"
   ],
   "game2d": []
