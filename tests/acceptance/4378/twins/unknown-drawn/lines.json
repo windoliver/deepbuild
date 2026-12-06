@@ -1,0 +1,20 @@
+{
+  "packages/jobs/typeset/tool/typeset.mjs": [
+    {
+      "find": [
+        "export function typeset(params) {",
+        "  return load()(params);",
+        "}"
+      ],
+      "wrong": [
+        "export function typeset(params) {",
+        "  const a = load()(params);",
+        "  const unknown = (JSON.parse(a.probe ?? '{}').issues ?? []).find((i) => i.code === 'typeset.unknown_command');",
+        "  if (!unknown || !params.parts) return a;",
+        "  const roman = `\\\\mathrm{${unknown.command.slice(1)}}`;",
+        "  return load()({ ...params, parts: params.parts.map((p) => ({ ...p, source: p.source.split(unknown.command).join(roman) })) });",
+        "}"
+      ]
+    }
+  ]
+}

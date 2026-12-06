@@ -1,8 +1,6 @@
 # The only patches (#338 checks the manifests for a [patch] table): gpui-kit comes from upstream at a pinned commit,
 # with no fork. No panel runtime is patched here: agent-built panels run in crates/deep-panel-runtime (#4375).
 [patch.crates-io]
-# Issue #2359: upstream XML-range fix, without a Typst update (MIT OR Apache-2.0).
-citationberg = { git = "https://github.com/typst/citationberg", rev = "06a591e2f237d25e1dfdedac3f3d1494c496c52d" }
 
 # Issue #390: the GPUI patch (technical design: Conventions, "the GPUI patch ... adds a tinted mask
 # sprite drawn from the core's glyph atlas"). vendor/gpui-pre is gpui-pre 0.3.14 from crates.io with
@@ -53,12 +51,10 @@ nalgebra = { path = "vendor/nalgebra" }
 # from crates.io on png 0.18, gif 0.14 and zune-jpeg 0.5, as their next releases are, marked "DeepBuild patch".
 tiny-skia = { path = "vendor/tiny-skia" }
 resvg = { path = "vendor/resvg" }
-
-# Issue #2359: migrate MiTeX's reader and compiled-in command archive together to rkyv 0.8.
-# Only these Apache-2.0 crates change; the parser/converter and Typst stay at their pins.
-[patch."https://github.com/mitex-rs/mitex"]
-mitex-spec = { path = "vendor/mitex-spec" }
-mitex-spec-gen = { path = "vendor/mitex-spec-gen" }
+# Issue #4378: no ttf-parser in the lock. vendor/fontdb is 0.23.0 reading faces through its own src/ttf_parser.rs.
+fontdb = { path = "vendor/fontdb" }
+# Issue #4378: gpui-kit's optional gpui-fast is the vendored 0.1.19, whose SVG renderer draws no text.
+gpui-fast = { path = "vendor/gpui-fast" }
 
 # Issue #449: an x86_64 build, the other machine a check runs under Rosetta 2, links CoreMedia for
 # Rust's x86_64 deployment target (macOS 10.12) through the Swift overlay
