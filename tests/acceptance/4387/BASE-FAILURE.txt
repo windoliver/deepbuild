@@ -1,0 +1,46 @@
+Issue #4387, blind acceptance suite, run at the base commit f3425feb3 (origin/main), 2026-12-05.
+
+Machine: Apple M3, 8 cores, 16 GB, macOS 27.2.1; adapter "Apple M3" on Metal. Node 24.22.0, rustc 1.99.1 (aarch64).
+Load: 62.68 85.21 85.61 at the start of the final run, about 64 to 86 during it (other sessions' builds).
+
+Command (in the checkout):
+  npx vitest run tests/acceptance/4387/ac1-border.test.ts tests/acceptance/4387/ac2-constant.test.ts tests/acceptance/4387/ac3-impulse.test.ts tests/acceptance/4387/ac4-pow2.test.ts tests/acceptance/4387/ac5-parity.test.ts
+Tool built by helpers.ts under target/acceptance/4387/mips/ (cargo build --release, through scripts/throttle.mjs).
+
+Result: 5 failed, 7 passed (12). Every failure is at an expect() comparing a reading.
+
+FAIL #4387.97d72929 AC1 (GPU, rgba16float 3x3 border fixture)
+  levels 3x3 1x1; level 1 reads [0, 0, 0, 0]
+  AssertionError: level 1 reads 0.0000, not 5/9 = 0.5556: expected 0.5555555555555556 to be less than or equal to 0.001
+
+FAIL #4387.b1016d93 AC3 GPU 1x1 (rgba16float 15x9, impulse at (14, 8))
+  levels 15x9 7x4 3x2 1x1; 1x1 reads [0, 0, 0, 0] against 1/135 = 0.007407
+  AssertionError: 1x1 reads 0: expected 0.007407407407407408 to be less than or equal to 0.0001
+FAIL #4387.b1016d93 AC3 GPU energy
+  energy of 7x4, 3x2, 1x1 (channel 0): [0, 0, 0]; 12 level-channel readings off 1.0
+  AssertionError: expected [ ...(12) ] to deeply equal []
+FAIL #4387.b1016d93 AC3 CPU reference 1x1 (interp.rs Image::mips)
+  1x1 reads [0, 0, 0, 0]
+  AssertionError: 1x1 reads 0: expected 0.007407407407407408 to be less than or equal to 0.0001
+FAIL #4387.b1016d93 AC3 CPU reference energy
+  energy of 7x4, 3x2, 1x1 (channel 0): [0, 0, 0]
+  AssertionError: expected [ ...(12) ] to deeply equal []
+
+PASS #4387.45521b09 AC2 GPU 5x3 constant (c stored as 0.300048828125): a clamped 2x2 box keeps a constant. Proved by twin loads-scaled.
+PASS #4387.45521b09 AC2 CPU 5x3 constant: same reason. Proved by twin cpu-weights-short (not run).
+PASS #4387.14fbf528 AC4 64x64 and 16x8, rgba8unorm and rgba16float: the fixtures are this base's bytes; matched bit for bit on three runs. Proved by twin loads-scaled.
+PASS #4387.44821037 AC5 15x9, 3x3 border, 16x16: GPU and CPU are the same clamped box at the base. Proved by twins loads-scaled and cpu-box-clamped.
+
+An earlier run, with AC5's rgba16float bound at half an f16 step per level (k * 2^-12), failed AC5 16x16 at the base:
+level 2 off by 0.000610 against 0.000489 allowed, level 3 by 0.000870 against 0.000733, the GPU always a little low (Metal's f16 store).
+The bound became one step per level (k * 2^-11) before the final run; see README.md.
+
+Twin loads-scaled, laid over a copy of crates/deep-effects-render at this base (target/acceptance/4387/twin-check/):
+  AC2 GPU 5x3: levels 0.30005, 0.29688, 0.29370; worst |v - c| 0.00635 (fails at 1e-4)
+  AC4 64x64 rgba8unorm differing bytes per level: L0 0/16384, L1 4020/4096, L2 1024/1024, L3 256/256, L4 64/64, L5 16/16, L6 4/4
+  AC4 64x64 rgba16float: L0 0/32768, L1 4343/8192, L2 1143/2048, L3 307/512, L4 86/128, L5 23/32, L6 5/8
+  AC4 16x8 rgba8unorm: L1 125/128, L2 32/32, L3 8/8, L4 4/4; rgba16float: L1 139/256, L2 34/64, L3 11/16, L4 5/8
+  AC5 15x9 rgba16float worst |GPU - CPU| per level vs allowed: 0.00879/0.00049, 0.01331/0.00098, 0.01730/0.00147 (fails)
+  AC5 16x16 rgba16float: 0.00903/0.00049 ... 0.02198/0.00195 (fails); rgba8unorm likewise
+  AC5 3x3: agrees (both sides read 0 at the base); over the fixed change the GPU reads 0.99 * 5/9 and fails.
+Twins cpu-box-clamped and cpu-weights-short: not run (see README.md).

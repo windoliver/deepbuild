@@ -1,0 +1,12 @@
+{
+  "crates/deep-effects-render/src/mips.rs": [
+    {
+      "find": [
+        "            let source = include_str!(\"mips.wgsl\").replace(\"FORMAT\", format);"
+      ],
+      "wrong": [
+        "            let source = include_str!(\"mips.wgsl\").replace(\"FORMAT\", format).replace(\"textureLoad(\", \"0.99 * textureLoad(\");"
+      ]
+    }
+  ]
+}
