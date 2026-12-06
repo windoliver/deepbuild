@@ -54,6 +54,7 @@
     "crates/deep-scene3d-render/src/sea.wgsl",
     "crates/deep-scene3d-render/src/shafts.wgsl",
     "crates/deep-scene3d-render/src/side_passes.wgsl",
+    "crates/deep-scene3d-render/src/sun_plane.wgsl",
     "crates/deep-scene3d-render/src/sway.wgsl",
     "crates/deep-scene3d-render/src/tiles.wgsl",
     "crates/deep-scene3d-render/src/tint.wgsl",
