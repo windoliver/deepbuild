@@ -1,4 +1,4 @@
-# 0080: A lookup inside a fog slice is shaped by its neighbours, and moved scenes carry their volumes
+# 0082: A lookup inside a fog slice is shaped by its neighbours, and moved scenes carry their volumes
 
 Status: accepted (#478).
 

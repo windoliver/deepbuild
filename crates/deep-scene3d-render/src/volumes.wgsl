@@ -219,7 +219,7 @@ fn froxel_seen(k: u32, p: vec3<f32>) -> f32 {
                 if !inside_map(t) {
                     return 1.0;
                 }
-                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z - 1e-4);
+                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z - SUN_BIAS_STEPS * SHADOW_STEP);
             }
         }
         return 1.0;
@@ -234,9 +234,9 @@ fn froxel_seen(k: u32, p: vec3<f32>) -> f32 {
         return 1.0;
     }
     if l.size.z > 0.5 {
-        return tile_cmp(l, t.uv, t.z - 1e-5, t.layer);
+        return tile_cmp(l, t.uv, t.z - LOCAL_BIAS_STEPS * SHADOW_STEP, t.layer);
     }
-    return textureSampleCompareLevel(local_maps, shadow_cmp, t.uv, t.layer, t.z - 1e-5);
+    return textureSampleCompareLevel(local_maps, shadow_cmp, t.uv, t.layer, t.z - LOCAL_BIAS_STEPS * SHADOW_STEP);
 }
 
 fn volume_ambient() -> vec3<f32> {
