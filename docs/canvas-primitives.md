@@ -1816,6 +1816,17 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `vector@1.write_on.order` | `term` | closed: determinism | a formula needs writing on in an order other than by term | nothing |
 
+#### Field lists: `volume`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `volume@1.dtype` | `u8`, `u16`, `f32` | closed: draw_path | a data grid arrives in a scalar type none of the three uploads as | the grid converted to `f32` |
+| `volume@1.fallback` | `none` | closed: determinism | never: none leaves a volume with no stand-in where volumes are off | an item ID |
+| `volume@1.kind` | `fog`, `cloud`, `smoke`, `data` | closed: ring | a medium needs a march none of fog, cloud, smoke or data draws | nothing |
+| `volume@1.mode` | `composite`, `max` | closed: draw_path | a data volume needs a projection other than compositing or its brightest value | `slice_planes` |
+| `volume@1.noise` | `none` | closed: determinism | never: none leaves the density unvaried | `{scale, amount, drift, seed}` |
+| `volume@1.shape` | `box`, `ellipsoid`, `world` | closed: interval_forms | a fog volume needs a shape whose span along a ray none of box, ellipsoid and world gives in closed form | several boxes or ellipsoids |
+
 <!-- /field lists -->
 
 ### A frame through these primitives
@@ -5254,6 +5265,12 @@ For: fog that fills a hall and takes the light from its windows, a cloud layer u
 **Cost:** The grid at 160 × 90 × 64 is about 0.9 million cells: lighting them with the sun's shadow and 8 local lights takes about 0.5 to 1 ms and integrating about 0.1 ms; a cloud layer at half resolution about 1 to 2 ms at 1080p for 48 steps; smoke about 1 ms for 64 steps over a quarter of a 1080p frame; a 96³ grid sequence at 8 bits for 240 frames is about 210 MB, streamed by t; a 256³ data grid is 16 MB at u8 and 32 MB at u16 or f32, which upload as r16float, scaled by the measured range, and 96 steps over a quarter of a 1080p frame take about 1.5 ms (estimates). Budget class: work product, showpiece, export; figures and data views refuse volumes.
 
 **It can never:** Reproject the grid from an earlier frame; jitter by the frame count; simulate while drawing (smoke plays its bake); light a status color or text; feed a check; pass its document cap (refused, naming the count).
+
+**Paths**
+
+| Entry | rays | final | web |
+|---|---|---|---|
+| `volume@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 
 **Lands:** R6
 
