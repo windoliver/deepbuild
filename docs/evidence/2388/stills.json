@@ -1,5 +1,5 @@
 {
- "main": "9e868a1ad",
+ "main": "a2a36574c",
  "stills": [
   {
    "map": "forms.tmx",
@@ -164,25 +164,25 @@
      "layer": null,
      "t": 0.25,
      "pixels": 4096,
-     "pixels_differing": 256,
+     "pixels_differing": 0,
      "issues": 0,
-     "frame": "17313810d4bfab1f21441fab7e782037eb334c3ef423cb4cf264d8f1e9eb0c27"
+     "frame": "95409301100bee2d12707d6b7d0ac0c4837f0789267cfe693cec022646903e58"
     },
     {
      "layer": null,
      "t": 0.35,
      "pixels": 4096,
-     "pixels_differing": 256,
+     "pixels_differing": 0,
      "issues": 0,
-     "frame": "17313810d4bfab1f21441fab7e782037eb334c3ef423cb4cf264d8f1e9eb0c27"
+     "frame": "330ae56185a15ff3a0a717a60f6674804da418248d60cfff51b508d76625c626"
     },
     {
      "layer": null,
      "t": 0.75,
      "pixels": 4096,
-     "pixels_differing": 256,
+     "pixels_differing": 0,
      "issues": 0,
-     "frame": "17313810d4bfab1f21441fab7e782037eb334c3ef423cb4cf264d8f1e9eb0c27"
+     "frame": "171b1f29441f1a5f68f1e941b794ebf7f0e8398b582f7a811bd9bdd4a3b3b085"
     }
    ],
    "main": {
@@ -191,5 +191,5 @@
    }
   }
  ],
- "load_1m": 28.2
+ "load_1m": 10.3
 }

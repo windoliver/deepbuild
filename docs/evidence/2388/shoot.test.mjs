@@ -233,7 +233,7 @@ function compare(scene, main) {
   const total = (a) => (a.want.width * a.want.height).toLocaleString('en-US');
   const lines = [
     `${scene.map}: ${scene.what}.`,
-    ...(scene.times ? ["Each pair: deep-show's export at that time, then the map decoded on its own by Tiled's rules. deep-show draws an animated row's first frame at every time (#4925)."] : []),
+    ...(scene.times ? ["Each pair: deep-show's export at that time, then the map decoded on its own by Tiled's rules."] : []),
     ...(scene.each || scene.times
       ? [after.map((a) => `${named(a)}: ${typeof a.off === 'number' ? a.off.toLocaleString('en-US') : a.off} of ${total(a)} differ`).join('; ')]
       : [`This branch (left): ${after[0].off.toLocaleString('en-US')} of ${total(after[0])} pixels differ from the map placed by Tiled's own rules, decoded on its own (middle).`]),
