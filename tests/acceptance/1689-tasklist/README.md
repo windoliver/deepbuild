@@ -20,7 +20,7 @@ This suite covers one family of the issue's several, one branch: the `tests/agen
 | AC | ID | Tests | On the base |
 |---|---|---|---|
 | AC1 | `#1689.00dadc56` | none here (`tests/acceptance/1689/` holds the lint's) | - |
-| AC2 | `#1689.a9974a50` | `ac2-tasklist.test.mjs` (2) | test 1 fails at its fake's assertion; test 2 is a control and passes |
+| AC2 | `#1689.a9974a50` | `ac2-tasklist.test.mjs` (2) | test 1 fails at its fake's assertion; test 2, a control, passes there and fails on the twin `codex-tasklist-for-all` |
 | AC3 | `#1689.4556b56f` | none: this branch is not must-keep (below) | open |
 
 Each test's name starts with its criterion ID and AC number.
@@ -170,10 +170,27 @@ above, not this family's branch. Expected for the redraft:
   item opens), but at the base `tessoravin` is read with Claude Code's `taskList`, whose tool `TodoWrite` no line of
   its rollout names, so no `task` item opens. Codex's assertions before it pass, as in the first run. If the witness
   assertion fails instead, the fake's prompt still opened no task: its message names the prompt's `from`.
-- Test 2 passes at the base: it is a control. Every name but `codex` gets Claude Code's `taskList` there, which is
+- Test 2 passes at the base (the landing run confirmed it) and fails on the planted twin below: it is a control. Every name but `codex` gets Claude Code's `taskList` there, which is
   what `morrowlane`'s facts name, so no assertion in it can fail on the base. It is here to fail on a wrong program
   the change could become: a shape that read the fact for shipped names only (a fake getting none), or Codex's for
   every fake.
+
+### The planted twin (`twins.json`, line form)
+
+`twins/codex-tasklist-for-all/lines.json`, under `#1689.a9974a50`: Codex's `taskList` for every agent that reads
+Claude Code's facts. Its one edit, in `adapters/claude-code.facts.json`, replaces the three consecutive lines of
+Claude Code's `taskList` naming its list (`"tool": "TodoWrite",`, `"items": "todos",`, `"text": "content",`) with
+Codex's (`"tool": "update_plan",`, `"items": "plan",`, `"text": "step",`). The shape doesn't touch that file, so the
+lines are the base's as the change holds them, and the `tool` line is the only `"tool": "TodoWrite",` in it, so the
+find matches once. On base + change + twin, test 2 fails at Claude Code's first task-item `assert.ok` (its
+`in_progress` TodoWrite item): its witness passes (the claim is read and its "Next steps" item opens), but the facts
+now send the reader looking for `update_plan` calls, which its transcript has none of, so no `task` item opens. The
+fake `morrowlane` would fail the same way, its facts being a copy of that file. Test 1 passes on the twin (Codex's
+and `tessoravin`'s facts are untouched), which the criterion allows: a tagged test must fail on the base or on a twin.
+
+The twin is laid in the facts rather than in `core.ts` because the shape's line is the implementer's to write; a
+`find` on it would match only if written character for character as the shape above. Its effect at a claim is the
+one the control names: a hub that hands Codex's `taskList` to Claude Code.
 
 Wrong programs test 1 catches once the hub reads the fact: the name test left in place (at the fake); Codex's
 `taskList` for every agent (test 2 at Claude Code); none for a fake (test 1 or 2 at the fake); every status read as
