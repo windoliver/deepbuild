@@ -1063,6 +1063,7 @@ impl Renderer {
                     gap: spec.gap as f32,
                     indent: spec.indent as f32,
                     flow: spec.flow,
+                    scope: 0,
                 });
                 self.glyphs(ctx, &shaped, *origin, (*c, runs), at, None);
             }
