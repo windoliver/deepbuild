@@ -7061,7 +7061,7 @@ impl Renderer {
         // A cull's list holds no owners, so a caster set picks its elements from the instances;
         // a local map has no cull of its own and draws all it holds.
         let culled = cull_view.filter(|_| only.is_none());
-        let local = usize::from(label == local::PASS);
+        let local = usize::from(label.starts_with(local::TIMED));
         let draws = self.caster_draws(only, culled.is_some(), local);
         let rows = culled.map_or_else(Vec::new, |k| self.row_draws(k));
         let row_pipeline = self.rows.as_ref().map(|r| r.shadow.clone());
