@@ -1244,6 +1244,7 @@ impl<'a> Hub<'a> {
             && !self.planted(Planted::OwnRuleCountsAsCover);
         if !refused.is_empty() && blocked.is_empty() {
             row.insert("issues".into(), Value::Array(issues));
+            row.extend((!results.is_empty()).then(|| ("results".into(), Value::Array(results))));
             return done(row, "INVALID", refused);
         }
         if !unbounded.is_empty() && blocked.is_empty() && !errors {
