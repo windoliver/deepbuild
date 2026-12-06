@@ -856,6 +856,15 @@ fn numbers(values: &[f64]) -> Value {
     json!({"dtype": "f64", "len": values.len(), "data": deep_canvas::base64::encode(&bytes)})
 }
 
+pub fn animates(item: &Value) -> bool {
+    item.get("kind").and_then(Value::as_str) == Some("marks@1")
+        && item.pointer("/params/columns/frames").is_some()
+        && item
+            .get("params")
+            .and_then(Value::as_object)
+            .is_some_and(is_atlas)
+}
+
 /// `items` at `t` flicks with each terrain recipe replaced by the atlas set it expands into, and
 /// each animated atlas row's `tile` moved on to the cell of the frame it shows, its `frames`,
 /// `frame_rate` and `phase` resolved; `None` when there's nothing to resolve.
@@ -864,14 +873,7 @@ pub fn apply(
     items: &Map<String, Value>,
     t: i64,
 ) -> Result<Option<Map<String, Value>>, Refused> {
-    let animated = |item: &Value| {
-        item.get("kind").and_then(Value::as_str) == Some("marks@1")
-            && item.pointer("/params/columns/frames").is_some()
-            && item
-                .get("params")
-                .and_then(Value::as_object)
-                .is_some_and(is_atlas)
-    };
+    let animated = animates;
     let terrain =
         |item: &Value| item.get("kind").and_then(Value::as_str) == Some(crate::terrain::KIND);
     if !items.values().any(|i| animated(i) || terrain(i)) {

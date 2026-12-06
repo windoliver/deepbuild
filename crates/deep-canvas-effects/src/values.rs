@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::interval::{self as iv, Iv};
 use serde_json::{json, Map, Value};
@@ -1237,6 +1237,16 @@ pub(crate) fn prove_parts(
         env.facts.insert(name.clone(), seed(input, options));
     }
     env.steps(&op.steps, order, bodies);
+    let shown: BTreeSet<String> = (op.outputs.iter())
+        .filter(|(name, _)| *name != graph::VERTEX_OFFSET)
+        .flat_map(|(_, a)| graph::reached(op, a))
+        .collect();
+    let clamped = (op.outputs.get(graph::VERTEX_OFFSET)).map(|a| graph::reached(op, a));
+    env.issues.retain(|i| {
+        let moves_only =
+            |s: &String| clamped.as_ref().is_some_and(|c| c.contains(s)) && !shown.contains(s);
+        !i.step.as_ref().is_some_and(moves_only)
+    });
     if env.issues.is_empty() {
         Verdict::Proven
     } else {

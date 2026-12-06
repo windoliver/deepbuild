@@ -1,0 +1,22 @@
+{
+  "crates/deep-show/src/frames.rs": [
+    {
+      "find": [
+        "            frame[\"solves\"] = solves(&self.sched, &self.sessions[&f.doc], revised_now);"
+      ],
+      "wrong": [
+        "            frame[\"solves\"] = json!({});",
+        "            let _ = (solves, revised_now);"
+      ]
+    },
+    {
+      "find": [
+        "            frame[\"remaps\"] = remaps(&self.sched, &self.sessions[&f.doc]);"
+      ],
+      "wrong": [
+        "            frame[\"remaps\"] = json!([]);",
+        "            let _ = remaps;"
+      ]
+    }
+  ]
+}

@@ -589,6 +589,17 @@ impl CanvasPanel {
             .collect()
     }
 
+    #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+    pub(crate) fn finished(&self) -> Vec<(String, u64, std::time::Instant)> {
+        let finished = |v: &View3| {
+            let done = v.view.borrow().finished();
+            done.into_iter()
+                .map(|(frame, at)| (v.layer.clone(), frame, at))
+                .collect::<Vec<_>>()
+        };
+        self.views.iter().flat_map(finished).collect()
+    }
+
     fn image(&self, sha: &str) -> Option<Arc<RenderImage>> {
         self.pictures
             .iter()
@@ -697,7 +708,7 @@ impl Render for CanvasPanel {
                 #[cfg(target_os = "macos")]
                 views.push(
                     self.view_of(p.rect, l)
-                        .map(|v| (v.view.clone(), v.view.borrow().reason())),
+                        .map(|v| (v.view.clone(), v.view.borrow().reason(), v.layer.clone())),
                 );
             }
         }
@@ -733,7 +744,8 @@ impl Render for CanvasPanel {
         let names = layers.iter().filter_map(|(_, _, n)| n.clone());
         #[cfg(target_os = "macos")]
         let names = names.chain(
-            (views.iter().flatten()).filter_map(|(_, why)| why.as_ref().map(|w| w.shown.clone())),
+            (views.iter().flatten())
+                .filter_map(|(_, why, _)| why.as_ref().map(|w| w.shown.clone())),
         );
         let names: Vec<Label> = names.map(Label::new).collect();
         let chrome = crate::chrome::of(window);
@@ -796,13 +808,17 @@ impl Render for CanvasPanel {
                     move |at, mut sourced, window, cx| {
                         area.set(Some(at));
                         let area = at;
+                        #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
+                        crate::canvas_fixture::drew_window();
                         for (i, (rect, picture, name)) in layers.iter().enumerate() {
                             let panel = &bounds(*rect, area);
                             window.with_content_mask(Some(ContentMask { bounds: *panel }), |w| {
                                 // #2494: a 3D layer's slot, painted in place, or why its view draws nothing.
                                 #[cfg(target_os = "macos")]
-                                if let Some((view, why)) = &views[i] {
-                                    view.borrow_mut().paint(*panel, w);
+                                if let Some((view, why, _layer)) = &views[i] {
+                                    view.borrow_mut().paint(*panel, w, cx);
+                                    #[cfg(feature = "canvas-fixture")]
+                                    crate::canvas_fixture::painted_slot(_layer, &view.borrow());
                                     if let Some(why) = why {
                                         w.paint_quad(gpui_kit::fill(*panel, hover));
                                         let at = point(s.space(0), s.body.line + s.hairline);
@@ -815,7 +831,7 @@ impl Render for CanvasPanel {
                                     }
                                 }
                                 #[cfg(target_os = "macos")]
-                                let whole = !matches!(&views[i], Some((_, Some(_))));
+                                let whole = !matches!(&views[i], Some((_, Some(_), _)));
                                 #[cfg(not(target_os = "macos"))]
                                 let whole = {
                                     let _ = i;

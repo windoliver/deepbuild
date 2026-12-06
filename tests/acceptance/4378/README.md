@@ -100,7 +100,7 @@ named test with a message naming what is listed.
 | Criterion | Twin | The wrong program | Fails, naming |
 |---|---|---|---|
 | AC1 | `ttf-parser-kept` | deep-typeset still depends on `ttf-parser` 0.25, its lockfile listing it | the Cargo test: `crates/deep-typeset/Cargo.toml: ttf-parser` and its `Cargo.lock` |
-| AC1 | `wasm-over-400kb` | the tool's module carries a 410,000-byte data section | the size test: the byte count, not under 400 KB |
+| AC1 | `wasm-over-400kb` | the plug-in runs its tool from a folder whose WebAssembly is 961,360 bytes (`../bake/tool`) | the size test: the byte count, not under 400 KB |
 | AC2 | `layout-slow` | the typesetter spins 1 ms on each formula before laying it out | the timing test: FAIL with five runs over 0.3 ms (on a reference Mac) |
 | AC2 | `arch-stamped` | the tool writes `process.arch` into the SVG's metadata | the triple test: the SVG's SHA-256 in the linux/amd64 container |
 | AC3 | `split-shift` | with more than one part, each part after the first is drawn 0.1 em right of where the one-part formula puts it | the outlines test (sub-paths unmatched) and the reference test (part edges off by 1.6 u); the #220 suite's union test |

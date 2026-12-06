@@ -1,0 +1,12 @@
+{
+  "crates/deep-show/src/frames.rs": [
+    {
+      "find": [
+        "                crate::count_allocations(|| session.frame(&mut self.sched, t, &view));"
+      ],
+      "wrong": [
+        "                crate::count_allocations(|| (session.frame(&mut self.sched, t, &view), std::hint::black_box(Box::new(t))).0);"
+      ]
+    }
+  ]
+}
