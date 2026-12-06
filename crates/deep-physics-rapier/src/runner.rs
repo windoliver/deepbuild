@@ -103,6 +103,7 @@ pub struct Run {
     /// #191: the test backend it runs in Rapier's place, and the planted kit.
     test: Option<&'static kit::TestBackend>,
     kit_planted: deep_canvas_physics::kit::Planted,
+    rates_quiet: bool,
     /// #191 criterion 12's planted recipe: it leaves a flagged body's ccd off.
     leave_ccd_off: bool,
     /// #2239's planted lint, and its planted kit: it turns ccd on for a flagged kinematic body too.
@@ -469,6 +470,7 @@ impl Run {
             no_volume: false,
             test: None,
             kit_planted: deep_canvas_physics::kit::Planted::None,
+            rates_quiet: false,
             leave_ccd_off: false,
             lint: deep_canvas_physics::fast::Planted::None,
             ccd_on_kinematic: false,
@@ -874,8 +876,8 @@ impl Run {
         let steps = || call.get("steps").and_then(Value::as_u64);
         let done = |r: Result<Value, Value>| Some(r.unwrap_or_else(|e| e));
         match call.get("call")?.as_str()? {
-            "check" => Some(
-                match self
+            "check" => Some({
+                let mut reply = match self
                     .subject(call)?
                     .and_then(|(world, _)| self.build(&world))
                     .and_then(|(w, b)| self.track(&w, call).map(|_| (w, b)))
@@ -892,8 +894,20 @@ impl Run {
                                "soft": soft, "backend": backend})
                     }
                     Err(e) => json!({"ok": true, "issues": e["issues"]}),
-                },
-            ),
+                };
+                if !self.rates_quiet {
+                    let doc = match call.get("world") {
+                        Some(Value::String(id)) => &call["scene"]["worlds"][id],
+                        Some(w) => w,
+                        None => &Value::Null,
+                    };
+                    let rated = deep_canvas_physics::kit::rates::warnings(doc, &self.caps);
+                    if let Some(issues) = reply["issues"].as_array_mut() {
+                        issues.extend(rated);
+                    }
+                }
+                reply
+            }),
             "backend" | "behavior_fixtures" | "behavior_kit" | "expand" => self.kit_call(call),
             "runtime" => {
                 let b = &self.build;
