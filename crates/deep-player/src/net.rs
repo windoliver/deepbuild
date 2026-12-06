@@ -168,6 +168,7 @@ impl Match {
             self.cfg.players,
             self.cfg.courtesy,
             self.cfg.controls.get(deep_net::kind::PROFILE).is_some(),
+            self.cfg.readings_from,
             &self.state,
         )
     }

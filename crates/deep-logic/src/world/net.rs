@@ -20,6 +20,9 @@ impl World {
             }
             out.push((format!("{}.globals", item.id), h64(&l.encoded_globals())));
             out.push((format!("{}.memory", item.id), h64(l.memory())));
+            for (page, e) in l.paged.iter().flat_map(|st| &st.map) {
+                out.push((format!("{}.pages.{page}", item.id), h64(&e.hash)));
+            }
         }
         out
     }

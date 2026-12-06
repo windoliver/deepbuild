@@ -536,6 +536,9 @@ fn piece_of(doc: &Value) -> Result<Rc<Piece>, OpError> {
     if let Some(rewind) = doc.get("rewind") {
         piece["rewind"] = rewind.clone();
     }
+    if let Some(sources) = doc.get("sources") {
+        piece["sources"] = sources.clone();
+    }
     // #182: the worlds' character readings an item may read.
     let reads = crate::play::world_reads(doc);
     if !reads.is_empty() {

@@ -84,7 +84,7 @@ fn refusal(code: &str, class: &str, why: String) -> Value {
     json!({"code": code, "class": class, "why": why})
 }
 
-fn readers<'a>(form: &'a Value, class: &str, from: Option<&str>) -> Vec<(&'a str, bool)> {
+pub(crate) fn readers<'a>(form: &'a Value, class: &str, from: Option<&str>) -> Vec<(&'a str, bool)> {
     let controls = form.get("controls").and_then(Value::as_object);
     (controls.into_iter().flatten())
         .filter(|(_, c)| c.get("kind").and_then(Value::as_str) == Some("device"))
@@ -325,6 +325,46 @@ impl Hub<'_> {
             .collect()
     }
 
+    pub(crate) fn bridged(
+        &self,
+        plugin: &str,
+        payload: &Value,
+    ) -> Result<(String, Class, Vec<u8>, Value), Value> {
+        let name = payload
+            .get("class")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string();
+        let installed = self.ring_installed(plugin);
+        let class = match self.ports.devices.classes.get(&name) {
+            Some(i) if i.plugin == plugin => Some(i.class.clone()),
+            Some(_) => None,
+            None => classes::named(&name).filter(|_| installed),
+        };
+        let Some(class) = class.filter(|_| installed) else {
+            return Err(refusal(
+                "not_installed",
+                &name,
+                format!("{plugin} has no bridge installed for {name}"),
+            ));
+        };
+        let Some(bytes) = payload
+            .get("bytes")
+            .and_then(Value::as_str)
+            .and_then(classes::unhex)
+        else {
+            return Err(refusal(
+                "bad_input",
+                &name,
+                "the payload holds no bytes in hex".into(),
+            ));
+        };
+        let value = class
+            .decode(&bytes, !planted("class_kit_skips_range"))
+            .map_err(|r| r.to_json())?;
+        Ok((name, class, bytes, value))
+    }
+
     pub(crate) fn bridge_call(&mut self, c: &Map<String, Value>) -> Value {
         let started = Instant::now();
         let plugin = c
@@ -333,38 +373,9 @@ impl Hub<'_> {
             .unwrap_or("")
             .to_string();
         let payload = c.get("payload").cloned().unwrap_or(Value::Null);
-        let name = payload
-            .get("class")
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let installed = self.ring_installed(&plugin);
-        let class = match self.ports.devices.classes.get(&name) {
-            Some(i) if i.plugin == plugin => Some(i.class.clone()),
-            Some(_) => None,
-            None => classes::named(&name).filter(|_| installed),
-        };
-        let Some(class) = class.filter(|_| installed) else {
-            return refusal(
-                "not_installed",
-                &name,
-                format!("{plugin} has no bridge installed for {name}"),
-            );
-        };
-        let Some(bytes) = payload
-            .get("bytes")
-            .and_then(Value::as_str)
-            .and_then(classes::unhex)
-        else {
-            return refusal(
-                "bad_input",
-                &name,
-                "the payload holds no bytes in hex".into(),
-            );
-        };
-        let value = match class.decode(&bytes, !planted("class_kit_skips_range")) {
-            Ok(v) => v,
-            Err(r) => return r.to_json(),
+        let (name, class, bytes, value) = match self.bridged(&plugin, &payload) {
+            Ok(b) => b,
+            Err(r) => return r,
         };
         let now = self.now;
         let focused = self.ring_focus().and_then(|p| self.panel_doc(&p));

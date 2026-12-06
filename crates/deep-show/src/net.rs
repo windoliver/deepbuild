@@ -27,6 +27,7 @@ use serde_json::{json, Map, Value};
 use crate::hub::{Call, Hub};
 
 mod live;
+pub(crate) mod outside;
 mod server;
 
 /// A panel's Join, held with its scope: where its prompt stands, the press of a person's click
@@ -181,6 +182,7 @@ pub struct MatchCall {
     start: Option<Start>,
     joins: Vec<Joins>,
     next: Option<Next>,
+    outside: outside::Ask,
 }
 
 fn plays_of(v: &Value) -> Option<Vec<Play>> {
@@ -502,6 +504,7 @@ fn parse_match(c: &Map<String, Value>) -> Option<MatchCall> {
         start,
         joins,
         next,
+        outside: outside::parse(c)?,
     })
 }
 
@@ -762,11 +765,22 @@ impl Hub<'_> {
             Ok(s) => s,
             Err(e) => return e,
         };
+        let outer = match self.outside(&m.doc, &s.cfg, &m.outside) {
+            Ok(o) => o,
+            Err(e) => return e,
+        };
+        let mut plays = m.plays.clone();
+        for (p, extra) in &outer.plays {
+            let list = plays.entry(*p).or_default();
+            list.extend(extra.iter().cloned());
+            list.sort_by_key(|x| x.step);
+        }
         let planted = self.net_planted();
         let name = self.scenario.module_planted.as_deref();
+        let outs = |len| outer.outs(len, name == Some(outside::SENDS_PREDICTED));
         let ask = Ask {
             steps: m.steps,
-            plays: m.plays.clone(),
+            plays,
             faults: m.faults.clone(),
             planted,
             // #550: the planted copy that stamps a peer's entries with its own player is copy 1, as
@@ -776,7 +790,10 @@ impl Hub<'_> {
                 Planted::StampsOwnPlayer
                 | Planted::ProfileFromOwnStore
                 | Planted::SendsEntriesTogether => Some(1),
-                Planted::GuessesFromSeed | Planted::RevealsOtherBits | Planted::WithholdsBits => {
+                Planted::GuessesFromSeed
+                | Planted::RevealsOtherBits
+                | Planted::WithholdsBits
+                | Planted::BridgeAtNextStep => {
                     Some(2)
                 }
                 _ => None,
@@ -838,7 +855,7 @@ impl Hub<'_> {
             if planted == Planted::KeepsReplacedRows {
                 l.keeps_replaced_rows();
             }
-            Ok(crate::voiced::Voiced::new(l, media.clone(), planted))
+            Ok(crate::voiced::Voiced::new(l, media.clone(), planted).with_ports(outs(s.cfg.step())))
         };
         let run = match m.check.as_deref() {
             None => deep_net::play::play(&s.cfg, &s.card, &ask, make).map(|p| (p, None)),
@@ -932,6 +949,9 @@ impl Hub<'_> {
             if m.saves_dir.is_some() {
                 report.insert("saves".into(), json!(c.sim().inner.saved()));
             }
+            if let Some(ports) = outer.report(c.me, &c.sim().ports) {
+                report.insert("ports".into(), ports);
+            }
             // #297: a refusal of an entry text's range names its reason and grapheme.
             if let Some(Value::Array(rows)) = report.get_mut("refused") {
                 for row in rows.iter_mut() {
@@ -952,6 +972,9 @@ impl Hub<'_> {
             copies.push(Value::Object(report));
         }
         let mut reply = json!({"copies": copies, "relay": played.relay(m.log)});
+        if let Some(calls) = &outer.calls {
+            reply["hub_calls"] = json!(calls);
+        }
         let len = s.cfg.step();
         if !m.views.is_empty() {
             match self.copy_views(&m.doc, &m.views, &tracks, len) {
@@ -1162,6 +1185,7 @@ impl Hub<'_> {
             cfg.players,
             cfg.courtesy,
             cfg.controls.get(deep_net::kind::PROFILE).is_some(),
+            cfg.readings_from,
             &state.unwrap_or(State::Open),
         );
         p["button"] = json!(self.join_button(panel));

@@ -246,6 +246,7 @@ pub enum Planted {
     FinishesOnPredicted,
     SendsLag,
     SendsEntriesTogether,
+    BridgeAtNextStep,
 }
 
 impl Planted {
@@ -287,6 +288,7 @@ impl Planted {
             "net_finishes_on_predicted_step" => Planted::FinishesOnPredicted,
             "net_sends_lag" => Planted::SendsLag,
             "net_sends_entries_together" => Planted::SendsEntriesTogether,
+            "net_bridge_at_next_step" => Planted::BridgeAtNextStep,
             _ => return None,
         })
     }
@@ -457,6 +459,7 @@ pub struct Copy<S> {
     room: room::Room,
     kept: limits::Kept,
     lags: lag::Lags,
+    parts: BTreeMap<i64, Vec<(String, String, u64)>>,
 }
 
 impl<S: Stepper> Copy<S> {
@@ -526,6 +529,7 @@ impl<S: Stepper> Copy<S> {
             room: room::Room::default(),
             kept: limits::Kept::new(),
             lags: lag::Lags::new(players),
+            parts: BTreeMap::new(),
             cfg,
         };
         copy.sim.matched(&game);
@@ -613,6 +617,10 @@ impl<S: Stepper> Copy<S> {
     /// Its full-state hashes, `(step, hash)`.
     pub fn hashes(&self) -> Vec<(i64, u64)> {
         self.hashes.iter().map(|h| (h.step, h.state)).collect()
+    }
+
+    pub fn parts_at(&self, step: i64) -> Option<&Vec<(String, String, u64)>> {
+        self.parts.get(&step)
     }
 
     /// Its full-state hashes with the track hash each carried.
@@ -732,6 +740,7 @@ impl<S: Stepper> Copy<S> {
             // Reaching a step makes the message `delay` steps after it, once.
             while self.reached <= self.next {
                 let made = self.script.remove(&self.reached).unwrap_or_default();
+                let made = self.bridged_now(self.reached, made);
                 self.made.extend(made);
                 // #278: a copy that joined makes no message before its `joined` entry's step.
                 if self.enters() {
@@ -870,8 +879,45 @@ impl<S: Stepper> Copy<S> {
         if control == kind::PROFILE {
             return self.profile_entry(k, seq, value, (writer, player));
         }
+        let outside = if p == self.me { "plugin" } else { writer };
+        if control == kind::READING {
+            return json!({"t": k * self.cfg.step(), "seq": seq, "reading": value["reading"],
+                          "value": value["value"], "as_of": value["as_of"], "writer": outside, "player": player});
+        }
+        if control == kind::BRIDGE {
+            return json!({"t": k * self.cfg.step(), "seq": seq, "control": value["control"],
+                          "value": value["value"], "bytes": value["bytes"], "writer": outside,
+                          "plugin": value["plugin"], "class": value["class"], "player": player});
+        }
         json!({"t": k * self.cfg.step(), "seq": seq, "control": control, "value": value,
                "writer": writer, "player": player})
+    }
+
+    fn reads_from(&self, player: u8, control: &str) -> Result<(), Value> {
+        if control != kind::READING || player == self.me || self.cfg.readings_from == Some(player) {
+            return Ok(());
+        }
+        let named = self.cfg.readings_from.map_or("no player's copy".to_string(), |n| format!("player {n}'s copy"));
+        Err(json!({"code": "reading_refused", "player": player,
+                   "what": format!("player {player}'s copy sent a reading; readings in this piece come from {named}")}))
+    }
+
+    fn bridge_due(&self, k: i64) -> bool {
+        (self.script.get(&k).into_iter().flatten()).any(|(control, _, _)| control == kind::BRIDGE)
+    }
+
+    fn bridged_now(&mut self, k: i64, made: Vec<Scoped>) -> Vec<Scoped> {
+        if self.planted != Planted::BridgeAtNextStep {
+            return made;
+        }
+        let me = self.me as usize - 1;
+        let (now, later): (Vec<Scoped>, Vec<Scoped>) =
+            made.into_iter().partition(|(control, _, _)| control == kind::BRIDGE);
+        if let Some(m) = self.held[me].get_mut(&k).filter(|_| !now.is_empty()) {
+            m.entries.extend(now.into_iter().map(|(c, v, _)| (c, v)));
+            self.mine.insert(k, m.encode());
+        }
+        later
     }
 
     /// Runs match step `next`: every player's entries for it join the track in player and seq
@@ -895,7 +941,9 @@ impl<S: Stepper> Copy<S> {
             for (seq, (control, value)) in entries.iter().enumerate() {
                 let entry = self.stamped(k, player, seq, control, value);
                 let fed = self.fed(&entry);
-                let entered = kind::admit(&self.cfg.controls, control, value)
+                let entered = self
+                    .reads_from(player, control)
+                    .and_then(|()| kind::admit(&self.cfg.controls, control, value))
                     .and_then(|()| self.sim.enter(&fed));
                 match entered {
                     Ok(()) => self.track.push(entry),
@@ -939,6 +987,9 @@ impl<S: Stepper> Copy<S> {
                 track: self.track_hash,
             };
             self.hashes.push(h);
+            if self.cfg.hash_every == 1 && self.cfg.window > 0 {
+                self.parts.insert(k, self.sim.fields());
+            }
             // With a window, a hash goes out once its step is confirmed (`settle`).
             if self.cfg.window == 0 {
                 self.owed.push_back(h);
@@ -1058,7 +1109,10 @@ impl<S: Stepper> Copy<S> {
                 }
                 for (seq, (control, value)) in entries.iter().enumerate() {
                     let entry = self.stamped(k, *p, seq, control, value);
-                    if kind::admit(&self.cfg.controls, control, value).is_ok() {
+                    let admitted = self
+                        .reads_from(*p, control)
+                        .and_then(|()| kind::admit(&self.cfg.controls, control, value));
+                    if admitted.is_ok() {
                         let _ = sim.enter(&self.fed(&entry));
                     }
                 }
@@ -1297,7 +1351,9 @@ impl<S: Stepper> Copy<S> {
         // #277: its messages run on from its first one there, past the steps it was away for.
         let from = self.mine.range(from..).next().map_or(from, |(k, _)| *k);
         for (k, m) in self.mine.range(from..).take(STEPS_PER_FRAME) {
-            if *k != from + steps.len() as i64 {
+            if *k != from + steps.len() as i64
+                || (self.planted == Planted::BridgeAtNextStep && self.bridge_due(*k))
+            {
                 break;
             }
             bytes += 2 + m.len();

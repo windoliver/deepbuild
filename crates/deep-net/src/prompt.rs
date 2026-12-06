@@ -35,6 +35,10 @@ impl State {
 /// #552: the line the prompt of a piece that reads `match.me` adds (Net: this copy's player).
 pub const COURTESY: &str = "Fog in this piece is a courtesy. Every copy can see everything.";
 
+pub fn readings_line(player: u8) -> String {
+    format!("Readings in this piece come from player {player}'s copy.")
+}
+
 /// #552: whether a lowered document reads `match.me`: an item's `seen` column (a mark set's or an
 /// instancer's), a logic item's fog grid, or any expression, a driver's or an overlay's, that
 /// names it.
@@ -58,8 +62,8 @@ pub fn reads_me(doc: &Value) -> bool {
         })
 }
 
-/// The prompt as its host shows it: `{state, relay, players, courtesy, refused, text}`, where
-/// `courtesy` is the fog line for a piece that reads `match.me`, else null. `min` is the copies a
+/// The prompt as its host shows it: `{state, relay, players, courtesy, readings, refused, text}`;
+/// `courtesy` and `readings` are its fog and readings lines, else null. `min` is the copies a
 /// room's match starts with, `players` where the piece declares one count (#278). A piece that
 /// keeps a profile record says its numbers go to the other players (#276).
 pub fn prompt(
@@ -68,6 +72,7 @@ pub fn prompt(
     players: u8,
     courtesy: bool,
     profile: bool,
+    readings_from: Option<u8>,
     state: &State,
 ) -> Value {
     let count = match min < players {
@@ -84,6 +89,10 @@ pub fn prompt(
     if profile {
         about.push_str(" Your profile's numbers go to the other players.");
     }
+    let readings = readings_from.map(readings_line);
+    if let Some(line) = &readings {
+        about = format!("{about} {line}");
+    }
     let (refused, text) = match state {
         State::Open => (json!("none"), format!("{about} Click Join to play.")),
         State::Joined => (json!("none"), format!("{about} Joined.")),
@@ -92,7 +101,7 @@ pub fn prompt(
     };
     let courtesy = courtesy.then_some(COURTESY);
     json!({"state": state.name(), "relay": host, "players": players, "courtesy": courtesy,
-           "refused": refused, "text": text})
+           "readings": readings, "refused": refused, "text": text})
 }
 
 pub fn carried_by(cfg: &Config, hello: &Value, protocol: &str) -> Result<Limits, String> {
@@ -156,7 +165,7 @@ mod tests {
 
     #[test]
     fn the_prompt_names_the_relay_host_and_who_sees_the_address() {
-        let p = prompt("relay.test:4433", 2, 2, false, false, &State::Open);
+        let p = prompt("relay.test:4433", 2, 2, false, false, None, &State::Open);
         let text = p["text"].as_str().unwrap();
         assert!(
             text.contains("relay.test:4433") && text.contains("network address"),
@@ -164,7 +173,7 @@ mod tests {
         );
         assert!(text.contains("played by 2 players"), "{text}");
         // #278: a room's prompt names its range, and `players` stays its seats.
-        let room = prompt("relay.test:4433", 2, 8, false, false, &State::Open);
+        let room = prompt("relay.test:4433", 2, 8, false, false, None, &State::Open);
         let text = room["text"].as_str().unwrap();
         assert!(text.contains("played by 2 to 8 players"), "{text}");
         assert_eq!(room["players"], json!(8));
@@ -178,6 +187,7 @@ mod tests {
             2,
             false,
             false,
+            None,
             &refused_by_relay("relay.test", "started"),
         );
         assert_eq!(
@@ -240,7 +250,7 @@ mod tests {
     #[test]
     fn a_match_the_relay_ended_for_its_limits_says_who_and_why() {
         let rate = ended("left", &json!({"player": 2, "reason": "rate"}), 1);
-        let text = prompt("relay.test", 2, 2, false, false, &rate);
+        let text = prompt("relay.test", 2, 2, false, false, None, &rate);
         let text = text["text"].as_str().unwrap();
         assert!(
             text.contains("player 2's") && text.contains("rate limit"),
@@ -266,7 +276,7 @@ mod tests {
         let driven = json!({"items": {}, "drivers": {"d": {"target": "items/a/hidden_view/opacity",
             "expr": "me", "vars": {"me": "match.me"}}}});
         assert!(reads_me(&driven));
-        let p = prompt("relay.test", 2, 2, reads_me(&fog), false, &State::Open);
+        let p = prompt("relay.test", 2, 2, reads_me(&fog), false, None, &State::Open);
         assert_eq!(p["courtesy"], json!(COURTESY));
         assert!(p["text"]
             .as_str()
