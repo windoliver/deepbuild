@@ -559,6 +559,7 @@ impl hub::Hub<'_> {
             session_state: self.session_state,
             tracks: self.tracks,
             forms: self.forms,
+            loads: BTreeMap::new(),
             compares: self.compares,
             sessions: self.sessions,
             clips: self.clips,
