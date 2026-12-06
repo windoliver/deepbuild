@@ -457,6 +457,7 @@ impl Live {
         let Some(st) = &self.paged else { return };
         let mut keep: std::collections::HashSet<crate::pages::Hash> =
             st.map.values().map(|e| e.hash).collect();
+        keep.extend(st.pinned.iter().copied());
         for s in &self.stored {
             keep.extend(s.paged.iter().flat_map(crate::pages::Kept::hashes));
         }
