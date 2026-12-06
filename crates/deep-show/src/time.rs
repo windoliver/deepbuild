@@ -48,13 +48,15 @@ pub enum PlayPath {
 }
 
 /// What [`Hub::evaluate`] leaves: the last frame's drawing, its nodes' results, each video
-/// image item's frame, each cell grid, and a 2D film's sides at the last time (#239).
+/// image item's frame, each cell grid, a 2D film's sides at the last time (#239) and the
+/// evaluated data hash at the last time.
 pub(crate) type Evaluated = (
     Painted,
     Vec<Value>,
     Map<String, Value>,
     Map<String, Value>,
     Option<crate::film::Sides>,
+    Option<String>,
 );
 
 /// A `determinism` call.
@@ -338,13 +340,17 @@ fn default_times(doc: &Value, motion: Option<&Motion>) -> Vec<i64> {
 impl Hub<'_> {
     /// The document's current revision, or the `no_revision` refusal.
     pub(crate) fn current_doc(&self, doc: &str) -> Result<Value, Value> {
+        self.current_doc_on(doc, &[])
+    }
+
+    fn current_doc_on(&self, doc: &str, track: &[Value]) -> Result<Value, Value> {
         let mut doc = self
             .current(doc)
             .map(|r| r.doc.clone())
             .ok_or_else(|| refused("no_revision"))?;
         let _ = self.inline_tables(&mut doc);
         let _ = self.inline_vectors(&mut doc);
-        let _ = self.inline_occurrences(&mut doc, &[]);
+        let _ = self.inline_occurrences(&mut doc, track);
         self.inline_programs(&mut doc);
         let _ = self.column_view(&mut doc, 0);
         Ok(doc)
@@ -589,7 +595,7 @@ impl Hub<'_> {
     /// reached by seeking to it, each on a fresh scheduler and session, as canonical renders
     /// and node results.
     pub fn determinism(&mut self, d: &Determinism) -> Value {
-        let current = self.current_doc(&d.doc);
+        let current = self.current_doc_on(&d.doc, d.track.as_deref().unwrap_or_default());
         let document = match current.map(|doc| match &d.track {
             Some(track) => crate::present::with_track_only(&doc, track),
             None if d.session => self.played(&d.doc, &doc),
@@ -673,7 +679,11 @@ impl Hub<'_> {
         session.load(&mut sched, doc);
         // #499: each video image item's frame, at every time the side frames, the last drawn.
         let mut video = Map::new();
+        let last = times.last().copied();
         for &t in times {
+            if Some(t) == last {
+                crate::played::load_at(&mut sched, &mut session, doc, t);
+            }
             session.frame(&mut sched, t, view);
             let (block, pictures) = self.videos_at(doc, t, seek);
             video = block;
@@ -695,7 +705,8 @@ impl Hub<'_> {
         let last = times.last().copied().unwrap_or(0);
         let sides = crate::film::program_of(&sched, &session)
             .and_then(|p| crate::film::sides(&p, doc, last, false));
-        Ok((drawing, nodes, video, cells, sides))
+        let data_hash = crate::data_hash::of(&sched, &session);
+        Ok((drawing, nodes, video, cells, sides, data_hash))
     }
 
     /// One side of a comparison: [`Hub::evaluate`]'s last frame as its canonical render (the
@@ -709,7 +720,17 @@ impl Hub<'_> {
         seek: bool,
     ) -> Result<Value, String> {
         let started = std::time::Instant::now();
-        let (drawing, nodes, video, cells, sides) = self.evaluate(doc, view, times, seek)?;
+        let (drawing, nodes, video, cells, sides, data_hash) =
+            self.evaluate(doc, view, times, seek)?;
+        let reseeded = self.planted(Planted::HatchSeedFollowsPlayback).then(|| {
+            let mut d = doc.clone();
+            let played = deep_canvas::document::seed(doc).wrapping_add(times.len() as u64);
+            d["seed"] = json!(played);
+            d
+        });
+        let doc = reseeded.as_ref().unwrap_or(doc);
+        let shown = crate::played::at(doc, times.last().copied().unwrap_or(0));
+        let doc = shown.as_ref();
         let (mut rgba, size) = if deep_canvas_scene3d::scene::has_3d(doc) {
             // A 3D writer layer: its 3D frame at the last time, its 2D items drawn over it (#1162).
             self.rgba3d(doc, times.last().copied().unwrap_or(0), &drawing, None)
@@ -731,7 +752,7 @@ impl Hub<'_> {
         let sha = self.put_png(rgba, size).map_err(|u| u.code.to_string())?;
         // #405: what hashing adds to the render, each in ms.
         let timing = json!({"render_ms": rendered.as_secs_f64() * 1e3, "hash_ms": hashed.as_secs_f64() * 1e3});
-        let mut side = json!({"pixels": sha, "nodes": nodes, "pixel_hash": pixel_hash, "timing": timing,
+        let mut side = json!({"pixels": sha, "nodes": nodes, "pixel_hash": pixel_hash, "timing": timing, "data_hash": data_hash,
             // #507: the timeline position the last frame shows, and each text's drawn string.
             "position": crate::present::position_at(doc, times.last().copied().unwrap_or(0)),
             "texts": drawing.drawing.as_deref().map(crate::film_audit::drawn_texts).unwrap_or_default()});

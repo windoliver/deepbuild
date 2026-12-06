@@ -1,5 +1,7 @@
 use super::*;
 
+const DRIVER_CHAIN: usize = 16;
+
 /// Slots `first + 3·group ..+3` of each group in `groups`.
 pub(super) fn groups(first: usize, groups: &[usize]) -> Vec<usize> {
     groups
@@ -911,9 +913,7 @@ impl Program {
             );
         }
         let control = filter.list.strip_prefix("input.")?;
-        if !controls.is_some_and(|c| c.contains_key(control)) {
-            return None;
-        }
+        let options = crate::present::options_of(controls?.get(control)?);
         let mut entries: Vec<&Entry> = self
             .options
             .input
@@ -931,7 +931,12 @@ impl Program {
                     b: None,
                     kind: "input".into(),
                     tags: Vec::new(),
-                    payload: json!({"value": e.value, "player": e.player}),
+                    payload: match crate::present::option_of(&options, &e.value) {
+                        Some(index) => {
+                            json!({"value": e.value, "player": e.player, "index": index})
+                        }
+                        None => json!({"value": e.value, "player": e.player}),
+                    },
                 })
                 .collect(),
         )
@@ -1015,6 +1020,10 @@ impl Program {
 
     /// A core driver's bound with time over `time`.
     pub(super) fn core_bound_in(&self, core: &Core, time: Iv) -> Iv {
+        self.core_bound_deep(core, time, 0)
+    }
+
+    fn core_bound_deep(&self, core: &Core, time: Iv, depth: usize) -> Iv {
         let span = self.motion.transport.span.map_or(f64::INFINITY, |s| {
             s as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64
         });
@@ -1030,13 +1039,13 @@ impl Program {
                     default,
                     range,
                 } => self.control_in((entries, ramps), *default, *range, time, span),
-                CoreInput::Slot(s) => self.slot_bound(*s),
+                CoreInput::Slot(s) => self.slot_bound(*s, Some((time, depth))),
                 CoreInput::World(..) | CoreInput::Rate(_) => Iv::ENTIRE,
                 CoreInput::Remap(..) => Iv::new(0.0, 1.0),
-                CoreInput::Occurrence(read) => read.bound(span),
+                CoreInput::Occurrence(read) => read.bound_in(time, span),
                 CoreInput::Array(read) => read.bound(),
                 CoreInput::Lag(inner, dt) => match &**inner {
-                    CoreInput::Slot(s) => self.slot_bound(*s),
+                    CoreInput::Slot(s) => self.slot_bound(*s, None),
                     CoreInput::Control {
                         entries,
                         ramps,
@@ -1057,9 +1066,15 @@ impl Program {
             })
             .collect();
         let b = core.expr.bound_num(&vars);
+        let misses = core.inputs.iter().any(|input| match input {
+            CoreInput::Occurrence(read) => read.misses_in(time),
+            _ => false,
+        });
         match core.fallback {
-            Some(f) => Iv::new(b.lo.min(f), b.hi.max(f)),
-            None => b,
+            Some(f) if misses || core.expr.partial() || !vars.iter().all(Iv::is_bounded) => {
+                Iv::new(b.lo.min(f), b.hi.max(f))
+            }
+            _ => b,
         }
     }
 
@@ -1106,17 +1121,23 @@ impl Program {
         reached.fold(stepped, |b, r| b.hull(held(r.3)))
     }
 
-    /// The bound of what slot `s` holds: its base value when nothing writes it, a channel's
-    /// bound when one channel writes it, otherwise unbounded.
-    pub(super) fn slot_bound(&self, s: usize) -> Iv {
+    /// The bound of what slot `s` holds: its base, a lone channel's bound, a lone core driver's
+    /// over `time`, otherwise unbounded.
+    pub(super) fn slot_bound(&self, s: usize, time: Option<(Iv, usize)>) -> Iv {
         let by: Vec<usize> = (0..self.channels.len())
             .filter(|&c| {
                 let (slot, width) = self.channels[c];
                 (slot..slot + width).contains(&s)
             })
             .collect();
-        // Any write but the channels' (a placement's clip, a follow, a driver, a constraint)
-        // leaves the slot unbounded here.
+        let driven: Vec<&Vec<Op>> = self
+            .drivers
+            .iter()
+            .filter(|(slot, _)| *slot == s)
+            .map(|(_, ops)| ops)
+            .collect();
+        // Any write but the channels' or a lone driver's (a placement's clip, a follow, a
+        // constraint) leaves the slot unbounded here.
         let others = self.follows.contains(&s)
             || self.staggered.iter().any(|x| x.slot == s)
             || self
@@ -1124,16 +1145,24 @@ impl Program {
                 .iter()
                 .flatten()
                 .any(|w| (w.slot..w.slot + w.width).contains(&s))
-            || self.drivers.iter().any(|(slot, _)| *slot == s)
             || self
                 .limits
                 .iter()
                 .any(|(first, _)| (*first..first + 3).contains(&s))
             || (0..self.constraints.len()).any(|k| self.constraint_slots(k).1.contains(&s));
-        match by.as_slice() {
-            [] if !self.writes(s..s + 1) => Iv::point(self.base[s]),
-            [c] if !others => channel_bound(&self.motion.channels[*c])
+        match (by.as_slice(), driven.as_slice()) {
+            ([], []) if !self.writes(s..s + 1) => Iv::point(self.base[s]),
+            ([c], []) if !others => channel_bound(&self.motion.channels[*c])
                 .map_or(Iv::ENTIRE, |(lo, hi)| Iv::new(lo, hi)),
+            ([], [ops]) if !others => match (ops.as_slice(), time) {
+                ([Op::Core(i)], Some((time, depth)))
+                    if depth < DRIVER_CHAIN
+                        && !self.cores[*i].inputs.contains(&CoreInput::Slot(s)) =>
+                {
+                    self.core_bound_deep(&self.cores[*i], time, depth + 1)
+                }
+                _ => Iv::ENTIRE,
+            },
             _ => Iv::ENTIRE,
         }
     }

@@ -82,3 +82,58 @@ fn a_control_range_written_high_to_low_is_refused() {
     assert_eq!(r.code, "out_of_range");
     assert_eq!(r.path, "controls/k/range");
 }
+
+fn opened(extra: Value) -> Program {
+    let mut d = doc(json!({
+        "transport": {"span": "20s"},
+        "controls": {"next": {"kind": "press", "class": "document", "label": "Next", "role": "button"}},
+        "track": [{"t": 705_600_000, "seq": 0, "control": "next", "value": true}],
+    }));
+    for (k, v) in extra.as_object().unwrap() {
+        d.insert(k.clone(), v.clone());
+    }
+    Program::compile(&d).unwrap()
+}
+
+fn bound_of(p: &Program, k: &str, lo: f64, hi: f64) -> deep_canvas::interval::Iv {
+    let slot = p
+        .slot_of("a", &["at".into(), "pos".into(), k.into()])
+        .unwrap();
+    p.slot_bound_over(slot, deep_canvas::interval::Iv::new(lo, hi))
+        .unwrap()
+}
+
+#[test]
+fn a_since_long_past_its_press_settles_inside_a_late_window() {
+    let p = opened(
+        json!({"drivers": {"open": {"target": "items/a/at/pos/1", "expr": "min(180, 150 * since(n))",
+        "vars": {"n": {"list": "input.next"}}, "fallback": 0}}}),
+    );
+    let late = bound_of(&p, "1", 3.0, 4.0);
+    assert!(
+        late.lo == 180.0 && late.hi == 180.0,
+        "2 s after the press the angle is 180: {late:?}"
+    );
+    let opening = bound_of(&p, "1", 1.2, 1.4);
+    assert!(
+        opening.lo > 20.0 && opening.hi < 70.0,
+        "0.2–0.4 s after the press: {opening:?}"
+    );
+}
+
+#[test]
+fn a_driver_reading_a_driven_slot_takes_that_drivers_bound() {
+    let p = opened(json!({"drivers": {
+        "open": {"target": "items/a/at/pos/1", "expr": "min(180, 150 * since(n))", "vars": {"n": {"list": "input.next"}}, "fallback": 0},
+        "rise": {"target": "items/a/at/pos/0", "expr": "0.1 + (180 - a) * 0.01", "vars": {"a": "items/a/at/pos/1"}, "fallback": 2.0}}}));
+    let late = bound_of(&p, "0", 3.0, 4.0);
+    assert!(
+        (late.lo - 0.1).abs() < 1e-12 && (late.hi - 0.1).abs() < 1e-12,
+        "{late:?}"
+    );
+    let whole = bound_of(&p, "0", 0.0, 20.0);
+    assert!(
+        whole.lo >= 0.1 - 1e-12 && whole.hi <= 1.9 + 1e-12,
+        "{whole:?}"
+    );
+}

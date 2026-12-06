@@ -88,9 +88,11 @@ pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
     ids
 }
 
-/// The check's `pack_missing` notices: a pack version the document names and this build lacks.
+/// The check's `pack_missing` notices naming instances: a pin no item instances blocks nothing.
 fn missing_packs(notices: &[Notice]) -> impl Iterator<Item = &Notice> {
-    notices.iter().filter(|n| n.code == "pack_missing")
+    notices
+        .iter()
+        .filter(|n| n.code == "pack_missing" && !n.ids.is_empty())
 }
 
 /// Why checks are BLOCKED, one row per missing pack version with its instances (#1958).

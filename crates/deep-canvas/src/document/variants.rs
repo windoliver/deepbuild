@@ -212,12 +212,12 @@ pub(crate) fn check(doc: &Value, issues: &mut Vec<Issue>) {
             ));
         };
         if let Some(set) = c.get("variant") {
-            if c["kind"].as_str() != Some("choice") {
+            if !matches!(c["kind"].as_str(), Some("choice" | "stages")) {
                 bad(
                     "out_of_range",
                     "variant",
                     set.clone(),
-                    "only a choice picks a variant",
+                    "only a choice or stages picks a variant",
                 );
             } else if !set
                 .as_str()
@@ -319,6 +319,16 @@ mod tests {
         assert!(
             paths.contains(&"out_of_range controls/other/variant".to_string()),
             "{paths:?}"
+        );
+        let mut staged = doc();
+        staged["controls"]["pick"] = json!({"kind": "stages", "variant": "color", "role": "radiogroup",
+            "stages": {"red": {"label": "Red"}, "blue": {"label": "Blue"}}});
+        let mut stages_pick = Vec::new();
+        check(&staged, &mut stages_pick);
+        assert!(
+            stages_pick.is_empty(),
+            "{:?}",
+            stages_pick.iter().map(|i| &i.path).collect::<Vec<_>>()
         );
         let mut clean = Vec::new();
         check(&doc(), &mut clean);

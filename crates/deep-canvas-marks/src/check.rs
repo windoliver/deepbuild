@@ -198,9 +198,61 @@ pub(crate) fn traced(doc: &Map<String, Value>) -> (Vec<Value>, Vec<Issue>) {
         {
             deep_canvas::document::typed_numbers(doc, id, t, &mut issues);
         }
+        if let (Some("overlay.text@1" | "text@1"), Some(Value::String(t))) =
+            (kind, item.pointer("/params/template"))
+        {
+            keyed_slots(doc, id, t, &mut issues);
+        }
         issues.extend(changed_cells(id, item));
     }
     (shown, issues)
+}
+
+fn keyed_slots(doc: &Map<String, Value>, id: &str, t: &str, issues: &mut Vec<Issue>) {
+    let Ok(parts) = deep_canvas::template::parts(t) else {
+        return;
+    };
+    for part in parts {
+        if let deep_canvas::template::Part::Slot(slot) = part {
+            if slot.starts_with("data/") && keyed(doc, slot, &mut Vec::new()) {
+                issues.push(Issue::error(
+                    "number_unsourced",
+                    id,
+                    format!("items/{id}/params/template"),
+                    json!(slot),
+                    "shows a number computed from a value keyed by time; compute it from a world's output or a sourced constant",
+                ));
+            }
+        }
+    }
+}
+
+fn keyed(doc: &Map<String, Value>, path: &str, seen: &mut Vec<String>) -> bool {
+    if seen.iter().any(|s| s == path) {
+        return false;
+    }
+    seen.push(path.to_string());
+    let overlaps = |target: &str| {
+        target == path
+            || path.starts_with(&format!("{target}/"))
+            || target.starts_with(&format!("{path}/"))
+    };
+    let channels = object_or_empty(doc.get("channels"));
+    if channels
+        .values()
+        .filter_map(|c| c.get("target").and_then(Value::as_str))
+        .any(overlaps)
+    {
+        return true;
+    }
+    let drivers = object_or_empty(doc.get("drivers"));
+    let vars: Vec<String> = drivers
+        .values()
+        .filter(|d| d.get("target").and_then(Value::as_str) == Some(path))
+        .flat_map(|d| object_or_empty(d.get("vars")).values())
+        .filter_map(|v| v.as_str().map(str::to_string))
+        .collect();
+    vars.iter().any(|v| keyed(doc, v, seen))
 }
 
 /// What a text item's numbers trace to, beyond a bound value (#406): each story number a

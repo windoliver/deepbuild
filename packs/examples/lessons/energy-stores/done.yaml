@@ -1,0 +1,7 @@
+claims:
+  done:
+    checks: [honest_numbers, geometry.audit, film.audit]
+checks:
+  honest_numbers: {kind: honest_numbers, doc: "01JB0687D00000000000000001", input: {}}
+  geometry.audit: {kind: geometry.audit, doc: "01JB0687D00000000000000001", input: {scope: scene, tolerance: {sunk: 0.0001, touch: 0.0001, land: 0.0001}}}
+  film.audit: {kind: film.audit, doc: "01JB0687D00000000000000001", input: {}}

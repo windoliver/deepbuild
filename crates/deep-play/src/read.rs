@@ -69,6 +69,12 @@ pub fn values(
                 return Some(v);
             }
         }
+        if let Some(name) = p.strip_prefix("data/") {
+            let doc = s.document()?;
+            let driven = driven_values(sched, s, doc)?;
+            let entry = driven.get("data")?.get(name)?;
+            return Some(entry.get("value").unwrap_or(entry).clone());
+        }
         let (id, field) = item_path(p)?;
         // #1921: a field the core's lowered form doesn't hold, such as a 3D kind's params, reads
         // as the frame's document holds it, an instancer's columns a world writes included.

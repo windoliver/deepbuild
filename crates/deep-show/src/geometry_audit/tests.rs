@@ -70,3 +70,92 @@ fn a_collection_the_document_lacks_is_never_passed_over() {
     assert_eq!(run.not_run, ["grid", "seams"]);
     assert!(run.issues.is_empty(), "{:?}", run.issues);
 }
+
+fn scene(items: Value, rest: Value) -> Value {
+    let mut doc = json!({
+        "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+        "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+        "items": items,
+    });
+    doc.as_object_mut()
+        .expect("an object")
+        .extend(rest.as_object().expect("an object").clone());
+    doc
+}
+
+fn swept(doc: Value, sweeps: Value) -> DocRun {
+    let input = json!({"kind": GEOMETRY_AUDIT, "scope": "scene", "states": ["rest", "sweeps"],
+        "sweeps": sweeps, "support": {"floating": ["floor", "jar"]}});
+    audit_document(&Audit {
+        doc,
+        input: &input,
+        approved: &BTreeSet::new(),
+        samples_only: false,
+        overlaps_only: false,
+        assemblies_at_rest: false,
+    })
+}
+
+#[test]
+fn a_part_the_cover_angle_lowers_is_swept_with_the_angle() {
+    let doc = scene(
+        json!({
+            "cover": {"id": "cover", "kind": "spread@1", "layer": "main", "name": "cover", "order": "a1",
+                "params": {"pages": ["left", "right"], "size": [2400, 1600], "angle": 0}},
+            "jar": {"id": "jar", "kind": "mark.box@1", "layer": "main", "name": "jar", "order": "a2",
+                "params": {"size": [0.2, 0.2, 0.2]}, "at": {"pos": [-0.6, 2.0, 0.8]}},
+        }),
+        json!({"requires": {"modules": {"scene3d": "^1", "popup": "^1"}},
+            "drivers": {"lower": {"target": "items/jar/at/pos/1", "expr": "(180 - a) * 0.01", "vars": {"a": "items/cover/params/angle"}, "fallback": 1.8}}}),
+    );
+    let run = swept(doc, json!({"cover": 7}));
+    let sunk: Vec<&Value> = run
+        .issues
+        .iter()
+        .filter(|i| i["code"] == deep_canvas::geometry_audit::OVERLAP)
+        .filter(|i| {
+            i["ids"]
+                .as_array()
+                .is_some_and(|ids| ids.contains(&json!("jar")))
+        })
+        .collect();
+    assert!(
+        !sunk.is_empty(),
+        "open flat, the jar sits 0.1 m into the left page: {:?}",
+        run.issues
+    );
+    assert!(
+        sunk.iter().all(|i| i["sweep"]["control"] == "cover"),
+        "{sunk:?}"
+    );
+}
+
+#[test]
+fn stages_toggles_and_presses_are_each_swept_at_their_values() {
+    let solid = |id: &str, size: [f64; 3], y: f64| json!({"id": id, "kind": "mark.box@1", "layer": "main", "name": id, "order": "a1", "params": {"size": size}, "at": {"pos": [0, y, 0]}});
+    let doc = scene(
+        json!({"floor": solid("floor", [6.0, 0.2, 6.0], -0.1), "jar": solid("jar", [1.0, 1.0, 1.0], 0.5)}),
+        json!({"controls": {
+            "level": {"kind": "stages", "class": "document", "label": "Level", "role": "radiogroup", "default": "up",
+                "stages": {"up": {"label": "Up", "set": {"items/jar/at/pos/1": 0.5}}, "down": {"label": "Down", "set": {"items/jar/at/pos/1": 0.2}}}},
+            "lit": {"kind": "toggle", "class": "document", "label": "Lit", "role": "switch", "default": false},
+            "push": {"kind": "press", "class": "document", "label": "Push", "role": "button"},
+        }}),
+    );
+    let run = swept(doc, json!({}));
+    assert!(run.not_run.is_empty(), "{:?}", run.not_run);
+    let found: Vec<(&Value, &Value)> = run
+        .issues
+        .iter()
+        .map(|i| (&i["code"], &i["sweep"]["control"]))
+        .collect();
+    assert_eq!(
+        found,
+        [(
+            &json!(deep_canvas::geometry_audit::OVERLAP),
+            &json!("level")
+        )],
+        "{:?}",
+        run.issues
+    );
+}

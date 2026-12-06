@@ -181,6 +181,7 @@ impl Hub<'_> {
             .filter(|(_, i)| i.pointer("/params/reveal").is_some_and(|r| !r.is_null()))
             .map(|(id, _)| id.clone())
             .collect();
+        let three_d = deep_canvas_scene3d::scene::has_3d(drawn);
         let mut session = self.evaluated(drawn, start);
         let mut view = deep_canvas::schedule::default_view(drawn);
         view[deep_canvas::schedule::REDUCED_MOTION] = Value::Bool(reduced);
@@ -233,11 +234,15 @@ impl Hub<'_> {
                 }
             }
             let painted = crate::frames::drawing_of(&self.sched, &session);
-            let at = painted
+            let mut at = painted
                 .as_ref()
                 .and_then(|p| p.drawing.clone())
                 .map(|d| frame_of(&d, view_of, share, &params, &mut outlines, &mut shaper))
                 .unwrap_or_default();
+            if let Some(doc) = session.document().filter(|_| three_d) {
+                let shown = crate::played::at(doc, t).into_owned();
+                at.texts.extend(self.readouts_at(&shown, t));
+            }
             frames.push(at);
         }
         Some(Played {
@@ -247,6 +252,50 @@ impl Hub<'_> {
             safe,
             frames,
         })
+    }
+
+    fn readouts_at(&self, doc: &Value, t: i64) -> Vec<TextAt> {
+        let planted = self.scenario.module_planted.as_deref();
+        let sealed = &self.startup.sealed;
+        let unplaced = &mut deep_canvas_scene3d::scene::Labels::unplaced();
+        let Ok(scene) =
+            crate::scene3d::scene_with(doc, t, &self.look.light, sealed, planted, unplaced)
+        else {
+            return Vec::new();
+        };
+        let mut by_item: BTreeMap<String, TextAt> = BTreeMap::new();
+        for l in &scene.readouts {
+            let Some(c) = scene.camera.project(l.pos) else {
+                continue;
+            };
+            let [w, h] = l.quad;
+            let at = by_item.entry(l.id.clone()).or_insert_with(|| TextAt {
+                item: l.id.clone(),
+                text: String::new(),
+                boxes: Vec::new(),
+                opacity: Vec::new(),
+                color: l.color,
+                ground: scene.ground,
+                size: l.em,
+            });
+            if !at.text.is_empty() {
+                at.text.push(' ');
+            }
+            at.text.push_str(&l.text);
+            let px = |v: f64| (v * 1e6).round() / 1e6;
+            at.boxes.push(
+                [
+                    c[0] - w / 2.0,
+                    c[1] - h / 2.0,
+                    c[0] + w / 2.0,
+                    c[1] + h / 2.0,
+                ]
+                .map(px),
+            );
+            at.opacity.push(1.0);
+            at.size = at.size.min(l.em);
+        }
+        by_item.into_values().collect()
     }
 
     /// Each text's hold in each rendition, and the texts in a script with no stated rate, BLOCKED

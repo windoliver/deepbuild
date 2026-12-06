@@ -238,6 +238,10 @@ impl Hub<'_> {
             .then(|| self.baked_on(stored, track))
             .flatten();
         let form = with_track(&self.played(doc, baked.as_ref().unwrap_or(stored)), track);
+        let form = match self.planted(crate::hub::Planted::ProveReadsCurrentChoice) {
+            true => with_track(&form, &self.current_choices(doc, track)),
+            false => form,
+        };
         let form = self.prompted(doc, &form, t).unwrap_or(form);
         let previous = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::PreviousColumns,
@@ -250,6 +254,22 @@ impl Hub<'_> {
             let columns = if previous { session.t() } else { t };
             load_columns(&mut self.sched, session, &form, t, columns, drawn);
         }
+    }
+
+    pub(crate) fn current_choices(&self, doc: &str, track: &[Value]) -> Vec<Value> {
+        let current = self.track_json(doc);
+        let latest = |control: &Value| current.iter().rev().find(|e| e["control"] == *control);
+        track
+            .iter()
+            .map(|e| match latest(&e["control"]) {
+                Some(now) => {
+                    let mut e = e.clone();
+                    e["value"] = now["value"].clone();
+                    e
+                }
+                None => e.clone(),
+            })
+            .collect()
     }
 
     /// One input to a document's own control at `t`, with the router's `serial` (Control): a

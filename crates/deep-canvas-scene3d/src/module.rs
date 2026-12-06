@@ -270,7 +270,7 @@ fn lit(v: &mut View<'_>, tie: Tie) -> Result<(), OpError> {
         clock_ms: None,
         logic: None,
     };
-    let labels = &mut crate::scene::Labels::new();
+    let labels = &mut crate::scene::Labels::unplaced();
     let refused = |r: crate::scene::Refused| OpError::new(r.code, r.path);
     let program = crate::scene::program_any(doc).map_err(refused)?;
     let scene = crate::scene::evaluate_compiled(doc, &program, t, &look, labels, None, fills)

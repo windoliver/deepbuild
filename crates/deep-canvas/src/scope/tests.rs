@@ -289,6 +289,28 @@ fn the_writer_lens_keys_each_shown_item_by_its_layers_writer() {
 }
 
 #[test]
+fn a_click_in_3d_takes_the_box_nearest_under_the_pointer_not_the_face_nearest_on_average() {
+    let doc = json!({
+        "format": 1, "profile": "scene", "size": [800, 600], "camera": "cam",
+        "items": {
+            "cam": {"id": "cam", "kind": "camera@1", "name": "C", "order": "a0",
+                "params": {"projection": "perspective", "target": [0, 0.5, 0], "position": [0, 5, 10], "fov": 40}},
+            "floor": {"id": "floor", "kind": "mark.box@1", "name": "floor", "order": "a1",
+                "params": {"size": [20, 0.1, 10]}, "at": {"pos": [0, -0.05, 4]}},
+            "cell": {"id": "cell", "kind": "mark.box@1", "name": "cell", "order": "a2",
+                "params": {"size": [1, 1, 1]}, "at": {"pos": [0, 0.5, 0]}},
+        }
+    });
+    let mut s = scope(&doc);
+    click(&mut s, &doc, 0, [400.0, 330.0]);
+    assert_eq!(s.selection, ["cell"], "on the cell's front face");
+    click(&mut s, &doc, 2000 * MS, [400.0, 360.0]);
+    assert_eq!(s.selection, ["cell"], "low on the cell's front face");
+    click(&mut s, &doc, 4000 * MS, [400.0, 400.0]);
+    assert_eq!(s.selection, ["floor"], "below the cell");
+}
+
+#[test]
 fn a_click_in_3d_hits_a_point_or_a_line_within_a_few_px_of_it() {
     // The scene's camera, with a point 2 m right of the target and a rail 2 m below it.
     let mut doc = scene();

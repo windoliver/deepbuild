@@ -1,0 +1,11 @@
+{
+  "issue": 687,
+  "criterion": "#687.b78765b2",
+  "verdict": "looks_wrong",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (the owner asked it to make the taste call for them, December 5, 2026); not the owner's own call",
+  "when": "2026-12-05T20:40:00Z",
+  "screenshots": {
+    "contact-sheet.png": "f66fa2a3db0db552da51c2e893c4cede505c888c26433e2ea7c862594766d387"
+  },
+  "note": "Checked each frame against the issue's Scope. It does not yet read as a book's illustration. No ink edges: the pop-up scene has hatching and paper but no lines, since the engine has no ink-edge pass from the depth, normal and object-ID targets, and the desk and the book are not set apart by a look region. In the cover's swing (frame 2) the jars and their labels hang in the air above the page instead of riding on it. The shelf floats with nothing under it at the top of every frame. In the prove frame (7) the pick, the energy line and the answer run across the page and the scene. The fallen book comes to rest overlapping the jar rack (frames 6 and 7). The lesson's sequence does teach its point: press to open, the m g h card, predict, knock, the jars fill, the thermal answer, the tap tour."
+}
