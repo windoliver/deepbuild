@@ -2734,8 +2734,10 @@ version = "0.0.0"
 dependencies = [
  "accesskit 0.25.2",
  "accesskit_winit",
+ "async-task",
  "deep-fonts",
  "deep-text",
+ "futures",
  "pollster 0.4.0",
  "taffy 0.14.0",
  "wgpu",

@@ -4364,6 +4364,14 @@
         "pollster": {
           "spec": "^0.4",
           "why": "Issue #4382: blocks once on adapter and device requests at start; already in the workspace tree."
+        },
+        "async-task": {
+          "spec": "^4.7",
+          "why": "Issue #4382: the ui executor's tasks, foreground and background; already in the workspace tree."
+        },
+        "futures": {
+          "spec": "^0.3",
+          "why": "Issue #4382: the background executor blocks on a future; already in the workspace tree."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
