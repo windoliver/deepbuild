@@ -1,7 +1,8 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
 use crate::{
-    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, shafts, surface, water,
+    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, shafts, surface, volumes,
+    water,
 };
 
 /// The wrong programs, each reachable only through the binary's `--planted`.
@@ -70,6 +71,7 @@ pub struct Planted {
     /// #166: the water's wrong program.
     pub water: water::Planted,
     pub shafts: shafts::Planted,
+    pub volumes: volumes::Planted,
     /// #421: opaque solids submitted in an order that turns over each frame, ties left to the
     /// depth test.
     pub ties_by_submission: bool,

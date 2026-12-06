@@ -297,7 +297,12 @@ fn background(d: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn sky_fs(@builtin(position) pos: vec4<f32>) -> Targets {
-    return targets(vec4<f32>(drowned_far(view_ray(pos.xy)), 1.0), 0u);
+    var c = drowned_far(view_ray(pos.xy));
+    if froxels_on() {
+        let f = froxel_far(pos.xy);
+        c = c * f.a + f.rgb;
+    }
+    return targets(vec4<f32>(c, 1.0), 0u);
 }
 
 // ---- puffs (#422; Puff `puff@1`): soft cloud sprites, back to front after the solids

@@ -69,7 +69,7 @@ pub(crate) fn p(
     }
 }
 
-fn ranged(mut p: P, min: f64, max: f64) -> P {
+pub(crate) fn ranged(mut p: P, min: f64, max: f64) -> P {
     p.min = Some(min);
     p.max = Some(max);
     p

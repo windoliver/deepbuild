@@ -46,7 +46,7 @@ pub(crate) use parse::*;
 
 use captured::captured;
 use in_look::in_look_status;
-use reports::{cull_report, fill_lights, ground_reports, light_reports};
+use reports::{cull_report, fill_lights, ground_reports, light_reports, volumes_report};
 use window3::Window3;
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
@@ -211,6 +211,7 @@ fn run_view(
         session3::cull_on_cpu(app);
     }
     session3::set_occlusion(app, !args.occlusion_off);
+    session3::set_volumes(app, !args.effects_off);
     // The core targets the document's operators read, built only then (#431); the planted core
     // builds both for every frame.
     let builds_all = app.planted == Some(Planted::BuildsUnreadTargets);
@@ -1882,9 +1883,6 @@ fn run_view(
                 frame.insert("dashes".into(), Value::Object(dashes));
                 frame.insert("edge_spans_computed".into(), Value::Object(computed));
             }
-            if args.lod {
-                frame.insert("lod".into(), crate::lod::rows(&choices));
-            }
             passes_before = deep_gpu::counted::compute_passes();
             ground_reports(
                 &mut frame,
@@ -1904,6 +1902,7 @@ fn run_view(
             light_reports(&mut frame, app, out, &args, &drawn, &choices, capture, noop)?;
             let asked = (args.probes, args.probe_points.as_deref());
             crate::probes::report(app, &mut frame, asked, &probes_shown, &evaluated)?;
+            volumes_report(app, &mut frame, &args, noop)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 frame.insert("gpu_ms".into(), json!(gpu_ms));
                 frame.insert("cpu_ms".into(), json!(cpu_ms));

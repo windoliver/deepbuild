@@ -335,8 +335,9 @@ impl Renderer {
                 .0
                 .iter()
                 .map(|t| {
-                    [0, 1, 2]
-                        .map(|k| crate::f16_to_f32(u16::from_le_bytes([t[2 * k], t[2 * k + 1]])))
+                    [0, 1, 2].map(|k| {
+                        crate::env::f16_to_f32(u16::from_le_bytes([t[2 * k], t[2 * k + 1]]))
+                    })
                 })
                 .collect();
             faces.push((rgb, size));

@@ -149,6 +149,9 @@ pub(super) fn ground_reports(
     tiles: Option<&crate::lod::Tiles>,
     choices: &[Choice],
 ) {
+    if args.lod {
+        frame.insert("lod".into(), crate::lod::rows(choices));
+    }
     if let Some((item, at)) = &args.cover_points {
         frame.insert(
             "cover_points".into(),
@@ -219,5 +222,36 @@ pub(super) fn cull_report(
         items.push(json!({"view": view, "count": kept.len(), "kept": file}));
     }
     frame.insert("kept_items".into(), json!(items));
+    Ok(())
+}
+
+pub(super) fn volumes_report(
+    app: &App,
+    frame: &mut serde_json::Map<String, Value>,
+    args: &Args,
+    noop: bool,
+) -> Result<(), Value> {
+    if args.volumes {
+        let key = session3::volumes_key(app).unwrap_or_default();
+        let items: serde_json::Map<String, Value> =
+            key.items.into_iter().map(|(k, v)| (k, json!(v))).collect();
+        frame.insert(
+            "volumes".into(),
+            json!({"on": key.on, "fog": if key.fog.is_empty() { "none" } else { key.fog }, "march": key.march, "items": items}),
+        );
+    }
+    if let Some(at) = &args.fog_points {
+        let read = if noop {
+            vec![[0.0, 0.0, 0.0, 1.0]; at.len()]
+        } else {
+            session3::fog_points(app, at.clone(), args.size)?
+        };
+        let points: Vec<Value> = at
+            .iter()
+            .zip(read)
+            .map(|(p, r)| json!({"at": p, "transmittance": [r[3], r[3], r[3]], "in_scatter": [r[0], r[1], r[2]]}))
+            .collect();
+        frame.insert("fog_points".into(), Value::Array(points));
+    }
     Ok(())
 }

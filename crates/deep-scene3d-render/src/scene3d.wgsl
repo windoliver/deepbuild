@@ -234,6 +234,8 @@ struct Env {
     under_color: vec4<f32>,
     air: vec4<f32>,
     air_light: vec4<f32>,
+    froxel: vec4<f32>,
+    froxel_at: vec4<f32>,
 };
 
 @group(1) @binding(3) var env_cube: texture_cube_array<f32>;
@@ -329,30 +331,6 @@ override LOBES: bool = true;
 // The part's lobes' entry, 0 for none.
 fn lobe_index(in: MeshOut) -> u32 {
     return select(0u, in.op.w >> 16u, LOBES);
-}
-
-fn oklab(c: vec3<f32>) -> vec3<f32> {
-    let l = 0.4122214708 * c.r + 0.5363325363 * c.g + 0.0514459929 * c.b;
-    let m = 0.2119034982 * c.r + 0.6806995451 * c.g + 0.1073969566 * c.b;
-    let s = 0.0883024619 * c.r + 0.2817188376 * c.g + 0.6299787005 * c.b;
-    let r = pow(max(vec3<f32>(l, m, s), vec3<f32>(0.0)), vec3<f32>(1.0 / 3.0));
-    return vec3<f32>(
-        0.2104542553 * r.x + 0.7936177850 * r.y - 0.0040720468 * r.z,
-        1.9779984951 * r.x - 2.4285922050 * r.y + 0.4505937099 * r.z,
-        0.0259040371 * r.x + 0.7827717662 * r.y - 0.8086757660 * r.z,
-    );
-}
-
-fn from_oklab(c: vec3<f32>) -> vec3<f32> {
-    let l = c.x + 0.3963377774 * c.y + 0.2158037573 * c.z;
-    let m = c.x - 0.1055613458 * c.y - 0.0638541728 * c.z;
-    let s = c.x - 0.0894841775 * c.y - 1.2914855480 * c.z;
-    let q = vec3<f32>(l * l * l, m * m * m, s * s * s);
-    return vec3<f32>(
-        4.0767416621 * q.x - 3.3077115913 * q.y + 0.2309699292 * q.z,
-        -1.2684380046 * q.x + 2.6097574011 * q.y - 0.3413193965 * q.z,
-        -0.0041960863 * q.x - 0.7034186147 * q.y + 1.7076147010 * q.z,
-    );
 }
 
 // A lit color under adjust entry `k` (0: none), in the design's fixed order: exposure, contrast

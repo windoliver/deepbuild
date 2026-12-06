@@ -276,6 +276,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         tints,
         covers,
         volumes,
+        media,
         stroked,
         pictures,
         projected,
@@ -310,6 +311,7 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     same(&mut dst.tints, tints);
     same(&mut dst.covers, covers);
     same(&mut dst.volumes, volumes);
+    same(&mut dst.media, media);
     same(&mut dst.stroked, stroked);
     same(&mut dst.pictures, pictures);
     same(&mut dst.projected, projected);

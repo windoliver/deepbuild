@@ -15,7 +15,7 @@ pub const ATLAS: [u32; 2] = [
 
 pub struct Air {
     pub tables: Option<Tables>,
-    atlas: Option<(wgpu::Texture, wgpu::TextureView)>,
+    atlas: Option<(wgpu::Texture, wgpu::TextureView, [u32; 2])>,
     keys: [Option<u64>; 2],
     stub: wgpu::TextureView,
     pub report: Option<[(u64, bool); 4]>,
@@ -79,11 +79,11 @@ impl Air {
     }
 
     pub fn view(&self) -> &wgpu::TextureView {
-        self.atlas.as_ref().map_or(&self.stub, |(_, v)| v)
+        self.atlas.as_ref().map_or(&self.stub, |(_, v, _)| v)
     }
 
     pub fn view_made(&self) -> Option<wgpu::TextureView> {
-        self.atlas.as_ref().map(|(_, v)| v.clone())
+        self.atlas.as_ref().map(|(_, v, _)| v.clone())
     }
 
     pub fn forward_azimuth(inv: &[f64; 16], eye: [f64; 3]) -> f64 {
@@ -96,11 +96,37 @@ impl Air {
         sky: Option<&Sky>,
         (inv, eye): (&[f64; 16], [f64; 3]),
         every_frame: bool,
+        froxels: Option<[u32; 2]>,
     ) -> bool {
-        let Some((a, s)) = sky.and_then(|k| k.atmosphere.as_ref().zip(k.air_sun.as_ref())) else {
+        let air = sky.and_then(|k| k.atmosphere.as_ref().zip(k.air_sun.as_ref()));
+        if air.is_none() {
             self.report = None;
             self.keys = [None; 2];
+        }
+        if air.is_none() && froxels.is_none() {
             return self.atlas.take().is_some();
+        }
+        let size = froxels.map_or(ATLAS, |f| [ATLAS[0].max(f[0]), ATLAS[1] + f[1]]);
+        let rebind = self.atlas.as_ref().is_none_or(|a| a.2 != size);
+        if rebind {
+            let t = device.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("scene3d air"),
+                size: crate::extent(size),
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: FORMAT,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING
+                    | wgpu::TextureUsages::COPY_DST
+                    | wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            let v = t.create_view(&Default::default());
+            self.atlas = Some((t, v, size));
+            self.keys = [None; 2];
+        }
+        let Some((a, s)) = air else {
+            return rebind;
         };
         let mut built = [false; 4];
         if every_frame || self.tables.as_ref().map(|t| t.key) != Some(a.key()) {
@@ -116,21 +142,7 @@ impl Air {
         camera.extend(eye);
         camera.extend(s.toward);
         let aerial_key = hashed(&camera, t.key);
-        let rebind = self.atlas.is_none();
-        let (texture, _) = self.atlas.get_or_insert_with(|| {
-            let t = device.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("scene3d air"),
-                size: crate::extent(ATLAS),
-                mip_level_count: 1,
-                sample_count: 1,
-                dimension: wgpu::TextureDimension::D2,
-                format: FORMAT,
-                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
-                view_formats: &[],
-            });
-            let v = t.create_view(&Default::default());
-            (t, v)
-        });
+        let (texture, _, _) = self.atlas.as_ref().expect("made above");
         if every_frame || self.keys[0] != Some(view_key) {
             let table = atmosphere::sky_view(t, s.height, s.toward, azimuth);
             let bytes = half(table.iter().map(|c| [c[0], c[1], c[2], 1.0]));

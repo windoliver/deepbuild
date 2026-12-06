@@ -22,6 +22,10 @@ fn aerial(c: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
 
 fn fogged(lit: vec3<f32>, world: vec3<f32>) -> vec3<f32> {
     let c = aerial(lit, world);
+    if froxels_on() {
+        let f = froxel_world(world);
+        return drowned(c * f.a + f.rgb, world);
+    }
     let ramp = env.fog.y > 1.5;
     if env.low.w < 0.5 || (env.fog.x <= 0.0 && env.fog.w <= 0.0 && !ramp) {
         return drowned(c, world);

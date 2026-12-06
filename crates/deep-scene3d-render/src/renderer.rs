@@ -185,6 +185,10 @@ pub struct Renderer {
     pub(super) flaring: bool,
     pub(super) shafter: Option<Box<shafts::Pass>>,
     pub(super) shafting: bool,
+    pub(super) volumer: Option<Box<volumes::Pass>>,
+    pub(super) volumes_off: bool,
+    pub(super) froxel_region: Option<([u32; 2], u32)>,
+    pub(super) hidden_puffs: Vec<String>,
     /// #468: the depth of field's passes, made when a frame first has one, and whether this
     /// frame has.
     pub(super) doffer: Option<Box<dof::Dofer>>,

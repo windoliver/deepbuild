@@ -601,4 +601,5 @@ pub fn of(kind: &str) -> Option<Spec> {
     of_scene3d(kind)
         .or_else(|| of_building(kind))
         .or_else(|| (kind == crate::inset::KIND).then(crate::inset::schema))
+        .or_else(|| (kind == crate::volume::KIND).then(crate::volume::schema))
 }

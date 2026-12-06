@@ -65,6 +65,7 @@ pub mod targets;
 mod ties;
 mod tint;
 mod tone;
+pub mod volumes;
 pub mod water;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -87,6 +88,7 @@ use deep_canvas::gauge::Kept;
 use crate::albedo::{dfg_table, sheen_table};
 use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, white, Diag, DiagCounts};
+use crate::env::f16_to_f32;
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
@@ -131,6 +133,8 @@ const SHADER: &str = concat!(
     include_str!("fog.wgsl"),
     include_str!("grid.wgsl"),
     include_str!("shafts.wgsl"),
+    include_str!("volumes.wgsl"),
+    include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
@@ -536,6 +540,8 @@ struct EnvUniform {
     under_color: [f32; 4],
     air: [f32; 4],
     air_light: [f32; 4],
+    froxel: [f32; 4],
+    froxel_at: [f32; 4],
 }
 }
 
@@ -2515,6 +2521,10 @@ impl Renderer {
             flaring: false,
             shafter: None,
             shafting: false,
+            volumer: None,
+            volumes_off: false,
+            froxel_region: None,
+            hidden_puffs: Vec::new(),
             doffer: None,
             dofing: false,
             toner: None,
@@ -3418,6 +3428,7 @@ impl Renderer {
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
+        u.shafts = self.shafts_kept(u.shafts);
         self.shafting = u.shafts[2] > 0.0;
         // The fill lights at this view (#1634), by the policy's order, for their clusters' pass.
         let ordering = web_time::Instant::now();
@@ -4407,6 +4418,9 @@ impl Renderer {
     }
 
     pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
+        if self.froxel_region.is_some() {
+            return self.volumer.as_ref()?.read_shafts(device);
+        }
         self.shafter
             .as_ref()
             .filter(|_| self.shafting)?
@@ -5286,6 +5300,7 @@ impl Renderer {
         if self.ies.upload(device, &scene.distributions) {
             self.rebind_lights(device);
         }
+        let plan = self.plan_volumes(scene);
         self.prepare_env(device, scene, &camera);
         self.bind_lent(device);
         self.sky = scene.sky.as_ref().is_some_and(|s| s.draws_background());
@@ -5324,6 +5339,7 @@ impl Renderer {
                 .is_some_and(|k| k.full);
             s.prepare(device, full, self.planted.shafts);
         }
+        self.prepare_volumes(device, scene, &plan);
         if let Some(m) = self.shadow.clip {
             let mut light_frame = frame;
             for c in 0..4 {
@@ -7340,6 +7356,7 @@ impl Renderer {
             self.counts.fill_walked = self.fill.walked;
             jobs.push((fill::PASS.into(), job));
         }
+        jobs.extend(self.froxel_job(device));
         jobs.push((GEOMETRY_PASS.into(), geometry));
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
         let mirrored = (self.mirroring && self.targets.is_some())
@@ -7388,6 +7405,7 @@ impl Renderer {
             );
             jobs.push((shafts::SHAFTS_PASS.into(), job));
         }
+        jobs.extend(self.volume_job(device));
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (
             self.dofing,
@@ -8162,8 +8180,10 @@ impl Renderer {
     /// Every puff's record, sorted back to front from this frame's eye, then by ID.
     fn prepare_puffs(&mut self, device: &Device, scene: &Scene) {
         let eye = scene.camera.eye;
-        let mut all: Vec<&deep_canvas_scene3d::scene::Puff> =
-            scene.layers.iter().flat_map(|l| &l.puffs).collect();
+        let mut all: Vec<&deep_canvas_scene3d::scene::Puff> = (scene.layers.iter())
+            .flat_map(|l| &l.puffs)
+            .filter(|p| !self.hidden_puffs.contains(&p.id))
+            .collect();
         if all.is_empty() || self.planted.drops_clouds {
             self.puffs = None;
             return;
@@ -8447,30 +8467,6 @@ impl Renderer {
     pub fn depth_grows_nearer(&self) -> bool {
         !self.planted.forward_z
     }
-}
-
-/// An IEEE 754 half as the f32 it is exactly.
-fn f16_to_f32(h: u16) -> f32 {
-    let sign = u32::from(h >> 15) << 31;
-    let exp = u32::from((h >> 10) & 0x1f);
-    let frac = u32::from(h & 0x3ff);
-    let bits = match (exp, frac) {
-        (0, 0) => sign,
-        (0, f) => {
-            // Subnormal: normalize.
-            let mut e = 127 - 15 + 1;
-            let mut f = f;
-            while f & 0x400 == 0 {
-                f <<= 1;
-                e -= 1;
-            }
-            sign | (e << 23) | ((f & 0x3ff) << 13)
-        }
-        (31, 0) => sign | 0x7f80_0000,
-        (31, f) => sign | 0x7f80_0000 | (f << 13),
-        (e, f) => sign | ((e + 127 - 15) << 23) | (f << 13),
-    };
-    f32::from_bits(bits)
 }
 
 /// A texture's bytes, `texel` bytes a pixel, rows top-down with no padding.

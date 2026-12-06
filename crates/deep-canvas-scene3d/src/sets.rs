@@ -304,11 +304,40 @@ pub fn compile(
 /// shadows, each refused at its field.
 pub fn policy(doc: &Map<String, Value>) -> Result<Shadowing, Refused> {
     let mut out = match doc.get("light_policy") {
-        None => Shadowing::default(),
+        None => Shadowing {
+            spots: shaft_spots(doc),
+            ..Shadowing::default()
+        },
         Some(p) => named(doc, p)?,
     };
     out.tiles = tiles(doc)?;
     Ok(out)
+}
+
+fn shaft_spots(doc: &Map<String, Value>) -> usize {
+    if !locals_allowed(doc) {
+        return 0;
+    }
+    let items: Vec<(&String, &Value)> = (doc.get("items").and_then(Value::as_object))
+        .into_iter()
+        .flatten()
+        .collect();
+    let named: BTreeSet<&str> = items
+        .iter()
+        .filter(|(_, v)| v.get("kind").and_then(Value::as_str) == Some("sky@1"))
+        .filter_map(|(_, v)| v.pointer("/params/shafts/lights")?.as_array())
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect();
+    let shadowed = |v: &Value| {
+        v.get("kind").and_then(Value::as_str) == Some("light.spot@1")
+            && v.pointer("/params/shadow").and_then(Value::as_bool) == Some(true)
+    };
+    let spots = items
+        .iter()
+        .filter(|(id, v)| named.contains(id.as_str()) && shadowed(v))
+        .count();
+    spots.min(Shadowing::named().spots)
 }
 
 /// Whether `doc` holds its local shadows in tiles (#2034): `shadowed.local: auto` in a work

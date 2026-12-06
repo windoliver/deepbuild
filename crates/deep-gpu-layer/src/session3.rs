@@ -87,6 +87,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             ignores_shadow: p == Some(Planted::Named(PLANTED[0])),
             offset_from_frames_drawn: p == Some(Planted::Named(PLANTED[1])),
         },
+        volumes: match p {
+            Some(Planted::Named(name)) => deep_scene3d_render::volumes::Planted::of(name),
+            _ => deep_scene3d_render::volumes::Planted::default(),
+        },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
@@ -485,6 +489,37 @@ pub fn masks(app: &mut App, key: u32, level: u32) -> Vec<(&'static str, [u32; 2]
             Some((name, size, bytes))
         })
         .collect()
+    })
+}
+
+pub fn set_volumes(app: &mut App, on: bool) {
+    app.worker.run(move |state| {
+        if let Some(s) = state.scene3d.as_ref() {
+            let mut shared = lock(&s.shared);
+            if shared.renderer.is_some() || shared.planted.builds_on_first_frame {
+                shared.setup(s.view.device(), move |r, _| r.set_volumes(on));
+            }
+        }
+    })
+}
+
+pub fn fog_points(app: &App, at: Vec<[f64; 2]>, view: [u32; 2]) -> Result<Vec<[f32; 4]>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<[f32; 4]>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let shared = lock(&s.shared);
+            let r = shared.renderer.as_ref().ok_or("no renderer")?;
+            Ok(r.fog_points(&device, &at, view))
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn volumes_key(app: &App) -> Option<deep_scene3d_render::volumes::Key> {
+    app.worker.run(|state| {
+        let s = state.scene3d.as_ref()?;
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref().map(|r| r.counts().volumes.clone())
     })
 }
 

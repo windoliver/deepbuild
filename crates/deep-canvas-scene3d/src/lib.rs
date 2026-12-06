@@ -80,6 +80,7 @@ pub mod spec;
 pub mod stack;
 pub mod strokes;
 pub mod surface;
+mod sway_shear;
 pub mod sweep;
 pub mod terrain;
 pub mod tiles;
@@ -91,6 +92,7 @@ mod unaimed;
 pub mod uv;
 pub mod vars;
 pub mod views;
+pub mod volume;
 pub mod water;
 
 /// The wrong programs #420's, #441's and #440's criteria plant in scene3d's and the building
