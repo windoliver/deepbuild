@@ -148,6 +148,7 @@ export const ENDED_KEPT = 64;
 
 /** An agent whose idle session no answer can wake (caps.wakeIdle): what it is to read reaches it in a held stop or a call's reply. */
 export const noWake = (agent: string | undefined): boolean => adapterOf(agent)?.caps.wakeIdle === false;
+export const originJoined = (agent: string): boolean => { const origin = (((adapterOf(agent)?.facts as Obj | undefined)?.mapping as Obj | undefined)?.UserPromptSubmit as Obj | undefined)?.origin; return !FOREIGN.has(agent) && isObj(origin) && isObj(origin.join); };
 
 /** An agent whose own tool calls the adapter doesn't see (caps.nativeTools): its turn shows no work but its claim (#55). */
 export const unseenTools = (agent: string | undefined): boolean => adapterOf(agent)?.caps.nativeTools === false;
