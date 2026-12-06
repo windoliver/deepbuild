@@ -4318,6 +4318,50 @@
         }
       }
     },
+    "spikes/4284/Cargo.toml": {
+      "dependencies": {
+        "spike-4284-fixed": {
+          "spec": "* path=fixed",
+          "why": "Spike #4284: the kit's fixtures in integer and float steps, the same code natively and in wasm32."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../../crates/deep-physics-rapier",
+          "why": "Spike #4284: the wrapper whose bake a batch steps, through its public entry."
+        },
+        "deep-canvas-physics": {
+          "spec": "* path=../../crates/deep-canvas-physics",
+          "why": "Spike #4284: checks and builds the worlds, and the step, hash and ring the bake's parts are read from."
+        },
+        "deep-logic": {
+          "spec": "* path=../../crates/deep-logic",
+          "why": "Spike #4284: plays a piece's logic beside the bake for the replica way."
+        },
+        "deep-canvas-sandbox": {
+          "spec": "* path=../../crates/deep-canvas-sandbox",
+          "why": "Spike #4284: names the logic's program by its hash, as a play stores it."
+        },
+        "rapier3d": {
+          "spec": "=0.36.1",
+          "why": "Spike #4284: the backend way steps Rapier's own world, the version and features the wrapper pins; outside the workspace with its own lockfile."
+        },
+        "bincode": {
+          "spec": "^1",
+          "why": "Spike #4284: loads the world the wrapper built into Rapier's world for the backend way, as the wrapper stores it."
+        },
+        "base64": {
+          "spec": "^0.22",
+          "why": "Spike #4284: a play's program travels inline as base64, as deep-logic reads it."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Spike #4284: the worlds' documents and the probe's replies, keys in order."
+        },
+        "wat": {
+          "spec": "=1.258.3",
+          "why": "Spike #4284: assembles the piece's logic program, the version the workspace pins."
+        }
+      }
+    },
     "crates/deep-math-layout/Cargo.toml": {
       "dependencies": {
         "read-fonts": {
