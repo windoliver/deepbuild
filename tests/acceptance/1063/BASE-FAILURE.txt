@@ -1,0 +1,96 @@
+# #1063 acceptance suite at the base: this worktree's HEAD 8499761b0 ("Merge pull request #4861 ..."), clean but for
+# tests/acceptance/1063 added.
+# Command: node scripts/throttle.mjs test --wait 30 -- env NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 npx vitest run --root tests/acceptance/1063 --no-file-parallelism
+# Result: 4 of 4 tests fail (1 file), each for the missing surface. None passes and none is BLOCKED: this is the
+# reference Mac (macOS arm64), rustup has 1.99.1 with wasm32-unknown-unknown, and the fixture crate built clean and
+# planted before each stop.
+# This is the criterion's planted twin: the base rebuilds and judges logic items only. Its runner job refuses every role
+# but logic (node scripts/rebuild.mjs on {..., role: "library", ...} prints `the job takes one line, {repo, commit: 40
+# hex, item, role: "logic", source: ...}` and exits 2, checked by hand), so no receipt is written; and deep-logic's
+# provenance reads only `items.*` of kind logic@*, so it never sees a link's, a logic bot's, a provider's or a
+# migration's program: each case answers BLOCKED on the host item's sourceless program, never FAIL, and names no role.
+# The run's paths are shown as <checkout>, <tmp> and ~.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/1063
+
+ ❯ ac1-roles.test.ts (4 tests | 4 failed) 2791ms
+   ❯ #1063.516aaea8 a library, a logic bot, a provider and a migration built from a line the commit lacks fail logic.provenance (4)
+     × #1063.516aaea8 a planted library module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS 511ms
+     × #1063.516aaea8 a planted bot module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS 311ms
+     × #1063.516aaea8 a planted provider module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS 418ms
+     × #1063.516aaea8 a planted migration module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS 390ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-roles.test.ts > #1063.516aaea8 a library, a logic bot, a provider and a migration built from a line the commit lacks fail logic.provenance > #1063.516aaea8 a planted library module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS
+AssertionError: logic.provenance fails the planted library: {"ok":true,"kind":"logic.provenance","verdict":"BLOCKED","failures":[],"refusals":[],"ask":"rules's program declares no source: give it source: {paths, build: {toolchain, lockfile, target, command}}, so logic.provenance can rebuild it","differs":null}: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+
+Expected: "FAIL"
+Received: "BLOCKED"
+
+ ❯ ac1-roles.test.ts:24:99
+     22|       runJob(box, claim, p.item, role, sourceOf());
+     23|       const verdict = provenance(box, plantedCall(p, clean, planted, c…
+     24|       expect(verdict.verdict, `logic.provenance fails the planted ${ro…
+       |                                                                                                   ^
+     25|       const mismatch = verdict.failures.find((f) => f['rule'] === 'has…
+     26|       expect(mismatch, `a hash_mismatch failure for the ${role}: ${sho…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac1-roles.test.ts > #1063.516aaea8 a library, a logic bot, a provider and a migration built from a line the commit lacks fail logic.provenance > #1063.516aaea8 a planted bot module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS
+AssertionError: logic.provenance fails the planted bot: {"ok":true,"kind":"logic.provenance","verdict":"BLOCKED","failures":[],"refusals":[],"ask":"rules's program declares no source: give it source: {paths, build: {toolchain, lockfile, target, command}}, so logic.provenance can rebuild it","differs":null}: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+
+Expected: "FAIL"
+Received: "BLOCKED"
+
+ ❯ ac1-roles.test.ts:24:99
+     22|       runJob(box, claim, p.item, role, sourceOf());
+     23|       const verdict = provenance(box, plantedCall(p, clean, planted, c…
+     24|       expect(verdict.verdict, `logic.provenance fails the planted ${ro…
+       |                                                                                                   ^
+     25|       const mismatch = verdict.failures.find((f) => f['rule'] === 'has…
+     26|       expect(mismatch, `a hash_mismatch failure for the ${role}: ${sho…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac1-roles.test.ts > #1063.516aaea8 a library, a logic bot, a provider and a migration built from a line the commit lacks fail logic.provenance > #1063.516aaea8 a planted provider module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS
+AssertionError: logic.provenance fails the planted provider: {"ok":true,"kind":"logic.provenance","verdict":"BLOCKED","failures":[],"refusals":[],"ask":"rules's program declares no source: give it source: {paths, build: {toolchain, lockfile, target, command}}, so logic.provenance can rebuild it","differs":null}: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+
+Expected: "FAIL"
+Received: "BLOCKED"
+
+ ❯ ac1-roles.test.ts:24:99
+     22|       runJob(box, claim, p.item, role, sourceOf());
+     23|       const verdict = provenance(box, plantedCall(p, clean, planted, c…
+     24|       expect(verdict.verdict, `logic.provenance fails the planted ${ro…
+       |                                                                                                   ^
+     25|       const mismatch = verdict.failures.find((f) => f['rule'] === 'has…
+     26|       expect(mismatch, `a hash_mismatch failure for the ${role}: ${sho…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac1-roles.test.ts > #1063.516aaea8 a library, a logic bot, a provider and a migration built from a line the commit lacks fail logic.provenance > #1063.516aaea8 a planted migration module built with one line added to rules.rs fails logic.provenance as a hash mismatch, naming the item, its role and both hashes, never PASS
+AssertionError: logic.provenance fails the planted migration: {"ok":true,"kind":"logic.provenance","verdict":"BLOCKED","failures":[],"refusals":[],"ask":"rules's program declares no source: give it source: {paths, build: {toolchain, lockfile, target, command}}, so logic.provenance can rebuild it","differs":null}: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+
+Expected: "FAIL"
+Received: "BLOCKED"
+
+ ❯ ac1-roles.test.ts:24:99
+     22|       runJob(box, claim, p.item, role, sourceOf());
+     23|       const verdict = provenance(box, plantedCall(p, clean, planted, c…
+     24|       expect(verdict.verdict, `logic.provenance fails the planted ${ro…
+       |                                                                                                   ^
+     25|       const mismatch = verdict.failures.find((f) => f['rule'] === 'has…
+     26|       expect(mismatch, `a hash_mismatch failure for the ${role}: ${sho…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  4 failed (4)
+   Start at  17:59:22
+   Duration  3.09s (tests 98%, transform 1%, import 1%)
+
+exit 1
