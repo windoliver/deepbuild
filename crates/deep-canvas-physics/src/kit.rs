@@ -23,6 +23,7 @@ mod fixtures;
 mod frames;
 mod grips;
 mod laws;
+pub mod rates;
 mod rolls;
 mod scales;
 pub mod scan;
@@ -375,6 +376,8 @@ pub enum Planted {
     /// law is refused; its runner leaves them out of the fixtures it hands over.
     WithoutLaws,
     WithoutSoft,
+    EveryRateAt120,
+    KeepsFreeFallAnswer,
 }
 
 /// The kit's report on one backend.
@@ -1328,45 +1331,54 @@ fn one(
 /// fresh backend from `new`; a candidate whose caps claim a feature no fixture tests is refused
 /// before any runs. Only the interface's fixtures and tolerances are read.
 pub fn run(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Planted) -> Report {
-    let probe = new();
-    let id = probe.id();
-    let name = id.split('@').next().unwrap_or_default().to_string();
-    let claims = probe.caps().claims;
-    if name != REFERENCE && planted != Planted::AdmitsUnfixtured {
-        let tested: Vec<&str> = fixtures
-            .iter()
-            .flat_map(|f| f.caps.iter().copied())
-            .collect();
-        let refused: Vec<String> = claims
-            .iter()
-            .filter(|c| !tested.contains(c))
-            .map(|c| c.to_string())
-            .collect();
-        if !refused.is_empty() {
-            return Report {
-                backend: name,
-                refused,
-                results: Vec::new(),
-                miscounted: Vec::new(),
-            };
-        }
+    let mut report = admit(new, fixtures, planted);
+    if !report.refused.is_empty() {
+        return report;
     }
+    let probe = new();
+    let claims = probe.caps().claims;
     let results: Vec<Value> = fixtures
         .iter()
-        .map(|f| one(new, f, &name, claims, planted))
+        .map(|f| one(new, f, &report.backend, claims, planted))
         .collect();
     // #251: a fixture its caps exclude reads excluded_by_caps, never a pass; a report that counts
     // one as passed is refused, naming it.
     let miscounted = fixtures
         .iter()
         .zip(&results)
-        .filter(|(f, r)| r["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c)))
+        .filter(|(f, r)| counts_excluded(f, r, claims))
         .map(|(f, _)| f.name.clone())
         .collect();
+    report.results = results;
+    report.miscounted = miscounted;
+    report
+}
+
+fn counts_excluded(f: &Fixture, row: &Value, claims: &[&str]) -> bool {
+    row["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c))
+}
+
+fn admit(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Planted) -> Report {
+    let probe = new();
+    let id = probe.id();
+    let name = id.split('@').next().unwrap_or_default().to_string();
+    let claims = probe.caps().claims;
+    let mut refused = Vec::new();
+    if name != REFERENCE && planted != Planted::AdmitsUnfixtured {
+        let tested: Vec<&str> = fixtures
+            .iter()
+            .flat_map(|f| f.caps.iter().copied())
+            .collect();
+        refused = claims
+            .iter()
+            .filter(|c| !tested.contains(c))
+            .map(|c| c.to_string())
+            .collect();
+    }
     Report {
         backend: name,
-        refused: Vec::new(),
-        results,
-        miscounted,
+        refused,
+        results: Vec::new(),
+        miscounted: Vec::new(),
     }
 }
