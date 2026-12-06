@@ -1,4 +1,4 @@
-# 0082: A render target wider than 8 bytes a pixel states its reason
+# 0083: A render target wider than 8 bytes a pixel states its reason
 
 Status: accepted (#4819).
 
@@ -11,6 +11,6 @@ Status: accepted (#4819).
 
 ## The targets (#4819)
 
-- **Moved to `Rgba16Float`:** the water's `REFLECTION` and `NORMAL` (`water.rs`), the light shafts' `SHAFTS` (`shafts.rs`) and the print finish's `LINEAR` (`print.rs`). Nothing in a frame samples any of them; each is written to be read out. `read_half` in `crates/deep-scene3d-render/src/lib.rs` and `read_f32` in `crates/deep-gpu-layer/src/print2d.rs` decode the half floats, so the read-out stays f32 RGBA at 16 bytes a pixel.
-- **Kept at four 32-bit floats:** `ACC`, `FINISHED`, the drawn ground's `FORMAT` (copied into `ACC`), the strip renderer's layers (`strips.rs`), the `tone` call's targets (`tone.rs`), the probe grid's cells (`grids.rs`) and a document operator's precise output (`docops/methods.rs`). Each states its reason beside its format.
+- **Moved to `Rgba16Float`:** the water's `REFLECTION` and `NORMAL` (`water.rs`), the light shafts' `SHAFTS` (`shafts.rs`), the froxel volumes' shafts read-out `READ` (`volumes.rs`, #478) and the print finish's `LINEAR` (`print.rs`). Nothing in a frame samples any of them; each is written to be read out. `read_half` in `crates/deep-scene3d-render/src/lib.rs` and `read_f32` in `crates/deep-gpu-layer/src/print2d.rs` decode the half floats, so the read-out stays f32 RGBA at 16 bytes a pixel.
+- **Kept at four 32-bit floats:** `ACC`, `FINISHED`, the drawn ground's `FORMAT` (copied into `ACC`), the strip renderer's layers (`strips.rs`), the `tone` call's targets (`tone.rs`), the probe grid's cells (`grids.rs`), the atmosphere's gather tables (`air.rs`), the froxel volumes' cells and moments (`CELLS` in `volumes.rs`) and a document operator's precise output (`docops/methods.rs`). Each states its reason beside its format.
 - **Motion's `VELOCITY` and `TILES`** are #4815's to move.
