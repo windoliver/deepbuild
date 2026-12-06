@@ -1,0 +1,73 @@
+fn receiver_depth_per_texel(i: u32, n: vec3<f32>, size: f32) -> vec2<f32> {
+    let m = lights.cascades[i];
+    let t1 = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.7)));
+    let t2 = cross(n, t1);
+    let d1 = (m * vec4<f32>(t1, 0.0)).xyz;
+    let d2 = (m * vec4<f32>(t2, 0.0)).xyz;
+    let u1 = d1.xy * vec2<f32>(0.5, -0.5) * size;
+    let u2 = d2.xy * vec2<f32>(0.5, -0.5) * size;
+    let det = u1.x * u2.y - u2.x * u1.y;
+    if abs(det) < 1e-12 {
+        return vec2<f32>(0.0);
+    }
+    return vec2<f32>(d1.z * u2.y - d2.z * u1.y, u1.x * d2.z - u2.x * d1.z) / det;
+}
+
+fn tent_weight(k: i32, f: f32) -> f32 {
+    return select(select(0.5 * f, 0.5, k == 1), 0.5 * (1.0 - f), k == 0);
+}
+
+fn castano_weight(k: i32, f: f32) -> f32 {
+    switch k {
+        case 0: { return 1.0 - f; }
+        case 1: { return 3.0 - 2.0 * f; }
+        case 2: { return 4.0 - f; }
+        case 3: { return 3.0 + f; }
+        case 4: { return 1.0 + 2.0 * f; }
+        default: { return f; }
+    }
+}
+
+fn plane_lit(i: u32, t: Tap, g: vec2<f32>, k: vec2<i32>, size: f32) -> f32 {
+    let held = textureLoad(shadow_map, clamp(k, vec2<i32>(0), vec2<i32>(i32(size) - 1)), i32(i), 0);
+    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP + dot(g, vec2<f32>(k) + 0.5 - t.uv * size);
+    return select(0.0, 1.0, z <= held);
+}
+
+fn plane_bilinear(i: u32, t: Tap, g: vec2<f32>, uv: vec2<f32>, size: f32) -> f32 {
+    let a = uv * size - 0.5;
+    let b = floor(a);
+    let f = a - b;
+    let k = vec2<i32>(b);
+    let low = mix(plane_lit(i, t, g, k, size), plane_lit(i, t, g, k + vec2<i32>(1, 0), size), f.x);
+    let high = mix(plane_lit(i, t, g, k + vec2<i32>(0, 1), size), plane_lit(i, t, g, k + vec2<i32>(1, 1), size), f.x);
+    return mix(low, high, f.y);
+}
+
+fn receiver_plane_filter(i: u32, t: Tap, n: vec3<f32>, size: f32, wide: bool) -> f32 {
+    let g = receiver_depth_per_texel(i, n, size);
+    let at = t.uv * size;
+    if wide {
+        let base = floor(at + 0.5);
+        let f = at + 0.5 - base;
+        var sum = 0.0;
+        for (var y = 0; y < 6; y++) {
+            for (var x = 0; x < 6; x++) {
+                let k = vec2<i32>(base) + vec2<i32>(x - 3, y - 3);
+                sum += castano_weight(x, f.x) * castano_weight(y, f.y) * plane_lit(i, t, g, k, size);
+            }
+        }
+        return sum / 144.0;
+    }
+    let a = at - 1.0;
+    let b = floor(a);
+    let f = a - b;
+    var lit = 0.0;
+    for (var y = 0; y < 3; y++) {
+        for (var x = 0; x < 3; x++) {
+            let k = vec2<i32>(b) + vec2<i32>(x, y);
+            lit += tent_weight(x, f.x) * tent_weight(y, f.y) * plane_lit(i, t, g, k, size);
+        }
+    }
+    return lit;
+}
