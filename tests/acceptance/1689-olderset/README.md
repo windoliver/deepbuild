@@ -102,7 +102,7 @@ Each session works in its own git repo, started by a `SessionStart` hook line se
 sends it, with the pid of an agent stand-in (`fixtures/agent.mjs`, copied from `1689-singles/`). Claude-shaped
 transcripts (`claude-code`, `claude`, `cursor`) sit under `~/.claude/projects/<cwd slug>/`, where the base's `verify()`
 looks for every name but `codex` and `pi`; Codex's rollout under `~/.codex/sessions/<y>/<m>/<d>/`. The sync is an MCP
-server (`node -e ''`, stdio) proposed through `agents.propose` on the control socket and approved with
+server (`node -e 'process.exit(0)'`, stdio) proposed through `agents.propose` on the control socket and approved with
 `deep inbox answer ask:<id> apply`; it has landed when `agents.synced` names it. The record is read through
 `events.read` with the control token: a session's readings are its `session.reading` events with code `older_set`.
 
@@ -117,6 +117,16 @@ server (`node -e ''`, stdio) proposed through `agents.propose` on the control so
    before the `claude` session's, which the test waits for.
 
 ## Expected base result (not run by this job)
+
+**Redraft after the first base run.** A coordinator's base run of the first draft (`8571fe13a`, Spark, Node 24, base
+`f1f6e5f63`) was `BLOCKED` in both tests at `syncLanded`: `agents.propose` planned the sync and
+`deep inbox answer … apply` exited 0, yet no `agents.synced` was recorded within 60 s. The cause, read on the base: the
+synced server was `node -e ''`, and `agents.synced@1.json` holds each of the server's `args` to `minLength: 1`. The sync
+completed and `landed` asked the core to append `agents.synced` with that item, the record refused the event for its
+empty argument, and `Agents` only wrote the refusal to the hub's stderr (`sync:… wasn't recorded`). The redraft syncs
+`node -e 'process.exit(0)'`, whose arguments are all non-empty, and `syncLanded`'s `BLOCKED` now also prints the sync's
+entry from `agents.read`. Nothing else changed: the tests, the shapes and the twins are as first drafted. The base result
+below is unchanged.
 
 - `ac2-daemon.test.mjs` fails at its first `assert.match`: on the base the Claude Code session's reading is the plain
   text, since only `s.agent === 'codex'` gets the daemon text. Were it past that, Codex's assertion would fail too (its

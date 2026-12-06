@@ -222,14 +222,18 @@ async function recorded(hub, find, ms) {
 
 export async function syncLanded(hub, agents) {
   const name = `olderset-${randomUUID().slice(0, 8)}`;
-  const proposed = await control(hub, 'agents.propose', { via: 'app', server: { name, transport: 'stdio', command: process.execPath, args: ['-e', ''] }, agents });
+  const proposed = await control(hub, 'agents.propose', { via: 'app', server: { name, transport: 'stdio', command: process.execPath, args: ['-e', 'process.exit(0)'] }, agents });
   const plan = proposed.result;
   if (typeof plan?.sync !== 'string' || typeof plan?.ask !== 'string') throw Error(`BLOCKED: agents.propose planned no sync for ${agents.join(', ')}: ${shown(hub, proposed)}`);
   const said = spawnSync(process.execPath, [CLI, 'inbox', 'answer', `ask:${bare(plan.ask)}`, 'apply'], { cwd: hub.home, env: hub.env, encoding: 'utf8', timeout: 120_000 });
   if (said.status !== 0) throw Error(`BLOCKED: deep inbox answer ask:${bare(plan.ask)} apply exited ${said.status}: ${shown(hub, said.stderr)}`);
   const sync = `sync:${bare(plan.sync)}`;
   const synced = await recorded(hub, (e) => e.kind === 'agents.synced' && e.data?.sync === sync, 60_000);
-  if (!synced) throw Error(`BLOCKED: your apply of ${sync} was not recorded as agents.synced within 60 s`);
+  if (!synced) {
+    const page = await control(hub, 'agents.read', {});
+    const entry = (Array.isArray(page.result?.syncs) ? page.result.syncs : []).find((s) => bare(String(s.id)) === bare(sync));
+    throw Error(`BLOCKED: your apply of ${sync} was not recorded as agents.synced within 60 s; agents.read shows it as ${shown(hub, entry ?? page)}`);
+  }
   return sync;
 }
 
