@@ -7,6 +7,7 @@
 //! A fault holds a call each time it is played.
 
 use super::*;
+use std::collections::BTreeSet;
 
 /// The virtual display clock `canvas` plays its calls on (#806): 120 Hz, the latch 2 ms before vsync,
 /// half a millisecond a check, and each call ten frames after the one before, so a patch is current
@@ -53,6 +54,10 @@ struct CanvasSide {
     /// #2694: the calls played, reads included: the clock moves one spacing with each.
     played: i64,
     sessions_held: Map<String, Value>,
+    bound: BTreeMap<String, BTreeSet<Option<String>>>,
+    shown_at: BTreeMap<String, i64>,
+    again: BTreeSet<String>,
+    reread: bool,
 }
 
 /// Answers `deep-show canvas`'s lines in order: `next` gives each line (`None` for one that isn't
@@ -71,6 +76,10 @@ pub(super) fn serve(
         calls: Default::default(),
         played: 0,
         sessions_held: Map::new(),
+        bound: BTreeMap::new(),
+        shown_at: BTreeMap::new(),
+        again: BTreeSet::new(),
+        reread: false,
     };
     // #3262: a world of nothing, which outlives every world the hub sends: the kept hub reads it
     // between two calls' scenarios, while the side takes a line that isn't a call.
@@ -88,6 +97,9 @@ pub(super) fn serve(
     let mut answer = |mut reply: Value| {
         if let Some(id) = asked_id.take() {
             reply["id"] = id;
+        }
+        if let Some(reply) = reply.as_object_mut() {
+            reply.entry("played").or_insert(json!([]));
         }
         answer(reply)
     };
@@ -107,8 +119,10 @@ pub(super) fn serve(
             answer(bad_input());
             continue;
         };
-        let mut hub = match kept.take() {
-            Some(hub) => hub.onto(&scenario, startup),
+        let mut replayed = Vec::new();
+        let carried_on = kept.take().map(|hub| hub.onto(&scenario, startup));
+        let mut hub = match carried_on.and_then(|hub| side.reevaluated(hub, &mut replayed)) {
+            Some(hub) => hub,
             None => {
                 let Some(played) = side.scenario(true, true) else {
                     answer(bad_input());
@@ -116,11 +130,12 @@ pub(super) fn serve(
                 };
                 let mut hub = hub::Hub::new(&played, startup);
                 hub.run_calls();
+                replayed = side.docs_kept();
                 hub.onto(&scenario, startup)
             }
         };
         loop {
-            answer(side.play(&mut hub, startup, call));
+            answer(side.play(&mut hub, startup, call, std::mem::take(&mut replayed)));
             call = match next().map(|line| line.map(call_of)) {
                 None => return,
                 Some(Some(Ok(call))) => call,
@@ -180,6 +195,80 @@ impl CanvasSide {
         Value::Object(sessions)
     }
 
+    fn docs_kept(&self) -> Vec<Value> {
+        let mut docs: Vec<Value> = (self.calls.newest_first())
+            .map(|call| call.get("doc").cloned().unwrap_or(Value::Null))
+            .collect();
+        docs.reverse();
+        docs
+    }
+
+    fn reevaluated<'b>(
+        &mut self,
+        mut hub: hub::Hub<'b>,
+        played: &mut Vec<Value>,
+    ) -> Option<hub::Hub<'b>> {
+        if std::mem::take(&mut self.reread) {
+            hub.reread();
+        }
+        for doc in std::mem::take(&mut self.again) {
+            let t = self.shown_at.get(&doc).copied()?;
+            if !hub.reevaluate(&doc, t) {
+                return None;
+            }
+            played.push(json!(doc));
+        }
+        Some(hub)
+    }
+
+    fn keep(&mut self, call: Map<String, Value>) {
+        let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
+        let call = Value::Object(call);
+        let text = call.to_string();
+        for (handle, docs) in self.bound.iter_mut() {
+            if text.contains(quoted(handle).as_str()) {
+                docs.insert(doc.clone());
+            }
+        }
+        if let Some(doc) = doc {
+            self.shown_at.remove(&doc);
+        }
+        self.calls.push(call);
+    }
+
+    fn rebind(&mut self, record: &BTreeMap<String, RecordObject>, kept: &mut Option<hub::Hub>) {
+        let moved = |a: &RecordObject, b: &RecordObject| {
+            (a.state.as_ref(), a.value, a.as_of) != (b.state.as_ref(), b.value, b.as_of)
+        };
+        self.reread |= !self.record.keys().eq(record.keys());
+        for (handle, was) in self.record.iter() {
+            let Some(_) = record.get(handle).filter(|now| moved(was, now)) else {
+                continue;
+            };
+            self.reread = true;
+            for doc in self.bound.get(handle).into_iter().flatten() {
+                match doc {
+                    Some(doc) => drop(self.again.insert(doc.clone())),
+                    None => *kept = None,
+                }
+            }
+        }
+        self.bound.retain(|handle, _| record.contains_key(handle));
+        for handle in record.keys().filter(|h| !self.record.contains_key(*h)) {
+            let docs = match kept {
+                Some(_) => BTreeSet::new(),
+                None => (self.naming(handle))
+                    .map(|call| call.get("doc").and_then(Value::as_str).map(str::to_string))
+                    .collect(),
+            };
+            self.bound.insert(handle.clone(), docs);
+        }
+        if kept.is_none() {
+            self.again.clear();
+            self.reread = false;
+        }
+    }
+
     /// Stamps a call with the time it is played at, one spacing after the call before it.
     fn timed(&self, call: &mut Map<String, Value>) {
         let name = call.get("call").and_then(Value::as_str).unwrap_or_default();
@@ -229,6 +318,7 @@ impl CanvasSide {
             let played_in = part(&before, "sessions", &none).clone();
             self.sessions_held.extend(played_in);
         }
+        self.rebind(&record, kept);
         self.record = std::sync::Arc::new(record);
         self.recorded = recorded;
         Err(json!({"ok": true}))
@@ -236,9 +326,9 @@ impl CanvasSide {
 
     /// #3262: whether a fresh hub would play the kept calls in the world as it is now, with the
     /// record's objects `record`, as they were played in `before` with the side's own. So it is
-    /// when nothing differs but a session that is new, a document newly on a panel, and the
-    /// record's objects, and no kept call names one of those. A session that ended, a claim or a
-    /// pack that changed, and anything else the hub was built on, are played again.
+    /// when nothing differs but a session new, ended or back as held (#4214), a document newly on
+    /// a panel, slot fills and record values (read live or re-checked), and no kept call names a
+    /// new session, object or owner, or colors an item by a state that moved.
     fn played_the_same(
         &self,
         before: &Map<String, Value>,
@@ -246,7 +336,8 @@ impl CanvasSide {
     ) -> bool {
         let none = Map::new();
         let held = |world: &Map<String, Value>, other: &Map<String, Value>| {
-            (world.iter()).all(|(k, v)| k == "sessions" || k == "docs" || other.get(k) == Some(v))
+            let read = |k: &str| ["sessions", "docs", "installed"].contains(&k);
+            (world.iter()).all(|(k, v)| read(k) || other.get(k) == Some(v))
         };
         if !held(before, &self.world) || !held(&self.world, before) {
             return false;
@@ -255,7 +346,10 @@ impl CanvasSide {
             part(before, "sessions", &none),
             part(&self.world, "sessions", &none),
         );
-        if was.iter().any(|(id, s)| is.get(id) != Some(s)) {
+        if was
+            .iter()
+            .any(|(id, s)| is.get(id).is_some_and(|now| now != s))
+        {
             return false;
         }
         for (id, s) in is.iter().filter(|(id, _)| !was.contains_key(*id)) {
@@ -263,7 +357,8 @@ impl CanvasSide {
             // takes the first there is.
             let thread =
                 (is.iter()).any(|(other, o)| other != id && o.get("thread") == s.get("thread"));
-            if was.is_empty() || thread || self.names(id) {
+            let back = self.sessions_held.get(id) == Some(s);
+            if was.is_empty() || thread || (!back && self.names(id)) {
                 return false;
             }
         }
@@ -283,11 +378,12 @@ impl CanvasSide {
                 return false;
             }
         }
-        let same = |a: &RecordObject, b: &RecordObject| {
-            a.session == b.session && a.state == b.state && a.value == b.value && a.as_of == b.as_of
-        };
         let mut changed = (self.record.iter())
-            .filter(|&(handle, o)| record.get(handle).is_none_or(|n| !same(o, n)))
+            .filter(|&(h, o)| {
+                record
+                    .get(h)
+                    .is_none_or(|n| n.session != o.session || n.state != o.state && self.colors(h))
+            })
             .map(|(handle, _)| handle)
             .chain(record.keys().filter(|&h| !self.record.contains_key(h)));
         !changed.any(|handle| self.names(handle))
@@ -295,10 +391,17 @@ impl CanvasSide {
 
     /// Whether a kept call names `id`: what a kept call read of the world, it read by a name it holds.
     fn names(&self, id: &str) -> bool {
-        // As a call's text holds it: the JSON string, without its quotes.
-        let text = Value::from(id).to_string();
-        let text = &text[1..text.len() - 1];
-        text.is_empty() || (self.calls.newest_first()).any(|call| call.to_string().contains(text))
+        id.is_empty() || self.naming(id).next().is_some()
+    }
+
+    fn colors(&self, id: &str) -> bool {
+        self.naming(id)
+            .any(|call| call.to_string().contains("status_bindings"))
+    }
+
+    fn naming<'s>(&'s self, id: &str) -> impl Iterator<Item = Value> + 's {
+        let text = quoted(id);
+        (self.calls.newest_first()).filter(move |call| call.to_string().contains(text.as_str()))
     }
 
     /// Plays one call on `hub`, which has played every kept call before it, at its time, as
@@ -309,12 +412,13 @@ impl CanvasSide {
         hub: &mut hub::Hub,
         startup: &Startup,
         mut call: Map<String, Value>,
+        replayed: Vec<Value>,
     ) -> Value {
         let out = call.remove("out");
         let room = room(&mut call);
         self.timed(&mut call);
         let Some(parsed) = crate::call(&call) else {
-            return bad_input();
+            return json!({"ok": false, "code": "bad_input", "played": replayed});
         };
         self.played += 1;
         let at = self.played * CANVAS_SPACING;
@@ -322,8 +426,11 @@ impl CanvasSide {
         let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
-            self.calls.push(Value::Object(call));
+            self.keep(call);
         }
+        let mut played = replayed;
+        played.extend(out.map(|_| self.docs_kept()).unwrap_or_default());
+        played.push(doc.as_ref().map_or(Value::Null, |d| json!(d)));
         // The window as the calls leave it, drawn and written to `out` by a hub of its own, which
         // plays them all: drawing the window changes the hub that draws it.
         let drawn = out.map(|out| match self.scenario(true, true) {
@@ -352,23 +459,29 @@ impl CanvasSide {
             call => hub.call(call),
         };
         query::set_room(None);
+        if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {
+            if show.claim.is_none() && reply["outcome"] == "presented" {
+                self.shown_at.insert(doc.clone(), show.t);
+            }
+        }
         let Some(mut drawn) = drawn else {
-            return self.answer(hub, reply, doc.as_deref().filter(|_| !read));
+            return self.answer(hub, reply, doc.as_deref().filter(|_| !read), played);
         };
         // The reply is the `screen` call's own, with the picture's size and each item's box beside it.
         let Some(Value::Array(mut replies)) = drawn.get_mut("replies").map(Value::take) else {
+            drawn["played"] = json!(played);
             return drawn;
         };
         let mut reply = replies.pop().unwrap_or(Value::Null);
         for k in ["width", "height", "items"] {
             reply[k] = drawn[k].take();
         }
-        json!({"ok": true, "reply": reply, "held": self.calls.count()})
+        json!({"ok": true, "reply": reply, "held": self.calls.count(), "played": played})
     }
 
     /// The answer to a call `hub` played: its reply, the revision it presented and how many calls
     /// the side holds after it.
-    fn answer(&self, hub: &hub::Hub, reply: Value, doc: Option<&str>) -> Value {
+    fn answer(&self, hub: &hub::Hub, reply: Value, doc: Option<&str>, played: Vec<Value>) -> Value {
         let presented = match doc {
             // #1415: a patch that changed nothing made no revision to present, nor did one that
             // wasn't applied, nor a dry run (#1721).
@@ -382,11 +495,43 @@ impl CanvasSide {
             }
             _ => None,
         };
-        json!({"ok": true, "reply": reply, "presented": presented, "held": self.calls.count()})
+        let held = self.calls.count();
+        json!({"ok": true, "reply": reply, "presented": presented, "held": held, "played": played})
     }
 }
 
 impl hub::Hub<'_> {
+    fn reread(&mut self) {
+        let readings = self.readings();
+        for session in self.sessions.values_mut() {
+            session.set_readings(readings.clone());
+        }
+    }
+
+    fn reevaluate(&mut self, doc: &str, t: i64) -> bool {
+        if self.shared.contains_key(doc) || self.asleep.contains(doc) {
+            return false;
+        }
+        let rows = self.revisions.get(doc).map_or(&[][..], Vec::as_slice);
+        let sole =
+            |r: &&hub::Row| r.state == "current" && rows.iter().all(|o| o.writer == r.writer);
+        let Some(stamped) = rows.last().filter(sole).map(|r| r.doc.clone()) else {
+            return false;
+        };
+        let sealed = &self.startup.sealed;
+        let checked = deep_canvas::document::check_packed(&stamped, sealed, &self.packs);
+        let skipped = crate::verdict::unknown_items(&checked.notices);
+        let mut issues = checked.issues;
+        let expansions = checked.expansions;
+        let form = self.checked_form(doc, &stamped, &expansions, &skipped, t, None, &mut issues);
+        if issues.iter().any(|i| i.severity == "error" && !i.carried) {
+            return false;
+        }
+        self.expansions.insert(doc.to_string(), expansions);
+        self.make_current(doc, form, t);
+        true
+    }
+
     /// #3262: this hub as it stands, reading another world: every field moves, and its scheduler
     /// goes on with them on `startup`'s sealed set, the one it was built on.
     fn onto<'b>(self, scenario: &'b Scenario, startup: &'b Startup) -> hub::Hub<'b> {
@@ -493,4 +638,9 @@ fn room(call: &mut Map<String, Value>) -> Option<usize> {
     call.remove("room")
         .and_then(|r| r.as_u64())
         .map(|r| r as usize)
+}
+
+fn quoted(id: &str) -> String {
+    let text = Value::from(id).to_string();
+    text[1..text.len() - 1].to_string()
 }

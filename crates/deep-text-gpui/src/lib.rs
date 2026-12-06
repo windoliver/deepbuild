@@ -123,6 +123,7 @@ impl Label {
             gap: self.gap,
             indent: self.indent,
             flow: self.flow,
+            scope: 0,
         }
     }
 }
@@ -174,7 +175,7 @@ impl ShapeKey {
                     c.combine,
                     c.height.map(f32::to_bits),
                     label.line_height.map(f32::to_bits),
-                    deep_text::vertical::planted().bits(),
+                    c.planted.bits(),
                 ),
             },
         }

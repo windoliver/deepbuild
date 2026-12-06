@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: fixed-parts.test.ts builds deep-show with cargo through scripts/lease into this checkout's target/ and starts it once with the shipped coefficients, sealing the full set", "timed": [], "slow": ["fixed-parts.test.ts"] }

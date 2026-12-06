@@ -14,7 +14,7 @@ export function costsFit({ costs, planted }) {
   const readings = JSON.parse(readFileSync(arg('--readings'), 'utf8'));
   const file = JSON.parse(readFileSync(costs, 'utf8'));
   for (const [pass, ns] of Object.entries(readings)) {
-    const { ns_per_px, ns_per_pass, ...rest } = file.terms[pass] ?? {};
+    const { ns_per_px, ns_per_pass, us_per_mb, step_mb, us_per_mb_above, ...rest } = file.terms[pass] ?? {};
     const fit = fitPass({ px: SMALL_PX, ns: ns[256] }, { px: LARGE_PX, ns: ns[1024] });
     if (planted === 'keeps_slope_alone') delete fit.ns_per_pass;
     file.terms[pass] = { ...rest, ...fit };

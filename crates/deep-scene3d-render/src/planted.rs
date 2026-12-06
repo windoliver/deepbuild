@@ -1,8 +1,8 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
 use crate::{
-    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, shafts, surface, volumes,
-    water,
+    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, motion, shafts, surface,
+    volumes, water,
 };
 
 /// The wrong programs, each reachable only through the binary's `--planted`.
@@ -17,6 +17,7 @@ pub struct Planted {
     pub keeps_mirror: bool,
     /// #2516: the main loop, uniform directions, or endpoints alone instead of visibility.
     pub ao: ao::Planted,
+    pub motion: motion::Planted,
     /// #431: the emission target is the color target's excess over 1, never the emitted radiance.
     pub emission_thresholds_color: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
