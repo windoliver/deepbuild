@@ -1309,4 +1309,7 @@ redrafted['tests/acceptance/417/fonts.test.ts'] = 'tests/acceptance/417-redraft-
 redrafted['tests/acceptance/417/fallback.test.ts'] = 'tests/acceptance/417-redraft-4841/';
 redrafted['tests/acceptance/297-oracle/graphemes.test.ts'] = 'tests/acceptance/297-oracle-redraft-4841/';
 redrafted['tests/acceptance/297-oracle/normalization.test.ts'] = 'tests/acceptance/297-oracle-redraft-4841/';
+redrafted['tests/acceptance/4394/size.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+redrafted['tests/acceptance/4394/refusal.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+redrafted['tests/acceptance/4394/mapping.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-4841/')));
