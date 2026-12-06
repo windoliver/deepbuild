@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and timed: both tests build release deep-show through scripts/lease, and ac11-frame-time.test.ts also builds release deep-gpu and takes a timed grant for one deep-gpu run of frame_budget on two documents, five runs of 300 frames each", "timed": ["ac11-frame-time.test.ts"], "slow": ["ac11-frame-time.test.ts", "ac11-per-frame.test.ts"] }
