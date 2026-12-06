@@ -1,0 +1,12 @@
+{
+  "packages/record/src/projections.ts": [
+    {
+      "find": [
+        "  T('asks', ['id'], 'id TEXT, kind TEXT, key TEXT, question TEXT, options TEXT, recommended TEXT, default_option TEXT, provisional INTEGER, session_id TEXT, owner TEXT, fallback TEXT, deadline INTEGER, later_until INTEGER, pinned_to TEXT, status TEXT NOT NULL DEFAULT \\'open\\', outcome TEXT NOT NULL DEFAULT \\'unanswered\\', batch_id TEXT, created INTEGER, answered INTEGER, answer TEXT, decision TEXT', ['status, deadline', 'session_id, status', 'key, created']),"
+      ],
+      "wrong": [
+        "  T('asks', ['id'], 'id TEXT, kind TEXT, key TEXT, question TEXT, options TEXT, recommended TEXT, default_option TEXT, provisional INTEGER, session_id TEXT, owner TEXT, fallback TEXT, deadline INTEGER, later_until INTEGER, pinned_to TEXT, status TEXT NOT NULL DEFAULT \\'open\\', outcome TEXT NOT NULL DEFAULT \\'unanswered\\', batch_id TEXT, created INTEGER, answered INTEGER, answer TEXT, decision TEXT', ['session_id, status', 'key, created']),"
+      ]
+    }
+  ]
+}

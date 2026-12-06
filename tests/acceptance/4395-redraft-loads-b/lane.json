@@ -1,0 +1,8 @@
+{
+  "alone": true,
+  "why": "timing: latency.test.mjs judges inbox.read and sessions.read p95 against 2 ms on a hub it starts",
+  "timed": [
+    "latency.test.mjs"
+  ],
+  "slow": []
+}
