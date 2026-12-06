@@ -169,6 +169,33 @@ impl Row {
         crate::probes::report(app, &mut self.0, asked, shown, scene)
     }
 
+    pub(crate) fn volumes(&mut self, app: &App, args: &Args, noop: bool) -> Result<(), Value> {
+        if args.volumes {
+            let key = session3::volumes_key(app).unwrap_or_default();
+            let items: Map<String, Value> =
+                key.items.into_iter().map(|(k, v)| (k, json!(v))).collect();
+            let fog = if key.fog.is_empty() { "none" } else { key.fog };
+            self.put(
+                "volumes",
+                json!({"on": key.on, "fog": fog, "march": key.march, "items": items}),
+            );
+        }
+        if let Some(at) = &args.fog_points {
+            let read = if noop {
+                vec![[0.0, 0.0, 0.0, 1.0]; at.len()]
+            } else {
+                session3::fog_points(app, at.clone(), args.size)?
+            };
+            let points: Vec<Value> = at
+                .iter()
+                .zip(read)
+                .map(|(p, r)| json!({"at": p, "transmittance": [r[3], r[3], r[3]], "in_scatter": [r[0], r[1], r[2]]}))
+                .collect();
+            self.put("fog_points", points);
+        }
+        Ok(())
+    }
+
     pub(crate) fn breakables(&mut self, drawn: &Map<String, Value>, t: i64) {
         crate::physics::report(drawn, t, &mut self.0);
     }
@@ -700,7 +727,7 @@ pub(crate) fn light_reports(
             .collect();
         frame.insert("shadows".into(), json!({"passes": passes, "maps": maps}));
     }
-    Ok(())
+    row.volumes(app, args, noop)
 }
 
 pub(crate) fn fill_lights(row: &mut Row, drawn: &Drawn) {

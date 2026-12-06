@@ -33,6 +33,7 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, normalize, posix, sep } from 'node:path';
 import type { Asks, Delivery } from '@deepbuild/asks';
+import { helperBuilt } from '@deepbuild/evidence';
 import type { PaidKind } from '@deepbuild/gate';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { RecordError, ulid, type Connection, type EventInput } from '@deepbuild/record';
@@ -751,7 +752,7 @@ export class AskTasks {
     const id = ulid(ts);
     await this.o.append(this.o.connection(session, agent), { v: 2, id, kind: 'claim.made', ts, data: { task_ref, attempt: Number(n) + 1, commit, scope: 'session', predictions: [] } });
     const claim = `claim:${id}`;
-    const why = this.waitingWhy(task_ref);
+    const why = helperBuilt() ? this.waitingWhy(task_ref) : "deep-evidence isn't built, so this task's prompt couldn't be scrubbed and its definition can't be drafted; run cargo build -p deep-evidence";
     // A lock is on its way when your answer about the definition is still open or its lock is still being made.
     const expected = [...this.pending.values()].some((p) => p.definition.task_ref === task_ref) || this.locking.has(session);
     // The planted wrong program judges the claim on the spec alone, as if its definition were locked with nothing in it.

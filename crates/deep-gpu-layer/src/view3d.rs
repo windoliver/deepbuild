@@ -136,7 +136,7 @@ pub(crate) fn play(
     if args.cull_on_cpu {
         session3::cull_on_cpu(app);
     }
-    session3::set_occlusion(app, !args.occlusion_off);
+    session3::set_switches(app, !args.occlusion_off, !args.effects_off);
     // The core targets the document's operators read, built only then (#431); the planted core
     // builds both for every frame.
     let builds_all = app.planted == Some(Planted::BuildsUnreadTargets);
@@ -1703,6 +1703,15 @@ pub(crate) fn play(
             view3d_reply::light_reports(
                 &mut row, app, out, &args, &drawn, &choices, capture, noop,
             )?;
+            if velocity_on {
+                let rows: Vec<serde_json::Value> = session3::motion_targets(app)
+                    .into_iter()
+                    .map(|(target, size, device_bytes)| {
+                        serde_json::json!({"target": target, "size": size, "device_bytes": device_bytes})
+                    })
+                    .collect();
+                row.put("motion_targets", rows);
+            }
             row.probes(app, &args, &probes_shown, &evaluated)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 let fx_size = match args.surface.scale < 1.0 {

@@ -1,0 +1,82 @@
+{
+ "head": "813570712",
+ "ac1": {
+  "full_bytes": 1132,
+  "idle_steps": [
+   60,
+   180
+  ],
+  "low_steps": [
+   180,
+   300
+  ],
+  "ratio_idle": {
+   "min": 0.04151943462897526,
+   "max": 0.04151943462897526
+  },
+  "ratio_low": {
+   "min": 0.08303886925795052,
+   "max": 0.08303886925795052
+  }
+ },
+ "ac2": {
+  "shipped": {
+   "rows": 3600,
+   "rows_off": 0,
+   "snapshots_applied": 1142,
+   "frames": 1200,
+   "lost_down": 55,
+   "messages": 3605,
+   "lost_up": 163,
+   "settled_rows": 1762,
+   "settled_rows_off": 0,
+   "max_settled_off_m": 0,
+   "inputs_checked": 818,
+   "inputs_shown_on_step": 818
+  },
+  "planted": {
+   "rows": 3600,
+   "rows_off": 3588,
+   "snapshots_applied": 1142,
+   "frames": 1200,
+   "lost_down": 55,
+   "messages": 3605,
+   "lost_up": 163,
+   "settled_rows": 1762,
+   "settled_rows_off": 1750,
+   "max_settled_off_m": 1188,
+   "inputs_checked": 818,
+   "inputs_shown_on_step": 31
+  }
+ },
+ "ac2_without_prediction": {
+  "settled_rows_off": 1762,
+  "max_off_m": 36
+ },
+ "ac3": {
+  "dropped_from": 600,
+  "dropped": 20,
+  "resync_step": 660,
+  "resync_is_baseline": true,
+  "connected": true,
+  "rows_after_settle": 532,
+  "rows_after_settle_off": 0,
+  "most": {
+   "unacked": {
+    "drop": 36,
+    "control": 6,
+    "end": 5
+   },
+   "held": {
+    "drop": 16,
+    "control": 16,
+    "end": 16
+   },
+   "server_held": {
+    "drop": 16,
+    "control": 3,
+    "end": 3
+   }
+  }
+ }
+}

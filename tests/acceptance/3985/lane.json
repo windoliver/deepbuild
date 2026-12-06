@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show (full) with cargo through #549's useBuilds, as the 3983 and 3984 suites do, and serves matches of up to 3,600 steps in process with every frame and every client step reported", "slow": ["ac2-predict-reconcile.test.ts", "ac4-planted-replays-acked.test.ts"] }
