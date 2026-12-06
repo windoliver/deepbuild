@@ -79,6 +79,12 @@ const providerSteers = (provider: unknown): boolean => registry().names().some((
   return isObj(entry) && entry.steer === true;
 });
 
+/** A continue a waiter took is shown by the wake that carries it; any other prompt carries it instead (#85). */
+export function carryUnshown(r: Routes, prompt: string): void {
+  r.later.unshift(...(r.handed ?? []).filter((text) => !prompt.includes(text)));
+  delete r.handed;
+}
+
 /** AnswerDelivery: owns its domain state; services are resolved only when used. */
 export class AnswerDelivery {
   constructor(private readonly options: AnswerDeliveryOptions) {}
