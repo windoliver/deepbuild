@@ -25,10 +25,10 @@ const STATE_COPIES = 64;
 const load = () => Number(loadavg()[0].toFixed(2));
 const sh = (cmd, args) => execFileSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }).trim();
 
-function read(fn) {
+function read(fn, machine = 'reference') {
   const start = load();
   const value = fn();
-  return { ...value, machine: 'reference', load: { start, end: load() } };
+  return { ...value, machine, load: { start, end: load() } };
 }
 
 function probe(...args) {
@@ -140,21 +140,47 @@ function gpuSeries(rows, kind) {
   });
 }
 
+function gpuRow(fixture, kind, machine) {
+  const check = checks(GPU_BIN, mkdtempSync(join(tmpdir(), 'spike-4284-check-')), operator(fixture, kind, STATE_COPIES));
+  const row = read(() => {
+    const runs = (kind === 'float' ? [0, 1] : [0]).map(() => stateRun(GPU_BIN, fixture, kind, STATE_COPIES, STEPS));
+    const kept = runs.map((rows) => gpuHashes(rows, kind));
+    return {
+      fixture, steps: kind, on: 'gpu', measured_m: measure(fixture, gpuSeries(runs[0], kind)), hashes: kept.map((k) => k.hashes.join('.')),
+      checkpoints: kept[0].steps, class: check.class, declared_exact: check.declared_exact, copies: STATE_COPIES,
+    };
+  }, machine);
+  return { check, row };
+}
+
+function second() {
+  const first = (text, pattern) => pattern.exec(text)?.[1]?.trim() ?? null;
+  const machine = {
+    model: readFileSync('/sys/devices/virtual/dmi/id/product_name', 'utf8').trim(),
+    chip: first(readFileSync('/proc/cpuinfo', 'utf8'), /model name\s*:\s*(.+)/),
+    cores: CORES,
+    gpu: sh('nvidia-smi', ['--query-gpu=name', '--format=csv,noheader', '-i', process.env.CUDA_VISIBLE_DEVICES?.split(',')[0] ?? '0']),
+    driver: sh('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader', '-i', process.env.CUDA_VISIBLE_DEVICES?.split(',')[0] ?? '0']),
+    os: first(readFileSync('/etc/os-release', 'utf8'), /PRETTY_NAME="([^"]+)"/),
+  };
+  const rows = [];
+  for (const fixture of FIXTURES) for (const kind of ['float', 'integer']) {
+    const { row } = gpuRow(fixture, kind, 'second');
+    rows.push(row);
+    console.error(`second ${fixture} ${kind}: ${row.measured_m.toFixed(4)} m ${row.class} ${row.hashes.map((h) => h.slice(-16)).join('|')}`);
+  }
+  return { machine, fixtures: rows };
+}
+
 function fixtures() {
   const wasm = wasmRun();
   const out = [];
   const classes = {};
   for (const [f, fixture] of FIXTURES.entries()) {
     for (const kind of ['float', 'integer']) {
-      const check = checks(GPU_BIN, mkdtempSync(join(tmpdir(), 'spike-4284-check-')), operator(fixture, kind, STATE_COPIES));
+      const { check, row } = gpuRow(fixture, kind, 'reference');
       classes[`${fixture}/${kind}`] = check;
-      const runs = (kind === 'float' ? [0, 1] : [0]).map(() => stateRun(GPU_BIN, fixture, kind, STATE_COPIES, STEPS));
-      const kept = runs.map((rows) => gpuHashes(rows, kind));
-      const series = gpuSeries(runs[0], kind);
-      out.push(read(() => ({
-        fixture, steps: kind, on: 'gpu', measured_m: measure(fixture, series), hashes: kept.map((k) => k.hashes.join('.')),
-        checkpoints: kept[0].steps, class: check.class, declared_exact: check.declared_exact, copies: STATE_COPIES,
-      })));
+      out.push(row);
       if (kind === 'integer') {
         const native = probe('fixed', f, 'int', 1, STATE_COPIES, STEPS);
         out.push(read(() => ({
@@ -195,7 +221,7 @@ function gpuBatches() {
   return rows;
 }
 
-const SECTIONS = { machine, throughput, parts, copies, fixtures, gpu_batches: gpuBatches };
+const SECTIONS = { machine, throughput, parts, copies, fixtures, gpu_batches: gpuBatches, second };
 
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   mkdirSync(RAW, { recursive: true });

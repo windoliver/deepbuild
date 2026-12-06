@@ -10,7 +10,8 @@ const machine = raw('machine');
 const throughput = raw('throughput');
 const parts = raw('parts');
 const copies = raw('copies');
-const { fixtures } = raw('fixtures');
+const second = SECOND_BLOCKED ? { machine: { blocked: SECOND_BLOCKED }, fixtures: [] } : raw('second');
+const fixtures = [...raw('fixtures').fixtures, ...second.fixtures];
 const batches = raw('gpu_batches');
 
 const shape = (name, floor) => {
@@ -27,7 +28,7 @@ const record = {
   main: machine.main,
   machines: {
     reference: machine.reference,
-    second: SECOND_BLOCKED ? { blocked: SECOND_BLOCKED } : raw('second'),
+    second: second.machine,
   },
   worlds: { cart_pole: shape('cart_pole', false), figure_30: shape('figure_30', true), boxes_800: shape('boxes_800', true) },
   throughput,
