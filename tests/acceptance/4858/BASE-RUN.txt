@@ -1,0 +1,47 @@
+The suite's run at the base, a146ff74e, on 2026-12-06, macOS on Apple silicon (Metal), the machine shared with other sessions.
+
+Build, through the lease, in this worktree's own target/:
+  export PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=60
+  scripts/lease cargo build --locked --bin deep-gpu
+  exit 0; "Finished `dev` profile [unoptimized] target(s) in 31m 43s"
+
+Suite:
+  npm ci --ignore-scripts
+  node scripts/throttle.mjs test --wait 60 -- env NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4858 --no-file-parallelism
+  Test Files  1 failed | 1 passed (2)
+       Tests  2 failed | 6 passed (8)
+    Duration  29.30s (tests 100%)
+
+  FAIL  AC1 #4858.4597e157 light_policy.soft.method pcf: the issue's probe, ... draws every pixel of every row of its lit ground within one 8-bit level of the same scene with shadow: false
+  FAIL  AC1 #4858.4597e157 light_policy.soft.method pcss: (the same title for pcss)
+    Expected: the issue's bug. The failures, one per method and elevation (90 rows of lit ground, rows 90-179, in each frame):
+    pcf 2°: row 92 differs by up to 3 levels (column 90, channel 0: 7 with shadow: true, 10 with shadow: false); 57 of 90 rows of lit ground differ by more than one level, row (levels): 90 (2), 91 (2), 92 (3), 93 (2), 94 (3), 95 (2), 96 (2), 97 (2), 100 (2), 101 (2), 102 (2), 104 (2), 105 (2), 106 (2), 108 (2), 109 (2), 110 (2), 112 (2), 113 (2), 115 (2), 117 (2), 118 (2), 120 (2), 122 (2), 123 (2), 126 (2), 127 (2), 130 (2), 131 (2), 132 (2), 135 (2), 136 (2), 137 (2), 141 (2), 142 (2), 143 (2), 144 (2), 145 (2), 149 (2), 150 (2), 151 (2), 152 (2), 153 (2), 154 (2), 155 (2), 161 (2), 162 (2), 163 (2), 164 (2), 165 (2), 166 (2), 167 (2), 168 (2), 169 (2), 177 (2), 178 (2), 179 (2)
+    pcf 4°: row 91 differs by up to 7 levels (column 0, channel 0: 15 with shadow: true, 22 with shadow: false); 90 of 90 rows of lit ground differ by more than one level, row (levels): 90 (4), 91 (7), 92 (4), 93 (6), 94 (4), 95 (7), 96 (7), 97 (5), 98 (6), 99 (3), 100 (3), 101 (7), 102 (4), 103 (7), 104 (4), 105 (5), 106 (4), 107 (4), 108 (5), 109 (6), 110 (3), 111 (5), 112 (4), 113 (3), 114 (2), 115 (2), 116 (2), 117 (3), 118 (3), 119 (4), 120 (5), 121 (2), 122 (4), 123 (5), 124 (3), 125 (4), 126 (2), 127 (4), 128 (2), 129 (4), 130 (3), 131 (5), 132 (3), 133 (6), 134 (4), 135 (3), 136 (6), 137 (4), 138 (3), 139 (6), 140 (5), 141 (4), 142 (3), 143 (6), 144 (4), 145 (4), 146 (3), 147 (6), 148 (5), 149 (4), 150 (3), 151 (2), 152 (6), 153 (5), 154 (4), 155 (3), 156 (3), 157 (2), 158 (6), 159 (5), 160 (4), 161 (4), 162 (3), 163 (3), 164 (6), 165 (6), 166 (5), 167 (4), 168 (4), 169 (3), 170 (3), 171 (3), 172 (6), 173 (6), 174 (5), 175 (5), 176 (4), 177 (4), 178 (3), 179 (3)
+    pcf 6°: row 90 differs by up to 9 levels (column 67, channel 0: 26 with shadow: true, 35 with shadow: false); 90 of 90 rows of lit ground differ by more than one level, row (levels): 90 (9), 91 (6), 92 (5), 93 (4), 94 (7), 95 (4), 96 (5), 97 (6), 98 (5), 99 (7), 100 (5), 101 (3), 102 (6), 103 (7), 104 (5), 105 (6), 106 (4), 107 (3), 108 (5), 109 (7), 110 (5), 111 (5), 112 (5), 113 (6), 114 (8), 115 (5), 116 (8), 117 (6), 118 (4), 119 (3), 120 (8), 121 (8), 122 (8), 123 (8), 124 (3), 125 (4), 126 (5), 127 (6), 128 (8), 129 (4), 130 (6), 131 (8), 132 (4), 133 (7), 134 (4), 135 (6), 136 (3), 137 (6), 138 (4), 139 (7), 140 (4), 141 (8), 142 (5), 143 (3), 144 (7), 145 (5), 146 (9), 147 (7), 148 (5), 149 (3), 150 (7), 151 (5), 152 (3), 153 (8), 154 (6), 155 (4), 156 (3), 157 (7), 158 (6), 159 (5), 160 (3), 161 (8), 162 (7), 163 (5), 164 (4), 165 (3), 166 (8), 167 (7), 168 (5), 169 (4), 170 (3), 171 (8), 172 (7), 173 (6), 174 (5), 175 (4), 176 (3), 177 (9), 178 (8), 179 (7)
+    pcf 8°: row 91 differs by up to 10 levels (column 0, channel 0: 36 with shadow: true, 46 with shadow: false); 90 of 90 rows of lit ground differ by more than one level, row (levels): 90 (7), 91 (10), 92 (6), 93 (7), 94 (9), 95 (4), 96 (3), 97 (6), 98 (8), 99 (4), 100 (5), 101 (3), 102 (8), 103 (4), 104 (7), 105 (6), 106 (3), 107 (9), 108 (3), 109 (8), 110 (8), 111 (9), 112 (4), 113 (9), 114 (7), 115 (6), 116 (6), 117 (8), 118 (3), 119 (6), 120 (3), 121 (6), 122 (4), 123 (3), 124 (8), 125 (7), 126 (7), 127 (7), 128 (7), 129 (8), 130 (9), 131 (3), 132 (3), 133 (5), 134 (7), 135 (3), 136 (4), 137 (7), 138 (3), 139 (5), 140 (9), 141 (4), 142 (8), 143 (4), 144 (8), 145 (4), 146 (8), 147 (5), 148 (9), 149 (6), 150 (3), 151 (7), 152 (4), 153 (9), 154 (6), 155 (4), 156 (9), 157 (6), 158 (4), 159 (9), 160 (7), 161 (4), 162 (3), 163 (8), 164 (6), 165 (3), 166 (9), 167 (7), 168 (5), 169 (3), 170 (3), 171 (8), 172 (6), 173 (4), 174 (3), 175 (9), 176 (7), 177 (6), 178 (4), 179 (3)
+    pcf 10°: row 93 differs by up to 8 levels (column 0, channel 0: 49 with shadow: true, 57 with shadow: false); 90 of 90 rows of lit ground differ by more than one level, row (levels): 90 (3), 91 (3), 92 (4), 93 (8), 94 (2), 95 (3), 96 (5), 97 (3), 98 (2), 99 (6), 100 (4), 101 (2), 102 (8), 103 (8), 104 (7), 105 (4), 106 (7), 107 (6), 108 (2), 109 (7), 110 (2), 111 (4), 112 (3), 113 (3), 114 (3), 115 (7), 116 (3), 117 (2), 118 (2), 119 (2), 120 (3), 121 (3), 122 (6), 123 (3), 124 (6), 125 (3), 126 (8), 127 (6), 128 (4), 129 (3), 130 (3), 131 (3), 132 (3), 133 (3), 134 (3), 135 (3), 136 (5), 137 (6), 138 (2), 139 (3), 140 (4), 141 (7), 142 (3), 143 (4), 144 (8), 145 (3), 146 (6), 147 (3), 148 (5), 149 (2), 150 (4), 151 (2), 152 (5), 153 (2), 154 (6), 155 (3), 156 (7), 157 (3), 158 (2), 159 (5), 160 (3), 161 (7), 162 (4), 163 (3), 164 (7), 165 (4), 166 (3), 167 (7), 168 (4), 169 (3), 170 (8), 171 (5), 172 (3), 173 (2), 174 (7), 175 (4), 176 (3), 177 (2), 178 (7), 179 (5)
+    pcss 2°: row 92 differs by up to 3 levels (column 90, channel 0: 7 with shadow: true, 10 with shadow: false); 63 of 90 rows of lit ground differ by more than one level, row (levels): 90 (2), 91 (2), 92 (3), 94 (3), 95 (2), 97 (2), 100 (2), 101 (2), 102 (2), 104 (2), 105 (2), 106 (2), 107 (2), 108 (2), 109 (2), 110 (2), 112 (2), 113 (2), 114 (2), 115 (2), 117 (2), 118 (2), 120 (2), 122 (2), 123 (2), 124 (2), 126 (2), 127 (2), 130 (2), 131 (2), 132 (2), 135 (2), 136 (2), 137 (2), 138 (2), 141 (2), 142 (2), 143 (2), 144 (2), 145 (2), 146 (2), 149 (3), 150 (2), 151 (2), 152 (2), 153 (2), 154 (2), 155 (2), 156 (2), 161 (2), 162 (2), 163 (2), 164 (2), 165 (2), 166 (2), 167 (2), 168 (2), 169 (2), 170 (2), 171 (2), 177 (3), 178 (2), 179 (2)
+    pcss 4°: row 91 differs by up to 7 levels (column 5, channel 0: 15 with shadow: true, 22 with shadow: false); 61 of 90 rows of lit ground differ by more than one level, row (levels): 91 (7), 92 (2), 93 (5), 94 (2), 95 (7), 96 (7), 97 (4), 98 (5), 101 (6), 102 (2), 103 (7), 105 (4), 106 (2), 107 (2), 108 (3), 109 (5), 111 (4), 112 (2), 119 (3), 120 (4), 122 (2), 123 (4), 125 (3), 127 (3), 129 (3), 131 (4), 132 (2), 133 (6), 134 (3), 136 (6), 137 (3), 139 (6), 140 (4), 141 (2), 143 (5), 144 (3), 145 (2), 147 (6), 148 (4), 149 (2), 152 (5), 153 (4), 154 (3), 155 (2), 158 (5), 159 (4), 160 (3), 161 (2), 164 (6), 165 (5), 166 (4), 167 (3), 168 (2), 169 (2), 172 (6), 173 (5), 174 (4), 175 (4), 176 (3), 177 (2), 178 (2)
+    pcss 6°, 8° and 10°: within one level (the issue's table reads 0 for pcss at 6° and 10°).
+    Worst per elevation, 2° / 4° / 6° / 8° / 10°: pcf 3 / 7 / 9 / 10 / 8 levels (the issue: 3 / 7 / 9 / - / 9);
+    pcss 3 / 7 / <=1 / <=1 / <=1 (the issue: 4 / 7 / 0 / - / 0).
+
+  PASS  AC1 #4858.4597e157 the planted twin sun_shadow_acne, ... fails this check under pcf naming a grazing elevation and a row
+  PASS  AC1 #4858.4597e157 the planted twin sun_shadow_acne, ... fails this check under pcss naming a grazing elevation and a row
+  PASS  AC2 #4858.d28ba55c light_policy.soft.method pcf: an 8 × 4 × 2 m box standing on the probe's matte 0.2 ground 24 m from the camera, under a key sun at 2°, 4° and 10° ...
+  PASS  AC2 #4858.d28ba55c light_policy.soft.method pcss: (the same title for pcss)
+    The base's soft filters cast the box's shadow at 2°, 4° and 10° as the criterion asks.
+  PASS  AC2 #4858.d28ba55c the planted twin sun_shadow_dropped_at_grazing, ... fails this check under pcf naming the sun's share the shadow keeps at 2°, 4° and 10°
+  PASS  AC2 #4858.d28ba55c the planted twin sun_shadow_dropped_at_grazing, ... fails this check under pcss ...
+    The twins' own failures are in TWINS-RUN.txt.
+
+Typecheck:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4858/tsconfig.json
+  exit 0
+
+Earlier runs of this draft at the base, before the scene was settled (README: Readings, Scene choices checked against the base):
+  - the box at (0, 2, 30): AC2 at 10° found 24 pixels of core shadow, under 150, under both methods;
+  - the core shadow shrinking the box at its foot too: AC2 at 2° found 0 pixels of core shadow.
+  AC1's numbers were the same in every run.
+
+Not run: the suite on any implementation.

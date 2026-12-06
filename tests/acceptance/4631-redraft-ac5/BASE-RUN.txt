@@ -1,0 +1,26 @@
+Runs of tests/acceptance/4631-redraft-ac5 at base 49e780c6e, 2026-12-05, each once under
+node scripts/throttle.mjs test --wait 60 --turns 0 -- npx vitest run tests/acceptance/4631-redraft-ac5 --testTimeout=600000
+(PATH with /opt/homebrew/opt/rustup/bin, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0; the worktree's JS
+dependencies installed with npm ci and its workspace packages built under scripts/lease first).
+
+At the base: PASS
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Duration  370.99s (tests 100%)
+
+With twins/drops-a-measured-fixed-part laid (scene3d.geometry's "ns_per_pass": 116281 removed from
+crates/deep-canvas/costs.json): FAIL at each test's assertion. deep-show sealed the file (its first line was ok: true),
+and the sealed registry, like the file, priced scene3d.geometry with no fixed part.
+
+ FAIL  fixed-parts.test.ts > ... > the shipped costs.json, written by a release build on a reference Mac, gives each of the 7 passes the bench measures an ns_per_pass
+AssertionError: expected [ Array(1) ] to deeply equal []
++   "scene3d.geometry has no fixed part: {\"ns_per_vertex\":94.77,\"bytes_per_px\":16,\"rw_bytes_per_px\":20,\"us_per_mb\":5.8643,\"step_mb\":40.4,\"us_per_mb_above\":7.0982}",
+
+ FAIL  fixed-parts.test.ts > ... > through the seal > deep-show run --costs with the shipped costs.json seals, and its registry prices each of the 7 measured passes with its fixed part
+AssertionError: expected [ Array(1) ] to deeply equal []
++   "scene3d.geometry has no fixed part: {\"ns_per_vertex\":94.77,\"bytes_per_px\":16,\"rw_bytes_per_px\":20,\"us_per_mb\":5.8643,\"step_mb\":40.4,\"us_per_mb_above\":7.0982}",
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  155.03s (tests 100%)

@@ -1,0 +1,340 @@
+# #4378 acceptance suite at base 83e775bbaf48e112ad195b6acda73cf6cecd6b9f, macOS (Mac17,10), Node 26, Docker with node:24.22.0-bookworm-slim linux/amd64
+# Run 1: the whole suite, node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4378 --testTimeout=600000 --no-file-parallelism
+# (that run used the release deep-show for both AC4 tests; the release seal refused at startup, see run 2)
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/tests/acceptance/4378
+
+ ❯ ac4-live.test.ts (2 tests | 2 failed) 1252942ms
+   ❯ AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job (2)
+     × AC4 #4378.db400cb3 at each 1/120 s over 2 s, the channel-bound and driver-bound formulas' parts widen with k from 1 to 1000, agree with each other, seek back the same, and no job's SVG is kept 2339ms
+     × AC4 #4378.db400cb3 each frame of the channel- and driver-bound formulas over 2 s at 120 Hz evaluates within 1/120 s (8.33 ms) at p99 by judgeLimit 902378ms
+stdout | ac2-formula.test.ts > AC2 #4378.ea06b4d6 a 100-token display formula is typeset under 0.3 ms p95, the same on macOS and x86_64 Linux > AC2 #4378.ea06b4d6 the 100-token display formula, each call a formula not set before, is typeset in the tool's process under 0.3 ms p95 by judgeLimit
+#4378 the 100-token display formula, typeset(params) p95 per run: five runs 0.7075, 0.6507, 0.6331, 0.6071, 0.5999 ms (415, 437, 442, 449, 449 readings each) against 0.3 ms; idle cores [13370,14754,14408,14989,14954]; FAIL: all five runs are over 0.3 by more than the 35.9% margin
+
+ ❯ ac2-formula.test.ts (2 tests | 1 failed) 62302ms
+   ❯ AC2 #4378.ea06b4d6 a 100-token display formula is typeset under 0.3 ms p95, the same on macOS and x86_64 Linux (2)
+     × AC2 #4378.ea06b4d6 the 100-token display formula, each call a formula not set before, is typeset in the tool's process under 0.3 ms p95 by judgeLimit 59672ms
+ ❯ ac3-suite-220.test.ts (1 test | 1 failed) 928634ms
+   ❯ AC3 #4378.3c879526 every #220 formula acceptance test passes on the new typesetter (1)
+     × AC3 #4378.3c879526 the #220 suite, run whole in a child vitest, passes every test 928632ms
+ ❯ ac1-retired.test.ts (2 tests | 2 failed) 914ms
+   ❯ AC1 #4378.ce0a4bfe typst, typst-layout, mitex*, hayro* and ttf-parser are gone, and deep-typeset's WebAssembly is under 400 KB (2)
+     × AC1 #4378.ce0a4bfe no Cargo.toml and no Cargo.lock of the repository names typst, typst-layout, a mitex* or hayro* crate, or ttf-parser 903ms
+     × AC1 #4378.ce0a4bfe the typeset tool's WebAssembly is under 400 KB (409,600 bytes) and is what node scripts/typeset-wasm.mjs builds 10ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-retired.test.ts > AC1 #4378.ce0a4bfe typst, typst-layout, mitex*, hayro* and ttf-parser are gone, and deep-typeset's WebAssembly is under 400 KB > AC1 #4378.ce0a4bfe no Cargo.toml and no Cargo.lock of the repository names typst, typst-layout, a mitex* or hayro* crate, or ttf-parser
+AssertionError: Cargo files that still name a retired crate (51 of 189):
+  Cargo.lock: mitex-spec, mitex-spec-gen, ttf-parser
+  crates/deep-typeset/Cargo.lock: hayro, hayro-ccitt, hayro-cmap, hayro-interpret, hayro-jbig2, hayro-jpeg2000, hayro-postscript, hayro-svg, hayro-syntax, mitex, mitex-glob, mitex-lexer, mitex-parser, mitex-spec, mitex-spec-gen, ttf-parser, typst, typst-layout
+  crates/deep-typeset/Cargo.toml: mitex, mitex-spec-gen, ttf-parser, typst, typst-layout
+  docs/spikes/3444/own-device/Cargo.lock: mitex-spec, mitex-spec-gen
+  spikes/2435/Cargo.lock: mitex-spec, mitex-spec-gen
+  spikes/245/Cargo.lock: mitex-spec, mitex-spec-gen
+  spikes/3031/Cargo.lock: mitex-spec, mitex-spec-gen
+  spikes/4373/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/1164/rules/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/1858/probe/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/1859/probe/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/189/carry/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/189/saves/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/190/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/192/dungeon/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/238/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/2700/probe-reached/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/2700/probe/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/276/match/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/276/record/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/276/web/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/293/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/3605/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/416/layouts/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/531-redraft-ac11/budget/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/531/rules/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/531/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/532/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/533/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/534/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/544/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/545/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/548/flock-rs/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/685/fixtures/bare/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/685/fixtures/kani-metadata/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/685/fixtures/kani/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/acceptance/851/wat/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/mitex-archive/Cargo.lock: mitex-spec, mitex-spec-gen
+  tests/mitex-archive/Cargo.toml: mitex-spec
+  tests/vendor-raster/Cargo.lock: mitex-spec, mitex-spec-gen, ttf-parser: expected [ …(51) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Cargo.lock: mitex-spec, mitex-spec-gen, ttf-parser",
++   "crates/deep-typeset/Cargo.lock: hayro, hayro-ccitt, hayro-cmap, hayro-interpret, hayro-jbig2, hayro-jpeg2000, hayro-postscript, hayro-svg, hayro-syntax, mitex, mitex-glob, mitex-lexer, mitex-parser, mitex-spec, mitex-spec-gen, ttf-parser, typst, typst-layout",
++   "crates/deep-typeset/Cargo.toml: mitex, mitex-spec-gen, ttf-parser, typst, typst-layout",
++   "docs/spikes/3444/own-device/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "spikes/2435/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "spikes/245/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "spikes/3031/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "spikes/4373/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/1164/rules/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/1858/probe/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/1859/probe/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/189/carry/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/189/saves/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/190/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/192/dungeon/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/238/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/2700/probe-reached/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/2700/probe/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/276/match/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/276/record/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/276/web/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/293/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/3605/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/416/layouts/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/531-redraft-ac11/budget/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/531/rules/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/531/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/532/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/533/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/534/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/544/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/545/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/548/flock-rs/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/685/fixtures/bare/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/685/fixtures/kani-metadata/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/685/fixtures/kani/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/acceptance/851/wat/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/mitex-archive/Cargo.lock: mitex-spec, mitex-spec-gen",
++   "tests/mitex-archive/Cargo.toml: mitex-spec",
++   "tests/vendor-raster/Cargo.lock: mitex-spec, mitex-spec-gen, ttf-parser",
++   "vendor/gpui-fast-apple/Cargo.lock: ttf-parser",
++   "vendor/gpui-fast-macos/Cargo.lock: ttf-parser",
++   "vendor/gpui-fast/Cargo.lock: ttf-parser",
++   "vendor/gpui-fast/Cargo.toml: ttf-parser",
++   "vendor/gpui-pre-apple/Cargo.lock: ttf-parser",
++   "vendor/gpui-pre-macos/Cargo.lock: ttf-parser",
++   "vendor/gpui-pre-windows/Cargo.lock: ttf-parser",
++   "vendor/gpui-pre/Cargo.lock: ttf-parser",
++   "vendor/gpui-pre/Cargo.toml: ttf-parser",
++   "vendor/mitex-spec-gen/Cargo.toml: mitex-spec, mitex-spec-gen",
++   "vendor/mitex-spec/Cargo.toml: mitex-spec",
++ ]
+
+ ❯ none ../220/helpers.ts:56:73
+     54| /** No failures; the message lists them. */
+     55| export function none(failures: readonly string[], what: string): void {
+     56|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     57| }
+     58| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+ ❯ ac1-retired.test.ts:17:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  ac1-retired.test.ts > AC1 #4378.ce0a4bfe typst, typst-layout, mitex*, hayro* and ttf-parser are gone, and deep-typeset's WebAssembly is under 400 KB > AC1 #4378.ce0a4bfe the typeset tool's WebAssembly is under 400 KB (409,600 bytes) and is what node scripts/typeset-wasm.mjs builds
+AssertionError: the tool's WebAssembly (packages/jobs/typeset/tool/typeset.wasm) is 28,781,754 bytes, not under 400 KB (409,600 bytes): expected 28781754 to be less than 409600
+ ❯ ac1-retired.test.ts:24:189
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  ac2-formula.test.ts > AC2 #4378.ea06b4d6 a 100-token display formula is typeset under 0.3 ms p95, the same on macOS and x86_64 Linux > AC2 #4378.ea06b4d6 the 100-token display formula, each call a formula not set before, is typeset in the tool's process under 0.3 ms p95 by judgeLimit
+AssertionError: FAIL: the 100-token display formula, typeset(params) p95 per run: five runs 0.7075, 0.6507, 0.6331, 0.6071, 0.5999 ms (415, 437, 442, 449, 449 readings each) against 0.3 ms; idle cores [13370,14754,14408,14989,14954]; FAIL: all five runs are over 0.3 by more than the 35.9% margin
+ ❯ judged helpers.ts:96:44
+
+ ❯ ac2-formula.test.ts:14:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  ac3-suite-220.test.ts > AC3 #4378.3c879526 every #220 formula acceptance test passes on the new typesetter > AC3 #4378.3c879526 the #220 suite, run whole in a child vitest, passes every test
+AssertionError: #220 tests that fail (1 of 12 passed):
+  AC4 #220.e4f3b85e a 40-glyph formula typesets in under 50 ms warm and 1 s cold, and its SVG is under 64 KB AC4 #220.e4f3b85e the 40-glyph formula's SVG, through deep_job, is under 64 KB: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC3 #220.472f9775 a command the tool can't convert, parts that split a term, and an alt that differs from the job's source each fail, naming what AC3 #220.472f9775 \ce{H2O} fails typeset.unknown_command naming \ce at bytes 0..3 and writes nothing: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC3 #220.472f9775 a command the tool can't convert, parts that split a term, and an alt that differs from the job's source each fail, naming what AC3 #220.472f9775 parts e^{i and \pi} fail typeset.parts_apart naming both: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC3 #220.472f9775 a command the tool can't convert, parts that split a term, and an alt that differs from the job's source each fail, naming what AC3 #220.472f9775 a vector naming the job's output with alt a^2+b^2=c^3 fails formula.alt_mismatch: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC2 #220.ec8a4363 two formulas share their terms' ids, and a match_morph between their imports moves the shared terms and fades the rest AC2 #220.ec8a4363 a^2 + b^2 = c^2 and a^2 = c^2 - b^2, typeset with no ids given, share the ids of a^2, b^2, c^2 and =: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC2 #220.ec8a4363 two formulas share their terms' ids, and a match_morph between their imports moves the shared terms and fades the rest AC2 #220.ec8a4363 a 1 s match_morph between their imports moves each shared part's centre from old to new place within 0.5 u at 0, 0.5 and 1 s and fades only + and -: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 the five parts write an SVG with zero <text> and zero <use> elements and exactly five part groups: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 the union of the five parts' outlines equals the same source typeset as one part, point for point: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 two runs, each a miss in a hub of its own, give byte-identical SVG: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h
+  AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 runs on two target triples, this Mac and x86_64 Linux, give byte-identical SVG: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  h: expected [ …(10) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "AC4 #220.e4f3b85e a 40-glyph formula typesets in under 50 ms warm and 1 s cold, and its SVG is under 64 KB AC4 #220.e4f3b85e the 40-glyph formula's SVG, through deep_job, is under 64 KB: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC3 #220.472f9775 a command the tool can't convert, parts that split a term, and an alt that differs from the job's source each fail, naming what AC3 #220.472f9775 \\ce{H2O} fails typeset.unknown_command naming \\ce at bytes 0..3 and writes nothing: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC3 #220.472f9775 a command the tool can't convert, parts that split a term, and an alt that differs from the job's source each fail, naming what AC3 #220.472f9775 parts e^{i and \\pi} fail typeset.parts_apart naming both: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC3 #220.472f9775 a command the tool can't convert, parts that split a term, and an alt that differs from the job's source each fail, naming what AC3 #220.472f9775 a vector naming the job's output with alt a^2+b^2=c^3 fails formula.alt_mismatch: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC2 #220.ec8a4363 two formulas share their terms' ids, and a match_morph between their imports moves the shared terms and fades the rest AC2 #220.ec8a4363 a^2 + b^2 = c^2 and a^2 = c^2 - b^2, typeset with no ids given, share the ids of a^2, b^2, c^2 and =: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC2 #220.ec8a4363 two formulas share their terms' ids, and a match_morph between their imports moves the shared terms and fades the rest AC2 #220.ec8a4363 a 1 s match_morph between their imports moves each shared part's centre from old to new place within 0.5 u at 0, 0.5 and 1 s and fades only + and -: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 the five parts write an SVG with zero <text> and zero <use> elements and exactly five part groups: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 the union of the five parts' outlines equals the same source typeset as one part, point for point: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 two runs, each a miss in a hub of its own, give byte-identical SVG: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++   "AC1 #220.a1078979 five parts write outlines in five part groups, the same bytes every run and on two target triples, the union equal to the formula as one part AC1 #220.a1078979 runs on two target triples, this Mac and x86_64 Linux, give byte-identical SVG: AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout \"Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\\nPermissions:\\n  access: none\\n  notices: none\\n  actions: none\\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\\n  provides: none\\n  uses: none\\n  replaces: none\\n  conflicts with: none\\n  runs on: none\\n  h",
++ ]
+
+ ❯ none ../220/helpers.ts:56:73
+     54| /** No failures; the message lists them. */
+     55| export function none(failures: readonly string[], what: string): void {
+     56|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     57| }
+     58| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+ ❯ ac3-suite-220.test.ts:22:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  ac4-live.test.ts > AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job > AC4 #4378.db400cb3 at each 1/120 s over 2 s, the channel-bound and driver-bound formulas' parts widen with k from 1 to 1000, agree with each other, seek back the same, and no job's SVG is kept
+AssertionError: deep-show run exits 0; stdout {"ok":false,"code":"seal_refused","reason":"kit_failed","modules":["scene3d"],"operators":[],"arrays":[],"what":"scene3d hasn't passed the canvas conformance kit at its digest","interface":"scene3d@1","implementations":["scene3d"]}
+; stderr deep-show: seal_refused (kit_failed): modules [scene3d]: scene3d hasn't passed the canvas conformance kit at its digest
+: expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ runShow ../220/helpers.ts:830:129
+    828|   const r = spawnSync(bin, ['run'], { cwd: REPO, input: `${JSON.string…
+    829|   expect(r.error, `deep-show run ran: ${r.error?.message ?? ''}`).toBe…
+    830|   expect(r.status, `deep-show run exits 0; stdout ${(r.stdout ?? '').s…
+       |                                                                                                                                 ^
+    831|   const out = parse((r.stdout ?? '').split('\n').find((l) => l.trim() …
+    832|   expect(out?.['ok'], `deep-show run accepted the scenario: ${show(out…
+ ❯ ac4-live.test.ts:51:21
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  ac4-live.test.ts > AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job > AC4 #4378.db400cb3 each frame of the channel- and driver-bound formulas over 2 s at 120 Hz evaluates within 1/120 s (8.33 ms) at p99 by judgeLimit
+AssertionError: measure.ts frames: every timed answer is the real thing: expected 'deep-show run exited 2: {"ok":false,"…' to be null
+
+- Expected:
+null
+
++ Received:
+"deep-show run exited 2: {\"ok\":false,\"code\":\"seal_refused\",\"reason\":\"kit_failed\",\"modules\":[\"scene3d\"],\"operators\":[],\"arrays\":[],\"what\":\"scene3d hasn't passed the canvas conformance kit at its digest\",\"interface\":\"scene3d@1\",\"implementations\":[\"scene3d\"]}
+ deep-show: seal_refused (kit_failed): modules [scene3d]: scene3d hasn't passed the canvas conformance kit at its digest
+"
+
+ ❯ measured helpers.ts:88:87
+     86|   expect(r.status === 0 && last !== undefined, `measure.ts ${args[0]} …
+     87|   const readings = JSON.parse(last!) as Readings;
+     88|   expect(readings.bad, `measure.ts ${args[0]}: every timed answer is t…
+       |                                                                                       ^
+     89|   return readings;
+     90| }
+ ❯ ac4-live.test.ts:82:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed | 1 passed (5)
+      Tests  6 failed | 4 passed (10)
+   Start at  01:18:51
+   Duration  2245.91s (tests 100%)
+
+exit 1
+
+
+# Run 2: after the correction to ac4-live.test.ts (the 120 Hz test runs the debug full deep-show, as #220 and #494 do), that test alone:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/tests/acceptance/4378
+
+ ❯ ac4-live.test.ts (2 tests | 1 failed | 1 skipped) 6408ms
+   ❯ AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job (2)
+     × AC4 #4378.db400cb3 at each 1/120 s over 2 s, the channel-bound and driver-bound formulas' parts widen with k from 1 to 1000, agree with each other, seek back the same, and no job's SVG is kept 3532ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-live.test.ts > AC4 #4378.db400cb3 a formula bound to a channel or a driver updates at 120 Hz in the canvas, with no offline job > AC4 #4378.db400cb3 at each 1/120 s over 2 s, the channel-bound and driver-bound formulas' parts widen with k from 1 to 1000, agree with each other, seek back the same, and no job's SVG is kept
+AssertionError: the film with two live formulas is presented: {"rev":1,"expansions":[],"issues":[{"check":"document.validate","code":"bad_doc","severity":"error","ids":["fc"],"path":"items/fc/params/src","actual":null,"what":"A vector names its SVG by sha256.","fix":"See the issue."},{"check":"document.validate","code":"bad_doc","severity":"error","ids":["fd"],"path":"items/fd/params/src","actual":null,"what":"A vector names its SVG by sha256.","fix":"See the issue."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["fc"],"path":"items/fc/params/formula","actual":{"syntax":"latex_math","parts":[{"source":"r ="},{"source":"\\sqrt{\\value{k}}"}],"display":true,"font":"new_computer_modern_math","macros":[],"values":{"k":1}},"what":"vector@1.0 does not define `formula`","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["fd"],"path":"items/fd/params/formula","actual":{"syntax":"latex_math","parts":[{"source":"r ="},{"source":"\\sqrt{\\value{k}}"}],"display":true,"font":"new_computer_modern_math","macros":[],"values":{"k":1}},"what":"vector@1.0 does not define  …
+
+Expected: "presented"
+Received: "refused"
+
+ ❯ ac4-live.test.ts:53:106
+     51|     const times = [...Array.from({ length: FRAMES + 1 }, (_, k) => fl(…
+     52|     const replies = runShow(bin, scenario(store, [present(DOC.a, liveF…
+     53|     expect(replies[0]?.['outcome'], `the film with two live formulas i…
+       |                                                                                                          ^
+     54|     const errors = issuesOf(replies[0]!, store).filter((i) => i['sever…
+     55|     expect(errors, `presenting the live formulas raises no error: ${sh…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 skipped (2)
+   Start at  02:04:03
+   Duration  6.58s (tests 99%)
+
+exit 1
+
+
+# Run 3: the #220 suite at the base, directly, one test (budgets.test.ts -t "under 64 KB"): it fails the same way, so the #220 failure is the base's, not this suite's
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/tests/acceptance/220
+
+stdout | budgets.test.ts > AC4 #220.e4f3b85e a 40-glyph formula typesets in under 50 ms warm and 1 s cold, and its SVG is under 64 KB > AC4 #220.e4f3b85e the 40-glyph formula typesets in under 50 ms warm and 1 s cold, judged by the perf lane on the reference Mac
+#220 a 40-glyph formula: warm ms 1.91, 1.85, 1.83, 2.27, 1.94; cold ms 149.7, 149.6, 152.3, 145.8, 148.0
+
+ ❯ budgets.test.ts (2 tests | 2 failed) 53965ms
+   ❯ AC4 #220.e4f3b85e a 40-glyph formula typesets in under 50 ms warm and 1 s cold, and its SVG is under 64 KB (2)
+     × AC4 #220.e4f3b85e the 40-glyph formula's SVG, through deep_job, is under 64 KB 969ms
+     × AC4 #220.e4f3b85e the 40-glyph formula typesets in under 50 ms warm and 1 s cold, judged by the perf lane on the reference Mac 1191ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > AC4 #220.e4f3b85e a 40-glyph formula typesets in under 50 ms warm and 1 s cold, and its SVG is under 64 KB > AC4 #220.e4f3b85e the 40-glyph formula's SVG, through deep_job, is under 64 KB
+AssertionError: deep install packages/jobs/typeset installs the typeset job's plug-in, its tool qualifying on the kind's fixtures: exit 3, stdout "Source: ~/dev/claude-worktrees/github-issue-4378-bf53c5/agent-ac9e0ff4cc462755b/packages/jobs/typeset\n  deepbuild/typeset@1.0.0, digest d1:4cbabc8f8242442d1d9b9164556f9212bb9208e7d05051994b4f3275bcf604df, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: typeset.unknown_command, typeset.parts_apart, typeset.outlines\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  hosts: none\n", stderr "the hub closed the connection before it answered\n": expected 3 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 3
+
+ ❯ openWorld helpers.ts:259:156
+    257|   const mcp = await startMcp(home, project);
+    258|   const ran = await deep(['install', PLUGIN], home, project);
+    259|   expect(ran.code, `deep install ${relative(REPO, PLUGIN)} installs th…
+       |                                                                                                                                                            ^
+    260|   const listed = await job({ mcp }, { op: 'list' });
+    261|   const kinds = Array.isArray(listed.value['kinds']) ? (listed.value['…
+ ❯ budgets.test.ts:28:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  budgets.test.ts > AC4 #220.e4f3b85e a 40-glyph formula typesets in under 50 ms warm and 1 s cold, and its SVG is under 64 KB > AC4 #220.e4f3b85e the 40-glyph formula typesets in under 50 ms warm and 1 s cold, judged by the perf lane on the reference Mac
+AssertionError: INCONCLUSIVE: the perf lane can't judge the times here now: warm: {"status":"INCONCLUSIVE","limit":50,"runs":[1.905624999999418,1.8459579999980633,1.8324999999967986,2.272291999994195,1.9411660000041593],"margin":0.05,"reason":"a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): the cores weren't read: each run's idle cores over it are null, not 5 readings"}; cold: {"status":"INCONCLUSIVE","limit":1000,"runs":[149.66195799999696,149.60495799999626,152.3060420000038,145.76566599999933,148.0160410000026],"margin":0.05,"reason":"a reading, not a budget result: off the reference Macs (Mac15,7 (M3 Pro, 36 GB) or Mac15,12 (M3, 16 GB) or Mac17,10 (M5 Max, 64 GB) or Mac18,1 (M6, 32 GB); mains power, Low Power Mode off, thermal state nominal): the cores weren't read: each run's idle cores over it are null, not 5 readings"}; this is not a pass
+ ❯ inconclusive helpers.ts:60:17
+     58| /** The criterion stays open, whatever the reason: never a pass (AGENT…
+     59| export function inconclusive(reason: string): never {
+     60|   return expect.fail(`INCONCLUSIVE: ${reason}; this is not a pass`);
+       |                 ^
+     61| }
+     62|
+ ❯ budgets.test.ts:70:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  02:02:04
+   Duration  54.10s (tests 100%)
+
+exit 1
+

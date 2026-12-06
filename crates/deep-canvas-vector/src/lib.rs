@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use deep_canvas::document::Issue;
 use serde_json::{json, Map, Value};
 
+pub mod formula;
 pub mod lower;
 pub mod module;
 pub mod outline_source;
@@ -67,52 +68,68 @@ pub fn check(
             .cloned()
             .unwrap_or_default();
         let src_path = format!("items/{id}/params/src");
-        let Some(src) = params.get("src").and_then(Value::as_str) else {
-            issues.push(Issue::error(
-                "bad_doc",
-                id,
-                src_path,
-                Value::Null,
-                "A vector names its SVG by sha256.",
-            ));
-            continue;
-        };
-        let found = match bytes(src) {
-            Ok(found) => found,
-            Err(unread) => {
-                let what = match unread {
-                    deep_canvas::stored::Unread::Missing => "No stored SVG has this sha256.",
-                    deep_canvas::stored::Unread::Mismatch => {
-                        "The stored SVG's bytes don't hash to this sha256."
-                    }
-                };
-                issues.push(Issue::error(unread.code(), id, src_path, json!(src), what));
-                continue;
+        let svg = if let Some(f) = params.get("formula") {
+            match formula::import(f) {
+                Ok(svg) => svg,
+                Err(r) => {
+                    issues.push(Issue::error(
+                        r.code,
+                        id,
+                        format!("items/{id}/params/formula{}", r.path),
+                        r.found,
+                        &r.what,
+                    ));
+                    continue;
+                }
             }
-        };
-        let classes: Vec<String> = params
-            .get("parts")
-            .and_then(Value::as_array)
-            .map(|c| {
-                c.iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
-            .unwrap_or_default();
-        let svg = match svg::import(&found, &classes, twin) {
-            Ok(svg) => svg,
-            Err(r) => {
-                issues.push(issue(
-                    r.code(),
-                    "error",
+        } else {
+            let Some(src) = params.get("src").and_then(Value::as_str) else {
+                issues.push(Issue::error(
+                    "bad_doc",
                     id,
                     src_path,
-                    json!(r.found()),
-                    r.what(),
-                    r.fix(),
+                    Value::Null,
+                    "A vector names its SVG by sha256.",
                 ));
                 continue;
+            };
+            let found = match bytes(src) {
+                Ok(found) => found,
+                Err(unread) => {
+                    let what = match unread {
+                        deep_canvas::stored::Unread::Missing => "No stored SVG has this sha256.",
+                        deep_canvas::stored::Unread::Mismatch => {
+                            "The stored SVG's bytes don't hash to this sha256."
+                        }
+                    };
+                    issues.push(Issue::error(unread.code(), id, src_path, json!(src), what));
+                    continue;
+                }
+            };
+            let classes: Vec<String> = params
+                .get("parts")
+                .and_then(Value::as_array)
+                .map(|c| {
+                    c.iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_string)
+                        .collect()
+                })
+                .unwrap_or_default();
+            match svg::import(&found, &classes, twin) {
+                Ok(svg) => svg,
+                Err(r) => {
+                    issues.push(issue(
+                        r.code(),
+                        "error",
+                        id,
+                        src_path,
+                        json!(r.found()),
+                        r.what(),
+                        r.fix(),
+                    ));
+                    continue;
+                }
             }
         };
         for name in &svg.unread {
