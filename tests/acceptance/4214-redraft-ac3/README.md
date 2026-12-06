@@ -16,7 +16,7 @@ within 16 MiB (drafted) of its footprint after 50. On main a line plays 3,201 an
 | `ac3-shows.test.mjs` | the criterion's two tests, over one run of the side |
 | `shows.mjs` | the run (`playShowsWithWorldChanges`) and its judges: `firstLineOverTheBound`, `firstLineWithoutAnHonestCount`, `judgeFootprint` |
 | `side.mjs` | drives `deep-show canvas`, builds the documents and world lines, reads the footprint and the machine |
-| `twins.json`, `twins/plays-every-kept-call/` | the planted wrong program (below) |
+| `twins.json`, `twins/plays-every-kept-call/lines.json` | the planted wrong program, as lines (below) |
 | `lane.json` | the file runs alone |
 | `BASE-FAILURE.txt` | the file at the base, and on the twin |
 
@@ -90,7 +90,7 @@ the issue's machine and is not asserted, only compared in BASE-FAILURE.txt.
 
 | Criterion | Twin | The wrong program | Built at the base |
 |---|---|---|---|
-| `#4214.b9df09dd` | `plays-every-kept-call` | The base's `crates/deep-show/src/canvas_side.rs` with the count surface added and nothing else: each answer line carries `played`, a world line `[]`, a call line the `doc` of each kept call its fresh hub played first, in order, then its own. So it is main's core, counting honestly | Yes: lay the file over `crates/deep-show/src/canvas_side.rs` and build `deep-show` |
+| `#4214.b9df09dd` | `plays-every-kept-call` | The base's side with the count surface added and nothing else: each answer line carries `played`, a world line `[]`, a call line the `doc` of each kept call its fresh hub played first, in order, then its own. So it is main's core, counting honestly | Yes: apply its `lines.json` to `crates/deep-show/src/canvas_side.rs` and build `deep-show` |
 
 It fails both tests at their assertions (BASE-FAILURE.txt). The first names line 55, the `revisions` read after the
 idle session's end at 50 shows, which plays 51 calls; the most any line plays is line 3,214, the same read at 3,200
@@ -112,9 +112,14 @@ The issue's 147 MB is resident memory at its own points and is not this reading.
 should read well within 16 MiB; one that keeps a few kilobytes per show sits near the line, where such a spread can
 move it either way.
 
-Laid over the change, the whole file replaces the change's side with the base's plus the count. If that no longer
-builds beside the change, make the same program in the change's own side: a side that lets its hub go whenever the
-world changes and plays every kept call again first, and counts them in `played`; the test stays as it is.
+The twin is kept in the line form (`tests/acceptance/1832/README.md`, The line form): `lines.json` holds five edits
+to `crates/deep-show/src/canvas_side.rs`, each found at exactly one place in the base's file: in `serve`, the kept
+calls' documents taken when a fresh hub plays them, and each call's answer given `played`; in `line`, the world line's
+`"played": []`; and a helper `doc_of`. Laid on the base they give, byte for byte, the file that was built and run for
+BASE-FAILURE.txt. Laid over a change whose side no longer holds those lines, the twin doesn't apply (stale): then
+write its lines again, by a blind redraft, against the change's side, as the same program: a side that lets its hub
+go whenever the world changes and plays every kept call again first, and counts them in `played`; the test stays as
+it is.
 
 ## How to run
 
@@ -125,8 +130,8 @@ node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/4214-re
 ```
 
 The file builds `deep-show` itself (bare `cargo build`, as `tests/acceptance/3262/side.mjs` does) unless
-`DEEP_BIN_DIR` names a folder holding a built one; to run the twin, build `deep-show` with the twin's file laid over
-`crates/deep-show/src/canvas_side.rs` and give its folder as `DEEP_BIN_DIR`. macOS (`footprint`, `sysctl`), Node 24.
+`DEEP_BIN_DIR` names a folder holding a built one; to run the twin, apply its `lines.json` edits to
+`crates/deep-show/src/canvas_side.rs`, build `deep-show` and give its folder as `DEEP_BIN_DIR`. macOS (`footprint`, `sysctl`), Node 24.
 Nothing uses the network.
 
 ## What was read

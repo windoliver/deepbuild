@@ -55,7 +55,8 @@ test at tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:21:1
 
 
 ## 2. The twin plays-every-kept-call: DEEP_BIN_DIR=<tmp>/bin-twin (a debug deep-show built at c228d141b with
-## twins/plays-every-kept-call/crates/deep-show/src/canvas_side.rs laid over crates/deep-show/src/canvas_side.rs)
+## the twin's whole canvas_side.rs laid over crates/deep-show/src/canvas_side.rs; that file is now kept as
+## twins/plays-every-kept-call/lines.json, whose edits laid on the base give it byte for byte; not rerun)
 
 ✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents, with an idle session's start and end, a bound reading's new value and a new check kind at 50 and at 3200, no line plays more calls than the core holds documents plus one (173900.746417ms)
 ℹ the most any line played: line 3214 (the revisions read of document 1 after that idle session ends (3200 shows)) plays 3201 calls (0001, 0002, 0003, 0004, 0001, 0002, ...), held 3200 after it, answered in 15486 ms
