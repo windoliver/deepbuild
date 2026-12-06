@@ -10,6 +10,8 @@ use crate::graph::{self, From, Input, Sc, Ty};
 use crate::interp::{self, Env, Image, Val};
 use crate::module;
 
+type Sample = ([f64; 3], [f64; 2]);
+
 pub const GRID: usize = 64;
 pub const STABLE: f64 = 0.01;
 
@@ -58,7 +60,7 @@ impl Shape {
         }
     }
 
-    fn sample(&self, theta: f64, phi: f64) -> ([f64; 3], [f64; 2]) {
+    fn sample(&self, theta: f64, phi: f64) -> Sample {
         let s = ops::sin(theta);
         let dir = [s * ops::cos(phi), s * ops::sin(phi), -ops::cos(theta)];
         let uv = match self.kind {
@@ -75,7 +77,7 @@ impl Shape {
         (dir, uv)
     }
 
-    fn grid(&self, rows: usize, cols: usize) -> (Vec<([f64; 3], [f64; 2])>, Vec<f64>) {
+    fn grid(&self, rows: usize, cols: usize) -> (Vec<Sample>, Vec<f64>) {
         let top = self.top();
         let mut samples = Vec::with_capacity(rows * cols);
         let mut weights = Vec::with_capacity(rows * cols);
