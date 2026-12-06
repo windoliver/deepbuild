@@ -16,9 +16,13 @@ accesskit_winit = { version = "0.34", default-features = false, features = ["rwh
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 pollster = "0.4"
+resvg = { version = "0.45.1", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["metal"] }
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSMenu", "NSMenuItem", "NSEvent", "NSResponder", "NSCell"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["vulkan"] }

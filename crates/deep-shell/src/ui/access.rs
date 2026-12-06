@@ -81,7 +81,11 @@ fn built(node: &AccessNode, scale: f64) -> Node {
     }
     if node.role == Some(Role::CheckBox) || node.role == Some(Role::Switch) {
         if let Some(selected) = node.selected {
-            out.set_toggled(if selected { Toggled::True } else { Toggled::False });
+            out.set_toggled(if selected {
+                Toggled::True
+            } else {
+                Toggled::False
+            });
         }
     }
     if node.focusable {

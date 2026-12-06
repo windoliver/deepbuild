@@ -1,7 +1,7 @@
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
-    access_tree, bounds, div, point, px, size, App, Context, Dispatcher, Role, Window,
-    WindowHandle, WindowOptions, WINDOW_NODE,
+    access_tree, bounds, div, point, px, size, App, Context, Dispatcher, Role, TitlebarOptions,
+    Window, WindowBounds, WindowHandle, WindowOptions, WINDOW_NODE,
 };
 
 struct Sessions {
@@ -35,11 +35,18 @@ impl Render for Sessions {
 
 fn open(cx: &mut App, ids: Vec<u64>) -> WindowHandle<Sessions> {
     let options = WindowOptions {
-        bounds: Some(bounds(point(px(0.), px(0.)), size(px(200.), px(200.)))),
-        title: Some("DeepBuild".into()),
+        window_bounds: Some(WindowBounds::Windowed(bounds(
+            point(px(0.), px(0.)),
+            size(px(200.), px(200.)),
+        ))),
+        titlebar: Some(TitlebarOptions {
+            title: Some("DeepBuild".into()),
+            ..Default::default()
+        }),
         ..WindowOptions::default()
     };
     cx.open_window(options, |_, cx| cx.new(|_| Sessions { ids }))
+        .expect("a window")
 }
 
 fn tree_of(cx: &mut App, handle: WindowHandle<Sessions>) -> accesskit::TreeUpdate {
@@ -50,7 +57,10 @@ fn tree_of(cx: &mut App, handle: WindowHandle<Sessions>) -> accesskit::TreeUpdat
     .expect("the window is open")
 }
 
-fn find<'a>(tree: &'a accesskit::TreeUpdate, label: &str) -> (accesskit::NodeId, &'a accesskit::Node) {
+fn find<'a>(
+    tree: &'a accesskit::TreeUpdate,
+    label: &str,
+) -> (accesskit::NodeId, &'a accesskit::Node) {
     tree.nodes
         .iter()
         .find(|(_, node)| node.label() == Some(label))
@@ -75,10 +85,16 @@ fn the_window_tree_nests_each_list_item_under_its_list_in_order_with_its_place_i
     let (list_id, list) = find(&tree, "Sessions");
     assert_eq!(list.role(), Role::List);
     assert_eq!(window.children(), &[list_id]);
-    let items: Vec<_> = (7..=9).map(|id| find(&tree, &format!("Session {id}"))).collect();
+    let items: Vec<_> = (7..=9)
+        .map(|id| find(&tree, &format!("Session {id}")))
+        .collect();
     assert_eq!(
         list.children(),
-        items.iter().map(|(id, _)| *id).collect::<Vec<_>>().as_slice()
+        items
+            .iter()
+            .map(|(id, _)| *id)
+            .collect::<Vec<_>>()
+            .as_slice()
     );
     for (index, (_, item)) in items.iter().enumerate() {
         assert_eq!(item.role(), Role::ListItem);
@@ -87,7 +103,11 @@ fn the_window_tree_nests_each_list_item_under_its_list_in_order_with_its_place_i
         assert_eq!(item.row_index(), Some(index));
     }
     let second = items[1].1.bounds().expect("bounds");
-    assert_eq!((second.y0, second.y1), (40., 80.), "bounds in device pixels at scale 2");
+    assert_eq!(
+        (second.y0, second.y1),
+        (40., 80.),
+        "bounds in device pixels at scale 2"
+    );
 }
 
 #[test]

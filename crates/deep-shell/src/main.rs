@@ -2,8 +2,8 @@ use std::time::Instant;
 
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
-    application, bounds, div, point, px, rgb, size, AnyView, Context, Entity, Role, Style, Window,
-    WindowOptions,
+    application, bounds, div, point, px, rgb, size, AnyView, Context, Entity, Role, Style,
+    TitlebarOptions, Window, WindowBounds, WindowOptions,
 };
 
 const ROW: f32 = 28.;
@@ -55,7 +55,8 @@ impl Render for Sessions {
                 .overflow_y_scroll()
                 .bg(rgb(0xF2F2F0))
                 .children(self.rows.iter().map(|row| {
-                    AnyView::from(row.clone()).cached(Style::default().w_full().h(px(ROW)).flex_shrink_0())
+                    AnyView::from(row.clone())
+                        .cached(Style::default().w_full().h(px(ROW)).flex_shrink_0())
                 })),
         )
     }
@@ -66,8 +67,14 @@ fn main() {
     let exit_after_first_frame = std::env::var_os("DEEP_APP_EXIT_AFTER_FIRST_FRAME").is_some();
     application().run(move |cx| {
         let options = WindowOptions {
-            bounds: Some(bounds(point(px(120.), px(120.)), size(px(1100.), px(720.)))),
-            title: Some("DeepBuild".into()),
+            window_bounds: Some(WindowBounds::Windowed(bounds(
+                point(px(120.), px(120.)),
+                size(px(1100.), px(720.)),
+            ))),
+            titlebar: Some(TitlebarOptions {
+                title: Some("DeepBuild".into()),
+                ..Default::default()
+            }),
             ..WindowOptions::default()
         };
         cx.open_window(options, move |window, cx| {
@@ -89,6 +96,7 @@ fn main() {
                 })
                 .collect();
             cx.new(|_| Sessions { rows })
-        });
+        })
+        .expect("a window");
     });
 }

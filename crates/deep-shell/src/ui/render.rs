@@ -98,7 +98,11 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(device: &wgpu::Device, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Renderer {
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+    ) -> Renderer {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("deep-shell ui"),
             source: wgpu::ShaderSource::Wgsl(include_str!("ui.wgsl").into()),
@@ -151,7 +155,10 @@ impl Renderer {
                     },
                 ),
                 entry(1, texture(wgpu::TextureViewDimension::D2Array)),
-                entry(2, wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering)),
+                entry(
+                    2,
+                    wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                ),
             ],
         });
         let picture_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -226,7 +233,8 @@ impl Renderer {
         };
         let quads = quad_pipeline(blend, "deep-shell ui quads");
         let clears = quad_pipeline(None, "deep-shell ui clears");
-        let path_attributes = wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
+        let path_attributes =
+            wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
         let paths = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("deep-shell ui paths"),
             layout: Some(&layout),
@@ -275,7 +283,11 @@ impl Renderer {
             wgpu::util::TextureDataOrder::LayerMajor,
             &[0, 0, 0, 0],
         );
-        let blank = picture_group(device, &picture_layout, &blank_texture.create_view(&Default::default()));
+        let blank = picture_group(
+            device,
+            &picture_layout,
+            &blank_texture.create_view(&Default::default()),
+        );
         Renderer {
             device: device.clone(),
             queue: queue.clone(),
@@ -507,7 +519,12 @@ impl Renderer {
                         self.glyphs_left_out += 1;
                         continue;
                     }
-                    let snapped = [rect[0].round(), rect[1].round(), rect[2].round(), rect[3].round()];
+                    let snapped = [
+                        rect[0].round(),
+                        rect[1].round(),
+                        rect[2].round(),
+                        rect[3].round(),
+                    ];
                     instances.push(Instance {
                         rect: snapped,
                         clip,
@@ -565,17 +582,20 @@ impl Renderer {
                 }
             }
         }
-        let instance_buffer = self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: Some("deep-shell ui instances"),
-            contents: &le_bytes(instances.iter().flat_map(Instance::floats)),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-        let vertex_buffer = (!vertices.is_empty()).then(|| {
-            self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("deep-shell ui paths"),
-                contents: &le_bytes(vertices.iter().flat_map(PathVertex::floats)),
+        let instance_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("deep-shell ui instances"),
+                contents: &le_bytes(instances.iter().flat_map(Instance::floats)),
                 usage: wgpu::BufferUsages::VERTEX,
-            })
+            });
+        let vertex_buffer = (!vertices.is_empty()).then(|| {
+            self.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("deep-shell ui paths"),
+                    contents: &le_bytes(vertices.iter().flat_map(PathVertex::floats)),
+                    usage: wgpu::BufferUsages::VERTEX,
+                })
         });
         let mut encoder = self
             .device
@@ -710,14 +730,19 @@ impl Offscreen {
     pub fn resize(&mut self, size: [u32; 2]) {
         if size != self.size {
             self.size = size;
-            self.texture = offscreen_texture(self.renderer.device(), size, wgpu::TextureFormat::Rgba8Unorm);
+            self.texture = offscreen_texture(
+                self.renderer.device(),
+                size,
+                wgpu::TextureFormat::Rgba8Unorm,
+            );
         }
     }
 
     pub fn render(&mut self, scene: &[Primitive], scale: f32, atlas: &Atlas, clear: Hsla) {
         self.renderer.upload_atlas(atlas);
         let view = self.texture.create_view(&Default::default());
-        self.renderer.draw(&view, self.size, scale, scene, None, clear);
+        self.renderer
+            .draw(&view, self.size, scale, scene, None, clear);
     }
 
     pub fn render_damage(
@@ -782,7 +807,11 @@ impl Offscreen {
     }
 }
 
-fn offscreen_texture(device: &wgpu::Device, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::Texture {
+fn offscreen_texture(
+    device: &wgpu::Device,
+    size: [u32; 2],
+    format: wgpu::TextureFormat,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("deep-shell offscreen"),
         size: wgpu::Extent3d {

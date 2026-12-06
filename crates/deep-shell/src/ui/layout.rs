@@ -66,6 +66,10 @@ impl LayoutEngine {
         self.tree.clear();
     }
 
+    pub fn node_count(&self) -> usize {
+        self.tree.total_node_count()
+    }
+
     pub fn request(
         &mut self,
         style: taffy::Style,

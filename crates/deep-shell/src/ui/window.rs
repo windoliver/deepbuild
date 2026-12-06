@@ -458,7 +458,7 @@ impl TextSystem {
         if let Some(lines) = run.style.line_clamp {
             spec.max_lines = Some(lines);
         }
-        spec.bound = !(run.style.truncate.unwrap_or(false) || run.style.line_clamp.is_some());
+        spec.mask = !(run.style.truncate.unwrap_or(false) || run.style.line_clamp.is_some());
         if nowrap && !run.style.truncate.unwrap_or(false) {
             spec.width = None;
         }
@@ -477,28 +477,129 @@ fn pen(at: f32) -> (i32, u8) {
     (whole, (steps - whole * i32::from(PHASES)) as u8)
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WindowBounds {
+    Windowed(Bounds<Pixels>),
+    Maximized(Bounds<Pixels>),
+    Fullscreen(Bounds<Pixels>),
+}
+
+impl Default for WindowBounds {
+    fn default() -> Self {
+        WindowBounds::Windowed(Bounds::default())
+    }
+}
+
+impl WindowBounds {
+    pub fn get_bounds(&self) -> Bounds<Pixels> {
+        match self {
+            WindowBounds::Windowed(b)
+            | WindowBounds::Maximized(b)
+            | WindowBounds::Fullscreen(b) => *b,
+        }
+    }
+
+    pub fn centered(size: Size<Pixels>, cx: &App) -> WindowBounds {
+        WindowBounds::Windowed(Bounds::centered(None, size, cx))
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TitlebarOptions {
+    pub title: Option<super::element::SharedString>,
+    pub appears_transparent: bool,
+    pub traffic_light_position: Option<Point<Pixels>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WindowKind {
+    #[default]
+    Normal,
+    PopUp,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct DisplayId(pub(crate) u64);
+
+impl DisplayId {
+    pub fn new(id: u64) -> DisplayId {
+        DisplayId(id)
+    }
+}
+
+impl From<u64> for DisplayId {
+    fn from(id: u64) -> DisplayId {
+        DisplayId(id)
+    }
+}
+
+impl From<DisplayId> for u64 {
+    fn from(id: DisplayId) -> u64 {
+        id.0
+    }
+}
+
+#[derive(Clone, Debug)]
 pub struct WindowOptions {
-    pub bounds: Option<Bounds<Pixels>>,
-    pub title: Option<String>,
-    pub scale_factor: f32,
+    pub window_bounds: Option<WindowBounds>,
+    pub titlebar: Option<TitlebarOptions>,
     pub focus: bool,
     pub show: bool,
+    pub kind: WindowKind,
+    pub app_owns_titlebar_drag: bool,
+    pub display_id: Option<DisplayId>,
+    pub window_min_size: Option<Size<Pixels>>,
 }
 
 impl Default for WindowOptions {
     fn default() -> Self {
         WindowOptions {
-            bounds: None,
-            title: None,
-            scale_factor: 1.,
+            window_bounds: None,
+            titlebar: Some(TitlebarOptions::default()),
             focus: true,
             show: true,
+            kind: WindowKind::Normal,
+            app_owns_titlebar_drag: false,
+            display_id: None,
+            window_min_size: None,
         }
     }
 }
 
+#[derive(Debug)]
+pub struct WindowError(pub String);
+
+impl std::fmt::Display for WindowError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for WindowError {}
+
+pub fn open_window<V: Render>(
+    options: WindowOptions,
+    cx: &mut App,
+    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
+) -> Result<(AnyWindowHandle, Entity<V>), WindowError> {
+    let mut built = None;
+    let handle = cx.open_window(options, |window, cx| {
+        let view = build(window, cx);
+        built = Some(view.clone());
+        view
+    })?;
+    let view = built.ok_or_else(|| WindowError("the window built no view".into()))?;
+    Ok((handle.into(), view))
+}
+
 pub struct Window {
     id: WindowId,
+    pub(crate) options: WindowOptions,
+    pub(crate) prompt: Option<AnyView>,
+    pub(crate) appearance: super::observe::WindowAppearance,
+    pub(crate) appearance_observers: super::observe::WindowObservers,
+    pub(crate) bounds_observers: super::observe::WindowObservers,
+    origin: Point<Pixels>,
     pub(crate) root: Option<AnyView>,
     title: String,
     viewport: Size<Pixels>,
@@ -548,15 +649,30 @@ pub struct Window {
 impl Window {
     pub(crate) fn new(id: WindowId, options: &WindowOptions) -> Window {
         let viewport = options
-            .bounds
-            .map(|b| b.size)
+            .window_bounds
+            .map(|b| b.get_bounds().size)
+            .filter(|s| s.width.0 > 0. && s.height.0 > 0.)
             .unwrap_or(size(px(1280.), px(800.)));
         Window {
             id,
             root: None,
-            title: options.title.clone().unwrap_or_default(),
+            title: options
+                .titlebar
+                .as_ref()
+                .and_then(|t| t.title.as_ref())
+                .map(|t| t.to_string())
+                .unwrap_or_default(),
+            options: options.clone(),
+            prompt: None,
+            appearance: Default::default(),
+            appearance_observers: Default::default(),
+            bounds_observers: Default::default(),
+            origin: options
+                .window_bounds
+                .map(|b| b.get_bounds().origin)
+                .unwrap_or_default(),
             viewport,
-            scale: options.scale_factor,
+            scale: 1.,
             rem_size: px(16.),
             layout: LayoutEngine::default(),
             offsets: Vec::new(),
@@ -640,6 +756,14 @@ impl Window {
 
     pub fn bounds(&self) -> Bounds<Pixels> {
         Bounds::new(Point::default(), self.viewport)
+    }
+
+    pub fn window_bounds(&self) -> WindowBounds {
+        WindowBounds::Windowed(Bounds::new(self.origin, self.viewport))
+    }
+
+    pub fn set_origin(&mut self, origin: Point<Pixels>) {
+        self.origin = origin;
     }
 
     pub fn resize(&mut self, viewport: Size<Pixels>) {
@@ -791,6 +915,13 @@ impl Window {
         element.prepaint_as_root(Point::default(), available, self, cx);
         element.paint(self, cx);
         self.bands.pop();
+        if let Some(prompt) = self.prompt.clone() {
+            let mut prompt = prompt.into_any_element();
+            self.bands.push(Band::Card);
+            prompt.prepaint_as_root(Point::default(), available, self, cx);
+            prompt.paint(self, cx);
+            self.bands.pop();
+        }
         let damage = damage(&self.rendered.scene, &self.next.scene);
         self.rendered = std::mem::take(&mut self.next);
         self.dirty_views.clear();
@@ -805,6 +936,10 @@ impl Window {
         self.counts.views_rendered += self.rendered_this_frame.len() as u64;
         self.counts.views_painted = self.rendered_this_frame.clone();
         self.counts.damage = damage.clone();
+        super::test::frame_counts::note_drawn(
+            self.rendered_this_frame.clone(),
+            self.layout.node_count() as u64,
+        );
         Some(DrawnFrame {
             damage,
             views_rendered: self.rendered_this_frame.clone(),
@@ -1753,16 +1888,7 @@ impl Window {
                 }
             }
         }
-        if let Some(mut handlers) = cx.global_actions.remove(&kind) {
-            for h in &mut handlers {
-                h(any, cx);
-            }
-            let added = cx.global_actions.remove(&kind).unwrap_or_default();
-            handlers.extend(added);
-            cx.global_actions.insert(kind, handlers);
-            return true;
-        }
-        false
+        cx.dispatch_global_action(action)
     }
 
     pub fn is_action_available(&self, action: &dyn Action, cx: &App) -> bool {
@@ -1883,7 +2009,7 @@ impl App {
         &mut self,
         options: WindowOptions,
         build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-    ) -> WindowHandle<V> {
+    ) -> Result<WindowHandle<V>, WindowError> {
         let id = WindowId(self.next_window);
         self.next_window += 1;
         let mut window = Box::new(Window::new(id, &options));
@@ -1891,10 +2017,10 @@ impl App {
         let root = build(&mut window, self);
         window.set_root(root.into());
         self.windows.insert(id, Some(window));
-        WindowHandle {
+        Ok(WindowHandle {
             id,
             kind: PhantomData,
-        }
+        })
     }
 
     pub fn draw_window(&mut self, id: WindowId) -> Option<DrawnFrame> {

@@ -10,23 +10,30 @@ use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, MouseScrollDelta, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::keyboard::{Key, ModifiersState, NamedKey};
-use winit::window::{CursorIcon, Window as NativeWindow, WindowId as NativeId};
+use winit::monitor::MonitorHandle;
+use winit::window::{
+    CursorIcon, Fullscreen, Theme, Window as NativeWindow, WindowAttributes, WindowId as NativeId,
+    WindowLevel,
+};
 
 use super::access;
 use super::app::App;
+use super::display::PlatformDisplay;
 use super::events::{
     KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent, MouseExitEvent,
     MouseMoveEvent, MouseUpEvent, PlatformInput, ScrollDelta, ScrollWheelEvent, TouchPhase,
 };
 use super::executor::Dispatcher;
-use super::geometry::{point, px, size, Pixels, Point};
+use super::geometry::{point, px, size, size as size_of, Bounds, Pixels, Point};
 use super::keys::{Keystroke, Modifiers};
+use super::observe::WindowAppearance;
 use super::render::Renderer;
 use super::style::CursorStyle;
-use super::window::WindowId;
+use super::window::{DisplayId, WindowBounds, WindowId, WindowKind, WindowOptions};
 
 pub enum Wake {
     Work,
+    Menu(usize),
     Access(AccessEvent),
 }
 
@@ -72,6 +79,13 @@ impl Application {
         self.dispatcher.set_wake(move || {
             let _ = wake.lock().map(|p| p.send_event(Wake::Work));
         });
+        #[cfg(target_os = "macos")]
+        {
+            let chosen = Mutex::new(proxy.clone());
+            super::menu::mac::on_choose(move |index| {
+                let _ = chosen.lock().map(|p| p.send_event(Wake::Menu(index)));
+            });
+        }
         let wake = proxy.clone();
         app.borrow_mut().on_wake(move || {
             let _ = wake.send_event(Wake::Work);
@@ -84,6 +98,8 @@ impl Application {
             gpu: None,
             natives: HashMap::new(),
             by_native: HashMap::new(),
+            menu_actions: Vec::new(),
+            active: None,
         };
         self.event_loop
             .run_app(&mut shell)
@@ -125,6 +141,8 @@ struct Shell {
     gpu: Option<Gpu>,
     natives: HashMap<WindowId, Native>,
     by_native: HashMap<NativeId, WindowId>,
+    menu_actions: Vec<Box<dyn super::keys::Action>>,
+    active: Option<WindowId>,
 }
 
 fn retained(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Texture {
@@ -142,6 +160,56 @@ fn retained(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu:
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     })
+}
+
+fn attributes(title: &str, options: &WindowOptions) -> WindowAttributes {
+    let mut attributes = NativeWindow::default_attributes()
+        .with_title(title)
+        .with_visible(false)
+        .with_active(options.focus);
+    if let Some(bounds) = options.window_bounds {
+        let b = bounds.get_bounds();
+        if b.size.width.0 > 0. && b.size.height.0 > 0. {
+            attributes = attributes
+                .with_inner_size(LogicalSize::new(b.size.width.0, b.size.height.0))
+                .with_position(LogicalPosition::new(b.origin.x.0, b.origin.y.0));
+        }
+        match bounds {
+            WindowBounds::Maximized(_) => attributes = attributes.with_maximized(true),
+            WindowBounds::Fullscreen(_) => {
+                attributes = attributes.with_fullscreen(Some(Fullscreen::Borderless(None)))
+            }
+            WindowBounds::Windowed(_) => {}
+        }
+    }
+    if let Some(min) = options.window_min_size {
+        attributes = attributes.with_min_inner_size(LogicalSize::new(min.width.0, min.height.0));
+    }
+    if options.kind == WindowKind::PopUp {
+        attributes = attributes
+            .with_decorations(false)
+            .with_window_level(WindowLevel::AlwaysOnTop);
+    }
+    #[cfg(target_os = "macos")]
+    if options
+        .titlebar
+        .as_ref()
+        .is_some_and(|t| t.appears_transparent)
+    {
+        use winit::platform::macos::WindowAttributesExtMacOS;
+        attributes = attributes
+            .with_titlebar_transparent(true)
+            .with_title_hidden(true)
+            .with_fullsize_content_view(true);
+    }
+    attributes
+}
+
+fn appearance(theme: Theme) -> WindowAppearance {
+    match theme {
+        Theme::Dark => WindowAppearance::Dark,
+        Theme::Light => WindowAppearance::Light,
+    }
 }
 
 fn cursor_icon(style: CursorStyle) -> CursorIcon {
@@ -248,30 +316,27 @@ impl Shell {
             });
             return Some(surface);
         }
-        self.gpu.as_ref()?.instance.create_surface(window.clone()).ok()
+        self.gpu
+            .as_ref()?
+            .instance
+            .create_surface(window.clone())
+            .ok()
     }
 
     fn open_natives(&mut self, event_loop: &ActiveEventLoop) {
-        let pending: Vec<(WindowId, String, Option<super::geometry::Bounds<Pixels>>, bool)> = {
+        let pending: Vec<(WindowId, String, WindowOptions)> = {
             let app = self.app.borrow();
             app.windows
                 .iter()
                 .filter(|(id, _)| !self.natives.contains_key(id))
                 .filter_map(|(id, w)| {
                     let w = w.as_ref()?;
-                    Some((*id, w.title().to_string(), Some(w.bounds()), w.is_visible()))
+                    Some((*id, w.title().to_string(), w.options.clone()))
                 })
                 .collect()
         };
-        for (id, title, bounds, shows) in pending {
-            let mut attributes = NativeWindow::default_attributes()
-                .with_title(title)
-                .with_visible(false);
-            if let Some(b) = bounds.filter(|b| b.size.width.0 > 0. && b.size.height.0 > 0.) {
-                attributes = attributes
-                    .with_inner_size(LogicalSize::new(b.size.width.0, b.size.height.0))
-                    .with_position(LogicalPosition::new(b.origin.x.0, b.origin.y.0));
-            }
+        for (id, title, options) in pending {
+            let attributes = attributes(&title, &options);
             let Ok(window) = event_loop.create_window(attributes) else {
                 continue;
             };
@@ -301,7 +366,9 @@ impl Shell {
             surface.configure(&gpu.device, &config);
             let scale = window.scale_factor() as f32;
             let logical = size.to_logical::<f32>(f64::from(scale));
-            self.app.borrow_mut().update_window(id, |w, _| {
+            let theme = window.theme().unwrap_or(Theme::Light);
+            self.app.borrow_mut().update_window(id, |w, cx| {
+                w.set_appearance(appearance(theme), cx);
                 w.set_scale_factor(scale);
                 w.resize(super::geometry::size(px(logical.width), px(logical.height)));
             });
@@ -322,8 +389,11 @@ impl Shell {
             };
             self.by_native.insert(window.id(), id);
             self.natives.insert(id, native);
-            if shows {
+            if options.show {
                 window.set_visible(true);
+                if options.focus {
+                    window.focus_window();
+                }
             }
             window.request_redraw();
         }
@@ -345,6 +415,10 @@ impl Shell {
     fn settle(&mut self, event_loop: &ActiveEventLoop) {
         while self.dispatcher.run_foreground() {}
         self.app.borrow_mut().flush();
+        let menus = self.app.borrow_mut().menus.take();
+        if let Some(menus) = menus {
+            self.install_menus(&menus);
+        }
         self.open_natives(event_loop);
         let ids: Vec<WindowId> = self.natives.keys().copied().collect();
         for id in ids {
@@ -433,6 +507,18 @@ impl Shell {
                     self.by_native.remove(&native.window.id());
                 }
             }
+            WindowEvent::Moved(at) => {
+                let at = at.to_logical::<f32>(f64::from(scale));
+                self.app.borrow_mut().update_window(id, |w, cx| {
+                    w.set_origin(point(px(at.x), px(at.y)));
+                    w.bounds_changed(cx);
+                });
+            }
+            WindowEvent::ThemeChanged(theme) => {
+                self.app
+                    .borrow_mut()
+                    .update_window(id, |w, cx| w.set_appearance(appearance(theme), cx));
+            }
             WindowEvent::Resized(new) => {
                 if let Some(gpu) = &self.gpu {
                     native.config.width = new.width.max(1);
@@ -442,9 +528,9 @@ impl Shell {
                     native.filled = false;
                 }
                 let l = new.to_logical::<f32>(f64::from(scale));
-                self.app.borrow_mut().update_window(id, |w, _| {
-                    w.resize(size(px(l.width), px(l.height)))
-                });
+                self.app
+                    .borrow_mut()
+                    .update_window(id, |w, _| w.resize(size(px(l.width), px(l.height))));
                 native.window.request_redraw();
             }
             WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
@@ -538,9 +624,7 @@ impl Shell {
             WindowEvent::MouseWheel { delta, phase, .. } => {
                 let delta = match delta {
                     MouseScrollDelta::LineDelta(x, y) => ScrollDelta::Lines(point(x, y)),
-                    MouseScrollDelta::PixelDelta(p) => {
-                        ScrollDelta::Pixels(logical(p.x, p.y))
-                    }
+                    MouseScrollDelta::PixelDelta(p) => ScrollDelta::Pixels(logical(p.x, p.y)),
                 };
                 let touch_phase = match phase {
                     winit::event::TouchPhase::Started => TouchPhase::Started,
@@ -558,11 +642,9 @@ impl Shell {
                 self.input(id, PlatformInput::ScrollWheel(event));
             }
             WindowEvent::KeyboardInput { event, .. } => {
-                let Some(keystroke) = keystroke(
-                    &event.logical_key,
-                    event.text.as_deref(),
-                    native.modifiers,
-                ) else {
+                let Some(keystroke) =
+                    keystroke(&event.logical_key, event.text.as_deref(), native.modifiers)
+                else {
                     return;
                 };
                 let input = match event.state {
@@ -576,12 +658,44 @@ impl Shell {
                 self.input(id, input);
             }
             WindowEvent::Focused(focused) => {
+                if focused {
+                    self.active = Some(id);
+                }
                 self.app
                     .borrow_mut()
                     .update_window(id, |w, _| w.set_active(focused));
             }
             _ => {}
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn install_menus(&mut self, menus: &[super::menu::Menu]) {
+        let app = self.app.borrow();
+        self.menu_actions = super::menu::mac::install(menus, app.key_bindings());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn install_menus(&mut self, _: &[super::menu::Menu]) {}
+
+    fn menu_chosen(&mut self, index: usize) {
+        let Some(action) = self.menu_actions.get(index).map(|a| a.boxed_clone()) else {
+            return;
+        };
+        let target = self
+            .active
+            .filter(|id| self.natives.contains_key(id))
+            .or_else(|| self.natives.keys().next().copied());
+        let mut app = self.app.borrow_mut();
+        match target {
+            Some(id) => {
+                app.update_window(id, |window, cx| window.dispatch_action(action, cx));
+            }
+            None => {
+                app.dispatch_global_action(action.as_ref());
+            }
+        }
+        app.flush();
     }
 
     fn access_event(&mut self, event: AccessEvent) {
@@ -594,9 +708,10 @@ impl Shell {
         match event.window_event {
             AccessRequest::InitialTreeRequested => {
                 let scale = native.window.scale_factor();
-                let tree = self.app.borrow_mut().update_window(id, |w, _| {
-                    access::tree(w.title(), w.access_nodes(), scale)
-                });
+                let tree = self
+                    .app
+                    .borrow_mut()
+                    .update_window(id, |w, _| access::tree(w.title(), w.access_nodes(), scale));
                 if let Some(tree) = tree {
                     native.access.update_if_active(|| tree);
                 }
@@ -653,21 +768,61 @@ fn present(gpu: &Gpu, native: &mut Native) {
     native.unshown = false;
 }
 
+fn displays(event_loop: &ActiveEventLoop) -> Vec<PlatformDisplay> {
+    let primary = event_loop.primary_monitor();
+    let mut monitors: Vec<MonitorHandle> = event_loop.available_monitors().collect();
+    monitors.sort_by_key(|m| Some(m) != primary.as_ref());
+    monitors
+        .iter()
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let at = monitor.position().to_logical::<f32>(scale);
+            let size = monitor.size().to_logical::<f32>(scale);
+            #[cfg(target_os = "macos")]
+            let (id, uuid) = {
+                use winit::platform::macos::MonitorHandleExtMacOS;
+                let native = monitor.native_id();
+                (u64::from(native), super::display::display_uuid(native))
+            };
+            #[cfg(not(target_os = "macos"))]
+            let (id, uuid) = {
+                use std::hash::{Hash, Hasher};
+                let mut hasher = std::collections::hash_map::DefaultHasher::new();
+                monitor.name().hash(&mut hasher);
+                (hasher.finish(), monitor.name())
+            };
+            PlatformDisplay::new(
+                DisplayId::new(id),
+                Bounds::new(
+                    point(px(at.x), px(at.y)),
+                    size_of(px(size.width), px(size.height)),
+                ),
+                uuid,
+            )
+        })
+        .collect()
+}
+
+impl Shell {
+    fn begin(&mut self, event_loop: &ActiveEventLoop) {
+        if let Some(start) = self.start.take() {
+            let mut app = self.app.borrow_mut();
+            app.set_displays(displays(event_loop));
+            start(&mut app);
+        }
+        self.settle(event_loop);
+    }
+}
+
 impl ApplicationHandler<Wake> for Shell {
     fn new_events(&mut self, event_loop: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::Init) {
-            if let Some(start) = self.start.take() {
-                start(&mut self.app.borrow_mut());
-                self.settle(event_loop);
-            }
+            self.begin(event_loop);
         }
     }
 
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if let Some(start) = self.start.take() {
-            start(&mut self.app.borrow_mut());
-        }
-        self.settle(event_loop);
+        self.begin(event_loop);
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, native: NativeId, event: WindowEvent) {
@@ -680,6 +835,7 @@ impl ApplicationHandler<Wake> for Shell {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: Wake) {
         match event {
             Wake::Work => {}
+            Wake::Menu(index) => self.menu_chosen(index),
             Wake::Access(event) => self.access_event(event),
         }
         self.settle(event_loop);

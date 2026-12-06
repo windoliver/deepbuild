@@ -353,8 +353,8 @@ impl Style {
         taffy::Style {
             display: match self.display {
                 Some(Display::None) => taffy::Display::None,
-                Some(Display::Block) => taffy::Display::Block,
-                _ => taffy::Display::Flex,
+                Some(Display::Flex) => taffy::Display::Flex,
+                _ => taffy::Display::Block,
             },
             position: match self.position {
                 Some(Position::Absolute) => taffy::Position::Absolute,

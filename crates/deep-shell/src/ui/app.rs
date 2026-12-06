@@ -259,6 +259,12 @@ pub struct Subscription {
 }
 
 impl Subscription {
+    pub fn new(drop: impl FnOnce() + 'static) -> Subscription {
+        Subscription {
+            drop: Some(Box::new(drop)),
+        }
+    }
+
     pub fn detach(mut self) {
         self.drop = None;
     }
@@ -305,6 +311,9 @@ pub struct App {
     pub(crate) reduce_motion: bool,
     pub(crate) opened_urls: Vec<String>,
     pub(crate) rem_size: f32,
+    pub(crate) displays: Vec<std::rc::Rc<super::display::PlatformDisplay>>,
+    pub(crate) prompt_builder: Option<std::rc::Rc<super::prompt::PromptBuilder>>,
+    pub(crate) menus: Option<Vec<super::menu::Menu>>,
     pub(crate) notified: HashMap<WindowId, HashSet<EntityId>>,
     pub(crate) reads: RefCell<Vec<HashSet<EntityId>>>,
     pub(crate) propagate: bool,
@@ -338,6 +347,9 @@ impl App {
                 reduce_motion: false,
                 opened_urls: Vec::new(),
                 rem_size: 16.,
+                displays: Vec::new(),
+                prompt_builder: None,
+                menus: None,
                 notified: HashMap::new(),
                 reads: RefCell::new(Vec::new()),
                 propagate: true,
@@ -542,6 +554,12 @@ impl App {
         }
     }
 
+    pub(crate) fn wake(&self) {
+        if let Some(wake) = &self.wake {
+            wake();
+        }
+    }
+
     pub fn on_wake(&mut self, wake: impl Fn() + 'static) {
         self.wake = Some(Box::new(wake));
     }
@@ -573,6 +591,20 @@ impl App {
 
     pub fn key_bindings(&self) -> &Keymap {
         &self.keymap
+    }
+
+    pub(crate) fn dispatch_global_action(&mut self, action: &dyn Action) -> bool {
+        let kind = action.as_any().type_id();
+        let Some(mut handlers) = self.global_actions.remove(&kind) else {
+            return false;
+        };
+        for h in &mut handlers {
+            h(action.as_any(), self);
+        }
+        let added = self.global_actions.remove(&kind).unwrap_or_default();
+        handlers.extend(added);
+        self.global_actions.insert(kind, handlers);
+        true
     }
 
     pub fn on_action<A: Action>(&mut self, mut handler: impl FnMut(&A, &mut App) + 'static) {

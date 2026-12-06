@@ -4376,12 +4376,28 @@
         "futures": {
           "spec": "^0.3",
           "why": "Issue #4382: the background executor blocks on a future; already in the workspace tree."
+        },
+        "resvg": {
+          "spec": "^0.45.1",
+          "why": "Issue #4382: svg() rasterizes icons and marks through resvg 0.45.1, which .cargo/config.toml patches to vendor/resvg, without its text or raster-image features."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
         "wgpu": {
           "spec": "^30",
           "why": "Issue #4382: the Metal backend on macOS."
+        },
+        "objc2": {
+          "spec": "^0.6",
+          "why": "Issue #4382: the menu bar's target class, whose choose: sends the item back to the ui loop; deep-app already uses it."
+        },
+        "objc2-foundation": {
+          "spec": "^0.3",
+          "why": "Issue #4382: NSString for menu titles and key equivalents; deep-app already uses it."
+        },
+        "objc2-app-kit": {
+          "spec": "^0.3",
+          "why": "Issue #4382: NSMenu and NSMenuItem for the app's menu bar, which gpui drew before; deep-app already uses it."
         }
       },
       "target.'cfg(target_os = \"linux\")'.dependencies": {

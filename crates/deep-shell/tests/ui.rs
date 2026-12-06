@@ -6,7 +6,7 @@ use deep_shell::actions;
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
     bounds, div, point, px, rgb, size, AnyView, App, Bounds, Context, Dispatcher, Entity,
-    KeyBinding, Modifiers, Pixels, Style, Window, WindowHandle, WindowOptions,
+    KeyBinding, Modifiers, Pixels, Style, Window, WindowBounds, WindowHandle, WindowOptions,
 };
 
 const ROW: f32 = 28.;
@@ -51,10 +51,14 @@ fn window_of<V: Render>(
     build: impl FnOnce(&mut App) -> Entity<V>,
 ) -> WindowHandle<V> {
     let options = WindowOptions {
-        bounds: Some(bounds(point(px(0.), px(0.)), size(px(300.), px(height)))),
+        window_bounds: Some(WindowBounds::Windowed(bounds(
+            point(px(0.), px(0.)),
+            size(px(300.), px(height)),
+        ))),
         ..WindowOptions::default()
     };
     cx.open_window(options, |_, cx| build(cx))
+        .expect("a window")
 }
 
 fn row_bounds(index: usize) -> Bounds<Pixels> {
@@ -301,17 +305,19 @@ fn toggles(context: &'static str, focused: bool) -> u32 {
     cx.bind_keys([KeyBinding::new("cmd-k", Toggle, Some("Panel && !Input"))]);
     let toggled = Rc::new(Cell::new(0));
     let kept = toggled.clone();
-    let handle = cx.open_window(WindowOptions::default(), move |window, cx| {
-        let focus = window.focus_handle();
-        if focused {
-            window.focus(&focus);
-        }
-        cx.new(|_| Panel {
-            focus,
-            context,
-            toggled: kept,
+    let handle = cx
+        .open_window(WindowOptions::default(), move |window, cx| {
+            let focus = window.focus_handle();
+            if focused {
+                window.focus(&focus);
+            }
+            cx.new(|_| Panel {
+                focus,
+                context,
+                toggled: kept,
+            })
         })
-    });
+        .expect("a window");
     let id = handle.window_id();
     cx.draw_window(id);
     cx.update_window(id, |window, cx| window.simulate_keystrokes("cmd-k", cx));
