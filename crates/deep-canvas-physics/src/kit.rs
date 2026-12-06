@@ -21,6 +21,7 @@ mod centres;
 mod chains;
 mod fixtures;
 mod frames;
+mod grips;
 mod laws;
 mod rolls;
 mod scales;
@@ -1102,7 +1103,7 @@ fn named_measure(m: &Measure) -> String {
             format!("contact impulse of {body} per step's length over steps {from} to {to}, N")
         }
         Measure::Force { output, from, to } => {
-            format!("output {output}'s contact_force over steps {from} to {to}, N")
+            format!("output {output}'s reading over steps {from} to {to}")
         }
         Measure::Angle { joint, from } => {
             format!("coordinate of joint {joint} from step {from} on, deg")
