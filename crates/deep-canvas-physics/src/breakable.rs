@@ -213,16 +213,16 @@ impl Graph {
             }
         }
         let mut out: Vec<Vec<usize>> = Vec::new();
-        let mut at = vec![usize::MAX; pieces];
+        let mut at: Vec<Option<usize>> = vec![None; pieces];
         let mut sorted = members.to_vec();
         sorted.sort_unstable();
         for m in sorted {
             let r = root(&mut parent, m);
-            if at[r] == usize::MAX {
-                at[r] = out.len();
+            let i = *at[r].get_or_insert_with(|| {
                 out.push(Vec::new());
-            }
-            out[at[r]].push(m);
+                out.len() - 1
+            });
+            out[i].push(m);
         }
         out
     }

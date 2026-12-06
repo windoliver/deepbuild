@@ -1,3 +1,4 @@
+use deep_canvas::ops;
 use serde_json::{Map, Value};
 
 use super::{join, JointKind, Reader};
@@ -34,7 +35,7 @@ impl Reader {
         let q: Option<Vec<f64>> = v.as_array()?.iter().map(Value::as_f64).collect();
         match q {
             Some(q) if q.len() == 4 && q.iter().map(|x| x * x).sum::<f64>() > 0.0 => {
-                let n = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+                let n = ops::sqrt(q.iter().map(|x| x * x).sum::<f64>());
                 Some([q[0] / n, q[1] / n, q[2] / n, q[3] / n])
             }
             _ => {
