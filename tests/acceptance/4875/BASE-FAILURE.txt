@@ -1,0 +1,32 @@
+The #4875 acceptance suite at the base, c93388e15 ("Merge remote-tracking branch 'origin/main' into
+claude/4361-mac-gate-verdicts"), trimmed: both tests fail at their assertions, none passes. Run on 2026-12-05 on this
+Mac (Homebrew's Node 26.14.0 running the tests, so the layout's keg is a clone of /opt/homebrew/Cellar/node/26.14.0
+and its npm a clone of /opt/homebrew/lib/node_modules/npm), after `npm ci`, `npm run build --workspaces` and
+`cargo build --locked -p deep-evidence -p deep-js-list`:
+
+  node scripts/throttle.mjs test --wait 120 -- npx vitest run tests/acceptance/4875 --no-file-parallelism
+
+ × #4875.005d973d npm test passes with its one passing test counted when the hub runs on a Node laid out like Homebrew's
+   AssertionError: the run could start npm: expected '/bin/sh: <tmp>/deep-check-run-…' not to contain 'Operation not permitted'
+   + /bin/sh: <tmp>/deep-check-run-01K4875A000001796522059514/bin/npm: Operation not permitted
+
+ × #4875.c6cea80e npm test passes while its test is refused the file of a package beside npm in the same node_modules
+   AssertionError: /bin/sh: <tmp>/deep-check-run-01K4875A000001796522054022/bin/npm: Operation not permitted
+   - [ "passed", 2, null ]
+   + [ "uncounted", 0, "evidence altered reads" ]
+
+      Tests  2 failed (2)
+
+Both are the issue's failure: the run's bin/npm links npm's real file outside the keg, and the grant reads only the
+keg, so Seatbelt refuses the exec and the run reads uncounted, "evidence altered reads".
+
+The planted wrong program of #4875.c6cea80e, a run that also reads the parent of each tool's install (here
+<tmp>/deep-4875-brew-*/lib/node_modules), laid over the base's built checks-command by a load hook in a scratch file
+(the committed twin, twins/grants-the-parent, is the same wrong grant through installOf, laid over the change):
+
+ × #4875.c6cea80e … the neighbour of npm is refused: Missing expected exception.
+   - []
+   + [ "the neighbour of npm is refused: Missing expected exception." ]
+
+Under it npm starts and #4875.005d973d passes ("Tests  1 failed | 1 passed (2)"), while the test that reads the
+neighbour's secret.txt reads it.
