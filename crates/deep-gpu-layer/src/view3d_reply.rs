@@ -615,9 +615,11 @@ pub(crate) fn light_reports(
         frame.insert("atmosphere".into(), json!({"tables": tables, "sun": sun}));
     }
     if args.environment {
+        let prefilters = drawn.counts.env_prefilters;
         let e = drawn.counts.environment.map(|(key, fast, built, hash)| {
             json!({"key": format!("{key:016x}"), "filter": if fast { "fast" } else { "ggx" },
-                   "built": built, "pixel_hash": hash.map(|h| format!("{h:016x}"))})
+                   "built": built, "pixel_hash": hash.map(|h| format!("{h:016x}")),
+                   "prefilters": prefilters})
         });
         frame.insert("environment".into(), json!(e));
     }
@@ -655,7 +657,7 @@ pub(crate) fn light_reports(
     if args.shadows {
         let counts = &drawn.counts;
         let texels: BTreeMap<String, Vec<u8>> = match capture && !noop {
-            true => session3::tile_texels(app).into_iter().collect(),
+            true => session3::map_texels(app).into_iter().collect(),
             false => BTreeMap::new(),
         };
         let mut passes = counts.cascades_drawn.len() as u32;
@@ -673,6 +675,8 @@ pub(crate) fn light_reports(
                 if m.size > 0 {
                     row["size"] = json!(m.size);
                     row["slots"] = json!(m.slots);
+                }
+                if m.size > 0 || texels.contains_key(&m.light) {
                     row["pixel_hash"] = json!(texels.get(&m.light).map(|t| hex(t)));
                 }
                 row
