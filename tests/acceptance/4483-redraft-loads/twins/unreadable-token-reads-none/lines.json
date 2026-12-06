@@ -1,0 +1,14 @@
+{
+  "crates/deep-supervisor/src/macos.rs": [
+    {
+      "find": [
+        "    let Some(buf) = read_procargs2(pid) else {",
+        "        return TokenRead::Unknown;"
+      ],
+      "wrong": [
+        "    let Some(buf) = read_procargs2(pid) else {",
+        "        return TokenRead::None;"
+      ]
+    }
+  ]
+}

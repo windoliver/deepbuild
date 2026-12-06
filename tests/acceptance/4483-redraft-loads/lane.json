@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: latency.test.ts builds the release deep-supervisor through scripts/lease and takes a timed grant for five p95 runs of each of six helper reads, judged by judgeLimit on each run's idle cores; spawns.test.ts builds the same binary", "timed": ["latency.test.ts"], "slow": [] }

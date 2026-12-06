@@ -1,0 +1,15 @@
+{
+  "crates/deep-supervisor/src/macos.rs": [
+    {
+      "find": [
+        "pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {",
+        "    let mut cache = HashMap::new();"
+      ],
+      "wrong": [
+        "pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {",
+        "    let _listed = std::process::Command::new(\"/bin/ps\").args([\"-A\", \"-o\", \"pid=\"]).output()?;",
+        "    let mut cache = HashMap::new();"
+      ]
+    }
+  ]
+}

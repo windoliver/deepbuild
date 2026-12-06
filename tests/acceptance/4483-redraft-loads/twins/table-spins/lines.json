@@ -1,0 +1,18 @@
+{
+  "crates/deep-supervisor/src/macos.rs": [
+    {
+      "find": [
+        "pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {",
+        "    let mut cache = HashMap::new();"
+      ],
+      "wrong": [
+        "pub fn table(pids: Option<&[i32]>) -> io::Result<Vec<ProcEntry>> {",
+        "    let spun = std::time::Instant::now();",
+        "    while spun.elapsed() < std::time::Duration::from_millis(5) {",
+        "        std::hint::spin_loop();",
+        "    }",
+        "    let mut cache = HashMap::new();"
+      ]
+    }
+  ]
+}
