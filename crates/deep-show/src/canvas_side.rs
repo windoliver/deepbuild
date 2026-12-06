@@ -249,9 +249,9 @@ impl CanvasSide {
 
     /// #3262: whether a fresh hub would play the kept calls in the world as it is now, with the
     /// record's objects `record`, as they were played in `before` with the side's own. So it is
-    /// when nothing differs but a session that is new or ended (#4214: a fresh hub's world keeps
-    /// it), a document newly on a panel, and the record's objects' values, which the hub reads
-    /// from its world, and no kept call names a new one, an object or its owner that changed.
+    /// when nothing differs but a session that is new, ended or back as held (#4214: a fresh
+    /// hub's world keeps it), a document newly on a panel, the slots' fills and record values,
+    /// which the hub reads live, and no kept call names a new session, object or object's owner.
     fn played_the_same(
         &self,
         before: &Map<String, Value>,
@@ -259,7 +259,8 @@ impl CanvasSide {
     ) -> bool {
         let none = Map::new();
         let held = |world: &Map<String, Value>, other: &Map<String, Value>| {
-            (world.iter()).all(|(k, v)| k == "sessions" || k == "docs" || other.get(k) == Some(v))
+            let read = |k: &str| ["sessions", "docs", "installed"].contains(&k);
+            (world.iter()).all(|(k, v)| read(k) || other.get(k) == Some(v))
         };
         if !held(before, &self.world) || !held(&self.world, before) {
             return false;
@@ -279,7 +280,8 @@ impl CanvasSide {
             // takes the first there is.
             let thread =
                 (is.iter()).any(|(other, o)| other != id && o.get("thread") == s.get("thread"));
-            if was.is_empty() || thread || self.names(id) {
+            let back = self.sessions_held.get(id) == Some(s);
+            if was.is_empty() || thread || (!back && self.names(id)) {
                 return false;
             }
         }
