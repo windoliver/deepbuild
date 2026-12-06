@@ -465,7 +465,7 @@ impl CanvasSide {
             }
         }
         let Some(mut drawn) = drawn else {
-            return self.answer(hub, reply, doc.as_deref(), played);
+            return self.answer(hub, reply, doc.as_deref().filter(|_| !read), played);
         };
         // The reply is the `screen` call's own, with the picture's size and each item's box beside it.
         let Some(Value::Array(mut replies)) = drawn.get_mut("replies").map(Value::take) else {
