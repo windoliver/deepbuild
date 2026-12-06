@@ -388,7 +388,12 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
             });
         }
     }
-    for (id, b) in doc.get("breakables").and_then(Value::as_object).into_iter().flatten() {
+    for (id, b) in doc
+        .get("breakables")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+    {
         if !claims("breakables") {
             let what = format!("claims no breakables, so breakable {id} can't run on it");
             out.push(cap(format!("breakables/{id}"), b, caps, &what));

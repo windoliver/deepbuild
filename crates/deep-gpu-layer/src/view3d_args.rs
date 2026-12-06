@@ -973,7 +973,8 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
     let evidence = call["evidence"].as_str().map(std::path::Path::new);
-    let breakables = crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
+    let breakables =
+        crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
     let operators = crate::particles::refuse(app, call, &mut args.doc)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;

@@ -22,7 +22,10 @@ pub(super) fn note(t: &mut Trace, b: &Rapier) {
         let e = t.breaks.entry(s.id).or_insert_with(|| {
             json!({"pool": s.pool, "active": [], "asleep": [], "iterations": [], "drawn": [], "slots": [], "of": []})
         });
-        let was: Vec<u64> = e["of"].as_array().map(|a| a.iter().filter_map(Value::as_u64).collect()).unwrap_or_default();
+        let was: Vec<u64> = e["of"]
+            .as_array()
+            .map(|a| a.iter().filter_map(Value::as_u64).collect())
+            .unwrap_or_default();
         for (p, slot) in s.of.iter().enumerate() {
             if was.get(p).copied().unwrap_or(0) != u64::from(*slot) {
                 if let Some(a) = e["slots"].as_array_mut() {

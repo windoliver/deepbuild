@@ -11,7 +11,9 @@ pub(crate) struct Reference {
 }
 
 fn hash(bytes: &[u8]) -> u64 {
-    bytes.iter().fold(0u64, |h, b| h.wrapping_mul(PRIME).wrapping_add(u64::from(*b)))
+    bytes.iter().fold(0u64, |h, b| {
+        h.wrapping_mul(PRIME).wrapping_add(u64::from(*b))
+    })
 }
 
 fn put(out: &mut Vec<u8>, mut n: u64) {
@@ -48,14 +50,21 @@ impl Reference {
         let top = (1..BLOCK).fold(1u64, |p, _| p.wrapping_mul(PRIME));
         let mut out = Vec::new();
         let (mut start, mut p, mut diagonal, mut ended) = (0, 0, 0isize, 0usize);
-        let mut h = if n >= BLOCK { hash(&target[..BLOCK]) } else { 0 };
+        let mut h = if n >= BLOCK {
+            hash(&target[..BLOCK])
+        } else {
+            0
+        };
         while p + BLOCK <= n {
             let matches = |at: usize| from.get(at..at + BLOCK) == Some(&target[p..p + BLOCK]);
             let along = p.checked_add_signed(diagonal).filter(|at| matches(*at));
             let found = along.or_else(|| self.blocks.get(&h).copied().filter(|at| matches(*at)));
             let Some(at) = found else {
                 if p + BLOCK < n {
-                    h = h.wrapping_sub(u64::from(target[p]).wrapping_mul(top)).wrapping_mul(PRIME).wrapping_add(u64::from(target[p + BLOCK]));
+                    h = h
+                        .wrapping_sub(u64::from(target[p]).wrapping_mul(top))
+                        .wrapping_mul(PRIME)
+                        .wrapping_add(u64::from(target[p + BLOCK]));
                 }
                 p += 1;
                 continue;
@@ -130,14 +139,17 @@ mod tests {
         let mut s = seed;
         (0..n)
             .map(|_| {
-                s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                s = s
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 (s >> 56) as u8
             })
             .collect()
     }
 
     #[test]
-    fn a_state_with_a_few_changed_and_inserted_bytes_decodes_exactly_and_costs_far_less_than_itself() {
+    fn a_state_with_a_few_changed_and_inserted_bytes_decodes_exactly_and_costs_far_less_than_itself(
+    ) {
         let reference = varied(200_000, 7);
         let mut state = reference.clone();
         state[1_000] ^= 0xff;

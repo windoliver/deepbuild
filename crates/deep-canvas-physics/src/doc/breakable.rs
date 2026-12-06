@@ -105,10 +105,7 @@ impl Breakable {
         }
         match &self.strength {
             Strength::PerLevel(levels) => {
-                let (a, b) = (
-                    &self.fracture.pieces[link.a],
-                    &self.fracture.pieces[link.b],
-                );
+                let (a, b) = (&self.fracture.pieces[link.a], &self.fracture.pieces[link.b]);
                 let level = usize::from(a.cell == b.cell && levels.len() > 1);
                 let n = levels.get(level).or(levels.last()).copied()?;
                 Some(Modes {
@@ -191,8 +188,22 @@ impl Reader {
             Value::Object(_) => {
                 let m = &self.obj(v, &sp, &["tension", "compression", "shear"]);
                 Modes {
-                    tension: self.num(m, "tension", &sp, f64::INFINITY, f64::MIN_POSITIVE, f64::MAX),
-                    compression: self.num(m, "compression", &sp, f64::INFINITY, f64::MIN_POSITIVE, f64::MAX),
+                    tension: self.num(
+                        m,
+                        "tension",
+                        &sp,
+                        f64::INFINITY,
+                        f64::MIN_POSITIVE,
+                        f64::MAX,
+                    ),
+                    compression: self.num(
+                        m,
+                        "compression",
+                        &sp,
+                        f64::INFINITY,
+                        f64::MIN_POSITIVE,
+                        f64::MAX,
+                    ),
                     shear: self.num(m, "shear", &sp, f64::INFINITY, f64::MIN_POSITIVE, f64::MAX),
                     per_area: true,
                 }
@@ -219,35 +230,80 @@ impl Reader {
     ) -> Option<Breakable> {
         let b = &self.obj(v, p, KEYS);
         if let Some(k) = b.get("kind").filter(|k| *k != KIND) {
-            self.refuse("out_of_range", join(p, "kind"), k, format!("{p}/kind must be {KIND}"));
+            self.refuse(
+                "out_of_range",
+                join(p, "kind"),
+                k,
+                format!("{p}/kind must be {KIND}"),
+            );
         }
         let asset = match b.get("pieces").and_then(Value::as_str) {
             Some(s) => s.to_string(),
             None => {
                 let what = format!("{p}/pieces must name a fracture asset");
-                self.refuse("out_of_range", join(p, "pieces"), b.get("pieces").unwrap_or(&Value::Null), what);
+                self.refuse(
+                    "out_of_range",
+                    join(p, "pieces"),
+                    b.get("pieces").unwrap_or(&Value::Null),
+                    what,
+                );
                 return None;
             }
         };
         let at = self.pose(b.get("at"), &join(p, "at"));
-        let material = b.get("contact_material").and_then(Value::as_str).map(String::from);
+        let material = b
+            .get("contact_material")
+            .and_then(Value::as_str)
+            .map(String::from);
         if let Some(m) = &material {
             if !materials.contains_key(m) {
                 let what = format!("{m:?} is not a contact material of this world");
-                self.refuse("ref_unresolved", join(p, "contact_material"), &b["contact_material"], what);
+                self.refuse(
+                    "ref_unresolved",
+                    join(p, "contact_material"),
+                    &b["contact_material"],
+                    what,
+                );
             }
         }
         let group = self.group(b, p, groups);
         let strength = self.bond_strength(b, p, material.as_ref().and_then(|m| materials.get(m)));
-        let release = &self.obj(b.get("release").unwrap_or(&Value::Null), &join(p, "release"), &["inherit", "spin"]);
-        self.word(release, "inherit", &join(p, "release"), "velocity", &["velocity"]);
+        let release = &self.obj(
+            b.get("release").unwrap_or(&Value::Null),
+            &join(p, "release"),
+            &["inherit", "spin"],
+        );
+        self.word(
+            release,
+            "inherit",
+            &join(p, "release"),
+            "velocity",
+            &["velocity"],
+        );
         let spin = self.flag(release, "spin", &join(p, "release"), true);
         let max_active = self.num(b, "max_active", p, 512.0, 1.0, f64::from(u16::MAX)) as u32;
-        let stress = &self.obj(b.get("stress").unwrap_or(&Value::Null), &join(p, "stress"), &["iterations", "gravity"]);
-        let iterations = self.num(stress, "iterations", &join(p, "stress"), 12.0, 1.0, MOST_ITERATIONS);
+        let stress = &self.obj(
+            b.get("stress").unwrap_or(&Value::Null),
+            &join(p, "stress"),
+            &["iterations", "gravity"],
+        );
+        let iterations = self.num(
+            stress,
+            "iterations",
+            &join(p, "stress"),
+            12.0,
+            1.0,
+            MOST_ITERATIONS,
+        );
         if iterations.fract() != 0.0 {
-            let what = format!("{p}/stress/iterations must be a whole number from 1 to {MOST_ITERATIONS}");
-            self.refuse("out_of_range", join(p, "stress/iterations"), &stress["iterations"], what);
+            let what =
+                format!("{p}/stress/iterations must be a whole number from 1 to {MOST_ITERATIONS}");
+            self.refuse(
+                "out_of_range",
+                join(p, "stress/iterations"),
+                &stress["iterations"],
+                what,
+            );
         }
         let gravity = self.flag(stress, "gravity", &join(p, "stress"), true);
         let load = match self.word(b, "load", p, "contact", &["contact", "stress"]) {
@@ -257,9 +313,17 @@ impl Reader {
             },
             _ => Load::Contact,
         };
-        let Some(fracture) = b.get("fracture").and_then(|f| self.fracture(f, &join(p, "fracture"))) else {
+        let Some(fracture) = b
+            .get("fracture")
+            .and_then(|f| self.fracture(f, &join(p, "fracture")))
+        else {
             let what = format!("{p}'s fracture asset {asset} isn't held where this world runs, so its pieces can't be built");
-            self.refuse(UNRESOLVED, join(p, "pieces"), &Value::from(asset.clone()), what);
+            self.refuse(
+                UNRESOLVED,
+                join(p, "pieces"),
+                &Value::from(asset.clone()),
+                what,
+            );
             return None;
         };
         let anchored = self.anchored(b, p, &fracture);
@@ -278,9 +342,18 @@ impl Reader {
         })
     }
 
-    fn bond_strength(&mut self, b: &Map<String, Value>, p: &str, material: Option<&Material>) -> Strength {
+    fn bond_strength(
+        &mut self,
+        b: &Map<String, Value>,
+        p: &str,
+        material: Option<&Material>,
+    ) -> Strength {
         let sp = join(p, "strength");
-        let s = &self.obj(b.get("strength").unwrap_or(&Value::Null), &sp, &["per_level", "from"]);
+        let s = &self.obj(
+            b.get("strength").unwrap_or(&Value::Null),
+            &sp,
+            &["per_level", "from"],
+        );
         if let Some(levels) = s.get("per_level") {
             let ok: Option<Vec<f64>> = levels
                 .as_array()
@@ -288,7 +361,8 @@ impl Reader {
             match ok {
                 Some(l) if !l.is_empty() => return Strength::PerLevel(l),
                 _ => {
-                    let what = format!("{sp}/per_level must be one or more strengths in N, each above 0");
+                    let what =
+                        format!("{sp}/per_level must be one or more strengths in N, each above 0");
                     self.refuse("out_of_range", join(&sp, "per_level"), levels, what);
                     return Strength::PerLevel(vec![f64::INFINITY]);
                 }
@@ -296,8 +370,15 @@ impl Reader {
         }
         self.word(s, "from", &sp, "contact_material", &["contact_material"]);
         if material.is_none_or(|m| m.strength.is_none()) {
-            let what = format!("{p} takes its bonds' strength from its contact material, which sets no strength");
-            self.refuse("out_of_range", sp, b.get("strength").unwrap_or(&Value::Null), what);
+            let what = format!(
+                "{p} takes its bonds' strength from its contact material, which sets no strength"
+            );
+            self.refuse(
+                "out_of_range",
+                sp,
+                b.get("strength").unwrap_or(&Value::Null),
+                what,
+            );
         }
         Strength::Material
     }
@@ -310,9 +391,12 @@ impl Reader {
                 let mut names = Vec::new();
                 for (i, x) in a.iter().enumerate() {
                     match x.as_str() {
-                        Some(n) if fracture.pieces.iter().any(|q| q.name == n) => names.push(n.to_string()),
+                        Some(n) if fracture.pieces.iter().any(|q| q.name == n) => {
+                            names.push(n.to_string())
+                        }
                         _ => {
-                            let what = format!("{x} is not a piece of this breakable's fracture asset");
+                            let what =
+                                format!("{x} is not a piece of this breakable's fracture asset");
                             self.refuse("ref_unresolved", join(&ap, &i.to_string()), x, what);
                         }
                     }
@@ -323,7 +407,11 @@ impl Reader {
                 let m = &self.obj(v, &ap, &["region", "m"]);
                 let margin = self.num(m, "m", &ap, 0.0, 0.0, f64::MAX);
                 let rp = join(&ap, "region");
-                let r = &self.obj(m.get("region").unwrap_or(&Value::Null), &rp, &["box", "plane"]);
+                let r = &self.obj(
+                    m.get("region").unwrap_or(&Value::Null),
+                    &rp,
+                    &["box", "plane"],
+                );
                 let region = if let Some(bx) = r.get("box") {
                     let bp = join(&rp, "box");
                     let o = &self.obj(bx, &bp, &["center", "half"]);
@@ -340,7 +428,12 @@ impl Reader {
                     }
                 } else {
                     let what = format!("{rp} must be a box or a plane");
-                    self.refuse("out_of_range", rp, m.get("region").unwrap_or(&Value::Null), what);
+                    self.refuse(
+                        "out_of_range",
+                        rp,
+                        m.get("region").unwrap_or(&Value::Null),
+                        what,
+                    );
                     return Anchored::None;
                 };
                 Anchored::Region { region, margin }
@@ -363,14 +456,22 @@ impl Reader {
                         .iter()
                         .map(|q| {
                             let a = q.as_array()?;
-                            Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+                            Some([
+                                a.first()?.as_f64()?,
+                                a.get(1)?.as_f64()?,
+                                a.get(2)?.as_f64()?,
+                            ])
                         })
                         .collect::<Option<Vec<_>>>()?,
                     strength: x.get("strength").and_then(Value::as_f64),
                 })
             })
             .collect::<Option<Vec<_>>>()?;
-        let index = |n: &Value| pieces.iter().position(|q| Some(q.name.as_str()) == n.as_str());
+        let index = |n: &Value| {
+            pieces
+                .iter()
+                .position(|q| Some(q.name.as_str()) == n.as_str())
+        };
         let mut bonds = Vec::new();
         for (i, x) in v.get("bonds")?.as_array()?.iter().enumerate() {
             match (x.get("a").and_then(index), x.get("b").and_then(index)) {
@@ -387,7 +488,12 @@ impl Reader {
         }
         if pieces.is_empty() || pieces.iter().any(|q| q.hull.len() < 4) {
             let what = format!("{p} must hold pieces, each a hull of at least 4 points");
-            self.refuse("out_of_range", join(p, "pieces"), v.get("pieces").unwrap_or(&Value::Null), what);
+            self.refuse(
+                "out_of_range",
+                join(p, "pieces"),
+                v.get("pieces").unwrap_or(&Value::Null),
+                what,
+            );
             return None;
         }
         Some(Fracture {
