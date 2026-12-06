@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas-vector/src/module.rs": [
+    {
+      "find": [
+        "        let boxes = crate::formula::boxes(&local).unwrap_or_default();"
+      ],
+      "wrong": [
+        "        std::thread::sleep(std::time::Duration::from_millis(10));",
+        "        let boxes = crate::formula::boxes(&local).unwrap_or_default();"
+      ]
+    }
+  ]
+}

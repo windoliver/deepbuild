@@ -278,12 +278,8 @@ default-features = true
 
 [dependencies.resvg]
 version = "0.46.0"
-features = [
-    "text",
-    "system-fonts",
-    "memmap-fonts",
-    "raster-images",
-]
+# DeepBuild patch (windoliver/deepbuild#4378): SVG text isn't drawn, so resvg and usvg take no font crate.
+features = ["raster-images"]
 default-features = false
 
 [dependencies.scheduler]
@@ -366,8 +362,7 @@ version = "2.0.12"
 [dependencies.tiny-skia-path]
 version = "0.11"
 
-[dependencies.ttf-parser]
-version = "0.25"
+# DeepBuild patch (windoliver/deepbuild#4378): SVG text isn't drawn, so resvg and usvg take no font crate.
 
 [dependencies.unicode-segmentation]
 version = "1.10"

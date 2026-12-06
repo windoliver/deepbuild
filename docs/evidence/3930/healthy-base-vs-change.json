@@ -1,0 +1,9 @@
+{
+ "frames": 60,
+ "window_hash_equal": true,
+ "pixel_hash_equal": true,
+ "shown_in_order": true,
+ "fence_events_base": 419,
+ "fence_events_change": 419,
+ "fence_sequence_equal": true
+}
