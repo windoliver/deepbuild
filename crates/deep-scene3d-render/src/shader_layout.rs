@@ -118,6 +118,7 @@ pub(crate) fn lane() -> &'static Lane {
             ),
         ];
         modules.extend(alone![
+            "air.wgsl",
             "ao.wgsl",
             "backdrop.wgsl",
             "cull.wgsl",
