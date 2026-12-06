@@ -8,7 +8,7 @@
    "gpu": "Apple M5 Max"
   },
   "second": {
-   "blocked": "no second machine with a GPU: the Spark, the other machine this repository's proof uses, is Linux on aarch64 and runs no GPU work here (docs/parallel-proof.md), and no other machine is set up, so the integer steps on a second machine's GPU are not read"
+   "blocked": "no second machine with a GPU that deep-gpu can open: the Spark, the other machine this repository's proof uses, is Linux on aarch64 with no GPU (docs/parallel-proof.md), and the one other GPU machine on hand, a Linux x86_64 node with an NVIDIA data-center GPU (driver 580), has no /dev/nvidia-modeset, so NVIDIA's Vulkan driver gives no instance and deep-gpu, which steps on Vulkan only on Linux (#70), finds no adapter there"
   }
  },
  "worlds": {

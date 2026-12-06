@@ -23,7 +23,7 @@ number below is in `record.json`, and each section's raw readings are in `raw/`.
   0.788 m and the slide 3.165 m, inside the kit's tolerances. Float runs repeat and compute as `same_machine`.
   Integer steps hash the same on the GPU, on the CPU natively and in wasm32, and compute as `exact`. At 1/64 µm an
   i32 holds ±33.55 m: the free fall and the projectile leave it after their answers, at steps 358 and 416, and wrap
-  alike everywhere. The second machine's GPU is BLOCKED: there is none.
+  alike everywhere. The second machine's GPU is BLOCKED: none on hand can open `deep-gpu`'s Vulkan device.
 - **The crossing.** The GPU first steps more a second than every core for the slide in float steps at 64 copies, by
   1.17 times, at a load of 63. Every fixture both ways crosses at 1,024 copies, by 3 to 15 times, and at 4,096 by 22
   to 53 times.
@@ -137,8 +137,11 @@ the last steps the last copy's world.
 The kit's answers are 4.905 m (within 1%), 10.19 m (1%), 0.81 m (3%) and 3.186 m (3%). The float and integer paths
 read the same metres to four places. Both step speed before place, once a step at 1/120 s, which is the 0.8% the free
 fall reads over 4.905 m and the 2.7% the bounce reads under 0.81 m. A float operator declared `exact` is refused at
-check, naming its first float step (`not_exact`). The integer rows on a second machine's GPU are BLOCKED: the record's
-second machine is missing, so whether another GPU gives the same bits is not read.
+check, naming its first float step (`not_exact`). The integer rows on a second machine's GPU are BLOCKED, so whether another
+GPU gives the same bits is not read. The Spark has no GPU. The one other GPU machine on hand, a Linux x86_64 node with
+an NVIDIA data-center GPU, ran `deep-gpu` built from this commit, but its NVIDIA driver loads no Vulkan instance
+there: the node has no `/dev/nvidia-modeset`, and `deep-gpu` steps on Vulkan only on Linux (#70). With that device in
+place, `measure.mjs second` reads the rows unchanged.
 
 **The integer range.** At 1/64 µm a unit, an i32 holds ±33.55 m. The free fall passes −33.55 m at step 358 and the
 projectile at step 416, and from there their integer state wraps. The GPU, native code and wasm32 wrap alike, so the
@@ -191,7 +194,7 @@ the boxes have no GPU row.
 
 ## What isn't read
 
-- The second machine's GPU, BLOCKED for want of a machine.
+- The second machine's GPU, BLOCKED: no second machine on hand opens a Vulkan device.
 - The process a playtest starts for each run, and a replica that steps a world, which doesn't exist yet.
 - What the bake does per step outside its loop's parts, read only as a difference.
 - A quiet machine: the load was 28 to 67 through the readings, and the every-core rates moved by up to 2.6 times
