@@ -230,6 +230,29 @@ impl Colored {
         }))
     }
 
+    pub fn band_job(&self, from: &wgpu::Texture, rows: [u32; 2], width: u32) -> Option<Job> {
+        let target = self.texture.as_ref()?.0.clone();
+        let source = from.clone();
+        Some(Box::new(move |encoder: &mut wgpu::CommandEncoder| {
+            let origin = wgpu::Origin3d {
+                x: 0,
+                y: rows[0],
+                z: 0,
+            };
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    origin,
+                    ..source.as_image_copy()
+                },
+                wgpu::TexelCopyTextureInfo {
+                    origin,
+                    ..target.as_image_copy()
+                },
+                crate::extent([width, rows[1]]),
+            );
+        }))
+    }
+
     pub fn job(&self, layer: usize, frame: wgpu::BindGroup, draws: Vec<Draw>) -> Option<Job> {
         let view = self.texture.as_ref()?.2.get(layer)?.clone();
         let lobes = self.lobes.clone();

@@ -34,6 +34,7 @@ use serde_json::{json, Map, Value};
 
 use crate::bake::handed;
 use crate::piece::{self, History, Piece};
+use crate::provenance;
 use crate::services::Service;
 use crate::world::{carry_of, track_of, Entry, Record, Snapshot, World};
 use crate::Planted;
@@ -299,6 +300,28 @@ fn register(r: &mut Registrar) {
         issues(tuning(d, i))
     })
     .check_report(tuning);
+    r.check(provenance::KIND, "any", PROVENANCE_CODES, |d, i| {
+        issues(provenance_report(d, i))
+    })
+    .check_report(provenance_report);
+    r.code(
+        "hash_mismatch",
+        "The module the runner job rebuilt from the claim's commit doesn't hash to the program the logic item names.",
+        "Build the program from the commit the claim names, with the toolchain, lockfile, target and command its source pins, and name that module's hash.",
+        false,
+    );
+    r.code(
+        "carried_receipt",
+        "The claim carries a rebuild receipt: only the runner job writes one, so it's never evidence.",
+        "Take the receipt out of the claim and run node scripts/rebuild.mjs on the item at the claim's commit.",
+        false,
+    );
+    r.code(
+        "old_key",
+        "A receipt for this item at this commit is under a build key its source no longer gives: a changed toolchain pin, lockfile, target or command.",
+        "Run node scripts/rebuild.mjs on the item at the claim's commit, so a receipt exists under its current build key.",
+        false,
+    );
     r.code(
         "logic.tuning",
         "Moving a catalog's tuning row by a quarter leaves every step of the bake as it was: the program never reads the row, its value compiled in.",
@@ -333,6 +356,16 @@ fn register(r: &mut Registrar) {
     )
     .expect("the planted tuning table packs");
     planted(r, "logic.tuning", "", Some(tuning));
+    planted_provenance(r, "hash_mismatch", true, json!([]), &["0".repeat(64)], &[]);
+    planted_provenance(r, "old_key", true, json!([]), &[], &["1".repeat(64)]);
+    planted_provenance(
+        r,
+        "carried_receipt",
+        false,
+        json!([{"build_key": "2".repeat(64)}]),
+        &[],
+        &[],
+    );
     // #535: each logic item's arrays, by `<logic>.<name>`. Its fixture's changed ranges are the
     // ones the module hands over, so the kit's clean-rebuild rule runs [`handed`] itself.
     let frames = json!([[0, 0, 0], [0, 5, 0], [0, 5, 7]]);
@@ -768,6 +801,93 @@ fn planted(r: &mut Registrar, code: &str, body: &str, catalog: Option<deep_catal
         // logic@1 and the fixture raises its code and no other.
         .sidecar(json!({"codes": [code], "checks": [check]}))
         .fixture_assets(assets);
+}
+
+const PROVENANCE_CODES: &[&str] = &["hash_mismatch", "carried_receipt", "old_key"];
+
+fn planted_provenance(
+    r: &mut Registrar,
+    code: &'static str,
+    sourced: bool,
+    carried: Value,
+    rebuilt: &[String],
+    old_keys: &[String],
+) {
+    let (sha, program) = fixture_program();
+    let mut params = json!({"program": sha, "writes": {"n": {"type": "i32"}}});
+    if sourced {
+        params["source"] = json!({"paths": ["src/rules.rs"], "build": {"toolchain": "rust@1.99.1",
+            "lockfile": "Cargo.lock", "target": "wasm32-unknown-unknown", "command": ["cargo", "build"]}});
+    }
+    let key = "3".repeat(64);
+    let receipts: Vec<Value> = rebuilt
+        .iter()
+        .map(|m| json!({"item": "rules", "build_key": key, "module": m, "host": {"os": "macos", "arch": "aarch64"}}))
+        .collect();
+    let rebuilds = json!({"commit": "0".repeat(40), "hosts": ["macos-arm64", "linux-x86_64"],
+        "items": {"rules": {"build_key": key, "receipts": receipts, "old_keys": old_keys}}});
+    let check = json!({"kind": provenance::KIND, "rebuilds": rebuilds, "receipts": carried});
+    let doc = json!({
+        "format": 1, "profile": "figure", "title": code, "description": format!("The logic module's planted {code}."), "size": [320, 180],
+        "seed": 1, "transport": {"span": "1s", "frame_rate": [60, 1]}, "requires": {"modules": {"logic": "^1"}},
+        "items": {
+            "rules": {"id": "rules", "kind": "logic@1", "name": "Rules", "order": "a1", "params": params},
+        },
+    });
+    r.fixture(
+        &format!("logic-provenance-{}", code.replace('_', "-")),
+        doc,
+        None,
+    )
+    .planted()
+    .sidecar(json!({"codes": [code], "checks": [check]}))
+    .fixture_assets(vec![program]);
+}
+
+fn provenance_report(doc: &Value, input: &Value) -> Report {
+    let mut out = Report::default();
+    let Some(rebuilds) = input.get("rebuilds").filter(|r| r.is_object()) else {
+        out.blocked.push(json!({"kind": provenance::KIND, "ask": "logic.provenance rebuilds from the claim's commit: give the claim its repo and commit"}));
+        return out;
+    };
+    let passes_sourceless = input["planted"] == "provenance_passes_sourceless";
+    let reply = provenance::judge(doc, &input["receipts"], rebuilds, passes_sourceless);
+    let first = logic_items(doc).next().map_or("", |(id, _)| id.as_str());
+    let found = reply["failures"].as_array().into_iter().flatten();
+    let refusals = reply["refusals"].as_array().into_iter().flatten();
+    for f in found.chain(refusals.clone()) {
+        let Some(code) = PROVENANCE_CODES.iter().copied().find(|c| f["rule"] == *c) else {
+            continue;
+        };
+        let item = f["item"].as_str().unwrap_or(first).to_string();
+        let what = match code {
+            "hash_mismatch" => format!(
+                "{item}'s program is {}, and the runner job rebuilt {} from the claim's commit",
+                f["named"], f["rebuilt"]
+            ),
+            _ => format!("{code}: {}", f["build_key"]),
+        };
+        let raised = Raised {
+            code,
+            severity: "error",
+            path: format!("items/{item}"),
+            what,
+            fix_ops: None,
+        };
+        out.raised.push((item, raised, f.clone()));
+    }
+    out.refused.extend(refusals.cloned());
+    if let Some(ask) = reply["ask"].as_str() {
+        out.blocked
+            .push(json!({"kind": provenance::KIND, "ask": ask}));
+    }
+    out.inconclusive.extend(
+        reply["differs"]
+            .as_object()
+            .map(|_| reply["differs"].clone()),
+    );
+    out.results.push(reply);
+    out
 }
 
 /// What a report raises, as a check over items gives it.
