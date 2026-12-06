@@ -1,0 +1,11 @@
+Base: a2a36574c. The base run is UNRUN: INCONCLUSIVE, no GO yet when this job handed back.
+
+Run b4903a (scripts ~/runs/b4903a/b4903a.sh md5 656a2952, inner b4903a-inner.sh md5 95d0f050) is APPROVED by
+coord-test-runs (2026-12-06T10:21:21Z, small line, blind tier, second after i4924blindb) and its unit b4903a waits at
+its GO gate. Once it gets its GO, it runs npm ci, npm run build --workspaces and cargo build -j 1 --locked -p deep-hook -p deep-js-list
+-p deep-evidence, then tsc on this suite, then the suite at the base, then AC2 once from a planted clone whose
+packages/evidence/dist/helper.js always throws "no deep-evidence is built ...; run cargo build -p deep-evidence first".
+Its RESULT line in /var/tmp/prq/queue.txt and its logs under /var/tmp/prq/b4903a/ are the base reading.
+
+Expected at the base: AC1 fails for the issue's reason (the hub stops answering events.read, so there's no BLOCKED
+claim naming cargo build -p deep-evidence); AC2 passes; AC2 fails from the planted clone.
