@@ -242,7 +242,7 @@ struct Env {
 @group(1) @binding(3) var env_cube: texture_cube_array<f32>;
 @group(1) @binding(4) var env_sampler: sampler;
 @group(1) @binding(5) var<uniform> env: Env;
-@group(1) @binding(19) var air: texture_2d<f32>;
+@group(1) @binding(19) var air: texture_2d_array<f32>;
 // The cascades' depth comparison: lit where the point lies no deeper than the map holds.
 @group(1) @binding(7) var shadow_cmp: sampler_comparison;
 
@@ -1772,70 +1772,6 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
     return lit / f32(count);
 }
 
-// A local light's visibility at `world` (#446; Light policy: local shadows): PCSS (taps read where each lands, so a
-// disk crosses a cube's faces; the blur its one-texel floor adds falls on the lit side, so none leaks past a wall's
-// edge), Castaño's filter or the tent. Biased as `cascade_lit` is: flat faces along the ray, half a texel deep (#2033).
-fn local_lit(l: Local, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f32>) -> f32 {
-    if l.size.z > 0.5 {
-        return tile_lit(l, world, n, px);
-    }
-    let to = world - l.pos.xyz;
-    let dist = max(length(to), 1e-4);
-    let ray = to / dist;
-    let size = lights.local_size.x;
-    let texel = 2.0 * l.info.z * dist / size;
-    let p = world + select(-ray * (1.0 + 1.5 * min(tan(acos(clamp(dot(n, -ray), 0.05, 1.0))), 4.0)), n * 1.5 - ray, curved) * texel;
-    let t = local_tap(l, p);
-    if !inside_map(t) {
-        return 1.0;
-    }
-    let bias = local_bias(l, texel);
-    var lit = 1.0;
-    if lights.soft.x > 0.5 && lights.soft.x < 1.5 {
-        lit = castano(local_maps, t.uv, t.z - bias, t.layer, size);
-    } else if lights.soft.x < 0.5 {
-        let h = 0.5 / size;
-        lit = 0.0;
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, -h), t.layer, t.z - bias);
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, -h), t.layer, t.z - bias);
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(-h, h), t.layer, t.z - bias);
-        lit += textureSampleCompareLevel(local_maps, shadow_cmp, t.uv + vec2<f32>(h, h), t.layer, t.z - bias);
-        lit *= 0.25;
-    } else {
-        let b = onb(ray);
-        let most = lights.soft.w * texel;
-        let turn = disk_turn(px);
-        let r = l.size.x;
-        let search = clamp(r * (dist - l.info.x) / dist, texel, most);
-        let taps = u32(lights.soft.y);
-        var sum = 0.0;
-        var found = 0.0;
-        for (var j = 0u; j < taps; j++) {
-            let v = vogel(j, taps, turn) * search;
-            let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
-            let at = clamp(vec2<i32>(q.uv * size), vec2<i32>(0), vec2<i32>(i32(size) - 1));
-            let d = textureLoad(local_maps, at, q.layer, 0);
-            if d < q.z - bias {
-                sum += local_distance(l, d);
-                found += 1.0;
-            }
-        }
-        if found > 0.5 {
-            let blocker = sum / found;
-            let radius = clamp(r * max(dist - blocker, 0.0) / blocker, texel, most);
-            let count = u32(lights.soft.z);
-            lit = 0.0;
-            for (var j = 0u; j < count; j++) {
-                let v = vogel(j, count, turn) * radius;
-                let q = local_tap(l, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
-                lit += textureSampleCompareLevel(local_maps, shadow_cmp, q.uv, q.layer, q.z - bias);
-            }
-            lit = saturate((lit / f32(count) - 0.5 * texel / radius) / (1.0 - 0.5 * texel / radius));
-        }
-    }
-    return mix(1.0, lit, l.size.y);
-}
-
 // An IES table's value toward `w` from a light, unit along its axis and across it (#446).
 fn ies_at(layer: u32, axis: vec3<f32>, right: vec3<f32>, up: vec3<f32>, w: vec3<f32>) -> f32 {
     let v = acos(clamp(dot(w, axis), -1.0, 1.0)) / PI;
@@ -2171,6 +2107,7 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
     if (in.flags & NO_RECEIVE) == 0u {
         if lights.count.y == i + 1u {
             shadow = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
+            a.e = a.e * sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
         if local > 0u {
@@ -2297,8 +2234,10 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
         // The key sun's cascades shadow what receives (#422); a catcher keeps the light and
         // reports the share its shadow removes.
         var lit = 1.0;
+        var tint = vec3<f32>(1.0);
         if lights.count.y == i + 1u && (in.flags & NO_RECEIVE) == 0u {
             lit = dropped_at_grazing(n, lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy));
+            tint = sun_tint(in.world, n, curved);
         }
         let local = u32(li.cone.z);
         if local > 0u && (in.flags & NO_RECEIVE) == 0u && any(add > vec3<f32>(0.0)) {
@@ -2309,7 +2248,7 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             total += y;
             removed += y * (1.0 - lit);
         } else {
-            add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS));
+            add = add * select(lit, 2.0 - lit, planted(P_SHADOW_BRIGHTENS)) * tint;
         }
         // A thin subsurface part lets the key sun through from behind by the thickness its
         // cascades measure, exp(−d ÷ radius), into its share (#481).
@@ -2637,11 +2576,13 @@ fn shade(in0: MeshOut, front: bool, local_n: vec3<f32>, g: array<vec4<f32>, 2>, 
         direct = select(0.0, frame.light.w * facing, frame.light.w > 0.0);
     }
     // Under the key sun's cascades (#422) a painted solid is shadowed as a material is.
+    var tint = vec3<f32>(1.0);
     if lights.count.w > 0u && (in.flags & NO_RECEIVE) == 0u {
         direct = direct * lit_share(in.world, n, curved, in.pos.xy) * contact_at(in.pos.xy);
+        tint = sun_tint(in.world, n, curved);
     }
     let albedo = overlaid_paint(select(paint(in.color), in.tangent.rgb, tinted_by_vertex(in)), in, local_n, n);
-    let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct);
+    let lit = ambient * occlusion(in.pos.xy, in.world, normalize(in.normal), albedo) * far_sky + vec3<f32>(direct) * tint;
     let a = in.emission.w;
     return targets(vec4<f32>(fogged(adjusted(albedo * lit + in.emission.rgb, in.op.w), in.world) * a, a), in.pick);
 }
@@ -2796,239 +2737,3 @@ fn mesh_cut_fs(in: MeshOut, @builtin(front_facing) front: bool) -> CutTargets {
     }
     return CutTargets(t.color, t.id, depth);
 }
-
-// The shadow passes' fragment stage: what a cutaway removes casts nothing (#424), and a band
-// inside its margin casts only its mask's texels (#425).
-@fragment
-fn shadow_fs(in: MeshOut) {
-    if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
-        discard;
-    }
-}
-
-@fragment
-fn local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
-    if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
-        discard;
-    }
-    return local_depth(in);
-}
-
-fn local_depth(in: MeshOut) -> f32 {
-    return length(in.world - frame.light.xyz) / bitcast<f32>(frame.cut_info.w);
-}
-
-// The occlusion prepass (#1637): an occluder's depth, for the camera's pyramid. It writes depth
-// only where the opaque pass surely does, so the pyramid never holds a nearer depth than the
-// frame: whatever a cutaway touches, a mask-alpha part and what a band's mask leaves out write
-// none, and a material's back faces none, as the opaque pass discards them.
-@fragment
-fn occluder_fs(in: MeshOut, @builtin(front_facing) front: bool) {
-    let material = (in.flags & MATERIAL) != 0u;
-    if (in.flags & CUT) != 0u
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
-        || (material && ((in.flags >> 7u) & 3u) == MASK)
-        || (material && front == ((in.flags & MIRRORED) != 0u) && (in.flags & DOUBLE_SIDED) == 0u) {
-        discard;
-    }
-}
-
-// A mask-alpha caster's fragment stage (#432: a caster kind of its own): what its alpha test
-// removes in the view casts nothing either.
-@fragment
-fn shadow_mask_fs(in: MeshOut) {
-    if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
-        || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
-        discard;
-    }
-}
-
-@fragment
-fn local_shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
-    if ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
-        || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
-        discard;
-    }
-    return local_depth(in);
-}
-
-// The ao prepass (#418): an opaque solid's world normal; its depth goes to the prepass's own
-// depth target.
-// The core's emission target (#431): the emitted radiance of an opaque solid where it shows, its
-// emission map applied, before fog, adjust and bloom; see-through solids and what a cutaway
-// removes write none.
-@fragment
-fn emission_fs(in: MeshOut) -> @location(0) vec4<f32> {
-    let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
-    if in.emission.w < 1.0 || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
-        discard;
-    }
-    var e = in.emission.rgb;
-    if (in.flags & MAPS) != 0u && has_map(4u) {
-        e = e * fetch(4u, map_emission, sampler_emission, in.uv, g).rgb;
-    }
-    return vec4<f32>(e, 1.0);
-}
-
-@fragment
-fn ao_normal_fs(in: MeshOut) -> @location(0) vec4<f32> {
-    // A see-through solid writes no occlusion depth, nor what a cutaway removes (#424); a band
-    // keeps only its mask's pixels (#425).
-    if in.emission.w < 1.0 || ((in.flags & CUT) != 0u && cut_hides(in.world))
-        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
-        discard;
-    }
-    return vec4<f32>(normalize(in.normal), 1.0);
-}
-
-// A material's color into the linear target: opaque and mask parts whole, a blend part
-// premultiplied by its alpha, an add part's color times alpha with no coverage of its own.
-fn see_through(c: vec3<f32>, alpha: f32, mode: u32) -> vec4<f32> {
-    if mode == ADD {
-        return vec4<f32>(c * alpha, 0.0);
-    }
-    if mode == 2u {
-        return vec4<f32>(c * alpha, alpha);
-    }
-    return vec4<f32>(c, 1.0);
-}
-
-// ---- lines: one instanced quad per segment, its width and caps in the fragment
-
-struct LineOut {
-    @builtin(position) pos: vec4<f32>,
-    @location(0) @interpolate(flat) a: vec2<f32>,
-    @location(1) @interpolate(flat) b: vec2<f32>,
-    @location(2) @interpolate(flat) r: vec2<f32>,
-    @location(3) @interpolate(flat) alpha: vec2<f32>,
-    @location(4) @interpolate(flat) color: u32,
-    @location(5) @interpolate(flat) pick: u32,
-    @location(6) @interpolate(flat) joined: u32,
-    // A mesh-edge line's dash and gap in its size space (#1640), 0 for none; for a line in m,
-    // the segment's length in m and its ends' clip w, so the dash follows the segment in depth.
-    @location(7) @interpolate(flat) dash: vec2<f32>,
-    @location(8) @interpolate(flat) metres: vec3<f32>,
-    // Its caps; bit 3: the sky's fog applies to it (#1992).
-    @location(9) @interpolate(flat) caps: u32,
-    // Its ends in the world, each with its clip w, which place a fragment for the fog.
-    @location(10) @interpolate(flat) wa: vec4<f32>,
-    @location(11) @interpolate(flat) wb: vec4<f32>,
-};
-
-@vertex
-fn line_vs(
-    @builtin(vertex_index) vi: u32,
-    @location(0) a: vec4<f32>,
-    @location(1) b: vec4<f32>,
-    @location(2) color: u32,
-    @location(3) pick: u32,
-    @location(4) flags: u32,
-    @location(5) dash: u32,
-    @location(6) fade: u32,
-) -> LineOut {
-    var out: LineOut;
-    let ca = frame.clip * vec4<f32>(a.xyz, 1.0);
-    let cb = frame.clip * vec4<f32>(b.xyz, 1.0);
-    out.color = color;
-    out.pick = pick;
-    out.joined = (flags >> 3u) & 1u;
-    out.caps = flags >> 6u;
-    out.wa = vec4<f32>(a.xyz, ca.w);
-    out.wb = vec4<f32>(b.xyz, cb.w);
-    out.dash = unpack2x16float(dash);
-    out.metres = vec3<f32>(0.0);
-    if (flags & 16u) != 0u {
-        out.metres = vec3<f32>(length(b.xyz - a.xyz), ca.w, cb.w);
-    } else {
-        out.dash = out.dash * frame.px.x;
-    }
-    if ca.w <= 0.0 || cb.w <= 0.0 || (flags & 32u) != 0u {
-        out.pos = OFF;
-        return out;
-    }
-    let pa = to_px(ca);
-    let pb = to_px(cb);
-    var w = vec2<f32>(a.w, b.w);
-    if (flags & 1u) != 0u {
-        w = w * vec2<f32>(px_per_m(ca), px_per_m(cb));
-    } else {
-        w = w * frame.px.x;
-    }
-    let thin = max(w.x, w.y) <= frame.px.x;
-    if (frame.px.y == 1.0 && thin) || (frame.px.y == 2.0 && !thin) {
-        out.pos = OFF;
-        return out;
-    }
-    // A width under one device px draws at one px, its alpha scaled by the width and a trail's fade.
-    out.alpha = min(w, vec2<f32>(1.0)) * unpack2x16float(fade);
-    out.r = max(w, vec2<f32>(1.0)) * 0.5;
-    out.a = pa;
-    out.b = pb;
-    let reach = max(out.r.x, out.r.y) + 1.0;
-    let d = pb - pa;
-    let len = length(d);
-    var dir = vec2<f32>(1.0, 0.0);
-    if len > 1e-6 {
-        dir = d / len;
-    }
-    let nrm = vec2<f32>(-dir.y, dir.x);
-    let k = corner(vi);
-    let end = select(pa - dir * reach, pb + dir * reach, k.x > 0.5);
-    let side = select(-reach, reach, k.y > 0.5);
-    out.pos = from_px(end + nrm * side, select(ca, cb, k.x > 0.5));
-    // A mesh-edge line (#420): a hair toward the camera under reversed Z, so the faces it
-    // outlines don't hide it while a face in front still does; the planted one skips depth.
-    if (flags & 2u) != 0u {
-        out.pos.z = out.pos.z * 1.01;
-    }
-    if (flags & 4u) != 0u {
-        out.pos.z = out.pos.w;
-    }
-    return out;
-}
-
-@fragment
-fn line_fs(in: LineOut) -> Targets {
-    let p = in.pos.xy;
-    let d = in.b - in.a;
-    let l2 = dot(d, d);
-    var t = 0.0;
-    if l2 > 1e-12 {
-        t = clamp(dot(p - in.a, d) / l2, 0.0, 1.0);
-    }
-    let dist = length(p - (in.a + d * t));
-    let cov = capped(in, p, t, clamp(mix(in.r.x, in.r.y, t) + 0.5 - dist, 0.0, 1.0));
-    if cov <= 0.0 {
-        discard;
-    }
-    // Dashed from the segment's start: along it in px, or in m through its depth.
-    if in.dash.x > 0.0 && in.dash.y > 0.0 {
-        var along = t * sqrt(l2);
-        if in.metres.x > 0.0 {
-            let wa = in.metres.y;
-            let wb = in.metres.z;
-            along = in.metres.x * (t / wb) / ((1.0 - t) / wa + t / wb);
-        }
-        if along - floor(along / (in.dash.x + in.dash.y)) * (in.dash.x + in.dash.y) >= in.dash.x {
-            discard;
-        }
-    }
-    // A joined line's pieces meet end to end: a cap's soft edge would show a seam at each joint.
-    if in.joined != 0u && cov < 1.0 && (t <= 0.0 || t >= 1.0) {
-        discard;
-    }
-    let alpha = cov * mix(in.alpha.x, in.alpha.y, t) * unpack4x8unorm(in.color).a;
-    var c = paint(in.color);
-    if (in.caps & 8u) != 0u {
-        // Where the fragment lies along the segment in the world, through its ends' depths.
-        let s = (t / in.wb.w) / ((1.0 - t) / in.wa.w + t / in.wb.w);
-        c = fogged(c, mix(in.wa.xyz, in.wb.xyz, s));
-    }
-    return targets(vec4<f32>(c * alpha, alpha), select(0u, in.pick, cov >= 0.5));
-}
-
