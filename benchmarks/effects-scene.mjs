@@ -7,6 +7,7 @@ const EFFECTS_LOOK = join(root, 'tests', 'acceptance', '380', 'fixtures', 'look.
 const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 
 export const EFFECT_BYTES = { 'effects.grid': 8, 'effects.shadow': 8, 'effects.particles': 8, 'effects.outline': 8, 'effects.glow': 11 };
+export const EFFECT_RW_BYTES = { 'effects.grid': 12, 'effects.shadow': 12, 'effects.particles': 12, 'effects.outline': 16, 'effects.glow': 22 };
 
 export const FOGGED_SKY = { top: [0.85, 0.9, 1, 1], low: [0.03, 0.04, 0.08, 1], ambient_top: [0.25, 0.25, 0.25], ambient_low: [0.1, 0.1, 0.1], fog: 'background', fog_density: 0.03 };
 
@@ -23,7 +24,7 @@ export function effectsDoc(size) {
         size: 3, opacity: 1, color: [{ at: 0, role: 'spark-a' }, { at: 1, role: 'spark-b' }], draw: 'dot' } },
   };
   return { format: 1, id: 'bench-effects', profile: 'scene', title: 'Effects', description: 'The #380 effects bench document.', size, camera: 'cam',
-    requires: { modules: { scene3d: '^1', effects: '^1' } }, transport: { span: '10s' }, layers: { main: { writer: 'agent-a', title: 'Main', order: 'a0' } }, items };
+    requires: { modules: { scene3d: '^1', effects: '^1' } }, budget: { class: 'showpiece' }, transport: { span: '10s' }, layers: { main: { writer: 'agent-a', title: 'Main', order: 'a0' } }, items };
 }
 
 export const effectsLook = () => ({ ...JSON.parse(readFileSync(EFFECTS_LOOK, 'utf8')), bloom: { intensity: 0.3, radius: 0.85 },
