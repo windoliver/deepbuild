@@ -230,5 +230,11 @@
 {"list":"tube@1.uv0","closed":"determinism","reopens_if":"a texture needs a projection none of the five gives","instead":"an imported mesh's own uv0"},
 {"list":"tube@1.uv0.cylinder.axis","closed":"determinism","reopens_if":"never: the three axes of the item's own frame name every cylindrical projection","instead":"turn the item with `at.rot`"},
 {"list":"tube@1.uv0.planar.axis","closed":"determinism","reopens_if":"never: the three axes of the item's own frame name every planar projection","instead":"turn the item with `at.rot`"},
-{"list":"vector@1.write_on.order","closed":"determinism","reopens_if":"a formula needs writing on in an order other than by term","instead":"nothing"}
+{"list":"vector@1.write_on.order","closed":"determinism","reopens_if":"a formula needs writing on in an order other than by term","instead":"nothing"},
+{"list":"volume@1.dtype","closed":"draw_path","reopens_if":"a data grid arrives in a scalar type none of the three uploads as","instead":"the grid converted to `f32`"},
+{"list":"volume@1.fallback","closed":"determinism","reopens_if":"never: none leaves a volume with no stand-in where volumes are off","instead":"an item ID"},
+{"list":"volume@1.kind","closed":"ring","reopens_if":"a medium needs a march none of fog, cloud, smoke or data draws","instead":"nothing"},
+{"list":"volume@1.mode","closed":"draw_path","reopens_if":"a data volume needs a projection other than compositing or its brightest value","instead":"`slice_planes`"},
+{"list":"volume@1.noise","closed":"determinism","reopens_if":"never: none leaves the density unvaried","instead":"`{scale, amount, drift, seed}`"},
+{"list":"volume@1.shape","closed":"interval_forms","reopens_if":"a fog volume needs a shape whose span along a ray none of box, ellipsoid and world gives in closed form","instead":"several boxes or ellipsoids"}
 ]

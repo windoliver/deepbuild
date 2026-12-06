@@ -461,6 +461,13 @@
       "reason": "retired by a blind redraft: the first draft's twin loop_shadow_one (#485's) sets the shadow to 1 only in the light loop that serves a material operator, and a plain material@1 takes the key sun's cascade shadow in the other loop, which never reads that bit, so under it the box's shadow still falls and the twin can't fail; tests/acceptance/4808-redraft-ac2/ is AC2's test with the twin sun_shadow_dropped_at_grazing, which reaches both loops. The first draft's AC2 test itself still runs and passes.",
       "approval": "none in words: proposed in PR for #4808 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/4808-redraft-ac2/"
+    },
+    {
+      "id": "tests/acceptance/478/ac7-motion.test.ts › AC7 #478.e62ef25c fog in the motion fixture moves without jumps › AC7 #478.e62ef25c at 512 seeded pixels lit by fog alone no frame differs from the mean of its neighbours by more than 2 code values, and a planted lookup of the nearest cell fails naming the worst pixel and its frame",
+      "note": "",
+      "reason": "retired by a blind redraft: in the first draft's motion fixture the shadowed spot's beam ends at the floor and the fog-lit pixels are dim (codes 16 to 50), so a nearest-cell read of the design's 64 slices over 100 m steps by about half a slice of lit beam, 4 code values, which is exactly the 2-code-value line, and the planted froxel_nearest_cell can't fail it; tests/acceptance/478-redraft-ac7/ is AC7's test over a brighter fixture of the same shape, where the twin steps past the line. The first draft's check itself passes (worst 1 code value).",
+      "approval": "none in words: proposed in PR for #478 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/478-redraft-ac7/"
     }
   ]
 }

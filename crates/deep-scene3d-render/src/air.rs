@@ -321,7 +321,12 @@ fn table_pass(
 pub struct Air {
     tables: Option<Tables>,
     pub writes: u64,
-    atlas: Option<(wgpu::Texture, wgpu::TextureView, wgpu::TextureView)>,
+    atlas: Option<(
+        wgpu::Texture,
+        wgpu::TextureView,
+        wgpu::TextureView,
+        [u32; 2],
+    )>,
     key: Option<u64>,
     keys: [Option<u64>; 2],
     stub: wgpu::TextureView,
@@ -348,6 +353,39 @@ fn at(inv: &[f64; 16], ndc: [f64; 2], eye: [f64; 3]) -> [f64; 3] {
     d.map(|v| v / n)
 }
 
+pub fn size(froxels: Option<[u32; 2]>) -> [u32; 2] {
+    froxels.map_or(ATLAS, |f| [ATLAS[0].max(f[0]), ATLAS[1] + 2 * f[1]])
+}
+
+fn atlas(
+    d: &deep_gpu::counted::Wgpu,
+    size: [u32; 2],
+) -> (
+    wgpu::Texture,
+    wgpu::TextureView,
+    wgpu::TextureView,
+    [u32; 2],
+) {
+    let t = crate::texture2d(
+        d,
+        "scene3d air",
+        size,
+        FORMAT,
+        wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_SRC,
+    );
+    let v = t.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2Array),
+        ..Default::default()
+    });
+    let target = t.create_view(&wgpu::TextureViewDescriptor {
+        dimension: Some(wgpu::TextureViewDimension::D2),
+        ..Default::default()
+    });
+    (t, v, target, size)
+}
+
 impl Air {
     pub fn new(d: &deep_gpu::counted::Wgpu) -> Air {
         Air {
@@ -365,15 +403,19 @@ impl Air {
     }
 
     pub fn view(&self) -> &wgpu::TextureView {
-        self.atlas.as_ref().map_or(&self.stub, |(_, v, _)| v)
+        self.atlas.as_ref().map_or(&self.stub, |(_, v, ..)| v)
     }
 
     pub fn view_made(&self) -> Option<wgpu::TextureView> {
-        self.atlas.as_ref().map(|(_, v, _)| v.clone())
+        self.atlas.as_ref().map(|(_, v, ..)| v.clone())
+    }
+
+    pub fn target(&self) -> Option<wgpu::TextureView> {
+        self.atlas.as_ref().map(|(_, _, t, _)| t.clone())
     }
 
     pub fn texture(&self) -> Option<(&wgpu::Texture, u64)> {
-        self.atlas.as_ref().map(|(t, _, _)| (t, self.writes))
+        self.atlas.as_ref().map(|(t, ..)| (t, self.writes))
     }
 
     pub fn cpu_tables(&mut self, a: &Atmosphere) -> &Tables {
@@ -394,13 +436,26 @@ impl Air {
         view: (&[f64; 16], [f64; 3]),
         every_frame: bool,
         timing: bool,
+        froxels: Option<[u32; 2]>,
     ) -> bool {
         self.ms = None;
-        let Some((a, s)) = sky.and_then(|k| k.atmosphere.as_ref().zip(k.air_sun.as_ref())) else {
+        let air = sky.and_then(|k| k.atmosphere.as_ref().zip(k.air_sun.as_ref()));
+        if air.is_none() {
             self.report = None;
             self.key = None;
             self.keys = [None; 2];
+        }
+        if air.is_none() && froxels.is_none() {
             return self.atlas.take().is_some();
+        }
+        let size = size(froxels);
+        let rebind = self.atlas.as_ref().is_none_or(|a| a.3 != size);
+        if rebind {
+            self.atlas = Some(atlas(&device.device, size));
+            self.keys = [None; 2];
+        }
+        let Some((a, s)) = air else {
+            return rebind;
         };
         let (inv, eye) = view;
         let key = a.key();
@@ -418,28 +473,8 @@ impl Air {
         let aerial_key = hashed(&camera, key);
         built[2] = every_frame || self.keys[0] != Some(view_key);
         built[3] = every_frame || self.keys[1] != Some(aerial_key);
-        let rebind = self.atlas.is_none();
         let d = &device.device;
-        let (_, _, target) = self.atlas.get_or_insert_with(|| {
-            let t = crate::texture2d(
-                d,
-                "scene3d air",
-                ATLAS,
-                FORMAT,
-                wgpu::TextureUsages::TEXTURE_BINDING
-                    | wgpu::TextureUsages::RENDER_ATTACHMENT
-                    | wgpu::TextureUsages::COPY_SRC,
-            );
-            let v = t.create_view(&wgpu::TextureViewDescriptor {
-                dimension: Some(wgpu::TextureViewDimension::D2Array),
-                ..Default::default()
-            });
-            let target = t.create_view(&wgpu::TextureViewDescriptor {
-                dimension: Some(wgpu::TextureViewDimension::D2),
-                ..Default::default()
-            });
-            (t, v, target)
-        });
+        let (_, _, target, _) = self.atlas.as_ref().expect("made above");
         if built.iter().any(|b| *b) {
             if timing && self.timer.is_none() {
                 self.timer = wgpu_profiler::GpuProfiler::new(d, Default::default())
