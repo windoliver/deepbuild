@@ -3,7 +3,6 @@
     "packages/hub/src/core.ts agent === 'claude'": 1,
     "packages/hub/src/core.ts meta.agent !== 'claude'": 1,
     "packages/hub/src/core.ts meta.agent !== 'claude-code'": 1,
-    "packages/hub/src/core.ts meta.agent === 'claude-code'": 1,
     "packages/hub/src/core.ts meta.agent === 'codex'": 2,
     "packages/hub/src/core.ts s.agent === 'claude'": 1,
     "packages/hub/src/core.ts s.agent === 'codex'": 1,
