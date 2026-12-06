@@ -454,6 +454,13 @@
       "reason": "retired by #4375, which retires deep-panel-host and its .exe: the program list this test names holds deep-panel-host.exe, which no build lays out now. tests/proof/1355/redraft-4375/ is its blind redraft, which runs only on the Windows reference machine and has not run yet.",
       "approval": "#4375, the owner's choice of blind redrafts for every suite the retirement breaks (2026-12-04)",
       "redraft": "tests/proof/1355/redraft-4375/"
+    },
+    {
+      "id": "tests/acceptance/4808/ac2-box-shadow.test.ts › AC2 #4808.d42fc7bf a box on the grazing-lit ground still casts its shadow there › AC2 #4808.d42fc7bf the planted twin loop_shadow_one, every light's shadow taken as 1, fails this check naming the light the shadow keeps",
+      "note": "",
+      "reason": "retired by a blind redraft: the first draft's twin loop_shadow_one (#485's) sets the shadow to 1 only in the light loop that serves a material operator, and a plain material@1 takes the key sun's cascade shadow in the other loop, which never reads that bit, so under it the box's shadow still falls and the twin can't fail; tests/acceptance/4808-redraft-ac2/ is AC2's test with the twin sun_shadow_dropped_at_grazing, which reaches both loops. The first draft's AC2 test itself still runs and passes.",
+      "approval": "none in words: proposed in PR for #4808 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/4808-redraft-ac2/"
     }
   ]
 }
