@@ -275,6 +275,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         projected,
         views,
         sources: _,
+        spare: _,
         units: _,
     } = a;
     *size == b.size

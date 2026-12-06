@@ -222,7 +222,7 @@ mod tests {
         )
         .unwrap();
         let policy = policy_by(&scene.lights, &scene.camera, Tie::Id);
-        (program, policy, scene.lights)
+        (program, policy, scene.lights.clone())
     }
 
     fn still(d: &Value, tokens: &Tokens) -> Option<Still> {

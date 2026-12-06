@@ -1311,6 +1311,7 @@ mod tests {
         crate::scene::evaluate(&doc, 0, &look, &mut crate::scene::Labels::new())
             .expect("evaluates")
             .camera
+            .clone()
     }
 
     #[test]
