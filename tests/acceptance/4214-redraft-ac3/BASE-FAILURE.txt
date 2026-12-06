@@ -1,0 +1,106 @@
+# #4214 AC3 redraft, ac3-shows.test.mjs, at the base and on the planted twin
+
+Base commit c228d141b. Both runs on one Mac17,10 (18 cores, 64 GiB), December 5, 2026, one after the other, each under
+`node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs`.
+The machine was at memory pressure level 2 (warn) and a load of 14 to 36 throughout; each reading carries its own.
+
+## 1. The base: DEEP_BIN_DIR=<tmp>/bin-base (a debug deep-show built at c228d141b)
+
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents, with an idle session's start and end, a bound reading's new value and a new check kind at 50 and at 3200, no line plays more calls than the core holds documents plus one (204321.627875ms)
+ℹ 3219 lines; held after the last: 3200
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents the core's footprint is within 16 MiB of its footprint after 50 (0.823625ms)
+ℹ after 50 shows: footprint 59.6 MiB (peak 61.1 MiB), resident 120.9 MiB, load 17.1/14.9/14, memory pressure level 2 (1 is normal), 40% free, swap total = 38912.00M  used = 38370.50M  free = 541.50M  (encrypted)
+ℹ after 3200 shows: footprint 126.8 MiB (peak 192.2 MiB), resident 218.5 MiB, load 35.6/23.2/17.6, memory pressure level 2 (1 is normal), 41% free, swap total = 39936.00M  used = 39425.88M  free = 510.12M  (encrypted)
+ℹ the core's footprint grew by 67.2 MiB from 50 to 3200 shows, against a line of 16.0 MiB (its peak by 131.1 MiB); after 50 shows: footprint 59.6 MiB (peak 61.1 MiB), resident 120.9 MiB, load 17.1/14.9/14, memory pressure level 2 (1 is normal), 40% free, swap total = 38912.00M  used = 38370.50M  free = 541.50M  (encrypted); after 3200 shows: footprint 126.8 MiB (peak 192.2 MiB), resident 218.5 MiB, load 35.6/23.2/17.6, memory pressure level 2 (1 is normal), 41% free, swap total = 39936.00M  used = 39425.88M  free = 510.12M  (encrypted)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 204445.149667
+
+✖ failing tests:
+
+test at tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:10:1
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents, with an idle session's start and end, a bound reading's new value and a new check kind at 50 and at 3200, no line plays more calls than the core holds documents plus one (204321.627875ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: line 1 (the first world line) carries no played array of document IDs and nulls (played: absent), so the calls it plays are not counted
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-a14f6e394fffde9d0/tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:18:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:21:1
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents the core's footprint is within 16 MiB of its footprint after 50 (0.823625ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: the core's footprint grew by 67.2 MiB from 50 to 3200 shows, against a line of 16.0 MiB (its peak by 131.1 MiB); after 50 shows: footprint 59.6 MiB (peak 61.1 MiB), resident 120.9 MiB, load 17.1/14.9/14, memory pressure level 2 (1 is normal), 40% free, swap total = 38912.00M  used = 38370.50M  free = 541.50M  (encrypted); after 3200 shows: footprint 126.8 MiB (peak 192.2 MiB), resident 218.5 MiB, load 35.6/23.2/17.6, memory pressure level 2 (1 is normal), 41% free, swap total = 39936.00M  used = 39425.88M  free = 510.12M  (encrypted)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-a14f6e394fffde9d0/tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:27:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+
+## 2. The twin plays-every-kept-call: DEEP_BIN_DIR=<tmp>/bin-twin (a debug deep-show built at c228d141b with
+## twins/plays-every-kept-call/crates/deep-show/src/canvas_side.rs laid over crates/deep-show/src/canvas_side.rs)
+
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents, with an idle session's start and end, a bound reading's new value and a new check kind at 50 and at 3200, no line plays more calls than the core holds documents plus one (173900.746417ms)
+ℹ the most any line played: line 3214 (the revisions read of document 1 after that idle session ends (3200 shows)) plays 3201 calls (0001, 0002, 0003, 0004, 0001, 0002, ...), held 3200 after it, answered in 15486 ms
+ℹ 3219 lines; held after the last: 3200
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents the core's footprint is within 16 MiB of its footprint after 50 (1.375541ms)
+ℹ after 50 shows: footprint 58.0 MiB (peak 62.6 MiB), resident 122.0 MiB, load 31.8/23.1/17.7, memory pressure level 2 (1 is normal), 42% free, swap total = 39936.00M  used = 39425.88M  free = 510.12M  (encrypted)
+ℹ after 3200 shows: footprint 149.6 MiB (peak 202.5 MiB), resident 209.3 MiB, load 22.5/21.7/18, memory pressure level 2 (1 is normal), 40% free, swap total = 39936.00M  used = 39385.88M  free = 550.12M  (encrypted)
+ℹ the core's footprint grew by 91.6 MiB from 50 to 3200 shows, against a line of 16.0 MiB (its peak by 139.9 MiB); after 50 shows: footprint 58.0 MiB (peak 62.6 MiB), resident 122.0 MiB, load 31.8/23.1/17.7, memory pressure level 2 (1 is normal), 42% free, swap total = 39936.00M  used = 39425.88M  free = 510.12M  (encrypted); after 3200 shows: footprint 149.6 MiB (peak 202.5 MiB), resident 209.3 MiB, load 22.5/21.7/18, memory pressure level 2 (1 is normal), 40% free, swap total = 39936.00M  used = 39385.88M  free = 550.12M  (encrypted)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 174062.026834
+
+✖ failing tests:
+
+test at tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:10:1
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents, with an idle session's start and end, a bound reading's new value and a new check kind at 50 and at 3200, no line plays more calls than the core holds documents plus one (173900.746417ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: line 55 (the revisions read of document 1 after that idle session ends (50 shows)) plays 51 calls (0001, 0002, 0003, 0004, 0001, 0002, ...), held 50 after it, answered in 325 ms, more than the 4 documents the core holds plus one
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-a14f6e394fffde9d0/tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:16:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:21:1
+✖ AC3 #4214.b9df09dd after 3200 shows of four six-item documents the core's footprint is within 16 MiB of its footprint after 50 (1.375541ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: the core's footprint grew by 91.6 MiB from 50 to 3200 shows, against a line of 16.0 MiB (its peak by 139.9 MiB); after 50 shows: footprint 58.0 MiB (peak 62.6 MiB), resident 122.0 MiB, load 31.8/23.1/17.7, memory pressure level 2 (1 is normal), 42% free, swap total = 39936.00M  used = 39425.88M  free = 510.12M  (encrypted); after 3200 shows: footprint 149.6 MiB (peak 202.5 MiB), resident 209.3 MiB, load 22.5/21.7/18, memory pressure level 2 (1 is normal), 40% free, swap total = 39936.00M  used = 39385.88M  free = 550.12M  (encrypted)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-a14f6e394fffde9d0/tests/acceptance/4214-redraft-ac3/ac3-shows.test.mjs:27:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
