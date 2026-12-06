@@ -232,3 +232,10 @@ pub fn stall() -> Option<usize> {
         .ok()
         .and_then(|text| text.parse::<usize>().ok())
 }
+
+pub(crate) fn sync_ran_late<T>(id: &str, told: &std::sync::mpsc::Receiver<T>) {
+    eprintln!("deep-hook: spooled {id}, but its sync didn't finish within the hook's 50 ms");
+    if cfg!(feature = "plant-sync-awaited") {
+        let _ = told.recv();
+    }
+}

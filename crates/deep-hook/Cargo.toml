@@ -55,6 +55,9 @@ plant-delete-fail-open = []
 plant-delete-ignores-host = []
 # The planted wrong program for #4395's AC2: a rules.bin read whatever rules.json digest it carries.
 plant-stale-rules-bin = []
+# The planted wrong program for #315's sync criterion: a hook that says its spooled line's sync ran out of time, then
+# waits for it anyway.
+plant-sync-awaited = []
 
 # busy_disk runs its tests in turn without libtest, so a run on a disk that wasn't busy enough reads INCONCLUSIVE (#2179).
 [[test]]

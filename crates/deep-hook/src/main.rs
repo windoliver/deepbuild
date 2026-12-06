@@ -877,9 +877,7 @@ fn spool_by(request: String, id: &str, start: Instant) {
     match result {
         Some(Ok(())) => {}
         Some(Err(error)) => eprintln!("deep-hook: could not spool {id}: {error}"),
-        None if written => {
-            eprintln!("deep-hook: spooled {id}, but its sync didn't finish within the hook's 50 ms")
-        }
+        None if written => spool_file::sync_ran_late(id, &told),
         None => eprintln!("deep-hook: could not spool {id} within the hook's 50 ms"),
     }
 }
