@@ -1,0 +1,63 @@
+Base commit 9ed09eace43b8bb9e177d2d16e4cf1a059fd5087, macOS arm64, run with:
+PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/132-redraft-ac11a
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/132-redraft-ac11a` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-132-5d2736/agent-a6e804a2564fbef25/tests/acceptance/132-redraft-ac11a
+
+ ❯ source-mesh-until-first-break.test.ts (2 tests | 2 failed) 254205ms
+   ❯ #132.fd5ffd1b a breakable wall draws its source mesh in one draw until its first break and its pieces from then on, and seeking across the break equals playing (2)
+     × #132.fd5ffd1b the 300-piece wall struck by a ball draws its source mesh in one draw, by pixel hash the mesh drawn alone, on every step before its first break, and its pieces from that step on 3084ms
+     × #132.fd5ffd1b seeking the struck wall to the steps just before and just after its first break gives the pixel hashes playing to them gives 2216ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  source-mesh-until-first-break.test.ts > #132.fd5ffd1b a breakable wall draws its source mesh in one draw until its first break and its pieces from then on, and seeking across the break equals playing > #132.fd5ffd1b the 300-piece wall struck by a ball draws its source mesh in one draw, by pixel hash the mesh drawn alone, on every step before its first break, and its pieces from that step on
+AssertionError: the struck wall's bake is baked: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"breakables","actual":{"wall":{"pieces":"f80eab6038c1f85a0818e40b1b36e7ae3142b17a11753a1af4aa9643bd3ab11b","load":"contact","at":{"pos":[0,0,0]},"contact_material":"stone","strength":{"per_level":[1000]},"max_active":512}},"t":null,"what":"breakables is not a field here; the fields are kind, dimensions, step_rate, substeps, span, gravity, seed, mode, capacity, solver, combine, defaults, contact_materials, collision_groups, checkpoint, budget, backend, shapes, bodies, joints, forces, inputs, outputs, balance, solve, soft","fix":"Remove the field, or require the kind's minor that defines it."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ rowsOf ../1918/helpers.ts:174:61
+    172| /** A bake's occurrence list (`occurrences`), row by row, as the list …
+    173| export function rowsOf(reply: JsonObject | undefined, what: string): R…
+    174|   expect(reply?.['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                             ^
+    175|   return arr(reply!['occurrences'], `${what}: occurrences (the world's…
+    176|     const o = obj(v, `${what}: occurrences[${i}]`);
+ ❯ strikeAndDraw source-mesh-until-first-break.test.ts:118:18
+ ❯ source-mesh-until-first-break.test.ts:144:43
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  source-mesh-until-first-break.test.ts > #132.fd5ffd1b a breakable wall draws its source mesh in one draw until its first break and its pieces from then on, and seeking across the break equals playing > #132.fd5ffd1b seeking the struck wall to the steps just before and just after its first break gives the pixel hashes playing to them gives
+AssertionError: the struck wall's bake is baked: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"breakables","actual":{"wall":{"pieces":"f80eab6038c1f85a0818e40b1b36e7ae3142b17a11753a1af4aa9643bd3ab11b","load":"contact","at":{"pos":[0,0,0]},"contact_material":"stone","strength":{"per_level":[1000]},"max_active":512}},"t":null,"what":"breakables is not a field here; the fields are kind, dimensions, step_rate, substeps, span, gravity, seed, mode, capacity, solver, combine, defaults, contact_materials, collision_groups, checkpoint, budget, backend, shapes, bodies, joints, forces, inputs, outputs, balance, solve, soft","fix":"Remove the field, or require the kind's minor that defines it."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ rowsOf ../1918/helpers.ts:174:61
+    172| /** A bake's occurrence list (`occurrences`), row by row, as the list …
+    173| export function rowsOf(reply: JsonObject | undefined, what: string): R…
+    174|   expect(reply?.['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                             ^
+    175|   return arr(reply!['occurrences'], `${what}: occurrences (the world's…
+    176|     const o = obj(v, `${what}: occurrences[${i}]`);
+ ❯ strikeAndDraw source-mesh-until-first-break.test.ts:118:18
+ ❯ source-mesh-until-first-break.test.ts:154:44
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  23:09:39
+   Duration  254.66s (tests 100%)
+
+exit=1
