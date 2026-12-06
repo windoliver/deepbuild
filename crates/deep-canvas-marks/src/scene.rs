@@ -4588,8 +4588,8 @@ mod text_reads;
 pub use kinds::{module_of, DATA_KINDS, KINDS};
 use placed::*;
 use scopes::{ancestor_scope, is_under, scopes_of};
-pub(crate) use text_reads::{counter_of, template_of};
 use text_reads::flow_of;
+pub(crate) use text_reads::{counter_of, template_of};
 
 /// #467: an item's marks with what its paint builds from their coverage (Paint: drop; Paint:
 /// shade, `kind: inner`; Paint: glow, bevel and satin). A drop without blur is the item's own
