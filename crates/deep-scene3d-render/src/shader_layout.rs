@@ -59,6 +59,7 @@ const SCENE: &[&str] = &[
     "scene3d.wgsl",
     "side_passes.wgsl",
     "lines.wgsl",
+    "local_lit.wgsl",
     "cycle.wgsl",
     "area.wgsl",
     "scene3d_labels_sky.wgsl",
@@ -66,6 +67,8 @@ const SCENE: &[&str] = &[
     "fog.wgsl",
     "grid.wgsl",
     "shafts.wgsl",
+    "volumes.wgsl",
+    "oklab.wgsl",
     "reflect_probes.wgsl",
     "ao_shade.wgsl",
     "ambient.wgsl",
@@ -120,6 +123,7 @@ pub(crate) fn lane() -> &'static Lane {
             ),
         ];
         modules.extend(alone![
+            "air.wgsl",
             "ao.wgsl",
             "backdrop.wgsl",
             "cull.wgsl",
@@ -129,6 +133,7 @@ pub(crate) fn lane() -> &'static Lane {
             "exposure.wgsl",
             "fill.wgsl",
             "flare.wgsl",
+            "froxel_sum.wgsl",
             "history.wgsl",
             "lens.wgsl",
             "local_tone.wgsl",

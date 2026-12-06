@@ -1,0 +1,96 @@
+Two wrong programs at base 8499761b0, macOS, 2026-12-05. Each fails the criterion's tests.
+
+## 1. The planted panel route: --planted exposes_gpu_to_panels
+
+The probe test run against the base binary started with `--planted exposes_gpu_to_panels`, whose panel runtime sets a
+global `deepGpu` holding the GPU layer's device and surface before the panel runs. A temporary untracked copy of
+plugin.test.ts (twin-planted.test.ts) passed `{ planted: 'exposes_gpu_to_panels' }` to every `run`; it was run with
+`-t "searches every global"` and deleted. The probe test fails, naming the route: found:global:deepGpu and its
+member surface. (The third test, run as written in BASE-RUN.txt, passes on the same planted program by asserting it.)
+
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/377-redraft-4850/twin-planted.test.ts -t "searches every global" --reporter=verbose --testTimeout=600000 --no-file-parallelism
+
+RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4850-6984fd/agent-a0dacc2ca02056911
+
+ × tests/acceptance/377-redraft-4850/twin-planted.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in fixture's panel searches every global, every export of @deepbuild/panel and its members, the context it is handed and an element, and reaches no GPU or surface, while the GPU layer draws beside it 1471ms
+   → what the plug-in's panel reached of the GPU or the drawing surface: expected [ …(3) ] to deeply equal []
+ ↓ tests/acceptance/377-redraft-4850/twin-planted.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in's documents that try to hand the canvas pixels, a surface or a shader are refused or never drawn, and its plain description is drawn
+ ↓ tests/acceptance/377-redraft-4850/twin-planted.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e a planted panel runtime that hands scripts the GPU layer (--planted exposes_gpu_to_panels) is caught by the fixture, naming the route
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/377-redraft-4850/twin-planted.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in fixture's panel searches every global, every export of @deepbuild/panel and its members, the context it is handed and an element, and reaches no GPU or surface, while the GPU layer draws beside it
+AssertionError: what the plug-in's panel reached of the GPU or the drawing surface: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "found:global:globalThis.deepGpu",
++   "found:global:deepGpu",
++   "found:global:deepGpu.surface",
++ ]
+
+ ❯ tests/acceptance/377-redraft-4850/twin-planted.test.ts:58:100
+     56|     for (const where of SEARCHED) expect(t.text, `the probe searched $…
+     57|     expect(t.text, 'WebGPU\'s entry point is absent').toContain('navig…
+     58|     expect(reached(t.text), 'what the plug-in\'s panel reached of the …
+       |                                                                                                    ^
+     59|     expect(t.devices, 'the app still has its one device').toBe(1);
+     60|     expect(t.frames, 'the GPU layer drew beside the plug-in, so there …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 skipped (3)
+   Start at  18:36:52
+   Duration  3.18s (tests 98%, transform 1%)
+
+exit 1
+
+## 2. A document-route mutant: the plug-in's writer presents a document its check refused
+
+A scratch copy of the base (`git archive 8499761b0`, its own target/ folder) with one line of
+crates/deep-gpu-layer/src/plugin.rs changed, so a document whose check has issues is presented anyway:
+
+-                            if checked.ok {
++                            if checked.ok || !checked.issues.is_empty() {
+
+This folder copied into the scratch tree unchanged and run there. The document test fails on the `surface` envelope
+field presented with its error; the probe test and the planted test pass, as this mutant leaves the panel alone.
+
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/377-redraft-4850/plugin.test.ts --reporter=verbose --testTimeout=600000 --no-file-parallelism
+
+RUN  v5.0.5 <tmp>/mutant
+
+ ✓ tests/acceptance/377-redraft-4850/plugin.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in fixture's panel searches every global, every export of @deepbuild/panel and its members, the context it is handed and an element, and reaches no GPU or surface, while the GPU layer draws beside it 1459ms
+ × tests/acceptance/377-redraft-4850/plugin.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in's documents that try to hand the canvas pixels, a surface or a shader are refused or never drawn, and its plain description is drawn 204ms
+   → the surface-field document is refused: {"outcome":"presented","issues":[{"code":"unknown_field","severity":"error","ids":[],"path":"surface"},{"code":"unknown_kind","severity":"notice","ids":["back"],"path":"items/back/kind"}],"errors":1}: expected 'presented' to be 'refused' // Object.is equality
+ ✓ tests/acceptance/377-redraft-4850/plugin.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e a planted panel runtime that hands scripts the GPU layer (--planted exposes_gpu_to_panels) is caught by the fixture, naming the route 181ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/377-redraft-4850/plugin.test.ts > #377.84a84b5e no plug-in or agent code path reaches the GPU or the window's drawing surface, checked by a plug-in fixture that tries (redraft on the panel runtime) > #377.84a84b5e the plug-in's documents that try to hand the canvas pixels, a surface or a shader are refused or never drawn, and its plain description is drawn
+AssertionError: the surface-field document is refused: {"outcome":"presented","issues":[{"code":"unknown_field","severity":"error","ids":[],"path":"surface"},{"code":"unknown_kind","severity":"notice","ids":["back"],"path":"items/back/kind"}],"errors":1}: expected 'presented' to be 'refused' // Object.is equality
+
+Expected: "refused"
+Received: "presented"
+
+ ❯ tests/acceptance/377-redraft-4850/plugin.test.ts:81:81
+     79|         }
+     80|       } else {
+     81|         expect(got.outcome, `the ${d.name} document is refused: ${show…
+       |                                                                                 ^
+     82|         expect(got.errors, `the ${d.name} refusal carries an error iss…
+     83|       }
+ ❯ tests/acceptance/377-redraft-4850/plugin.test.ts:68:23
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed (3)
+   Start at  18:36:12
+   Duration  2.89s (tests 98%, transform 1%)

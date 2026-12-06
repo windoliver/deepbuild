@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: memory: ac3-shows holds one deep-show canvas side through 3,200 shows and reads its footprint after 50 and after 3,200, and other suites beside it add memory pressure, which can lower a footprint reading; at the merge base the side also plays every kept call again four times at 3,200", "slow": ["ac3-shows.test.mjs"] }

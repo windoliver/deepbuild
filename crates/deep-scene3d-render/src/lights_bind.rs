@@ -15,6 +15,7 @@ pub(crate) fn lights_bind(
     [tints, insets, covers]: [&wgpu::Buffer; 3],
     (probe_cubes, probes): (&wgpu::TextureView, &wgpu::Buffer),
     grids: &crate::grids::Store,
+    colored: Option<&wgpu::TextureView>,
 ) -> wgpu::BindGroup {
     bind_group(
         d,
@@ -40,7 +41,7 @@ pub(crate) fn lights_bind(
             wgpu::BindingResource::Sampler(&ies.sampler),
             grid.as_entire_binding(),
             wgpu::BindingResource::TextureView(&grids.view),
-            wgpu::BindingResource::TextureView(env.air.view()),
+            wgpu::BindingResource::TextureView(colored.unwrap_or(env.air.view())),
             tints.as_entire_binding(),
             insets.as_entire_binding(),
             covers.as_entire_binding(),

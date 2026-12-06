@@ -45,7 +45,7 @@ import type { CallContext, Routes, CutOff, Note, Session } from './session-types
 import { parents } from './children.js';
 
 import { FOREIGN, type LiveTranscriptReader } from '@deepbuild/adapters';
-import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
+import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql, relaysOthers } from "./hub-shared.js";
 
 interface AnswerDeliveryOptions {
   settings: CoreOptions & { forge: string };
@@ -1212,7 +1212,7 @@ export class AnswerDelivery {
     // A request paseo calls `other` is never one a saved decision answers: it asks you (#55).
     const about = meta.paseo?.kind === 'other' ? { ...tool, subject: { ...tool.subject, target: { ...tool.subject.target, kind: `other:${meta.call.tool}`, owner: `other:${tool.subject.target.owner}` } } } : tool;
     // A prompt shown in paseo, not in a terminal, is asked here: there is no dialog of the agent's own to draw it (#55).
-    const shown = meta.agent === 'paseo' || inPaseo || this.inPaseo.has(meta.session);
+    const shown = meta.paseo !== undefined || inPaseo || this.inPaseo.has(meta.session);
     if (!shown && !(await this.covered(meta.session, about))) {
       this.pending.set(`${meta.session}|${about.subject.target.owner}`, { meta, about });
       return { decision: 'none' };
@@ -1246,7 +1246,7 @@ export class AnswerDelivery {
   paseoOwner(meta: HookMeta): Promise<string | null> {
     return this.options.schedule.queue(async () => {
       const session = this.options.state().sessions.get(meta.session);
-      const owner = session && session.agent !== 'paseo' ? session.agent : null;
+      const owner = session && !relaysOthers(session.agent) ? session.agent : null;
       if (owner) this.inPaseo.add(meta.session);
       const bind = owner ? meta.paseo?.bind : undefined;
       // Each line, token and process is read once: a process the agent doesn't run under never comes to be above it.
@@ -1267,7 +1267,7 @@ export class AnswerDelivery {
    * line is recorded unverified, with one reading per pair naming both sessions.
    */
   async tokenTaken(meta: HookMeta): Promise<boolean> {
-    const holder = meta.agent === 'paseo' && meta.session && meta.paseo?.bind ? this.binds.get(meta.paseo.bind) : undefined;
+    const holder = meta.session && meta.paseo?.bind ? this.binds.get(meta.paseo.bind) : undefined;
     if (holder === undefined || holder === meta.session) return false;
     if (!this.takenRead.has(`${meta.session}\0${holder}`)) {
       this.takenRead.add(`${meta.session}\0${holder}`);
@@ -1278,7 +1278,7 @@ export class AnswerDelivery {
   private readonly takenRead = new Set<string>();
   /** A paseo line the core checked against its session maps the bind token it carries there, once (#2070); `verified` passes through. */
   checked(meta: HookMeta, verified: boolean): boolean {
-    if (verified && meta.agent === 'paseo' && meta.session && meta.paseo?.bind && !this.binds.has(meta.paseo.bind)) this.binds.set(meta.paseo.bind, meta.session);
+    if (verified && meta.session && meta.paseo?.bind && !this.binds.has(meta.paseo.bind)) this.binds.set(meta.paseo.bind, meta.session);
     return verified;
   }
 
