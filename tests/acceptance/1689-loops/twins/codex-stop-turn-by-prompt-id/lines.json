@@ -1,0 +1,12 @@
+{
+  "adapters/codex.facts.json": [
+    {
+      "find": [
+        "    \"turn\": { \"payload\": \"turn_id\", \"transcript\": \"payload.turn_id\", \"elsewhere\": \"agent_id\" },"
+      ],
+      "wrong": [
+        "    \"turn\": { \"payload\": \"prompt_id\", \"transcript\": \"promptId\", \"elsewhere\": \"agent_id\" },"
+      ]
+    }
+  ]
+}

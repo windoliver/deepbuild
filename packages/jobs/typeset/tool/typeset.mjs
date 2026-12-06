@@ -1,4 +1,4 @@
-// typst-mitex, the typeset job's first tool (issue #220): deep-typeset built to WebAssembly, with the fonts in
+// typst-mitex, the typeset job's first tool (issues #220, #4378): deep-typeset built to WebAssembly, with the fonts in
 // ./fonts handed to it. Run by the job API as `node typeset.mjs`, it reads {params, inputs} as JSON on stdin and
 // writes {outputs: {svg, probe}} with each output in base64; an issue the job raises is in the probe, with the SVG
 // empty, so the kind's output check of that name fails it and nothing is kept. Imported, `typeset(params)` answers
@@ -30,7 +30,9 @@ function load() {
     const [ptr, len] = [Number(room >> 32n), Number(room & 0xffffffffn)];
     const text = new TextDecoder().decode(new Uint8Array(exports.memory.buffer, ptr, len));
     exports.deep_typeset_free(ptr, len);
-    return JSON.parse(text);
+    if (text[0] === 'F') return { failed: text.slice(1) };
+    const cut = text.indexOf('\0');
+    return { svg: text.slice(1, cut), probe: text.slice(cut + 1) };
   };
   return calls;
 }

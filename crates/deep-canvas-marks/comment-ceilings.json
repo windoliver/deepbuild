@@ -53,7 +53,7 @@
   "crates/deep-canvas-marks/src/print.rs": 79,
   "crates/deep-canvas-marks/src/relations.rs": 106,
   "crates/deep-canvas-marks/src/runs.rs": 33,
-  "crates/deep-canvas-marks/src/scene.rs": 493,
+  "crates/deep-canvas-marks/src/scene.rs": 490,
   "crates/deep-canvas-marks/src/scene/kinds.rs": 4,
   "crates/deep-canvas-marks/src/scene/placed.rs": 35,
   "crates/deep-canvas-marks/src/scene/scopes.rs": 29,

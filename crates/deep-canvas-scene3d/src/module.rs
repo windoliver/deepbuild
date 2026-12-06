@@ -538,6 +538,11 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
             }
         }
     }
+    if let Some(spec) = crate::spec::of(crate::bars::KIND) {
+        r.kind(crate::spec::entry(&spec, "mark", "bar"), &[], "");
+        crate::descriptions::describe(r, crate::bars::KIND);
+        r.refs(&[Decl::new("params/anchor", Holds::Item, names::INSTANCER)]);
+    }
     if let Some(spec) = crate::spec::of(crate::logic_mesh::KIND) {
         r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
         crate::descriptions::describe(r, crate::logic_mesh::KIND);

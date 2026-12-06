@@ -579,12 +579,9 @@ fn check_inner(
         Class::SameMachine
     }
     .max(floor);
-    // State a stepped operator carries between frames repeats only on the machine that stepped
-    // it, whatever its steps are (#252).
     let class = match op.stepped {
         Some(_) if options.carried_exact => Class::Exact,
-        Some(_) => class.max(Class::SameMachine),
-        None => class,
+        _ => class,
     };
     if let Some(d) = op.declared {
         if d < class && !options.declared_class {

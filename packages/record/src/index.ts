@@ -10,7 +10,7 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import Database from 'better-sqlite3';
 import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
-import { scrubText } from '@deepbuild/evidence';
+import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
 import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, PERSONAL_READER, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
@@ -574,6 +574,7 @@ class SqliteRecord implements RecordStore {
     const field = TEXT_FIELD[kind];
     if (field && isObj(data)) {
       if (this.options.contentFree) data[field] = BLANK[field] ?? null;
+      else if (!helperBuilt()) { if (typeof data[field] === 'string' && data[field]) data[field] = UNSCRUBBED; }
       else if (typeof data[field] === 'string') {
         const scrubbed = scrubText(data[field], connection.run);
         data[field] = cut(scrubbed, CUT);
