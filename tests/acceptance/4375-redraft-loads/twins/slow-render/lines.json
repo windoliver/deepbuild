@@ -1,0 +1,16 @@
+{
+  "crates/deep-panel-runtime/src/lib.rs": [
+    {
+      "find": [
+        "        let len = self.call(|g, out| unsafe { guest_render(g, out) })?;"
+      ],
+      "wrong": [
+        "        let spin = std::time::Instant::now();",
+        "        while spin.elapsed() < std::time::Duration::from_millis(4) {",
+        "            std::hint::spin_loop();",
+        "        }",
+        "        let len = self.call(|g, out| unsafe { guest_render(g, out) })?;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "crates/deep-panel-runtime/src/lib.rs": [
+    {
+      "find": [
+        "        let guest = unsafe { guest_new() };"
+      ],
+      "wrong": [
+        "        let guest = unsafe { guest_new() };",
+        "        std::mem::forget(std::hint::black_box(vec![1u8; 8 << 20]));"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "crates/deep-panel-runtime/src/main.rs": [
+    {
+      "find": [
+        "    let fed = json!({ \"data\": { \"quotes\": recorded_quotes() } });"
+      ],
+      "wrong": [
+        "    let fed = json!({ \"data\": { \"quotes\": recorded_quotes() } });",
+        "    extern \"C\" {",
+        "        fn mmap(addr: *mut u8, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut u8;",
+        "    }",
+        "    let page = unsafe { mmap(std::ptr::null_mut(), 16384, 7, 0x1802, -1, 0) };",
+        "    assert_ne!(page as isize, -1, \"MAP_JIT page refused\");",
+        "    std::hint::black_box(page);"
+      ]
+    }
+  ]
+}

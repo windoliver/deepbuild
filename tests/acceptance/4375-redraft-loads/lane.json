@@ -1,0 +1,1 @@
+{"alone": true, "why": "timing: ac2-update.test.mjs takes a timed grant for five runs of 200 updates of the 443-node panel against 1.93 ms p95 and peak RSS per panel against 4 MB on a reference Mac; both files build the release deep-panel-runtime with cargo and run it as its own process", "timed": ["ac2-update.test.mjs"], "slow": []}
