@@ -1,4 +1,4 @@
-# 0080: A run that read only its check's own files never carries
+# 0083: A run that read only its check's own files never carries
 
 Decisions in `packages/hub/src/gate-runner.ts` and `packages/hub/src/shared-runs.ts`, from #1018. The design ("Pinned to a commit") says any claim whose key is equal reads a run as carried, and names no exception. This is the one exception, decided under the owner's delegation on 2026-12-05.
 
