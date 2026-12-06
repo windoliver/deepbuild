@@ -8481,7 +8481,6 @@ fn f16_to_f32(h: u16) -> f32 {
     f32::from_bits(bits)
 }
 
-/// An f16 RGBA texture read back as little-endian f32 RGBA, rows top-down.
 pub(crate) fn read_half(device: &Device, texture: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
     let half = read_texture(device, texture, size, 8)?;
     Some(
