@@ -3,7 +3,7 @@
     {
       "find": [
         "        query::set_room(None);",
-        "        let Some(mut drawn) = drawn else {"
+        "        if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {"
       ],
       "wrong": [
         "        query::set_room(None);",
@@ -11,7 +11,7 @@
         "        if let Some(Value::Array(rows)) = reply.get_mut(\"rows\") {",
         "            rows.pop();",
         "        }",
-        "        let Some(mut drawn) = drawn else {"
+        "        if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {"
       ]
     }
   ]

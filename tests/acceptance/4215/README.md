@@ -61,3 +61,13 @@ node scripts/throttle.mjs test --wait 30 -- npx vitest run tests/acceptance/4215
 ```
 
 Each test makes its folders under `/tmp/dh4215-*` and stops only the processes it started, by PID.
+
+## Redraft
+
+`twins/core-cuts-a-row/lines.json` was redrafted blind: its edit found `query::set_room(None);` followed by
+`let Some(mut drawn) = drawn else {`, and after main moved `crates/deep-show/src/canvas_side.rs` new lines sit between the two, so
+the edit matched nowhere and the proof lane couldn't plant it. The redraft finds `query::set_room(None);` followed by the
+`if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {` line, once in the file, and puts the same wrong program there: the
+reply's `rows`, when it has them, lose their last row. The twin's name and `twins.json` are unchanged. Read for it: issue #4215,
+its design sections (`scripts/design-section.mjs --issue 4215`), this folder (`README.md`, `ac3-replies.test.ts`, `replies.mjs`,
+`core.mjs`, `twins.json`, `twins/`) and `canvas_side.rs` as the change holds it, not its history or any other change to the core.
