@@ -1,0 +1,21 @@
+{
+  "issue": 960,
+  "criterion": "#960.31c47fa0",
+  "verdict": "looks_right",
+  "who": "The implementing agent (model Opus 5.5), on the owner's delegation in the session (AGENTS.md: a taste criterion is delegated); not the owner's own call",
+  "when": "2026-12-06T03:08:34Z",
+  "screenshots": {
+    "field-3000m-1080p.png": "9d1e8232d616ca0ad47ad631823b74be6ca94f03d9dcb0b0417b686652fb30af",
+    "field-3000m-4k.png": "3c7a23d4801900f533a1f3507a735b308f358f98b37422bdaff2cbc61bc37414",
+    "field-50m-1080p.png": "bc4ad11e9e4cebf916e5f3bbd80fb65b7c0eb4e20d15da255adea8f89b421061",
+    "field-50m-4k.png": "230b39aa867651bac436fa1169bfab01f8a805b9b26bc0256b6dfd189588a020",
+    "zoom-3000m-to-50m.apng": "f7187ea619d68976502d2d20d24923d576c82c87b42802b13bc199fc01aff39a"
+  },
+  "note": "Checked each against the issue. field-3000m-1080p.png: all 2,000 units from 3,000 m up draw a 16 px icon, a filled diamond or a ring square by kind, red for side one and blue for side two, with a green health bar over each damaged unit and none over the full ones. field-3000m-4k.png: the same units and icons at twice the device px, so the same size in the view's px. field-50m-1080p.png and field-50m-4k.png: straight down from 50 m the unit under the camera draws its full mesh, with its bar 12 px above its top, partly filled; at 4K both are twice the device px. zoom-3000m-to-50m.apng: 30 frames from the icon field to the one mesh; the icons hold their 16 px as the camera drops, units switch to meshes once they project past 12 px, and the bars follow their units throughout.",
+  "maker": {
+    "agent": {
+      "model": "Opus 5.5",
+      "session": null
+    }
+  }
+}
