@@ -15,7 +15,7 @@ takes the other), so the pull request says `Part of #1689`.
 | AC | ID | Tests | On the base |
 |---|---|---|---|
 | AC1 | `#1689.00dadc56` | none here (`tests/acceptance/1689/` holds the lint's) | - |
-| AC2 | `#1689.a9974a50` | `ac2-loops.test.mjs` (2) | test 1 fails at its fake's assertion; test 2, the control, passes |
+| AC2 | `#1689.a9974a50` | `ac2-loops.test.mjs` (2) | test 1 fails at its fake's assertion; test 2, the control, passes, and fails on its twin `codex-stop-turn-by-prompt-id` |
 | AC3 | `#1689.4556b56f` | none; this branch is not judged must-keep | open |
 
 Each test's name starts with its criterion ID and AC number.
@@ -135,6 +135,28 @@ Wrong programs each catches once the hub reads the fact: the name test left in p
 for any stop carrying a `prompt_id` (test 2); a reading keyed to `mapping.common.subagent` or to any adapter with a
 `stop` fact (test 2, since Codex's facts have both); loop facts looked up by the fake's own name in `loops.facts.json`,
 which has none (test 1 at `tessaloom`).
+
+## The planted twin (test 2)
+
+Test 2 passes at the base, so it is proven on a twin in line form, named under `#1689.a9974a50` in `twins.json`:
+`twins/codex-stop-turn-by-prompt-id/lines.json`. It replaces one line of `adapters/codex.facts.json`, Codex's
+`stop.turn`, which the shape reads but does not change, so the line is as the change holds it:
+
+- find: `"turn": { "payload": "turn_id", "transcript": "payload.turn_id", "elsewhere": "agent_id" },`
+- wrong: `"turn": { "payload": "prompt_id", "transcript": "promptId", "elsewhere": "agent_id" },`
+
+That is the wrong program "reads the loops of any stop carrying a `prompt_id`", planted where the shape reads it: the
+hub now takes a Codex-faced stop that carries `prompt_id` for a `promptId` turn. `factsFolder` copies the shipped
+`codex.facts.json` when the test runs, so `gravendrel` gets the planted line. Its Stop carries `prompt_id` and no
+`agent_id`, and its transcript holds the Claude-shaped prompt and `ScheduleWakeup` entries, so `turnFrom` finds the
+turn and `loopsOfTurn` reads the wake-up. Test 2 then fails at `assert.equal(run.loop, undefined, …)`, with
+`data.loop` `{state: 'looping', due}`. The assertions before it still pass. Nothing at the base reads `stop.turn`
+(it is read only by the shape), so the twin changes no Stop acknowledgement or record before that assertion. At the
+base the line has no reader, so the twin has no effect there; it bites only over the change.
+
+The twin bites only if the hub keeps a session for `gravendrel`, from its file under `~/.claude/projects/<cwd slug>/`
+(see The world). If it keeps none, `turnFrom` reads nothing, test 2 passes on the twin too, and the suite needs a
+redraft.
 
 ## Gaps
 
