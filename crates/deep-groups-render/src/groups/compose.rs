@@ -1,5 +1,4 @@
 use super::*;
-use deep_gpu::counted::CountedView as _;
 
 impl Groups {
     /// `image` laid over the empty target `into`, in `space`.

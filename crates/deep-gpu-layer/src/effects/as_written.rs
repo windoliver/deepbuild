@@ -1,5 +1,4 @@
 use super::*;
-use deep_gpu::counted::CountedView as _;
 
 pub(super) fn run(
     device: &Device,

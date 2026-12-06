@@ -1,5 +1,4 @@
 use super::*;
-use deep_gpu::counted::CountedView as _;
 
 /// The planted core that skips the check: an operator that carries shader text in a field runs
 /// it as written, as a full-screen pass, on naga, a pipeline and the GPU.

@@ -1,5 +1,4 @@
 use super::*;
-use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::json;
 
