@@ -125,11 +125,38 @@ expected `due` is the `tool_use` entry's timestamp plus 1,800,000 ms (no test cl
 2. **The control**: `gravendrel` runs that turn with `prompt_id` added to its Stop payload (Codex's schema lists it as
    an unlisted field, only a reading). Its `agent.stop` must carry no `loop`, as at the base.
 
+## The first draft's base run, and this redraft
+
+A coordinator ran the first draft (`68dc227ca`) at base `a2a36574c` (run `b1689lp`). Test 1 stopped at the real Claude
+Code control, before the fake's assertion: Claude Code's `agent.stop` had `data` `{turn: 1, did_work: false,
+claim: false, outcome: 'finished', cause: 'unknown', usage: null}`, with no `loop`. Test 2 was green.
+
+What was wrong was the world, not the base. Each test passed `{ prompt_id: s.prompt }` to the helper, but that
+argument was evaluated before the helper typed the prompt and set `s.prompt`. So every Stop carried `prompt_id: ''`.
+`mapRequest` keeps a payload field in `meta.fields` only when it is a non-empty string, so the Stop had no
+`meta.fields.prompt_id`, and the base's own condition (`meta.fields?.prompt_id`) never called `loopsOfTurn` for
+Claude Code either. Everything else on the path holds:
+- the session is verified and its transcript is read at the Stop (`readTranscript` fills `session.prompts` and
+  `session.entries`, from the prompt's entry on);
+- `turnFrom` returns those entries;
+- `loopsOfTurn` pairs the `tool_use` with its `tool_result` and reads `ScheduleWakeup`'s `tool_input.delaySeconds`
+  through `loops.facts.json` `agents.claude`;
+- `this.stepped` is 0 with no test clock, so it only adds 0 to `due`;
+- `agent.stop@5`'s `data` allows `loop`.
+
+The redraft sends the turn's `promptId` as the Stop's `prompt_id` inside the helper, after the prompt is typed. A
+prompt with no id stops the test `BLOCKED`, which cannot happen in this world. The tests now call
+`stoppedAfterAWakeup(hub, s)`. Nothing else changed: the shape, the fakes, the transcript entries, the assertions and
+the twin are the same, and the twin's find line still matches once in `adapters/codex.facts.json`. Test 2 was also
+vacuous in the first draft (its Stop carried no `prompt_id`). It now sends one, as the twin needs.
+
 ## Expected base result (not run here; another job runs these at the base)
 
-- Test 1 fails at its last assertion, `assert.deepEqual(fake.loop, …)`: `tessaloom`'s `agent.stop` has no `loop`, since
-  the base reads the turn only for `meta.agent === 'claude-code'`. Claude Code's assertions before it pass.
-- Test 2 passes: no name but `claude-code` reads the turn.
+- Test 1 fails at its last assertion, `assert.deepEqual(fake.loop, …)`. Claude Code's `agent.stop` now carries
+  `loop {state: 'looping', due: <the tool_use entry's timestamp + 1,800,000>}`, so its assertions pass. `tessaloom`'s
+  has no `loop`, because the base reads the turn only for `meta.agent === 'claude-code'`.
+- Test 2 passes: `gravendrel`'s Stop carries a real `prompt_id`, but no name other than `claude-code` reads the turn.
+  On the twin, over the change, it fails at `assert.equal(run.loop, undefined, …)`.
 
 Wrong programs each catches once the hub reads the fact: the name test left in place (test 1 at `tessaloom`); a reading
 for any stop carrying a `prompt_id` (test 2); a reading keyed to `mapping.common.subagent` or to any adapter with a
