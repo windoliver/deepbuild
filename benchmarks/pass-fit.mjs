@@ -22,3 +22,10 @@ export function costsFit({ costs, planted }) {
   writeFileSync(arg('--out'), `${JSON.stringify(file, null, 2)}\n`);
   console.log(JSON.stringify(Object.fromEntries(Object.keys(readings).map((pass) => [pass, file.terms[pass]]))));
 }
+
+export function fitDraws({ few, many, coarse, fine }) {
+  const perVertex = Math.max((fine.ns - coarse.ns) / (fine.items * (fine.vertices - coarse.vertices)), 0);
+  const added = many.items * many.vertices - few.items * few.vertices;
+  const perItem = Math.max((many.ns - few.ns - perVertex * added) / (many.items - few.items), 0);
+  return { ns_per_item: Number(perItem.toFixed(1)), ns_per_vertex: Number(perVertex.toFixed(2)) };
+}
