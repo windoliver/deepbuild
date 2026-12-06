@@ -135,7 +135,7 @@
   },
   "logic": {
     "version": "1.0.0",
-    "digest": "5f365bad578a16db3798daeb13aac34a97afa1d2175eaba01a10eb7e97c13ffa",
+    "digest": "7fae6a1e354bd4f648af50262e8d09eade4eecc05f97e0d9045946a0134d612b",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
