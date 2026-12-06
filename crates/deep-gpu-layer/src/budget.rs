@@ -464,6 +464,10 @@ pub(crate) fn admitted(args: &Args, labels: &mut Labels) -> Result<Admitted, Val
             )
         })
         .map_err(|issues| json!({"code": "refused", "issues": issues}))
+        .and_then(|a| {
+            crate::effects::operator_images(&a.doc, &BTreeMap::new())?;
+            Ok(a)
+        })
 }
 
 /// #142: a document that names packs, checked against the store's packs and drawn as its
