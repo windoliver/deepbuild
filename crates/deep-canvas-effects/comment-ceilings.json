@@ -1,6 +1,6 @@
 {
   "crates/deep-canvas-effects/src/audit.rs": 4,
-  "crates/deep-canvas-effects/src/check.rs": 95,
+  "crates/deep-canvas-effects/src/check.rs": 94,
   "crates/deep-canvas-effects/src/check/inner.rs": 26,
   "crates/deep-canvas-effects/src/chrome_fx.rs": 60,
   "crates/deep-canvas-effects/src/dirt.rs": 8,
