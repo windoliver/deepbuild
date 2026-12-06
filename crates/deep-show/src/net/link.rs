@@ -24,7 +24,10 @@ impl Link {
             None => 0.0,
         };
         let loss = match link {
-            Some(l) => l.get("loss")?.as_f64().filter(|r| (0.0..=1.0).contains(r))?,
+            Some(l) => l
+                .get("loss")?
+                .as_f64()
+                .filter(|r| (0.0..=1.0).contains(r))?,
             None => 0.0,
         };
         let seed = match link {
