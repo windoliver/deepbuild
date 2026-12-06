@@ -30,9 +30,50 @@ thread_local! {
     static WINDOW_DRAWS: RefCell<Vec<(Instant, Vec<Value>)>> = const { RefCell::new(Vec::new()) };
 }
 
+#[cfg(target_os = "macos")]
+struct NewFrames {
+    out: PathBuf,
+    shown: Option<u64>,
+    reading: Option<usize>,
+    files: Vec<Value>,
+}
+
+#[cfg(target_os = "macos")]
+impl NewFrames {
+    fn take_read(&mut self, drawing: usize) {
+        use gpui_apple::metal_renderer::layer_colorspace::take_frame;
+        let Some(k) = self.reading else {
+            take_frame();
+            return;
+        };
+        match take_frame() {
+            Some(image) => {
+                let file = self.out.join(format!("window-{k}.png"));
+                if image.save(&file).is_ok() {
+                    let file = file.display().to_string();
+                    self.files
+                        .push(serde_json::json!({"frame": k, "file": file}));
+                }
+                self.reading = None;
+            }
+            None => self.reading = Some(drawing),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static NEW_FRAMES: RefCell<Option<NewFrames>> = const { RefCell::new(None) };
+}
+
+#[cfg(target_os = "macos")]
 pub(crate) fn drew_window() {
     if ON_ASK.load(Ordering::Relaxed) {
-        WINDOW_DRAWS.with_borrow_mut(|draws| draws.push((Instant::now(), Vec::new())));
+        let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
+            draws.push((Instant::now(), Vec::new()));
+            draws.len() - 1
+        });
+        NEW_FRAMES.with_borrow_mut(|n| n.as_mut().map(|n| n.take_read(k)));
     }
 }
 
@@ -44,7 +85,18 @@ pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
     let path = crate::scene_view::PATH.name();
     let slot = serde_json::json!({"layer": layer, "frame_seq": frame, "path": path,
                                   "t": view.time_of(frame), "view_t": view.latched_at});
-    WINDOW_DRAWS.with_borrow_mut(|draws| draws.last_mut().map(|(_, slots)| slots.push(slot)));
+    let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
+        draws.last_mut().map(|(_, slots)| slots.push(slot));
+        draws.len().saturating_sub(1)
+    });
+    NEW_FRAMES.with_borrow_mut(|n| {
+        let Some(n) = n.as_mut().filter(|n| n.shown != Some(frame)) else {
+            return;
+        };
+        n.shown = Some(frame);
+        n.reading = Some(k);
+        gpui_apple::metal_renderer::layer_colorspace::read_next_frame();
+    });
 }
 
 /// Whether `DEEP_CANVAS_PLANT` selects the merge base's decode on the UI thread.
@@ -361,8 +413,9 @@ mod live {
             };
             if on_ask {
                 let (shown, revisions) = (panel.clone(), run.revisions.into_iter().collect());
+                let out = run.out;
                 visible(window, 0, move |window, cx| {
-                    asked(window, cx, shown, revisions, resizes, run_ms)
+                    asked(window, cx, shown, revisions, resizes, run_ms, out)
                 });
                 return panel;
             }
@@ -394,9 +447,21 @@ mod live {
         revisions: Vec<(f64, Presented)>,
         resizes: Vec<(f64, [f32; 2])>,
         run_ms: f64,
+        out: PathBuf,
     ) {
         super::ON_ASK.store(true, Ordering::Relaxed);
         super::WINDOW_DRAWS.with_borrow_mut(Vec::clear);
+        if !out.as_os_str().is_empty() {
+            let files = Vec::new();
+            let new_frames = super::NewFrames {
+                out,
+                shown: None,
+                reading: None,
+                files,
+            };
+            super::NEW_FRAMES.set(Some(new_frames));
+            layer_colorspace::read_next_frame();
+        }
         let start = Instant::now();
         let mut steps: Vec<(f64, Step)> = (revisions.into_iter())
             .map(|(at, p)| (at, Step::Hand(p)))
@@ -425,6 +490,11 @@ mod live {
                         }),
                         Step::End => cx.update(|window, cx| {
                             let draws = super::WINDOW_DRAWS.with_borrow_mut(std::mem::take);
+                            let last = draws.len();
+                            let new_frames = super::NEW_FRAMES.take().map(|mut n| {
+                                n.take_read(last);
+                                n.files
+                            });
                             let frames: Vec<Value> = (draws.into_iter().enumerate())
                                 .map(|(k, (at, slots))| json!({"frame": k, "at_ms": ms(at), "slots": slots}))
                                 .collect();
@@ -434,7 +504,7 @@ mod live {
                             let refresh = window.refresh_interval(cx).map(|r| r.as_nanos() as u64);
                             println!("{}", json!({"canvas": 1485, "draws": "on_ask", "scale": window.scale_factor(),
                                 "refresh_ns": refresh, "frames": frames, "finished": finished,
-                                "handed": handed, "resized": resized}));
+                                "handed": handed, "resized": resized, "captures": new_frames}));
                             cx.quit();
                         }),
                     };
@@ -521,6 +591,7 @@ mod live {
                                    "held": held, "slots": slots, "readback_buffers": readbacks, "reasons": reasons});
             let window_file = run.out.join(format!("window-{}.png", k - 1));
             let drawable = captured.then(layer_colorspace::take_frame).flatten();
+            run.capturing = captured && drawable.is_none();
             if drawable.is_some_and(|image| image.save(&window_file).is_ok()) {
                 frame["capture"] = json!(window_file.display().to_string());
             }

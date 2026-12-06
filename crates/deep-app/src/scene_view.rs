@@ -298,7 +298,7 @@ impl SceneView {
             Some("sleeps_past_valid_until") => wake + Duration::from_millis(250),
             _ => wake,
         };
-        let lead = took
+        let lead = took * 2
             + window
                 .refresh_interval(cx)
                 .unwrap_or(Duration::from_millis(17));
@@ -615,6 +615,13 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
             let next = (Arc::new(frame_at.scene), frame_at.look);
             lock(&shared).next = Some(next.clone());
             let drawn = view.render(frame)?;
+            #[cfg(feature = "canvas-fixture")]
+            if let Some(d) = &drawn {
+                let mut told = lock(&told);
+                told.times.push((d.frame, t));
+                let kept = told.times.len().saturating_sub(8);
+                told.times.drain(..kept);
+            }
             if let Some(d) = &drawn {
                 view.wait_done(d.slot);
                 #[cfg(feature = "canvas-fixture")]
@@ -650,12 +657,6 @@ fn render(evidence: PathBuf, asks: mpsc::Receiver<Ask>, told: Arc<Mutex<Told>>) 
             Ok((drawn, valid_until)) => {
                 if let Some((frame, size)) = drawn {
                     (told.drawn, told.size, told.t) = (frame, size, Some(t));
-                    #[cfg(feature = "canvas-fixture")]
-                    {
-                        told.times.push((frame, t));
-                        let kept = told.times.len().saturating_sub(8);
-                        told.times.drain(..kept);
-                    }
                 }
                 told.valid_until = valid_until;
             }
