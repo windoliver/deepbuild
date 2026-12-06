@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/frames.rs": [
+    {
+      "find": [
+        "            frame[\"remaps\"] = remaps(&self.sched, &self.sessions[&f.doc]);"
+      ],
+      "wrong": [
+        "            frame[\"remaps\"] = json!([]);",
+        "            let _ = remaps;"
+      ]
+    }
+  ]
+}

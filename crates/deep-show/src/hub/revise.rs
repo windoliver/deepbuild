@@ -102,7 +102,7 @@ impl Hub<'_> {
         }
         // #504: the session loads the played form: the drawn form with the document's input track
         // and the session's picks, shown at `t`.
-        let again = self.forms.insert(doc.to_string(), form).is_some();
+        let again = self.put_form(doc, form).is_some();
         self.warm_plates(doc);
         if again && self.planted(Planted::ReloadRebuildsEveryPart) {
             // Planted (#504): a revision presented again rebuilds every part, kept or cached.
