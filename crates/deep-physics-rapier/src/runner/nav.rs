@@ -1,6 +1,7 @@
 use std::time::Instant;
 
 use base64::Engine;
+#[cfg(not(target_arch = "wasm32"))]
 use deep_canvas::canon::sha256_hex;
 use deep_canvas_physics::backend::{Backend, Query, Targets};
 use deep_canvas_physics::doc::{BodyKind, Pose, Rot, Shape, World};
@@ -12,6 +13,11 @@ use super::{dims, Run};
 #[cfg(not(target_arch = "wasm32"))]
 fn mm(v: f64) -> i32 {
     (v.signum() * (v.abs() * 1000.0 + 0.5).floor()) as i32
+}
+
+#[cfg(target_arch = "wasm32")]
+fn plate_source(_: &Value) -> Result<String, String> {
+    Err("the wasm32 runner doesn't link the scene module that builds a terrain plate; #2466 brings it".to_string())
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -28,11 +34,6 @@ fn plate_source(plate: &Value) -> Result<String, String> {
         out.extend_from_slice(&mm(*h).to_le_bytes());
     }
     Ok(sha256_hex(&out))
-}
-
-#[cfg(target_arch = "wasm32")]
-fn plate_source(_: &Value) -> Result<String, String> {
-    Err("the wasm32 runner doesn't link the scene module that builds a terrain plate@1; #2466 brings it".into())
 }
 
 impl Run {

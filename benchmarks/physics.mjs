@@ -17,6 +17,7 @@ import { loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchmark.mjs';
+import { breakable } from './breakable.mjs';
 import { dropScene } from './drop.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -27,8 +28,9 @@ const LIMITS = {
   'soft-labs': { bridge_step_ms: 2, banner_step_ms: 2 },
   kit: { kit_native_s: 60, kit_wasm32_s: 60 },
   'play-bake': { play_bake_peak_mb: 500, play_bake_ratio: 2, play_bake_600_peak_mb: 300 },
+  breakable: { wall_step_ms: 2, stress_step_ms: 3, checkpoint_bytes_per_piece: 4096, stress_bytes_per_bond: 12, dummy_step_ms: 0.1 },
 };
-const TASKS = { module: 'physics-module', 'soft-labs': 'physics-soft-labs', kit: 'physics-behavior-kit', 'play-bake': 'physics-play-bake' };
+const TASKS = { module: 'physics-module', 'soft-labs': 'physics-soft-labs', kit: 'physics-behavior-kit', 'play-bake': 'physics-play-bake', breakable: 'physics-breakable' };
 
 function release(pkg, bin, kind = 'bin') {
   const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', pkg, `--${kind}`, bin], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
@@ -128,6 +130,15 @@ const modes = {
       play_bake_600_peak_mb: timed(() => played(bin, '5s', ['play']).mb),
     };
   },
+  breakable() {
+    const bin = release('deep-physics-rapier', 'deep-physics');
+    const store = mkdtempSync(join(tmpdir(), 'deep-physics-breakable-'));
+    try {
+      return breakable(root, store, { physics: (calls) => physics(bin, calls), timed, stepP95: (subject) => stepP95(bin, subject) });
+    } finally {
+      rmSync(store, { recursive: true, force: true });
+    }
+  },
   kit() {
     const bin = release('deep-physics-rapier', 'deep-physics');
     const kit = { call: 'behavior_kit' };
@@ -147,7 +158,7 @@ const modes = {
 const mode = process.argv[2];
 if (mode === 'judge') {
   const { current } = JSON.parse(readFileSync(0, 'utf8'));
-  const limits = LIMITS[current?.task];
+  const limits = LIMITS[current?.task] ?? LIMITS[Object.keys(TASKS).find((m) => TASKS[m] === current?.task)];
   if (!limits) throw Error(`Unknown task ${current?.task}`);
   const targets = Object.fromEntries(Object.entries(limits).map(([key, limit]) => [key,
     judgeLimit({ limit, runs: current.targets?.[key]?.runs, loads: current.targets?.[key]?.loads, idle: current.targets?.[key]?.idle, fingerprint: current.fingerprint })]));
@@ -157,5 +168,5 @@ if (mode === 'judge') {
 } else if (modes[mode]) {
   console.log(JSON.stringify({ task: TASKS[mode], fingerprint: fingerprint(), targets: modes[mode]() }));
 } else {
-  throw Error(`Unknown mode ${mode}; one of: module, soft-labs, kit, play-bake, judge`);
+  throw Error(`Unknown mode ${mode}; one of: module, soft-labs, kit, play-bake, breakable, judge`);
 }

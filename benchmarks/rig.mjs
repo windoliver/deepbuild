@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', 'deep-canvas-scene3d', '--example', 'rig_duck'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
-if (built.status !== 0) throw Error(`cargo build --release -p deep-canvas-scene3d --example rig_duck exited ${built.status}`);
+const built = spawnSync('cargo', ['build', '--locked', '--release', '-p', 'deep-scene3d-render', '--example', 'rig_duck'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+if (built.status !== 0) throw Error(`cargo build --release -p deep-scene3d-render --example rig_duck exited ${built.status}`);
 const bin = join(process.env.CARGO_TARGET_DIR ?? join(root, 'target'), 'release', 'examples', 'rig_duck');
 const duck = readFileSync(join(root, 'tests', 'acceptance', '1729', 'fixtures', 'Duck.glb'));
 const runs = [];
