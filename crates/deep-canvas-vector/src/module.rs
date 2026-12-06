@@ -102,6 +102,10 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
                     ),
                     ("write_on", "{progress: 0..1, order: term}"),
                     ("parts", "[name (class)]"),
+                    (
+                        "formula",
+                        "{syntax?: latex_math | latex_text, parts: [{source: text, id?: ID}] ≤ 256, display?: bool, font?: new_computer_modern_math, macros?: [text] ≤ 64, values?: {name → f64}}",
+                    ),
                 ]
                 .into_iter()
                 .map(field)
@@ -114,7 +118,7 @@ fn register(r: &mut Registrar, paint: fn(&mut View<'_>) -> Result<(), OpError>) 
     )
     .drawn(drawn)
     .draws(&["glyphs"])
-    .described("an SVG drawing by asset hash, its colors mapped to roles, or a typeset formula");
+    .described("an SVG drawing by asset hash, its colors mapped to roles, or a formula typeset live");
     r.rule("vector", unevaluated_rule);
     // #408: each part's box in the item's own units, the formula's glyph boxes, contributed to
     // the core's glyph-box array, which film.layout reads its text from.
@@ -212,6 +216,14 @@ fn glyphs(v: &mut View<'_>) -> Result<(), OpError> {
         .typed::<Fields>("core.fields")?
         .ok_or_else(|| OpError::new("input_missing", v.path()))?
         .to_json();
+    if fields["params"].get("formula").is_some() {
+        let mut local = fields.clone();
+        if let Some(m) = local.as_object_mut() {
+            m.remove("at");
+        }
+        let boxes = crate::formula::boxes(&local).unwrap_or_default();
+        return v.write("vector.glyphs", Val::typed(boxes));
+    }
     let outline = &fields["params"]["outline"];
     let box_of = |d: &Value| {
         d.as_str()

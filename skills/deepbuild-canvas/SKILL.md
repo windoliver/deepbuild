@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 104e5edd0e2fcb559270a9c754a3a6e4b471dba4bd483608b7695b19a562e598; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 199311b82465ef6e60e7446e6af0b27e2ccd649f4724e78999e73bc37ab981c3; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 104e5edd0e2fcb559270a9c754a3a6e4b471dba4bd483608b7695b19a562e598)
+## Kinds (module set 199311b82465ef6e60e7446e6af0b27e2ccd649f4724e78999e73bc37ab981c3)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -183,7 +183,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - mesh.ribbon@1: from: ID (or ID#anchor); to: ID (or ID#anchor); via: curve ID | auto = "auto"; value: number; scale: number m; profile: flat | round = "flat"; dash: {length: m, speed: m/s} | none = "none"
 - fixture.world@1: step_hz: Hz; span: s | time; gravity: number (m/s²); floor: m; restitution: f32; bodies: {ID → {radius: m, pos: [x, y, z], vel: [x, y, z], density: f32}}; buoyancy: {level: m, density: f32}; inputs: [{step: u32, kind: poke, target: ID, data: {push: [x, y, z]}}]; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}
 - sheet@1: view: [w: u32, h: u32]; card: [w: u32, h: u32]; cells: [{id: ID, size: [w: u32, h: u32], label?: string, look?: name, highlights?: [[x: u32, y: u32, w: u32, h: u32]]}] = []; columns: u32; gap: u32 = 8
-- vector@1: src: sha256; size: [w: u, h: u]; colors: {SVG color → role}; lines: {SVG stroke color | class → name (look line)}; hotspot: [x: u, y: u]; alt: string; numbers: {text → path}; quote: {source: sha256 (or ev:sha256), path, lines: [a, b]}; write_on: {progress: 0..1, order: term}; parts: [name (class)]
+- vector@1: src: sha256; size: [w: u, h: u]; colors: {SVG color → role}; lines: {SVG stroke color | class → name (look line)}; hotspot: [x: u, y: u]; alt: string; numbers: {text → path}; quote: {source: sha256 (or ev:sha256), path, lines: [a, b]}; write_on: {progress: 0..1, order: term}; parts: [name (class)]; formula: {syntax?: latex_math | latex_text, parts: [{source: text, id?: ID}] ≤ 256, display?: bool, font?: new_computer_modern_math, macros?: [text] ≤ 64, values?: {name → f64}}
 - text@1: text.copy: string; text.args: [path | {path, widest: string} | {copy: text (<table>[<array path>])}] ≤ 4; data.copy.<locale>.<table>.<key>: string | {zero, one, two, few, many, other: string} (key an i32; other required in a plural entry); data.copy.<locale>.<table>.missing: string = ""
 - marks@1: columns.<name>.array: string; columns.<name>.as: string; columns.<name>.part: string; columns.<name>.range: [min, max] (a row outside it hides); alive.array: string; grid.shape: string = "square"; grid.hex.orient: string = "pointy"; grid.hex.offset: string = "odd"; recipe.rules: string; recipe.precedence: [<terrain>] (edges_6: an edge takes the neighbour's terrain where it comes first); columns.<name>.copy: string; columns.<name>.key: string; columns.<name>.args: [column] ≤ 4
 - group@1: flip.keys: [{t: time, show: child ID | none}]; flip.from: string; flip.array: string; flip.map: {value → child ID} (an unmapped value shows none)
