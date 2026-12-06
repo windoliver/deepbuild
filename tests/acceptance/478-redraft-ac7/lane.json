@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file brings the debug deep-gpu build up to date with cargo through scripts/lease, then draws and decodes the motion fixture's 61 frames twice on the Metal device", "slow": ["ac7-motion.test.ts"] }
