@@ -67,6 +67,7 @@ pub struct BodyState {
 pub struct Push {
     pub with: String,
     pub impulse: [f64; 3],
+    pub friction: [f64; 3],
 }
 
 /// The world as the last step left it, bodies in canonical (ID) order.
