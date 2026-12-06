@@ -341,8 +341,8 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     if (!filters.length) controls = await plantControls(checkout);
     const started = host.start({
       run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, awake: true, ...(check.outside ? { own_sandbox: true } : {}),
-      // Its checkout and its temp folder are its own; it reads the Node it runs on, the programs it names and the runner's loaders.
-      grant: { read: [NODE_INSTALL, CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
+      // Its checkout and its temp folder are its own; it reads the Node it runs on and its tools' own installs, the programs it names and the runner's loaders.
+      grant: { read: [NODE_INSTALL, ...(WINDOWS ? [] : tools().map(([, real]) => installOf(real))), CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
       output: { stdout: (c) => chunks.stdout.push(c), stderr: (c) => chunks.stderr.push(c) },
     });
     // The deadline, or the hub going down, stops the run's process group through host@1, once its tool has had a

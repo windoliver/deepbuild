@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import fc from 'fast-check';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { openAsks } from '../../asks/src/index.js';
 import type { CheckSpec } from '../../conformance/src/index.js';
 import { openRecord, type RecordStore } from '../../record/src/index.js';
@@ -878,6 +878,42 @@ describe('programs the tracers can\'t see into', () => {
       process.env.PATH = saved.PATH;
     }
   }, 120_000);
+
+  it('a hub Node whose npm lies outside its install, as Homebrew lays it out, runs `npm test` and passes; npm\'s own install is all the run reads of the folder that holds it (#4875)', async () => {
+    const install = resolve(realpathSync(process.execPath), '../..');
+    const npm = resolve(realpathSync(join(process.execPath, '../npm')), '../..');
+    const prefix = realpathSync(mkdtempSync(join(dir, 'brew-')));
+    const keg = join(prefix, 'Cellar/node/1.0.0');
+    const modules = join(prefix, 'lib/node_modules');
+    mkdirSync(join(keg, '..'), { recursive: true });
+    mkdirSync(join(modules, 'other'), { recursive: true });
+    execFileSync('/bin/cp', ['-cR', install, keg]);
+    execFileSync('/bin/cp', ['-cR', npm, join(modules, 'npm')]);
+    if (npm.startsWith(`${install}${sep}`)) rmSync(join(keg, relative(install, npm)), { recursive: true });
+    for (const tool of ['npm', 'npx']) {
+      rmSync(join(keg, 'bin', tool), { force: true });
+      symlinkSync(join(modules, `npm/bin/${tool}-cli.js`), join(keg, 'bin', tool));
+    }
+    const secret = join(modules, 'other/secret.txt');
+    writeFileSync(secret, 'a secret');
+    const checkout = folder({
+      'package.json': JSON.stringify({ type: 'module', scripts: { test: 'node --test', peek: 'node peek.mjs' } }),
+      'a.test.mjs': `import assert from 'node:assert/strict';\nimport { test } from 'node:test';\ntest('adds', () => { assert.equal(1 + 1, 2); });\n`,
+      'peek.mjs': `import { readFileSync } from 'node:fs';\nlet seen = 'denied';\ntry { seen = readFileSync('${secret}', 'utf8'); } catch {}\nconsole.log('PEEK ' + seen);\n`,
+    });
+    const hubNode = process.execPath;
+    process.execPath = join(keg, 'bin/node');
+    vi.resetModules();
+    try {
+      const { runCommandCheck: underBrew } = await import('../src/index.js');
+      const passing = await underBrew(check(checkout, { spec: { ...VITEST, runner: 'npm test' } }));
+      expect([passing.outcome, passing.testsRun], `${passing.mask} ${passing.output.stdout}`).toEqual(['passed', 1]);
+      const peek = await underBrew(check(checkout, { spec: { ...VITEST, runner: 'npm run peek' } }));
+      expect(peek.output.stdout).toContain('PEEK denied');
+    } finally {
+      process.execPath = hubNode;
+    }
+  }, 180_000);
 
   it('a program the command or its script names is read once for a claim, by its real file\'s size and modified time; one the run gets no link to reads as absent (#2060)', () => {
     const at = folder({ 'real/tool': 'v1', 'bin/a-folder/x': '', 'venv/pyvenv.cfg': '', 'venv/bin/venv-tool': '' });
