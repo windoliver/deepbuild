@@ -4,11 +4,15 @@ Written blind at base `9e868a1ad` from issue #4821's body alone. No implementati
 comment was read. The implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to a blind
 redraft of this job.
 
+Criterion 2's twin was redrafted blind, from the issue, the base and this folder, after the before lane refused the
+first twin for replacing a file under the test paths.
+
 ## What was read
 
 AGENTS.md, GLOSSARY.md; the design's Wrong programs and Dogfooding; `docs/parallel-proof.md` on twins and the bays;
 `scripts/loads-lint.mjs`, `scripts/alone-lint.mjs`, `scripts/lanes.mjs` (`redrafted`), the `twinOverlay` of
-`scripts/proof-runs.mjs` for how a twin's lines are laid; `../4395-redraft-ac1/` (its `latency.test.mjs`, README and
+`scripts/proof-runs.mjs` for how a twin's lines are laid, and its twin refusal (no file under the test paths or
+`node_modules`); `../4395-redraft-ac1/` (its `latency.test.mjs`, README and
 lane) and `../4395-redraft2-planted/lane.json`; `../1015-redraft-4609/` for shape.
 
 ## How each criterion is read
@@ -27,11 +31,13 @@ lane's twin run of its tests; this folder doesn't run another folder's twins.
 - `#4821.919adf80`: the base. `latency.test.mjs:65` calls `judgeLimit` with `loads` and no `idle`, and the redraft
   isn't named in `redrafted`, so loads-lint prints that line.
 - `#4821.2fc1edab`: the base. `redrafted` names no redraft of `4395-redraft-ac1/latency.test.mjs`.
-- `#4821.2e0c38ab`: the twin `reasonless-planted` (`twins.json`). The base already passes this criterion: there,
-  `../4395-redraft2-planted/lane.json`'s `why` starts with `timing:`. The twin puts back the `why` the issue reports on
-  `705300a61`, the same text with no `timing:` in front, and alone-lint then prints
-  `FAIL alone: tests/acceptance/4395-redraft2-planted/ names no reason`. Its lines match that file's one line as the
-  base holds it; a change that rewrites the line makes the twin stale.
+- `#4821.2e0c38ab`: the twin `timing-why-unread` (`twins.json`). The base already passes this criterion: there,
+  `../4395-redraft2-planted/lane.json`'s `why` starts with `timing:`. A twin may not replace that lane.json, which is
+  under the test paths (the before lane refused the first draft's twin for it), so the twin changes the code that reads
+  it: line 273 of `scripts/lanes.mjs`, which takes a lane file's reason from the first words of its `why`, loses
+  `timing`. The folder then names no reason, as on `705300a61`, and alone-lint prints
+  `FAIL alone: tests/acceptance/4395-redraft2-planted/ names no reason`. Its lines match that one line of
+  `scripts/lanes.mjs` as the base holds it; a change that rewrites the line makes the twin stale.
 
 ## Run it
 
@@ -47,8 +53,8 @@ hub from this checkout's build, so build first; `lane.json` runs the folder alon
 ## Runs
 
 `BASE-FAILURE.txt`: at the base, the loads-lint test and the redraft test failed for the reasons above, and the
-alone-lint test passed. With `reasonless-planted` laid by hand over the base, the alone-lint test failed on the
-`names no reason` line.
+alone-lint test passed. With `timing-why-unread` laid by hand over the base, the alone-lint test failed at its
+`deepEqual` on the `names no reason` line; `scripts/lanes.mjs` was then restored byte for byte.
 
 The TAP path was run at the base from inside node:test: copies of `redraft.test.mjs` pointed at `../1604/` (all ten
 tests passed, so did the copy), at a planted folder with one test skipping `INCONCLUSIVE` (the copy skipped,

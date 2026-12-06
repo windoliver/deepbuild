@@ -53,9 +53,10 @@ test at tests/acceptance/4821/redraft.test.mjs:36:1
     diff: 'simple'
   }
 
-Twin reasonless-planted laid by hand over the base (tests/acceptance/4395-redraft2-planted/lane.json), then restored: node --test --test-name-pattern=2e0c38ab tests/acceptance/4821/lints.test.mjs
+Base 9e868a1ad, 2026-12-06T07:08Z, load 5.80 13.29 21.49 (blind redraft of criterion 2's proof). Twin timing-why-unread laid by hand over the base (scripts/lanes.mjs line 273, the lane.json why reader, loses timing), then restored and checked byte for byte: node scripts/throttle.mjs test --wait 20 -- node --test --test-reporter=spec --test-name-pattern=2e0c38ab tests/acceptance/4821/lints.test.mjs
+The same command at the base first: ✔ #4821.2e0c38ab alone-lint prints no finding under tests/acceptance/4395-redraft2-planted/ (587.067166ms)
 
-✖ #4821.2e0c38ab alone-lint prints no finding under tests/acceptance/4395-redraft2-planted/ (611.835958ms)
+✖ #4821.2e0c38ab alone-lint prints no finding under tests/acceptance/4395-redraft2-planted/ (588.046916ms)
 ℹ tests 1
 ℹ suites 0
 ℹ pass 0
@@ -63,12 +64,12 @@ Twin reasonless-planted laid by hand over the base (tests/acceptance/4395-redraf
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 650.565833
+ℹ duration_ms 625.333584
 
 ✖ failing tests:
 
 test at tests/acceptance/4821/lints.test.mjs:21:1
-✖ #4821.2e0c38ab alone-lint prints no finding under tests/acceptance/4395-redraft2-planted/ (611.835958ms)
+✖ #4821.2e0c38ab alone-lint prints no finding under tests/acceptance/4395-redraft2-planted/ (588.046916ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
   + actual - expected
   
