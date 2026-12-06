@@ -50,7 +50,7 @@ import { Questions } from './questions.js';
 import { Staging } from './staging.js';
 import { CAN_RUN, CANT_RUN, describe, RUN_BY, unrunnable } from './hook-programs.js';
 import { coverage, coveredBy, ownProcess } from './adapter-facts.js';
-import { SLASH_COMMAND, adapterOf, claudeLimitStop, mappedHook, planWindowsOf, registry, spentWindowOf, toolClasses, versionOf, WINDOW_AGENT } from './hookmap.js';
+import { SLASH_COMMAND, adapterOf, claudeLimitStop, mappedHook, planWindowsOf, spentWindowOf, toolClasses, versionOf, WINDOW_AGENT } from './hookmap.js';
 import { continueLine, fit, type Part } from './context-fit.js';
 
 import { briefing, headOf, loadsOf } from './session-facts.js';
@@ -499,7 +499,7 @@ export class Core {
         const api = options.forge;
         return { fetch: liveFetch(api, token), graphql: liveGraphql(api, token) };
       },
-      taskList: (agent) => ((registry().get(agent === 'codex' ? 'codex' : 'claude').facts as Obj).taskList as TaskListFacts | undefined),
+      taskList: (agent) => (adapterOf(agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined,
     });
   }
 
