@@ -50,7 +50,7 @@ from the shipped file, so they seal only once the shipped file does (AC5).
 | AC2 | `ac2-sloped.test.ts`: 40 and 100 µs give the slope and 36,000 ns within 1%; the estimate of the pass at 256 × 256 and 1,024 × 1,024 is within 1% of 40 and 100 µs | `--planted keeps_slope_alone` estimates 4 µs at 256 × 256 and fails |
 | AC3 | `ac3-estimate.test.ts`: four passes of 25,000 ns estimate 0.1 ms more GPU at 256 × 256 and 1,920 × 1,080 than the same terms without, and each pass's cost row 0.025 ms more | `prices_pixels_alone`, and the base, give equal estimates |
 | AC4 | `ac4-refusal.test.ts`: a core view scene whose four passes carry 0.4 ms each before their first pixel is refused with `over_budget`, a pass among its top three | `prices_pixels_alone` presents it |
-| AC5 | `ac5-shipped.test.ts`: the shipped file comes from a reference Mac, has an `ns_per_pass` above 0 for each of the 7 measured passes, prices no pass at nothing, and seals (`--costs` it and the build's own) | the shipped file with `effects.glow`'s fixed part removed fails and is refused, naming it |
+| AC5 | `tests/acceptance/4631-redraft-ac5/fixed-parts.test.ts`, the blind redraft that replaced `ac5-shipped.test.ts` on the owner's word in #4902: the shipped file comes from a reference Mac's release build, gives each of the 7 measured passes an `ns_per_pass` above 0, and seals with those fixed parts | its twin drops `scene3d.geometry`'s `ns_per_pass` and fails naming it |
 
 AC5's table of both parts on the issue is the implementer's, from the reference Mac's bench run; no test reads it.
 
