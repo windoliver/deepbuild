@@ -2974,7 +2974,7 @@ pub(crate) fn words_box() -> Option<Entity<crate::words::WordsBox>> {
 
 /// The window's root (#1461): the list and the page, ⌘K over them once views give it entries (#366).
 pub struct Shell {
-    pub dock: Entity<Regions>,
+    pub regions: Entity<Regions>,
     commands: Option<Entity<crate::commands::Palette>>,
     focus_handle: FocusHandle,
     /// Whether the shell draws the window's title bar, as the app's does.
@@ -3022,8 +3022,8 @@ pub fn show_page_region(page: bool, cx: &mut App) {
 impl Shell {
     pub fn new(layout: &Layout, window: &mut Window, cx: &mut Context<Self>) -> Self {
         chrome::follow(window, cx);
-        let dock = cx.new(|cx| Regions::new(layout, window, cx));
-        crate::open::set_shell(&dock, window.window_handle(), cx);
+        let regions = cx.new(|cx| Regions::new(layout, window, cx));
+        crate::open::set_shell(&regions, window.window_handle(), cx);
         // A view that replaces Needs you fills the list's first section (#1461).
         let replaced = (layout.needs_you != NEEDS_YOU)
             .then(|| regions::build(&layout.needs_you, window, cx))
@@ -3049,7 +3049,7 @@ impl Shell {
         let root = ShellRoot(cx.entity().downgrade());
         cx.set_global(root);
         Self {
-            dock,
+            regions,
             commands: None,
             focus_handle: cx.focus_handle(),
             title_bar: false,
@@ -3115,7 +3115,7 @@ impl Shell {
     fn fit_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wide = window.viewport_size().width;
         let fitted = chrome::list_width(self.list_width, wide);
-        self.dock
+        self.regions
             .update(cx, |regions, cx| regions.set_list_width(fitted, cx));
     }
 }
@@ -3161,7 +3161,7 @@ impl Render for Shell {
             .then(|| LIST_KEYS.with(|keys| keys.borrow().as_ref().map(|(_, list)| list.clone())))
             .flatten()
             .and_then(|list| list.upgrade());
-        let edge = self.dock.read(cx).list_width();
+        let edge = self.regions.read(cx).list_width();
         div()
             .size_full()
             .relative()
@@ -3209,7 +3209,7 @@ impl Render for Shell {
                     .relative()
                     .map(|region| match list {
                         Some(list) => region.child(list),
-                        None => region.child(self.dock.clone()),
+                        None => region.child(self.regions.clone()),
                     })
                     // The list's edge takes a drag to resize the list, and a double-click sets it back.
                     .children(edge.map(|edge| {

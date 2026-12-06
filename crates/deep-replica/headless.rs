@@ -403,14 +403,14 @@ mod suite {
         let shell = opened.shell.clone();
         opened
             .cx
-            .update(|cx| panel_names(shell.read(cx).dock.read(cx), cx).0)
+            .update(|cx| panel_names(shell.read(cx).regions.read(cx), cx).0)
     }
 
     fn page_names(opened: &mut Opened) -> Vec<&'static str> {
         let shell = opened.shell.clone();
         opened
             .cx
-            .update(|cx| panel_names(shell.read(cx).dock.read(cx), cx).1)
+            .update(|cx| panel_names(shell.read(cx).regions.read(cx), cx).1)
     }
 
     fn tree_of(opened: &mut Opened, name: &str) -> deep_app::panel_tree::Node {
@@ -419,7 +419,7 @@ mod suite {
             .cx
             .update_window(opened.handle, |_, window, cx| {
                 window.render_frame(cx);
-                let panel = script_panel(shell.read(cx).dock.read(cx), name, cx)
+                let panel = script_panel(shell.read(cx).regions.read(cx), name, cx)
                     .unwrap_or_else(|| panic!("{name} is not a script panel in the shell"));
                 script_tree(panel.read(cx).view().read(cx))
             })

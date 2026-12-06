@@ -162,7 +162,7 @@ fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree:
     let tree = cx
         .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
-            let panel = crate::shell::script_panel(shell.read(cx).dock.read(cx), &name, cx)?;
+            let panel = crate::shell::script_panel(shell.read(cx).regions.read(cx), &name, cx)?;
             Some(crate::shell::script_tree(panel.read(cx).view().read(cx)))
         })
         .ok()
