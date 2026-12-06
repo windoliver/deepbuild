@@ -656,6 +656,9 @@ impl Renderer {
         let mut state = program.state();
         program.evaluate(t, eval::Validity::Full, &mut state);
         let items = eval::items(doc, &program, &state);
+        let items = deep_canvas_marks::atlas::apply(doc, &items, t)
+            .or_else(|r| unfit(r.code, r.path))?
+            .unwrap_or(items);
         let frame =
             scene::frame(doc, &items, palette, record, 1.0).or_else(|r| unfit(r.code, r.path))?;
         let marks = scene::status_marks(doc, &items, record, status, palette)
@@ -1397,6 +1400,66 @@ mod tests {
 
     /// Render-back draws #373's R2 marks: a star, and a group at half opacity whose overlapping
     /// children draw through one pass, so their overlap reads as either alone.
+    #[test]
+    fn an_animated_atlas_row_shows_the_frame_of_the_time_drawn() {
+        let mut png = Vec::new();
+        ::image::RgbaImage::from_fn(8, 4, |x, _| {
+            if x < 4 {
+                ::image::Rgba([255, 0, 0, 255])
+            } else {
+                ::image::Rgba([0, 0, 255, 255])
+            }
+        })
+        .write_to(
+            &mut std::io::Cursor::new(&mut png),
+            ::image::ImageFormat::Png,
+        )
+        .unwrap();
+        let store = Arc::new(deep_images::Store::memory());
+        let sha: String = store.hold(png).iter().map(|b| format!("{b:02x}")).collect();
+        let doc = json!({"format": 1, "id": "flame", "size": [8, 8],
+            "layers": {"main": {"writer": "agent-a", "order": "a0"}},
+            "assets": {&sha: {"sha256": &sha, "license": "NOASSERTION"}},
+            "items": {"hearth": {"id": "hearth", "kind": "marks@1", "layer": "main", "name": "Hearth", "order": "a0",
+                "at": {"pos": [2, 2, 0]},
+                "params": {"mark": "image", "n": 1,
+                    "atlas": {"asset": &sha, "cell": [4, 4], "margin": [0, 0], "separation": [0, 0]},
+                    "grid": {"shape": "square", "cell": [4, 4]},
+                    "columns": {
+                        "cx": {"dtype": "i32", "len": 1, "data": "AAAAAA=="},
+                        "cy": {"dtype": "i32", "len": 1, "data": "AAAAAA=="},
+                        "tile": {"dtype": "u16", "len": 1, "data": "AAA="},
+                        "flip": {"dtype": "u8", "len": 1, "data": "AA=="},
+                        "frames": {"dtype": "u8", "len": 1, "data": "Ag=="},
+                        "frame_rate": {"dtype": "str", "len": 1, "data": ["2"]}}}}}});
+        let palette: Palette = [("ground".to_string(), [255, 255, 255])].into();
+        let shown = |t: i64| {
+            let mut r = Renderer::new();
+            let drawn = r
+                .prepare(
+                    doc.as_object().unwrap(),
+                    t,
+                    &palette,
+                    None,
+                    &Record::default(),
+                    &store,
+                )
+                .expect("the flame row draws");
+            let rgba = r.raster(&drawn, [8, 8], Some([255, 255, 255]));
+            rgba[(2 * 8 + 2) * 4..(2 * 8 + 2) * 4 + 3].to_vec()
+        };
+        assert_eq!(
+            shown(0),
+            [255, 0, 0],
+            "at 0 s the row shows its first frame"
+        );
+        assert_eq!(
+            shown(705_600_000 * 3 / 5),
+            [0, 0, 255],
+            "at 0.6 s, 2 frames a second, it shows its second frame"
+        );
+    }
+
     #[test]
     fn render_back_draws_stars_and_group_opacity() {
         let doc = json!({"format": 1, "id": "r2", "size": [200, 100],

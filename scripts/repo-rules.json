@@ -3787,6 +3787,12 @@
           "spec": "^0.3",
           "why": "Issue #172: Vello CPU, the rasterizer the app's headless renders already use, shared with the web player."
         }
+      },
+      "dev-dependencies": {
+        "image": {
+          "spec": "* package=deep-pixels path=../deep-pixels",
+          "why": "Issue #4925: a test writes the two-frame atlas PNG an animated row draws from, through the workspace's one picture facade."
+        }
       }
     },
     "crates/deep-play/Cargo.toml": {

@@ -2284,6 +2284,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-images",
  "deep-marks-vello",
+ "deep-pixels",
  "deep-text",
  "serde_json",
  "vello_cpu",
