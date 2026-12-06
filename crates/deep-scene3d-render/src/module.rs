@@ -1,7 +1,7 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, cull, dof, fill, hdr, history, inset, local, local_tone, lock, read_texture,
+    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock, read_texture,
     texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS, GEOMETRY_PASS,
     LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS, SHARPEN_PASS,
     UPSCALE_PASS, WATER_PASS,
@@ -29,7 +29,7 @@ pub type Profiler = Arc<Mutex<wgpu_profiler::GpuProfiler>>;
 /// under `label` when one is set.
 pub fn timed(
     profiler: &Option<Profiler>,
-    label: &'static str,
+    label: &str,
     encoder: &mut wgpu::CommandEncoder,
     f: impl FnOnce(&mut wgpu::CommandEncoder, Option<wgpu::RenderPassTimestampWrites<'_>>),
 ) {
@@ -42,6 +42,27 @@ pub fn timed(
         }
         None => f(encoder, None),
     }
+}
+
+pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+    let mut t = lock(timer);
+    let mut encoder = device.device.create_command_encoder(&Default::default());
+    t.resolve_queries(&mut encoder);
+    device.queue.submit([encoder.finish()]);
+    t.end_frame().ok()?;
+    deep_gpu::wait::poll(&device.device, label).ok()?;
+    let results = t.process_finished_frame(device.queue.get_timestamp_period())?;
+    let mut spans: Vec<(f64, f64)> = (results.iter())
+        .filter_map(|r| r.time.as_ref().map(|t| (t.start, t.end)))
+        .collect();
+    spans.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let mut reached = f64::NEG_INFINITY;
+    let mut busy = 0.0;
+    for (start, end) in spans {
+        busy += (end - start.max(reached)).max(0.0);
+        reached = reached.max(end);
+    }
+    Some(busy * 1e3)
 }
 
 /// What one frame's preparation did (Render worker; Object; Dirty classes).
@@ -104,6 +125,8 @@ pub struct Counts {
     pub cascades_drawn: Vec<u32>,
     /// How many environment cubes the renderer has prefiltered (#422).
     pub env_builds: u32,
+    pub env_prefilters: u32,
+    pub apart_ms: BTreeMap<String, f64>,
     pub environment: Option<(u64, bool, bool, Option<u64>)>,
     pub air: Option<[(u64, bool); 4]>,
     pub air_sun: Option<(String, [f64; 3], [f64; 3])>,
@@ -127,6 +150,31 @@ pub struct Counts {
     /// #290: each item whose hidden view this frame draws, in the order they draw: one depth
     /// pass and one blended draw each.
     pub hidden_views: Vec<String>,
+}
+
+impl Counts {
+    pub fn at_rest(&self) -> Counts {
+        Counts {
+            lights_left_out: self.lights_left_out.clone(),
+            shadows_dropped: self.shadows_dropped.clone(),
+            clusters_over: self.clusters_over.clone(),
+            light_estimate: self.light_estimate,
+            operators_refused: self.operators_refused.clone(),
+            env_builds: self.env_builds,
+            environment: (self.environment).map(|(key, fast, _, hash)| (key, fast, false, hash)),
+            air: self.air.map(|tables| tables.map(|(key, _)| (key, false))),
+            air_sun: self.air_sun.clone(),
+            cascade_splits: self.cascade_splits.clone(),
+            shadow_maps: self.shadow_maps.clone(),
+            local_maps: (self.local_maps.iter())
+                .map(|m| local::Report {
+                    drawn: false,
+                    ..m.clone()
+                })
+                .collect(),
+            ..Counts::default()
+        }
+    }
 }
 
 /// What a frame hands the passes another render module adds between scene3d's geometry and its
@@ -484,6 +532,17 @@ impl Module3 {
                 ns_per_px: 0.05,
                 determinism: Determinism::SameMachine,
             },
+            Pass {
+                name: colored::PASS.into(),
+                place: "shadows",
+                order: 3,
+                reads: vec!["cascades"],
+                writes: vec!["tints"],
+                keeps: vec![kept("tints")],
+                resolution: Resolution::Full,
+                ns_per_px: 0.05,
+                determinism: Determinism::SameMachine,
+            },
             // One scheduled AO job records prepass, occlusion and blur. This declaration is
             // their aggregate estimate, not the occlusion-only timestamp scope (#2516).
             Pass {
@@ -501,7 +560,7 @@ impl Module3 {
                 name: GEOMETRY_PASS.into(),
                 place: "geometry",
                 order: 0,
-                reads: vec!["cascades", "local_maps", "ao"],
+                reads: vec!["cascades", "local_maps", "ao", "tints"],
                 writes: vec!["linear", "ids", "depth"],
                 keeps: vec![read_back("depth")],
                 resolution: Resolution::Full,
@@ -548,7 +607,7 @@ impl Module3 {
                 name: crate::shafts::SHAFTS_PASS.into(),
                 place: "geometry",
                 order: 3,
-                reads: vec!["depth"],
+                reads: vec!["depth", "tints"],
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Half,

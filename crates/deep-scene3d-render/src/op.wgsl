@@ -47,6 +47,12 @@ fn op_shadow_fs(in: MeshOut) {
 }
 
 @fragment
+fn op_colored_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let o = run_op_with(in, in.tangent);
+    return colored_out(in, front, select(vec3<f32>(1.0), o.light_filter.rgb, (o.wrote.x & 2097152u) != 0u));
+}
+
+@fragment
 fn op_local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
@@ -154,7 +160,11 @@ fn op_mesh(in: MeshOut, front: bool) -> Targets {
     // The texture coordinates' derivatives, while every pixel of the quad still runs (#423).
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
-    let m = op_overlay(in, run_op(in));
+    let o = run_op(in);
+    var m = op_overlay(in, o);
+    if colored_planted(FILTER_IN_COLOR_PASS) && (o.wrote.x & 2097152u) != 0u {
+        m.base = vec4<f32>(m.base.rgb * o.light_filter.rgb, m.base.w);
+    }
     // With no light, no sky and no environment it takes the view's key light.
     return shade(m, front, local_n, g, true);
 }

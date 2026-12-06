@@ -40,6 +40,7 @@ pub(crate) struct MatOp {
     pub fade: [wgpu::RenderPipeline; 2],
     /// Its depth pipeline for a shadow map, when it writes its coverage (#446).
     pub shadow: Option<[wgpu::RenderPipeline; 2]>,
+    pub colored: Option<wgpu::RenderPipeline>,
     /// Its pipelines as a transmissive part draws it and as a subsurface part's share takes it
     /// (#486), each made the first time a prepared scene holds such a part.
     pub glass: Option<wgpu::RenderPipeline>,
@@ -307,12 +308,13 @@ pub(crate) fn light_hash(id: &str) -> u32 {
 pub(crate) fn compile(
     d: &deep_gpu::counted::Wgpu,
     scene: &str,
-    groups: [&wgpu::BindGroupLayout; 3],
-    forward_z: bool,
+    groups: [&wgpu::BindGroupLayout; 4],
+    planted: &crate::Planted,
     options: emit::Options,
     samples: u32,
     op: &SolidOp,
 ) -> Result<MatOp, String> {
+    let forward_z = planted.forward_z;
     let item = module::operator_of(&op.id, &op.item).ok_or("not a gpu.material@1 item")?;
     let refused = |issues: Vec<graph::Issue>| {
         let first = issues
@@ -479,6 +481,14 @@ pub(crate) fn compile(
             )
         })
     });
+    let colored = checked.op.outputs.contains_key("shadow_filter").then(|| {
+        let layout = d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some(crate::colored::PASS),
+            bind_group_layouts: &[Some(groups[0]), Some(groups[3]), None, Some(&inputs_layout)],
+            immediate_size: 0,
+        });
+        crate::colored::pipeline(d, &layout, &module, "op_colored_fs", planted.colored)
+    });
     if let Some(e) = scope.and_then(|s| block_on(s.pop())) {
         return Err(format!("the device rejects its pipeline: {e}"));
     }
@@ -513,6 +523,7 @@ pub(crate) fn compile(
         blend_late,
         fade,
         shadow,
+        colored,
         glass: None,
         share: None,
         module,

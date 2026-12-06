@@ -1,0 +1,13 @@
+{
+  "#448.e1bd9866": [],
+  "#448.f5512d7b": [],
+  "#448.b2d43c5b": ["colored_into_depth", "colored_no_depth", "colored_key_omits_color"],
+  "#448.a80cc996": ["shadow_filter_in_color_pass", "shadow_filter_unclamped"],
+  "#448.ab3f4ae3": ["mix_prefilter_blended_each_frame"],
+  "#448.7c2475af": [],
+  "#448.f0497754": ["area_light_as_point"],
+  "#448.83f136ed": [],
+  "#448.c63c10d9": ["ambient_ignores_normal"],
+  "#448.0a91a3dd": [],
+  "#448.b21c12c5": []
+}
