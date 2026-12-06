@@ -392,7 +392,6 @@ pub(crate) fn compile(
         .iter()
         .filter_map(|n| texture_of(&checked.op.inputs[n].from))
         .collect();
-    let forward_z = planted.forward_z;
     let [responds, moves] = flags(&checked);
     let needs = FragmentBindings::with(textures.len(), [responds, moves]);
     let limits = d.limits();
