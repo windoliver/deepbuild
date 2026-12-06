@@ -1,0 +1,41 @@
+Base: c93388e15. Run Dec 5, 2026, on the shared Mac, fnm Node v24.22.0 first on PATH, after
+`cargo build --locked -p deep-hook -p deep-evidence -p deep-js-list` and `npm ci && npm run build --workspaces`,
+each through scripts/throttle.mjs build.
+
+node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4876 --no-file-parallelism
+
+ ❯ ac1-absent-helper-blocked.test.ts (1 test | 1 failed) 26448ms
+   × AC1 #4876.b156af50 with deep-js-list absent, seeded-bug's twin reads BLOCKED naming cargo build -p deep-js-list 26447ms
+
+ FAIL  ac1-absent-helper-blocked.test.ts > AC1 #4876.b156af50 with deep-js-list absent, seeded-bug's twin reads BLOCKED naming cargo build -p deep-js-list
+AssertionError: AC1 #4876.b156af50: FAIL seeded-bug twin: INVALID — .deepbuild/checks/cart.sh: has no run on the merge base, so nothing proves the fix: expected 'INVALID' to be 'BLOCKED' // Object.is equality
+
+Expected: "BLOCKED"
+Received: "INVALID"
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 1 passed (2)
+
+AC1 fails for the issue's reason: with deep-js-list absent the twin reads INVALID for want of a base run, not BLOCKED
+naming the helper. The clone was removed after the run and this checkout's target/debug/deep-js-list stayed in place.
+
+AC2 passes at the base: with the helper built the twin reads PASS and the seeded claim FAIL. The criterion asks that
+this holds once the absent case reads BLOCKED.
+
+AC2 against a planted wrong program: a clone of this checkout with all three helpers built, whose
+packages/checks-command/dist/listing.js throws "deep-js-list is missing; run cargo build -p deep-js-list first" from
+its helper lookup every time (the helper read as missing while it is built). AC2 run from that clone:
+
+ FAIL  ac2-built-helper-pass.test.ts > AC2 #4876.b14a5e4f with deep-js-list built, seeded-bug's twin reads PASS while its seeded claim reads FAIL
+AssertionError: AC2 #4876.b14a5e4f: FAIL seeded-bug twin: INVALID — .deepbuild/checks/cart.sh: has no run on the merge base, so nothing proves the fix: expected 'INVALID' to be 'PASS' // Object.is equality
+
+Expected: "PASS"
+Received: "INVALID"
+
+Seen at the base, outside #4876: the kit case in this checkout with the helper built, three runs (AC2's, then two of
+`node packages/conformance/dist/bin.js gate run --case seeded-bug`), read the twin PASS twice and, on the first direct
+run, once:
+
+FAIL seeded-bug twin: INVALID — .deepbuild/checks/cart.sh: passes on the merge base, so it can't prove the fix
+
+so AC2 can fail at the base on that reading, which is not the helper's absence.

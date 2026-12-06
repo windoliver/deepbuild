@@ -40,10 +40,45 @@ fn shadow_mask_fs(in: MeshOut) {
 }
 
 @fragment
+fn shadow_mask_map_fs(in: MeshOut) {
+    var coverage = in.emission.w;
+    var cutoff = ALPHA_CUTOFF;
+    if (in.flags & MAPS) != 0u {
+        cutoff = maps.values.z;
+        if has_map(0u) {
+            coverage = coverage * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0).a;
+        }
+    }
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || (((in.flags >> 7u) & 3u) == MASK && coverage < cutoff) {
+        discard;
+    }
+}
+
+@fragment
 fn local_shadow_mask_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
     if ((in.flags & CUT) != 0u && cut_hides(in.world))
         || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
         || (((in.flags >> 7u) & 3u) == MASK && in.emission.w < ALPHA_CUTOFF) {
+        discard;
+    }
+    return local_depth(in);
+}
+
+@fragment
+fn local_shadow_mask_map_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    var coverage = in.emission.w;
+    var cutoff = ALPHA_CUTOFF;
+    if (in.flags & MAPS) != 0u {
+        cutoff = maps.values.z;
+        if has_map(0u) {
+            coverage = coverage * textureSampleLevel(map_base, sampler_base, map_uv(0u, in.uv), 0.0).a;
+        }
+    }
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x)
+        || (((in.flags >> 7u) & 3u) == MASK && coverage < cutoff) {
         discard;
     }
     return local_depth(in);
