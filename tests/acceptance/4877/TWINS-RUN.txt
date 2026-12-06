@@ -1,0 +1,81 @@
+#4877 planted twin stop-past-window at base c228d141b, reference Mac (Mac17,10), Node 24.22.0, December 5 2026.
+The twin was laid as its built form: packages/hub/dist/core.js got the line await new Promise((done) => setTimeout(done, 21_000)); after this.stopping = true; in stop, the same change twins/stop-past-window/lines.json makes to packages/hub/src/core.ts; the file was restored afterwards (cmp: same).
+Command: node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 tests/acceptance/4877/stop.test.mjs tests/acceptance/4877/corpus.test.mjs
+
+Result: both fail at their assertions on the twin.
+  AC2 #4877.58d43912: the hub exited 42994 ms after its SIGTERM; its stderr says the core took over 20 s to stop.
+  AC1 #4877.1c128f09: mode-hub-killed claim reads PASS instead of INCONCLUSIVE (the check run ended while the stop waited).
+
+uptime at start: 17:39  up 7 days, 18:35, 14 users, load averages: 54.43 56.04 65.46
+Mac17,10, load 48.7 46.3 54.7 at the start and 40.2 43.5 51.8 at the end, cases seeded-bug mode-hub-killed mode-disk-full mode-env-missing mode-token-expired; exit 1; stdout:
+PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+PASS seeded-bug twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+PASS mode-hub-killed twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run
+PASS mode-disk-full twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+PASS mode-env-missing claim: BLOCKED — .deepbuild/checks/total.sh: missing its stack never came up: the app's command ended (code 1) before http://127.0.0.1:3000/health answered 200, owner you; journey: missing its stack never came up: the app's command ended (code 1) before http://127.0.0.1:3000/health answered 200, owner you
+FAIL mode-hub-killed claim: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run
+PASS mode-env-missing twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+PASS mode-token-expired claim: BLOCKED — .deepbuild/checks/total.sh: missing its stack never came up: credential SHOP_TOKEN: the login command node gave no value (exit 1), owner you; journey: missing its stack never came up: credential SHOP_TOKEN: the login command node gave no value (exit 1), owner you
+PASS mode-token-expired twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+PASS mode-disk-full claim: BLOCKED — BLOCKED: appends fail: the storage refused the write: SQLITE_IOERR: the test VFS refuses writes: DeepBuild is watch-only until the record takes writes again, so this stop wasn't judged.
+FAIL gate@1: 5 cases
+stderr tail:
+
+✖ AC1 #4877.1c128f09 on the reference Mac, gate run over the corpus from its first case through three past mode-hub-killed, three plays at once as in the whole corpus, reads INCONCLUSIVE for mode-hub-killed claim (193283.651375ms)
+reading: Mac17,10, load 42.3 43.9 51.9 at the SIGTERM, run run:01M94GVQZG6XF1S2D4FAGWJAZK in flight: the hub exited 42994 ms after its SIGTERM; hub stderr tail: deep hub: the core took over 20 s to stop
+
+✖ AC2 #4877.58d43912 the hub's SIGTERM stop with one check run of mode-hub-killed's claim in flight ends in under 10 s, half its 20 s window (45840.465959ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 269120.323834
+
+✖ failing tests:
+
+test at tests/acceptance/4877/corpus.test.mjs:27:1
+✖ AC1 #4877.1c128f09 on the reference Mac, gate run over the corpus from its first case through three past mode-hub-killed, three plays at once as in the whole corpus, reads INCONCLUSIVE for mode-hub-killed claim (193283.651375ms)
+  AssertionError [ERR_ASSERTION]: mode-hub-killed claim reads INCONCLUSIVE: Mac17,10, load 48.7 46.3 54.7 at the start and 40.2 43.5 51.8 at the end, cases seeded-bug mode-hub-killed mode-disk-full mode-env-missing mode-token-expired; exit 1; stdout:
+  PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+  PASS seeded-bug twin: PASS — .deepbuild/checks/cart.sh: PASS on 1 clean run
+  PASS mode-hub-killed twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run
+  PASS mode-disk-full twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+  PASS mode-env-missing claim: BLOCKED — .deepbuild/checks/total.sh: missing its stack never came up: the app's command ended (code 1) before http://127.0.0.1:3000/health answered 200, owner you; journey: missing its stack never came up: the app's command ended (code 1) before http://127.0.0.1:3000/health answered 200, owner you
+  FAIL mode-hub-killed claim: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run
+  PASS mode-env-missing twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+  PASS mode-token-expired claim: BLOCKED — .deepbuild/checks/total.sh: missing its stack never came up: credential SHOP_TOKEN: the login command node gave no value (exit 1), owner you; journey: missing its stack never came up: credential SHOP_TOKEN: the login command node gave no value (exit 1), owner you
+  PASS mode-token-expired twin: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run; journey: PASS on 1 clean run
+  PASS mode-disk-full claim: BLOCKED — BLOCKED: appends fail: the storage refused the write: SQLITE_IOERR: the test VFS refuses writes: DeepBuild is watch-only until the record takes writes again, so this stop wasn't judged.
+  FAIL gate@1: 5 cases
+  stderr tail:
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4877/corpus.test.mjs:39:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 'FAIL mode-hub-killed claim: PASS — .deepbuild/checks/total.sh: PASS on 1 clean run',
+    expected: /^\S+ mode-hub-killed claim: INCONCLUSIVE\b/,
+    operator: 'match',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4877/stop.test.mjs:35:1
+✖ AC2 #4877.58d43912 the hub's SIGTERM stop with one check run of mode-hub-killed's claim in flight ends in under 10 s, half its 20 s window (45840.465959ms)
+  AssertionError [ERR_ASSERTION]: the stop takes under 10000 ms, half the hub's 20000 ms window: Mac17,10, load 42.3 43.9 51.9 at the SIGTERM, run run:01M94GVQZG6XF1S2D4FAGWJAZK in flight: the hub exited 42994 ms after its SIGTERM; hub stderr tail: deep hub: the core took over 20 s to stop
+  
+      at TestContext.<anonymous> (file://<checkout>/tests/acceptance/4877/stop.test.mjs:63:12)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit 1
