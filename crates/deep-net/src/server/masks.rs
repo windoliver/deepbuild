@@ -152,63 +152,9 @@ impl Eye<'_> {
     }
 }
 
-pub fn frame(step: i64, players: &[u8], body: &[u8]) -> Vec<u8> {
-    let mut out = step.to_le_bytes().to_vec();
-    out.push(players.len() as u8);
-    out.extend(players);
-    out.extend(body);
-    out
-}
-
-pub fn body(frame: &[u8]) -> &[u8] {
-    let n = frame.get(8).map_or(0, |n| usize::from(*n));
-    frame.get(9 + n..).unwrap_or_default()
-}
-
-struct Reader<'a>(&'a [u8]);
-
-impl<'a> Reader<'a> {
-    fn take(&mut self, n: usize) -> Option<&'a [u8]> {
-        let (a, rest) = self.0.split_at_checked(n)?;
-        self.0 = rest;
-        Some(a)
-    }
-
-    fn u16(&mut self) -> Option<usize> {
-        Some(usize::from(u16::from_le_bytes(
-            self.take(2)?.try_into().ok()?,
-        )))
-    }
-
-    fn u32(&mut self) -> Option<usize> {
-        usize::try_from(u32::from_le_bytes(self.take(4)?.try_into().ok()?)).ok()
-    }
-}
-
-pub fn sent(frame: &[u8]) -> Option<Vec<(String, Vec<usize>)>> {
-    let header = 9 + usize::from(*frame.get(8)?);
-    if frame.len() < header {
-        return None;
-    }
-    let mut r = Reader(body(frame));
-    let mut out = Vec::new();
-    for _ in 0..r.u16()? {
-        let len = r.u16()?;
-        let path = String::from_utf8(r.take(len)?.to_vec()).ok()?;
-        let width = usize::from(r.take(1)?[0]);
-        let mut indices = Vec::new();
-        for _ in 0..r.u32()? {
-            indices.push(r.u32()?);
-            r.take(8 * width)?;
-        }
-        out.push((path, indices));
-    }
-    r.0.is_empty().then_some(out)
-}
-
 pub fn leaks(eye: &Eye, frame: &[u8]) -> Vec<Value> {
     let leak = |path: Value, index: Value| json!({"code": VISIBILITY_LEAK, "player": eye.player, "array_path": path, "index": index});
-    let Some(sent) = sent(frame) else {
+    let Some(sent) = super::delta::sent(frame) else {
         return vec![leak(Value::Null, Value::Null)];
     };
     sent.iter()

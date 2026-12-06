@@ -1311,3 +1311,5 @@ byHand.push('tests/acceptance/2135-redraft-4375/ac2-views.test.ts', 'tests/accep
 redrafted['tests/proof/1355/panel.test.ts'] = 'tests/proof/1355/redraft-4375/';
 redrafted['tests/acceptance/4395-redraft-ac1/latency.test.mjs'] = 'tests/acceptance/4395-redraft-4609/';
 byHand.push('tests/acceptance/4395-redraft-ac1/latency.test.mjs');
+redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
+byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
