@@ -149,6 +149,12 @@ shape doesn't touch) to run `this.judging.codexStop(meta, data, live)` first at 
 Code's stop reads its transcript's `token_count` line and records the three readings, and test 2 fails at
 `assert.deepEqual(run.readings, [], …)`.
 
+Test 1's planted twin, `twins/codex-stop-by-name/lines.json`, was added once the shape landed on main: the merge base
+then passes test 1, and the proof runs' before step needs a planted wrong program that test 1 fails on. The twin puts
+the agent's name back on the shape's `codexStop` line in `core.ts` (`meta.agent === 'codex' && …`, beside the
+`stopTurnRead` read), as the old base had it, so Codex keeps its readings and `ostravine` loses them; test 1 fails at
+`assert.deepEqual(fake.readings, EXPECTED, …)`.
+
 Wrong programs the tests catch once the hub reads the fact: the name test left in place (test 1 at the fake); the
 reading given to every agent, or to every non-`FOREIGN` agent, or keyed by a fact Claude Code's facts also hold
 (test 2); a reading keyed by `turn_id` in the payload alone, which Claude Code's Stop lacks, is not caught by test 2
