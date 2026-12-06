@@ -2466,7 +2466,7 @@ fn evaluate_one(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
-        let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
+        let sink = (&mut batches, &mut layers[*l], &mut placed);
         let fed_at = (&at, &of[..], &from[..], assets);
         if place(
             (map, outlines.logic),

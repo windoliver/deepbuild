@@ -521,11 +521,10 @@ pub fn seed(doc_seed: u64, slot: u32, gen: u32) -> u64 {
 }
 
 /// Where a fed instancer's solids go: the scene's batches, its layer (its solids, and its batches
-/// laid out by slot) and the scene's bounds.
+/// laid out by slot) and the scene's placed meshes.
 type Sink<'s, 'a> = (
     &'s mut Vec<(&'a str, Shape, Option<Material>)>,
     &'s mut Layer3,
-    &'s mut Vec<Vec3>,
     &'s mut Vec<crate::scene::Placed>,
 );
 
@@ -543,7 +542,7 @@ pub(crate) fn place<'a>(
     t: i64,
     (at, of, from, assets): (&Affine3, &[String], &[Affine3], Option<Assets<'_>>),
     protos: &BTreeMap<String, Vec<Solid>>,
-    (batches_all, layer, bounds, placed): Sink<'_, 'a>,
+    (batches_all, layer, placed): Sink<'_, 'a>,
     kept: &mut Kept,
 ) -> Result<bool, Refused> {
     if !fed(params) {
@@ -560,6 +559,17 @@ pub(crate) fn place<'a>(
         adopt(&mut layer.solids, list);
     }
     let (cursor, solids_of, loose) = (&mut next, &mut *layer, &mut kept.loose);
+    let cube = &*kept.cube.get_or_insert_with(|| {
+        let positions = crate::scene::corners8(&[
+            [1.0, 0.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0, 0.0],
+        ]);
+        std::sync::Arc::new(crate::geom::Mesh {
+            positions: positions.to_vec(),
+            ..Default::default()
+        })
+    });
     each_unit((cols, map), id, params, |n| {
         let layer = solids_of;
         let path = format!("items/{id}/params/of");
@@ -606,8 +616,7 @@ pub(crate) fn place<'a>(
         layer
             .solids
             .reserve(room.saturating_sub(layer.solids.len()));
-        placed.reserve(n * most(true));
-        bounds.reserve(8 * n * most(false));
+        placed.reserve(n * (most(true) + most(false)));
         layer
             .fed
             .extend(batch_of.iter().flatten().map(|&b| (b, n as u32)));
@@ -657,7 +666,7 @@ pub(crate) fn place<'a>(
                 } else {
                     match &s.mesh {
                         Some(mesh) => placed.push((s.model, mesh.clone())),
-                        None => crate::scene::corners_into(&s.model, bounds),
+                        None => placed.push((s.model, cube.clone())),
                     }
                 }
             }
@@ -700,6 +709,7 @@ pub(crate) struct Kept {
     pub(crate) placed: Vec<crate::scene::Placed>,
     pub(crate) spare: crate::scene::Spare,
     loose: Vec<Solid>,
+    cube: Option<std::sync::Arc<crate::geom::Mesh>>,
 }
 
 impl std::fmt::Debug for Kept {

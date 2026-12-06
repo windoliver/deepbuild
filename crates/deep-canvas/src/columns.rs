@@ -414,7 +414,9 @@ fn fold<S: Steps + ?Sized>(
     let every = every.max(1);
     let k = t.div_euclid(every);
     let at = |step: i64| (0..array.steps()).find(|i| array.step(*i) == Some(step));
-    let from = (kept && m.step <= k && m.raw.len() == n * w).then_some(m.step);
+    let room = if linear { n * w } else { 0 };
+    let from =
+        (kept && m.step <= k && m.raw.len() == n * w && m.before.len() == room).then_some(m.step);
     m.marks.clear();
     m.marks.resize(n, 0);
     match from {
@@ -429,10 +431,10 @@ fn fold<S: Steps + ?Sized>(
             m.remaps.extend((last + 1..=k).map(|s| (s, 0)));
         }
         None => {
-            for v in [&mut m.raw, &mut m.before] {
-                v.clear();
-                v.resize(n * w, 0.0);
-            }
+            m.raw.clear();
+            m.raw.resize(n * w, 0.0);
+            m.before.clear();
+            m.before.resize(room, 0.0);
             m.values.clear();
             m.values.resize(n * per, 0.0);
             m.hidden.clear();
@@ -463,7 +465,7 @@ fn fold<S: Steps + ?Sized>(
                 return;
             }
             let e = row * w..(row + 1) * w;
-            if step == k {
+            if linear && step == k {
                 before[e.clone()].copy_from_slice(&raw[e.clone()]);
             }
             write(&mut raw[e]);
