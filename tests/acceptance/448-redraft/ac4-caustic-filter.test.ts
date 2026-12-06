@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import {
-  AC, COLORED, type GpuPlanted, type JsonObject, type V3, box, coloredStage, failsNaming, fmt, glassPane, linearOf, none, only, refusalOf,
+  AC, COLORED, type GpuPlanted, type JsonObject, type V3, box, coloredStage, failsNaming, fmt, glassPane, isObject, linearOf, none, only, refusalOf,
   requireMetal, runGpu, shown, useDir, useGpu, view3dCall, writeJson,
 } from '../448/helpers.ts';
 import { sceneLuxAt } from './helpers.ts';
@@ -69,7 +69,8 @@ describe(`${ID} a shadow_filter shapes the light a colored part lets through, re
     const r = refusalOf(reply!, 'the checker operator on a shadow: cast part');
     const text = shown(r);
     none([
-      ...(r['code'] === 'operator_kind_rule' ? [] : [`the refusal's code is ${String(r['code'])}, not operator_kind_rule: ${text}`]),
+      ...(r['code'] === 'refused' ? [] : [`the refusal's code is ${String(r['code'])}, not the check issues' envelope refused: ${text}`]),
+      ...(Array.isArray(r['issues']) && r['issues'].some((i) => isObject(i) && i['code'] === 'operator_kind_rule') ? [] : [`the refusal holds no issue of code operator_kind_rule: ${text}`]),
       ...(text.includes('shadow_filter') ? [] : [`the refusal doesn't name the output shadow_filter: ${text}`]),
       ...(text.includes('glass_cast') ? [] : [`the refusal doesn't name the material glass_cast: ${text}`]),
     ], 'the operator on a shadow: cast part');

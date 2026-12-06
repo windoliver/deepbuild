@@ -117,3 +117,18 @@
 # {"code":"out_of_range","reason":"items/glass/params/shadow"}, AC4's twins on `--planted shadow_filter_in_color_pass`
 # refused bad_input, AC11 on {"code":"out_of_range","reason":"items/mat_a/params/shadow"} after the hall. The hall-glazed.png
 # the run left in docs/evidence/448/ was deleted; it is not committed.
+#
+# Fifth change, AC4's refusal read as the base's check-issue envelope: the reply's code is `refused` and one of its
+# `issues` has code operator_kind_rule. The rest of the refusal test (it names shadow_filter and glass_cast) is unchanged.
+# Not rerun through vitest: the base refuses `shadow: colored` before the test reaches the refusal (second and fourth
+# runs), so the file can't show this assertion there. The probe above, in its first form, ran this refusal's own fixture:
+# the checker with its output shadow_filter, bound by `op` to glass_cast with `shadow: cast`, both unguarded and guarded.
+# The base answered both alike:
+#
+#   {"code":"refused","issues":[{"code":"operator_kind_rule","severity":"error","path":"items/caustic/params/outputs/shadow_filter",
+#    "what":"caustic's output shadow_filter runs only in a see-through part's shadow passes under shadow: colored, and
+#    material glass_cast isn't one"}]}
+#
+# That reply meets the redrafted assertion and its two names. The first suite's `code === 'operator_kind_rule'` fails on
+# it. The probe's document was a 64 x 40 copy of the colored stage, not the test's 640 x 400 one. This tree's target
+# folder was gone when the probe was to be rerun for this change, so it wasn't rerun.
