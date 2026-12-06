@@ -1,13 +1,4 @@
-use serde_json::{Map, Value};
-
-pub(crate) enum Delta {
-    Same,
-    Whole(Value),
-    Map {
-        changes: Vec<(String, Option<Delta>)>,
-        order: Option<Vec<String>>,
-    },
-}
+use serde_json::{json, Map, Value};
 
 fn same(a: &Value, b: &Value) -> bool {
     match (a, b) {
@@ -25,66 +16,72 @@ fn same(a: &Value, b: &Value) -> bool {
     }
 }
 
-pub(crate) fn diff(newer: &Value, older: &Value) -> Delta {
-    if same(newer, older) {
-        return Delta::Same;
-    }
-    let (Value::Object(n), Value::Object(o)) = (newer, older) else {
-        return Delta::Whole(older.clone());
-    };
-    let mut changes = Vec::new();
-    for (k, v) in o {
-        match n.get(k) {
-            Some(was) => match diff(was, v) {
-                Delta::Same => {}
-                d => changes.push((k.clone(), Some(d))),
-            },
-            None => changes.push((k.clone(), Some(Delta::Whole(v.clone())))),
-        }
-    }
-    changes.extend(
-        n.keys()
-            .filter(|k| !o.contains_key(*k))
-            .map(|k| (k.clone(), None)),
-    );
-    let kept = n.keys().filter(|k| o.contains_key(*k));
-    let added = o.keys().filter(|k| !n.contains_key(*k));
-    let order = (!kept.chain(added).eq(o.keys())).then(|| o.keys().cloned().collect());
-    Delta::Map { changes, order }
+pub(crate) fn diff(newer: &Value, older: &Value) -> Box<str> {
+    delta(newer, older).to_string().into()
 }
 
-pub(crate) fn apply(value: &mut Value, delta: &Delta) {
-    match delta {
-        Delta::Same => {}
-        Delta::Whole(v) => *value = v.clone(),
-        Delta::Map { changes, order } => {
-            let Value::Object(map) = value else {
-                return;
-            };
-            for (k, change) in changes {
-                match change {
-                    None => drop(map.shift_remove(k)),
-                    Some(Delta::Whole(v)) => drop(map.insert(k.clone(), v.clone())),
-                    Some(d) => apply(map.entry(k.clone()).or_insert(Value::Null), d),
-                }
-            }
-            if let Some(order) = order {
-                let mut sorted = Map::new();
-                for k in order {
-                    if let Some(v) = map.shift_remove(k) {
-                        sorted.insert(k.clone(), v);
-                    }
-                }
-                *map = sorted;
+fn delta(newer: &Value, older: &Value) -> Value {
+    if same(newer, older) {
+        return json!({});
+    }
+    let (Value::Object(n), Value::Object(o)) = (newer, older) else {
+        return json!({"=": older});
+    };
+    let mut changes = Map::new();
+    for (k, v) in o {
+        let change = match n.get(k) {
+            Some(was) => delta(was, v),
+            None => json!({"=": v}),
+        };
+        if !change.as_object().is_some_and(Map::is_empty) {
+            changes.insert(k.clone(), change);
+        }
+    }
+    for k in n.keys().filter(|k| !o.contains_key(*k)) {
+        changes.insert(k.clone(), Value::Null);
+    }
+    let kept = n.keys().filter(|k| o.contains_key(*k));
+    let added = o.keys().filter(|k| !n.contains_key(*k));
+    let mut out = Map::from_iter([("+".to_string(), Value::Object(changes))]);
+    if !kept.chain(added).eq(o.keys()) {
+        out.insert("o".to_string(), json!(o.keys().collect::<Vec<_>>()));
+    }
+    Value::Object(out)
+}
+
+pub(crate) fn apply(value: &mut Value, delta: &str) {
+    patch(value, &serde_json::from_str(delta).unwrap_or_default());
+}
+
+fn patch(value: &mut Value, delta: &Value) {
+    if let Some(whole) = delta.get("=") {
+        *value = whole.clone();
+        return;
+    }
+    let (Some(Value::Object(changes)), Value::Object(map)) = (delta.get("+"), value) else {
+        return;
+    };
+    for (k, change) in changes {
+        match change {
+            Value::Null => drop(map.shift_remove(k)),
+            change => patch(map.entry(k.clone()).or_insert(Value::Null), change),
+        }
+    }
+    if let Some(Value::Array(order)) = delta.get("o") {
+        let mut sorted = Map::new();
+        for k in order.iter().filter_map(Value::as_str) {
+            if let Some(v) = map.shift_remove(k) {
+                sorted.insert(k.to_string(), v);
             }
         }
+        *map = sorted;
     }
 }
 
 #[derive(Default)]
 pub(crate) struct Stack {
     newest: Option<Value>,
-    older: Vec<Delta>,
+    older: Vec<Box<str>>,
 }
 
 impl Stack {
