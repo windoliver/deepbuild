@@ -197,7 +197,7 @@ fn fog_uniform(v: &Volume) -> Option<FogUniform> {
     })
 }
 
-fn layout(g: Froxels) -> ([u32; 2], u32) {
+pub(crate) fn layout(g: Froxels) -> ([u32; 2], u32) {
     let cols = (f64::from(g.slices).sqrt().ceil() as u32).max(1);
     let rows = g.slices.div_ceil(cols);
     ([g.cells[0] * cols, g.cells[1] * rows], cols)
@@ -356,7 +356,10 @@ impl Pass {
             Some(&layout(&own_layout)),
             module,
             ("sky_vs", &[]),
-            Some(("froxel_light_fs", &[target(CELLS, None), target(CELLS, None)])),
+            Some((
+                "froxel_light_fs",
+                &[target(CELLS, None), target(CELLS, None)],
+            )),
             None,
         );
         let march = pipeline(
@@ -581,7 +584,14 @@ impl Pass {
                 ..Default::default()
             });
             pass.uses(&sum);
-            pass.set_viewport(0.0, y0 as f32, size[0] as f32, 2.0 * size[1] as f32, 0.0, 1.0);
+            pass.set_viewport(
+                0.0,
+                y0 as f32,
+                size[0] as f32,
+                2.0 * size[1] as f32,
+                0.0,
+                1.0,
+            );
             pass.set_scissor_rect(0, y0, size[0], 2 * size[1]);
             pass.set_bind_group(0, &sum_bind, &[]);
             pass.draw(0..3, 0..1);
@@ -804,7 +814,13 @@ impl crate::Renderer {
     }
 
     pub(crate) fn froxel_job(&mut self, device: &Device) -> Option<(String, Job)> {
-        let atlas = self.env.air.view_made()?;
+        let atlas = self.env.air.target()?;
+        let band =
+            (self.froxel_region.zip(self.env.air.texture())).and_then(|((cells, _), (t, _))| {
+                let size = crate::air::size(Some(cells));
+                let top = crate::air::ATLAS[1];
+                self.colored.band_job(t, [top, size[1] - top], size[0])
+            });
         let v = self.volumer.as_mut().filter(|_| self.counts.volumes.on)?;
         let job = v.froxel_job(
             device,
@@ -813,7 +829,14 @@ impl crate::Renderer {
             &self.lights_bind,
             &self.profiler,
         )?;
-        Some((FROXEL_PASS.into(), job))
+        let Some(band) = band else {
+            return Some((FROXEL_PASS.into(), job));
+        };
+        let both: Job = Box::new(move |encoder: &mut wgpu::CommandEncoder| {
+            job(encoder);
+            band(encoder);
+        });
+        Some((FROXEL_PASS.into(), both))
     }
 
     pub(crate) fn volume_job(&mut self, device: &Device) -> Option<(String, Job)> {

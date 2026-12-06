@@ -73,7 +73,7 @@ fn froxel_texel(k: i32, c: vec2<i32>, band: i32) -> vec4<f32> {
     let cells = vec2<i32>(env.froxel.xy);
     let rows = (i32(env.froxel.z) + cols - 1) / cols;
     let tile = vec2<i32>(k % cols, k / cols + band * rows);
-    return textureLoad(air, tile * cells + c + vec2<i32>(0, i32(env.froxel_at.y)), 0);
+    return textureLoad(air, tile * cells + c + vec2<i32>(0, i32(env.froxel_at.y)), 0, 0);
 }
 
 fn froxel_between(k: i32, uv: vec2<f32>, band: i32) -> vec4<f32> {

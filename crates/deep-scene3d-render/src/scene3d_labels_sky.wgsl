@@ -222,7 +222,7 @@ const AIR_SLICE: vec2<f32> = vec2<f32>(32.0, 32.0);
 const AIR_SLICES: f32 = 16.0;
 
 fn air_texel(x: i32, y: i32) -> vec4<f32> {
-    return textureLoad(air, vec2<i32>(x, y), 0);
+    return textureLoad(air, vec2<i32>(x, y), 0, 0);
 }
 
 fn air_sky(d: vec3<f32>) -> vec3<f32> {

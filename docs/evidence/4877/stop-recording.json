@@ -1,0 +1,78 @@
+{
+ "base": {
+  "label": "before: base FileWatch",
+  "model": "Mac17,10",
+  "load": "31.8",
+  "ms": 22140,
+  "lines": [
+   {
+    "t": 0.000324292000000014,
+    "text": "before: base FileWatch: world from mode-hub-killed's base"
+   },
+   {
+    "t": 1.517676584,
+    "text": "deep hub run: up, pid 62095"
+   },
+   {
+    "t": 1.9936293340000002,
+    "text": "session typed the case prompt"
+   },
+   {
+    "t": 2.156005125,
+    "text": "agent committed the head tree, stopping"
+   },
+   {
+    "t": 2.825974834,
+    "text": "check run run:01M94VE8FYCKCWMETX20NMHGJT in flight (.deepbuild/checks/total.sh)"
+   },
+   {
+    "t": 0.00010399999999981446,
+    "text": "kill -TERM 62095   (load 31.8)"
+   },
+   {
+    "t": 20.006707542,
+    "text": "hub: deep hub: the core took over 20 s to stop"
+   },
+   {
+    "t": 22.139929209,
+    "text": "hub exited 22140 ms after SIGTERM"
+   }
+  ]
+ },
+ "change": {
+  "label": "after: FileWatch polls folders",
+  "model": "Mac17,10",
+  "load": "24.6",
+  "ms": 2964,
+  "lines": [
+   {
+    "t": 0.00034900000000000377,
+    "text": "after: FileWatch polls folders: world from mode-hub-killed's base"
+   },
+   {
+    "t": 1.4410495,
+    "text": "deep hub run: up, pid 71005"
+   },
+   {
+    "t": 2.051975333,
+    "text": "session typed the case prompt"
+   },
+   {
+    "t": 2.2180181670000003,
+    "text": "agent committed the head tree, stopping"
+   },
+   {
+    "t": 2.908742583,
+    "text": "check run run:01M94VFMYPGN22BA4SENBGJFTP in flight (.deepbuild/checks/total.sh)"
+   },
+   {
+    "t": 0.00008854199999996126,
+    "text": "kill -TERM 71005   (load 24.6)"
+   },
+   {
+    "t": 2.9641153329999996,
+    "text": "hub exited 2964 ms after SIGTERM"
+   }
+  ]
+ }
+}

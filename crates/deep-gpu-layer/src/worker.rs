@@ -35,6 +35,11 @@ pub struct Scene3Session {
     pub shared: Arc<std::sync::Mutex<deep_scene3d_render::Shared>>,
     /// The stub display's HDR surface, off screen (#177).
     pub hdr: Option<wgpu::Texture>,
+    pub last: Option<(
+        Arc<deep_canvas_scene3d::scene::Scene>,
+        deep_canvas_scene3d::look::Look3,
+        usize,
+    )>,
 }
 
 pub struct State {
