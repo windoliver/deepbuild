@@ -1,0 +1,60 @@
+#3985's oracle lane at 621f1a1a0 (the base c228d141b, "Merge pull request #4886", plus the parent suite), in the blind
+oracle job's worktree (that commit with only this folder added, uncommitted).
+
+Status: both tests ran once and fail, each at its first serve call's presentation of the parent's arena piece:
+net.server@1.0 does not define `delta_window`, so the piece is refused before serve runs. Neither test reached its
+judgement or its planted twin; the base's lack of `link`, `drop_snapshots`, `watch`, the `client` and `up` rows,
+the frame header and the planted name would each fail next. This is the parent's base failure (../BASE-FAILURE.txt).
+
+The run: 2026-12-06, 02:43:15Z to 02:54:53Z. macOS arm64, Node v24, cargo 1.99.1, vitest 5.0.5. The 1-minute load
+was 60.50 (5 and 15 min: 37.76, 34.89) before the run and 48.00 after it, shared with other sessions. The file's
+695 s is mostly its cargo build of deep-show under that load. The lease script found no `deep` on PATH and no built
+CLI, so the command ran under the throttle's build grant alone.
+
+  export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs build --wait 120 -- sh scripts/lease \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/3985/oracle
+
+Exit 1. Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/3985/tsconfig.json, exit 0.
+
+The output, with blank lines dropped and every home folder written as ~:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/3985/oracle` runs under the throttle's grant with no lease
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3985-46a0cf/agent-accdcf6ea697e375c/tests/acceptance/3985/oracle
+ ❯ p2p-session.test.ts (2 tests | 2 failed) 695358ms
+   ❯ AC2 #3985.a04f59b2 the upstream session library's p2p session tests, read on net.server@1 (2)
+     × AC2 #3985.a04f59b2 test_advance_frame_p2p_sessions and test_game_state_converges: two clients on 80 ms links, one sending a changing input and one a constant input at every step for 240 steps, each show their input on its step and match the server's position at every step, and a client replaying acknowledged inputs fails 2700ms
+     × AC2 #3985.a04f59b2 test_lockstep_recovers_after_repeated_stalls: while 6 snapshots in a row to player 1 are dropped from step 120, within the 16-snapshot window, its client keeps stepping and shows each input on its step, then matches the server's position 11 steps after the last drop, and a client replaying acknowledged inputs fails 214ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  p2p-session.test.ts > AC2 #3985.a04f59b2 the upstream session library's p2p session tests, read on net.server@1 > AC2 #3985.a04f59b2 test_advance_frame_p2p_sessions and test_game_state_converges: two clients on 80 ms links, one sending a changing input and one a constant input at every step for 240 steps, each show their input on its step and match the server's position at every step, and a client replaying acknowledged inputs fails
+AssertionError: oracle advance: the arena piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/delta_window","actual":16,"what":"net.server@1.0 does not define `delta_window`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveArena ../helpers.ts:84:3
+ ❯ p2p-session.test.ts:64:15
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  p2p-session.test.ts > AC2 #3985.a04f59b2 the upstream session library's p2p session tests, read on net.server@1 > AC2 #3985.a04f59b2 test_lockstep_recovers_after_repeated_stalls: while 6 snapshots in a row to player 1 are dropped from step 120, within the 16-snapshot window, its client keeps stepping and shows each input on its step, then matches the server's position 11 steps after the last drop, and a client replaying acknowledged inputs fails
+AssertionError: oracle outage: the arena piece is presented: [{"check":"document.validate","code":"unknown_field","severity":"error","ids":["server"],"path":"items/server/params/delta_window","actual":16,"what":"net.server@1.0 does not define `delta_window`","fix":"Remove the field, or require the kind's minor that defines it."}]: expected 'refused' to be 'presented' // Object.is equality
+Expected: "presented"
+Received: "refused"
+ ❯ presented ../../549/helpers.ts:334:81
+    332|   const r = obj(reply, what);
+    333|   const issues = Array.isArray(r['issues']) ? r['issues'].filter(isObj…
+    334|   expect(r['outcome'], `${what} is presented: ${show(r['issues'] ?? r,…
+       |                                                                                 ^
+    335|   expect(issues.filter((i) => i['severity'] === 'error'), `${what} is …
+    336| }
+ ❯ serveArena ../helpers.ts:84:3
+ ❯ p2p-session.test.ts:77:15
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  18:43:17
+   Duration  696.09s (tests 100%)
