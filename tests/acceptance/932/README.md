@@ -80,7 +80,7 @@ exactly these, or a dispute goes to a blind redraft.
 |---|---|
 | `paths` | `["Cargo.toml", "src/lib.rs", "src/rules.rs"]`: the 3 source paths |
 | `build.toolchain` | `"rust@1.99.1"` (criterion 5 moves it to `"rust@1.99.0"`) |
-| `build.lockfile` | `"Cargo.lock"` (a lockfile with only the crate: nothing to fetch) |
+| `build.lockfile` | `"Cargo.lock"` (a lockfile with only the crate: nothing to fetch; no `[[patch.unused]]` rows, since every build runs outside the checkout, where the checkout's `.cargo/config.toml` patches don't reach, and `--locked` refuses a lock that names them) |
 | `build.target` | `"wasm32-unknown-unknown"` |
 | `build.command` | `["cargo", "rustc", "--locked", "--release", "--target", "wasm32-unknown-unknown", "--", "-C", "link-arg=--initial-memory=131072", "-C", "link-arg=--max-memory=131072", "-C", "link-arg=-zstack-size=16384"]` |
 
