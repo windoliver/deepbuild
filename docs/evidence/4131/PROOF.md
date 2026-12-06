@@ -1,5 +1,24 @@
 # #4131: what ran, where, and what it showed
 
+## Criterion 3 closed, 2026-12-05
+
+After main e3b22bcd1 was merged in, `node scripts/canvas-lint.mjs` fell from main's 39 lines to three, all in
+deep-canvas-physics: two `usize::MAX` sentinels in `breakable.rs` `groups` and an `f64::sqrt` in `doc/cone.rs`
+`quat_target`. `groups` now marks an unseen root with `None`, and `quat_target` normalises through `ops::sqrt`
+(pinned libm, correctly rounded like `f64::sqrt`, so bit-identical). Runs on 8bf26354a in a GitHub clone, no timed
+test, load 11.7 at the start, `pmset -g therm` no thermal warning:
+
+| Run | Result |
+|---|---|
+| `node scripts/canvas-lint.mjs` | exit 0, PASS line, 17 findings accepted |
+| `tests/acceptance/4131/`, the whole blind suite with a release deep-show | 8 of 8 pass, `ac3-lint` among them |
+| `132/ac2`, `ac3`, `ac6`, `ac7`, `ac8`, `ac9` (break groups, cone, pose) | 9 of 9 pass |
+| `cargo test -p deep-canvas-physics -p deep-text -p deep-canvas-marks` (worktree) | all pass, 202 physics unit tests among them |
+
+A fresh Claude review of the whole diff found no bug; its two notes, that the plants now reach only the scheduler's
+`text.shape` and the drawn marks rather than every shaping on the hub thread, narrow the planted wrong programs
+without letting them pass, so they stay as they are.
+
 ## After the review fix, 2026-12-05
 
 A fresh Claude reviewer traced each value from its writer to its readers. It found that the scope rode in the
