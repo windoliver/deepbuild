@@ -775,10 +775,12 @@ class SqliteRecord implements RecordStore {
     const fulls = this.takeFulls();
     try {
       this.commitFulls(fulls);
-      await Promise.all(this.batches(queued).map((batch) => {
-        // A batch may hold several sessions' events, so it waits as an event of no session does.
+      await Promise.all(this.batches(queued).flatMap((batch) => {
+        // A batch may hold several sessions' events, so it waits as an event of no session does; a read never waits for one held behind another commit (#2539).
         const me = this.arrive(null, () => this.resumes(batch.map((p) => p.prepared)), new Set(batch.map((p) => p.prepared.session)));
-        return this.commitPending(batch, false, me);
+        const behind = this.earlier(me) !== undefined;
+        const committed = this.commitPending(batch, false, me);
+        return behind ? [] : [committed];
       }));
     } finally {
       this.flushing--;
