@@ -311,21 +311,16 @@ fn numbers(v: &Value, out: &mut [f64]) {
 
 /// A linear array's element at α between its value before the step and after it, as the logic
 /// module draws it (Logic: interpolated writes): lerp, and a quat by nlerp along the shorter arc.
-fn blend(ty: &str, from: &[f64], to: &[f64], a: f64) -> Vec<f64> {
+fn blend(ty: &str, from: &[f64], to: &[f64], a: f64, out: &mut [f64]) {
     let flip = ty == "quat" && from.iter().zip(to).map(|(x, y)| x * y).sum::<f64>() < 0.0;
-    let mut v: Vec<f64> = from
-        .iter()
-        .zip(to)
-        .map(|(x, y)| {
-            let y = if flip { -y } else { *y };
-            x + a * (y - x)
-        })
-        .collect();
-    let len = crate::ops::sqrt(v.iter().map(|x| x * x).sum::<f64>());
-    if ty == "quat" && len > 0.0 {
-        v.iter_mut().for_each(|x| *x /= len);
+    for ((o, x), y) in out.iter_mut().zip(from).zip(to) {
+        let y = if flip { -y } else { *y };
+        *o = x + a * (y - x);
     }
-    v
+    let len = crate::ops::sqrt(out.iter().map(|x| x * x).sum::<f64>());
+    if ty == "quat" && len > 0.0 {
+        out.iter_mut().for_each(|x| *x /= len);
+    }
 }
 
 /// A column read from an array as a frame maps it: each row's value (0 where it hides) and
@@ -344,20 +339,12 @@ pub struct Mapped {
     pub remaps: Vec<(i64, usize)>,
     /// #537: the numbers a row holds: one, or a vector's width when read whole.
     pub per: usize,
+    marks: Vec<u8>,
 }
 
 impl Canonical for Mapped {
     fn encode(&self, out: &mut Vec<u8>) {
         (&self.step, &self.values, &self.hidden).encode(out);
-    }
-}
-
-/// The steps' index ranges as rows.
-fn rows_of(ranges: &Value, into: &mut BTreeSet<usize>) {
-    for r in ranges.as_array().into_iter().flatten() {
-        if let (Some(s), Some(e)) = (r[0].as_u64(), r[1].as_u64()) {
-            into.extend(s as usize..e as usize);
-        }
     }
 }
 
@@ -382,40 +369,80 @@ pub fn mapped<S: Steps + ?Sized>(
     t: i64,
     last: Option<&Mapped>,
 ) -> Option<Mapped> {
+    let mut m = last.cloned().unwrap_or_default();
+    fold(read, array, t, &mut m, last.is_some())?;
+    Some(m)
+}
+
+pub fn mapped_onto<S: Steps + ?Sized>(
+    read: &Read,
+    array: &S,
+    t: i64,
+    m: &mut Mapped,
+) -> Option<()> {
+    fold(read, array, t, m, false)
+}
+
+const REMAP: u8 = 1;
+const HANDED: u8 = 2;
+const BLENDS: u8 = 4;
+
+fn each_row<S: Steps + ?Sized>(
+    array: &S,
+    i: usize,
+    cut: bool,
+    marks: &mut [u8],
+    mut f: impl FnMut(&mut u8),
+) {
+    let n = marks.len();
+    array.ranges(i, cut, &mut |a, b| {
+        let b = b.min(n);
+        marks[a.min(b)..b].iter_mut().for_each(&mut f);
+    });
+}
+
+fn fold<S: Steps + ?Sized>(
+    read: &Read,
+    array: &S,
+    t: i64,
+    m: &mut Mapped,
+    kept: bool,
+) -> Option<()> {
     let (ty, n, every, linear) = array.shape()?;
     let w = width(ty)?;
     let per = if read.whole { w } else { 1 };
     let every = every.max(1);
     let k = t.div_euclid(every);
     let at = |step: i64| (0..array.steps()).find(|i| array.step(*i) == Some(step));
-    let mut rows = BTreeSet::new();
-    let (mut m, from) = match last.filter(|l| l.step <= k && l.raw.len() == n * w) {
-        Some(l) => {
-            if linear && l.step < k {
-                // The rows that blended into step l.step settle on its value.
-                if let Some(i) = at(l.step) {
-                    array.rows(i, false, &mut rows);
+    let from = (kept && m.step <= k && m.raw.len() == n * w).then_some(m.step);
+    m.marks.clear();
+    m.marks.resize(n, 0);
+    match from {
+        Some(last) => {
+            if linear && last < k {
+                // The rows that blended into step `last` settle on its value.
+                if let Some(i) = at(last) {
+                    each_row(array, i, false, &mut m.marks, |f| *f |= REMAP);
                 }
             }
-            let mut m = l.clone();
-            m.remaps = (l.step + 1..=k).map(|s| (s, 0)).collect();
-            (m, Some(l.step))
+            m.remaps.clear();
+            m.remaps.extend((last + 1..=k).map(|s| (s, 0)));
         }
         None => {
-            let zero = vec![0.0; n * w];
-            rows.extend(0..n);
-            let m = Mapped {
-                step: k,
-                raw: zero.clone(),
-                before: zero,
-                values: vec![0.0; n * per],
-                hidden: vec![false; n],
-                remaps: vec![(k, n)],
-                per,
-            };
-            (m, None)
+            for v in [&mut m.raw, &mut m.before] {
+                v.clear();
+                v.resize(n * w, 0.0);
+            }
+            m.values.clear();
+            m.values.resize(n * per, 0.0);
+            m.hidden.clear();
+            m.hidden.resize(n, false);
+            m.remaps.clear();
+            m.remaps.push((k, n));
+            m.per = per;
+            m.marks.fill(REMAP);
         }
-    };
+    }
     for i in 0..array.steps() {
         let Some(step) = array
             .step(i)
@@ -423,13 +450,16 @@ pub fn mapped<S: Steps + ?Sized>(
         else {
             continue;
         };
-        let mut handed = BTreeSet::new();
+        let mut handed = 0;
         if from.is_some() {
-            array.rows(i, false, &mut handed);
+            each_row(array, i, false, &mut m.marks, |f| {
+                handed += usize::from(*f & HANDED == 0);
+                *f |= HANDED;
+            });
         }
-        let (raw, before) = (&mut m.raw, &mut m.before);
+        let (raw, before, marks) = (&mut m.raw, &mut m.before, &m.marks);
         array.elements(i, &mut |row, write| {
-            if row >= n || (from.is_some() && !handed.contains(&row)) {
+            if row >= n || (from.is_some() && marks[row] & HANDED == 0) {
                 return;
             }
             let e = row * w..(row + 1) * w;
@@ -439,38 +469,41 @@ pub fn mapped<S: Steps + ?Sized>(
             write(&mut raw[e]);
         });
         if from.is_some() {
-            let handed: Vec<usize> = handed.into_iter().filter(|r| *r < n).collect();
             if let Some(e) = m.remaps.iter_mut().find(|e| e.0 == step) {
-                e.1 = handed.len();
+                e.1 = handed;
             }
-            rows.extend(handed);
+            each_row(array, i, false, &mut m.marks, |f| {
+                *f = (*f & !HANDED) | REMAP
+            });
         }
     }
     // A linear array's rows that step k changed blend every frame of its step, from their value
     // before it: a frame reads a linear write one step late. #2035: a row its cut marks on that
     // step shows the step's value with no blend.
-    let mut blending = BTreeSet::new();
     if linear {
-        let mut cut = BTreeSet::new();
         if let Some(i) = at(k) {
-            array.rows(i, false, &mut blending);
-            array.rows(i, true, &mut cut);
+            each_row(array, i, false, &mut m.marks, |f| *f |= BLENDS);
+            each_row(array, i, true, &mut m.marks, |f| *f &= !BLENDS);
         }
-        blending.retain(|r| !cut.contains(r));
     }
     let a = (t - k * every) as f64 / every as f64;
     m.step = k;
-    let mapped: BTreeSet<usize> = rows.union(&blending).copied().filter(|r| *r < n).collect();
-    for &row in &mapped {
+    let mut blended = [0.0; 4];
+    for row in 0..n {
+        let f = std::mem::take(&mut m.marks[row]);
+        if f & (REMAP | BLENDS) == 0 {
+            continue;
+        }
         let e = row * w..(row + 1) * w;
-        let element = if blending.contains(&row) {
-            blend(ty, &m.before[e.clone()], &m.raw[e], a)
+        let element = if f & BLENDS != 0 {
+            blend(ty, &m.before[e.clone()], &m.raw[e], a, &mut blended[..w]);
+            &blended[..w]
         } else {
-            m.raw[e].to_vec()
+            &m.raw[e]
         };
-        m.hidden[row] = !read.put(&element, &mut m.values[row * per..(row + 1) * per]);
+        m.hidden[row] = !read.put(element, &mut m.values[row * per..(row + 1) * per]);
     }
-    Some(m)
+    Some(())
 }
 
 /// #538: a reader's array path, `<logic>.<name>` or `<logic>.<name>[index]`: the array's form

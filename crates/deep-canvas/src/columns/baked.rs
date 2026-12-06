@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde_json::{json, Value};
 
@@ -156,7 +156,7 @@ pub trait Steps {
     fn shape(&self) -> Option<(&str, usize, i64, bool)>;
     fn steps(&self) -> usize;
     fn step(&self, i: usize) -> Option<i64>;
-    fn rows(&self, i: usize, cut: bool, into: &mut BTreeSet<usize>);
+    fn ranges(&self, i: usize, cut: bool, each: &mut dyn FnMut(usize, usize));
     fn elements(&self, i: usize, each: &mut Each<'_>);
 }
 
@@ -179,9 +179,13 @@ impl Steps for Value {
         self["steps"][i]["step"].as_i64()
     }
 
-    fn rows(&self, i: usize, cut: bool, into: &mut BTreeSet<usize>) {
+    fn ranges(&self, i: usize, cut: bool, each: &mut dyn FnMut(usize, usize)) {
         let field = if cut { "cut" } else { "changed" };
-        super::rows_of(&self["steps"][i][field], into);
+        for r in self["steps"][i][field].as_array().into_iter().flatten() {
+            if let (Some(s), Some(e)) = (r[0].as_u64(), r[1].as_u64()) {
+                each(s as usize, e as usize);
+            }
+        }
     }
 
     fn elements(&self, i: usize, each: &mut Each<'_>) {
@@ -207,12 +211,12 @@ impl Steps for Baked {
         self.steps.get(i).map(|s| s.step)
     }
 
-    fn rows(&self, i: usize, cut: bool, into: &mut BTreeSet<usize>) {
+    fn ranges(&self, i: usize, cut: bool, each: &mut dyn FnMut(usize, usize)) {
         let Some(s) = self.steps.get(i) else {
             return;
         };
         for [a, b] in if cut { &s.cut } else { &s.changed } {
-            into.extend(*a as usize..*b as usize);
+            each(*a as usize, *b as usize);
         }
     }
 

@@ -391,6 +391,15 @@ pub struct Puff {
 }
 
 impl Layer3 {
+    pub(crate) fn draws_nothing(&self) -> bool {
+        self.solids.is_empty()
+            && self.lines.is_empty()
+            && self.points.is_empty()
+            && self.labels.is_empty()
+            && self.images.is_empty()
+            && self.puffs.is_empty()
+    }
+
     /// Every item it draws, in its families' order.
     pub fn items(&self) -> Vec<String> {
         let mut out: Vec<String> = Vec::new();
@@ -843,6 +852,50 @@ pub struct Scene {
     /// #506: its layers before their levels of detail were resolved, which a nested view
     /// resolves at its own camera; `None` while they are unresolved.
     pub sources: Option<Arc<Vec<Layer3>>>,
+    pub spare: Spare,
+}
+
+type Lists = std::sync::Mutex<Vec<Vec<Solid>>>;
+
+#[derive(Clone, Default)]
+pub struct Spare(Option<Arc<Lists>>);
+
+impl std::fmt::Debug for Spare {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Spare")
+    }
+}
+
+impl PartialEq for Spare {
+    fn eq(&self, _: &Spare) -> bool {
+        true
+    }
+}
+
+impl Spare {
+    pub(crate) fn held() -> Spare {
+        Spare(Some(Arc::default()))
+    }
+
+    pub(crate) fn take(&self) -> Option<Vec<Solid>> {
+        self.0.as_ref()?.lock().ok()?.pop()
+    }
+}
+
+impl Drop for Scene {
+    fn drop(&mut self) {
+        let Some(lists) = self.spare.0.as_ref() else {
+            return;
+        };
+        let Ok(mut lists) = lists.lock() else {
+            return;
+        };
+        for l in self.layers.iter_mut().filter(|l| !l.fed.is_empty()) {
+            if lists.len() < 2 {
+                lists.push(std::mem::take(&mut l.solids));
+            }
+        }
+    }
 }
 
 impl Scene {
@@ -1633,8 +1686,16 @@ fn evaluate_one(
     let mut layers = Vec::new();
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
-    let mut bounds: Vec<Vec3> = Vec::new();
-    let mut placed: Vec<Placed> = Vec::new();
+    let mut fed_kept = (outlines.memo)
+        .map(|m| std::mem::take(&mut m.borrow_mut().slots))
+        .unwrap_or_default();
+    if outlines.memo.is_some() && fed_kept.spare.0.is_none() {
+        fed_kept.spare = Spare::held();
+    }
+    let mut bounds: Vec<Vec3> = std::mem::take(&mut fed_kept.bounds);
+    let mut placed: Vec<Placed> = std::mem::take(&mut fed_kept.placed);
+    bounds.clear();
+    placed.clear();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -2338,7 +2399,7 @@ fn evaluate_one(
                 layer.solids.truncate(before);
             }
         }
-        if !layer.items().is_empty() || instancers.iter().any(|(l, _)| *l == layers.len()) {
+        if !layer.draws_nothing() || instancers.iter().any(|(l, _)| *l == layers.len()) {
             layers.push(layer);
         }
     }
@@ -2404,7 +2465,16 @@ fn evaluate_one(
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
         let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
         let fed_at = (&at, &of[..], &from[..], assets);
-        if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
+        if place(
+            (map, outlines.logic),
+            id,
+            params,
+            t,
+            fed_at,
+            &protos,
+            sink,
+            &mut fed_kept,
+        )? {
             continue;
         }
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,
@@ -2493,11 +2563,16 @@ fn evaluate_one(
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
-    layers.retain(|l| !l.items().is_empty());
+    layers.retain(|l| !l.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
+        let mut last = None;
         for s in &l.solids {
             let owner = s.id.split('#').next().unwrap_or(&s.id);
+            if last == Some((owner, s.shape)) {
+                continue;
+            }
+            last = Some((owner, s.shape));
             let names = l.draw_names.entry((owner.to_string(), s.shape));
             names.or_insert_with(|| (owner.to_string(), material_of(owner, s.shape)));
         }
@@ -2729,7 +2804,12 @@ fn evaluate_one(
         projected: insets.projected,
         views: insets.views,
         sources: None,
+        spare: fed_kept.spare.clone(),
     };
+    (fed_kept.bounds, fed_kept.placed) = (bounds, placed);
+    if let Some(m) = outlines.memo {
+        m.borrow_mut().slots = fed_kept;
+    }
     if let Some(s) = &look.strokes {
         let solids = scene
             .layers
