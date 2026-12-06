@@ -163,6 +163,16 @@ for any stop carrying a `prompt_id` (test 2); a reading keyed to `mapping.common
 `stop` fact (test 2, since Codex's facts have both); loop facts looked up by the fake's own name in `loops.facts.json`,
 which has none (test 1 at `tessaloom`).
 
+## The planted twin (test 1)
+
+The fix has landed on main, so test 1 passes on the merge base. A later landing run's proof step then failed the suite
+with "fails on neither the merge base nor its planted wrong program". The twin
+`twins/loops-read-by-agent-name/lines.json` puts back the old base's name check. It adds
+`if (agent !== 'claude-code') return undefined;` as the first line of `promptTurnOf` in `packages/hub/src/turn-loops.ts`.
+With it, Claude Code's stop still reads its wake-up, but `tessaloom`'s does not, so test 1 fails at
+`assert.deepEqual(fake.loop, …)`. Test 2 still passes on this twin. It is listed under `#1689.a9974a50` in `twins.json`,
+beside the test-2 twin.
+
 ## The planted twin (test 2)
 
 Test 2 passes at the base, so it is proven on a twin in line form, named under `#1689.a9974a50` in `twins.json`:
