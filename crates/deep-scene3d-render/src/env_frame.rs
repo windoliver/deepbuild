@@ -25,9 +25,16 @@ impl Renderer {
             scene.sky.as_ref(),
             (&inv, scene.camera.eye),
             self.planted.atmosphere_tables_every_frame,
+            self.profiler.is_some(),
         );
+        if let Some(ms) = self.env.air.ms {
+            self.counts.apart_ms.insert(crate::air::TIMED.into(), ms);
+        }
         let mut built = false;
         let mut paired = false;
+        let builds_before = self.env.prefilter.builds;
+        let mut backgrounds = 0;
+        let blended = self.planted.colored.has("mix_prefilter_blended_each_frame");
         match wanted {
             None => {
                 rebuilt |= self.env.cube.take().is_some() | self.env.to.take().is_some();
@@ -39,12 +46,29 @@ impl Renderer {
                 let sky = scene.sky.as_ref().expect("an environment is a sky's");
                 let partial = self.planted.prefilter_over_frames;
                 let behind = self.env.cube.as_ref().is_some_and(|c| c.filled < c.mips);
-                if self.env.cube.as_ref().map(|c| c.key) != Some(key) || (partial && behind) {
-                    let source = match (&e.from, &self.env.air.tables, video) {
-                        (deep_canvas_scene3d::sky::Source::Sky, Some(t), None)
-                            if sky.atmosphere.is_some() =>
-                        {
-                            env::air(t, sky.air_sun.as_ref())
+                if let Some((to, by)) = e.mix.as_ref().filter(|_| blended) {
+                    let mut source = env::source(sky, &e.from);
+                    let other = env::source(sky, to);
+                    if other.size == source.size {
+                        for (a, b) in source.rgb.iter_mut().zip(&other.rgb) {
+                            for k in 0..3 {
+                                a[k] += (b[k] - a[k]) * *by as f32;
+                            }
+                        }
+                    }
+                    self.env.cube = Some(
+                        self.env
+                            .prefilter
+                            .build(device, key, &source, e.size, None, None, fast),
+                    );
+                    rebuilt = true;
+                    built = true;
+                } else if self.env.cube.as_ref().map(|c| c.key) != Some(key)
+                    || (partial && behind)
+                {
+                    let source = match (&e.from, &sky.atmosphere, video) {
+                        (deep_canvas_scene3d::sky::Source::Sky, Some(a), None) => {
+                            env::air(self.env.air.cpu_tables(a), sky.air_sun.as_ref())
                         }
                         _ => (video.map(|v| backdrop::equirect(v.1)))
                             .unwrap_or_else(|| env::source(sky, &e.from)),
@@ -62,7 +86,11 @@ impl Renderer {
                     rebuilt = true;
                     built = true;
                 }
-                let to_key = e.mix.as_ref().map(|(to, _)| env::key(sky, to, e.size));
+                let to_key = e
+                    .mix
+                    .as_ref()
+                    .filter(|_| !blended)
+                    .map(|(to, _)| env::key(sky, to, e.size));
                 if self.env.to.as_ref().map(|c| c.key) != to_key {
                     self.env.to = e.mix.as_ref().zip(to_key).map(|((to, _), k)| {
                         let source = env::source(sky, to);
@@ -93,6 +121,7 @@ impl Renderer {
                             )
                         });
                         paired = true;
+                        backgrounds += 1;
                     }
                 }
                 let cube = self.env.cube.as_ref().expect("built above");
@@ -131,6 +160,7 @@ impl Renderer {
             self.rebind_lights(device);
         }
         self.counts.env_builds = self.env.prefilter.builds;
+        self.counts.env_prefilters = self.env.prefilter.builds - builds_before + backgrounds;
         self.counts.environment = (self.env.cube.as_ref()).map(|c| (c.key, c.fast, built, c.hash));
         self.counts.air = self.env.air.report;
         self.counts.air_sun = (scene.sky.as_ref())
