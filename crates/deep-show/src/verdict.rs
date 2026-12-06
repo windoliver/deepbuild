@@ -368,7 +368,7 @@ impl<'a> Hub<'a> {
                         row
                     }
                     _ => self.judge(
-                        &with_brief_sweeps(r, c.brief.as_ref()),
+                        &c.provenance_of(with_brief_sweeps(r, c.brief.as_ref())),
                         &docs,
                         missing,
                         &read,
@@ -1077,6 +1077,21 @@ impl<'a> Hub<'a> {
                             map.insert("planted".into(), json!(p));
                         }
                     }
+                    if kind == deep_logic::provenance::KIND {
+                        input["rebuilds"] = match (
+                            input["claim"]["repo"].as_str(),
+                            input["claim"]["commit"].as_str(),
+                        ) {
+                            (Some(repo), Some(commit)) => {
+                                deep_logic::provenance::readings(&checked.lowered, repo, commit)
+                            }
+                            _ => Value::Null,
+                        };
+                        let planted = self.scenario.logic_planted.as_ref();
+                        if planted.is_some_and(|p| p.provenance_passes_sourceless) {
+                            input["planted"] = json!("provenance_passes_sourceless");
+                        }
+                    }
                     if kind == MIX_LOUDNESS {
                         match self.media.mix_read.get(doc) {
                             Some(Ok(read)) => input["loudness"] = read.clone(),
@@ -1182,6 +1197,8 @@ impl<'a> Hub<'a> {
                     }
                     results.extend(out.results.into_iter().map(in_doc));
                     blocked.extend(out.blocked.into_iter().map(in_doc));
+                    refused.extend(out.refused.into_iter().map(in_doc));
+                    elsewhere.extend(out.inconclusive.into_iter().map(in_doc));
                 } else {
                     raised.extend(run_check(
                         self,
