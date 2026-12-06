@@ -1,4 +1,4 @@
 {
-  "crates/deep-scene3d-render/src/lib.rs": 8587,
-  "crates/deep-scene3d-render/src/scene3d.wgsl": 2845
+  "crates/deep-scene3d-render/src/lib.rs": 8564,
+  "crates/deep-scene3d-render/src/scene3d.wgsl": 2798
 }

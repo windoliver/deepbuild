@@ -2,7 +2,7 @@ use deep_canvas_scene3d::light::AlphaMode;
 use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::device::Device;
 
-use crate::{created, mesh_buffers, shadow_pipeline, Renderer, SHADOW_PASS};
+use crate::{created, mesh_buffers, shadow, Renderer, SHADOW_PASS};
 
 impl Renderer {
     #[doc(hidden)]
@@ -104,4 +104,44 @@ impl Renderer {
             self.names.push(name);
         }
     }
+}
+
+pub(crate) fn shadow_pipeline(
+    d: &deep_gpu::counted::Wgpu,
+    label: &str,
+    layout: &wgpu::PipelineLayout,
+    module: &wgpu::ShaderModule,
+    (vs, buffers): (&str, &[Option<wgpu::VertexBufferLayout>]),
+    fs: &str,
+) -> wgpu::RenderPipeline {
+    d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some(label),
+        layout: Some(layout),
+        vertex: wgpu::VertexState {
+            module,
+            entry_point: Some(vs),
+            compilation_options: Default::default(),
+            buffers,
+        },
+        primitive: wgpu::PrimitiveState {
+            unclipped_depth: d.features().contains(wgpu::Features::DEPTH_CLIP_CONTROL),
+            ..Default::default()
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: shadow::FORMAT,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Less),
+            stencil: Default::default(),
+            bias: Default::default(),
+        }),
+        multisample: Default::default(),
+        fragment: Some(wgpu::FragmentState {
+            module,
+            entry_point: Some(fs),
+            compilation_options: Default::default(),
+            targets: &[],
+        }),
+        multiview_mask: None,
+        cache: None,
+    })
 }

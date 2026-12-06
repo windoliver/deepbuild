@@ -69,7 +69,7 @@
   "crates/deep-scene3d-render/src/records.rs": 11,
   "crates/deep-scene3d-render/src/renderer.rs": 141,
   "crates/deep-scene3d-render/src/resolve.wgsl": 9,
-  "crates/deep-scene3d-render/src/scene3d.wgsl": 474,
+  "crates/deep-scene3d-render/src/scene3d.wgsl": 457,
   "crates/deep-scene3d-render/src/scene3d_labels_sky.wgsl": 27,
   "crates/deep-scene3d-render/src/sea.wgsl": 15,
   "crates/deep-scene3d-render/src/set.rs": 48,

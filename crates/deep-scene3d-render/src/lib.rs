@@ -17,6 +17,9 @@ pub mod captures;
 /// the opaque and mask-alpha casters', for the sun's maps and the local maps, each made the first
 /// time a frame casts that kind and named by its casters and maps; none before a kind casts with
 /// no pipeline yet (#2657). The planted warms_view_only's warm-up leaves them to the first frame.
+/// `shadow_pipeline` makes a shadow map's pipeline: the solids' vertex stage under a light's clip
+/// matrix, depth only, nearest the light kept, with what lies past its near and far planes clamped
+/// where the device can (`fs`, its fragment stage, only discards).
 mod casters;
 mod clear;
 pub mod clouds;
@@ -91,6 +94,7 @@ use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surf
 use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
+use crate::casters::shadow_pipeline;
 use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, passes as diag_passes, white, Diag, DiagCounts};
 use crate::lights_bind::lights_bind;
@@ -130,6 +134,7 @@ pub const FORWARD_FAR: f64 = 10_000.0;
 
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("side_passes.wgsl"),
     include_str!("lines.wgsl"),
     include_str!("cycle.wgsl"),
     include_str!("area.wgsl"),
@@ -1035,49 +1040,6 @@ pub(crate) fn target(
         format,
         blend,
         write_mask: wgpu::ColorWrites::ALL,
-    })
-}
-
-/// A shadow map's pipeline: the solids' vertex stage under a light's clip matrix, depth only,
-/// nearest the light kept, with what lies past its near and far planes clamped where the device
-/// can (`fs`, its fragment stage, only discards).
-pub(crate) fn shadow_pipeline(
-    d: &deep_gpu::counted::Wgpu,
-    label: &str,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    (vs, buffers): (&str, &[Option<wgpu::VertexBufferLayout>]),
-    fs: &str,
-) -> wgpu::RenderPipeline {
-    d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some(vs),
-            compilation_options: Default::default(),
-            buffers,
-        },
-        primitive: wgpu::PrimitiveState {
-            unclipped_depth: d.features().contains(wgpu::Features::DEPTH_CLIP_CONTROL),
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: shadow::FORMAT,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Less),
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(fs),
-            compilation_options: Default::default(),
-            targets: &[],
-        }),
-        multiview_mask: None,
-        cache: None,
     })
 }
 
@@ -3312,7 +3274,11 @@ impl Renderer {
             } else {
                 0
             }
-            | if self.planted.local.sun_acne { SUN_ACNE } else { 0 }
+            | if self.planted.local.sun_acne {
+                SUN_ACNE
+            } else {
+                0
+            }
             | self.planted.lobes;
         let mut u = LightsUniform {
             view: view.map(|v| v as f32),
@@ -3347,7 +3313,16 @@ impl Renderer {
                 }
                 _ => [self.locals.size as f32; 4],
             },
-            grid: [0.0, 0.0, 0.0, if self.planted.local.sun_dropped_grazing { 1.0 } else { 0.0 }],
+            grid: [
+                0.0,
+                0.0,
+                0.0,
+                if self.planted.local.sun_dropped_grazing {
+                    1.0
+                } else {
+                    0.0
+                },
+            ],
             locals: [LocalUniform::zeroed(); local::MAPS],
             items: [[[0.0; 4]; 6]; SHADED],
             answers: [[0.0; 4]; SHADED],

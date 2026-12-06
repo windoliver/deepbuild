@@ -57,6 +57,7 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
 /// The scene's module, in the order `SHADER` joins it.
 const SCENE: &[&str] = &[
     "scene3d.wgsl",
+    "side_passes.wgsl",
     "lines.wgsl",
     "cycle.wgsl",
     "area.wgsl",
