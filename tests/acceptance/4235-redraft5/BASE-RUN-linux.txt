@@ -1,0 +1,30 @@
+Base run at 0590d3c01b19b5c1234f5aa3fb9c933498ec9903, 2026-12-05T22:07:53Z, machine aarch64 Linux
+warning: patch `citationberg v0.7.0 (https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2)` was not used in the crate graph
+warning: patch `mitex-spec v0.2.7 (/tmp/i4826-1796506613/b/vendor/mitex-spec)` was not used in the crate graph
+warning: patch `mitex-spec-gen v0.2.7 (/tmp/i4826-1796506613/b/vendor/mitex-spec-gen)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+warning: unused import: `crate::slice_deprecation_note`
+ --> vendor/nalgebra/src/base/alias_slice.rs:4:5
+  |
+4 | use crate::slice_deprecation_note;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `nalgebra` (lib) generated 1 warning (run `cargo fix --lib -p nalgebra` to apply 1 suggestion)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.16s
+     Running tests/acceptance_4235_redraft5.rs (target/debug/deps/acceptance_4235_redraft5-a81b22f0948ccba1)
+
+running 1 test
+test acceptance_4235_redraft5::ac6_a_world_with_no_acceleration_output_bakes_the_merge_base_bytes ... fixture entry: aarch64-unknown-linux-gnu rustc 1.99.1 (58cf8f9c3 2026-10-13)
+bake key: 6713bdb3740c681cf69bfa0eb2746629dc2ae203367364a67d689ab8cbda25d8
+bake record bytes: 36067
+bake record sha256: 1449f808c848e55ee1707d2b42080b0b39dd74ca3a2d6a8a46e2af7ce14961fe
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+cargo exit 0
