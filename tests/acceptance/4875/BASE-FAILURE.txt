@@ -8,10 +8,10 @@ and its npm a clone of /opt/homebrew/lib/node_modules/npm), after `npm ci`, `npm
 
  × #4875.005d973d npm test passes with its one passing test counted when the hub runs on a Node laid out like Homebrew's
    AssertionError: the run could start npm: expected '/bin/sh: <tmp>/deep-check-run-…' not to contain 'Operation not permitted'
-   + /bin/sh: <tmp>/deep-check-run-01K4875A000001796520308926/bin/npm: Operation not permitted
+   + /bin/sh: <tmp>/deep-check-run-01K4875A000001796522059514/bin/npm: Operation not permitted
 
  × #4875.c6cea80e npm test passes while its test is refused the file of a package beside npm in the same node_modules
-   AssertionError: /bin/sh: <tmp>/deep-check-run-01K4875A000001796520305830/bin/npm: Operation not permitted
+   AssertionError: /bin/sh: <tmp>/deep-check-run-01K4875A000001796522054022/bin/npm: Operation not permitted
    - [ "passed", 2, null ]
    + [ "uncounted", 0, "evidence altered reads" ]
 
@@ -28,4 +28,5 @@ The planted wrong program of #4875.c6cea80e, a run that also reads the parent of
    - []
    + [ "the neighbour of npm is refused: Missing expected exception." ]
 
-Under it npm starts (no "Operation not permitted"), and the test that reads the neighbour's secret.txt reads it.
+Under it npm starts and #4875.005d973d passes ("Tests  1 failed | 1 passed (2)"), while the test that reads the
+neighbour's secret.txt reads it.
