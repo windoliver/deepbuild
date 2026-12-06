@@ -541,7 +541,18 @@ impl RecordReader {
             .to_string();
         let mut seeded = false;
         if start != self.view.start {
-            let inbox = client.call("inbox.read", json!({}))?;
+            let mut inbox = client.call("inbox.read", json!({}))?;
+            while let Some(next) = open_asks_left(&inbox) {
+                let page = client.call("inbox.read", json!({ "page": next }))?;
+                for key in ["asks", "rows"] {
+                    if let (Some(held), Some(more)) =
+                        (inbox[key].as_array_mut(), page[key].as_array())
+                    {
+                        held.extend(more.iter().cloned());
+                    }
+                }
+                inbox["next"] = page["next"].clone();
+            }
             // A hub that builds the list's rows (#1463) gives the open asks' rows with the read: the views draw them
             // until the record before the read is folded, so Needs you never waits on the history (#2026).
             let rows = inbox["rows"].as_array().filter(|_| self.folds);
@@ -965,6 +976,17 @@ pub fn call(method: &str, params: Value) -> Option<Value> {
         Some(Source::Hub(reader)) => reader.client.as_mut()?.call(method, params).ok(),
         _ => None,
     })
+}
+
+fn open_asks_left(inbox: &Value) -> Option<String> {
+    let last_open = inbox["asks"]
+        .as_array()
+        .and_then(|asks| asks.last())
+        .is_some_and(|ask| ask["closed_at"].is_null());
+    inbox["next"]
+        .as_str()
+        .filter(|_| last_open)
+        .map(str::to_owned)
 }
 
 /// A row's page was open a second while you were present (#1461): the hub marks it read in every reader, off the main

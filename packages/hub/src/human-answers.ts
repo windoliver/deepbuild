@@ -9,7 +9,7 @@ import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { type RecordStore } from '@deepbuild/record';
 import { type Checkouts } from '@deepbuild/gate';
 
-import { listRows } from './rows.js';
+import { listRows, type Placed } from './rows.js';
 import type { HubCanvas } from './hub-canvas.js';
 
 import { dropKept, syncRejected } from './memory.js';
@@ -40,6 +40,9 @@ import { about, sinceView } from './receipts.js';
 
 /** The events that close or open an ask itself, as its table names them (ask.machine@1): what an undo from a view can't go past. */
 const REACHED = new Set(['shown', 'later', 'folded']);
+const OPEN_CURSOR = 'open:';
+const OPEN_BATCH = 50;
+const OPEN_PAGE_BYTES = 64 * 1024;
 const ASK_MOVES = ['ask.answered', 'ask.defaulted', 'default.undone', 'ask.cancelled', 'ask.escalated', 'ask.moot', 'ask.superseded', 'ask.unanswerable'];
 
 interface HumanAnswersOptions {
@@ -80,9 +83,9 @@ export class HumanAnswers {
   }
 
   /**
-   * The asks as a phone can afford them (#1576), with each one's question and options: every open ask, then the 25 newest
-   * settled, by when each settled; `rest`, the older settled asks no page has held, and `next`, the cursor whose `page`
-   * reads them, 25 at a time. `deep inbox` lists the open ones.
+   * The asks as a phone can afford them (#1576), with question and options: the open asks that fit `OPEN_PAGE_BYTES` of
+   * asks and rows, then, with none left, the 25 newest settled; `rest`, the older settled asks no page held; `next`, whose
+   * `page` reads the open asks left, then the settled 25 at a time, as `deep inbox` and the app follow it.
    */
   async inbox(params: Obj = {}, person?: string): Promise<Obj> {
     const viewer = person ?? OWNER;
@@ -91,22 +94,13 @@ export class HumanAnswers {
       if (this.options.settings.plant === 'notify-first-as-ask' && r.outcome === 'answered' && r.handed.some((h) => h.by === viewer)) return { ...r, status: 'shown' as const, closed_at: null };
       return away ? { ...r, status: 'closed' as const, outcome: 'handed', closed_at: away.at } : r;
     }).filter((r) => person === undefined || (r.routes.includes(person) && (r.closed_at !== null || REACHED.has(r.status))));
-    const from = params.page === undefined ? undefined : cursorAt(params.page);
-    const older = all.filter((r) => r.closed_at !== null && (!from || r.closed_at < from.at || (r.closed_at === from.at && r.ask < from.id)))
-      .sort((a, b) => b.closed_at! - a.closed_at! || (a.ask < b.ask ? 1 : -1));
-    const settled = older.slice(0, SETTLED_PAGE);
-    const page = [...(from ? [] : all.filter((r) => r.closed_at === null)), ...settled];
-    const last = settled.at(-1);
-    const rest = older.length - settled.length;
+    const afterOpen = typeof params.page === 'string' && params.page.startsWith(OPEN_CURSOR) ? params.page.slice(OPEN_CURSOR.length) : undefined;
+    const from = params.page === undefined || afterOpen !== undefined ? undefined : cursorAt(params.page);
+    const open = from ? [] : all.filter((r) => r.closed_at === null);
+    const shownLast = afterOpen === undefined ? -1 : open.findIndex((r) => r.ask === afterOpen);
+    const later = afterOpen === undefined ? -1 : open.findIndex((r) => r.ask > afterOpen);
+    const resumed = afterOpen === undefined ? 0 : shownLast >= 0 ? shownLast + 1 : later >= 0 ? later : open.length;
     const raw: RecordStore['raw'] = (sql, values) => this.options.services.record.raw(sql, values);
-    const ids = JSON.stringify(page.map((r) => r.ask.slice(4)));
-    // The planted wrong program reads each ask on the page with a query of its own.
-    if (this.options.settings.plant === 'query-per-row') for (const r of page) await raw('SELECT id FROM asks WHERE id = ?', [r.ask.slice(4)]);
-    const rows = (await raw('SELECT id, question, options FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null }[];
-    const texts = new Map(rows.map((r) => [r.id, r]));
-    // What each decision answered, for the asks it decided for you (#27).
-    const decided = JSON.stringify(page.flatMap((r) => (r.decision ? [r.decision.slice('decision:'.length)] : [])));
-    const saved = new Map(((await raw('SELECT id, answer FROM decisions WHERE id IN (SELECT value FROM json_each(?))', [decided])) as { id: string; answer: string | null }[]).map((d) => [`decision:${d.id}`, d.answer === null ? null : JSON.parse(d.answer) as string]));
     // An authority ask's plan, by the digest an approval binds: what `deep inbox` shows before you answer (#69).
     // The first the core proposed for each ask, as the asks core holds it; an agent's plan.proposed binds nothing.
     const plans = (await raw("SELECT data FROM events WHERE kind = 'plan.proposed' AND writer = 'core' ORDER BY log_pos")) as { data: string }[];
@@ -115,21 +109,56 @@ export class HumanAnswers {
       const d = JSON.parse(data) as { ask: string; hash: string; steps: unknown };
       if (!planOf.has(d.ask)) planOf.set(d.ask, { hash: d.hash, steps: d.steps });
     }
-    return {
-      asks: page.map((row) => {
+    type Listed = (typeof all)[number];
+    const shown = async (batch: Listed[]): Promise<{ ask: Obj; rows: Placed[] }[]> => {
+      const ids = JSON.stringify(batch.map((r) => r.ask.slice(4)));
+      // The planted wrong program reads each ask on the page with a query of its own.
+      if (this.options.settings.plant === 'query-per-row') for (const r of batch) await raw('SELECT id FROM asks WHERE id = ?', [r.ask.slice(4)]);
+      const texts = new Map(((await raw('SELECT id, question, options FROM asks WHERE id IN (SELECT value FROM json_each(?))', [ids])) as { id: string; question: string | null; options: string | null }[]).map((r) => [r.id, r]));
+      // What each decision answered, for the asks it decided for you (#27).
+      const decided = JSON.stringify(batch.flatMap((r) => (r.decision ? [r.decision.slice('decision:'.length)] : [])));
+      const saved = new Map(((await raw('SELECT id, answer FROM decisions WHERE id IN (SELECT value FROM json_each(?))', [decided])) as { id: string; answer: string | null }[]).map((d) => [`decision:${d.id}`, d.answer === null ? null : JSON.parse(d.answer) as string]));
+      // The open asks' rows, as every reader of the list holds them (#1463); a handed-on ask's row isn't yours.
+      const rowsOf = new Map<string, Placed[]>();
+      for (const p of await listRows((q, values) => raw(q, values), batch.filter((r) => r.outcome !== 'handed').map((r) => r.ask))) rowsOf.set(p.row.id, [...(rowsOf.get(p.row.id) ?? []), p]);
+      return batch.map((row) => {
         const text = texts.get(row.ask.slice(4));
         const url = this.options.settings.plant === 'link-from-agent-url' ? /https?:\/\/\S+/.exec(text?.question ?? '')?.[0] : undefined;
         const opens = row.kind === 'unblock' && text?.question ? opensOf(text.question, signInCommands()) : undefined;
         return {
-          ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: text?.options ? (JSON.parse(text.options) as { id: string }[]).map((o) => o.id) : [], plan: planOf.get(row.ask) ?? null,
-          ...(row.outcome === 'decided_for_you' && row.decision ? { answer: saved.get(row.decision) ?? null } : {}),
+          ask: {
+            ...row, ...(opens ? { opens } : {}), ...(url ? { link: url } : {}), question: text?.question ?? '', options: text?.options ? (JSON.parse(text.options) as { id: string }[]).map((o) => o.id) : [], plan: planOf.get(row.ask) ?? null,
+            ...(row.outcome === 'decided_for_you' && row.decision ? { answer: saved.get(row.decision) ?? null } : {}),
+          },
+          rows: rowsOf.get(row.ask) ?? [],
         };
-      }),
-      rest, next: rest && last ? cursorOf(last.closed_at!, last.ask) : null,
+      });
+    };
+    const page: { ask: Obj; rows: Placed[] }[] = [];
+    let bytes = 0;
+    let at = resumed;
+    for (let full = false; !full && at < open.length;) {
+      for (const one of await shown(open.slice(at, at + OPEN_BATCH))) {
+        const size = Buffer.byteLength(JSON.stringify(one.ask)) + Buffer.byteLength(JSON.stringify(one.rows.map((p) => p.row)));
+        if (page.length && bytes + size > OPEN_PAGE_BYTES) { full = true; break; }
+        page.push(one);
+        bytes += size;
+        at++;
+      }
+    }
+    const openLeft = at < open.length;
+    const older = openLeft ? [] : all.filter((r) => r.closed_at !== null && (!from || r.closed_at < from.at || (r.closed_at === from.at && r.ask < from.id)))
+      .sort((a, b) => b.closed_at! - a.closed_at! || (a.ask < b.ask ? 1 : -1));
+    const settled = older.slice(0, SETTLED_PAGE);
+    page.push(...(await shown(settled)));
+    const last = settled.at(-1);
+    const rest = openLeft ? all.filter((r) => r.closed_at !== null).length : older.length - settled.length;
+    return {
+      asks: page.map((p) => p.ask),
+      rest, next: openLeft ? `${OPEN_CURSOR}${String(open[at - 1]!.ask)}` : rest && last ? cursorOf(last.closed_at!, last.ask) : null,
       // Permissions you said yes to in the terminal, offered back as decisions to save: never asks (#23).
       offers: person === undefined ? await this.options.delivery().openOffers() : [],
-      // The open asks' rows, as every reader of the list holds them (#1463).
-      rows: (await listRows((q, values) => raw(q, values), true)).filter((p) => !all.some((r) => r.ask === p.row.id && r.outcome === 'handed') && (person === undefined || all.some((r) => r.ask === p.row.id))).map((p) => p.row) as unknown as Obj[],
+      rows: page.flatMap((p) => p.rows).sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : a.row.id < b.row.id ? -1 : 1)).map((p) => p.row) as unknown as Obj[],
     };
   }
 

@@ -1,0 +1,101 @@
+import net from 'node:net';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { openRecord, ulid } from '@deepbuild/record';
+import { expect, it } from 'vitest';
+import { deep, withHub } from './hub.js';
+
+type Line = Record<string, any>;
+const OPEN = 300;
+const PAGE_BYTES = 64 * 1024;
+const DAY = 86_400_000;
+const bytesOf = (page: Line) => Buffer.byteLength(JSON.stringify(page.asks)) + Buffer.byteLength(JSON.stringify(page.rows));
+
+async function seedOpenAsks(ledger: string): Promise<string[]> {
+  const now = Date.now();
+  let clock = now - DAY;
+  const record = await openRecord({ path: ledger, now: () => clock });
+  const sessions = Array.from({ length: 30 }, (_, k) => ulid(now - DAY + k));
+  const handles: string[] = [];
+  for (const [k, session] of sessions.entries()) {
+    clock = now - DAY + 1000 + k;
+    await record.append({ writer: 'hook', actor: 'you', scope: 'you', session, agent: 'claude-code' }, { v: 1, id: ulid(clock), kind: 'session.start', ts: clock, data: { agent: 'claude-code', worktree: `/work/w${k}`, branch: `b${k}`, thread: `t${k}` } });
+  }
+  for (let n = 0; n < OPEN; n++) {
+    clock = now - DAY + 60_000 + n * 1000;
+    const id = ulid(clock);
+    handles.push(`ask:${id}`);
+    await record.append({ writer: 'core', actor: 'you', scope: 'you', session: sessions[n % sessions.length]! }, {
+      v: 6, id, kind: 'ask.created', ts: clock,
+      data: {
+        kind: 'authority', may_answer: 'trusted_path', question: `Approve a budget of $4.00 for task:item${n}?`,
+        options: [{ id: 'approve', label: 'Approve $4.00', decision: 'allow' }, { id: 'decline', label: 'Do not fund it', decision: 'deny' }],
+        recommended: null, deadline: now + 120 * DAY, fallback: 'you', default: 'decline', provisional: false, owner: 'you',
+        key: `${String(n).padStart(8, '0')}`.padEnd(64, 'b'),
+        pinned_to: { kind: 'commit', ref: '1b9d9ab15d6372fa7f019e1632f27774fd80212a' },
+        action: { kind: 'budget.issue', scope: { kind: 'issue', ref: `task:item${n}` }, runs: 1, cap_usd: 4, ends: now + 120 * DAY },
+      },
+    });
+  }
+  await record.sync();
+  await record.close();
+  return handles;
+}
+
+async function asCli(root: string): Promise<{ call: (method: string, params: Line) => Promise<Line>; close: () => void }> {
+  const sock = net.connect(join(root, 'hub.sock'));
+  const lines: Line[] = [];
+  const waiting = new Set<() => void>();
+  createInterface({ input: sock }).on('line', (raw) => { lines.push(JSON.parse(raw)); for (const look of [...waiting]) look(); });
+  const until = <T>(pick: () => T | undefined): Promise<T> => new Promise((resolve) => {
+    const look = () => { const found = pick(); if (found) { waiting.delete(look); resolve(found); } };
+    waiting.add(look);
+    look();
+  });
+  await until(() => lines[0]);
+  sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token: readFileSync(join(root, 'control.token'), 'utf8').trim() })}\n`);
+  await until(() => lines.find((l) => l.role));
+  let n = 0;
+  return {
+    call: async (method, params) => {
+      const id = `c${++n}`;
+      sock.write(`${JSON.stringify({ v: 1, id, method, params })}\n`);
+      const reply = await until(() => lines.find((l) => l.id === id));
+      if (!reply.result) throw Error(`${method} was refused: ${JSON.stringify(reply.error)}`);
+      return reply.result;
+    },
+    close: () => { waiting.clear(); sock.destroy(); },
+  };
+}
+
+it('inbox.read pages a record of 300 open asks within 64 KiB of asks and rows a page, and both its pages and deep inbox reach every open ask once', async () => {
+  await withHub(async (root, home, hub) => {
+    let handles: string[] = [];
+    await hub.restart({}, async () => { handles = await seedOpenAsks(join(root, 'ledger.db')); });
+    const cli = await asCli(root);
+    try {
+      let first = await cli.call('inbox.read', {});
+      for (let tries = 0; first.rows.length < first.asks.length && tries < 100; tries++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        first = await cli.call('inbox.read', {});
+      }
+      const pages = [first];
+      while (typeof pages.at(-1)!.next === 'string' && pages.length < 100) pages.push(await cli.call('inbox.read', { page: pages.at(-1)!.next }));
+      for (const [i, page] of pages.entries()) {
+        expect(bytesOf(page), `page ${i + 1} holds ${page.asks.length} asks and ${page.rows.length} rows`).toBeLessThanOrEqual(PAGE_BYTES);
+        const onPage = new Set(page.asks.map((a: Line) => a.ask));
+        expect(page.rows.filter((r: Line) => !onPage.has(r.id)).map((r: Line) => r.id), `page ${i + 1}'s rows are its own asks' rows`).toEqual([]);
+      }
+      const seen = pages.flatMap((p) => p.asks.map((a: Line) => String(a.ask)));
+      expect(seen.length, 'each open ask is on one page').toBe(new Set(seen).size);
+      expect(new Set(seen)).toEqual(new Set(handles));
+      expect(pages.flatMap((p) => p.rows.map((r: Line) => String(r.id))).sort()).toEqual([...handles].sort());
+    } finally {
+      cli.close();
+    }
+    const listed = await deep(home, home, ['inbox']);
+    expect(listed.code, listed.stderr).toBe(0);
+    expect(handles.filter((h) => !listed.stdout.includes(h)), 'deep inbox lists every open ask').toEqual([]);
+  });
+}, 300_000);
