@@ -12,7 +12,7 @@
   "crates/deep-canvas-effects/src/fx.rs": 20,
   "crates/deep-canvas-effects/src/graph.rs": 152,
   "crates/deep-canvas-effects/src/graph/read.rs": 14,
-  "crates/deep-canvas-effects/src/interp.rs": 67,
+  "crates/deep-canvas-effects/src/interp.rs": 59,
   "crates/deep-canvas-effects/src/interp/inputs.rs": 6,
   "crates/deep-canvas-effects/src/lib.rs": 8,
   "crates/deep-canvas-effects/src/look_finish.rs": 9,
