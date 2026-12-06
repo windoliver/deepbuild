@@ -16,6 +16,7 @@ use deep_gpu::device::Device;
 use crate::shadow::{self, LocalMap, FORMAT};
 
 pub use deep_canvas_scene3d::module::LOCAL_SHADOW_PASS as PASS;
+pub const TIMED: &str = "scene3d.shadow_local";
 /// The most shadowed local lights a frame holds under the fixed rule: four cubes and eight spots.
 pub const SLOTS: usize = 12;
 /// The most a frame's lights uniform holds: every shaded key light, under tiles (#2034).
@@ -272,6 +273,10 @@ pub fn bytes(scene: &Scene) -> u64 {
 }
 
 impl Locals {
+    pub fn label(&self, slot: usize) -> &str {
+        &self.labels[slot]
+    }
+
     /// This frame's maps from the policy's `kept` local lights, with each one's key; true when the
     /// texture must be made again for them. `tiled`: they're shadow tiles (#2034).
     pub fn prepare(
@@ -574,10 +579,22 @@ impl Locals {
     /// slot order, each tile's rows top-down, each texel's bytes as stored; none outside tiles or
     /// on a backend with no pixels. Depth copies take the whole atlas, so it is read once.
     pub fn texels(&self, device: &Device) -> Vec<(String, Vec<u8>)> {
-        let Some((_, views)) = self.texture.as_ref().filter(|_| self.tiled.is_some()) else {
+        let Some((_, views)) = self.texture.as_ref() else {
             return Vec::new();
         };
         let texel = FORMAT.block_copy_size(None).unwrap_or(4) as usize;
+        if self.tiled.is_none() {
+            let Some(texture) = views.first().map(|v| v.texture()) else {
+                return Vec::new();
+            };
+            let read = |layer| crate::read_layer(device, texture, [0, layer], [self.size; 2], texel as u32);
+            return (self.list.iter().zip(&self.labels))
+                .filter_map(|(m, id)| {
+                    let faces = m.map.faces.iter().map(|&(offset, _)| read(m.first + offset));
+                    Some((id.clone(), faces.collect::<Option<Vec<_>>>()?.concat()))
+                })
+                .collect();
+        }
         let Some(atlas) = views
             .first()
             .and_then(|v| crate::read_texture(device, v.texture(), [ATLAS, ATLAS], texel as u32))
@@ -624,7 +641,7 @@ impl Locals {
 
 impl crate::Renderer {
     /// [`Locals::texels`] for the frame just drawn, by light ID (#2034).
-    pub fn tile_texels(&self, device: &Device) -> Vec<(String, Vec<u8>)> {
+    pub fn map_texels(&self, device: &Device) -> Vec<(String, Vec<u8>)> {
         self.locals.texels(device)
     }
 }
