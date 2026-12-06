@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times the release deep-gpu's GPU ms a frame at 1080p with a terrain plate's horizon table read against the same plate without one, five runs after a warm-up, judged by scripts/benchmark.mjs judgeLimit on each run's idle cores on a reference Mac", "timed": ["budget.test.ts"] }
