@@ -1,5 +1,5 @@
 //! The core's mip step (issue #483; canvas primitives: Operator output): a compute texture output
-//! with `mips: true` gets its whole chain after its operator's dispatch, each level a 2 × 2 box of
+//! with `mips: true` gets its whole chain after its operator's dispatch, each level the area mean of
 //! the one above, recorded with the output, so it is made again exactly when the output is.
 
 use deep_gpu::degradations::Pipelined as _;

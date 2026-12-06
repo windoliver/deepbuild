@@ -71,18 +71,39 @@ impl Image {
         out
     }
 
-    /// The next mip down: each texel the 2 × 2 box mean of the four above it, the last row or
-    /// column clamped where the size is odd (the core's mip step).
+    /// The next mip down: each texel the area mean of those above it, a 2 × 2 box where both sides
+    /// halve evenly, else three taps along each odd side (the core's mip step).
     pub fn half(&self) -> Image {
         let (w, h) = ((self.w / 2).max(1), (self.h / 2).max(1));
         let mut out = Image::new(w, h);
+        let odd = (self.w == 2 * w + 1, self.h == 2 * h + 1);
+        let taps = |i: u32, n: u32, odd: bool| {
+            if odd {
+                let d = f64::from(2 * n + 1);
+                [f64::from(n - i) / d, f64::from(n) / d, f64::from(i + 1) / d]
+            } else {
+                [0.5, 0.5, 0.0]
+            }
+        };
         for y in 0..h {
             for x in 0..w {
                 let mut c = [0.0; 4];
-                for k in 0..4 {
-                    let p = self.at(i64::from(2 * x + (k & 1)), i64::from(2 * y + (k >> 1)));
-                    for i in 0..4 {
-                        c[i] += p[i] * 0.25;
+                if odd == (false, false) {
+                    for k in 0..4 {
+                        let p = self.at(i64::from(2 * x + (k & 1)), i64::from(2 * y + (k >> 1)));
+                        for i in 0..4 {
+                            c[i] += p[i] * 0.25;
+                        }
+                    }
+                } else {
+                    let (wx, wy) = (taps(x, w, odd.0), taps(y, h, odd.1));
+                    for (dy, ky) in (0..3).zip(wy) {
+                        for (dx, kx) in (0..3).zip(wx) {
+                            let p = self.at(i64::from(2 * x + dx), i64::from(2 * y + dy));
+                            for i in 0..4 {
+                                c[i] += p[i] * kx * ky;
+                            }
+                        }
                     }
                 }
                 out.px[(y * w + x) as usize] = c;
