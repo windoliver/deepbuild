@@ -146,6 +146,7 @@ const SHADER: &str = concat!(
     include_str!("colored.wgsl"),
     include_str!("cycle.wgsl"),
     include_str!("area.wgsl"),
+    include_str!("light_fn.wgsl"),
     include_str!("scene3d_labels_sky.wgsl"),
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
@@ -296,7 +297,6 @@ impl OutlineDraw {
 pub trait After: Send {
     /// The passes it adds to the frame, each into its place, for the frame's plan.
     fn passes(&self) -> Vec<Pass>;
-    /// The passes' encodes, in frame order.
     fn jobs(&mut self, device: &Device, frame: &AfterFrame<'_>) -> Vec<(String, Job)>;
     /// What it draws over the finished frame this frame, premultiplied RGBA at the frame's size:
     /// the finish leaves those pixels undithered (#418: deband never touches status colors or
@@ -316,7 +316,6 @@ pub trait Post: Send {
     fn passes(&self) -> Vec<Pass> {
         Vec::new()
     }
-    /// Whether this frame draws the key light's shadow map.
     fn shadows(&self) -> bool;
     /// The passes' encodes, in frame order, and the linear target the output pass reads in place
     /// of the geometry's.
@@ -1380,7 +1379,6 @@ struct Cascaded {
     /// What each cascade's drawn layer was made from: the sun's direction, its snapped
     /// projection, and every caster inside it.
     keys: [Option<u64>; 4],
-    /// This frame's cascades, and the ones to draw.
     list: Vec<shadow::Cascade>,
     stale: Vec<usize>,
     fade: bool,
@@ -1837,17 +1835,14 @@ impl Families {
 }
 
 impl Renderer {
-    /// Render pipelines it compiled so far.
     pub fn pipelines(&self) -> u32 {
         self.compiled
     }
 
-    /// The material operators' pipelines it holds (#432).
     pub fn material_ops(&self) -> usize {
         self.materials.values().filter(|m| m.is_ok()).count()
     }
 
-    /// Each pipeline it compiled so far, by name (#854).
     pub fn compiled_names(&self) -> &[&'static str] {
         &self.names
     }
@@ -2562,7 +2557,6 @@ impl Renderer {
         self.epoch
     }
 
-    /// Each pick ID with the item it stands for.
     pub fn picks(&self) -> &BTreeMap<String, u32> {
         &self.picks
     }
@@ -2818,7 +2812,6 @@ impl Renderer {
         self.internal_size(self.size)
     }
 
-    /// The internal size a frame of `size` draws at.
     pub fn internal_size(&self, size: [u32; 2]) -> [u32; 2] {
         if self.surface.scale != 1.0 && (self.upscale.is_some() || self.history) {
             surface::scaled(size, self.surface.scale)
@@ -3255,7 +3248,7 @@ impl Renderer {
             }),
             {
                 let up = l.area.map_or(l.axes[1], |a| a.up);
-                v4(up, table.map_or(0.0, |t| f64::from(t.layer) + 1.0))
+                v4(up, local::table_layers(l))
             },
         ]
     }
@@ -3539,7 +3532,6 @@ impl Renderer {
         self.next_generation = next;
     }
 
-    /// Builds `shape`'s unit mesh the first time a batch draws one.
     fn mesh(&mut self, device: &Device, shape: Shape) {
         if !self.meshes.touch(&shape) {
             let mesh = Mesh::build(device, shape);
@@ -3670,7 +3662,7 @@ impl Renderer {
                         );
                     }
                 }
-                if matches!(self.materials.get(&key), Some(Ok(m)) if m.range.is_some()) {
+                if matches!(self.materials.get(&key), Some(Ok(m)) if m.reports()) {
                     self.answering.insert(key, (o.id.clone(), o.t));
                 }
                 return key;
@@ -4380,7 +4372,6 @@ impl Renderer {
         self.motion.target_rows()
     }
 
-    /// A core target's view this frame, by its output's name (#431).
     pub fn core_target(&self, name: &str) -> Option<&wgpu::TextureView> {
         match name {
             "velocity" => self.core.velocity.as_ref().map(|t| &t.view),
@@ -4520,6 +4511,7 @@ impl Renderer {
             || scene.mirror.is_some()
             || scene.water.is_some()
             || !scene.probes.is_empty()
+            || set::shows(self.batches.values().flat_map(|b| b.solids.values()))
         {
             return self.prepare_placed(device, scene, look, false);
         }
@@ -4569,7 +4561,7 @@ impl Renderer {
             };
             let tie = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             if let Some(set) = batch.solids.get_mut(&set_key) {
-                let record = solid_record(
+                let mut record = solid_record(
                     s,
                     pick,
                     tie,
@@ -4577,6 +4569,7 @@ impl Renderer {
                     set_key.1 & MAPS_INDEX != 0,
                     lobe,
                 );
+                op::clock(&self.materials, set_key.2, &mut record.op);
                 set.write(
                     device,
                     at as usize,
@@ -5746,6 +5739,7 @@ impl Renderer {
                 slot.0 .1 & MAPS_INDEX != 0,
                 adjust,
             );
+            op::clock(&self.materials, slot.0 .2, &mut record.op);
             if self.planted.colored.has("colored_into_depth") && colored::colors(s) {
                 record.flags &= !NO_CAST;
             }
@@ -5797,7 +5791,8 @@ impl Renderer {
             if slot.0 .3 != 0 {
                 set.elements.push(s.row);
             }
-            if self.cpu_cull {
+            set.grown = op::grows(&self.materials, slot.0 .2, &self.planted);
+            if self.cpu_cull || set.grown.is_some() {
                 set.models.push(s.model);
             }
             // The planted wrong program writes an element's place in its draw as its ID.
@@ -6052,6 +6047,8 @@ impl Renderer {
         // The draw key: each draw's pipeline, the buffers and bind groups it binds by resource,
         // and its counts. The values written into those buffers never enter it.
         batch.next_key.clear();
+        let view = cull::column_major(&scene.camera.clip(Depth::Reversed));
+        batch.solids.values_mut().for_each(|set| set.show(&view));
         if !batch.solids.is_empty() {
             batch.next_key.extend([20, self.ao.generation]);
         }
@@ -6066,6 +6063,7 @@ impl Renderer {
                 u64::from(set.cull.as_ref().is_some_and(cull::Culled::from_output)),
                 u64::from(set.cull.is_some()),
             ]);
+            batch.next_key.extend(set.shown_key());
         }
         for (family, set) in [(10, &batch.lines), (11, &batch.points), (12, &batch.labels)] {
             if set.len() > 0 {
@@ -6135,9 +6133,8 @@ impl Renderer {
         remade
     }
 
-    /// After a frame (#485): each material operator whose light response returned a negative or
-    /// non-finite value, read back from its flag, into this frame's counts once per operator and
-    /// time.
+    /// After a frame, into its counts: a light response's negative or non-finite value (#485),
+    /// once per operator and time, and a vertex offset clamped to its offset_max (#487).
     pub fn check_responses(&mut self, device: &Device) {
         for (key, (id, t)) in &self.answering {
             let Some(Ok(m)) = self.materials.get(key) else {
@@ -6146,6 +6143,9 @@ impl Renderer {
             if m.range_raised(device) && self.raised.get(id) != Some(&t.to_bits()) {
                 self.raised.insert(id.clone(), t.to_bits());
                 self.counts.light_response_range.push((id.clone(), *t));
+            }
+            if m.clamped_raised(device) {
+                self.counts.offset_clamped.push((id.clone(), *t));
             }
         }
     }
@@ -6369,7 +6369,7 @@ impl Renderer {
             enc.set_vertex_buffer(0, mesh.vertices.slice(..));
             enc.set_vertex_buffer(1, buffer.slice(..));
             enc.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-            enc.draw_indexed(0..mesh.count, 0, 0..set.len());
+            set.draw(&mut enc, mesh.count);
         }
         if let Some(buffer) = &batch.clear.buffer {
             for (k, ((shape, maps), kind)) in batch.clear_draws.iter().enumerate() {
@@ -6704,7 +6704,6 @@ impl Renderer {
         }
     }
 
-    /// The key light's shadow map: the solids of every batch drawn depth-only from the light.
     /// The key light's shadow map, made the first time a frame draws it.
     fn shadow_view(&mut self, device: &Device) -> wgpu::TextureView {
         self.shadow
@@ -6791,7 +6790,7 @@ impl Renderer {
         draws
     }
 
-    /// The pipeline and maps a material operator casts through when it cuts its coverage (#446).
+    /// The pipeline and maps a material operator casts through when it cuts or moves it (#446).
     fn shadow_cut(
         &self,
         op: u64,
@@ -8077,7 +8076,6 @@ impl Renderer {
         }
     }
 
-    /// The puffs' draw this frame, when it has any (#422).
     fn puff_draw(&self) -> Option<PuffDraw> {
         let (buffer, count) = self.puffs.clone().filter(|p| p.1 > 0)?;
         let p = self.puff_pipeline.clone()?;
