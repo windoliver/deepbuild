@@ -17,7 +17,7 @@ import { scrubValues } from '@deepbuild/evidence';
 import { after, badDeadline, READ_BOUND_MS, REPORT_SIGNAL, type Exit, type Host, type ProcessReading } from '@deepbuild/supervisor';
 import { segmentsOf } from '@deepbuild/gate';
 import { isControl, plantControls, removeControls, unheld, type Control } from './controls.js';
-import { listSource, unrun, type Listed } from './listing.js';
+import { listSource, Unbuilt, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
 import { reportsIn, standingOf } from './standing.js';
@@ -526,6 +526,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     } catch (error) {
       const why = `evidence unreadable: ${error instanceof Error ? error.message : String(error)}`;
       if (cause !== 'exit') return done(cause === 'deadline' ? 'overran' : 'stopped', { ...ended, evidence: [...ended.evidence, why] }, []);
+      if (error instanceof Unbuilt) return done('missing', { ...ended, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: null, assertion: false, message: error.message }] }, []);
       return done('uncounted', { ...ended, mask: 'evidence altered report', evidence: [...ended.evidence, why] }, []);
     }
   } finally {

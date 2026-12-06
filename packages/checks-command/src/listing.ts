@@ -24,6 +24,7 @@ const listings = new Map<string, { source: string; result: Listed[] }>();
 const LISTINGS = 1024;
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 const PROGRAM = process.platform === 'win32' ? 'deep-js-list.exe' : 'deep-js-list';
+export class Unbuilt extends Error { }
 
 function program(): string {
   const beside = fileURLToPath(new URL(`./${PROGRAM}`, import.meta.url));
@@ -43,7 +44,9 @@ let lister: { child: ChildProcessWithoutNullStreams; asked: Asked[]; held: strin
 
 function started(): NonNullable<typeof lister> {
   if (lister) return lister;
-  const child = spawn(program(), [], { stdio: ['pipe', 'pipe', 'pipe'] });
+  let path: string;
+  try { path = program(); } catch (error) { throw new Unbuilt((error as Error).message); }
+  const child = spawn(path, [], { stdio: ['pipe', 'pipe', 'pipe'] });
   const own = { child, asked: [] as Asked[], held: '' };
   let said = '';
   const end = (error: Error): void => {

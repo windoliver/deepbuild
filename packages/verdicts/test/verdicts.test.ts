@@ -581,6 +581,14 @@ describe('wording a person reads', () => {
     expect(v.outcome).toBe('pending');
     expect(v.reasons.join('\n')).not.toMatch(/merge base/);
   });
+  it('a fix check whose run a program this machine lacks kept from its base run is BLOCKED naming the program, not INVALID for want of a base run (#4876)', () => {
+    const c = check('fix');
+    const cause = 'no deep-js-list is built under ~/repo/target; run cargo build -p deep-js-list first';
+    const v = verdict(claim({ requirements: [fixReq], checks: [c], runs: [run(c, 'missing', { missing: { cause, owner: 'you', since: 0 } })] }));
+    expect(v.outcome).toBe('BLOCKED');
+    expect(v.reasons).toContain(`fix: missing ${cause}, owner you`);
+    expect(v.reasons.join('\n')).not.toMatch(/merge base/);
+  });
   it('a requirement no check covers at its depth reads as a sentence', () => {
     const c = check('unit');
     const deep = verdict(claim({ requirements: [{ req: REQ, depth: 'journey', oracle: 'code', on_base: 'passes' }], checks: [c], runs: [run(c, 'passed')] }));

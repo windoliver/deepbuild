@@ -1,0 +1,6 @@
+kit=1
+FAIL seeded-bug twin: BLOCKED — .deepbuild/checks/cart.sh: missing no deep-js-list is built under ~/dev/claude-worktrees/doneright/github-issue-4876-5243ba/target; run cargo build -p deep-js-list first, owner you
+PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+FAIL gate@1: 1 cases
+
+[exited with code 0]

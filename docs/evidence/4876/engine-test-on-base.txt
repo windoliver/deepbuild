@@ -1,0 +1,31 @@
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/doneright/github-issue-4876-5243ba
+
+ ❯ packages/verdicts/test/verdicts.test.ts (88 tests | 1 failed | 87 skipped) 97ms
+   ❯ wording a person reads (5)
+     × a fix check whose run a program this machine lacks kept from its base run is BLOCKED naming the program, not INVALID for want of a base run (#4876) 6ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  packages/verdicts/test/verdicts.test.ts > wording a person reads > a fix check whose run a program this machine lacks kept from its base run is BLOCKED naming the program, not INVALID for want of a base run (#4876)
+AssertionError: expected 'INVALID' to be 'BLOCKED' // Object.is equality
+
+Expected: "BLOCKED"
+Received: "INVALID"
+
+ ❯ packages/verdicts/test/verdicts.test.ts:588:23
+    586|     const cause = 'no deep-js-list is built under ~/repo/target; run c…
+    587|     const v = verdict(claim({ requirements: [fixReq], checks: [c], run…
+    588|     expect(v.outcome).toBe('BLOCKED');
+       |                       ^
+    589|     expect(v.reasons).toContain(`fix: missing ${cause}, owner you`);
+    590|     expect(v.reasons.join('\n')).not.toMatch(/merge base/);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 87 skipped (88)
+   Start at  17:28:21
+   Duration  925ms (transform 66%, tests 16%, import 14%, setup 4%, worker 1%)
+
