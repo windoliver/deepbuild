@@ -4368,10 +4368,6 @@ impl Renderer {
         rows
     }
 
-    pub fn motion_rows(&self) -> Vec<(&'static str, &wgpu::Texture)> {
-        self.motion.target_rows()
-    }
-
     pub fn core_target(&self, name: &str) -> Option<&wgpu::TextureView> {
         match name {
             "velocity" => self.core.velocity.as_ref().map(|t| &t.view),

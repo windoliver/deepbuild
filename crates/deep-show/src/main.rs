@@ -1244,6 +1244,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "board_runs_program_per_frame" => Planted::BoardRunsProgramPerFrame,
                 "figure_feeds_verdict" => Planted::FigureFeedsVerdict,
                 "reload_rebuilds_every_part" => Planted::ReloadRebuildsEveryPart,
+                "frames_reports_nodes_in_ui_ms" => Planted::FramesReportNodesInUiMs,
                 "sweep_poses_assemblies_at_rest" => Planted::SweepPosesAssembliesAtRest,
                 "pick_selects_item" => Planted::PickSelectsItem,
                 "variant_pick_writes_revision" => Planted::VariantPickWritesRevision,

@@ -375,20 +375,6 @@ pub struct Puff {
     pub near_fade: f64,
 }
 
-impl Layer3 {
-    /// Every item it draws, in its families' order.
-    pub fn items(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        out.extend(self.solids.iter().map(|s| s.id.clone()));
-        out.extend(self.lines.iter().map(|s| s.id.clone()));
-        out.extend(self.points.iter().map(|s| s.id.clone()));
-        out.extend(self.labels.iter().map(|s| s.id.clone()));
-        out.extend(self.images.iter().map(|s| s.id.clone()));
-        out.extend(self.puffs.iter().map(|s| s.id.clone()));
-        out
-    }
-}
-
 /// A 2D shape in an overlay's frame, in px from the frame's origin.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Shape2 {
@@ -828,6 +814,7 @@ pub struct Scene {
     /// #506: its layers before their levels of detail were resolved, which a nested view
     /// resolves at its own camera; `None` while they are unresolved.
     pub sources: Option<Arc<Vec<Layer3>>>,
+    pub spare: Spare,
     pub units: crate::icons::Units,
 }
 
@@ -1192,6 +1179,9 @@ fn rotation_of(m: &Affine3) -> [Vec3; 3] {
 
 mod rest;
 pub use rest::*;
+mod layer_items;
+mod spare;
+pub use spare::Spare;
 
 /// A solid's color: its paint's role, or the look's `muted` when it names none.
 /// A linear RGB value: three (or four, alpha last) finite numbers at least 0.
@@ -1619,8 +1609,8 @@ fn evaluate_one(
     let mut layers = Vec::new();
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
-    let mut bounds: Vec<Vec3> = Vec::new();
-    let mut placed: Vec<Placed> = Vec::new();
+    let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
+    let (mut bounds, mut placed) = fed_kept.lend();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -2325,7 +2315,7 @@ fn evaluate_one(
                 layer.solids.truncate(before);
             }
         }
-        if !layer.items().is_empty() || instancers.iter().any(|(l, _)| *l == layers.len()) {
+        if !layer.draws_nothing() || instancers.iter().any(|(l, _)| *l == layers.len()) {
             layers.push(layer);
         }
     }
@@ -2392,9 +2382,9 @@ fn evaluate_one(
         let sink = (
             &mut batches,
             &mut layers[*l],
-            &mut bounds,
             &mut placed,
             &mut units,
+            &mut fed_kept,
         );
         let fed_at = (&at, &of[..], &from[..], assets);
         if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
@@ -2486,11 +2476,16 @@ fn evaluate_one(
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
-    layers.retain(|l| !l.items().is_empty());
+    layers.retain(|l| !l.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
+        let mut last = None;
         for s in &l.solids {
             let owner = s.id.split('#').next().unwrap_or(&s.id);
+            if last == Some((owner, s.shape)) {
+                continue;
+            }
+            last = Some((owner, s.shape));
             let names = l.draw_names.entry((owner.to_string(), s.shape));
             names.or_insert_with(|| (owner.to_string(), material_of(owner, s.shape)));
         }
@@ -2724,8 +2719,10 @@ fn evaluate_one(
         projected: insets.projected,
         views: insets.views,
         sources: None,
+        spare: fed_kept.spare.clone(),
         units,
     };
+    fed_kept.keep((bounds, placed), outlines.memo);
     if let Some(s) = &look.strokes {
         let solids = scene
             .layers

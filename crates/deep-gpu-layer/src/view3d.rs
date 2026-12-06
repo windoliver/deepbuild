@@ -23,6 +23,7 @@ use crate::frames::hex;
 use crate::levels::Levels;
 use crate::particles::evaluate_sourced;
 use crate::refusal::Refusal;
+use crate::regions::{self, Key, Seen};
 use crate::session3::{self, lock};
 use crate::status;
 use crate::view3d_args::{self, Prepared, Sub};
@@ -58,7 +59,7 @@ pub(crate) fn play(
     // #463: a look's operator finish over a render's bytes (BGRA), status boxes kept, its GPU
     // time added to the frame's.
     let finish = |app: &App,
-                  key: &crate::regions::Key,
+                  key: &Key,
                   bytes: &mut Vec<u8>,
                   size: [u32; 2],
                   timing: Option<&mut (f64, BTreeMap<String, f64>)>,
@@ -281,7 +282,7 @@ pub(crate) fn play(
         );
         tl.check(|t| {
             let sc = evaluate_sourced(&args.doc, t, &args.look, &mut labels, &read, outlines)?;
-            Ok((crate::regions::Seen::Camera(sc.camera), sc.volumes))
+            Ok((Seen::Camera(sc.camera.clone()), sc.volumes.clone()))
         })?;
     }
     let (doc_look, doc_look_json) = (args.look.clone(), args.look_json.clone());
@@ -289,7 +290,7 @@ pub(crate) fn play(
     let mut last_camera: Option<deep_canvas_scene3d::scene::Camera> = None;
     // #1993: how many times `lose_device_at` forced the device lost.
     let mut device_losses = 0u64;
-    let mut look_key: crate::regions::Key = None;
+    let mut look_key: Key = None;
     let result = (|| -> Result<(), Refusal> {
         // The lights the policy last left out: a change is reported once, by ID (#421).
         let mut left_out: Vec<String> = Vec::new();
@@ -1091,7 +1092,7 @@ pub(crate) fn play(
                 }
             }
             // #462: each other look the frame's sides draw, rendered after the frame's own (#463).
-            let mut others: Vec<(crate::regions::Key, Vec<u8>)> = Vec::new();
+            let mut others: Vec<(Key, Vec<u8>)> = Vec::new();
             // #463: what the other sides' renders spent on the GPU, by look, counted in the frame.
             let mut others_ms: BTreeMap<String, f64> = BTreeMap::new();
             // Their passes, each by look, for the frame's report.
@@ -1231,17 +1232,16 @@ pub(crate) fn play(
             let mut region_within: Option<[u32; 4]> = None;
             if let (Some(sides), false) = (&sides, noop) {
                 let base_key = sides[0].look.map(str::to_string);
-                let seen = crate::regions::Seen::Camera(scene.camera.clone());
-                let keys: Vec<crate::regions::Key> =
-                    crate::regions::keys_in_view(sides, &seen, &scene.volumes)?
-                        .into_iter()
-                        .filter(|k| *k != base_key)
-                        .collect();
+                let seen = Seen::Camera(scene.camera.clone());
+                let keys: Vec<Key> = regions::keys_in_view(sides, &seen, &scene.volumes)?
+                    .into_iter()
+                    .filter(|k| *k != base_key)
+                    .collect();
                 let mut found = Vec::new();
                 if let (Some(tl), false) = (&timeline, keys.is_empty()) {
                     let depth = session3::view_depth(app)?
                         .filter(|d| d.len() == 4 * size[0] as usize * size[1] as usize);
-                    let mix = crate::regions::mix(
+                    let mix = regions::mix(
                         tl,
                         sides,
                         &seen,
@@ -1255,7 +1255,7 @@ pub(crate) fn play(
                             .worker
                             .run(move |state| {
                                 let d = state.gpu.device();
-                                crate::regions::bounds_read_back(
+                                regions::bounds_read_back(
                                     &d.device,
                                     &d.queue,
                                     state.regions.get_or_insert_with(Default::default),
@@ -1287,7 +1287,7 @@ pub(crate) fn play(
                     let whole = sides.iter().any(|s| s.look.map(str::to_string) == key);
                     let at = region_mix
                         .as_ref()
-                        .and_then(|m: &crate::regions::Mix| m.keys.iter().position(|k| *k == key))
+                        .and_then(|m: &regions::Mix| m.keys.iter().position(|k| *k == key))
                         .and_then(|j| found.get(j).copied());
                     let crop = match (whole, at) {
                         (false, Some(None)) => continue,
@@ -1439,7 +1439,7 @@ pub(crate) fn play(
                         .run(move |state| {
                             let d = state.gpu.device();
                             let refs: Vec<&[u8]> = renders.iter().map(Vec::as_slice).collect();
-                            crate::regions::mix_read_back(
+                            regions::mix_read_back(
                                 &d.device,
                                 &d.queue,
                                 state.regions.get_or_insert_with(Default::default),
@@ -1456,7 +1456,7 @@ pub(crate) fn play(
                     // #463: the composite's GPU time counts in the frame's.
                     if let (Some(ms), Some((gpu_ms, passes))) = (ms, drawn.timing.as_mut()) {
                         *gpu_ms += ms;
-                        passes.insert(crate::regions::COMPOSITE_PASS.into(), ms);
+                        passes.insert(regions::COMPOSITE_PASS.into(), ms);
                     }
                 }
             }
@@ -1704,29 +1704,14 @@ pub(crate) fn play(
                 &mut row, app, out, &args, &drawn, &choices, capture, noop,
             )?;
             if velocity_on {
-                let rows: Vec<serde_json::Value> = session3::motion_targets(app)
-                    .into_iter()
-                    .map(|(target, size, device_bytes)| {
-                        serde_json::json!({"target": target, "size": size, "device_bytes": device_bytes})
-                    })
-                    .collect();
-                row.put("motion_targets", rows);
+                view3d_reply::motion_targets(&mut row, app);
             }
             row.probes(app, &args, &probes_shown, &evaluated)?;
-            if let Some((gpu_ms, passes)) = &drawn.timing {
-                let fx_size = match args.surface.scale < 1.0 {
-                    true => surface::scaled(size, args.surface.scale),
-                    false => size,
-                };
-                let effects_declared = lock(&fx).declared_ms(fx_size);
-                row.timing(
-                    (*gpu_ms, cpu_ms, passes),
-                    &drawn.declared,
-                    &effects_declared,
-                    op_declared,
-                );
-                view3d_reply::fill_lights(&mut row, &drawn);
-            }
+            let fx_size = match args.surface.scale < 1.0 {
+                true => surface::scaled(size, args.surface.scale),
+                false => size,
+            };
+            view3d_reply::timed(&mut row, &drawn, &fx, fx_size, cpu_ms, op_declared);
             if !clicks.is_empty() {
                 let ids = drawn.targets.as_ref().map(|(_, ids)| ids.as_slice());
                 let answered: Vec<_> = clicks
