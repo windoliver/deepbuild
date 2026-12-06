@@ -1,0 +1,67 @@
+Command: NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4894 --reporter=verbose
+Base commit: f3425feb3
+Node: v24.22.0
+Load: 20:50  up 11 days, 14:40, 2 users, load averages: 29.98 59.13 59.76
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/4894
+
+ × fixture-lock.test.ts > #4894.8507a082 932's fixture crate builds outside the checkout with --locked, and its suite reaches logic.provenance > #4894.8507a082 the fixture crate copied outside the checkout, clean and with 932's planted line, builds with rust@1.99.1's cargo rustc --locked for wasm32-unknown-unknown, with no "cannot update the lock file" 219ms
+   → cargo rustc --locked --release --target wasm32-unknown-unknown -- -C link-arg=--initial-memory=131072 -C link-arg=--max-memory=131072 -C link-arg=-zstack-size=16384 of 932's fixture crate in <tmp>/deep-4894-VpuXBM/crate is refused for its lock: error: cannot update the lock file <tmp>/deep-4894-VpuXBM/crate/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+: expected 'error: cannot update the lock file /p…' not to match /cannot update the lock file/
+ × fixture-lock.test.ts > #4894.8507a082 932's fixture crate builds outside the checkout with --locked, and its suite reaches logic.provenance > #4894.8507a082 the runner job scripts/rebuild.mjs builds the fixture at a claim's commit outside the checkout with --locked, and logic.provenance compares it: a module with 932's planted line fails as a hash mismatch against the rebuilt one 1508ms
+   → the runner job is refused for the fixture's lock: "cargo fetch --locked of Cargo.lock at 38d7e0fc6af69b96a539d991e5be4c70504920f7 failed on this Mac: error: cannot update the lock file <tmp>/deep-rebuild-gvIY04/crate/Cargo.lock because --locked was passed to prevent this help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.": expected 'cargo fetch --locked of Cargo.lock at…' not to match /cannot update the lock file/
+ ✓ fixture-lock.test.ts > guard: the checkout still accepts the fixture lock > tests/standalone-locks.test.mjs reads every lock and names no lock of 932's fixture as stale or unreadable 7086ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  fixture-lock.test.ts > #4894.8507a082 932's fixture crate builds outside the checkout with --locked, and its suite reaches logic.provenance > #4894.8507a082 the fixture crate copied outside the checkout, clean and with 932's planted line, builds with rust@1.99.1's cargo rustc --locked for wasm32-unknown-unknown, with no "cannot update the lock file"
+AssertionError: cargo rustc --locked --release --target wasm32-unknown-unknown -- -C link-arg=--initial-memory=131072 -C link-arg=--max-memory=131072 -C link-arg=-zstack-size=16384 of 932's fixture crate in <tmp>/deep-4894-VpuXBM/crate is refused for its lock: error: cannot update the lock file <tmp>/deep-4894-VpuXBM/crate/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+: expected 'error: cannot update the lock file /p…' not to match /cannot update the lock file/
+
+- Expected:
+/cannot update the lock file/
+
++ Received:
+"error: cannot update the lock file <tmp>/deep-4894-VpuXBM/crate/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+"
+
+ ❯ built fixture-lock.test.ts:46:85
+     44|   const what = `${COMMAND.join(' ')} of 932's ${planted ? 'planted ' :…
+     45|   expect(relative(REPO, b.at).startsWith('..'), `${b.at} is outside th…
+     46|   expect(b.stderr, `${what} is refused for its lock: ${b.stderr.slice(…
+       |                                                                                     ^
+     47|   expect(b.status, `${what} exits 0: ${b.stderr.slice(-2000)}`).toBe(0…
+     48|   expect(b.wasm, `${what} writes one module in target/${TARGET_TRIPLE}…
+ ❯ fixture-lock.test.ts:57:19
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  fixture-lock.test.ts > #4894.8507a082 932's fixture crate builds outside the checkout with --locked, and its suite reaches logic.provenance > #4894.8507a082 the runner job scripts/rebuild.mjs builds the fixture at a claim's commit outside the checkout with --locked, and logic.provenance compares it: a module with 932's planted line fails as a hash mismatch against the rebuilt one
+AssertionError: the runner job is refused for the fixture's lock: "cargo fetch --locked of Cargo.lock at 38d7e0fc6af69b96a539d991e5be4c70504920f7 failed on this Mac: error: cannot update the lock file <tmp>/deep-rebuild-gvIY04/crate/Cargo.lock because --locked was passed to prevent this help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.": expected 'cargo fetch --locked of Cargo.lock at…' not to match /cannot update the lock file/
+
+- Expected:
+/cannot update the lock file/
+
++ Received:
+"cargo fetch --locked of Cargo.lock at 38d7e0fc6af69b96a539d991e5be4c70504920f7 failed on this Mac: error: cannot update the lock file <tmp>/deep-rebuild-gvIY04/crate/Cargo.lock because --locked was passed to prevent this help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead."
+
+ ❯ fixture-lock.test.ts:68:111
+     66|     const claim = claimRepo(box);
+     67|     const line = lineFor(runJob(box, claim, sourceOf()), MAC);
+     68|     expect(String(line.ask ?? ''), `the runner job is refused for the …
+       |                                                                                                               ^
+     69|     expect(line.state, `the runner job built the fixture on this Mac: …
+     70|     const clean = built(false);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 1 passed (3)
+   Start at  20:50:36
+   Duration  10.24s (tests 100%)
+
+exit 1
