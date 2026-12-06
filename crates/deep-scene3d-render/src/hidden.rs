@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas_scene3d::hidden::HiddenView;
 use deep_canvas_scene3d::scene::{Adjust3, Shape, Solid};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::set::Set;
@@ -337,7 +338,7 @@ impl Renderer {
         if h.own_depth.as_ref().is_none_or(|made| made.1 != t.size) {
             let usage = wgpu::TextureUsages::RENDER_ATTACHMENT;
             let own = texture2d(d, DEPTH_PASS, t.size, DEPTH, usage);
-            h.own_depth = Some((own.create_view(&Default::default()), t.size));
+            h.own_depth = Some((own.counted_view(&Default::default()), t.size));
         }
         // The table, in a buffer that holds every pick ID, written when it changes.
         if h.items

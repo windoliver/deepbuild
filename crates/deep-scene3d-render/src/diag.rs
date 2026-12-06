@@ -14,6 +14,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::lod::Show;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Depth, Scene, Shape, Solid};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
@@ -927,10 +928,10 @@ fn draw(
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
     );
     let (color_view, value_view, shaded_view, depth_view) = (
-        color.create_view(&Default::default()),
-        value.create_view(&Default::default()),
-        shaded.create_view(&Default::default()),
-        depth.create_view(&Default::default()),
+        color.counted_view(&Default::default()),
+        value.counted_view(&Default::default()),
+        shaded.counted_view(&Default::default()),
+        depth.counted_view(&Default::default()),
     );
     let ground = rgb(look.ground);
     let clear = wgpu::Color {
@@ -1039,7 +1040,7 @@ fn draw(
                         usage: wgpu::TextureUsages::TEXTURE_BINDING,
                         view_formats: &[],
                     })
-                    .create_view(&wgpu::TextureViewDescriptor {
+                    .counted_view(&wgpu::TextureViewDescriptor {
                         dimension: Some(wgpu::TextureViewDimension::D2Array),
                         ..Default::default()
                     }),

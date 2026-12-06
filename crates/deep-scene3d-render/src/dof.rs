@@ -9,6 +9,7 @@
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::dof::Dof;
 use deep_canvas_scene3d::scene::Camera;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -289,7 +290,7 @@ impl Dofer {
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let view = |t: &wgpu::Texture| t.create_view(&Default::default());
+        let view = |t: &wgpu::Texture| t.counted_view(&Default::default());
         let (base_view, coc_view, tiles_view) = (view(&base), view(&coc), view(&tiles));
         let resolved_view = &resolved.1;
         let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };

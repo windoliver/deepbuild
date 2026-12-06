@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 impl Groups {
     /// `image` laid over the empty target `into`, in `space`.
@@ -11,7 +12,7 @@ impl Groups {
         decode: bool,
     ) {
         let texture = upload(device, image, size);
-        let source = texture.create_view(&Default::default());
+        let source = texture.counted_view(&Default::default());
         let mix = Mix {
             decode,
             ..Mix::over(&source, size)
@@ -62,7 +63,7 @@ impl Groups {
                 .passes_on(device)
                 .ground(device, page, layer.size, linear)
             {
-                deep_gpu::spans::done_with(&t.create_view(&Default::default()));
+                deep_gpu::spans::done_with(&t.counted_view(&Default::default()));
                 stack = Some(self.copied(device, &t, layer.size));
             }
         }
@@ -72,7 +73,7 @@ impl Groups {
             costs.extend(cost);
             stack = Some(match stack {
                 Some(under) => {
-                    let view = done.create_view(&Default::default());
+                    let view = done.counted_view(&Default::default());
                     self.composite(device, &under, Mix::over(&view, layer.size), layer.size);
                     self.give(&done);
                     under
@@ -85,7 +86,7 @@ impl Groups {
             None => self.take(device, layer.size, ACC),
         };
         // #2742: whatever the frame's timing spans hold open ends once the layer is composed.
-        deep_gpu::spans::done_with(&stack.create_view(&Default::default()));
+        deep_gpu::spans::done_with(&stack.counted_view(&Default::default()));
         Ok((stack, inputs, costs))
     }
 
@@ -100,7 +101,7 @@ impl Groups {
         let mut encoder = device.device.create_command_encoder(&Default::default());
         encoder.copy_texture_to_texture(t.as_image_copy(), copy.as_image_copy(), whole(size));
         device.queue.submit([encoder.finish()]);
-        deep_gpu::spans::done_with(&copy.create_view(&Default::default()));
+        deep_gpu::spans::done_with(&copy.counted_view(&Default::default()));
         copy
     }
 
@@ -117,7 +118,7 @@ impl Groups {
         let d = &device.device;
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let out = target(d, size, format);
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.finish(d, &mut encoder, &t, &view, format, false);
         let image =
@@ -183,9 +184,9 @@ impl Groups {
         }
         if let Some(page) = layer.page.filter(|p| p.relief.is_some()) {
             let before = self.copied(device, &done, layer.size);
-            let view = before.create_view(&Default::default());
+            let view = before.counted_view(&Default::default());
             self.passes_on(device).relief(device, page, &view, &done);
-            deep_gpu::spans::done_with(&done.create_view(&Default::default()));
+            deep_gpu::spans::done_with(&done.counted_view(&Default::default()));
             self.give(&before);
         }
         Ok((done, run.inputs.unwrap_or_default(), run.costs))
@@ -203,15 +204,15 @@ impl Groups {
             return;
         }
         let d = &x.device.device;
-        let view = done.create_view(&Default::default());
+        let view = done.counted_view(&Default::default());
         let encoded = self.take(x.device, x.size, ACC);
-        let encoded_view = encoded.create_view(&Default::default());
+        let encoded_view = encoded.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.resolve_as(d, &mut encoder, &view, &encoded_view, ACC, x.space, true);
         x.device.queue.submit([encoder.finish()]);
         deep_gpu::spans::done_with(&encoded_view);
         let moved = self.take(x.device, x.size, ACC);
-        let moved_view = moved.create_view(&Default::default());
+        let moved_view = moved.counted_view(&Default::default());
         self.stage
             .get_or_insert_with(|| Stage::new(x.device))
             .guard_into(x.device, guard, &encoded_view, &moved_view);
@@ -246,7 +247,7 @@ impl Groups {
         };
         let inside: Vec<Drawn> = run.iter().map(|d| without(d, k)).collect();
         let bounds = union(&inside);
-        let view = into.create_view(&Default::default());
+        let view = into.counted_view(&Default::default());
         let (passed, grow) = self.passes(x, item, e, bounds, &view)?;
         let mix = Mix {
             mode: REPLACE,
@@ -267,7 +268,7 @@ impl Groups {
         format: wgpu::TextureFormat,
         linear: bool,
     ) {
-        let layer = done.create_view(&Default::default());
+        let layer = done.counted_view(&Default::default());
         let space = if linear {
             Space::Linear
         } else {
@@ -287,7 +288,7 @@ impl Groups {
         let (done, inputs, costs) = self.compose(device, vello, layer)?;
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let out = target(d, layer.size, format);
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.finish(d, &mut encoder, &done, &view, format, layer.base.is_some());
         let image =

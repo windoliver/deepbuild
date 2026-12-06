@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
@@ -188,7 +189,7 @@ fn draw(
         return Err(format!("the pass's pipeline is refused: {e}"));
     }
     let out = gpu::target(device, SIZE, FORMAT);
-    let view = out.create_view(&Default::default());
+    let view = out.counted_view(&Default::default());
     let [b, g, r, a] = BACKGROUND.map(|c| f64::from(c) / 255.0);
     let mut enc = device.device.create_command_encoder(&Default::default());
     {

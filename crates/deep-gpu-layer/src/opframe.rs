@@ -10,6 +10,7 @@ use deep_canvas_effects::graph;
 use deep_effects_render::compile::compile_planted;
 use deep_effects_render::docops::{DocOps, Hooks, Untimed};
 use deep_effects_render::runner::{Frame, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use serde_json::{json, Map, Value};
 
@@ -398,7 +399,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
                 );
             }
         }
-        let view = color.create_view(&Default::default());
+        let view = color.counted_view(&Default::default());
         let mut ops = DocOps::with(&device, &doc, options, check_options, &[], hooks, core);
         let mut dispatches = Vec::new();
         let mut gpu_ns: BTreeMap<String, Vec<f64>> = BTreeMap::new();
@@ -416,7 +417,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
-        let tail = tail.create_view(&Default::default());
+        let tail = tail.counted_view(&Default::default());
         let stamps = device.timestamps.query;
         for _ in 0..repeat {
             let (rows, recs, _) = ops.plan(

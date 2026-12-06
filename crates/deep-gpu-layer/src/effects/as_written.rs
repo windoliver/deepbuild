@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 pub(super) fn run(
     device: &Device,
@@ -57,7 +58,7 @@ pub(super) fn run(
     });
     let mut enc = d.create_command_encoder(&Default::default());
     {
-        let view = target.create_view(&Default::default());
+        let view = target.counted_view(&Default::default());
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("as written"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

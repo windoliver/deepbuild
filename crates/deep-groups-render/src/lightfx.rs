@@ -14,6 +14,7 @@ use deep_canvas_marks::light::{Light, Plant, Point, MAX_LIGHTS};
 use deep_canvas_marks::path::{self, Verb};
 use deep_canvas_marks::scene::{self, Palette};
 use deep_canvas_marks::shadow::{self, Caster};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use serde_json::{Map, Value};
 
@@ -229,7 +230,7 @@ fn page_texture(device: &Device, size: [u32; 2], texels: &[u8]) -> wgpu::Texture
         wgpu::util::TextureDataOrder::LayerMajor,
         texels,
     );
-    texture.create_view(&Default::default())
+    texture.counted_view(&Default::default())
 }
 
 impl LightFx {
@@ -476,7 +477,7 @@ impl LightFx {
         });
         let casts = cast.casters.iter().any(Option::is_some);
         self.cast = Some(cast);
-        let view = into.create_view(&Default::default());
+        let view = into.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

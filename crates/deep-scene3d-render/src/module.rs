@@ -8,6 +8,7 @@ use crate::{
 };
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Pass, RenderModule, Resolution, Target};
@@ -620,7 +621,7 @@ pub fn draw_offscreen_texture(
     renderer.prepare(device, scene, look);
     let mut encoder = device.device.create_command_encoder(&Default::default());
     renderer.core.lens.open.clone_from(&look.lens);
-    let slot = texture.create_view(&Default::default());
+    let slot = texture.counted_view(&Default::default());
     for (_, job) in crate::targets::lens::jobs(renderer, device, &slot, size, post, None) {
         job(&mut encoder);
     }

@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::json;
 
@@ -62,7 +63,7 @@ fn targets(device: &Device, size: [u32; 2]) -> [wgpu::TextureView; 3] {
         make(wgpu::TextureFormat::Depth32Float, U::empty()),
         make(wgpu::TextureFormat::R32Uint, U::empty()),
     ]
-    .map(|t| t.create_view(&Default::default()))
+    .map(|t| t.counted_view(&Default::default()))
 }
 
 /// The frame scene3d hands the effects for a camera `turn` radians round the origin, looking

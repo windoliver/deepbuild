@@ -9,6 +9,7 @@ use std::sync::Arc;
 use deep_canvas_drawn::spec::{Kind, Look};
 use deep_canvas_marks::drawn::{self, View};
 use deep_canvas_marks::scene::{self, Drawn, Palette, Record, Refused, Rgb, Type};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 use deep_marks_render::gpu::{Options, Vello2d};
@@ -190,7 +191,7 @@ impl Frames2 {
             view_formats: &[],
         });
         let mut encoder = d.create_command_encoder(&Default::default());
-        let view = target.create_view(&Default::default());
+        let view = target.counted_view(&Default::default());
         self.groups
             .finish(d, &mut encoder, &done, &view, FORMAT, false);
         device.queue.submit([encoder.finish()]);

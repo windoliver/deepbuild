@@ -215,6 +215,9 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
         bind_group_per_item: p == Some(Planted::BindGroupPerItem),
         uploads_every_transform: p == Some(Planted::UploadsEveryTransform),
         warms_per_item: p == Some(Planted::WarmsPerItem),
+        texture_per_frame: p == Some(Planted::TexturePerFrame),
+        sampler_per_frame: p == Some(Planted::SamplerPerFrame),
+        view_per_frame: p == Some(Planted::ViewPerFrame),
         ..Default::default()
     }
 }

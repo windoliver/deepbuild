@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::{fx, look_finish};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_scene3d_render::Profiler;
 use serde_json::{json, Value};
@@ -198,7 +199,7 @@ pub fn run_on(
                 },
                 extent,
             );
-            t.create_view(&Default::default())
+            t.counted_view(&Default::default())
         })
         .collect();
     // The interpreter's frame: identity clip, time 0, seed 0.
@@ -226,7 +227,7 @@ pub fn run_on(
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::TEXTURE_BINDING,
         );
-        let target_view = target.create_view(&Default::default());
+        let target_view = target.counted_view(&Default::default());
         let views = stage
             .reads
             .iter()

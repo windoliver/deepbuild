@@ -12,6 +12,7 @@ use std::path::PathBuf;
 use deep_canvas_test_modules::TEST_BURN;
 use deep_gpu::alloc::outside;
 use deep_gpu::cache::Cache;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::memory;
 use deep_scene3d_render::LINEAR;
@@ -350,7 +351,7 @@ impl Pipes {
                     );
                 }
                 let bytes = memory::texture(device, &texture);
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
                     label: Some(key),
                     layout: &self.texture,
@@ -636,7 +637,7 @@ impl Items {
                     view_formats: &[],
                 })
             });
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.effect = Some(Effect {
                 size,
                 bind: kit.bind_source(device, &view),

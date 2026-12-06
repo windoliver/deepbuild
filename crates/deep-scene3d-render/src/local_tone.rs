@@ -9,6 +9,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::look::Local;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -253,7 +254,7 @@ impl Toner {
         let usage = wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::TEXTURE_BINDING;
         let cells = |size: [u32; 2]| {
             texture2d(d, "scene3d.local_tone level", size, CELLS, usage)
-                .create_view(&Default::default())
+                .counted_view(&Default::default())
         };
         let params = wgpu::BindGroupEntry {
             binding: 0,
@@ -305,7 +306,7 @@ impl Toner {
                 usage,
                 view_formats: &[],
             })
-            .create_view(&Default::default());
+            .counted_view(&Default::default());
         let through = bind(2, &[params.clone(), bound(3, &level), bound(6, &grid)]);
         let across = [at[0].div_ceil(4), at[1].div_ceil(4), deep.div_ceil(4)];
         steps.push((2, through, across));

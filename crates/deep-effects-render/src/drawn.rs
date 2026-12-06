@@ -6,6 +6,7 @@ use deep_canvas_drawn::medium::{words, Kind, Lamp, Medium};
 use deep_canvas_drawn::spec::{Anchor, Look, ReliefFrom, Zoom, TEETH};
 use deep_canvas_drawn::tooth;
 use deep_canvas_marks::drawn::View;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -327,7 +328,7 @@ fn tile(device: &Device, side: [u32; 2], texels: Vec<[f32; 4]>) -> wgpu::Texture
             s = [s[0] / 2, s[1] / 2];
         }
     }
-    texture.create_view(&Default::default())
+    texture.counted_view(&Default::default())
 }
 
 fn half_float(v: f32) -> u16 {
@@ -343,7 +344,7 @@ fn half_float(v: f32) -> u16 {
 }
 
 fn view_of(t: &wgpu::Texture) -> wgpu::TextureView {
-    t.create_view(&Default::default())
+    t.counted_view(&Default::default())
 }
 
 impl Drawn {

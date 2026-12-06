@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 impl DocOps {
     /// The buffer a storage input binds: the output an operator wrote earlier in the frame or
@@ -45,7 +46,7 @@ impl DocOps {
             From::Target { op, output } => &self.textures.get(&(op.clone(), output.clone()))?.tex,
             _ => return None,
         };
-        Some(tex.create_view(&Default::default()))
+        Some(tex.counted_view(&Default::default()))
     }
 
     /// After a lost device (#1993): the carried state, built again on the device that replaced
@@ -293,7 +294,7 @@ impl DocOps {
                         .map(|n| {
                             self.textures[&(op.item.clone(), n.clone())]
                                 .tex
-                                .create_view(&wgpu::TextureViewDescriptor {
+                                .counted_view(&wgpu::TextureViewDescriptor {
                                     base_mip_level: 0,
                                     mip_level_count: Some(1),
                                     ..Default::default()

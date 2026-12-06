@@ -7,6 +7,7 @@ use std::collections::HashMap;
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_marks::print::{Anchor, Frame, Mask, Print, Spot, MAX_SEPARATIONS};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 
 /// The pass's name in a frame's pass list.
@@ -340,7 +341,7 @@ impl Printer {
                     usage: wgpu::TextureUsages::TEXTURE_BINDING,
                     view_formats: &[],
                 })
-                .create_view(&Default::default())
+                .counted_view(&Default::default())
         };
         Printer {
             layout,
@@ -503,7 +504,7 @@ mod tests {
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let view = |usage| {
             crate::texture2d(d, "test print", [16, 16], format, usage)
-                .create_view(&Default::default())
+                .counted_view(&Default::default())
         };
         let sampled = wgpu::TextureUsages::TEXTURE_BINDING;
         let (sources, target) = (

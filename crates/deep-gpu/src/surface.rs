@@ -3,6 +3,7 @@
 //! renders straight into an IOSurface GPUI samples in place; the copy path renders into a texture
 //! of its own, reads it back through memory and writes the bytes into the pixel buffer GPUI shows.
 
+use crate::counted::CountedView as _;
 use crate::device::Device;
 
 /// The format every slot holds: BGRA8, premultiplied, its values sRGB-encoded.
@@ -119,7 +120,7 @@ impl Copy {
                 | wgpu::TextureUsages::COPY_SRC
                 | wgpu::TextureUsages::TEXTURE_BINDING,
         );
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let readback = device.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("deep-gpu read back"),
             size: u64::from(padded_row(size[0])) * u64::from(size[1]),
@@ -527,7 +528,7 @@ pub(crate) mod macos {
             let usage =
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
             let (buffer, texture) = aliased(device, size, usage)?;
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             Ok(Self {
                 size,
                 buffer,

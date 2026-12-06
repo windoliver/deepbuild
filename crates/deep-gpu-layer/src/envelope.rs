@@ -25,6 +25,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_effects_render::docops::{item_of_mark, DocOps};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Reading;
 use deep_gpu::device::{Backend, Device};
 use deep_gpu::frame_budget::{judge, reading, run_p95, Invalid, RunP95, Verdict};
@@ -646,7 +647,7 @@ fn play(
             view.hdr = hdr
                 .as_ref()
                 .map(|(t, headroom)| deep_scene3d_render::HdrFrame {
-                    into: t.texture.create_view(&Default::default()),
+                    into: t.texture.counted_view(&Default::default()),
                     headroom: *headroom,
                 });
             let (cpu, resolved) = draw(device, &kit, &args.look, &mut view, t, labels, &mut timer)?;
@@ -1435,7 +1436,9 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
             frames.push(
                 json!({"frame": k, "encoded": encoded, "bind_groups": made.bind_groups,
                                "buffers": made.buffers, "pipelines": made.pipelines,
-                               "uploaded_bytes": made.uploaded}),
+                               "uploaded_bytes": made.uploaded, "textures": made.textures,
+                               "samplers": made.samplers, "texture_views": made.texture_views,
+                               "waits": made.waits, "ui_waits": made.ui_waits}),
             );
         }
         json!({"warmup": {"pipelines": warmup}, "frames": frames})

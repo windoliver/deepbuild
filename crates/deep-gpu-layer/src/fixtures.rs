@@ -5,6 +5,7 @@
 
 use std::time::Instant;
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::seam;
 
@@ -207,7 +208,7 @@ fn draw(device: &Device, lane: bool, d: Draw) -> Vec<u8> {
     });
     let mut encoder = dev.create_command_encoder(&Default::default());
     {
-        let view = target.create_view(&Default::default());
+        let view = target.counted_view(&Default::default());
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some(d.pass),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

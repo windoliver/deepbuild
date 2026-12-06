@@ -1,6 +1,7 @@
 use super::*;
 use deep_canvas_scene3d::frames::Frames;
 use deep_canvas_scene3d::scene::Labels;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Gpu};
 use serde_json::json;
 
@@ -172,7 +173,7 @@ pub(crate) fn played(
         FORMAT,
         wgpu::TextureUsages::RENDER_ATTACHMENT,
     )
-    .create_view(&Default::default());
+    .counted_view(&Default::default());
     let mut out = Vec::new();
     for n in 0..6i64 {
         frames
@@ -297,7 +298,7 @@ fn a_frame_after_the_first_makes_no_bind_group_for_the_output_of_a_post_module()
         LINEAR,
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
     )
-    .create_view(&Default::default());
+    .counted_view(&Default::default());
     for (what, mut post) in [
         ("its own target", Hands(Some(own))),
         ("the geometry's", Hands(None)),

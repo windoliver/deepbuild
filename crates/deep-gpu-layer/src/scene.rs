@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bytemuck::{Pod, Zeroable};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Pass, RenderModule, Resolution, Target};
@@ -645,7 +646,7 @@ impl RenderModule for SceneModule {
                         | wgpu::TextureUsages::TRANSIENT_ATTACHMENT,
                     view_formats: &[],
                 })
-                .create_view(&Default::default());
+                .counted_view(&Default::default());
             b.msaa = Some((size, view));
         }
         // One record per region, then one per layer; each draw reads its own by instance index.

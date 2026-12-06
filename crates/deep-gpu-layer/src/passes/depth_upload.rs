@@ -1,4 +1,5 @@
 use deep_effects_render::reference::DEPTH_WGSL;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Out};
@@ -61,7 +62,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
             multiview_mask: None,
             cache: None,
         });
-    let view = src.create_view(&Default::default());
+    let view = src.counted_view(&Default::default());
     let bind = gpu::bind(
         device,
         &pipeline.get_bind_group_layout(0),
@@ -72,7 +73,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     }
     let mut enc = device.device.create_command_encoder(&Default::default());
     {
-        let target = dst.create_view(&Default::default());
+        let target = dst.counted_view(&Default::default());
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("pass fixture depth upload"),
             color_attachments: &[],

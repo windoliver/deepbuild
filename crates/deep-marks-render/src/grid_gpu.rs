@@ -10,6 +10,7 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_marks::grid_image::{Drawn, Sample, MAX_ROLES};
+use deep_gpu::counted::CountedView as _;
 use vello_cpu::ImageSource;
 use vello_gpu::{RectU16, TextureBindings, TextureId};
 use wgpu::util::DeviceExt;
@@ -51,7 +52,7 @@ pub struct GridFrame {
 
 impl GridFrame {
     /// Once the drawing's work is done: each timed grid image's uploads and rebuild, in ms.
-    pub fn draw_ms(&self, device: &wgpu::Device) -> BTreeMap<String, f64> {
+    pub fn draw_ms(&self, device: &deep_gpu::counted::Wgpu) -> BTreeMap<String, f64> {
         let Some((read, period_ns, items)) = &self.times else {
             return BTreeMap::new();
         };
@@ -103,7 +104,7 @@ pub struct Grids {
 impl Grids {
     /// Times each grid image's uploads and rebuild from the next drawing on, where the device
     /// takes timestamps in passes; off, none.
-    pub fn time(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, on: bool) {
+    pub fn time(&mut self, device: &deep_gpu::counted::Wgpu, queue: &wgpu::Queue, on: bool) {
         let can = device.features().contains(wgpu::Features::TIMESTAMP_QUERY);
         if !(on && can) {
             self.timing = None;
@@ -139,7 +140,7 @@ impl Grids {
     /// image rebuilt on `encoder`, bound for this drawing to render.
     pub fn source(
         &mut self,
-        (device, encoder): (&wgpu::Device, &mut wgpu::CommandEncoder),
+        (device, encoder): (&deep_gpu::counted::Wgpu, &mut wgpu::CommandEncoder),
         item: &str,
         g: &Drawn,
         size: [u16; 2],
@@ -216,7 +217,7 @@ impl Grids {
             kept.image = Some((size, image));
         }
         let (_, image) = kept.image.as_ref().expect("made above");
-        let image_view = image.create_view(&Default::default());
+        let image_view = image.counted_view(&Default::default());
         let p = self.pipelines.get_or_insert_with(|| pipelines(device));
         let init = |label, contents: &[u8], usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -312,7 +313,7 @@ fn buffer(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
 
 /// The scatter and the rebuild over one layout: the uniforms, the grid, the image, the staged
 /// rows and their places.
-fn pipelines(device: &wgpu::Device) -> Pipelines {
+fn pipelines(device: &deep_gpu::counted::Wgpu) -> Pipelines {
     let storage = |binding, read_only| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::COMPUTE,

@@ -8,10 +8,11 @@
 #[cfg(feature = "full")]
 use std::sync::Arc;
 
-#[cfg(feature = "full")]
 use deep_canvas_scene3d::look::Look3;
 #[cfg(feature = "full")]
 use deep_canvas_scene3d::scene::Scene;
+#[cfg(feature = "full")]
+use deep_gpu::counted::CountedView as _;
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
@@ -112,7 +113,7 @@ fn limits(needs: &Value) -> wgpu::Limits {
 /// The page's canvas on a WebGPU device.
 #[wasm_bindgen]
 pub struct Gpu {
-    device: wgpu::Device,
+    device: deep_gpu::counted::Wgpu,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
     format: wgpu::TextureFormat,
@@ -191,6 +192,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         })
         .await
         .map_err(|e| fail(format!("the adapter refuses the bundle's gpu_needs: {e}")))?;
+    let device = deep_gpu::counted::Wgpu::new(device, Default::default());
     let caps = surface.get_capabilities(&adapter);
     let format = caps
         .formats
@@ -304,7 +306,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
     let info = adapter.get_info();
     #[cfg(feature = "full")]
     let deep = deep_gpu::device::Device::from_parts(
-        device.clone(),
+        (*device).clone(),
         queue.clone(),
         features(&needs),
         info.clone(),
@@ -390,7 +392,7 @@ impl Gpu {
         let Some(frame) = self.frame() else {
             return false;
         };
-        let target = frame.texture.create_view(&Default::default());
+        let target = frame.texture.counted_view(&Default::default());
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.picture(&mut encoder, &target, rgba, size, false);
         self.queue.submit([encoder.finish()]);
@@ -413,7 +415,7 @@ impl Gpu {
         let Some(frame) = self.frame() else {
             return false;
         };
-        let target = frame.texture.create_view(&Default::default());
+        let target = frame.texture.counted_view(&Default::default());
         let deep = self.deep.clone();
         let renderer = self.scene.get_or_insert_with(|| {
             deep_scene3d_render::Renderer::new(&deep, deep_scene3d_render::Planted::default())
@@ -531,7 +533,7 @@ impl Gpu {
             },
             extent,
         );
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout: &self.layout,

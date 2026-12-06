@@ -18,6 +18,7 @@ use deep_canvas_scene3d::scene::{evaluate_any, Labels, Scene};
 use deep_effects_render::frame::{effect_label, pass_ms, profiler, Effects, Shared, SPARKS};
 use deep_effects_render::look_ops::Finish;
 use deep_effects_render::scene::Staged;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::drawn::{Frame3, Post3};
 use deep_scene3d_render::exposure::{Kept, Reducer};
@@ -655,7 +656,7 @@ impl Gpu3 {
                 },
                 t.size(),
             );
-            t.create_view(&Default::default())
+            t.counted_view(&Default::default())
         };
         let source = upload(base);
         let inks: Vec<wgpu::TextureView> = covs.iter().map(|c| upload(c)).collect();
@@ -673,7 +674,7 @@ impl Gpu3 {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.printer.get_or_insert_with(|| Printer::new(d)).record(
             d,

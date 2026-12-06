@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 /// The planted core that skips the check: an operator that carries shader text in a field runs
 /// it as written, as a full-screen pass, on naga, a pipeline and the GPU.
@@ -47,7 +48,7 @@ pub(super) fn unchecked(device: &Device, op: &Value, reached: &mut Reached) -> O
     let out = output(d, "unchecked output", [64, 64]);
     let mut enc = d.create_command_encoder(&Default::default());
     {
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("unchecked"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

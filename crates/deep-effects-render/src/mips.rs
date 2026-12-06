@@ -2,6 +2,7 @@
 //! with `mips: true` gets its whole chain after its operator's dispatch, each level a 2 × 2 box of
 //! the one above, recorded with the output, so it is made again exactly when the output is.
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 
 /// Levels of a full chain for `size`.
@@ -50,7 +51,7 @@ impl Mips {
             _ => &self.rgba8,
         };
         let view = |level: u32| {
-            tex.create_view(&wgpu::TextureViewDescriptor {
+            tex.counted_view(&wgpu::TextureViewDescriptor {
                 base_mip_level: level,
                 mip_level_count: Some(1),
                 ..Default::default()
@@ -160,7 +161,7 @@ impl Fills {
             contents: &v.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<u8>>(),
             usage: wgpu::BufferUsages::UNIFORM,
         });
-        let view = tex.create_view(&wgpu::TextureViewDescriptor {
+        let view = tex.counted_view(&wgpu::TextureViewDescriptor {
             base_mip_level: 0,
             mip_level_count: Some(1),
             ..Default::default()

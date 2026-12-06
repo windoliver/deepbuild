@@ -10,6 +10,7 @@
 
 use std::sync::Mutex;
 
+use deep_gpu::counted::CountedView as _;
 use serde_json::{json, Value};
 
 use crate::session3::lock;
@@ -148,7 +149,7 @@ pub fn present(app: &mut App, headroom: Option<f32>, size: [u32; 2]) -> Result<(
                         .hdr
                         .as_ref()
                         .expect("made above")
-                        .create_view(&Default::default());
+                        .counted_view(&Default::default());
                     Some(deep_scene3d_render::HdrFrame { into, headroom })
                 }
             };

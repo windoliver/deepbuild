@@ -23,6 +23,7 @@ use deep_canvas_motion::program::Program;
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{evaluate as evaluate3, Labels, Scene};
 use deep_effects_render::frame::Settings;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::{Job, Pool};
 use deep_gpu::render::{Determinism, Pass, RenderModule, Resolution, Target};
@@ -1014,7 +1015,7 @@ impl RenderModule for Module2 {
                 .is_some_and(|(t, _)| t.width() == at[0] && t.height() == at[1]);
             if !fits {
                 let t = crate::regions::scratch(&device.device, *at, "look.regions render");
-                let v = t.create_view(&Default::default());
+                let v = t.counted_view(&Default::default());
                 if j < self.targets.len() {
                     self.targets[j] = (t, v);
                 } else {

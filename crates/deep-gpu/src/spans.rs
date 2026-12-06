@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::counted::CountedView as _;
 use crate::counted::Wgpu;
 use crate::degradations::Pipelined as _;
 use crate::device::Device;
@@ -161,7 +162,7 @@ impl Query {
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
-            .create_view(&Default::default());
+            .counted_view(&Default::default());
         let sink = buffer("span mark sink", 16, wgpu::BufferUsages::STORAGE);
         Query {
             own: bind(d, &layout, &sink, &own),
@@ -352,6 +353,7 @@ fn union(spans: &mut [[f64; 2]]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::{done_with, union, Spans};
+    use crate::counted::CountedView as _;
     use crate::device::{Backend, Device, Gpu};
 
     /// Spans that overlap count once, and a gap between two counts in neither.
@@ -427,7 +429,7 @@ mod tests {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
-        let view = target.create_view(&Default::default());
+        let view = target.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

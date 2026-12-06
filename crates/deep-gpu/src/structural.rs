@@ -495,6 +495,7 @@ mod tests {
 #[cfg(test)]
 mod timing {
     use super::*;
+    use crate::counted::CountedView as _;
     use crate::device::{Backend, Gpu};
 
     fn gpu_ms(dev: &crate::device::Device, plan: &Plan) -> f64 {
@@ -534,7 +535,7 @@ mod timing {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
-        let tv = tail.create_view(&Default::default());
+        let tv = tail.counted_view(&Default::default());
         drop(enc.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {

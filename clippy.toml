@@ -1,0 +1,5 @@
+disallowed-methods = [
+  { path = "wgpu::Device::create_texture", reason = "make it through deep_gpu::counted::Wgpu, which counts it" },
+  { path = "wgpu::Device::create_sampler", reason = "make it through deep_gpu::counted::Wgpu, which counts it" },
+  { path = "wgpu::util::DeviceExt::create_texture_with_data", reason = "make it through deep_gpu::counted::Wgpu, which counts it" },
+]

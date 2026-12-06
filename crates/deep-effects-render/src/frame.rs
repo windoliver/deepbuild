@@ -11,6 +11,7 @@ use std::sync::Arc;
 use deep_canvas_effects::emit::Options;
 use deep_canvas_effects::interp;
 use deep_canvas_effects::shipped::{self, PARTICLE_FLOATS};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_scene3d_render::{timed, Post, PostFrame, Profiler};
@@ -272,7 +273,7 @@ pub fn effect_label(item: &str) -> &'static str {
 }
 
 fn make(device: &Device, size: [u32; 2]) -> wgpu::TextureView {
-    target(device, "effects chain", size).create_view(&Default::default())
+    target(device, "effects chain", size).counted_view(&Default::default())
 }
 
 impl Effects {
@@ -317,7 +318,7 @@ impl Effects {
         if !self.dirt.as_ref().is_some_and(|(held, _)| same(held)) {
             let black = Image::new(1, 1);
             let (tex, _) = upload(device, Tex::Float, want.as_deref().unwrap_or(&black));
-            self.dirt = Some((want, tex.create_view(&Default::default())));
+            self.dirt = Some((want, tex.counted_view(&Default::default())));
         }
         self.dirt.as_ref().expect("made above").1.clone()
     }
@@ -960,7 +961,7 @@ impl Effects {
     fn checks_job(&mut self, device: &Device, cur: &wgpu::TextureView, size: [u32; 2]) -> Job {
         if self.checks.as_ref().is_none_or(|c| c.0 != size) {
             let tex = target(device, "effects checks", size);
-            let view = tex.create_view(&Default::default());
+            let view = tex.counted_view(&Default::default());
             self.checks = Some((size, tex, view));
         }
         let into = self.checks.as_ref().expect("made above").2.clone();

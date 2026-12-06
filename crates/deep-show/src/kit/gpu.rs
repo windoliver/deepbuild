@@ -7,6 +7,8 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
+use deep_gpu::counted::CountedView as _;
+
 /// One solid quad: its bounds in px, its color as sRGB bytes, and the pass's WGSL (the core's
 /// fill when empty).
 pub struct Quad {
@@ -78,6 +80,7 @@ pub fn draw(
     let (device, queue) = ready(adapter.request_device(&wgpu::DeviceDescriptor::default()))
         .ok_or("the device didn't come")?
         .map_err(|e| e.to_string())?;
+    let device = deep_gpu::counted::Wgpu::new(device, Default::default());
     let (w, h) = (u32::from(size[0]), u32::from(size[1]));
     let format = wgpu::TextureFormat::Rgba8Unorm;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
@@ -94,7 +97,7 @@ pub fn draw(
         usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
         view_formats: &[],
     });
-    let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let view = texture.counted_view(&wgpu::TextureViewDescriptor::default());
     // Each quad as two triangles in clip space, a vertex `[x, y, r, g, b, a]`.
     let scale = (f64::from(w) / frame[0]).min(f64::from(h) / frame[1]);
     let mut groups: Vec<(&'static str, Vec<f32>)> = Vec::new();

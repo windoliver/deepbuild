@@ -1,4 +1,5 @@
 use deep_canvas_effects::interp::Image;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Draw, Out};
@@ -59,7 +60,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     let uniform = gpu::uniform(device, &gpu::bytes_of_f32(&uniform_floats()));
     let dabs = gpu::storage(device, &gpu::bytes_of_f32(&dab_floats()));
     let depth = deep_effects_render::reference::depth_texture(device, &depth_image());
-    let depth_view = depth.create_view(&Default::default());
+    let depth_view = depth.counted_view(&Default::default());
     let over = wgpu::BlendState {
         color: wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::One,

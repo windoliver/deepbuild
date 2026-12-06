@@ -1,6 +1,7 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
 use crate::{ao, cull, dof, fill, flare, local, local_tone, mirror, surface, water};
+use deep_gpu::counted::CountedView as _;
 
 /// The wrong programs, each reachable only through the binary's `--planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -138,6 +139,9 @@ pub struct Planted {
     pub uploads_every_transform: bool,
     /// #1903: the warm-up at check makes a pipeline for each item, keyed by item, not by feature set.
     pub warms_per_item: bool,
+    pub texture_per_frame: bool,
+    pub sampler_per_frame: bool,
+    pub view_per_frame: bool,
     /// #537: a terrain overlay keeps the grid it holds when a frame seeks to another step.
     pub overlay_keeps_grid_on_seek: bool,
     pub cover_keeps_planar_uv: bool,
@@ -166,4 +170,36 @@ pub struct Planted {
     /// #3507: the overdraw view's count of what the geometry pass shades leaves the depth test
     /// out.
     pub shaded_count_skips_depth_test: bool,
+}
+
+impl Planted {
+    pub(crate) fn per_frame(&self, d: &deep_gpu::counted::Wgpu, kept: &mut Option<wgpu::Texture>) {
+        if self.texture_per_frame {
+            texture(d);
+        }
+        if self.sampler_per_frame {
+            d.create_sampler(&wgpu::SamplerDescriptor::default());
+        }
+        if self.view_per_frame {
+            let kept = kept.get_or_insert_with(|| texture(d));
+            kept.counted_view(&Default::default());
+        }
+    }
+}
+
+fn texture(d: &deep_gpu::counted::Wgpu) -> wgpu::Texture {
+    d.create_texture(&wgpu::TextureDescriptor {
+        label: Some("planted per frame"),
+        size: wgpu::Extent3d {
+            width: 4,
+            height: 4,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    })
 }

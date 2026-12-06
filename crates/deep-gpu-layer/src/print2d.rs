@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use deep_canvas_marks::print::{self, Print};
 use deep_canvas_marks::scene::Rgb;
+use deep_gpu::counted::CountedView as _;
 use deep_scene3d_render::print::{Coverage, Placed, Planted, Printer, LINEAR};
 use serde_json::{Map, Value};
 
@@ -116,7 +117,7 @@ fn texture(
         usage,
         view_formats: &[],
     });
-    let v = t.create_view(&Default::default());
+    let v = t.counted_view(&Default::default());
     (t, v)
 }
 

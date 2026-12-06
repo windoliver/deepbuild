@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_scene3d_render::LINEAR;
 
@@ -54,7 +55,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     ] {
         let bytes: Vec<u8> = texels.concat();
         let src = gpu::input(device, size, wgpu::TextureFormat::Rgba8Unorm, &bytes);
-        let view = src.create_view(&Default::default());
+        let view = src.counted_view(&Default::default());
         let mut d = Draw::full_screen(&source, "full", entry, PANEL);
         d.format = LINEAR;
         d.groups = vec![match entry {

@@ -7,6 +7,7 @@
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::light::Contact;
 use deep_canvas_scene3d::look::Ao;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 
@@ -215,7 +216,7 @@ impl Passes {
         // 1.0 as an f16, twice.
         let one = [0x00, 0x3c, 0x00, 0x3c];
         crate::write_texture(&device.queue, &white, 0, &one, 4, [1, 1]);
-        let white = white.create_view(&Default::default());
+        let white = white.counted_view(&Default::default());
         let empty_depth = texture2d(
             d,
             "scene3d ao off depth",
@@ -223,7 +224,7 @@ impl Passes {
             DEPTH,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let off = bind_group(
             d,
             "scene3d ao off",
@@ -398,7 +399,7 @@ impl Passes {
     fn targets_at(&self, d: &deep_gpu::counted::Wgpu, size: [u32; 2]) -> Targets {
         let usage = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let view = |label, format| {
-            texture2d(d, label, size, format, usage).create_view(&Default::default())
+            texture2d(d, label, size, format, usage).counted_view(&Default::default())
         };
         let depth = view(PREPASS, DEPTH);
         let normal = view("scene3d ao normal", NORMAL);

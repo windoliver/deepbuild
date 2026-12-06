@@ -4,6 +4,7 @@ pub struct Renderer {
     pub(super) planted: Planted,
     /// The buffer #1903's planted `uploads_every_transform` writes every item's transform into.
     pub(super) planted_transforms: Option<wgpu::Buffer>,
+    pub(super) planted_kept: Option<wgpu::Texture>,
     /// The diagnostic views' pipelines (#427), made on first use.
     pub(super) diag: Option<Box<diag::Pipes>>,
     /// Motion blur by velocity (#419): its pipelines, and this frame's pass when it blurs.

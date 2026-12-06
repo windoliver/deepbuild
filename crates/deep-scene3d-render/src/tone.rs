@@ -1,6 +1,7 @@
 //! The look's tone map run alone (moved out of lib.rs whole, #3292).
 
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 /// The look's tone map alone (#418's `tone` call), as the output pass runs it, over `input` (f32
 /// RGBA, rows top-down, `size` px) on `device`, with no exposure and no encode; the output in the
@@ -96,7 +97,7 @@ pub fn tone(
     device
         .queue
         .write_buffer(&buffer, 0, bytemuck::bytes_of(&uniform));
-    let view = source.create_view(&Default::default());
+    let view = source.counted_view(&Default::default());
     let bind = bind_group(
         d,
         "scene3d tone",
@@ -110,7 +111,7 @@ pub fn tone(
     full_pass(
         &mut encoder,
         "scene3d.tone",
-        &out.create_view(&Default::default()),
+        &out.counted_view(&Default::default()),
         wgpu::LoadOp::Clear(wgpu::Color::BLACK),
         &pipe,
         &bind,

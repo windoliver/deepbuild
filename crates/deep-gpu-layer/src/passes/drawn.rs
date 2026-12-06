@@ -1,5 +1,6 @@
 use deep_canvas_effects::interp::Image;
 use deep_effects_render::reference::f32_to_f16;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Draw, Out};
@@ -150,7 +151,7 @@ fn float_texture(
         }
     }
     gpu::input(device, size, wgpu::TextureFormat::Rgba16Float, &bytes)
-        .create_view(&Default::default())
+        .counted_view(&Default::default())
 }
 
 struct Panel {
@@ -238,13 +239,13 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
         wgpu::TextureFormat::R32Uint,
         &gpu::bytes_of_u32(&ids),
     )
-    .create_view(&Default::default());
+    .counted_view(&Default::default());
     let mut depth = Image::new(PANEL[0], PANEL[1]);
     for px in depth.px.iter_mut() {
         px[0] = 0.5;
     }
     let depth_view = deep_effects_render::reference::depth_texture(device, &depth)
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
 
     let mut bytes = Vec::new();
     for p in panels() {
