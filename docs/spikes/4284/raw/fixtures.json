@@ -1,0 +1,634 @@
+{
+ "fixtures": [
+  {
+   "fixture": "free_fall",
+   "steps": "float",
+   "on": "gpu",
+   "measured_m": 4.945871829986572,
+   "hashes": [
+    "de3227bdedac21e7.6009cbcf296c3ad1.3f10e8473f45b77c.450e7368a4ae5077.9c07f2cd6cbff666.026d2705f5a18b25.b249e46c4dcdcd99.ec7a4ef58c7f9871.f573413ced322459.5d93bf0e2b6fcd59",
+    "de3227bdedac21e7.6009cbcf296c3ad1.3f10e8473f45b77c.450e7368a4ae5077.9c07f2cd6cbff666.026d2705f5a18b25.b249e46c4dcdcd99.ec7a4ef58c7f9871.f573413ced322459.5d93bf0e2b6fcd59"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "same_machine",
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "free_fall_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 51.43,
+    "end": 51.43
+   }
+  },
+  {
+   "fixture": "free_fall",
+   "steps": "integer",
+   "on": "gpu",
+   "measured_m": 4.945875,
+   "hashes": [
+    "b78269de60544a25.6e713e2d958a0f65.6ee0f98fc76e3b25.d9348aa1326ff1a5.3615dab641c66a25.1ddad1db2d584aa5.6b18ddfdd32e7785.11a0a62c44025825.1d0f2e13a39aed25.f9a546e87a71d825"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 58.52,
+    "end": 58.52
+   }
+  },
+  {
+   "fixture": "free_fall",
+   "steps": "integer",
+   "on": "cpu_native",
+   "measured_m": 4.945875,
+   "hashes": [
+    "b78269de60544a25.6e713e2d958a0f65.6ee0f98fc76e3b25.d9348aa1326ff1a5.3615dab641c66a25.1ddad1db2d584aa5.6b18ddfdd32e7785.11a0a62c44025825.1d0f2e13a39aed25.f9a546e87a71d825"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 58.52,
+    "end": 58.52
+   }
+  },
+  {
+   "fixture": "free_fall",
+   "steps": "integer",
+   "on": "cpu_wasm32",
+   "measured_m": 4.945875,
+   "hashes": [
+    "b78269de60544a25.6e713e2d958a0f65.6ee0f98fc76e3b25.d9348aa1326ff1a5.3615dab641c66a25.1ddad1db2d584aa5.6b18ddfdd32e7785.11a0a62c44025825.1d0f2e13a39aed25.f9a546e87a71d825"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 58.52,
+    "end": 58.52
+   }
+  },
+  {
+   "fixture": "projectile",
+   "steps": "float",
+   "on": "gpu",
+   "measured_m": 10.13476595851111,
+   "hashes": [
+    "62af6b0e76947b4c.5ca6ef6ebc6b4806.7b03bd034e454048.ae0ba8649c14b739.b7398e51abfd7bf0.fe494cf3a7a40a04.bde6c698dcbd1c33.e13a8e2a2aa7494b.051590204c1e8a26.eb92d32a7fe4af6c",
+    "62af6b0e76947b4c.5ca6ef6ebc6b4806.7b03bd034e454048.ae0ba8649c14b739.b7398e51abfd7bf0.fe494cf3a7a40a04.bde6c698dcbd1c33.e13a8e2a2aa7494b.051590204c1e8a26.eb92d32a7fe4af6c"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "same_machine",
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "projectile_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 59.43,
+    "end": 59.43
+   }
+  },
+  {
+   "fixture": "projectile",
+   "steps": "integer",
+   "on": "gpu",
+   "measured_m": 10.134750884034824,
+   "hashes": [
+    "9e312ce90c9f74a5.51ca57eb03b0e625.2888063ca4b136a5.bc7c20b413ddf525.726933fdc7e41115.3e693c63bc154da5.02e1af5c71c2e5d5.4c65adc586800625.db589b68b76e82e5.79149594d7a5b825"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 59.43,
+    "end": 59.43
+   }
+  },
+  {
+   "fixture": "projectile",
+   "steps": "integer",
+   "on": "cpu_native",
+   "measured_m": 10.134750884034824,
+   "hashes": [
+    "9e312ce90c9f74a5.51ca57eb03b0e625.2888063ca4b136a5.bc7c20b413ddf525.726933fdc7e41115.3e693c63bc154da5.02e1af5c71c2e5d5.4c65adc586800625.db589b68b76e82e5.79149594d7a5b825"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 59.43,
+    "end": 59.43
+   }
+  },
+  {
+   "fixture": "projectile",
+   "steps": "integer",
+   "on": "cpu_wasm32",
+   "measured_m": 10.134750884034824,
+   "hashes": [
+    "9e312ce90c9f74a5.51ca57eb03b0e625.2888063ca4b136a5.bc7c20b413ddf525.726933fdc7e41115.3e693c63bc154da5.02e1af5c71c2e5d5.4c65adc586800625.db589b68b76e82e5.79149594d7a5b825"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 59.43,
+    "end": 59.43
+   }
+  },
+  {
+   "fixture": "bounce",
+   "steps": "float",
+   "on": "gpu",
+   "measured_m": 0.7880699038505554,
+   "hashes": [
+    "9213a7b8722f5125.a9c1c0f273664225.f06acbe60e8c70a5.09dfa4b1adf443a5.64f353e028d6fc25.d78159ed7baa9325.408ff09e75400925.3223bd1d8e934525.22fa864a27655f25.16a5b088947e9525",
+    "9213a7b8722f5125.a9c1c0f273664225.f06acbe60e8c70a5.09dfa4b1adf443a5.64f353e028d6fc25.d78159ed7baa9325.408ff09e75400925.3223bd1d8e934525.22fa864a27655f25.16a5b088947e9525"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "same_machine",
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "bounce_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 54.97,
+    "end": 54.97
+   }
+  },
+  {
+   "fixture": "bounce",
+   "steps": "integer",
+   "on": "gpu",
+   "measured_m": 0.78807,
+   "hashes": [
+    "25b939e09cce7e25.8aa70e395b5ceb25.2821c743783dff25.d5e03dcb09cc1c25.61e60815296ac0a5.8a2c5818199946a5.cb8717fb8e93c125.9fd5ee87a1e8b525.255e34dca978dc25.fe649c5d405fb925"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 53.69,
+    "end": 53.69
+   }
+  },
+  {
+   "fixture": "bounce",
+   "steps": "integer",
+   "on": "cpu_native",
+   "measured_m": 0.78807,
+   "hashes": [
+    "25b939e09cce7e25.8aa70e395b5ceb25.2821c743783dff25.d5e03dcb09cc1c25.61e60815296ac0a5.8a2c5818199946a5.cb8717fb8e93c125.9fd5ee87a1e8b525.255e34dca978dc25.fe649c5d405fb925"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 53.69,
+    "end": 53.69
+   }
+  },
+  {
+   "fixture": "bounce",
+   "steps": "integer",
+   "on": "cpu_wasm32",
+   "measured_m": 0.78807,
+   "hashes": [
+    "25b939e09cce7e25.8aa70e395b5ceb25.2821c743783dff25.d5e03dcb09cc1c25.61e60815296ac0a5.8a2c5818199946a5.cb8717fb8e93c125.9fd5ee87a1e8b525.255e34dca978dc25.fe649c5d405fb925"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 53.69,
+    "end": 53.69
+   }
+  },
+  {
+   "fixture": "slide",
+   "steps": "float",
+   "on": "gpu",
+   "measured_m": 3.164698839187622,
+   "hashes": [
+    "3303404805e93829.49f34315f66d9953.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701",
+    "3303404805e93829.49f34315f66d9953.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701.18cacbb55227c701"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "same_machine",
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "slide_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 53.23,
+    "end": 53.23
+   }
+  },
+  {
+   "fixture": "slide",
+   "steps": "integer",
+   "on": "gpu",
+   "measured_m": 3.164704125,
+   "hashes": [
+    "f8c6a62fda5b34e5.55f0fe97a2c7aaa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   },
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 51.93,
+    "end": 51.93
+   }
+  },
+  {
+   "fixture": "slide",
+   "steps": "integer",
+   "on": "cpu_native",
+   "measured_m": 3.164704125,
+   "hashes": [
+    "f8c6a62fda5b34e5.55f0fe97a2c7aaa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 51.93,
+    "end": 51.93
+   }
+  },
+  {
+   "fixture": "slide",
+   "steps": "integer",
+   "on": "cpu_wasm32",
+   "measured_m": 3.164704125,
+   "hashes": [
+    "f8c6a62fda5b34e5.55f0fe97a2c7aaa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5.383982a4270a3aa5"
+   ],
+   "checkpoints": [
+    60,
+    120,
+    180,
+    240,
+    300,
+    360,
+    420,
+    480,
+    540,
+    600
+   ],
+   "class": "exact",
+   "class_of": "the integer operator the determinism check computes",
+   "copies": 64,
+   "machine": "reference",
+   "load": {
+    "start": 51.93,
+    "end": 51.93
+   }
+  }
+ ],
+ "checks": {
+  "free_fall/float": {
+   "class": "same_machine",
+   "estimate_ns": 0.0176,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "free_fall_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   }
+  },
+  "free_fall/integer": {
+   "class": "exact",
+   "estimate_ns": 0.0174,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   }
+  },
+  "projectile/float": {
+   "class": "same_machine",
+   "estimate_ns": 0.0176,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "projectile_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   }
+  },
+  "projectile/integer": {
+   "class": "exact",
+   "estimate_ns": 0.0174,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   }
+  },
+  "bounce/float": {
+   "class": "same_machine",
+   "estimate_ns": 0.0186,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "bounce_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   }
+  },
+  "bounce/integer": {
+   "class": "exact",
+   "estimate_ns": 0.019200000000000002,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   }
+  },
+  "slide/float": {
+   "class": "same_machine",
+   "estimate_ns": 0.0174,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "refused",
+    "issues": [
+     {
+      "code": "not_exact",
+      "severity": "error",
+      "step": "ecf",
+      "message": "slide_float is declared exact, but its steps and inputs make it same_machine: convert@1 on f32 values"
+     }
+    ]
+   }
+  },
+  "slide/integer": {
+   "class": "exact",
+   "estimate_ns": 0.0172,
+   "outcome": "accepted",
+   "issues": [],
+   "declared_exact": {
+    "outcome": "accepted",
+    "issues": []
+   }
+  }
+ }
+}
