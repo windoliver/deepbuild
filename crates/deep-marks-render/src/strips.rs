@@ -777,7 +777,7 @@ impl Fine {
             paints: Grown::new(device, usage),
             luts: Grown::new(device, usage),
             rects: Grown::new(device, usage),
-            belt: wgpu::util::StagingBelt::new((*device).clone(), 1 << 20),
+            belt: wgpu::util::StagingBelt::new(wgpu::Device::clone(device), 1 << 20),
             shared: None,
             size: [0, 0],
             layers: Vec::new(),
