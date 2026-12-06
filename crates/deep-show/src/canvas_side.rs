@@ -221,7 +221,7 @@ impl CanvasSide {
         Some(hub)
     }
 
-    fn keep(&mut self, call: Map<String, Value>, parsed: &Call) {
+    fn keep(&mut self, call: Map<String, Value>) {
         let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
         let call = Value::Object(call);
         let text = call.to_string();
@@ -231,10 +231,7 @@ impl CanvasSide {
             }
         }
         if let Some(doc) = doc {
-            match parsed {
-                Call::Show(show) if show.claim.is_none() => self.shown_at.insert(doc, show.t),
-                _ => self.shown_at.remove(&doc),
-            };
+            self.shown_at.remove(&doc);
         }
         self.calls.push(call);
     }
@@ -243,7 +240,7 @@ impl CanvasSide {
         let moved = |a: &RecordObject, b: &RecordObject| {
             (a.state.as_ref(), a.value, a.as_of) != (b.state.as_ref(), b.value, b.as_of)
         };
-        self.reread |= self.record.len() != record.len();
+        self.reread |= !self.record.keys().eq(record.keys());
         for (handle, was) in self.record.iter() {
             let Some(_) = record.get(handle).filter(|now| moved(was, now)) else {
                 continue;
@@ -429,7 +426,7 @@ impl CanvasSide {
         let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
-            self.keep(call, &parsed);
+            self.keep(call);
         }
         let mut played = replayed;
         played.extend(out.map(|_| self.docs_kept()).unwrap_or_default());
@@ -462,6 +459,11 @@ impl CanvasSide {
             call => hub.call(call),
         };
         query::set_room(None);
+        if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {
+            if show.claim.is_none() && reply["outcome"] == "presented" {
+                self.shown_at.insert(doc.clone(), show.t);
+            }
+        }
         let Some(mut drawn) = drawn else {
             return self.answer(hub, reply, doc.as_deref(), played);
         };
@@ -510,11 +512,10 @@ impl hub::Hub<'_> {
         if self.shared.contains_key(doc) || self.asleep.contains(doc) {
             return false;
         }
-        let newest = self.revisions.get(doc).and_then(|rows| rows.last());
-        let Some(stamped) = newest
-            .filter(|r| r.state == "current")
-            .map(|r| r.doc.clone())
-        else {
+        let rows = self.revisions.get(doc).map_or(&[][..], Vec::as_slice);
+        let sole =
+            |r: &&hub::Row| r.state == "current" && rows.iter().all(|o| o.writer == r.writer);
+        let Some(stamped) = rows.last().filter(sole).map(|r| r.doc.clone()) else {
             return false;
         };
         let sealed = &self.startup.sealed;
