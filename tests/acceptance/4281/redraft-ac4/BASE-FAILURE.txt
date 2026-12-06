@@ -1,0 +1,51 @@
+Base commit 2978698ce ("Merge pull request #4273 …"), the reference Windows machine (Windows 11 Pro on AMD64, NVIDIA RTX GPU,
+displays at 60 Hz), Node first on PATH, cargo 1.99.1 in ~/.cargo/bin, after npm ci --ignore-scripts and npm run build --workspaces.
+Run once with: node node_modules/vitest/vitest.mjs run --no-file-parallelism tests/acceptance/4281/redraft-ac4/paint.test.ts
+Colors stripped, home folders written ~. tsc -p tests/acceptance/4281/redraft-ac4/tsconfig.json exits 0.
+
+What each read, and why:
+- The first test PASSES at the base. The probe builds against the vendored gpui-pre and gpui-pre-windows, opens its
+  window and draws all 33 frames, each begun about 1 ms after the paint that asked for it, under the two-refresh
+  bound of 33.3 ms. At the base, the trailing ValidateRect in draw_window (vendor/gpui-pre-windows/src/events.rs) does
+  erase the invalidations made while a frame paints. The VSync thread (platform.rs, begin_vsync_thread) puts them back
+  by invalidating every window at each refresh, so the frame is drawn anyway. The criterion holds at the base. It only
+  breaks once the frame path becomes demand-driven and still validates after the callbacks, and that is the twin.
+- The wrong program reads BLOCKED. Its plant, cargo feature test-faults on gpui-pre-windows with
+  gpui_windows::frame_path::plant_validates_after_paint, does not exist at the base, and cargo refuses the build
+  (README: Open questions). It is not PASS.
+- The judge was checked by hand once at the base, outside this folder and not kept: a copy of the probe whose paint
+  stops asking after frame 4 ended "stalled" with frames 0 to 5. That is the shape the check turns into "frame 5
+  asked for frame 6 while it painted, and no frame drew it".
+
+==== paint.test.ts
+
+
+ RUN  v5.0.5 ~/deepbuild-4281-redraft-ac4
+
+ ❯ tests/acceptance/4281/redraft-ac4/paint.test.ts (2 tests | 1 failed) 4846ms
+   ❯ AC4 #4281.438d81ba An invalidation that arrives while a frame paints is drawn by the next frame (2)
+     ✓ AC4 #4281.438d81ba a Windows app window whose every paint asks for another frame while it paints draws each asked-for frame as the very next one 3950ms
+     × AC4 #4281.438d81ba (wrong program) a paint that validates its window after its callbacks run loses the frame asked for mid-paint, and the check fails it 836ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4281/redraft-ac4/paint.test.ts > AC4 #4281.438d81ba An invalidation that arrives while a frame paints is drawn by the next frame > AC4 #4281.438d81ba (wrong program) a paint that validates its window after its callbacks run loses the frame asked for mid-paint, and the check fails it
+Error: BLOCKED: cargo build --features twin,gpui_windows/test-faults of the probe against vendor/gpui-pre-windows failed: exit 101, stderr "mx v0.3.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\glamx)` was not used in the crate graph\nwarning: patch `gpui-pre-apple v0.3.14 (~\\deepbuild-4281-redraft-ac4\\vendor\\gpui-pre-apple)` was not used in the crate graph\nwarning: patch `gpui-pre-macos v0.3.14 (~\\deepbuild-4281-redraft-ac4\\vendor\\gpui-pre-macos)` was not used in the crate graph\nwarning: patch `nalgebra v0.35.0 (~\\deepbuild-4281-redraft-ac4\\vendor\\nalgebra)` was not used in the crate graph\nwarning: patch `parry2d v0.31.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\parry2d)` was not used in the crate graph\nwarning: patch `parry3d v0.31.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\parry3d)` was not used in the crate graph\nwarning: patch `quickjs-jit-runtime v0.14.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\quickjs-jit-runtime)` was not used in the crate graph\nwarning: patch `quickjs-jit-stdlib v0.14.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\quickjs-jit-stdlib)` was not used in the crate graph\nwarning: patch `rapier2d v0.36.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\rapier2d)` was not used in the crate graph\nwarning: patch `rapier3d v0.36.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\rapier3d)` was not used in the crate graph\nwarning: patch `resvg v0.45.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\resvg)` was not used in the crate graph\nwarning: patch `symphonia-codec-vorbis v0.6.1 (~\\deepbuild-4281-redraft-ac4\\vendor\\symphonia-codec-vorbis)` was not used in the crate graph\nwarning: patch `mitex-spec v0.2.7 (~\\deepbuild-4281-redraft-ac4\\vendor\\mitex-spec)` was not used in the crate graph\nwarning: patch `mitex-spec-gen v0.2.7 (~\\deepbuild-4281-redraft-ac4\\vendor\\mitex-spec-gen)` was not used in the crate graph\nhelp: Check that the patched package version and available features are compatible\n      with the dependency requirements. If the patch has a different version from\n      what is locked in the Cargo.lock file, run `cargo update` to use the new\n      version. This may also occur with an optional dependency that is not enabled.\nerror: failed to select a version for `gpui-pre-windows`.\n    ... required by package `ac4-paint-probe v0.0.0 (~\\AppData\\Local\\Temp\\dh4281ac4-i9NQrU)`\nversions that meet the requirements `=0.3.14` (locked to 0.3.14) are: 0.3.14\n\npackage `ac4-paint-probe` depends on `gpui-pre-windows` with feature `test-faults` but `gpui-pre-windows` does not have that feature.\nhelp: available features: default, scap, screen-capture, test-support\n\n\nfailed to select a version for `gpui-pre-windows` which could resolve this conflict\n"
+ ❯ blocked tests/acceptance/4281/redraft-ac4/paint.test.ts:19:49
+     17| interface Report { probe: string; planted: string | null; frames_wante…
+     18|
+     19| const blocked = (why: string): never => { throw Error(`BLOCKED: ${why}…
+       |                                                 ^
+     20| const tilde = (text: string): string => text.replaceAll(homedir(), '~'…
+     21|
+ ❯ buildProbe tests/acceptance/4281/redraft-ac4/paint.test.ts:43:45
+ ❯ tests/acceptance/4281/redraft-ac4/paint.test.ts:91:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  20:43:07
+   Duration  5.03s (tests 99%)
+
