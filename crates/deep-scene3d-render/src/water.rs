@@ -51,12 +51,12 @@ fn sea_source() -> String {
 
 /// The most water parts one view shades.
 pub const MAX_PARTS: usize = 8;
-/// The `reflection` target's format: the mirror's lookup, linear, f32 RGBA.
-pub const REFLECTION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+/// The `reflection` target's format: the mirror's lookup, linear, f16 RGBA.
+pub const REFLECTION: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 /// #268: the `foam` target's format: the water's foam share, f32.
 pub const FOAM: wgpu::TextureFormat = wgpu::TextureFormat::R32Float;
-/// #968: the `normal` target's format: the water's shaded normal, world space, f32 RGBA.
-pub const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+/// #968: the `normal` target's format: the water's shaded normal, world space, f16 RGBA.
+pub const NORMAL: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 /// The water's wrong program, reachable only through `deep-gpu --planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

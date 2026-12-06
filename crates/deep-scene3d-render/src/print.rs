@@ -13,7 +13,7 @@ use deep_gpu::degradations::Pipelined as _;
 pub const PRINT_PASS: &str = "look.print";
 /// The linear target it writes beside the frame when asked: the frame in linear light after the
 /// finish and before its 8-bit encode.
-pub const LINEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+pub const LINEAR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 const SOURCE: &str = include_str!("print.wgsl");
 

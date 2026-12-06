@@ -1,0 +1,6 @@
+$ node scripts/wide-target-lint.mjs --root <copy of the render crates plus crates/deep-scene3d-render/src/planted_wide.rs: Rgba32Float on line 3, no reason>  # LIST lines left out
+FAIL wide-target: crates/deep-scene3d-render/src/motion.rs:18: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/motion.rs:19: Rgba32Float, 16 bytes a pixel, states no reason
+FAIL wide-target: crates/deep-scene3d-render/src/planted_wide.rs:3: Rgba32Float, 16 bytes a pixel, states no reason
+  Fix: make the target Rgba16Float, holding its pass fixtures within their tolerance, or state beside its format, in a `// wide-target:` comment on its line or just above, the error a half float target shows there and where.
+exit=1

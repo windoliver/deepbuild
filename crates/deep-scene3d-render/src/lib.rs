@@ -8293,28 +8293,14 @@ impl Renderer {
     pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
         let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
-        let half = read_texture(device, texture, t.size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, t.size)
     }
 
     /// #971: the image the look's local tone map resolved from that one, which the output pass
     /// read in its place, laid out the same; `None` in a frame with no local tone map.
     pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
         let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
-        let half = read_texture(device, texture, size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, size)
     }
 
     /// The frame's linear target as little-endian f32 RGBA and its object-ID target as each
@@ -8357,7 +8343,7 @@ impl Renderer {
     /// #166: view3d's `reflection` target, f32 RGBA, rows top-down: each mirror part's lookup.
     pub fn read_reflection(&self, device: &Device) -> Option<Vec<u8>> {
         let r = self.reflection.as_ref()?;
-        read_texture(device, &r.0, r.2, 16)
+        read_half(device, &r.0, r.2)
     }
 
     /// #268: view3d's `foam` target, f32 a pixel, rows top-down: the water's foam share.
@@ -8370,7 +8356,7 @@ impl Renderer {
     /// normal, (0, 0, 0) where no water is drawn.
     pub fn read_normal(&self, device: &Device) -> Option<Vec<u8>> {
         let n = self.normal.as_ref()?;
-        let raw = read_texture(device, &n.0, n.2, 16)?;
+        let raw = read_half(device, &n.0, n.2)?;
         Some(
             raw.as_chunks::<16>()
                 .0
@@ -8493,6 +8479,18 @@ fn f16_to_f32(h: u16) -> f32 {
         (e, f) => sign | ((e + 127 - 15) << 23) | (f << 13),
     };
     f32::from_bits(bits)
+}
+
+/// An f16 RGBA texture read back as little-endian f32 RGBA, rows top-down.
+pub(crate) fn read_half(device: &Device, texture: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    let half = read_texture(device, texture, size, 8)?;
+    Some(
+        half.as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
+            .collect(),
+    )
 }
 
 /// A texture's bytes, `texel` bytes a pixel, rows top-down with no padding.

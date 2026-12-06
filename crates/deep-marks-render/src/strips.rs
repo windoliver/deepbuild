@@ -668,6 +668,9 @@ impl Fine {
             .features()
             .contains(wgpu::Features::FLOAT32_BLENDABLE)
         {
+            // wide-target: a layer blends its marks in place, and a half float rounds each blend by up to
+            // 4.9e-4, past half a 10-bit code, as groups' ACC states; an adapter that can't blend
+            // f32 takes the half float
             wgpu::TextureFormat::Rgba32Float
         } else {
             wgpu::TextureFormat::Rgba16Float

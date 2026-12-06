@@ -117,6 +117,8 @@ fn cells_texture(d: &deep_gpu::counted::Wgpu, rows: u32) -> (wgpu::Texture, wgpu
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
+        // wide-target: a cell's visibility distances reach bake.rs's OPEN, 1e4 m, where a half float steps
+        // by 8 m, and its irradiance must match the CPU bake within 3% (#447)
         format: wgpu::TextureFormat::Rgba32Float,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],

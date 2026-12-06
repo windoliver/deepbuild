@@ -196,14 +196,14 @@ impl Stage {
     }
 }
 
-/// An f32 RGBA texture read back, rows top-down, `w × h × 16` bytes.
+/// An f16 RGBA texture read back as f32 RGBA, rows top-down, `w × h × 16` bytes.
 pub(crate) fn read_f32(
     device: &deep_gpu::counted::Wgpu,
     queue: &deep_gpu::counted::Queue,
     texture: &wgpu::Texture,
     size: [u32; 2],
 ) -> Result<Vec<u8>, String> {
-    let row = (size[0] * 16).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let row = (size[0] * 8).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("print linear read back"),
         size: u64::from(row) * u64::from(size[1]),
@@ -228,13 +228,21 @@ pub(crate) fn read_f32(
         },
     );
     queue.submit([encoder.finish()]);
-    map_rows(
+    let half = map_rows(
         device,
         &buffer,
         row as usize,
-        (size[0] * 16) as usize,
+        (size[0] * 8) as usize,
         size[1] as usize,
-    )
+    )?;
+    Ok(half
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .flat_map(|h| {
+            deep_effects_render::reference::f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes()
+        })
+        .collect())
 }
 
 pub(crate) use deep_groups_render::read::map_rows;

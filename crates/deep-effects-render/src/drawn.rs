@@ -272,6 +272,8 @@ pub struct Drawn {
     last: Option<(String, wgpu::Texture)>,
 }
 
+// wide-target: the ground is copied into the group compositor's ACC and the medium and relief draw
+// into ACC targets, so it holds ACC's width: a half float rounds a blend past a 10-bit code
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 const WORDS: usize = 13 + 64;
 

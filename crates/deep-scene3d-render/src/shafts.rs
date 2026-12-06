@@ -13,7 +13,7 @@ use crate::{pipeline, target, texture2d, LINEAR};
 
 pub const MOST: usize = 4;
 pub const NAMES: [&str; 2] = [SHAFTS_PASS, "scene3d.shafts_upsample"];
-const SHAFTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+const SHAFTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted {
@@ -339,6 +339,6 @@ impl Pass {
 
     pub fn read(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
-        crate::read_level(device, &t.shafts, 0, t.size, 16)
+        crate::read_half(device, &t.shafts, t.size)
     }
 }

@@ -33,6 +33,9 @@ pub fn tone(
         bind_group_layouts: &[Some(&layout)],
         immediate_size: 0,
     });
+    // wide-target: #418 holds the curve within one 10-bit code, 9.8e-4, of its f64 form, and a half
+    // float rounds both the ramp going in and the curve coming out by up to 4.9e-4 each, which
+    // together reach that code; above white the ramp runs to about 1,042, where a half float steps by 1
     let format = wgpu::TextureFormat::Rgba32Float;
     let pipe = pipeline(
         d,
