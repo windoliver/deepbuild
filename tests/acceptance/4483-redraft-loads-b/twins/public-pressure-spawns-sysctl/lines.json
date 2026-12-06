@@ -1,0 +1,12 @@
+{
+  "packages/supervisor/src/procs.ts": [
+    {
+      "find": [
+        "  const [line = 'normal'] = await askHelper('pressure');"
+      ],
+      "wrong": [
+        "  const [line = 'normal'] = execFileSync('/usr/sbin/sysctl', ['-n', 'vm.loadavg'], { encoding: 'utf8' }) ? await askHelper('pressure') : [];"
+      ]
+    }
+  ]
+}

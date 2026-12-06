@@ -1,0 +1,13 @@
+{
+  "crates/deep-supervisor/src/lib.rs": [
+    {
+      "find": [
+        "pub fn memory_pressure() -> io::Result<MemoryPressure> {"
+      ],
+      "wrong": [
+        "pub fn memory_pressure() -> io::Result<MemoryPressure> {",
+        "    let _ = std::process::Command::new(\"ps\").args([\"-p\", \"1\"]).output()?;"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "crates/deep-supervisor/src/lib.rs": [
+    {
+      "find": [
+        "                    TokenRead::Unknown => writeln!(out, \"OK 1\\nU\")?,"
+      ],
+      "wrong": [
+        "                    TokenRead::Unknown => writeln!(out, \"OK 1\\nN\")?,"
+      ]
+    }
+  ]
+}

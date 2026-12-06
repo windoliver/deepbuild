@@ -1,0 +1,1 @@
+{"alone":true,"why":"timing: ac1-latency.test.ts times six reads of the supervisor helper, five runs each judged by judgeLimit on each run's idle cores and one-minute loads","timed":["ac1-latency.test.ts"],"slow":[]}
