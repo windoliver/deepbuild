@@ -1,0 +1,195 @@
+{
+ "main": "a2a36574c",
+ "stills": [
+  {
+   "map": "forms.tmx",
+   "after": [
+    {
+     "layer": "elements",
+     "t": 0,
+     "pixels": 307200,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "40984a4576a624c8d318d2b5b386242363368a2d6556fbed1845d34fea050d6b"
+    },
+    {
+     "layer": "csv",
+     "t": 0,
+     "pixels": 307200,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "40984a4576a624c8d318d2b5b386242363368a2d6556fbed1845d34fea050d6b"
+    },
+    {
+     "layer": "base64",
+     "t": 0,
+     "pixels": 307200,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "40984a4576a624c8d318d2b5b386242363368a2d6556fbed1845d34fea050d6b"
+    },
+    {
+     "layer": "gzip",
+     "t": 0,
+     "pixels": 307200,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "40984a4576a624c8d318d2b5b386242363368a2d6556fbed1845d34fea050d6b"
+    },
+    {
+     "layer": "zlib",
+     "t": 0,
+     "pixels": 307200,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "40984a4576a624c8d318d2b5b386242363368a2d6556fbed1845d34fea050d6b"
+    },
+    {
+     "layer": "zstd",
+     "t": 0,
+     "pixels": 307200,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "40984a4576a624c8d318d2b5b386242363368a2d6556fbed1845d34fea050d6b"
+    }
+   ],
+   "main": {
+    "pixels_differing": 0,
+    "frame": "40984a4576a624c8d318d2b5b386242363368a2d6556fbed1845d34fea050d6b"
+   }
+  },
+  {
+   "map": "chunks.tmx",
+   "after": [
+    {
+     "layer": null,
+     "t": 0,
+     "pixels": 73984,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "810a1000c74f33328bc78f5d70ca3716d90a12d852be5010238e9ed9561cada7"
+    }
+   ],
+   "main": {
+    "refused": {
+     "code": "map_infinite",
+     "message": "the map is infinite; set it to a fixed size to import it"
+    }
+   }
+  },
+  {
+   "map": "order-stone-first.tmx",
+   "after": [
+    {
+     "layer": null,
+     "t": 0,
+     "pixels": 12288,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "aceb4ae19f1b2391091b74ba03e094c487661ee0a18ddf01a0878c66155abf70"
+    }
+   ],
+   "main": {
+    "pixels_differing": 240,
+    "frame": "f474e897cab0018eabfaebe4c186bc282f5fe70ae3a8538457b74d3d7a2ec0f0"
+   }
+  },
+  {
+   "map": "stagger-odd.tmx",
+   "after": [
+    {
+     "layer": null,
+     "t": 0,
+     "pixels": 18432,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "d6531ab92c8cbd69a920e4276071e8dd441b9920bb15a9218b93f36423ba6f46"
+    }
+   ],
+   "main": {
+    "refused": {
+     "code": "orientation_unsupported",
+     "message": "the map is staggered, and the import reads orthogonal and isometric maps"
+    }
+   }
+  },
+  {
+   "map": "hex-pointy.tmx",
+   "after": [
+    {
+     "layer": null,
+     "t": 0,
+     "pixels": 31500,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "132dd6457c1b7627fca190a569becbe1421c3bef3ac741f3044ffc7f12b289a5"
+    }
+   ],
+   "main": {
+    "refused": {
+     "code": "orientation_unsupported",
+     "message": "the map is hexagonal, and the import reads orthogonal and isometric maps"
+    }
+   }
+  },
+  {
+   "map": "tall-iso.tmx",
+   "after": [
+    {
+     "layer": null,
+     "t": 0,
+     "pixels": 36864,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "fd4b703257051271dabd71a2e122f80599f57de1c9353568dd43087eb1362699"
+    }
+   ],
+   "main": {
+    "pixels_differing": "256 x 160 against 256 x 144",
+    "frame": "257dd3f9dbe71f21bc1891c08497cf3c747b339f3508d844de8d3c7b6d3820a5"
+   }
+  },
+  {
+   "map": "flame.tmx",
+   "after": [
+    {
+     "layer": null,
+     "t": 0,
+     "pixels": 4096,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "17313810d4bfab1f21441fab7e782037eb334c3ef423cb4cf264d8f1e9eb0c27"
+    },
+    {
+     "layer": null,
+     "t": 0.25,
+     "pixels": 4096,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "95409301100bee2d12707d6b7d0ac0c4837f0789267cfe693cec022646903e58"
+    },
+    {
+     "layer": null,
+     "t": 0.35,
+     "pixels": 4096,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "330ae56185a15ff3a0a717a60f6674804da418248d60cfff51b508d76625c626"
+    },
+    {
+     "layer": null,
+     "t": 0.75,
+     "pixels": 4096,
+     "pixels_differing": 0,
+     "issues": 0,
+     "frame": "171b1f29441f1a5f68f1e941b794ebf7f0e8398b582f7a811bd9bdd4a3b3b085"
+    }
+   ],
+   "main": {
+    "pixels_differing": 256,
+    "frame": "f67cdfb8dd469c87fe22556979b9c251225c0ae16ff76a4cf8132eeb53c12056"
+   }
+  }
+ ],
+ "load_1m": 10.3
+}

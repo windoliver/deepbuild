@@ -336,7 +336,7 @@ pub fn controls(doc: &Value) -> Vec<Spec> {
         .collect()
 }
 
-fn prompt_of(item: &Value) -> Option<&str> {
+pub fn prompt_of(item: &Value) -> Option<&str> {
     let text = item
         .pointer("/params/text")
         .filter(|_| item["kind"] == "text@1")?;

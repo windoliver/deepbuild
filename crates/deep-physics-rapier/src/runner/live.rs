@@ -57,6 +57,7 @@ impl Run {
             falls: self.falls,
             test: self.test,
             kit_planted: self.kit_planted,
+            rates_quiet: self.rates_quiet,
             leave_ccd_off: self.leave_ccd_off,
             lint: self.lint,
             ccd_on_kinematic: self.ccd_on_kinematic,

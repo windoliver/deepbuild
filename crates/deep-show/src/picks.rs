@@ -687,7 +687,7 @@ impl Hub<'_> {
         let baked = self.inline_occurrences(&mut form, &track).is_ok();
         if baked {
             let _ = self.column_view(&mut form, 0);
-            self.forms.insert(doc.to_string(), form);
+            self.put_form(doc, form);
             self.replay(doc, t);
         }
         baked

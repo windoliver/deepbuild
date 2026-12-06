@@ -451,6 +451,7 @@ pub struct Planted {
     /// A canvas module's own wrong program by name, which its operators and keys read through
     /// [`View::planted`] (#420's builders, dirty maps and disabled modifiers).
     pub module: Option<String>,
+    pub scope: u64,
 }
 
 /// Called as an operator's node starts (`done` false) and ends: its index in the sealed set's
@@ -2583,7 +2584,6 @@ impl Session {
         let Some(run) = sealed.ops[node.op].op.run else {
             return ((Vec::new(), None, None, Vec::new()), Vec::new(), Vec::new());
         };
-        let forgets = s.options.planted.forgets_changes;
         let mut view = View::new(
             self,
             sealed,
@@ -2592,8 +2592,7 @@ impl Session {
             &s.tables,
             s.options.access_log,
             step,
-            forgets,
-            s.options.planted.module.as_deref(),
+            &s.options.planted,
             s.options.pool.as_ref(),
             out,
         );

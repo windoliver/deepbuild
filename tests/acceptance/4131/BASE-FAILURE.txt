@@ -1,0 +1,75 @@
+# #4131 acceptance tests on the base 16ebe63b536a8f3bcd24d0b99230e97f57a435e4 (main), 2026-12-05
+
+Run in a fresh GitHub clone at the base (outside ~/private/deepbuild-core, whose .cargo/config.toml breaks --locked),
+Node 24.22.0, the arm64 1.99.1 toolchain first on PATH. Load averages 230 to 394 through the run; disk 4 to 15 GB free.
+
+ac1-statics.test.ts   2 tests, 2 failed, for the criterion's reason. Observed.
+  - accepted.json has no entry ...: FAILED. lint/canvas/accepted.json still lists crates/deep-text/src/cache.rs
+    (a static item, count 2, SCOPE) and crates/deep-text/src/vertical.rs (a static item, count 1, PLANTED).
+  - with no accepted entry for them, the lint names no static item ...: FAILED. In the probe workspace the lint names
+    the planted control static, and names cache.rs:350:1 (thread_local!), cache.rs:351:5 (static SCOPE) and
+    vertical.rs:90:1 (static PLANTED). cache.rs's FACE_HASHES and CACHE, marked bounded caches, are not named.
+
+ac2-cache-per-document.test.ts, ac2-vertical-shapers.test.ts, ac3-lint.test.ts: NOT RUN on the base, BLOCKED.
+  The run started with cargo build --locked --bin deep-canvas-render under scripts/throttle.mjs build at
+  2026-12-04T23:35Z; after 80 minutes at load 170 to 390 it was still compiling dependencies (3.1 GB of target/)
+  while other sessions took the disk from 46 GB to 4 GB free. A release deep-show and a workspace clippy run (AC3)
+  could not fit, so the job stopped its own build (by PID) and removed its target/ to give the space back.
+  Expected on the base, read from the base's code and #856's and #1215's base records, not observed:
+  - ac2-cache-per-document: both tests pass (regression guards): run_per_document fails #856's shared-label check
+    naming two runs or two shapings, and the run with no plant passes it.
+  - ac2-vertical-shapers: all three pass (regression guards): each plant fails its #1215 check, and the honest line
+    before and after it in the same raster process passes (vertical.rs resets PLANTED after its line).
+  - ac3-lint: passes: accepted.json's counts match the base's statics, so the lint exits 0 with its PASS line.
+    AC3 fails only on a tree that drops the statics but keeps the entries, or adds an unaccepted finding.
+
+ac1-statics.test.ts output (home folders written as ~, the scratch folder as <scratch>):
+
+ RUN  v5.0.5 <scratch>/clone/tests/acceptance/4131
+ ❯ ac1-statics.test.ts (2 tests | 2 failed) 7088ms
+   ❯ AC1 #4131.b573f706 deep-text's cache.rs and vertical.rs hold no static the canvas lint names, and accepted.json lists neither (2)
+     × AC1 #4131.b573f706 lint/canvas/accepted.json has no entry for crates/deep-text/src/cache.rs or crates/deep-text/src/vertical.rs 33ms
+     × AC1 #4131.b573f706 with no accepted entry for them, scripts/canvas-lint.mjs names no static item in cache.rs or vertical.rs, while it names a planted static beside them 7053ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-statics.test.ts > AC1 #4131.b573f706 deep-text's cache.rs and vertical.rs hold no static the canvas lint names, and accepted.json lists neither > AC1 #4131.b573f706 lint/canvas/accepted.json has no entry for crates/deep-text/src/cache.rs or crates/deep-text/src/vertical.rs
+AssertionError: lint/canvas/accepted.json still lists crates/deep-text/src/cache.rs: [{"finding":"a static item","count":2,"why":"SCOPE, the thread's scope under #856's planted cache per document, which deep-show sets when its scenario plants it. The lint is right that a run could carry it on; #4131 moves it to a value."}]; crates/deep-text/src/vertical.rs: [{"finding":"a static item","count":1,"why":"PLANTED, #1215's planted vertical shaper, which deep-marks-render sets for one line and resets. The lint is right that a run could carry it on; #4131 moves it to a value."}]: expected [ …(2) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "crates/deep-text/src/cache.rs",
++   "crates/deep-text/src/vertical.rs",
++ ]
+ ❯ ac1-statics.test.ts:12:125
+     10|     const accepted = JSON.parse(readFileSync(join(REPO, ACCEPTED), 'ut…
+     11|     const listed = Object.keys(accepted).filter((key) => (FILES as rea…
+     12|     expect(listed, `${ACCEPTED} still lists ${listed.map((key) => `${k…
+       |                                                                                                                             ^
+     13|   });
+     14|
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+ FAIL  ac1-statics.test.ts > AC1 #4131.b573f706 deep-text's cache.rs and vertical.rs hold no static the canvas lint names, and accepted.json lists neither > AC1 #4131.b573f706 with no accepted entry for them, scripts/canvas-lint.mjs names no static item in cache.rs or vertical.rs, while it names a planted static beside them
+AssertionError: the canvas lint names a static item in crates/deep-text/src/cache.rs or crates/deep-text/src/vertical.rs:
+  FAIL canvas-lint: crates/deep-text/src/cache.rs:350:1 a static item, state a check could carry between runs
+  FAIL canvas-lint: crates/deep-text/src/cache.rs:351:5 a static item, state a check could carry between runs
+  FAIL canvas-lint: crates/deep-text/src/vertical.rs:90:1 a static item, state a check could carry between runs: expected [ …(3) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "FAIL canvas-lint: crates/deep-text/src/cache.rs:350:1 a static item, state a check could carry between runs",
++   "FAIL canvas-lint: crates/deep-text/src/cache.rs:351:5 a static item, state a check could carry between runs",
++   "FAIL canvas-lint: crates/deep-text/src/vertical.rs:90:1 a static item, state a check could carry between runs",
++ ]
+ ❯ ac1-statics.test.ts:22:111
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  16:58:49
+   Duration  11.09s (tests 88%, transform 8%, import 4%)
+     20|       expect(staticLines(run, CONTROL).length, `the lint scans the pro…
+     21|       const named = FILES.flatMap((file) => staticLines(run, file));
+     22|       expect(named, `the canvas lint names a static item in ${FILES.jo…
+       |                                                                                                               ^
+     23|     } finally {
+     24|       rmSync(root, { recursive: true, force: true });
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯

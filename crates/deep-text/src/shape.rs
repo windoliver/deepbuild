@@ -187,6 +187,7 @@ pub struct Spec<'a> {
     pub indent: f32,
     /// #1215: lines across, or columns top to bottom (`flow`, `upright`, `combine_upright`).
     pub flow: Flow,
+    pub scope: u64,
 }
 
 /// #1964: a styled span's shift off the baseline (`shift: sub | super | u`).
@@ -305,6 +306,7 @@ impl<'a> Spec<'a> {
             gap: 0.,
             indent: 0.,
             flow: Flow::Horizontal,
+            scope: 0,
         }
     }
 

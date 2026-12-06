@@ -36,7 +36,7 @@ pub(crate) struct Still {
     doc: Key,
     look: Tokens,
     planted: Option<String>,
-    program: Program,
+    program: Arc<Program>,
     at: State,
     free: Vec<bool>,
     channels: Vec<bool>,
@@ -47,7 +47,7 @@ impl Still {
     pub(crate) fn of(
         doc: &Value,
         (key, look, planted): (Key, &Tokens, Option<&str>),
-        program: Program,
+        program: Arc<Program>,
         t: i64,
         lights: &[Light],
     ) -> Option<Still> {
@@ -208,7 +208,7 @@ mod tests {
         })
     }
 
-    fn evaluated(d: &Value, t: i64) -> (Program, Policy, Vec<Light>) {
+    fn evaluated(d: &Value, t: i64) -> (Arc<Program>, Policy, Vec<Light>) {
         let program = program_any(d).unwrap();
         let mut labels = Labels::new();
         let scene = evaluate_compiled(
@@ -222,7 +222,7 @@ mod tests {
         )
         .unwrap();
         let policy = policy_by(&scene.lights, &scene.camera, Tie::Id);
-        (program, policy, scene.lights)
+        (program, policy, scene.lights.clone())
     }
 
     fn still(d: &Value, tokens: &Tokens) -> Option<Still> {

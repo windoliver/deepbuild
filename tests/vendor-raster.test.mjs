@@ -16,3 +16,9 @@ test('the vendored resvg, tiny-skia and nalgebra decode and convert on the one p
     assert.ok(run.stdout.includes(line), `missing: ${line}`);
   }
 });
+
+test('the vendored fontdb reads each face\'s names, style, weight, width and collection index as upstream fontdb on ttf-parser does', { timeout: 900_000 }, () => {
+  const run = proof();
+  assert.equal(run.status, 0, `vendored raster proof failed: ${run.error?.message ?? run.stderr.slice(-2000)}`);
+  assert.ok(run.stdout.includes('fontdb reads faces as fontdb 0.23.0 on ttf-parser 0.25.1 does'), run.stdout);
+});

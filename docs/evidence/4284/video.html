@@ -1,0 +1,66 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#fff;font:14px -apple-system,Helvetica,Arial,sans-serif;color:#191919}
+canvas{display:block}
+</style></head><body><canvas id="c" width="1280" height="720"></canvas><script>
+const C={float:'#257de0',integer:'#f47230',wasm:'#00b894',text:'#191919',sub:'#666',grid:'#e6e6e6',limit:'#ec4647'};
+const LIM=2**31/64e6;
+let D;
+const ctx=document.getElementById('c').getContext('2d');
+const PANELS=[
+ {f:'free_fall',title:'free_fall: dropped from 10 m, read the drop at 1 s',axis:'y',ylo:-40,yhi:40,answer:120,want:'4.9459 m (kit 4.905 m ± 1%)',at:120},
+ {f:'projectile',title:'projectile: 10 m/s at 45°, read the range at launch height',axis:'xy',xlo:-38,xhi:40,ylo:-40,yhi:40,want:'10.1348 m (kit 10.19 m ± 1%)',at:172},
+ {f:'bounce',title:'bounce: dropped from 1 m, read the first rebound top',axis:'y',ylo:-0.05,yhi:1.1,want:'0.7881 m (kit 0.81 m ± 3%)',at:102},
+ {f:'slide',title:'slide: 5 m/s with μ = 0.4, read where it stops',axis:'x',ylo:-0.1,yhi:3.5,want:'3.1647 m (kit 3.186 m ± 3%)',at:153},
+];
+function panel(p,i,k){
+  const W=620,H=300,x0=20+(i%2)*640,y0=96+Math.floor(i/2)*312;
+  const L=x0+56,R=x0+W-10,T=y0+40,B=y0+H-28;
+  ctx.fillStyle=C.text;ctx.font='600 14px -apple-system,Helvetica,Arial';ctx.fillText(p.title,x0+4,y0+16);
+  const d=D[p.f];
+  const val=(s,j)=>p.axis==='x'?s[j][0]:s[j][1];
+  const sx=p.axis==='xy'?(v=>L+(v-p.xlo)/(p.xhi-p.xlo)*(R-L)):(j=>L+j/600*(R-L));
+  const sy=v=>B-(v-p.ylo)/(p.yhi-p.ylo)*(B-T);
+  ctx.strokeStyle=C.grid;ctx.lineWidth=1;ctx.strokeRect(L,T,R-L,B-T);
+  ctx.fillStyle=C.sub;ctx.font='12px -apple-system,Helvetica,Arial';
+  const ticks=p.axis==='xy'?[-30,-20,-10,0,10,20,30]:null;
+  for(const v of niceTicks(p.ylo,p.yhi)){const y=sy(v);ctx.strokeStyle=C.grid;ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(R,y);ctx.stroke();ctx.fillText(fmt(v)+' m',x0+2,y+4);}
+  if(p.axis==='xy'){for(const v of ticks){ctx.fillText(v+' m',sx(v)-12,B+16);}ctx.fillText((p.axis==='xy'?'x →':''),R-20,B+16);}
+  else{for(const s of [0,1,2,3,4,5])ctx.fillText(s+' s',sx(s*120)-6,B+16);}
+  ctx.strokeStyle=C.limit;ctx.setLineDash([6,4]);
+  for(const v of [-LIM,LIM]){if(v>p.ylo&&v<p.yhi){const y=sy(v);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(R,y);ctx.stroke();}if(p.axis==='xy'&&v>p.xlo&&v<p.xhi){const x=sx(v);ctx.beginPath();ctx.moveTo(x,T);ctx.lineTo(x,B);ctx.stroke();}}
+  ctx.setLineDash([]);
+  if(p.ylo<-LIM){ctx.fillStyle=C.limit;ctx.fillText('i32 limit: ±33.55 m at 1/64 µm',L+6,sy(LIM)+15);}
+  const pts=(s)=>{const a=[];for(let j=0;j<=k;j++){a.push(p.axis==='xy'?[sx(s[j][0]),sy(s[j][1])]:[sx(j),sy(val(s,j))]);}return a;};
+  const draw=(s,color,w,dash,jump)=>{const a=pts(s);ctx.strokeStyle=color;ctx.lineWidth=w;ctx.setLineDash(dash);ctx.beginPath();a.forEach(([x,y],j)=>{const brk=j>0&&(Math.abs(y-a[j-1][1])>40||Math.abs(x-a[j-1][0])>40);(j===0||brk)?ctx.moveTo(x,y):ctx.lineTo(x,y);});ctx.stroke();ctx.setLineDash([]);return a.at(-1);};
+  ctx.save();ctx.beginPath();ctx.rect(L,T-6,R-L,B-T+12);ctx.clip();
+  const pf=draw(d.float.series,C.float,2,[]);
+  const pi=draw(d.integer.series,C.integer,2,[]);
+  const pw=draw(d.wasm,C.wasm,2,[3,5]);
+  dot(pf,9,C.float,false);dot(pi,7,C.integer,true);dot(pw,3,C.wasm,true);
+  ctx.restore();
+  const same=d.integer.series.slice(0,k+1).every((s,j)=>s[0]===d.wasm[j][0]&&s[1]===d.wasm[j][1]);
+  const wrapped=d.integer.series.slice(0,k+1).some((s,j)=>Math.abs(s[1]-d.float.series[j][1])>0.01||Math.abs(s[0]-d.float.series[j][0])>0.01);
+  ctx.font='12px -apple-system,Helvetica,Arial';ctx.fillStyle=C.text;
+  const f=d.float.series[k],n=d.integer.series[k];
+  ctx.fillText(`float (${fmt3(f[0])}, ${fmt3(f[1])}) m   integer (${fmt3(n[0])}, ${fmt3(n[1])}) m`,x0+4,y0+33);
+  ctx.fillStyle=same?C.text:C.limit;
+  const st=same?'integer GPU = wasm32 at every step so far':'integer GPU differs from wasm32';ctx.fillText(st,R-ctx.measureText(st).width,y0+33);
+  if(wrapped){const wt='integer state wrapped at the i32 limit';ctx.fillStyle=C.limit;ctx.fillText(wt,R-ctx.measureText(wt).width,y0+16);}
+  if(k>=(p.at??0)){ctx.fillStyle=C.text;ctx.fillText('read: '+p.want,R-ctx.measureText('read: '+p.want).width-8,B-8);}
+}
+function dot([x,y],r,color,fill){ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.lineWidth=2;ctx.strokeStyle='#fff';if(fill){ctx.fillStyle=color;ctx.fill();ctx.stroke();}else{ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.stroke();}}
+function niceTicks(lo,hi){const span=hi-lo;const st=span>50?20:span>20?10:span>2?1:0.25;const a=[];for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st)a.push(+v.toFixed(3));return a;}
+const fmt=v=>Math.abs(v)<1&&v!==0?v.toFixed(2):String(v);
+const fmt3=v=>(v>=0?' ':'')+v.toFixed(3);
+window.frame=(k)=>{
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,1280,720);
+  ctx.fillStyle=C.text;ctx.font='600 20px -apple-system,Helvetica,Arial';
+  ctx.fillText('#4284: the kit\'s four fixtures stepped on the GPU (Apple M5 Max) and read back every step',20,30);
+  ctx.font='14px -apple-system,Helvetica,Arial';ctx.fillStyle=C.sub;
+  ctx.fillText(`step ${k} of 600 at 120 Hz, t = ${(k/120).toFixed(2)} s · copy 0 of 64 · deep-gpu view3d read of <fixture>_<kind>.state`,20,52);
+  const items=[['GPU, float steps (metres)',C.float,false],['GPU, integer steps (1/64 µm)',C.integer,true],['CPU wasm32, integer steps',C.wasm,true]];
+  let lx=20;for(const [t,c,fill] of items){dot([lx+8,74],fill?6:8,c,fill);ctx.fillStyle=C.text;ctx.fillText(t,lx+22,79);lx+=ctx.measureText(t).width+60;}
+  PANELS.forEach((p,i)=>panel(p,i,k));
+};
+window.load=(d)=>{D=d;};
+</script></body></html>

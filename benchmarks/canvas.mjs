@@ -15,7 +15,7 @@ import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, showpiec
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
-import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, FOGGED_SKY, unlayered } from './effects-scene.mjs';
+import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, fitPass } from './pass-fit.mjs';
 import { PASS_SIZES, passTerms } from './pass-terms.mjs';
 
@@ -204,18 +204,6 @@ const PASS_RW_BYTES = { 'scene3d.geometry': 20, 'scene3d.output': 12 };
 // Passes the bench doesn't time, which keep their declared terms (#200): the shadow map, which its scenes don't cast,
 // and the object-ID writes, which run and are timed inside scene3d.geometry, whose bytes count the object-ID target.
 const DECLARED_ONLY = ['scene3d.shadow', 'scene3d.object_id'];
-
-function sceneDoc({ title, budgetClass, size, boxes }) {
-  const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: [0, 1, 0], orbit: { azimuth: 30, elevation: 25, distance: 14 }, fov: 40 } },
-    sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: FOGGED_SKY } };
-  for (let i = 0; i < boxes; i++) {
-    items[`box-${i}`] = { id: `box-${i}`, kind: 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
-      params: { size: [1, 1, 1], paint: { fill: { role: 'accent' } } }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
-  }
-  return { format: 1, profile: 'scene', title, description: `${title}: a #379 bench document.`, size, camera: 'cam',
-    requires: { modules: { scene3d: '^1' } }, budget: { class: budgetClass }, transport: { span: '60s' }, items,
-    channels: { slide: { target: 'items/box-0/at/pos/2', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '60s', value: 3, interp: 'linear' } } } } };
-}
 
 /** `deep-gpu run` with one live call per entry of `calls`, each over its own documents: the replies. */
 function liveCalls(dir, calls) {
@@ -1503,7 +1491,7 @@ for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChe
 // plug-in, and 20 runs of the 2-minute maze on four replicas as a multiple of real time (benchmarks/playtest.mjs).
 for (const task of ['playtest-maze', 'playtest-throughput', 'playtest-crawler']) workloads[task] = async () => (await import('./playtest.mjs')).playtest({ root, release, task, planted: planted() });
 workloads.catalog = async () => (await import('./catalog.mjs')).catalogBudgets({ root, release, once }); // #194's budgets
-for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
+for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding'], ['battlefield', './battlefield.mjs', 'battlefield']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
 
 const task = process.argv[2];
 if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);

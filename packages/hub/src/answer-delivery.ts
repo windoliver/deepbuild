@@ -79,6 +79,11 @@ const providerSteers = (provider: unknown): boolean => registry().names().some((
   return isObj(entry) && entry.steer === true;
 });
 
+export function carryUnshown(r: Routes, prompt: string): void {
+  r.later.unshift(...(r.handed ?? []).filter((text) => !prompt.includes(text)));
+  delete r.handed;
+}
+
 /** AnswerDelivery: owns its domain state; services are resolved only when used. */
 export class AnswerDelivery {
   constructor(private readonly options: AnswerDeliveryOptions) {}
