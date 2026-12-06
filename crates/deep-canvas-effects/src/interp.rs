@@ -1205,6 +1205,7 @@ impl<'a> Prog<'a> {
 
 mod image;
 pub use image::Image;
+pub mod filters;
 mod inputs;
 pub use inputs::*;
 mod points;

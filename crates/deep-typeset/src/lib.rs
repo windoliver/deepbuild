@@ -1,24 +1,22 @@
 //! The typeset job's first tool, `typst-mitex` (issue #220; canvas primitives: "Asset job:
-//! typeset"): a formula's LaTeX or Typst source in, an SVG with one `<g id>` per part and its probe
-//! out. LaTeX goes through mitex 0.2.7 to Typst, and Typst 0.15.1 lays the parts out as one formula,
-//! so parting a formula moves none of its glyphs. It runs outside the canvas core, built once to
-//! WebAssembly and run by the plug-in's Node entry with the fonts in the plug-in's own folder.
+//! typeset"; issue #4378): a formula's LaTeX source in, an SVG with one `<g id>` per part and its
+//! probe out. deep-math-layout lays the parts out as one formula over the font's OpenType MATH
+//! table, so parting a formula moves none of its glyphs. It runs outside the canvas core, built once
+//! to WebAssembly and run by the plug-in's Node entry with the fonts in the plug-in's own folder.
 
 mod parts;
 mod svg;
-mod world;
 
+use deep_math_layout::{MathFont, Options};
 use serde_json::{json, Map, Value};
-use typst_layout::PagedDocument;
 
 pub use parts::id_of;
-pub use world::Base;
 
 use parts::{Given, Syntax};
 
 /// The tool's name and version, as its job tool is pinned.
 pub const TOOL: &str = "typst-mitex";
-pub const VERSION: &str = "1.0.0";
+pub const VERSION: &str = "2.0.0";
 
 /// The font size a formula is set at, in the SVG's units.
 const SIZE: f64 = 16.0;
@@ -31,6 +29,35 @@ fn licence_of(family: &str) -> &'static str {
     match family {
         "New Computer Modern Math" | "New Computer Modern" => "GUST Font License 1.0",
         _ => "unknown",
+    }
+}
+
+/// The fonts handed in, by family.
+#[derive(Default)]
+pub struct Base {
+    fonts: Vec<MathFont>,
+}
+
+impl Base {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn add_font(&mut self, bytes: Vec<u8>) -> bool {
+        match MathFont::new(bytes) {
+            Ok(font) => {
+                self.fonts.push(font);
+                true
+            }
+            Err(_) => false,
+        }
+    }
+
+    fn font(&self, family: &str) -> Option<&MathFont> {
+        let squashed = |name: &str| name.split_whitespace().collect::<String>();
+        self.fonts
+            .iter()
+            .find(|f| squashed(f.family()) == squashed(family))
     }
 }
 
@@ -100,6 +127,9 @@ fn typeset(base: &Base, params: &Value) -> Result<(String, Value), Stop> {
         .find(|(n, _)| *n == font_name)
         .map(|(_, f)| *f)
         .ok_or_else(|| Err(format!("the font {font_name} isn't one the job bundles")))?;
+    let font = base
+        .font(family)
+        .ok_or_else(|| Err(format!("the font {family} wasn't handed in")))?;
     let macros: Vec<String> = field("macros")
         .and_then(Value::as_array)
         .map(|m| {
@@ -111,56 +141,65 @@ fn typeset(base: &Base, params: &Value) -> Result<(String, Value), Stop> {
         .unwrap_or_default();
 
     let source = parts::source_of(&given);
-    let parts = parts::parts(&given, syntax, &macros)?;
-    let main = main_of(&parts, syntax, display, family);
-    let job = world::Job::new(base, main);
-    let doc = typst::compile::<PagedDocument>(&job)
-        .output
-        .map_err(|errors| {
-            let why: Vec<String> = errors.iter().map(|e| e.message.to_string()).collect();
-            Err(format!(
-                "Typst couldn't set the formula: {}",
-                why.join("; ")
-            ))
-        })?;
-    let page = doc
-        .pages()
-        .first()
-        .ok_or_else(|| Err("Typst set no page".to_owned()))?;
-    let drawn = svg::draw(&page.frame, parts.len());
+    let parts = parts::parts(&given, syntax)?;
+    let sources: Vec<&str> = parts.iter().map(|p| p.source.as_str()).collect();
+    let options = Options {
+        syntax: match syntax {
+            Syntax::LatexMath => deep_math_layout::Syntax::Math,
+            Syntax::LatexText => deep_math_layout::Syntax::Text,
+        },
+        display,
+        size: SIZE,
+        macros: &macros,
+        values: &|_| None,
+    };
+    let formula = deep_math_layout::typeset(font, &sources, &options).map_err(|e| match e {
+        deep_math_layout::Error::Unknown { command, part, at } => {
+            Ok(parts[part].unknown(&command, at))
+        }
+        deep_math_layout::Error::Invalid(why) => Err(why),
+    })?;
+    let drawn = svg::draw(font, &formula.items, parts.len());
 
     let made_by = json!({"tool": TOOL, "version": VERSION, "input": source});
-    let mut families: Vec<String> = base
-        .fonts()
-        .iter()
-        .map(|f| f.info().family.clone())
-        .filter(|f| f == family)
-        .collect();
-    families.dedup();
-    let licence: Vec<Value> = families
-        .iter()
-        .map(|f| json!({"font": f, "license": licence_of(f)}))
-        .collect();
-    let (w, h) = (page.frame.width().to_pt(), page.frame.height().to_pt());
+    let licence = vec![json!({"font": family, "license": licence_of(family)})];
+    let (w, h) = (formula.width, formula.height);
 
-    let mut out = String::new();
-    out.push_str(&format!(
-        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w} {h}\" width=\"{w}\" height=\"{h}\">",
-        w = svg::num(w),
-        h = svg::num(h)
-    ));
-    out.push_str(&format!(
-        "<metadata><deep:typeset xmlns:deep=\"urn:deepbuild:typeset\">{}</deep:typeset></metadata>",
-        svg::escape(&json!({"made_by": made_by, "license": licence}).to_string())
-    ));
+    let (w_text, h_text) = (svg::num(w), svg::num(h));
+    let room = drawn
+        .iter()
+        .flat_map(|d| &d.paths)
+        .map(String::len)
+        .sum::<usize>()
+        + 1024;
+    let mut out = String::with_capacity(room);
+    for piece in [
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 ",
+        &w_text,
+        " ",
+        &h_text,
+        "\" width=\"",
+        &w_text,
+        "\" height=\"",
+        &h_text,
+        "\"><metadata><deep:typeset xmlns:deep=\"urn:deepbuild:typeset\">",
+        &svg::escape(&json!({"made_by": made_by, "license": licence}).to_string()),
+        "</deep:typeset></metadata>",
+    ] {
+        out.push_str(piece);
+    }
     let mut probe_parts = Vec::with_capacity(parts.len());
     let mut glyphs = 0;
     for (part, d) in parts.iter().zip(&drawn) {
-        out.push_str(&format!(
-            "<g id=\"{}\" data-source=\"{}\">",
-            svg::escape(&part.id),
-            svg::escape(&part.source)
-        ));
+        for piece in [
+            "<g id=\"",
+            &svg::escape(&part.id),
+            "\" data-source=\"",
+            &svg::escape(&part.source),
+            "\">",
+        ] {
+            out.push_str(piece);
+        }
         for p in &d.paths {
             out.push_str(p);
         }
@@ -178,7 +217,7 @@ fn typeset(base: &Base, params: &Value) -> Result<(String, Value), Stop> {
         "made_by": made_by,
         "license": licence,
         "parts": probe_parts,
-        "baseline": baseline(&page.frame),
+        "baseline": svg::round(formula.baseline),
         "glyphs": glyphs,
         "size": [svg::round(w), svg::round(h)],
         "issues": [],
@@ -186,85 +225,11 @@ fn typeset(base: &Base, params: &Value) -> Result<(String, Value), Stop> {
     Ok((out, probe))
 }
 
-/// The formula's baseline from the top of the SVG: the first frame inside the page that has one.
-fn baseline(frame: &typst::layout::Frame) -> f64 {
-    fn find(frame: &typst::layout::Frame, y: f64) -> Option<f64> {
-        for (pos, item) in frame.items() {
-            if let typst::layout::FrameItem::Group(g) = item {
-                if g.frame.has_baseline() && g.transform.is_identity() {
-                    return Some(y + pos.y.to_pt() + g.frame.baseline().to_pt());
-                }
-                if let Some(b) = find(&g.frame, y + pos.y.to_pt()) {
-                    return Some(b);
-                }
-            }
-        }
-        None
-    }
-    svg::round(find(frame, 0.0).unwrap_or_else(|| frame.baseline().to_pt()))
-}
-
-/// The job's main file: each part evaluated on its own and tagged by its fill, all set as one
-/// formula, so the parts sit exactly where the whole would.
-fn main_of(parts: &[parts::Part], syntax: Syntax, display: bool, family: &str) -> String {
-    let mut s = String::new();
-    s.push_str("#import \"/mitex/specs/mod.typ\": mitex-scope\n");
-    s.push_str("#set page(width: auto, height: auto, margin: 0pt, fill: none)\n");
-    s.push_str(&format!("#set text(font: \"{family}\", size: {SIZE}pt)\n"));
-    s.push_str(&format!(
-        "#show math.equation: set text(font: \"{family}\")\n"
-    ));
-    let (mode, scope) = match syntax {
-        Syntax::LatexMath => ("math", ", scope: mitex-scope"),
-        Syntax::LatexText => ("markup", ", scope: mitex-scope"),
-        Syntax::TypstMath => ("math", ""),
-        Syntax::Typst => ("markup", ""),
-    };
-    let body: Vec<String> = parts
-        .iter()
-        .enumerate()
-        .map(|(i, p)| {
-            let [r, g, b] = svg::tag(i);
-            format!(
-                "#text(fill: rgb({r}, {g}, {b}), eval(\"{}\", mode: \"{mode}\"{scope}))",
-                quote(&p.code)
-            )
-        })
-        .collect();
-    let body = body.join(" ");
-    if syntax.is_math() {
-        if display {
-            s.push_str(&format!("$ {body} $\n"));
-        } else {
-            s.push_str(&format!("${body}$\n"));
-        }
-    } else {
-        s.push_str(&body);
-        s.push('\n');
-    }
-    s
-}
-
-/// A Typst string literal's inside.
-fn quote(s: &str) -> String {
-    let mut out = String::with_capacity(s.len());
-    for c in s.chars() {
-        match c {
-            '\\' => out.push_str("\\\\"),
-            '"' => out.push_str("\\\""),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
 #[cfg(target_arch = "wasm32")]
 mod wasm {
-    //! The module's calls: `font` hands in one font file, `call` one job's params as JSON, and
-    //! each answers JSON in memory the caller frees.
+    //! The module's calls: `font` hands in one font file and `call` one job's params as JSON. A
+    //! call answers in memory the caller frees: `D`, the SVG, a NUL and the probe; `I`, a NUL and
+    //! the probe of an issue; or `F` and why it couldn't run.
     use std::cell::RefCell;
 
     thread_local! {
@@ -311,13 +276,14 @@ mod wasm {
             Err(e) => crate::Answer::Failed(format!("the params aren't JSON: {e}")),
         };
         give(match answer {
-            crate::Answer::Done { svg, probe } => {
-                serde_json::json!({"svg": svg, "probe": probe}).to_string()
+            crate::Answer::Done { mut svg, probe } => {
+                svg.insert(0, 'D');
+                svg.push('\0');
+                svg.push_str(&probe);
+                svg
             }
-            crate::Answer::Issue { probe } => {
-                serde_json::json!({"svg": "", "probe": probe}).to_string()
-            }
-            crate::Answer::Failed(why) => serde_json::json!({"failed": why}).to_string(),
+            crate::Answer::Issue { probe } => format!("I\0{probe}"),
+            crate::Answer::Failed(why) => format!("F{why}"),
         })
     }
 }
@@ -379,11 +345,48 @@ mod tests {
     }
 
     #[test]
+    fn a_relation_after_an_alignment_point_keeps_its_space() {
+        let base = base();
+        let width = |source: &str| {
+            done(&base, json!({"source": source})).1["size"][0]
+                .as_f64()
+                .unwrap()
+        };
+        let (aligned, plain) = (
+            width("\\begin{aligned} F_1 &= x \\end{aligned}"),
+            width("F_1 = x"),
+        );
+        assert!(
+            (aligned - plain).abs() < 0.01,
+            "aligned {aligned} u, plain {plain} u"
+        );
+    }
+
+    #[test]
     fn issues_stop_the_job() {
         let base = base();
         let Answer::Issue { probe } = run(&base, &json!({"source": "\\ce{H2O}"})) else {
             panic!()
         };
         assert!(probe.contains("typeset.unknown_command"), "{probe}");
+    }
+
+    #[test]
+    fn an_unknown_command_is_named_with_its_bytes_in_the_job_source() {
+        let base = base();
+        let issue = |params: Value| match run(&base, &params) {
+            Answer::Issue { probe } => {
+                serde_json::from_str::<Value>(&probe).unwrap()["issues"][0].clone()
+            }
+            _ => panic!("no issue"),
+        };
+        assert_eq!(
+            issue(json!({"parts": ["\\ce{H2O}"]})),
+            json!({"code": "typeset.unknown_command", "command": "\\ce", "at": [0, 3]})
+        );
+        assert_eq!(
+            issue(json!({"parts": ["x", "+", "\\ce{H2O}"]}))["at"],
+            json!([4, 7])
+        );
     }
 }

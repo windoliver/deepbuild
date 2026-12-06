@@ -1,12 +1,12 @@
-// The typeset job (#220; canvas primitives: Asset job: typeset): the job kind `typeset`, a formula's LaTeX or Typst
-// source in and an SVG with one `<g id>` per part out, with its first tool, typst-mitex, which runs here on this
+// The typeset job (#220; canvas primitives: Asset job: typeset): the job kind `typeset`, a formula's LaTeX source
+// in and an SVG with one `<g id>` per part out, with its first tool, typst-mitex, which runs here on this
 // machine (./tool: deep-typeset built to WebAssembly, with its math font in ./tool/fonts). The kind declares no
 // inputs, since its params hold everything it reads. Its output checks are its two issues, typeset.unknown_command
 // and typeset.parts_apart, which the tool writes into the probe, and typeset.outlines, which holds the SVG to
 // outlines only: no <text>, no <use>, no outside reference, every paint currentColor, no id twice.
 import { readFileSync } from 'node:fs';
 
-const TOOL = 'typst-mitex@1.0.0';
+const TOOL = 'typst-mitex@2.0.0';
 
 /** A part: its source, and its own id where the agent gives one. */
 const PART = {
@@ -19,7 +19,7 @@ const PART = {
 const PARAMS = {
   type: 'object',
   properties: {
-    syntax: { enum: ['latex_math', 'latex_text', 'typst_math', 'typst'], default: 'latex_math' },
+    syntax: { enum: ['latex_math', 'latex_text'], default: 'latex_math' },
     parts: { type: 'array', items: PART, minItems: 1, maxItems: 256 },
     source: { type: 'string', minLength: 1, maxLength: 8192 },
     display: { type: 'boolean', default: true },

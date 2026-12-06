@@ -71,6 +71,7 @@ fn register(r: &mut Registrar) {
         ranged("timeout", "s", 5.0, [0.05, 3600.0]),
         // #552: the controls whose entries take a random draw (Net: random draws after commit).
         param("draw_after", ParamType::Json("[control ID]"), "", json!([])),
+        param("readings_from", ParamType::Json("1 to 8 | none"), "", json!("none")),
     ];
     let net = Entry {
         family: "",
@@ -82,9 +83,17 @@ fn register(r: &mut Registrar) {
         }],
         migrations: vec![],
     };
-    r.kind(net, &[], "").described(LINE);
+    r.kind(net, &[], "").described(LINE).closes(
+        "readings_from",
+        deep_canvas::registry::fields::Closure::closed(
+            "determinism",
+            "a match takes readings from more than one player's copy",
+            deep_canvas::registry::fields::NOTHING,
+        ),
+    );
     r.rule("net", relay_rule);
     r.rule("net", players_rule);
+    r.rule("net", readings_rule);
     r.rule("net", rate_rule);
     crate::server::register(r);
     // #550: deep_run's net kinds (Check input: net kinds), each running copies of the document's
@@ -277,6 +286,7 @@ fn players_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
     let p = &item["params"]["players"];
     let ok = match p {
         Value::Null => true,
+        Value::String(s) => s == "none",
         Value::Object(o) => {
             o.keys().all(|k| k == "min" || k == "max")
                 && whole(&p["min"], 1.0)
@@ -295,6 +305,32 @@ fn players_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         what: format!(
             "a net item's players is a count from 2 to 8, or {{min, max}} with min from 1, max from 2 to 8 and min no more than max; {p} isn't"
         ),
+        fix_ops: None,
+    }]
+}
+
+fn readings_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
+    let p = &item["params"];
+    let v = &p["readings_from"];
+    let seats = p["players"]
+        .get("max")
+        .unwrap_or(&p["players"])
+        .as_f64()
+        .unwrap_or(2.0);
+    let ok = match v {
+        Value::Null => true,
+        n => n
+            .as_f64()
+            .is_some_and(|n| n.fract() == 0.0 && n >= 1.0 && n <= seats),
+    };
+    if ok {
+        return Vec::new();
+    }
+    vec![Raised {
+        code: "out_of_range",
+        severity: "error",
+        path: format!("items/{id}/params/readings_from"),
+        what: format!("a net item's readings_from is one of its players, 1 to {seats}, or none; {v} isn't"),
         fix_ops: None,
     }]
 }
@@ -447,6 +483,7 @@ pub struct Config {
     /// #277: a logic item reads `net.seats`, so a leave, a drop or an absence hands the seat to
     /// the piece's bot at one agreed step; else the match ends as before, nothing playing it.
     pub seats: bool,
+    pub readings_from: Option<u8>,
 }
 
 impl Config {
@@ -494,6 +531,10 @@ impl Config {
                 .collect(),
             courtesy: crate::prompt::reads_me(form),
             seats: reads_seats(form),
+            readings_from: p["readings_from"]
+                .as_u64()
+                .and_then(|n| u8::try_from(n).ok())
+                .filter(|n| (1..=players).contains(n)),
         })
     }
 
@@ -564,6 +605,8 @@ fn controls(form: &Value) -> Value {
 
 /// #276: the control key a player's profile record entry travels under, at step 0 only.
 pub const PROFILE: &str = ":profile";
+pub const READING: &str = ":reading";
+pub const BRIDGE: &str = ":bridge";
 
 /// #276: a profile record's entry, `{profile: sha256, arrays}`, holds an array of each name the
 /// piece's profile declares, of its count, and nothing else.
@@ -612,6 +655,21 @@ pub fn admit(controls: &Value, control: &str, value: &Value) -> Result<(), Value
     }
     if let Some(shape) = controls.get(PROFILE).filter(|_| control == PROFILE) {
         return admit_profile(&shape["profile"], value);
+    }
+    if control == READING {
+        let ok = value["reading"].as_str().is_some_and(|r| r.starts_with("reading:"))
+            && value["as_of"].is_i64()
+            && (value["value"].is_number()
+                || value["value"].as_array().is_some_and(|a| a.iter().all(Value::is_number)));
+        return match ok {
+            true => Ok(()),
+            false => Err(json!({"code": "out_of_range", "control": control, "value": value,
+                               "what": "a reading is {reading, value, as_of}"})),
+        };
+    }
+    if control == BRIDGE {
+        let inner = value["control"].as_str().unwrap_or_default();
+        return admit(controls, inner, &value["value"]);
     }
     // #277: a seat entry the net module writes, never a player's control.
     if control == crate::copy::SEAT {

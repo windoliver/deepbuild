@@ -39,6 +39,7 @@ pub(crate) enum Notice {
     VelocityTopology(String),
     FragmentsCapped(u64),
     LightResponseRange(String, f64),
+    OffsetClamped(String, f64),
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
 }
@@ -51,6 +52,9 @@ impl Notice {
             Notice::FragmentsCapped(n) => json!({"code": "fragments_capped", "fragments": n}),
             Notice::LightResponseRange(op, t) => {
                 json!({"code": "light_response.range", "op": op, "t": t})
+            }
+            Notice::OffsetClamped(op, t) => {
+                json!({"code": "operator.offset_clamped", "op": op, "t": t})
             }
             Notice::LightsOverBudget(lights, shadows) => {
                 json!({"code": "lights_over_budget", "lights": lights, "shadows": shadows})
@@ -124,6 +128,18 @@ pub(crate) struct Counted<'a> {
 impl Row {
     pub(crate) fn put(&mut self, key: &str, v: impl Into<Value>) {
         self.0.insert(key.into(), v.into());
+    }
+
+    pub(crate) fn operator_notices(&mut self, c: &Counts, functions: Option<&Value>) {
+        for (op, t) in &c.light_response_range {
+            self.notice(Notice::LightResponseRange(op.clone(), *t));
+        }
+        for (op, t) in &c.offset_clamped {
+            self.notice(Notice::OffsetClamped(op.clone(), *t));
+        }
+        if let Some(rows) = functions {
+            self.put("light_functions", rows.clone());
+        }
     }
 
     pub(crate) fn mapped(

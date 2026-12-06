@@ -6,7 +6,7 @@
 //
 // Usage: node scripts/typeset-wasm.mjs [--check]
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -21,6 +21,11 @@ const crate = join(stage, 'crates/deep-typeset');
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(join(crate, '.cargo'), { recursive: true });
 cpSync(join(root, 'crates/deep-typeset'), crate, { recursive: true, preserveTimestamps: true });
+cpSync(join(root, 'crates/deep-math-layout'), join(crate, 'deep-math-layout'), { recursive: true, preserveTimestamps: true });
+const manifest = join(crate, 'Cargo.toml');
+const staged = readFileSync(manifest, 'utf8').replace('path = "../deep-math-layout"', 'path = "deep-math-layout"');
+if (!staged.includes('path = "deep-math-layout"')) throw new Error('crates/deep-typeset/Cargo.toml no longer names ../deep-math-layout');
+writeFileSync(manifest, staged);
 cpSync(join(root, 'vendor'), join(crate, 'vendor'), { recursive: true, preserveTimestamps: true });
 cpSync(join(root, 'rust-toolchain.toml'), join(crate, 'rust-toolchain.toml'));
 cpSync(join(root, '.cargo/config.toml'), join(crate, '.cargo/config.toml'));
