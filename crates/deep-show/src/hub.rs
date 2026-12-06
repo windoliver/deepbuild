@@ -608,25 +608,6 @@ pub struct RecordObject {
     pub as_of: Option<i64>,
 }
 
-#[derive(Clone)]
-pub struct Claim {
-    /// The session that made the claim: its working agent.
-    pub session: String,
-    pub deliverables: Vec<String>,
-    /// The locked definition's requirements, each one check input (#403).
-    pub requirements: Vec<Requirement>,
-    /// #407: a film's brief, drafted with the definition: `{goal, moments, holds, cues,
-    /// sources}`, whose moments, holds and cues each become a check.
-    pub brief: Option<Value>,
-}
-
-/// One requirement of a claim's definition: its handle and its check input.
-#[derive(Clone)]
-pub struct Requirement {
-    pub id: String,
-    pub check: Value,
-}
-
 pub struct Card {
     pub question: String,
     pub options: Vec<String>,
@@ -697,6 +678,7 @@ pub enum Body {
 mod back;
 mod bands;
 mod call;
+mod claim;
 mod job;
 mod machine;
 mod pack_order;
@@ -708,6 +690,7 @@ mod schedule_options;
 mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use claim::{Claim, Requirement};
 pub use job::Job;
 use machine::planted_costs;
 use pack_order::required_first;
@@ -1372,9 +1355,7 @@ impl<'a> Hub<'a> {
                 _ => None,
             };
             if let Some(doc) = doc {
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                std::hash::Hash::hash(doc, &mut h);
-                deep_text::cache::scope(std::hash::Hasher::finish(&h) | 1);
+                schedule_options::scope_document(&mut self.sched.options, doc);
             }
         }
         // #1415: a session call its state's cell refuses is answered with the cell's code.
@@ -1774,7 +1755,7 @@ impl<'a> Hub<'a> {
                 // #1801: the meter holds each asset's bytes on the device and a mesh's vertices.
                 let sizes = self.asset_sizes(&doc);
                 let started = Instant::now();
-                let result = match planted_costs(&self.scenario, &self.startup.sealed.costs) {
+                let result = match planted_costs(self.scenario, &self.startup.sealed.costs) {
                     Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
                     None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };

@@ -23,9 +23,11 @@ fn probe_cell_irradiance(at: u32, n: vec3<f32>) -> vec3<f32> {
     var out = vec3<f32>(0.0);
     for (var c = 0u; c < 3u; c++) {
         let b = at + c * 4u;
-        out[c] = 3.14159265 * 0.282095 * probe_cell(b)
-            + (2.0 * 3.14159265 / 3.0) * 0.488603
-            * (probe_cell(b + 1u) * n.y + probe_cell(b + 2u) * n.z + probe_cell(b + 3u) * n.x);
+        let mean = 3.14159265 * 0.282095 * probe_cell(b);
+        let lobe = (2.0 * 3.14159265 / 3.0) * 0.488603
+            * vec3<f32>(probe_cell(b + 3u), probe_cell(b + 1u), probe_cell(b + 2u));
+        let r = clamp(length(lobe) / max(2.0 * mean, 1e-8), 0.0, 1.0);
+        out[c] = max(mean + dot(lobe, n), 0.5 * mean * (1.0 - r) / (1.0 + r));
     }
     return out;
 }

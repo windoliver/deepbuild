@@ -289,9 +289,8 @@ fn in_panel(
         Ok(reply["frames"][0]["window"].as_str().map(str::to_string))
     })();
     let tree = view.and_then(|v| {
-        app.cx.update(|cx| {
-            v.read(cx).tree().map(deep_app::panel_tree::texts)
-        })
+        app.cx
+            .update(|cx| v.read(cx).tree().map(deep_app::panel_tree::texts))
     });
     if let Some(win) = app.window.as_ref() {
         win.paint.borrow_mut().panel = None;

@@ -17,7 +17,7 @@ use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
 use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
-use deep_canvas::show::{stamp, Writer, WriterKind};
+use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
@@ -642,22 +642,6 @@ impl Session {
     }
 }
 
-fn writer_of(text: &str) -> Option<Writer> {
-    let (kind, id) = text.split_once(':')?;
-    let kind = match kind {
-        "you" => WriterKind::You,
-        "shell" => WriterKind::Shell,
-        "record" => WriterKind::Record,
-        "agent" => WriterKind::Agent,
-        "plugin" => WriterKind::Plugin,
-        _ => return None,
-    };
-    Some(Writer {
-        kind,
-        id: id.to_string(),
-    })
-}
-
 fn issue(code: &str, path: &str, actual: Value, what: &str) -> Value {
     json!({"code": code, "severity": "error", "ids": [], "path": path, "actual": actual, "what": what})
 }
@@ -777,7 +761,7 @@ pub(crate) fn admit(
     planted: Option<Planted>,
     assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
-    let w = writer_of(writer).ok_or_else(|| {
+    let w = writer::writer_of(writer).ok_or_else(|| {
         vec![issue(
             "out_of_range",
             "writer",
@@ -868,7 +852,9 @@ pub(crate) fn admit(
     })?;
     // The cascades' four layers at twice their size add three times their bytes.
     let side = u64::from(deep_scene3d_render::shadow::SIZE);
-    let texel = deep_scene3d_render::shadow::FORMAT.block_copy_size(None).map_or(4, u64::from);
+    let texel = deep_scene3d_render::shadow::FORMAT
+        .block_copy_size(None)
+        .map_or(4, u64::from);
     let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * texel * 4);
     let warm = match warm {
         Some((raw, plants)) => {
@@ -2886,6 +2872,7 @@ impl Live {
 
 mod canonical;
 pub use canonical::*;
+mod writer;
 
 #[cfg(test)]
 mod every_pass;

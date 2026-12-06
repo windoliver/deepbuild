@@ -3000,8 +3000,6 @@ dependencies = [
 [[package]]
 name = "wasmi"
 version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2300d0f78cba12f14e29e8dd157ea64050c0a688179aefdb2050105805594a0c"
 dependencies = [
  "spin",
  "wasmi_collections",
@@ -3036,9 +3034,9 @@ dependencies = [
 
 [[package]]
 name = "wasmparser"
-version = "0.239.0"
+version = "0.258.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c9d90bb93e764f6beabf1d02028c70a2156a6583e63ac4218dd07ef733368b0"
+checksum = "fe9269dd817e0e7021bf534ccd9761bc2d64778b6708e41228b8439d75eaa0b1"
 dependencies = [
  "bitflags",
 ]
@@ -3363,14 +3361,6 @@ version = "0.31.1"
 [[patch.unused]]
 name = "parry3d"
 version = "0.31.1"
-
-[[patch.unused]]
-name = "quickjs-jit-runtime"
-version = "0.14.1"
-
-[[patch.unused]]
-name = "quickjs-jit-stdlib"
-version = "0.14.1"
 
 [[patch.unused]]
 name = "rapier2d"

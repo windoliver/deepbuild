@@ -1,0 +1,39 @@
+tests/acceptance/4777 at base a7d2b6384 (origin/main, "Merge pull request #4839 …", no #4777 implementation), 2026-12-04 to 2026-12-05, on this Mac (Mac17,10, M5 Max, 18 cores), with ~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin first on PATH.
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/4777/tsconfig.json (exit 0, no output).
+
+Each run: PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs timed --wait 120 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4777 --no-file-parallelism --testTimeout=1200000 [file filter]
+
+Run 1, 23:55 to 00:05 PST, both files, first draft of ac1 (each probe needed a decided PASS or FAIL at 1.02):
+- ac1 FAILED, INCONCLUSIVE, named nothing.
+  4746e2084 over 64dbbd524: 1.3721, 1.3885, 1.4214, 1.3877, 1.3792; idle 8.90, 8.21, 7.75, 7.78, 7.95; load 33.1–31.4: FAIL.
+  d857e52e4 over 64dbbd524: 1.0321, 1.0314, 1.0121, 1.0210, 1.0146; idle 11.66, 11.99, 11.55, 9.15, 10.10; load 21.5–20.2: INCONCLUSIVE (neither all within 1.02 nor all over it by the 5.0% margin). The draft threw here.
+- ac2 FAILED, as the criterion names for the wrong program (the base):
+  this build over 64dbbd524: 1.3922, 1.3963, 1.4137, 1.4037, 1.3727; idle 10.83, 10.95, 10.49, 11.29, 12.00; load 16.3–15.7: FAIL (all five runs over 1.02 by more than the 5.0% margin).
+- 2 failed (2), 274 s.
+
+Run 2, 00:05 to 00:30 PST, ac1 only, second draft (a probe was past only on a FAIL, before otherwise unless the machine was off):
+- ac1 FAILED, INCONCLUSIVE, named nothing.
+  4746e2084: 1.4201, 1.3976, 1.3827, 1.3822, 1.3847: FAIL.
+  d857e52e4: 0.8256, 1.0469, 1.0231, 1.0158, 1.0116: INCONCLUSIVE (spread, 21.7% margin), placed before.
+  b4337603b: 0.9746, 1.0114, 1.0285, 1.0161, 1.0200: INCONCLUSIVE (spread, 5.3% margin), placed before.
+  b7945c497: 1.4558, 1.8546, 1.3726, 1.6442, 1.5075: INCONCLUSIVE (spread, 47.3% margin), wrongly placed before.
+  a3a5ba92c: 1.4262, 1.4786, 1.5016, 1.3294, 1.8026: INCONCLUSIVE (spread, 46.4% margin), wrongly placed before.
+  d9aba5856: 1.2616, 1.2481, 1.4315, 1.0851, 1.2977: INCONCLUSIVE (thermal state "fair", not "nominal"). The draft threw here.
+- 1 failed (1), 353 s.
+
+Run 3, 00:31 to 00:47 PST, both files, the committed draft (each probe placed by its five-run median against the geometric middle of 4746e2084's median; only the named step is judged):
+- ac1 FAILED, INCONCLUSIVE; it named 98d8c9d0ef2fd76c91c2f58d3810c314de86fcee (98d8c9d0e Merge pull request #4732 from windoliver/claude/issue-4234-contact-force-read-f8e2aa).
+  4746e2084 over 64dbbd524: 1.7453, 1.5610, 1.9869, 0.9764, 1.2080 (median 1.5610, middle 1.2494); load 142.8–132.0.
+  d857e52e4: 1.1497, 1.1787, 1.0095, 1.4233, 1.0126 (median 1.1497): before; load 122.3–113.3.
+  b4337603b: 1.1933, 0.9890, 0.8212, 1.2127, 1.1208 (median 1.1208): before; load 105.4–98.2.
+  b7945c497: 1.3302, 1.6257, 1.5170, 1.2597, 1.4388 (median 1.4388): past; load 98.2–84.8.
+  98d8c9d0e: 1.4167, 1.4000, 1.3921, 1.4072, 1.3874 (median 1.4000): past; idle 11.14 to 12.42; load 9.9.
+  The step, 98d8c9d0e over its first parent b4337603b: 1.3379, 1.3464, 1.3695, 1.3775, 1.3621; idle 12.02, 12.27, 12.93, 13.35, 13.08; load 9.9–9.5: INCONCLUSIVE, only because the thermal state was "fair", not "nominal"; all five runs are past 1.02 by more than the 5% margin.
+  Every probe of this run was also INCONCLUSIVE for the thermal state; probes are placed by median and don't need the judge.
+- ac2 FAILED, INCONCLUSIVE: this build over 64dbbd524: 1.3666, 1.3834, 1.3913, 1.4627, 1.3965; idle 10.14 to 12.08; load 9.5: INCONCLUSIVE (thermal state "fair", not "nominal").
+- 2 failed (2), 293 s.
+
+The timed grant did not keep the load down in run 3: the 1-minute load read 142.8 at its start and fell to 9.5 by its end.
+
+Not run: a fourth run with the thermal state nominal. Testing started at 23:55 and the hour AGENTS.md allows was spent at the end of run 3. So criterion 1's named commit rests on a step reading that is INCONCLUSIVE for the machine's state, and criterion 2's FAIL at the base rests on run 1.
