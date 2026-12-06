@@ -112,14 +112,6 @@ test(`${ID} a math@1 document costs nothing per frame beyond its expansion and d
   const unplanted = report.runs.flatMap((r, k) => (r.loadStart > cores && r.loadEnd > cores ? [] : [`run ${k + 1}: ${r.loadStart} to ${r.loadEnd}`]));
   assert.deepEqual(unplanted, [], `the bench read the planted load, above the ${cores} cores, at each run's start and end`);
 
-  const right = frameAt055();
-  const expanded = Object.keys(KINDS).filter((id) => Object.keys(right.presented.expansions?.find((e) => e.instance === id)?.derived ?? {}).length > 0);
-  assert.deepEqual(expanded, Object.keys(KINDS), `each math@1 instance expands at check into items: ${shown(right.presented.expansions ?? null).slice(0, 1500)}`);
-  assert.deepEqual(frameWork(right.frame), [], 'a frame of the math@1 document runs nothing for its instances beyond the items they expand into');
-  const planted = frameWork(frameAt055('math_expands_each_frame').frame);
-  assert.ok(planted.length > 0, 'the planted pack that expands again each frame adds work to the frame');
-  assert.ok(planted.some((w) => /recipe math\.(axes|plot)\b/.test(w)), `the planted pack's added work names the recipe: ${planted.join('; ')}`);
-
   const ratios = report.runs.map((r) => r.math_over_hand);
   const loads = report.runs.map((r) => ({ start: r.loadStart, end: r.loadEnd }));
   const idle = report.runs.map((r) => r.idle);
@@ -127,6 +119,17 @@ test(`${ID} a math@1 document costs nothing per frame beyond its expansion and d
   const line = `${ID} the math@1 document's median GPU p95 over its hand-written expansion's, per run: ${ratios.map((x) => x.toFixed(4)).join(', ')} against ${LIMIT}; `
     + `idle cores per run (thousandths) ${shown(idle)}; load at each run's start and end ${shown(loads)} on ${cores} cores: ${verdict.status}${verdict.reason ? ` (${verdict.reason})` : ''}`;
   console.log(line);
+
+  const right = frameAt055();
+  const expanded = Object.keys(KINDS).filter((id) => Object.keys(right.presented.expansions?.find((e) => e.instance === id)?.derived ?? {}).length > 0);
+  assert.deepEqual(expanded, Object.keys(KINDS), `each math@1 instance expands at check into items: ${shown(right.presented.expansions ?? null).slice(0, 1500)}`);
+  assert.deepEqual(frameWork(right.frame), [], 'a frame of the math@1 document runs nothing for its instances beyond the items they expand into');
+  const plantedFrame = frameAt055('math_expands_each_frame').frame;
+  const planted = frameWork(plantedFrame);
+  const ran = (plantedFrame.nodes ?? []).filter((n) => n.run === 'ran').map((n) => `${n.operator}:${n.item ?? '-'}`);
+  assert.ok(planted.length > 0, `the planted pack that expands again each frame adds work to the frame: it ran ${ran.length} nodes, none for ax or curve and no pack.expand: ${ran.slice(0, 60).join(', ')}`);
+  assert.ok(planted.some((w) => /recipe math\.(axes|plot)\b/.test(w)), `the planted pack's added work names the recipe: ${planted.join('; ')}`);
+
   if (verdict.status === 'PASS') return;
   assert.notEqual(verdict.status, 'FAIL', `FAIL: ${line}`);
   assert.equal(verdict.status, 'INCONCLUSIVE', `${verdict.status}: ${line}`);

@@ -209,10 +209,16 @@ const timed = async <T>(work: () => Promise<T>): Promise<{ value: T; ms: number 
 const quantile = (sorted: readonly number[], q: number): number => sorted[Math.ceil(sorted.length * q) - 1]!;
 const wrongValue = (v: BoundValue | undefined, expected: number, what: string): string[] => (v?.status === 'reading' && v.value === expected ? [] : [`${what} read ${JSON.stringify(v)}, not ${expected}`]);
 
-export async function refreshRun(w: World, lands: number): Promise<{ figure: number; note: string; wrong: string[] }> {
+export const RUN_FLOOR_MS = 400; // deadline: a timed run keeps going until this much wall time has passed, so idleSince reads its cores, which it can't under 100 ms
+const goOn = (k: number, least: number, started: number, floorMs: number): boolean => k < least || performance.now() - started < floorMs;
+
+export async function refreshRun(w: World, least: number, floorMs = 0): Promise<{ figure: number; note: string; wrong: string[] }> {
   let total = 0;
+  let lands = 0;
   const wrong: string[] = [];
-  for (let k = 0; k < lands; k++) {
+  const started = performance.now();
+  for (let k = 0; goOn(k, least, started, floorMs); k++) {
+    lands = k + 1;
     const at = w.clock.now() + STEP;
     w.clock.set(at);
     const read = await w.host.readSource(SOURCE);
@@ -235,10 +241,11 @@ export function seeded(seed: number): () => number {
   return () => (s = (Math.imul(s, 1_664_525) + 1_013_904_223) >>> 0) / 2 ** 32;
 }
 
-export async function pastRun(w: World, batches: readonly Landed[], next: () => number, resolves: number): Promise<{ figure: number; note: string; wrong: string[] }> {
+export async function pastRun(w: World, batches: readonly Landed[], next: () => number, least: number, floorMs = 0): Promise<{ figure: number; note: string; wrong: string[] }> {
   const times: number[] = [];
   const wrong: string[] = [];
-  for (let k = 0; k < resolves; k++) {
+  const started = performance.now();
+  for (let k = 0; goOn(k, least, started, floorMs); k++) {
     const b = batches[Math.floor(next() * batches.length)]!;
     const i = Math.floor(next() * SERIES.length);
     const got = await timed(() => w.host.boundValues([HANDLES[i]!], { log_pos: b.log_pos }));
@@ -247,5 +254,5 @@ export async function pastRun(w: World, batches: readonly Landed[], next: () => 
   }
   times.sort((a, b) => a - b);
   const p50 = quantile(times, 0.5);
-  return { figure: p50, note: `p50 ${p50.toFixed(3)} ms, p95 ${quantile(times, 0.95).toFixed(3)} ms over ${resolves}`, wrong };
+  return { figure: p50, note: `p50 ${p50.toFixed(3)} ms, p95 ${quantile(times, 0.95).toFixed(3)} ms over ${times.length}`, wrong };
 }

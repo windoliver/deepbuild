@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { bench, driveDay, fitReference, fiveRuns, ID, openDay, pastBatches, pastRun, plantLoad, refreshRun, seeded, type Runs } from './helpers.ts';
+import { bench, driveDay, fitReference, fiveRuns, ID, openDay, pastBatches, pastRun, plantLoad, refreshRun, RUN_FLOOR_MS, seeded, type Runs } from './helpers.ts';
 
 const BATCH_FILES_LIMIT = 60_000_000;
 const RECORD_LIMIT = 5_000_000;
@@ -25,8 +25,8 @@ test(`${ID} budgets of the 500-series day: batch files under 60 MB, its batch an
   const planted = plantLoad();
   let refresh: Runs, past: Runs;
   try {
-    refresh = await fiveRuns(b, () => refreshRun(w, 50));
-    past = await fiveRuns(b, () => pastRun(w, batches, next, 1_000));
+    refresh = await fiveRuns(b, () => refreshRun(w, 50, RUN_FLOOR_MS));
+    past = await fiveRuns(b, () => pastRun(w, batches, next, 1_000, RUN_FLOOR_MS));
   } finally {
     planted.restore();
   }

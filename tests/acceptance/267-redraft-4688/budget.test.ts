@@ -64,7 +64,8 @@ it(`${ID} 65,536 particles landing on the 94 × 62 m arena through five maps of 
   const runs = report.runs;
   expect(runs.length, 'five runs after the warm-up one').toBe(5);
   for (const [k, r] of runs.entries()) {
-    expect([r.landing_operator_ms > 0, Number.isSafeInteger(r.landing_storage_bytes), Number.isSafeInteger(r.map_bytes) && r.map_bytes > 0 && r.map_bytes <= r.landing_storage_bytes], `run ${k + 1} reads a landing time, its operator storage and its maps' bytes within it`).toEqual([true, true, true]);
+    expect(Number.isFinite(r.landing_operator_ms) && r.landing_operator_ms > 0, `the bench recorded no landing time: run ${k + 1}'s landing_operator_ms, the p95 of its frames' effects.particles pass, read ${String(r.landing_operator_ms)}, so the particles pass that lands them was not timed; every run read ${runs.map((x) => String(x.landing_operator_ms)).join(', ')}`).toBe(true);
+    expect([Number.isSafeInteger(r.landing_storage_bytes), Number.isSafeInteger(r.map_bytes) && r.map_bytes > 0 && r.map_bytes <= r.landing_storage_bytes], `run ${k + 1} reads its operator storage ${String(r.landing_storage_bytes)} and its maps' bytes ${String(r.map_bytes)} within it`).toEqual([true, true]);
     expect([r.loadStart, r.loadEnd], `run ${k + 1}'s one-minute load is the pinned ${pinned} on ${cores} cores`).toEqual([pinned, pinned]);
   }
 

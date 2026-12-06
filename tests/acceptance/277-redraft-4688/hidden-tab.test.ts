@@ -185,7 +185,9 @@ describe(`${TAG} a hidden web player's tab in a two-copy match of the eight-seat
     for (const j of judged) if (j.status === 'BLOCKED') throw Error(`BLOCKED ${j.reason ?? ''}`);
     const inconclusive = judged.find((j) => j.status === 'INCONCLUSIVE');
     if (inconclusive && fit(before) && fit(after) && idle.every((i) => typeof i === 'number' && i >= 1000)) {
-      expect(inconclusive.status, `the judge read the load: INCONCLUSIVE (${inconclusive.reason ?? ''}) on a fit reference Mac where every run left at least one core idle (${JSON.stringify(idle)})`).not.toBe('INCONCLUSIVE');
+      const unloaded = loads.map(() => ({ start: 0, end: 0 }));
+      const calm = [before, after].map((m) => bench.judgeLimit({ limit: FRAME_CPU_MS, runs, fingerprint: m, loads: unloaded, idle }));
+      expect(judged.map((j) => `${j.status} ${j.reason ?? ''}`), `the judge read the load: INCONCLUSIVE (${inconclusive.reason ?? ''}) at the planted load above the cores, where the same runs at load 0 read ${calm.map((j) => `${j.status} ${j.reason ?? ''}`).join('; ')}, on a fit reference Mac where every run left at least one core idle (${JSON.stringify(idle)})`).toEqual(calm.map((j) => `${j.status} ${j.reason ?? ''}`));
     }
     if (inconclusive) { ctx.skip(`INCONCLUSIVE ${inconclusive.reason ?? ''}; worst catch-up frame per run ${JSON.stringify(runs)} ms`); return; }
     for (const j of judged) expect(j.status, `FAIL every run's worst catch-up frame ${JSON.stringify(runs)} ms is over the showpiece class's ${FRAME_CPU_MS} ms frame CPU by more than the ${((j.margin ?? 0) * 100).toFixed(1)}% margin: logic.budget on [web] fails its catch-up frames`).not.toBe('FAIL');

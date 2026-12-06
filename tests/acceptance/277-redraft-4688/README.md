@@ -105,10 +105,11 @@ judge is given is above the cores; a judge that decides by the idle cores judges
 - PASS under both fingerprints passes.
 - FAIL fails at an assertion starting `FAIL`.
 - INCONCLUSIVE on a fit reference Mac (one of `references` by model, chip and memory; mains power; Low Power Mode off;
-  thermal state nominal; a macOS build) with every run's `idle` at least 1,000 fails at an assertion saying `the judge
-  read the load`.
-- Any other INCONCLUSIVE (off the reference Macs, unfit, a run with idle under 1,000 or unread, a run under 100 ms) is
-  a skip whose message starts `INCONCLUSIVE`.
+  thermal state nominal; a macOS build) with every run's `idle` at least 1,000 is judged once more with the same runs,
+  idle and fingerprints but every run's load at 0. If the two verdicts (status and reason) differ, the judge read the
+  load, and the test fails at an assertion saying `the judge read the load`.
+- Any other INCONCLUSIVE (off the reference Macs, unfit, a run with idle under 1,000 or unread, a run under 100 ms, or
+  five runs that straddle the limit, which reads the same at load 0) is a skip whose message starts `INCONCLUSIVE`.
 - BLOCKED throws.
 
 ### The planted copy
@@ -167,3 +168,14 @@ fails, naming it. No base run was made by this job (no machine slot was granted)
 
 `node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/277-redraft-4688/tsconfig.json`: no error.
 `node --check` on `scripts/benchmark.mjs` with the twin's lines laid: no error. The test itself was not run.
+
+## This return
+
+The first draft's run on the reference Mac (Mac18,1) read five worst catch-up frames of 13.2, 2.5, 2.5, 2.4 and 14 ms
+against 4 ms, every run with over nine cores idle, and `judgeLimit` answered INCONCLUSIVE because the five runs were
+neither all within 4 ms nor all over it by the margin. The draft failed that as `the judge read the load`, though the
+judge had not read it: any INCONCLUSIVE on a fit Mac with idle cores counted as reading the load. Now the test asks
+the judge again at load 0 and fails only when the verdict moves with the load; a straddling verdict, the same at both
+loads, is a skip starting `INCONCLUSIVE`. The twin, the measurement and the other assertions are unchanged; under the
+twin the planted load still turns every run loaded while load 0 does not, so the tagged test still fails at that
+assertion.

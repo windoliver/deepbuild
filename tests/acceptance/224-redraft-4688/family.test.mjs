@@ -28,17 +28,19 @@ const FAMILY = {
 };
 const ENTRIES = [1, 2, 3, 4].map((k) => ({ t: Math.round((k / 4) * FLICKS), theta: (Math.PI / 8) * k }));
 const TRACK = ENTRIES.map((e, i) => ({ t: e.t, seq: i + 1, control: 'theta', value: e.theta, writer: 'you', player: 1 }));
-const DOCUMENT = {
-  format: 1, profile: 'scene', title: 'The family', description: 'The helicoid-to-catenoid family on a slider, its lines u = 0 and v = 0 marked.',
-  size: [480, 360], camera: 'cam', requires: { modules: { scene3d: '^1' } }, budget: { class: 'figure' },
+const FAMILY_PARAMS = { fn: FAMILY, u: U, v: V, vars: { theta: 'controls/theta/value' }, tolerance: 1e-5, max: [GRID, GRID] };
+const familyDocument = (description, extra, params) => ({
+  format: 1, profile: 'scene', title: 'The family', description,
+  size: [480, 360], camera: 'cam', requires: { modules: { scene3d: '^1' } }, ...extra,
   controls: { theta: { kind: 'slider', class: 'document', label: 'θ', role: 'slider', range: [0, Math.PI / 2], default: 0 } },
   items: {
     cam: { id: 'cam', name: 'cam', order: 'a000', kind: 'camera@1', params: { projection: 'perspective', position: [3, 2.5, 4], target: [0, 0, 0], fov: 40 } },
-    family: { id: 'family', name: 'family', order: 'a001', kind: 'surface@1',
-      params: { fn: FAMILY, u: U, v: V, vars: { theta: 'controls/theta/value' }, tolerance: 1e-5, max: [GRID, GRID],
-        grid_lines: { u: 2, v: 2, stroke: { role: 'ink', width: 1.5 } } } },
+    family: { id: 'family', name: 'family', order: 'a001', kind: 'surface@1', params },
   },
-};
+});
+const TIMED = familyDocument('The helicoid-to-catenoid family on a slider.', { budget: { class: 'figure' } }, FAMILY_PARAMS);
+const MARKED = familyDocument('The helicoid-to-catenoid family on a slider, its lines u = 0 and v = 0 marked.', {},
+  { ...FAMILY_PARAMS, grid_lines: { u: 2, v: 2, stroke: { role: 'ink', width: 1.5 } } });
 const SESSIONS = { s1: { thread: 'thread-alpha', name: 'Claude Code: surfaces', process: { pid: 4100, start: 1_000 } } };
 const PROCESSES = [{ pid: 1, ppid: 0, start: 0 }, { pid: 3000, ppid: 1, start: 100 }, { pid: 3001, ppid: 3000, start: 110 }, { pid: 4100, ppid: 3001, start: 1_000 }];
 const geometry = (extra) => ({ call: 'geometry', doc: DOC, items: ['family'], track: TRACK, ...extra });
@@ -50,11 +52,11 @@ function build() {
   if (!existsSync(BIN)) throw Error('BLOCKED the build left no target/release/deep-show');
 }
 
-function show(calls) {
+function show(document, calls) {
   const evidence = mkdtempSync(join(os.tmpdir(), 'deep-224-family-'));
   try {
     const line = { evidence, sessions: SESSIONS, processes: PROCESSES, panels: { main: { rect: [0, 0, 800, 600] } }, docs: { [DOC]: { panel: 'main' } },
-      calls: [{ call: 'deep_show', session: 's1', doc: DOC, document: DOCUMENT }, ...calls] };
+      calls: [{ call: 'deep_show', session: 's1', doc: DOC, document }, ...calls] };
     const out = spawnSync(BIN, ['run'], { input: `${JSON.stringify(line)}\n`, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 600_000 }); // deadline: one deep-show run of a few hundred frames and builds
     if (out.error) throw Error(`BLOCKED deep-show run did not run: ${out.error.message}`);
     assert.equal(out.status, 0, `FAIL deep-show run exited ${out.status}: ${out.stderr.slice(-2000)}`);
@@ -133,7 +135,7 @@ test(`${ID} the helicoid-to-catenoid family on a θ slider rebuilds a 128 × 128
 
   build();
 
-  const seekPlay = show([geometry({ t: 0 }), ...ENTRIES.flatMap((e) => [geometry({ t: e.t }), geometry({ t: e.t, play: { fps: 60 } })])]);
+  const seekPlay = show(MARKED, [geometry({ t: 0 }), ...ENTRIES.flatMap((e) => [geometry({ t: e.t }), geometry({ t: e.t, play: { fps: 60 } })])]);
   const start = seekPlay[0];
   const startLengths = markedLengths(start);
   const hashes = [vertexHash(start)];
@@ -155,7 +157,7 @@ test(`${ID} the helicoid-to-catenoid family on a θ slider rebuilds a 128 × 128
   });
 
   const timedCalls = Array.from({ length: ROUNDS }, () => ENTRIES.map((e) => geometry({ t: e.t, timings: true }))).flat();
-  const once = () => show(timedCalls).map((row, k) => {
+  const once = () => show(TIMED, timedCalls).map((row, k) => {
     assert.ok(Number.isFinite(row.build_ms), `FAIL timed geometry call ${k + 1} answered no build_ms`);
     return row.build_ms;
   });

@@ -34,7 +34,7 @@ node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/262-redraft-46
 
 `--disable-console-intercept` keeps the printed readings (the batch bytes, the record bytes, each run's figure and the
 p95 of past resolves) on a passing run. Estimated time: 5 to 10 minutes, nearly all of it the day's 8,640 calls through
-the sandboxed plug-in, each followed by the host's tick; the timed runs take about 20 s. Not run by this job.
+the sandboxed plug-in, each followed by the host's tick; the ten timed runs take about 5 s. Not run by this job.
 
 ## The surface
 
@@ -56,10 +56,12 @@ its set-up only, so every tick is the test's, on its clock.
   `recordSize` of the record's entry reading each. So the batch and rollup events count with every index entry they
   have and the `rollups` rows they project; the driver's own events, the calls' `source.called` and anything else, are
   counted apart. Limit: under 5,000,000 bytes. The counts 8,640 and 1,464 are asserted beside it.
-- **Refresh.** After the day, each run lands 50 more batches, 10 s apart on the clock, and after each times
-  `host.boundValues` for the 500 handles `reading:ext.series.day#sNNN`, live, and checks every value is the landed one.
-  A run's figure is the mean time of its 50 refreshes. Limit: 1 ms.
-- **Past values.** Each run resolves 1,000 values, each one handle pinned (`{ log_pos }`) to a seeded pick of the day's
+- **Refresh.** After the day, each run lands batches 10 s apart on the clock, at least 50 and until 400 ms of wall
+  time have passed (`RUN_FLOOR_MS`), and after each times `host.boundValues` for the 500 handles
+  `reading:ext.series.day#sNNN`, live, and checks every value is the landed one. A run's figure is the mean time of its
+  refreshes. Limit: 1 ms.
+- **Past values.** Each run resolves at least 1,000 values and keeps going until 400 ms of wall time have passed, each
+  one handle pinned (`{ log_pos }`) to a seeded pick of the day's
   batches from 01:00:00 on (files still kept), and checks each is that batch's value. A run's figure is its p50;
   its p95 is printed beside it. Limit: 1 ms.
 
@@ -68,7 +70,7 @@ its set-up only, so every tick is the test's, on its clock.
 Each limit is judged by `scripts/benchmark.mjs`'s `judgeLimit`, imported from the repo: five runs after one untimed
 warm-up run, each run's `loads` (`{ start, end }`, the one-minute load read at its start and end) and its `idle`
 (`idleMark()` at its start, `idleSince(mark)` at its end) passed beside it in order, and `fingerprint()` read after the
-runs. Each run lasts well over the 100 ms the idle counters need.
+runs. Each run lasts at least 400 ms of wall time, well over the 100 ms under which `idleSince` reads null.
 
 The load is planted: for the ten timed runs `os.loadavg` answers twice the core count plus one (patched in the test's
 process, `syncBuiltinESMExports()` called), and the test reads its `loads` from it. `os.cpus()` stays real, so `idle`
@@ -109,6 +111,15 @@ program: the twin is proven only on a fit reference Mac.
   five runs' p50s are judged, each run's p95 reported, not judged.
 - **The source's 5 s timeout** is a declaration the window-close rule reads; its `// deadline:` marker is on the
   constant it is written from, since the plug-in's text is a string.
+
+## This return
+
+The first draft ran once on the reference Mac (Mac18,1) and skipped INCONCLUSIVE on both limits: every run's `idle`
+was null ("the cores weren't read"), its machine otherwise fit. Its runs were fixed counts, 50 refreshes at about
+0.08 ms and 1,000 past resolves at about 0.065 ms, so each run lasted well under the 100 ms `idleSince` needs. Each
+timed run now goes on, past the same least count, until 400 ms of wall time have passed, so `idle` is read and the
+judge gives a reading. Nothing else changed: the criterion, the limits, the assertions, the planted load and the twin
+are as they were.
 
 ## Checks this job ran
 

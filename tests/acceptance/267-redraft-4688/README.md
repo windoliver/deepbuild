@@ -87,7 +87,22 @@ Run alone, on mains power.
 Off a reference Mac: a few seconds (it skips before timing). On one: the release build (minutes cold, seconds warm)
 plus six runs of 300 frames, about two to ten minutes. The bench is bounded at 55 minutes, the test at 60.
 
+## Changed on the first return
+
+The one run on the reference Mac at main failed at step 4: run 1's `landing_operator_ms` was not a number above zero,
+while its operator storage and map bytes read. The test read the place the task names: the last stdout line of
+`node benchmarks/canvas.mjs particle-landing`, whose `landing_operator_ms` `benchmarks/particle-landing.mjs` sets as the
+p95 of each frame's `passes_ms['effects.particles']`, as `benchmarks/tasks/0188-canvas-particle-landing.json` says.
+No other field of the report carries the landing time, so the reading stays. A missing, non-finite or zero time is no
+landing time, as `benchmarks/canvas-judge.mjs` holds a zero energy reading is no reading: `timings` in
+`crates/deep-effects-render/src/frame.rs` gives a pass nothing when its label is absent and zero when its span lies
+inside an earlier pass's.
+
+What changed: step 4's one combined assertion is split. The landing time is its own assertion, whose message says the
+bench recorded no landing time and prints every run's value (so `undefined` and `0` tell apart); storage and map bytes
+are the second, printing their values. Nothing else changed: same criterion ID, twin, lane and expected values.
+
 ## Checks made here
 
-`node --check pin-load.mjs` passed. `tsc --noEmit -p tests/acceptance/267-redraft-4688/tsconfig.json` passed. No test
+`node --check pin-load.mjs` passed. `tsc --noEmit -p tests/acceptance/267-redraft-4688/tsconfig.json` passed, again after the return's change. No test
 was run: no machine slot was granted.

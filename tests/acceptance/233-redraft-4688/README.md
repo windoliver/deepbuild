@@ -54,7 +54,7 @@ In order:
    `idle` (from `idleMark`/`idleSince` in the bench's `runs`) is the machine's own. The report must name `canvas-math`, a
    release build, five runs; every run's `frame_expansions` is 0 (a count, judged on any machine); every run read both
    documents' GPU p95; every run's `loadStart` and `loadEnd` read above the cores (the plant took).
-4. **Nothing per frame, and the plant.** `target/release/deep-show run` on the same math@1 document (axes on
+4. **Nothing per frame, and the plant** (after the timing verdict of step 5 is computed and printed). `target/release/deep-show run` on the same math@1 document (axes on
    x [−3, 3, 1] and y [0, 9, 3] over 8 × 5 units, x² plotted, a square a channel moves), `deep show`, then `eval` at
    0.5 s and 0.55 s. `ax` and `curve` each expand at check into derived items; the frame at 0.55 s runs no node for
    either instance and no `pack.expand` node. With `planted: "math_expands_each_frame"` the same frame runs at least
@@ -103,6 +103,25 @@ In order:
 `loads`: INCONCLUSIVE when a run's load at its start or end is at or above `cpus().length`, `idle` ignored. With the
 planted load every run reads loaded, the probe (loads of 0) still reads `PASS`, so on a fit reference Mac with idle
 cores the test fails at `the judge read the load`. Elsewhere it is skipped `INCONCLUSIVE`, as is the right program.
+
+## Return 1: the run on the reference Mac
+
+The first draft ran once on the reference Mac at main (about 266 s) and failed at `the planted pack that expands again
+each frame adds work to the frame`: with `planted: "math_expands_each_frame"` the frame at 0.55 s ran no node for `ax`
+or `curve` and no `pack.expand` node. Everything before it held (the record, the bench's five runs, the planted load).
+
+Reading the export, the fault is the program's, not the test's: `deep-show`'s plant (`frames.rs`, `math_twins::expand_again`)
+checks again the form the session holds, and that form is the drawn one (`checked_form` → `expands::drawn`), in which
+each math@1 instance is already a `group@1` or gone, so the check expands nothing and the plant adds no work. The
+criterion asks that the planted pack add work, so the assertion stays as it was.
+
+Changed on this return, to make the failure say more and hide less:
+
+- The timing verdict (`judgeLimit` on the five runs) is computed and its line printed before the `deep-show` checks,
+  so a fault in the plant no longer hides the frame-time reading. Its assertions still come last, unchanged.
+- The plant assertion's message lists the nodes the planted frame ran.
+
+The twin, its `find` lines, the criterion ID and the expected values are unchanged.
 
 ## What this draft does not prove
 
