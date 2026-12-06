@@ -71,6 +71,8 @@ async function blockFor(text: string, file: string, name: string, draw: string):
   return null;
 }
 
+const held = new Map<string, { going: Set<Control[]>; ended: Control[] }>();
+
 /** Appends one control to each Vitest and node:test file of the checkout. */
 export function plantControls(checkout: string): Promise<Control[]> {
   return serial(checkout, async () => {
@@ -89,14 +91,22 @@ export function plantControls(checkout: string): Promise<Control[]> {
       rewrite(path, `${body}${block}`);
       out.push({ test: name, file, line, tagged: false, block, ...(node ? { names: [name, name] } : {}) });
     }
+    const state = held.get(checkout) ?? { going: new Set<Control[]>(), ended: [] };
+    held.set(checkout, state);
+    state.going.add(out);
     return out;
   });
 }
 
-/** Takes each control back out, leaving its file's bytes as they were. */
+/** Takes each control back out once no run that planted in the checkout is going, leaving its files' bytes as they were. */
 export function removeControls(checkout: string, controls: Control[]): Promise<void> {
   return serial(checkout, () => {
-    for (const c of controls) {
+    const state = held.get(checkout);
+    if (!state?.going.delete(controls)) return;
+    state.ended.push(...controls);
+    if (state.going.size) return;
+    held.delete(checkout);
+    for (const c of state.ended) {
       const path = join(checkout, c.file);
       let text: string;
       try { text = readFileSync(path, 'utf8'); } catch { continue; }
