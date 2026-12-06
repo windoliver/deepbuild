@@ -11,6 +11,10 @@ type Handle = *mut c_void;
 
 const TOKEN_QUERY: u32 = 0x0008;
 const TOKEN_USER: u32 = 1;
+const TOKEN_GROUPS: u32 = 2;
+const SE_GROUP_ENABLED: u32 = 0x4;
+const RESTRICTED_CODE: &str = "S-1-5-12";
+const OWNER_RIGHTS: &str = "S-1-3-4";
 const ACL_REVISION: u32 = 2;
 const READ_CONTROL: u32 = 0x0002_0000;
 const WRITE_DAC: u32 = 0x0004_0000;
@@ -55,6 +59,7 @@ const DUPLICATE_CLOSE_SOURCE: u32 = 1;
 const DUPLICATE_SAME_ACCESS: u32 = 2;
 const POOL_USAGE: &str = "helper semaphore <name> <tokens> <pid> | take <name> <most> | give <name> <count> | drop <pid> <handle>";
 const TIDY_USAGE: &str = "helper tidy <pid> low|box <name> [--read|--write <path>]...";
+const JOB_USAGE: &str = "helper job <name> [--unread <path>]... -- <program> [argument ...]";
 const LOW_USAGE: &str = "helper low <name> [--write <path>]... [--unread <path>]... -- <program> [argument ...]";
 const BOX_USAGE: &str = "helper box <name> [--read <path>]... [--write <path>]... -- <program> [argument ...]";
 
@@ -134,6 +139,12 @@ struct SidAndAttributes {
 }
 
 #[repr(C)]
+struct TokenGroups {
+    count: u32,
+    first: SidAndAttributes,
+}
+
+#[repr(C)]
 struct ProcessInformation {
     process: Handle,
     thread: Handle,
@@ -184,6 +195,7 @@ extern "system" {
     fn SetTokenInformation(token: Handle, class: u32, information: *const c_void, length: u32) -> i32;
     fn AddMandatoryAce(acl: *mut c_void, revision: u32, flags: u32, policy: u32, sid: *mut c_void) -> i32;
     fn SetNamedSecurityInfoW(name: *const u16, kind: u32, information: u32, owner: *mut c_void, group: *mut c_void, dacl: *mut c_void, sacl: *mut c_void) -> u32;
+    fn CreateRestrictedToken(token: Handle, flags: u32, disabled_count: u32, disabled: *mut SidAndAttributes, deleted_count: u32, deleted: *mut c_void, restricted_count: u32, restricted: *mut SidAndAttributes, made: *mut Handle) -> i32;
     fn CreateProcessAsUserW(token: Handle, application: *const u16, command: *mut u16, process: *mut c_void, thread: *mut c_void, inherit: i32, flags: u32, environment: *mut c_void, folder: *const u16, startup: *mut StartupInfo, made: *mut ProcessInformation) -> i32;
 }
 
@@ -281,11 +293,61 @@ fn join_job(name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn run_in_job(name: &str, argv: &[String]) -> Result<u8, String> {
+fn kept_from_restricted(path: &str) -> Result<(), String> {
+    for change in [["/deny", &format!("*{RESTRICTED_CODE}:(F)")], ["/grant", &format!("*{OWNER_RIGHTS}:(F)")]] {
+        let done = Command::new("icacls").arg(path).args(change).arg("/Q").creation_flags(CREATE_NO_WINDOW).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        if !done.is_ok_and(|status| status.success()) {
+            return Err(format!("icacls could not keep a run as you from reading {path}"));
+        }
+    }
+    Ok(())
+}
+
+fn restricted_to_your_own() -> Result<Handle, String> {
+    let user = token_user()?;
+    unsafe {
+        let mut own: Handle = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ALL_ACCESS, &mut own) == 0 {
+            return Err(failed("OpenProcessToken"));
+        }
+        let mut needed = 0u32;
+        GetTokenInformation(own, TOKEN_GROUPS, null_mut(), 0, &mut needed);
+        let mut groups = vec![0u64; (needed as usize).div_ceil(8)];
+        if GetTokenInformation(own, TOKEN_GROUPS, groups.as_mut_ptr().cast(), needed, &mut needed) == 0 {
+            let why = failed("GetTokenInformation");
+            CloseHandle(own);
+            return Err(why);
+        }
+        let listed = &*groups.as_ptr().cast::<TokenGroups>();
+        let enabled = std::slice::from_raw_parts(&raw const listed.first, listed.count as usize).iter().filter(|group| group.attributes & SE_GROUP_ENABLED != 0 && group.attributes & SE_GROUP_INTEGRITY == 0);
+        let mut sids: Vec<SidAndAttributes> = std::iter::once(user[0] as *mut c_void).chain(enabled.map(|group| group.sid)).chain(Some(sid_of(RESTRICTED_CODE)?)).map(|sid| SidAndAttributes { sid, attributes: 0 }).collect();
+        let mut token: Handle = null_mut();
+        let made = CreateRestrictedToken(own, 0, 0, null_mut(), 0, null_mut(), sids.len() as u32, sids.as_mut_ptr(), &mut token);
+        let why = failed("CreateRestrictedToken");
+        CloseHandle(own);
+        if made == 0 {
+            return Err(why);
+        }
+        Ok(token)
+    }
+}
+
+fn run_in_job(name: &str, words: &[String]) -> Result<u8, String> {
+    let cut = words.iter().position(|word| word == "--").ok_or(JOB_USAGE)?;
+    let (unread, argv) = (&words[..cut], &words[cut + 1..]);
     let Some((program, arguments)) = argv.split_first() else {
-        return Err("helper job <name> -- <program> [argument ...]".to_string());
+        return Err(JOB_USAGE.to_string());
     };
+    if unread.len() % 2 != 0 || unread.chunks(2).any(|pair| pair[0] != "--unread") {
+        return Err(JOB_USAGE.to_string());
+    }
+    for pair in unread.chunks(2) {
+        kept_from_restricted(&pair[1])?;
+    }
     join_job(name)?;
+    if !unread.is_empty() {
+        return start_with(restricted_to_your_own()?, argv, "as you, kept from the files its unread list names");
+    }
     match Command::new(program).args(arguments).creation_flags(CREATE_NO_WINDOW).status() {
         Ok(status) => Ok(status.code().unwrap_or(1).clamp(0, 255) as u8),
         Err(error) => {
@@ -470,8 +532,7 @@ fn token_at(low: *mut c_void) -> Result<Handle, String> {
     }
 }
 
-fn start_at_low(low: *mut c_void, argv: &[String]) -> Result<u8, String> {
-    let token = token_at(low)?;
+fn start_with(token: Handle, argv: &[String], how: &str) -> Result<u8, String> {
     let mut command = wide(&argv.iter().map(|argument| as_one_argument(argument)).collect::<Vec<_>>().join(" "));
     unsafe {
         let mut startup: StartupInfo = std::mem::zeroed();
@@ -480,7 +541,7 @@ fn start_at_low(low: *mut c_void, argv: &[String]) -> Result<u8, String> {
         startup.standard = STD_HANDLES.map(|which| GetStdHandle(which));
         let mut made: ProcessInformation = std::mem::zeroed();
         let started = CreateProcessAsUserW(token, std::ptr::null(), command.as_mut_ptr(), null_mut(), null_mut(), 1, CREATE_NO_WINDOW, null_mut(), std::ptr::null(), &mut startup, &mut made);
-        let why = failed(&format!("starting {} at low integrity", argv[0]));
+        let why = failed(&format!("starting {} {how}", argv[0]));
         CloseHandle(token);
         if started == 0 {
             eprintln!("{why}");
@@ -513,7 +574,7 @@ fn run_at_low(name: &str, words: &[String]) -> Result<u8, String> {
     for pair in writes.chunks(2) {
         labelled(&pair[1], Some((low, NO_WRITE_UP)))?;
     }
-    let ended = start_at_low(low, argv);
+    let ended = start_with(token_at(low)?, argv, "at low integrity");
     for pair in writes.chunks(2) {
         labelled(&pair[1], None)?;
     }
@@ -691,7 +752,7 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().collect();
     let done = match (args.get(1).map(String::as_str), args.get(2)) {
         (Some("own-pipe"), Some(name)) => own_pipe(name),
-        (Some("job"), Some(name)) if args.get(3).map(String::as_str) == Some("--") => run_in_job(name, &args[4..]),
+        (Some("job"), Some(name)) => run_in_job(name, &args[3..]),
         (Some("box"), Some(name)) => run_contained(name, &args[3..]),
         (Some("low"), Some(name)) => run_at_low(name, &args[3..]),
         (Some("tidy"), Some(pid)) if args.len() >= 5 => tidy(pid, &args[3], &args[4], &args[5..]),
@@ -701,7 +762,7 @@ fn main() -> ExitCode {
         (Some("take"), Some(name)) => number(args.get(3)).and_then(|most| take(name, most)),
         (Some("give"), Some(name)) => number(args.get(3)).and_then(|count| give(name, count)),
         (Some("drop"), pid) => number(pid).and_then(|pid| number(args.get(3)).and_then(|handle| drop_kept(pid, handle))),
-        _ => Err(format!("usage: helper own-pipe <pipe> | job <name> -- <program> [argument ...] | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE}")),
+        _ => Err(format!("usage: helper own-pipe <pipe> | {JOB_USAGE} | {BOX_USAGE} | {LOW_USAGE} | scan [name ...] | procs [pid ...] | {POOL_USAGE}")),
     };
     match done {
         Ok(code) => ExitCode::from(code),
