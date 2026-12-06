@@ -26,6 +26,7 @@ use serde_json::{json, Map, Value};
 
 use crate::hub::{Call, Hub};
 
+mod link;
 mod live;
 mod server;
 

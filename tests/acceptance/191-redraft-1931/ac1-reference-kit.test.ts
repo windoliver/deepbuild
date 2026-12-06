@@ -25,6 +25,16 @@ function lawsOf(w: JsonObject): string[] {
   });
 }
 /**
+ * The three worlds #1786's Scope steps their own way, by an approved proposal carried in #1786's change: the rope at high
+ * stretch stiffness, which the reference resolves at 16 substeps; the spring to a point at 1 substep, where one step's
+ * force is never held across substeps; and the balloon at gravity 0, a soft body having no gravity_scale of its own.
+ */
+const WORLDS_1786: Readonly<Record<string, { substeps: number; gravity: number }>> = {
+  rope_sag: { substeps: 16, gravity: G },
+  spring_to_point: { substeps: 1, gravity: G },
+  balloon_volume: { substeps: 4, gravity: 0 },
+};
+/**
  * Everything wrong with where one fixture's world runs: at g = 9.81 m/s² and 120 Hz, and at the kit's 4 substeps unless
  * it holds a law that runs at one substep, and then at 1.
  */
@@ -34,6 +44,8 @@ function worldFailures(d: FixtureData): string[] {
   const substeps = w['substeps'] ?? 4;
   const gravity = Array.isArray(w['gravity']) ? Math.hypot(...(w['gravity'] as number[])) : G;
   const held = [...new Set(lawsOf(w).filter((law) => ONE_SUBSTEP_LAWS.includes(law)))];
+  const own = WORLDS_1786[d.name];
+  if (own) return rate === RATE && substeps === own.substeps && Math.abs(gravity - own.gravity) <= 1e-9 ? [] : [`fixture ${d.name}'s world isn't at ${own.gravity} m/s², 120 Hz and ${own.substeps} substeps, as #1786 gives it: ${show({ step_rate: rate ?? null, substeps: substeps ?? null, gravity: w['gravity'] ?? null })}`];
   const due = held.length ? 1 : 4;
   if (rate !== RATE || substeps !== due || Math.abs(gravity - G) > 1e-9) return [`fixture ${d.name}'s world isn't at g = 9.81 m/s², 120 Hz and ${held.length ? `1 substep (it holds ${held.join(' and ')})` : '4 substeps'}: ${show({ step_rate: rate ?? null, substeps: substeps ?? null, gravity: w['gravity'] ?? null })}`];
   return [];

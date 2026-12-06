@@ -60,6 +60,18 @@ pub(crate) fn noise_from_sin(p: &[f64], seed: u32) -> f64 {
     deep_canvas::ops::sin(p.iter().sum::<f64>() + f64::from(seed))
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kit {
+    SoftUnstepped,
+    DragEachSubstep,
+    SpringMassless,
+    SpringHeld,
+    WholeUnderwater,
+    InflateDropped,
+    TearsLate,
+    TearsEarly,
+}
+
 /// What a planted restore leaves out of the checkpoint it loads.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Restore {

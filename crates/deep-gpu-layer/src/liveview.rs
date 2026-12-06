@@ -897,6 +897,8 @@ impl View {
         }
         self.renderer.history = false;
         self.renderer.jitter = [0.0; 2];
+        self.renderer
+            .set_volumes(drawing.canonical || drawing.rung.effects());
         let evaluated = match &mut self.frames {
             Content::Scene(frames) if !drawing.canonical && drawing.rung != Rung::Placeholder => {
                 frames.at(t, self.size, &drawing.offsets, labels)?;
