@@ -76,6 +76,7 @@ struct TextOut {
     // Where the fragment is in the world, and whether the sky's fog applies to it (#1992).
     @location(5) world: vec3<f32>,
     @location(6) @interpolate(flat) fog: u32,
+    @location(7) @interpolate(flat) mask: u32,
 };
 
 // A glyph whose color the label pass draws after the upscale (#1174): here it writes only the
@@ -104,6 +105,7 @@ fn text_vs(
     out.page = (flags >> 3u) & 31u;
     out.later = flags & LATER;
     out.fog = flags & FOG;
+    out.mask = flags >> 10u;
     out.world = p.xyz;
     let c = frame.clip * vec4<f32>(p.xyz, 1.0);
     if c.w <= 0.0 {
@@ -154,6 +156,9 @@ fn text_fs(in: TextOut) -> Targets {
 @fragment
 fn image_fs(in: TextOut) -> Targets {
     let t = textureSample(mark_image, atlas_sampler, in.uv);
+    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask) {
+        discard;
+    }
     let whole_quad_pick = in.page != 0u;
     if t.a <= 0.002 && !whole_quad_pick {
         discard;

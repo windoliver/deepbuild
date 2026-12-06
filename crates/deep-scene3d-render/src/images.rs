@@ -6,6 +6,7 @@ use deep_canvas_scene3d::scene::{Facing, Image};
 use crate::records::TextRecord;
 
 const WHOLE_QUAD_PICK: u32 = 1 << 3;
+const MASK_SHIFT: u32 = 10;
 
 pub(crate) type Bind = (wgpu::BindGroup, String, bool);
 
@@ -33,7 +34,11 @@ pub(crate) fn record(i: &Image, picks: &BTreeMap<String, u32>) -> TextRecord {
         up: crate::v4(i.axes[1], 0.0),
         color: crate::pack(i.tint),
         pick,
-        flags: u32::from(i.world) | (facing << 1) | whole | (u32::from(i.fog) << 9),
+        flags: u32::from(i.world)
+            | (facing << 1)
+            | whole
+            | (u32::from(i.fog) << 9)
+            | (crate::mask_code(i.mask) << MASK_SHIFT),
         pad: 0,
     }
 }

@@ -145,6 +145,7 @@ fn quad(id: String, pos: [f64; 3], size: [f64; 2], offset: [f64; 2], tint: [u8; 
         tint,
         offset,
         pick: ImagePick::None,
+        mask: None,
     }
 }
 

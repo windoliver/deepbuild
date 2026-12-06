@@ -23,4 +23,5 @@ pub struct Image {
     pub tint: [u8; 3],
     pub offset: [f64; 2],
     pub pick: ImagePick,
+    pub mask: Option<crate::lod::Mask>,
 }

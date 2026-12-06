@@ -408,6 +408,7 @@ pub(crate) fn quad(
         tint: [255; 3],
         offset: [0.0; 2],
         pick: crate::image::ImagePick::Covered,
+        mask: None,
     })
 }
 

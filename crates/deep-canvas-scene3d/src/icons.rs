@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use deep_canvas::columns::baked::Arrays;
 use deep_canvas::columns::Mapped;
@@ -7,6 +7,7 @@ use serde_json::{json, Map, Value};
 use crate::arrays::{self, Reader};
 use crate::bars::Bar;
 use crate::image::ImagePick;
+use crate::lod::Mask;
 use crate::look::Look3;
 use crate::scene::{Affine3, Camera, Facing, Image, Layer3, Refused, Scene, Solid};
 
@@ -60,6 +61,7 @@ pub struct Choice {
     pub px: f64,
     pub centre: Option<[f64; 2]>,
     pub icon: bool,
+    pub blend: Option<u32>,
 }
 
 fn band_of(item: &Value) -> Option<(usize, &Value)> {
@@ -233,6 +235,7 @@ pub fn choose(camera: &Camera, u: &Unit, band: Option<&Band>, units: &Units) -> 
             px,
             centre,
             icon: false,
+            blend: None,
         };
     };
     let size = match units.by_distance {
@@ -240,7 +243,9 @@ pub fn choose(camera: &Camera, u: &Unit, band: Option<&Band>, units: &Units) -> 
         false => px,
     };
     let (lo, hi) = (b.below_px * (1.0 - b.margin), b.below_px * (1.0 + b.margin));
-    let bands = if b.margin > 0.0 && (lo..=hi).contains(&size) {
+    let blend = (b.margin > 0.0 && (lo..=hi).contains(&size))
+        .then(|| crate::lod::blend_level(lo, hi, size));
+    let bands = if blend.is_some() {
         vec!["full", "icon"]
     } else if size < b.below_px {
         vec!["icon"]
@@ -253,6 +258,7 @@ pub fn choose(camera: &Camera, u: &Unit, band: Option<&Band>, units: &Units) -> 
         px,
         centre,
         icon,
+        blend,
     }
 }
 
@@ -276,6 +282,7 @@ pub(crate) fn draw(
             continue;
         };
         let (mut alone, mut icons) = (BTreeSet::new(), Vec::new());
+        let mut blended = BTreeMap::new();
         for u in &fed.units {
             let c = choose(camera, u, Some(band), units);
             let asset = u.kind.and_then(|k| band.assets.get(k));
@@ -284,6 +291,9 @@ pub(crate) fn draw(
             };
             if !c.bands.contains(&"full") {
                 alone.insert(u.id.as_str());
+            }
+            if let Some(level) = c.blend {
+                blended.insert(u.id.as_str(), level);
             }
             let role = u.side.and_then(|s| band.roles.get(s));
             icons.push(Image {
@@ -298,12 +308,21 @@ pub(crate) fn draw(
                 tint: role.and_then(|r| look.role(r)).unwrap_or([255; 3]),
                 offset: [0.0; 2],
                 pick: ImagePick::Whole,
+                mask: c.blend.map(|level| Mask { level, lower: true }),
             });
         }
         icons.sort_by(|a, b| a.asset.cmp(&b.asset));
         layer.images.extend(icons);
         if !alone.is_empty() {
             layer.solids.retain(|s| !alone.contains(s.id.as_str()));
+        }
+        for s in &mut layer.solids {
+            if let Some(&level) = blended.get(s.id.as_str()) {
+                s.mask = Some(Mask {
+                    level,
+                    lower: false,
+                });
+            }
         }
     }
     crate::bars::draw(layers, units, camera);
@@ -340,4 +359,111 @@ pub fn reading(scene: &Scene, id: &str, field: &str) -> Option<Value> {
         });
     }
     Some(Value::Array(out))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::frames::Frames;
+    use crate::scene::Labels;
+
+    fn look() -> Look3 {
+        Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap()
+    }
+
+    fn boxed() -> Scene {
+        let doc = json!({
+            "format": 1, "profile": "scene", "title": "T", "size": [160, 120], "camera": "cam",
+            "layers": {"main": {"writer": "w", "title": "Main", "order": "a0"}},
+            "items": {
+                "cam": {"id": "cam", "name": "cam", "order": "a000", "layer": "main",
+                    "kind": "camera@1", "params": {"projection": "perspective",
+                    "position": [0, 1, 8], "target": [0, 1, 0], "fov": 40, "near": 0.1, "far": 100}},
+                "stone": {"id": "stone", "name": "stone", "order": "a009", "layer": "main",
+                    "kind": "material@1", "params": {"base_color": [0.1, 0.6, 0.2], "roughness": 1}},
+                "tank": {"id": "tank", "name": "tank", "order": "a001", "layer": "main",
+                    "kind": "mark.box@1", "material": "stone", "params": {"size": [1, 1, 1]}, "at": {"pos": [0, 1, 0]}},
+            },
+        });
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, &look(), &mut labels).unwrap();
+        frames
+            .at(0, [160, 120], &Default::default(), &mut labels)
+            .unwrap();
+        frames.scene().clone()
+    }
+
+    fn drawn_at(px: f64) -> (Vec<Image>, Vec<Option<Mask>>) {
+        let scene = boxed();
+        let mut layers = scene.layers.clone();
+        for s in layers.iter_mut().flat_map(|l| &mut l.solids) {
+            s.id = "units#1".into();
+        }
+        let mut unit = Unit {
+            slot: 0,
+            id: "units#1".into(),
+            pos: [0.0, 1.0, 0.0],
+            extent: 1.0,
+            top: [0.0, 1.5, 0.0],
+            kind: Some(0),
+            side: None,
+        };
+        unit.extent = px / choose(&scene.camera, &unit, None, &Units::default()).px;
+        let band = Band {
+            below_px: 12.0,
+            margin: 0.1,
+            size: 16.0,
+            assets: vec!["tank".into()],
+            roles: Vec::new(),
+        };
+        let mut units = Units {
+            feds: vec![Fed {
+                id: "units".into(),
+                slots: 1,
+                band: Some(band),
+                units: vec![unit],
+            }],
+            ..Units::default()
+        };
+        draw(&Map::new(), &mut layers, &mut units, &scene.camera, &look());
+        let images = layers.iter().flat_map(|l| l.images.clone()).collect();
+        let masks = (layers.iter().flat_map(|l| &l.solids))
+            .filter(|s| s.id == "units#1")
+            .map(|s| s.mask)
+            .collect();
+        (images, masks)
+    }
+
+    #[test]
+    fn inside_the_margin_the_icon_and_the_mesh_split_each_pixel_between_them() {
+        let (images, masks) = drawn_at(12.0);
+        assert_eq!(images.len(), 1, "one icon inside the margin");
+        assert_eq!(
+            images[0].mask,
+            Some(Mask {
+                level: 32,
+                lower: true
+            })
+        );
+        assert!(!masks.is_empty(), "the mesh still draws inside the margin");
+        assert!(
+            masks.iter().all(|m| *m
+                == Some(Mask {
+                    level: 32,
+                    lower: false
+                })),
+            "the mesh keeps the pixels its icon leaves: {masks:?}"
+        );
+    }
+
+    #[test]
+    fn outside_the_margin_one_band_draws_unmasked() {
+        let (images, masks) = drawn_at(10.0);
+        assert_eq!(images.len(), 1, "an icon below the margin");
+        assert_eq!(images[0].mask, None);
+        assert!(masks.is_empty(), "no mesh below the margin: {masks:?}");
+        let (images, masks) = drawn_at(14.0);
+        assert!(images.is_empty(), "no icon above the margin");
+        assert!(!masks.is_empty() && masks.iter().all(Option::is_none));
+    }
 }
