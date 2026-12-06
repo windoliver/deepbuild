@@ -1,0 +1,144 @@
+✖ a planted target of four 32-bit floats with no reason fails the lint lane check, naming its file and line (237.633826ms)
+✖ the planted twin at four 16-bit floats is not named by the check (205.557195ms)
+✖ the check passes the change, the group accumulation and the finished frame stating why they are wide (205.176138ms)
+✖ on the merge base the check fails, naming each of the ten wide targets that give no reason (212.515332ms)
+✖ with every shipped pass on at 1,920 x 1,080 the device holds fewer bytes than on the merge base, by the widths that moved (1.031137ms)
+✖ each target moved to 16-bit floats keeps its pass's fixture pictures within tolerance (52.453697ms)
+✖ each moved target's pass fixture fails its planted twin (49.646972ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 0
+ℹ fail 7
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1251.707129
+
+✖ failing tests:
+
+test at tests/acceptance/4819/check.test.mjs:10:1
+✖ a planted target of four 32-bit floats with no reason fails the lint lane check, naming its file and line (237.633826ms)
+  AssertionError [ERR_ASSERTION]: exactly one node command of the lint lane reads four-32-bit-float target formats; found []
+  
+  0 !== 1
+  
+      at findWidthCheck (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/helpers.mjs:66:10)
+      at async TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/check.test.mjs:12:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4819/check.test.mjs:19:1
+✖ the planted twin at four 16-bit floats is not named by the check (205.557195ms)
+  AssertionError [ERR_ASSERTION]: exactly one node command of the lint lane reads four-32-bit-float target formats; found []
+  
+  0 !== 1
+  
+      at findWidthCheck (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/helpers.mjs:66:10)
+      at async TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/check.test.mjs:21:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4819/check.test.mjs:28:1
+✖ the check passes the change, the group accumulation and the finished frame stating why they are wide (205.176138ms)
+  AssertionError [ERR_ASSERTION]: exactly one node command of the lint lane reads four-32-bit-float target formats; found []
+  
+  0 !== 1
+  
+      at findWidthCheck (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/helpers.mjs:66:10)
+      at async TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/check.test.mjs:30:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4819/check.test.mjs:38:1
+✖ on the merge base the check fails, naming each of the ten wide targets that give no reason (212.515332ms)
+  AssertionError [ERR_ASSERTION]: exactly one node command of the lint lane reads four-32-bit-float target formats; found []
+  
+  0 !== 1
+  
+      at findWidthCheck (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/helpers.mjs:66:10)
+      at async TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/check.test.mjs:40:19)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4819/device.test.mjs:22:1
+✖ with every shipped pass on at 1,920 x 1,080 the device holds fewer bytes than on the merge base, by the widths that moved (1.031137ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: pass fixtures and device bytes are read on macOS's Metal device; this is linux; this is not a pass
+      at inconclusive (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/helpers.mjs:32:10)
+      at requireMetal (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/helpers.mjs:109:38)
+      at requireReferenceMac (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/helpers.mjs:113:3)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/device.test.mjs:23:3)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4819/pictures.test.mjs:17:1
+✖ each target moved to 16-bit floats keeps its pass's fixture pictures within tolerance (52.453697ms)
+  AssertionError [ERR_ASSERTION]: at least one of the twelve targets moved from four 32-bit floats; with none moved there is nothing to judge, and nothing unjudged passes
+      at movedWithTheirPasses (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/pictures.test.mjs:10:10)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/pictures.test.mjs:18:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4819/pictures.test.mjs:29:1
+✖ each moved target's pass fixture fails its planted twin (49.646972ms)
+  AssertionError [ERR_ASSERTION]: at least one of the twelve targets moved from four 32-bit floats; with none moved there is nothing to judge, and nothing unjudged passes
+      at movedWithTheirPasses (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/pictures.test.mjs:10:10)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/agent-ac79c5ca9ab42c62e/tests/acceptance/4819/pictures.test.mjs:30:16)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
