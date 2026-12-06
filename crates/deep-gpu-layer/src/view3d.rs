@@ -1704,29 +1704,14 @@ pub(crate) fn play(
                 &mut row, app, out, &args, &drawn, &choices, capture, noop,
             )?;
             if velocity_on {
-                let rows: Vec<serde_json::Value> = session3::motion_targets(app)
-                    .into_iter()
-                    .map(|(target, size, device_bytes)| {
-                        serde_json::json!({"target": target, "size": size, "device_bytes": device_bytes})
-                    })
-                    .collect();
-                row.put("motion_targets", rows);
+                view3d_reply::motion_targets(&mut row, app);
             }
             row.probes(app, &args, &probes_shown, &evaluated)?;
-            if let Some((gpu_ms, passes)) = &drawn.timing {
-                let fx_size = match args.surface.scale < 1.0 {
-                    true => surface::scaled(size, args.surface.scale),
-                    false => size,
-                };
-                let effects_declared = lock(&fx).declared_ms(fx_size);
-                row.timing(
-                    (*gpu_ms, cpu_ms, passes),
-                    &drawn.declared,
-                    &effects_declared,
-                    op_declared,
-                );
-                view3d_reply::fill_lights(&mut row, &drawn);
-            }
+            let fx_size = match args.surface.scale < 1.0 {
+                true => surface::scaled(size, args.surface.scale),
+                false => size,
+            };
+            view3d_reply::timed(&mut row, &drawn, &fx, fx_size, cpu_ms, op_declared);
             if !clicks.is_empty() {
                 let ids = drawn.targets.as_ref().map(|(_, ids)| ids.as_slice());
                 let answered: Vec<_> = clicks

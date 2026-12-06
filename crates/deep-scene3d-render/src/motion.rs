@@ -406,6 +406,12 @@ fn uniform_of(
     }
 }
 
+impl crate::Renderer {
+    pub fn motion_rows(&self) -> Vec<(&'static str, &wgpu::Texture)> {
+        self.motion.target_rows()
+    }
+}
+
 impl MotionPass {
     pub fn planted(planted: Planted) -> MotionPass {
         MotionPass {
