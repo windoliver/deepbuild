@@ -1,0 +1,38 @@
+Base run of the #4284 acceptance suite, at 8499761b0 (origin/main, holding c228d141b), on this Mac, 2026-12-05.
+
+Command:
+  node scripts/throttle.mjs test --wait 30 -- node --test tests/acceptance/4284/
+
+Result: 12 tests, 6 criterion tests fail, 6 planted tests pass (after one correction, below).
+
+Each criterion test fails BLOCKED, for the expected reason: the spike isn't recorded at the base.
+
+  ✖ AC1 #4284.9fac5c14  BLOCKED: AC1 #4284.9fac5c14: no spike record at docs/spikes/4284/record.json: the spike hasn't been recorded
+  ✖ AC2 #4284.e816d70f  BLOCKED: AC2 #4284.e816d70f: no spike record at docs/spikes/4284/record.json: the spike hasn't been recorded
+  ✖ AC3 #4284.3d3d5610  BLOCKED: AC3 #4284.3d3d5610: no spike record at docs/spikes/4284/record.json: the spike hasn't been recorded
+  ✖ AC4 #4284.898dc042  BLOCKED: AC4 #4284.898dc042: no spike record at docs/spikes/4284/record.json: the spike hasn't been recorded
+  ✖ AC5 #4284.7a3de8cb  BLOCKED: AC5 #4284.7a3de8cb: no spike record at docs/spikes/4284/record.json: the spike hasn't been recorded
+  ✖ AC6 #4284.1c00b618  BLOCKED: AC6 #4284.1c00b618: no spike record at docs/spikes/4284/record.json: the spike hasn't been recorded
+
+Each planted test passes: the well-formed example spike reads clean through the criterion's check, and every planted
+twin of it fails, in the state and with the words named:
+
+  ✔ planted for AC1: a missing every-core replica row for boxes_800; a row with no load; a rate its steps and seconds
+    don't give (the report's row no longer matches); 12 boxes asleep in boxes_800
+  ✔ planted for AC2: parts summing to 1000 ns of a 1100 ns whole; the hash part left out; a part named rest the issue
+    doesn't name; no start cost
+  ✔ planted for AC3: copy 7 of boxes_800 differing from itself alone at step 180; a batch of figure_30 on 1 thread; a
+    shared-buffer batch that reads the same as alone; a failure naming copy 0 at step 60, where the hashes agree (they
+    differ first at copy 1, step 120)
+  ✔ planted for AC4: projectile in float steps at 10.31 m; bounce's float runs hashing f1 and f2; slide's integer hash
+    differing on cpu_wasm32; free_fall's float steps claimed exact; a blocked second machine (BLOCKED, naming it)
+  ✔ planted for AC5: rows crossing at 1024 copies while the record says 4096; a crossing claimed where no GPU row is
+    faster; "none did up to 4,096 copies" said while free_fall/float crosses at 4096; the 64-copy integer slide row missing
+  ✔ planted for AC6: a heading after the design lines; design lines that leave out where a world is refused; a PASS
+
+Correction: the first full run failed "planted for AC2" because example.mjs's wrapper parts summed to 930 ns of 1000 ns
+(the example's logic part was 0 for the wrapper), so the well-formed example didn't read clean. The example now gives
+logic 70 ns on both ways. Only ac2-step-parts.test.mjs reads the parts, so only it ran again, under the same throttle:
+  ✖ AC2 #4284.e816d70f  BLOCKED: no spike record (as above)
+  ✔ planted for AC2
+The other five files' results are from the full run above.
