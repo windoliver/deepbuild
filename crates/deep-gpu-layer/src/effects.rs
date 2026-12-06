@@ -682,6 +682,7 @@ pub fn operator_plants(p: Option<Planted>) -> (Options, check::CheckOptions) {
             skips_bound: p == Some(Planted::CheckSkipsBound),
             unit_float_textures: false,
             mul_two_corners: false,
+            skips_integer_steps: false,
             source: deep_canvas_effects::source::Plants::named(match p {
                 Some(Planted::Named(n)) => Some(n),
                 _ => None,
