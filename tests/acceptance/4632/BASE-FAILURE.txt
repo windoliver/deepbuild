@@ -1,0 +1,20 @@
+Base commit: c14ec6f573821b1f9e853eef735b637b90c987b2
+Suite commit: 557d68120 (base + tests/acceptance/4632 + two [[test]] entries in crates/deep-gpu/Cargo.toml)
+
+INCONCLUSIVE: the base run is unrun when this file was written. It was asked for as b4632b on the coordinator's
+queue (/var/tmp/prq/queue.txt) and waits for its GO in a detached unit; its RESULT line and logs land in
+~/runs/b4632b/out/ (summary.txt, rust.txt, vitest.txt).
+
+Type-check: tsc -p tests/acceptance/4632/tsconfig.json passes at the base.
+
+Expected reasons at the base:
+- AC1, AC2, AC5: envelope_counts frame rows have no textures, samplers, texture_views, waits or ui_waits key, and
+  deep-gpu run --planted takes no texture_per_frame, sampler_per_frame or view_per_frame.
+- AC3: waits.rs and waits_planted.rs don't compile: Reading has no waits or ui_waits field, and
+  deep_gpu::wait has no plant_counts_in_poll_alone.
+- AC4: no lint-lane script names the scratch file, and the texture made around the count compiles through
+  Wgpu's Deref; the twin (a counted texture) compiles and passes.
+
+Machine note: under ~/deepbuild the parent .cargo/config.toml patches vendored crates of a newer main, so
+cargo --locked fails at this base there (cargo metadata --locked: cannot update the lock file). Run the suite from a
+tree outside ~/deepbuild.
