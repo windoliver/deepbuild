@@ -57,7 +57,7 @@ pub fn sourced<'a>(scene: &'a Value, read: Assets<'_>) -> Cow<'a, Value> {
 /// What the evidence store at `root` keeps under `sha` (`<first 2 hex>/<other 62 hex>`), through
 /// the checked read every store file takes (Asset): the name is 64 lowercase hex digits, the file
 /// is inside the store, and its bytes hash to the name.
-pub(crate) fn stored(root: &std::path::Path, sha: &str) -> Option<Vec<u8>> {
+pub fn stored(root: &std::path::Path, sha: &str) -> Option<Vec<u8>> {
     let named = sha.len() == 64 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let file = named.then(|| root.join(&sha[..2]).join(&sha[2..]))?;
     let bytes = std::fs::read(file).ok()?;

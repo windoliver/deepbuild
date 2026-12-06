@@ -127,6 +127,7 @@ pub struct Motor {
     pub hz: f64,
     pub damping_ratio: f64,
     pub line: Option<Line>,
+    pub pose: Option<[f64; 4]>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -144,6 +145,7 @@ pub struct Joint {
     pub active: bool,
     pub articulated: bool,
     pub coupling: reads::Coupling,
+    pub cone: Option<Cone>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -225,6 +227,7 @@ pub struct World {
     pub inputs: BTreeMap<String, Input>,
     /// Its soft bodies (#524).
     pub soft: BTreeMap<String, Soft>,
+    pub breakables: BTreeMap<String, Breakable>,
     /// In kinematic mode, what sets each driven joint's coordinate (#1918).
     pub solve: Option<Solve>,
     pub balances: Vec<Balance>,
@@ -232,6 +235,10 @@ pub struct World {
 
 mod balance;
 pub use balance::{Balance, Within};
+mod breakable;
+mod cone;
+pub use cone::Cone;
+pub use breakable::{Anchored, Breakable, Fracture, Link, Load, Modes, Piece, Strength};
 mod centre;
 mod character;
 pub mod data;
@@ -289,6 +296,7 @@ const WORLD_KEYS: &[&str] = &[
     "balance",
     "solve",
     "soft",
+    "breakables",
 ];
 const RULES: &[(&str, Rule)] = &[
     ("geometric", Rule::Geometric),
@@ -562,6 +570,7 @@ impl Reader {
             rolling_resistance: 0.0,
             tangent_speed: 0.0,
             tag: None,
+            strength: None,
         };
         let default_damping = self.num(d, "damping", "defaults", 0.0, 0.0, f64::MAX);
         let materials = self.materials(m, &defaults);
@@ -617,6 +626,7 @@ impl Reader {
         let solve = self.solve(m, mode == Mode::Kinematic, &joints);
         let inputs = self.inputs(m, &bodies, &mut forces);
         let soft = self.softs(m, &bodies, &materials, &groups);
+        let breakables = self.breakables(m, &materials, &groups);
         let mut outputs = BTreeMap::new();
         for (id, v) in self.map(m, "outputs") {
             if let Some(o) = self.output(v, &format!("outputs/{id}"), &bodies, &joints, &soft) {
@@ -649,6 +659,7 @@ impl Reader {
             outputs,
             inputs,
             soft,
+            breakables,
             solve,
         }
     }
@@ -1229,16 +1240,7 @@ impl Reader {
                 return None;
             }
         };
-        for (key, issue) in [("swing", "#132"), ("twist", "#132")] {
-            if let Some(x) = j.get(key) {
-                self.refuse(
-                    "physics.unsupported",
-                    join(p, key),
-                    x,
-                    format!("{key} isn't run by this backend interface yet; {issue} brings it"),
-                );
-            }
-        }
+        let cone = self.cone(j, p, kind);
         let a = self.end(j, "a", "frame_a", p, bodies);
         let b = self.end(j, "b", "frame_b", p, bodies);
         if matches!(kind, JointKind::Hinge | JointKind::Slider) {
@@ -1316,8 +1318,9 @@ impl Reader {
                 target: m.get("target").and_then(Value::as_f64).unwrap_or(0.0),
                 channel: m
                     .get("target")
-                    .filter(|t| !t.is_number())
+                    .filter(|t| t.is_string())
                     .and_then(|_| self.text(m, "target", &mp)),
+                pose: self.quat_target(m, &mp),
                 max: cap.or(line.map(|l| l.stall)),
                 hz: self.num(m, "hz", &mp, 1.0, f64::MIN_POSITIVE, f64::MAX),
                 damping_ratio: self.num(m, "damping_ratio", &mp, 1.0, 0.0, f64::MAX),
@@ -1336,6 +1339,7 @@ impl Reader {
             active: self.flag(j, "active", p, true),
             articulated: self.flag(j, "articulated", p, false),
             coupling: self.coupling(j, p, kind),
+            cone,
         })
     }
 
