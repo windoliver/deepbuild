@@ -55,6 +55,10 @@ pub enum Payload {
         force: f32,
         torque: f32,
     },
+    Bond {
+        stress: f32,
+        strength: f32,
+    },
     /// #524: `tear {edges}`: each edge a step tore, by its two particles' addresses, the lower
     /// first, sorted, each once.
     Tear {
@@ -150,6 +154,7 @@ fn canonical(mut raw: Raw, rank: &BTreeMap<String, u32>) -> Raw {
         Payload::Contact { normal, .. } | Payload::Hit { normal, .. } => *normal = flip(*normal),
         Payload::None
         | Payload::Break { .. }
+        | Payload::Bond { .. }
         | Payload::Tear { .. }
         | Payload::Fault { .. }
         | Payload::Crossing { .. } => {}
@@ -221,6 +226,7 @@ pub fn bytes(rows: &[Row], rank: &BTreeMap<String, u32>) -> Vec<u8> {
                 }
             }
             Payload::Break { force, torque } => f32s(&mut out, &[*force, *torque]),
+            Payload::Bond { stress, strength } => f32s(&mut out, &[*stress, *strength]),
             Payload::Tear { edges } => {
                 out.extend_from_slice(&(edges.len() as u32).to_le_bytes());
                 for a in edges.iter().flatten() {
@@ -299,6 +305,10 @@ pub fn json(row: &Row) -> Value {
             m.insert("force".into(), json!(f64::from(*force)));
             m.insert("torque".into(), json!(f64::from(*torque)));
         }
+        Payload::Bond { stress, strength } => {
+            m.insert("stress".into(), json!(f64::from(*stress)));
+            m.insert("strength".into(), json!(f64::from(*strength)));
+        }
         Payload::Tear { edges } => {
             m.insert("edges".into(), json!(edges));
         }
@@ -354,6 +364,11 @@ pub fn row(v: &Value) -> Option<Row> {
         Payload::Break {
             force: f("force")?,
             torque: f("torque")?,
+        }
+    } else if v.get("stress").is_some() {
+        Payload::Bond {
+            stress: f("stress")?,
+            strength: f("strength")?,
         }
     } else if let Some(edges) = v.get("edges").and_then(Value::as_array) {
         let pair = |e: &Value| -> Option<[String; 2]> {

@@ -2938,6 +2938,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main, for every binary and test that links this crate; deep-text verifies each face it reads against its SHA-256."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Issue #132: a breakable world's checkpoint is its delta against the state as built, deflated, so it stays within 4 KB per active piece; already in the lockfile at 0.9.1."
         }
       },
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
