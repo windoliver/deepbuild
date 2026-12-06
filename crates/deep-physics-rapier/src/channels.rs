@@ -240,30 +240,53 @@ pub fn breakables(
     let mut drawn = Map::new();
     for (bid, b) in &w.breakables {
         let report = &reply["breakables"][bid];
-        let shown: Vec<bool> = report["drawn"].as_array().into_iter().flatten().map(|d| d == "pieces").collect();
+        let shown: Vec<bool> = report["drawn"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|d| d == "pieces")
+            .collect();
         let at_frame = |t: i64| shown.get((t / step) as usize).copied().unwrap_or(false);
         let slots = report["slots"].as_array().cloned().unwrap_or_default();
         let states: Vec<Vec<Value>> = (0..=report["pool"].as_u64().unwrap_or(0) as usize)
             .map(|k| {
                 let rows = poses.of(&crate::breakable::slot_name(bid, k));
-                rows.into_iter().flat_map(|r| r.iter()).map(|p| json!({"pos": &p[..3], "rot": &p[3..]})).collect()
+                rows.into_iter()
+                    .flat_map(|r| r.iter())
+                    .map(|p| json!({"pos": &p[..3], "rot": &p[3..]}))
+                    .collect()
             })
             .collect();
         let name = format!("{id}.{bid}");
-        let mut place = |item: &str, slot_at: &dyn Fn(i64) -> usize, visible: &dyn Fn(i64) -> bool| {
-            let poses: Vec<_> = frames
-                .iter()
-                .map(|t| pose_at(&states[slot_at(*t)], *t, step, true, &BTreeSet::new()).unwrap_or(([0.0; 3], [0.0, 0.0, 0.0, 1.0])))
-                .collect();
-            let key = |part: &str| format!("physics-{id}-{item}-{part}");
-            let pos = poses.iter().map(|p| p.0).collect();
-            out.insert(key("pos"), keyed(format!("items/{item}/at/pos"), "vec3", pos, Vec::new()));
-            let rot = poses.iter().map(|p| euler(p.1)).collect();
-            out.insert(key("rot"), keyed(format!("items/{item}/at/rot"), "vec3", rot, Vec::new()));
-            let seen = frames.iter().map(|t| visible(*t)).collect();
-            out.insert(key("visible"), keyed(format!("items/{item}/visible"), "bool", seen, Vec::new()));
-            poses.first().map(|p| json!({"pos": p.0, "rot": euler(p.1)}))
-        };
+        let mut place =
+            |item: &str, slot_at: &dyn Fn(i64) -> usize, visible: &dyn Fn(i64) -> bool| {
+                let poses: Vec<_> = frames
+                    .iter()
+                    .map(|t| {
+                        pose_at(&states[slot_at(*t)], *t, step, true, &BTreeSet::new())
+                            .unwrap_or(([0.0; 3], [0.0, 0.0, 0.0, 1.0]))
+                    })
+                    .collect();
+                let key = |part: &str| format!("physics-{id}-{item}-{part}");
+                let pos = poses.iter().map(|p| p.0).collect();
+                out.insert(
+                    key("pos"),
+                    keyed(format!("items/{item}/at/pos"), "vec3", pos, Vec::new()),
+                );
+                let rot = poses.iter().map(|p| euler(p.1)).collect();
+                out.insert(
+                    key("rot"),
+                    keyed(format!("items/{item}/at/rot"), "vec3", rot, Vec::new()),
+                );
+                let seen = frames.iter().map(|t| visible(*t)).collect();
+                out.insert(
+                    key("visible"),
+                    keyed(format!("items/{item}/visible"), "bool", seen, Vec::new()),
+                );
+                poses
+                    .first()
+                    .map(|p| json!({"pos": p.0, "rot": euler(p.1)}))
+            };
         if let Some(sha) = &b.fracture.source {
             let at = place(&name, &|_| 0, &|t| !at_frame(t));
             items.insert(name.clone(), json!({"id": name, "name": name, "order": format!("~{name}"), "kind": "mesh.asset@1", "params": {"sha256": sha, "node": 0}, "at": at}));
@@ -274,7 +297,9 @@ pub fn breakables(
                 let state = (t / step) as u64;
                 slots
                     .iter()
-                    .filter(|m| m[1].as_u64() == Some(k as u64) && m[0].as_u64().is_some_and(|s| s <= state))
+                    .filter(|m| {
+                        m[1].as_u64() == Some(k as u64) && m[0].as_u64().is_some_and(|s| s <= state)
+                    })
                     .last()
                     .and_then(|m| m[2].as_u64())
                     .unwrap_or(0) as usize
@@ -282,7 +307,10 @@ pub fn breakables(
             let at = place(&item, &slot_at, &at_frame);
             items.insert(item.clone(), json!({"id": item, "name": item, "order": format!("~{item}"), "kind": "hull@1", "params": {"points": piece.hull, "shade": "flat"}, "at": at, "visible": false}));
         }
-        drawn.insert(name, json!({"step": step, "pieces": b.fracture.pieces.len(), "states": shown}));
+        drawn.insert(
+            name,
+            json!({"step": step, "pieces": b.fracture.pieces.len(), "states": shown}),
+        );
     }
     drawn
 }
