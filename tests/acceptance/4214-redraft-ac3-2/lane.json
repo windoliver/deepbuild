@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: memory: ac3-shows.test.mjs holds one deep-show canvas through 3,200 shows and judges its footprint after them against its footprint after 50, and on the merge base one read plays all 3,200 kept calls again, so it holds the machine's memory and a core for many minutes", "timed": ["ac3-shows.test.mjs"], "slow": ["ac3-shows.test.mjs"] }
