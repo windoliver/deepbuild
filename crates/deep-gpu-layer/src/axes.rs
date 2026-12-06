@@ -33,6 +33,7 @@ pub(crate) fn plant_name(planted: Option<Planted>) -> Option<&'static str> {
         Planted::Named(n) if n == deep_canvas_scene3d::atmosphere::PLANTED => Some(n),
         Planted::Named(n) if n == deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG => Some(n),
         Planted::Named(name) if crate::emission::PLANTED.contains(&name) => Some(name),
+        Planted::Named(name) if crate::session3::PLANTED.contains(&name) => Some(name),
         _ => None,
     }
 }
