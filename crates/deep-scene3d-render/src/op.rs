@@ -251,7 +251,10 @@ pub(crate) fn coverage_moves(op: &SolidOp, any_t: bool) -> bool {
     if !any_t {
         // What decides its coverage: its alpha, its discards' conditions and its vertex offset.
         let mut todo = Vec::new();
-        for a in ["alpha", graph::VERTEX_OFFSET].iter().filter_map(|k| o.outputs.get(*k)) {
+        for a in ["alpha", graph::VERTEX_OFFSET]
+            .iter()
+            .filter_map(|k| o.outputs.get(*k))
+        {
             refs(a, &mut todo);
         }
         let discards = o.steps.iter().filter(|(_, s)| s.op == "discard_if@1");
