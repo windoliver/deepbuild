@@ -68,7 +68,7 @@ import type { WikiBuild } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
 import { Agents, type Sync } from './agents.js';
 import { Box } from './box.js';
-import { NEWER_SET, OLDER_SET } from './status.js';
+import { NEWER_SET, OLDER_SET, startsAgainInPlace } from './status.js';
 import { aboutPermission, decide } from './standing.js';
 import { Channels } from './channels.js';
 import type { WorkspaceService } from './workspaces-port.js';
@@ -1457,8 +1457,7 @@ export class Core {
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.
-      // pi resumes a session it replaced in the same process, so the same session can start again.
-      if (meta.event === 'SessionStart' && meta.agent === 'pi') session.ended = false;
+      if (meta.event === 'SessionStart' && session.ended && startsAgainInPlace(meta.agent)) session.ended = false;
       if (meta.event === 'SessionEnd') this.state.sessionOver(session);
       // A replayed PreToolUse was let through late; its call has run, so it stamps nothing a later call could bind.
       if (verified && meta.stamp && !replayed) this.mcp.stamps.push({ session: session.id, tool: meta.stamp.tool, digest: meta.stamp.digest });
