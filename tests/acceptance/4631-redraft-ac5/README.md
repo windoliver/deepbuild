@@ -67,4 +67,5 @@ Alone (`lane.json`, reason binary). From the checkout root:
 PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 --turns 0 -- npx vitest run tests/acceptance/4631-redraft-ac5 --testTimeout=600000
 ```
 
-The base and twin runs are in `BASE-RUN.txt`.
+The base and twin runs are in `BASE-RUN.txt`: both tests pass at the base, and both fail on the twin at their
+assertion, naming `scene3d.geometry has no fixed part`, while the seal accepts the twinned file.
