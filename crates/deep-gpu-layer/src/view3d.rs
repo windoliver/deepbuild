@@ -1704,6 +1704,15 @@ pub(crate) fn play(
             view3d_reply::light_reports(
                 &mut row, app, out, &args, &drawn, &choices, capture, noop,
             )?;
+            if velocity_on {
+                let rows: Vec<serde_json::Value> = session3::motion_targets(app)
+                    .into_iter()
+                    .map(|(target, size, device_bytes)| {
+                        serde_json::json!({"target": target, "size": size, "device_bytes": device_bytes})
+                    })
+                    .collect();
+                row.put("motion_targets", rows);
+            }
             row.probes(app, &args, &probes_shown, &evaluated)?;
             if let Some((gpu_ms, passes)) = &drawn.timing {
                 let fx_size = match args.surface.scale < 1.0 {
