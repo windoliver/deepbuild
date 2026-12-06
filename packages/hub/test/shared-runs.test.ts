@@ -69,8 +69,8 @@ function world(o: {
   let now = 0;
   const gate: GateRunner = new GateRunner({
     raw: async (q, params) => (q.includes('FROM runs WHERE id') ? [{ ms: 4000 }]
-      : q.includes('$.key.id') ? (o.rows ?? []).filter((r) => r.key.id === params[0]).map((r) => ({ data: JSON.stringify(r) }))
-      : q.includes('$.key.stem') ? (o.rows ?? []).filter((r) => r.key.stem === params[0]).map((r) => ({ paths: JSON.stringify(r.key.paths) }))
+      : q.includes('$.key.id') ? (o.rows ?? []).filter((r) => r.key.id === params?.[0]).map((r) => ({ data: JSON.stringify(r) }))
+      : q.includes('$.key.stem') ? (o.rows ?? []).filter((r) => r.key.stem === params?.[0]).map((r) => ({ paths: JSON.stringify(r.key.paths) }))
       : []), now: () => now, core: {} as GateOptions['core'],
     append: async (_c, e) => { if (e.kind === 'reading.recorded') { const d = e.data as { source: string; value: number; unit: string }; readings.push({ source: d.source, value: d.value, unit: d.unit }); } },
     start: async (r) => {
