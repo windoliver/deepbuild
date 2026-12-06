@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: ac2-update.test.mjs times #358's 443-node panel and reads its peak RSS on the reference Mac, and ac2-no-jit.test.mjs reads a running bench's regions; both build deep-panel-runtime in release with cargo", "timed": ["ac2-update.test.mjs"], "slow": [] }

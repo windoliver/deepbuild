@@ -1,0 +1,14 @@
+{
+  "crates/deep-panel-runtime/src/lib.rs": [
+    {
+      "find": ["        let guest = unsafe { guest_new() };"],
+      "wrong": [
+        "        extern \"C\" {",
+        "            fn mmap(addr: *mut u8, len: usize, prot: i32, flags: i32, fd: i32, offset: i64) -> *mut u8;",
+        "        }",
+        "        std::hint::black_box(unsafe { mmap(std::ptr::null_mut(), 1 << 14, 7, 0x1000 | 0x0002 | 0x0800, -1, 0) });",
+        "        let guest = unsafe { guest_new() };"
+      ]
+    }
+  ]
+}

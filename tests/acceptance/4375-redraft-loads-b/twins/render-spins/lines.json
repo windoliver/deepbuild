@@ -1,0 +1,14 @@
+{
+  "crates/deep-panel-runtime/src/lib.rs": [
+    {
+      "find": ["        let tree = decode(&bytes).map_err(Fault::Tree)?;"],
+      "wrong": [
+        "        let tree = decode(&bytes).map_err(Fault::Tree)?;",
+        "        let spun = std::time::Instant::now();",
+        "        while spun.elapsed() < std::time::Duration::from_millis(4) {",
+        "            std::hint::spin_loop();",
+        "        }"
+      ]
+    }
+  ]
+}
