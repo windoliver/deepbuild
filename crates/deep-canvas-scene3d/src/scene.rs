@@ -24,7 +24,7 @@ pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
 use crate::memo::Memo;
-use crate::{light, look::Look3, slots::place, trail::frame_interval};
+use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -429,22 +429,7 @@ pub struct Label {
     pub fog: bool,
 }
 
-/// A picture on one quad (#1992; Marks in 3D), placed and turned as a label is.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Image {
-    pub id: String,
-    /// Its picture's SHA-256: the host makes its texels ready, as a material's maps (the
-    /// scene's `texels`).
-    pub asset: String,
-    pub pos: Vec3,
-    /// Its width and height, in m with `world`, else in px.
-    pub size: [f64; 2],
-    pub world: bool,
-    pub facing: Facing,
-    /// The item's own axes, for `facing: fixed`.
-    pub axes: [Vec3; 2],
-    pub fog: bool,
-}
+pub use crate::image::Image;
 
 /// A 3D writer layer's marks, each family in item order.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -942,6 +927,7 @@ pub struct Scene {
     /// #506: its layers before their levels of detail were resolved, which a nested view
     /// resolves at its own camera; `None` while they are unresolved.
     pub sources: Option<Arc<Vec<Layer3>>>,
+    pub units: crate::icons::Units,
 }
 
 impl Scene {
@@ -1772,7 +1758,7 @@ fn evaluate_one(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
-    let mut instancers: Vec<(usize, String)> = Vec::new();
+    let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
     let mut dof: Option<crate::dof::Spec> = None;
@@ -2363,6 +2349,7 @@ fn evaluate_one(
                 "camera@1" | "sky@1" | "material@1" | "group@1" => {}
                 // #424: an instancer's elements, placed once its prototypes are read.
                 "instance@1" => instancers.push((layers.len(), id.clone())),
+                crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
                 // other effect kind.
                 "effect@1" if params.get("kind").and_then(Value::as_str) == Some("dof") => {
@@ -2496,7 +2483,13 @@ fn evaluate_one(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
-        let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
+        let sink = (
+            &mut batches,
+            &mut layers[*l],
+            &mut bounds,
+            &mut placed,
+            &mut units,
+        );
         let fed_at = (&at, &of[..], &from[..], assets);
         if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
             continue;
@@ -2642,6 +2635,8 @@ fn evaluate_one(
         &cam_path,
     )?;
     chunked::cull(&mut layers, &camera);
+    units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
+    crate::icons::draw(map, &mut layers, &mut units, &camera, look);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
     let optics = crate::lens::read(cam_params, &cam_path, has(cam_params, "fov"))?;
     let rate = frame_interval(map) as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
@@ -2818,6 +2813,7 @@ fn evaluate_one(
         projected: insets.projected,
         views: insets.views,
         sources: None,
+        units,
     };
     if let Some(s) = &look.strokes {
         let solids = scene

@@ -512,6 +512,7 @@ type Sink<'s, 'a> = (
     &'s mut Layer3,
     &'s mut Vec<Vec3>,
     &'s mut Vec<crate::scene::Placed>,
+    &'s mut crate::icons::Units,
 );
 
 /// A fed instancer's solids at `t`: each prototype solid of each slot that draws, addressed
@@ -528,11 +529,12 @@ pub(crate) fn place<'a>(
     t: i64,
     (at, of, from, assets): (&Affine3, &[String], &[Affine3], Option<Assets<'_>>),
     protos: &BTreeMap<String, Vec<Solid>>,
-    (batches_all, layer, bounds, placed): Sink<'_, 'a>,
+    (batches_all, layer, bounds, placed, units): Sink<'_, 'a>,
 ) -> Result<bool, Refused> {
     if !fed(params) {
         return Ok(false);
     }
+    let icon = crate::icons::Columns::read((map, logic), id, t)?;
     each_unit((map, logic), id, params, t, |n| {
         let path = format!("items/{id}/params/of");
         let posed = parts(params);
@@ -580,6 +582,13 @@ pub(crate) fn place<'a>(
         layer
             .fed
             .extend(batch_of.iter().flatten().map(|&b| (b, n as u32)));
+        units.feds.push(crate::icons::Fed {
+            id: id.to_string(),
+            slots: n,
+            band: icon.band.clone(),
+            units: Vec::new(),
+        });
+        let fed = units.feds.last_mut().expect("pushed above");
         Ok(move |unit: Unit, shown: bool| {
             let (true, Some(solids), Some(batches)) =
                 (shown, protos.get(&of[unit.proto]), batch_of.get(unit.proto))
@@ -588,6 +597,7 @@ pub(crate) fn place<'a>(
             };
             let place = matmul(&matmul(at, &unit.at), &from[unit.proto]);
             let own = unit.id(id, None);
+            let first = layer.solids.len();
             let rig = rigs[unit.proto].as_ref().filter(|_| !unit.poses.is_empty());
             for (s, &batch) in solids.iter().zip(batches) {
                 if let Some(frames) = s.mesh.as_ref().and_then(|m| m.cycle.as_ref()) {
@@ -619,6 +629,11 @@ pub(crate) fn place<'a>(
                     }
                 }
                 layer.solids.push(s);
+            }
+            if !unit.unseen {
+                let at = matmul(at, &unit.at);
+                let drawn = &layer.solids[first..];
+                fed.units.push(icon.unit(unit.slot, own, &at, drawn));
             }
         })
     })?;

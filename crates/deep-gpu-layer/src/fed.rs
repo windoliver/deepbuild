@@ -187,6 +187,13 @@ pub(crate) fn bake(
     if planted == Some(Planted::LineReadsPreviousStep) {
         points::plant_previous_step(doc, &mut arrays);
     }
+    if planted
+        == Some(Planted::Named(
+            deep_canvas_scene3d::bars::READS_PREVIOUS_STEP,
+        ))
+    {
+        deep_canvas_scene3d::bars::plant_previous_step(doc, &mut arrays);
+    }
     let meshed = meshed(doc, &mut arrays);
     order.retain(|form| arrays.contains_key(form));
     let ahead = match planted {
@@ -341,7 +348,8 @@ pub(crate) fn values(
     for path in paths {
         let rest = path.strip_prefix("items/").unwrap_or_default();
         let (id, field) = rest.split_once('/').unwrap_or((rest, ""));
-        let value = match contributed(doc, scene, id, field) {
+        let own = deep_canvas_scene3d::icons::reading(scene, id, field);
+        let value = match own.or_else(|| contributed(doc, scene, id, field)) {
             Some(v) => v,
             None => match slots::reading(
                 (doc, Some(logic)),
@@ -444,7 +452,9 @@ pub(crate) fn framed(
     }
     slots::drop_stale((doc, Some(logic)), t, call, plant_name(planted));
     slots::drop_stale((doc, Some(logic)), t, viewer, plant_name(planted));
-    json!(call.iter().chain(viewer.iter()).collect::<Vec<_>>())
+    let selection: Vec<String> = call.iter().chain(viewer.iter()).cloned().collect();
+    deep_canvas_scene3d::icons::select(scene, &selection);
+    json!(selection)
 }
 
 /// Whether `doc` reads an item's place at earlier times than the frame's (#265): a line's trail,

@@ -287,7 +287,12 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
         }
     }
     // An image mark's picture (#1992), color as a base color map is.
-    for i in scene.layers.iter().flat_map(|l| &l.images) {
+    for i in scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.images)
+        .filter(|i| !i.asset.is_empty())
+    {
         map_use(&mut out, &i.asset, "base_color", None);
     }
     cover_uses(&mut out, &scene.covers);

@@ -405,6 +405,9 @@ pub(crate) fn quad(
             normalize(turn(m, [0.0, 1.0, 0.0])),
         ],
         fog: fog(params, true),
+        tint: [255; 3],
+        offset: [0.0; 2],
+        pick: crate::image::ImagePick::Covered,
     })
 }
 

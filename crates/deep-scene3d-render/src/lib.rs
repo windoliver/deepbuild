@@ -33,6 +33,7 @@ pub mod hdr;
 pub mod held;
 pub mod hidden;
 pub mod history;
+mod images;
 pub mod inset;
 mod kept;
 mod lend;
@@ -1250,7 +1251,7 @@ struct Batch {
     /// One record per image mark (#1992); each one's picture in the same order, with what it was
     /// made from (its hash, and whether its texels were here); and how often they were made.
     images: Set,
-    image_binds: Vec<(wgpu::BindGroup, String, bool)>,
+    image_binds: Vec<images::Bind>,
     image_made: u64,
     bundle: Option<Bundle>,
     /// Each solid's set, its record's place in that set, its pick ID and its tie rank, in the
@@ -3121,7 +3122,12 @@ impl Renderer {
         for slot in self.locals.stale.clone() {
             let (first, faces, far, pos) = {
                 let m = &self.locals.list[slot];
-                (m.frame, m.map.faces.clone(), m.map.far, scene.lights[m.light].pos)
+                (
+                    m.frame,
+                    m.map.faces.clone(),
+                    m.map.far,
+                    scene.lights[m.light].pos,
+                )
             };
             for (offset, clip) in faces {
                 let mut f = *frame;
@@ -3130,7 +3136,12 @@ impl Renderer {
                         f.clip[col][r] = clip[col * 4 + r] as f32;
                     }
                 }
-                f.light = [pos[0] as f32, pos[1] as f32, pos[2] as f32, self.shadow_mark];
+                f.light = [
+                    pos[0] as f32,
+                    pos[1] as f32,
+                    pos[2] as f32,
+                    self.shadow_mark,
+                ];
                 f.cut_info[3] = (far as f32).to_bits();
                 Self::cut_casts(&self.planted, scene, &mut f);
                 let buffer = &self.locals.frames[(first + offset) as usize].0;
@@ -3302,7 +3313,11 @@ impl Renderer {
             } else {
                 0
             }
-            | if self.planted.local.sun_acne { SUN_ACNE } else { 0 }
+            | if self.planted.local.sun_acne {
+                SUN_ACNE
+            } else {
+                0
+            }
             | self.planted.lobes;
         let mut u = LightsUniform {
             view: view.map(|v| v as f32),
@@ -3337,7 +3352,16 @@ impl Renderer {
                 }
                 _ => [self.locals.size as f32; 4],
             },
-            grid: [0.0, 0.0, 0.0, if self.planted.local.sun_dropped_grazing { 1.0 } else { 0.0 }],
+            grid: [
+                0.0,
+                0.0,
+                0.0,
+                if self.planted.local.sun_dropped_grazing {
+                    1.0
+                } else {
+                    0.0
+                },
+            ],
             locals: [LocalUniform::zeroed(); local::MAPS],
             items: [[[0.0; 4]; 6]; SHADED],
             answers: [[0.0; 4]; SHADED],
@@ -4090,9 +4114,15 @@ impl Renderer {
         let sun_maps = scene.sun.as_ref().is_some_and(|s| s.shadow)
             && (!self.cascaded.list.is_empty() || self.shadow.clip.is_some());
         let wanted = [sun_maps, !self.locals.list.is_empty()];
-        let has = |p: &[Option<wgpu::RenderPipeline>; 2]| (0..2).all(|k| !wanted[k] || p[k].is_some());
+        let has =
+            |p: &[Option<wgpu::RenderPipeline>; 2]| (0..2).all(|k| !wanted[k] || p[k].is_some());
         let made = (has(&self.shadow.pipeline), has(&self.shadow.mask));
-        let any = self.shadow.pipeline.iter().chain(&self.shadow.mask).any(Option::is_some);
+        let any = self
+            .shadow
+            .pipeline
+            .iter()
+            .chain(&self.shadow.mask)
+            .any(Option::is_some);
         if self.planted.casters_once_any && any {
             return;
         }
@@ -4128,7 +4158,10 @@ impl Renderer {
                 continue;
             }
             let (name, fs) = if kind_mask {
-                ("scene3d.shadow_mask", ["shadow_mask_fs", "local_shadow_mask_fs"])
+                (
+                    "scene3d.shadow_mask",
+                    ["shadow_mask_fs", "local_shadow_mask_fs"],
+                )
             } else {
                 (SHADOW_PASS, ["shadow_fs", "local_shadow_fs"])
             };
@@ -5735,31 +5768,20 @@ impl Renderer {
         // Each image mark's picture with the labels' sampler (#1992): its texels once the host
         // made them ready, the white stand-in until then; made again only when one changes.
         let held = &self.batches[&layer.id].image_binds;
-        let stale = held.len() != layer.images.len()
-            || held.iter().zip(&layer.images).any(|((_, sha, ready), i)| {
-                *sha != i.asset || *ready != self.maps.texels.contains_key(&i.asset)
-            });
-        let image_binds = stale.then(|| {
+        let ready = |sha: &str| self.maps.texels.contains_key(sha);
+        let image_binds = images::stale(held, &layer.images, ready).then(|| {
             let made = |i: &deep_canvas_scene3d::scene::Image| {
                 let ready = self.maps.texels.contains_key(&i.asset);
                 let view = self.maps.view_of(&device.device, &device.queue, &i.asset);
-                let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("scene3d image"),
-                    layout: &self.families.image_group,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::Sampler(&self.mask.1),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::TextureView(&view),
-                        },
-                    ],
-                });
+                let bind = images::bind(
+                    &device.device,
+                    &self.families.image_group,
+                    &self.mask.1,
+                    &view,
+                );
                 (bind, i.asset.clone(), ready)
             };
-            layer.images.iter().map(made).collect::<Vec<_>>()
+            images::binds(&layer.images, made)
         });
         let picks = &self.picks;
         let batch = self.batches.get_mut(&layer.id).expect("made above");
@@ -6120,23 +6142,7 @@ impl Renderer {
         batch.labels.finish(device, &mut next, &mut written);
         batch.images.begin();
         for i in &layer.images {
-            let facing = match i.facing {
-                Facing::Camera => 0,
-                Facing::Upright => 1,
-                Facing::Fixed => 2,
-            };
-            let [w, h] = i.size.map(|s| s as f32);
-            let record = TextRecord {
-                p: v4(i.pos, 1.0),
-                rect: [-w / 2.0, -h / 2.0, w, h],
-                uv: [0.0, 0.0, 1.0, 1.0],
-                right: v4(i.axes[0], 0.0),
-                up: v4(i.axes[1], 0.0),
-                color: pack([255; 3]),
-                pick: picks[&i.id],
-                flags: u32::from(i.world) | (facing << 1) | (u32::from(i.fog) << 9),
-                pad: 0,
-            };
+            let record = images::record(i, picks);
             batch.images.push(&i.id, bytemuck::bytes_of(&record));
         }
         batch.images.finish(device, &mut next, &mut written);
@@ -6557,10 +6563,7 @@ impl Renderer {
         if let (Some(buffer), Some(pipeline)) = (&batch.images.buffer, &self.families.image) {
             enc.uses(pipeline);
             enc.set_vertex_buffer(0, buffer.slice(..));
-            for (k, (bind, ..)) in (0..batch.images.len()).zip(&batch.image_binds) {
-                enc.set_bind_group(2, bind, &[]);
-                enc.draw(0..6, k..k + 1);
-            }
+            images::draw(&mut enc, &batch.image_binds);
         }
         let bundle = enc.bundled(&wgpu::RenderBundleDescriptor { label: Some(id) });
         (bundle, calls)

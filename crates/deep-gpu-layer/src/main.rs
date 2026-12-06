@@ -1119,6 +1119,7 @@ impl Planted {
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
+                        .chain(deep_canvas_scene3d::icons::PLANTED)
                         .chain(worker::PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)

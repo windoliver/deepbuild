@@ -47,7 +47,12 @@ pub(crate) fn is_array(v: &Value) -> bool {
 /// Every reader of item `id`, by its kind.
 fn readers(id: &str, item: &Value) -> Vec<Reader> {
     match item["kind"].as_str() {
-        Some("instance@1") => crate::slots::readers(id, &item["params"]),
+        Some("instance@1") => {
+            let mut out = crate::slots::readers(id, &item["params"]);
+            out.extend(crate::icons::readers(id, item));
+            out
+        }
+        Some(crate::bars::KIND) => crate::bars::readers(id, item),
         Some("mark.line@1") => crate::points::readers(id, &item["params"]),
         _ => Vec::new(),
     }

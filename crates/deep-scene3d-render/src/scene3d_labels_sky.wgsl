@@ -154,14 +154,15 @@ fn text_fs(in: TextOut) -> Targets {
 @fragment
 fn image_fs(in: TextOut) -> Targets {
     let t = textureSample(mark_image, atlas_sampler, in.uv);
-    if t.a <= 0.002 {
+    let whole_quad_pick = in.page != 0u;
+    if t.a <= 0.002 && !whole_quad_pick {
         discard;
     }
-    var c = t.rgb;
+    var c = t.rgb * paint(in.color);
     if in.fog != 0u {
         c = fogged(c, in.world);
     }
-    return targets(vec4<f32>(c * t.a, t.a), select(0u, in.pick, t.a >= 0.5));
+    return targets(vec4<f32>(c * t.a, t.a), select(0u, in.pick, t.a >= 0.5 || whole_quad_pick));
 }
 
 // ---- the sky (#422): drawn first, behind everything, and what fog mixes toward
