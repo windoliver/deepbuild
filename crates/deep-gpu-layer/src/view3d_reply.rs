@@ -714,6 +714,36 @@ pub(crate) fn light_reports(
     row.volumes(app, args, noop)
 }
 
+pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {
+    let rows: Vec<Value> = session3::motion_targets(app)
+        .into_iter()
+        .map(|(target, size, device_bytes)| {
+            json!({"target": target, "size": size, "device_bytes": device_bytes})
+        })
+        .collect();
+    row.put("motion_targets", rows);
+}
+
+pub(crate) fn timed(
+    row: &mut Row,
+    drawn: &Drawn,
+    fx: &Mutex<Effects>,
+    fx_size: [u32; 2],
+    cpu_ms: f64,
+    op_declared: Option<(String, f64)>,
+) {
+    if let Some((gpu_ms, passes)) = &drawn.timing {
+        let effects_declared = lock(fx).declared_ms(fx_size);
+        row.timing(
+            (*gpu_ms, cpu_ms, passes),
+            &drawn.declared,
+            &effects_declared,
+            op_declared,
+        );
+        fill_lights(row, drawn);
+    }
+}
+
 pub(crate) fn fill_lights(row: &mut Row, drawn: &Drawn) {
     let c = &drawn.counts;
     if c.lists_bytes > 0 {

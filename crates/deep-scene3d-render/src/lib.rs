@@ -4375,10 +4375,6 @@ impl Renderer {
         rows
     }
 
-    pub fn motion_rows(&self) -> Vec<(&'static str, &wgpu::Texture)> {
-        self.motion.target_rows()
-    }
-
     /// A core target's view this frame, by its output's name (#431).
     pub fn core_target(&self, name: &str) -> Option<&wgpu::TextureView> {
         match name {
