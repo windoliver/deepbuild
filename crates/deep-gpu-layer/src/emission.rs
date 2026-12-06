@@ -75,7 +75,9 @@ fn inset_page(
         .ok_or_else(|| refused("ref_unresolved", path))?;
     let covered: Vec<u8> = texels
         .data
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .flat_map(|p| {
             let a = f64::from(p[3]) / 255.0;
             let c =

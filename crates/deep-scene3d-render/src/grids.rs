@@ -271,7 +271,9 @@ impl Store {
         })?;
         Some(
             bytemuck::cast_slice::<u8, f32>(&read)
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|v| [f64::from(v[0]), f64::from(v[1]), f64::from(v[2])])
                 .collect(),
         )

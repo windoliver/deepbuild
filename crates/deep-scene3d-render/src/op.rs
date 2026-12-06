@@ -41,7 +41,7 @@ pub(crate) struct MatOp {
     /// A fade's depth pass and its color where that depth is equal, through it (#432).
     pub fade: [wgpu::RenderPipeline; 2],
     /// Its depth pipeline for a shadow map, when it writes its coverage (#446).
-    pub shadow: Option<wgpu::RenderPipeline>,
+    pub shadow: Option<[wgpu::RenderPipeline; 2]>,
     /// Its pipelines as a transmissive part draws it and as a subsurface part's share takes it
     /// (#486), each made the first time a prepared scene holds such a part.
     pub glass: Option<wgpu::RenderPipeline>,
@@ -248,9 +248,9 @@ pub(crate) fn coverage_moves(op: &SolidOp, any_t: bool) -> bool {
             || o.steps.get(name).is_some_and(|s| s.op == "t@1")
     };
     if !any_t {
-        // What decides its coverage: its alpha and its discards' conditions.
+        // What decides its coverage: its alpha, its discards' conditions and its vertex offset.
         let mut todo = Vec::new();
-        if let Some(a) = o.outputs.get("alpha") {
+        for a in ["alpha", graph::VERTEX_OFFSET].iter().filter_map(|k| o.outputs.get(*k)) {
             refs(a, &mut todo);
         }
         let discards = o.steps.iter().filter(|(_, s)| s.op == "discard_if@1");
@@ -530,14 +530,16 @@ pub(crate) fn compile(
             bind_group_layouts: &[Some(groups[0]), None, None, Some(&inputs_layout)],
             immediate_size: 0,
         });
-        crate::shadow_pipeline(
-            d,
-            "scene3d material operator shadow",
-            &layout,
-            &module,
-            ("mesh_vs", &crate::mesh_buffers()),
-            "op_shadow_fs",
-        )
+        ["op_shadow_fs", "op_local_shadow_fs"].map(|fs| {
+            crate::shadow_pipeline(
+                d,
+                "scene3d material operator shadow",
+                &layout,
+                &module,
+                ("mesh_vs", &crate::mesh_buffers()),
+                fs,
+            )
+        })
     });
     if let Some(e) = scope.and_then(|s| block_on(s.pop())) {
         return Err(format!("the device rejects its pipeline: {e}"));

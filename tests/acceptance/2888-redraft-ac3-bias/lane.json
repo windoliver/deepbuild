@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the folder holds no test file, only the record (README.md, BASE-FAILURE.txt) of why AC3's bias half can't be shown by #2033's unedited sweep over a 16-bit map that stores distance over its far plane; the stand-ins it records build deep-gpu with cargo and draw on the GPU through tests/acceptance/2033/", "timed": [], "slow": [] }

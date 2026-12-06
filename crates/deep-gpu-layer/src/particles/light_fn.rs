@@ -92,11 +92,17 @@ fn at_rest(id: &str, kind: &str, params: &Value) -> Option<Light> {
     light::light(id, kind, params, [0.0; 3], [0.0, 0.0, -1.0], axes, 1.0)
 }
 
-pub(crate) fn check(
+pub(crate) fn rows(
     doc: &Value,
+    call: &Value,
     assets: Assets<'_>,
-    planted: Option<&str>,
-) -> Result<Vec<Value>, Value> {
+    planted: Option<crate::Planted>,
+) -> Result<Option<Value>, Value> {
+    let rows = check(doc, assets, crate::axes::plant_name(planted))?;
+    Ok((call["light_functions"] == true).then_some(Value::Array(rows)))
+}
+
+fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<Value>, Value> {
     let mut rows = Vec::new();
     for (id, item) in doc["items"].as_object().into_iter().flatten() {
         let kind = item["kind"].as_str().unwrap_or("");

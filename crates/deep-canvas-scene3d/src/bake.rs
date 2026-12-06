@@ -1,4 +1,5 @@
 use deep_canvas::camera::Vec3;
+use deep_canvas::ops::acos;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
@@ -231,7 +232,7 @@ fn glb(scene: &Scene, seen: &[Seen<'_>]) -> Vec<u8> {
         };
         let mut def = json!({"name": l.id, "type": kind, "color": color, "intensity": l.intensity});
         if l.kind == LightKind::Spot {
-            def["spot"] = json!({"innerConeAngle": l.cone[1].clamp(-1.0, 1.0).acos(), "outerConeAngle": l.cone[0].clamp(-1.0, 1.0).acos()});
+            def["spot"] = json!({"innerConeAngle": acos(l.cone[1].clamp(-1.0, 1.0)), "outerConeAngle": acos(l.cone[0].clamp(-1.0, 1.0))});
         }
         lights.push(def);
         nodes.push(json!({"name": l.id, "matrix": matrix, "extensions": {"KHR_lights_punctual": {"light": lights.len() - 1}}}));
@@ -250,10 +251,10 @@ fn glb(scene: &Scene, seen: &[Seen<'_>]) -> Vec<u8> {
         "buffers": [{"byteLength": bin.len()}],
     });
     let mut text = doc.to_string().into_bytes();
-    while text.len() % 4 != 0 {
+    while !text.len().is_multiple_of(4) {
         text.push(b' ');
     }
-    while bin.len() % 4 != 0 {
+    while !bin.len().is_multiple_of(4) {
         bin.push(0);
     }
     let total = 12 + 8 + text.len() + 8 + bin.len();
@@ -400,8 +401,10 @@ pub fn ready(
     for (c, v) in vis.iter().enumerate() {
         cells.extend(
             body[c * 48..(c + 1) * 48]
-                .chunks_exact(4)
-                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])),
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|b| f32::from_le_bytes(*b)),
         );
         cells.extend_from_slice(v);
     }

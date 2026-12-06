@@ -5,7 +5,11 @@ use serde_json::{Map, Value};
 use super::{Material, Reader};
 
 impl Reader {
-    pub(super) fn materials(&mut self, m: &Map<String, Value>, defaults: &Material) -> BTreeMap<String, Material> {
+    pub(super) fn materials(
+        &mut self,
+        m: &Map<String, Value>,
+        defaults: &Material,
+    ) -> BTreeMap<String, Material> {
         let mut materials = BTreeMap::new();
         for (id, v) in self.map(m, "contact_materials") {
             let p = format!("contact_materials/{id}");

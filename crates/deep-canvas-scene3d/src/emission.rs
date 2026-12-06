@@ -17,7 +17,7 @@ pub fn sides(width: u32, height: u32, side: u32) -> [usize; 2] {
 }
 
 pub fn levels([w, h]: [usize; 2]) -> usize {
-    (usize::BITS - w.max(h).max(1).leading_zeros()) as usize
+    (w.max(h).max(1).ilog2() + 1) as usize
 }
 
 fn linear(c: u8) -> f64 {
@@ -71,7 +71,9 @@ pub fn page(
 ) -> Distribution {
     let src_sides = [width.max(1) as usize, height.max(1) as usize];
     let src: Vec<[f64; 3]> = rgba
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|p| [linear(p[0]), linear(p[1]), linear(p[2])])
         .chain(std::iter::repeat([0.0; 3]))
         .take(src_sides[0] * src_sides[1])
@@ -152,8 +154,8 @@ mod tests {
         });
         let lum = 0.2126 * mean[0] + 0.7152 * mean[1] + 0.0722 * mean[2];
         let last = 64 + 32 + 16 + 8 + 4 + 2;
-        for c in 0..3 {
-            assert!((at(&p, c, last) - mean[c] / lum).abs() < 2e-3 * (mean[c] / lum));
+        for (c, m) in mean.iter().enumerate() {
+            assert!((at(&p, c, last) - m / lum).abs() < 2e-3 * (m / lum));
         }
         assert_eq!(levels([64, 36]), 7);
     }

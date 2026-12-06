@@ -81,6 +81,7 @@ pub mod spans;
 pub mod spatial;
 pub mod spec;
 pub mod stack;
+mod still;
 pub mod strokes;
 pub mod surface;
 pub mod sweep;

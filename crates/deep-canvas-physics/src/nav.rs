@@ -1,10 +1,18 @@
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
+use deep_canvas::canon::hex;
 use deep_canvas::ops;
 use serde_json::{json, Value};
 
 use crate::backend::{product, rotate};
 use crate::doc::{Pose, Rot, Shape, World};
+
+mod bake;
+mod level;
+mod paths;
+pub use bake::Bake;
+pub use level::level_source;
+pub use paths::{walk, Crossing, Index, Off};
 
 pub const KINDS: [&str; 4] = ["walk", "jump", "drop", "wall"];
 const WALL: usize = 3;
@@ -25,8 +33,14 @@ pub struct Link {
 }
 
 pub struct Graph {
+    pub version: usize,
+    pub form: u32,
     pub radius: f64,
+    pub height: f64,
     pub climb: f64,
+    pub slope: f64,
+    pub cell: f64,
+    pub source: [u8; 32],
     pub nodes: Vec<Node>,
     pub links: Vec<Link>,
 }
@@ -47,6 +61,10 @@ impl Bytes<'_> {
 
     fn u32(&mut self) -> Result<usize, String> {
         Ok(u32::from_le_bytes(self.take()?) as usize)
+    }
+
+    fn i32(&mut self) -> Result<f64, String> {
+        Ok(f64::from(i32::from_le_bytes(self.take()?)))
     }
 
     fn f32(&mut self) -> Result<f64, String> {
@@ -72,18 +90,24 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
             "the graph is nav.graph@{version}, and nav.reach reads nav.graph@1 and nav.graph@2"
         ));
     }
-    if b.u32()? != 1 {
-        return Err("the graph is in the grid form, which nav.reach reads once the navigate job bakes one (#183); this build reads the mesh form".to_string());
+    let form = u32::try_from(b.u32()?).unwrap_or(u32::MAX);
+    if form > 1 {
+        return Err(format!(
+            "the graph's form is {form}, where 0 is the grid and 1 the mesh"
+        ));
     }
-    let radius = b.f32()?;
-    b.at = 20;
-    let climb = b.f32()?;
+    let (radius, height, climb, slope, cell) = (b.f32()?, b.f32()?, b.f32()?, b.f32()?, b.f32()?);
     if radius < 0.0 || climb < 0.0 {
         return Err(format!(
             "the graph's capsule radius {radius} or its climb {climb} is negative"
         ));
     }
-    b.at = 64;
+    if form == 0 && cell <= 0.0 {
+        return Err(format!(
+            "the grid graph's cell is {cell}, and a grid's cell must be above 0"
+        ));
+    }
+    let source = b.take::<32>()?;
     let (node_count, link_count) = (b.u32()?, b.u32()?);
     if version == 2 {
         let tags = b.u32()?;
@@ -93,7 +117,13 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
     for _ in 0..node_count {
         let floor = b.f32()?;
         let mut polygon = Vec::new();
-        for _ in 0..b.u32()? {
+        if form == 0 {
+            let (x, z) = (b.i32()? * cell, b.i32()? * cell);
+            for (dx, dz) in [(0.0, 0.0), (cell, 0.0), (cell, cell), (0.0, cell)] {
+                polygon.push([x + dx, floor, z + dz]);
+            }
+        }
+        for _ in 0..if form == 0 { 0 } else { b.u32()? } {
             polygon.push([b.f32()?, b.f32()?, b.f32()?]);
         }
         if polygon.is_empty() {
@@ -124,19 +154,84 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
         });
     }
     Ok(Graph {
+        version,
+        form,
         radius,
+        height,
         climb,
+        slope,
+        cell,
+        source,
         nodes,
         links,
     })
 }
 
-fn point(v: &Value) -> Result<V3, String> {
+pub fn graph_source(g: &Graph) -> String {
+    hex(&g.source)
+}
+
+fn point(world: Option<&World>, v: &Value) -> Result<V3, String> {
+    if let Some(id) = v.as_str() {
+        return world
+            .and_then(|w| w.bodies.get(id))
+            .map(|b| b.pose.pos)
+            .ok_or_else(|| format!("{id} is no body of the world to place a start or goal at"));
+    }
     let read = v
         .as_array()
         .filter(|a| a.len() == 3)
         .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?]));
-    read.ok_or_else(|| format!("{v} is no point [x, y, z] in metres"))
+    read.ok_or_else(|| format!("{v} is no point [x, y, z] in metres or body ID"))
+}
+
+pub fn fits(world: &World, g: &Graph, walker: &Value) -> Result<(), String> {
+    let id = walker.as_str().ok_or("walker is no body ID")?;
+    let c = world
+        .bodies
+        .get(id)
+        .and_then(|b| b.character.as_ref())
+        .ok_or_else(|| format!("the walker {id} is no character body of the world"))?;
+    let shown = |v: f64| (v as f32).to_string();
+    let height = 2.0 * (c.half_height + c.radius);
+    let misfits = [
+        (
+            g.radius < c.radius + c.offset - 1e-6,
+            "capsule radius",
+            g.radius,
+            "radius plus its offset",
+            c.radius + c.offset,
+        ),
+        (
+            g.height < height - 1e-6,
+            "capsule height",
+            g.height,
+            "height",
+            height,
+        ),
+        (
+            g.climb > c.step_height + 1e-6,
+            "climb",
+            g.climb,
+            "step.height",
+            c.step_height,
+        ),
+        (
+            g.slope > c.slope_limit + 1e-6,
+            "slope",
+            g.slope,
+            "slope_limit",
+            c.slope_limit,
+        ),
+    ];
+    match misfits.iter().find(|m| m.0) {
+        Some((_, ours, mine, theirs, value)) => Err(format!(
+            "the graph's {ours} {} doesn't fit the walker {id}'s {theirs} {}",
+            shown(*mine),
+            shown(*value)
+        )),
+        None => Ok(()),
+    }
 }
 
 fn floor_point(node: &Node) -> V3 {
@@ -168,12 +263,17 @@ pub fn gap_across(polygon: &[V3], p: V3) -> f64 {
 }
 
 pub fn node_under(g: &Graph, p: V3) -> Option<usize> {
+    node_in(g, &Index::new(g), p)
+}
+
+fn node_in(g: &Graph, index: &Index, p: V3) -> Option<usize> {
     let near = |n: &Node| (gap_across(&n.polygon, p), (p[1] - n.floor).abs());
     let on = |(across, up): (f64, f64)| across <= g.radius * g.radius && up <= g.climb;
+    let rings = (g.radius / index.bucket).ceil() as i64 + 1;
     let mut found: Option<(usize, (f64, f64))> = None;
-    for (i, node) in g.nodes.iter().enumerate() {
-        let at = near(node);
-        if on(at) && found.is_none_or(|(_, best)| at < best) {
+    for i in (0..=rings).flat_map(|r| index.ring(p, r)) {
+        let at = near(&g.nodes[i]);
+        if on(at) && found.is_none_or(|(j, best)| at < best || (at == best && i < j)) {
             found = Some((i, at));
         }
     }
@@ -230,7 +330,7 @@ fn nodes_inside(world: &World, g: &Graph, item: &str) -> Result<Vec<usize>, Stri
 }
 
 struct Search {
-    from: Vec<Option<(usize, usize)>>,
+    from: Vec<Option<(u32, u32)>>,
     reached: Vec<bool>,
 }
 
@@ -238,8 +338,9 @@ impl Search {
     fn route(&self, goal: usize) -> (Vec<usize>, Vec<usize>) {
         let (mut nodes, mut links, mut at) = (vec![goal], Vec::new(), goal);
         while let Some((before, link)) = self.from[at] {
+            let before = before as usize;
             nodes.push(before);
-            links.push(link);
+            links.push(link as usize);
             at = before;
         }
         nodes.reverse();
@@ -248,24 +349,33 @@ impl Search {
     }
 }
 
-fn outgoing(g: &Graph) -> Vec<Vec<usize>> {
-    let mut out = vec![Vec::new(); g.nodes.len()];
-    for (i, link) in g.links.iter().enumerate() {
-        out[link.a].push(i);
-    }
-    out
+struct Out {
+    at: Vec<usize>,
+    edges: Vec<(u32, u32, u8)>,
 }
 
-fn search(
-    g: &Graph,
-    out: &[Vec<usize>],
-    start: usize,
-    followed: &[bool],
-    closed: &[bool],
-) -> Search {
+fn outgoing(g: &Graph) -> Out {
+    let mut at = vec![0; g.nodes.len() + 1];
+    for link in &g.links {
+        at[link.a + 1] += 1;
+    }
+    for i in 0..g.nodes.len() {
+        at[i + 1] += at[i];
+    }
+    let mut fill = at.clone();
+    let mut edges = vec![(0, 0, 0); g.links.len()];
+    for (i, link) in g.links.iter().enumerate() {
+        edges[fill[link.a]] = (link.b as u32, i as u32, link.kind as u8);
+        fill[link.a] += 1;
+    }
+    Out { at, edges }
+}
+
+fn search(out: &Out, start: usize, followed: &[bool], closed: &[bool]) -> Search {
+    let n = closed.len();
     let mut s = Search {
-        from: vec![None; g.nodes.len()],
-        reached: vec![false; g.nodes.len()],
+        from: vec![None; n],
+        reached: vec![false; n],
     };
     if closed[start] {
         return s;
@@ -273,28 +383,38 @@ fn search(
     s.reached[start] = true;
     let mut queue = VecDeque::from([start]);
     while let Some(at) = queue.pop_front() {
-        for &i in &out[at] {
-            let link = &g.links[i];
-            if followed[link.kind] && !closed[link.b] && !s.reached[link.b] {
-                s.reached[link.b] = true;
-                s.from[link.b] = Some((at, i));
-                queue.push_back(link.b);
+        for &(b, i, kind) in &out.edges[out.at[at]..out.at[at + 1]] {
+            let b = b as usize;
+            if followed[kind as usize] && !closed[b] && !s.reached[b] {
+                s.reached[b] = true;
+                s.from[b] = Some((at as u32, i));
+                queue.push_back(b);
             }
         }
     }
     s
 }
 
-fn nearest(g: &Graph, s: &Search, goal: V3) -> Option<usize> {
+fn nearest(g: &Graph, index: &Index, s: &Search, goal: V3) -> Option<usize> {
     let away = |i: usize| {
         let p = floor_point(&g.nodes[i]);
         (0..3)
             .map(|k| (p[k] - goal[k]) * (p[k] - goal[k]))
             .sum::<f64>()
     };
-    (0..g.nodes.len())
-        .filter(|i| s.reached[*i])
-        .min_by(|a, b| away(*a).total_cmp(&away(*b)))
+    let mut best: Option<(f64, usize)> = None;
+    for r in 0..=index.rings(goal) {
+        for i in index.ring(goal, r).filter(|i| s.reached[*i]) {
+            let d = away(i);
+            if best.is_none_or(|(b, j)| d < b || (d == b && i < j)) {
+                best = Some((d, i));
+            }
+        }
+        if best.is_some_and(|(b, _)| b < ops::powi(r as f64 * index.bucket, 2)) {
+            break;
+        }
+    }
+    best.map(|(_, i)| i)
 }
 
 struct Pair<'a> {
@@ -304,7 +424,55 @@ struct Pair<'a> {
     joined: bool,
 }
 
+pub type Sweep<'a> = &'a dyn Fn(V3, V3) -> Option<(V3, String)>;
+
 pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
+    judge(Some(world), g, call, &|_, _| None)
+}
+
+fn closed_at(
+    g: &Graph,
+    bake: Option<&Bake>,
+    overlay: Option<&str>,
+    step: Option<i64>,
+) -> Result<Vec<bool>, String> {
+    let (Some(bake), Some(name), Some(step)) = (bake, overlay, step) else {
+        return Ok(vec![false; g.nodes.len()]);
+    };
+    let values = bake.at(name, step)?;
+    if values.len() != g.nodes.len() {
+        return Err(format!(
+            "the overlay {name} holds {} values and the graph {} nodes: it needs one a node",
+            values.len(),
+            g.nodes.len()
+        ));
+    }
+    Ok(values
+        .iter()
+        .map(|v| v.as_f64().is_some_and(|x| x != 0.0))
+        .collect())
+}
+
+fn points_of(values: &[Value], path: &str) -> Result<Vec<V3>, String> {
+    values
+        .iter()
+        .map(|v| {
+            v.as_array()
+                .filter(|a| a.len() == 3)
+                .and_then(|a| Some([a[0].as_f64()?, a[1].as_f64()?, a[2].as_f64()?]))
+                .ok_or_else(|| {
+                    format!("the stored path {path} holds {v}, which is no point [x, y, z]")
+                })
+        })
+        .collect()
+}
+
+pub fn judge(
+    world: Option<&World>,
+    g: &Graph,
+    call: &Value,
+    sweep: Sweep,
+) -> Result<Value, String> {
     let list = |key: &str| {
         call.get(key)
             .and_then(Value::as_array)
@@ -325,22 +493,74 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
             .ok_or_else(|| format!("kinds names {name}, which is none of {}", KINDS.join(", ")))?;
         followed[kind] = kind != WALL;
     }
-    let open = vec![false; g.nodes.len()];
+    if let (Some(world), Some(walker)) = (world, call.get("walker")) {
+        fits(world, g, walker)?;
+    }
+    let overlay = match call.get("overlay") {
+        None => None,
+        Some(v) => Some(
+            v.as_str()
+                .ok_or("overlay names no logic array <item>.<array>")?,
+        ),
+    };
+    let paths = list("paths")
+        .iter()
+        .map(|p| {
+            p.as_str()
+                .ok_or_else(|| format!("paths names {p}, which is no logic array <item>.<array>"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let at = list("at")
+        .iter()
+        .map(|s| {
+            s.as_i64()
+                .ok_or_else(|| format!("at names {s}, which is no step"))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let wants = !paths.is_empty() || overlay.is_some() || !at.is_empty();
+    let bake = match call.get("bake").filter(|b| !b.is_null()) {
+        Some(b) => Some(Bake::read(b)?),
+        None if wants => {
+            let what = "the call names stored paths, an overlay or steps and gives no bake: nav.reach reads them only from the bake";
+            return Ok(
+                json!({"ok": true, "kind": "nav.reach", "verdict": "BLOCKED", "failures": [], "inconclusive": [], "result": {"pairs": [], "crossings": []}, "what": what}),
+            );
+        }
+        None => None,
+    };
+    if let (Some(bake), Some(past)) = (&bake, at.iter().max()) {
+        if bake.last().is_none_or(|last| *past > last) {
+            return Err(format!(
+                "at names step {past}, past the bake's last step {:?}",
+                bake.last()
+            ));
+        }
+    }
+    let mut steps: Vec<Option<i64>> = if !at.is_empty() {
+        at.iter().copied().map(Some).collect()
+    } else if let (Some(bake), Some(name)) = (&bake, overlay) {
+        bake.changes(name).into_iter().map(Some).collect()
+    } else {
+        vec![None]
+    };
+    steps.sort();
+    steps.dedup();
     let out = outgoing(g);
+    let index = Index::new(g);
     let mut pairs: Vec<Pair> = Vec::new();
     for start in list("starts") {
         for goal in list("goals") {
             pairs.push(Pair {
                 start,
                 goal,
-                ends: (point(start)?, point(goal)?),
+                ends: (point(world, start)?, point(world, goal)?),
                 joined: false,
             });
         }
     }
     for need in list("needs") {
         let (start, goal) = (&need["start"], &need["goal"]);
-        let ends = (point(start)?, point(goal)?);
+        let ends = (point(world, start)?, point(world, goal)?);
         if !pairs.iter().any(|p| p.ends == ends) {
             pairs.push(Pair {
                 start,
@@ -357,35 +577,61 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
         );
     }
     let (mut failures, mut listed) = (Vec::new(), Vec::new());
-    for pair in &mut pairs {
-        let (start, goal) = (pair.start, pair.goal);
-        let (Some(from), Some(to)) = (node_under(g, pair.ends.0), node_under(g, pair.ends.1))
-        else {
-            let what = format!("the pair's start {start} or its goal {goal} lies on no node of the graph, within its capsule's radius across and its climb up");
-            failures.push(json!({"start": start, "goal": goal, "what": what}));
-            listed.push(json!({"start": start, "goal": goal, "reachable": false, "nearest": null}));
-            continue;
+    for step in &steps {
+        let closed = closed_at(g, bake.as_ref(), overlay, *step)?;
+        let stamp = |mut v: Value| {
+            if let Some(step) = step {
+                v["step"] = json!(step);
+            }
+            v
         };
-        let s = search(g, &out, from, &followed, &open);
-        pair.joined = s.reached[to];
-        let near = nearest(g, &s, pair.ends.1);
-        listed
-            .push(json!({"start": start, "goal": goal, "reachable": pair.joined, "nearest": near}));
-        if !pair.joined {
-            let what = format!("no route joins the start {start} to the goal {goal}; the search reached node {} nearest the goal", near.unwrap_or(from));
-            failures.push(json!({"start": start, "goal": goal, "nearest": near, "what": what}));
+        let mut searched: BTreeMap<usize, Search> = BTreeMap::new();
+        for pair in &mut pairs {
+            let (start, goal) = (pair.start, pair.goal);
+            let (Some(from), Some(to)) = (
+                node_in(g, &index, pair.ends.0),
+                node_in(g, &index, pair.ends.1),
+            ) else {
+                let what = format!("the pair's start {start} or its goal {goal} lies on no node of the graph, within its capsule's radius across and its climb up");
+                failures.push(stamp(json!({"start": start, "goal": goal, "what": what})));
+                listed.push(stamp(
+                    json!({"start": start, "goal": goal, "reachable": false, "nearest": null}),
+                ));
+                continue;
+            };
+            let s = searched
+                .entry(from)
+                .or_insert_with(|| search(&out, from, &followed, &closed));
+            let joined = s.reached[to];
+            pair.joined |= joined;
+            let near = nearest(g, &index, s, pair.ends.1);
+            listed.push(stamp(
+                json!({"start": start, "goal": goal, "reachable": joined, "nearest": near}),
+            ));
+            if !joined {
+                let what = match step {
+                    Some(k) => format!("at step {k} no route joins the start {start} to the goal {goal}; the search reached node {} nearest the goal", near.unwrap_or(from)),
+                    None => format!("no route joins the start {start} to the goal {goal}; the search reached node {} nearest the goal", near.unwrap_or(from)),
+                };
+                failures.push(stamp(
+                    json!({"start": start, "goal": goal, "nearest": near, "what": what}),
+                ));
+            }
         }
     }
+    let open = vec![false; g.nodes.len()];
     let mut inconclusive = Vec::new();
     for need in list("needs") {
         let (start, goal) = (&need["start"], &need["goal"]);
-        let ends = (point(start)?, point(goal)?);
+        let ends = (point(world, start)?, point(world, goal)?);
         if !pairs.iter().any(|p| p.ends == ends && p.joined) {
             continue;
         }
         let through = need["through"]
             .as_array()
             .ok_or("a need's through is no list of item IDs")?;
+        let world =
+            world.ok_or("a need's through names items of a world, and the call gives a plate")?;
         let mut closed = open.clone();
         let mut empty = false;
         for item in through {
@@ -405,14 +651,53 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
                 "what": format!("the graph has no node inside an entry of through {}, so the need of the start {start} and the goal {goal} isn't judged", need["through"])}));
             continue;
         }
-        let (Some(from), Some(to)) = (node_under(g, ends.0), node_under(g, ends.1)) else {
+        let (Some(from), Some(to)) = (node_in(g, &index, ends.0), node_in(g, &index, ends.1))
+        else {
             continue;
         };
-        let s = search(g, &out, from, &followed, &closed);
+        let s = search(&out, from, &followed, &closed);
         if s.reached[to] {
             let (nodes, links) = s.route(to);
             let what = format!("a route joins the start {start} to the goal {goal} with every node inside {} blocked: nodes {nodes:?} by links {links:?}", need["through"]);
             failures.push(json!({"code": "nav.skipped", "start": start, "goal": goal, "through": through, "route": {"nodes": nodes, "links": links}, "what": what}));
+        }
+    }
+    let mut crossings = Vec::new();
+    if let Some(bake) = &bake {
+        for path in &paths {
+            let mut when: Vec<i64> = if at.is_empty() {
+                let mut all = bake.changes(path);
+                let first = all.first().copied();
+                if let Some(name) = overlay {
+                    all.extend(
+                        bake.changes(name)
+                            .into_iter()
+                            .filter(|k| first.is_some_and(|f| *k >= f)),
+                    );
+                }
+                all
+            } else {
+                at.clone()
+            };
+            when.sort_unstable();
+            when.dedup();
+            for step in when {
+                let points = points_of(bake.at(path, step)?, path)?;
+                let closed = closed_at(g, Some(bake), overlay, Some(step))?;
+                let Some(c) = walk(g, &index, &points, &closed, sweep) else {
+                    continue;
+                };
+                let (point, hit) = match c.off {
+                    Off::Point(p) => (p, Value::Null),
+                    Off::Hit(p, body) => (p, json!(body)),
+                };
+                let what = match &hit {
+                    Value::Null => format!("the stored path {path} at step {step} leaves the graph on segment {} at {point:?}", c.segment),
+                    _ => format!("the stored path {path} at step {step} sweeps the capsule into {hit} on segment {} at {point:?}", c.segment),
+                };
+                crossings.push(json!({"array": path, "step": step, "segment": c.segment, "point": point, "hit": hit}));
+                failures.push(json!({"code": "nav.crossing", "array": path, "step": step, "segment": c.segment, "point": point, "hit": hit, "what": what}));
+            }
         }
     }
     let verdict = if !failures.is_empty() {
@@ -422,7 +707,11 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
     } else {
         "PASS"
     };
+    let result = match bake {
+        Some(_) => json!({"pairs": listed, "crossings": crossings}),
+        None => json!({"pairs": listed}),
+    };
     Ok(
-        json!({"ok": true, "kind": "nav.reach", "verdict": verdict, "failures": failures, "inconclusive": inconclusive, "result": {"pairs": listed}}),
+        json!({"ok": true, "kind": "nav.reach", "verdict": verdict, "failures": failures, "inconclusive": inconclusive, "result": result}),
     )
 }
