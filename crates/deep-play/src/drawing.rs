@@ -7,8 +7,10 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use deep_canvas::schedule::{Scheduler, Session, Val};
+use deep_canvas_marks::drawn::{self, View};
 use deep_canvas_marks::modules::{Drawing, StatusDrawing};
 use deep_canvas_motion::program::Program;
+use deep_canvas_motion::shots::Plan;
 use serde_json::{json, Map, Value};
 
 /// The motion program a session's frame plays, placed as the host places a film's operator
@@ -519,7 +521,6 @@ pub fn diff_report(
 fn written_vectors(
     sched: &deep_canvas::schedule::Scheduler<'_>,
     session: &Session,
-    doc: &Value,
     frame: &deep_canvas_marks::scene::Frame,
 ) -> Option<deep_canvas_marks::scene::Frame> {
     use deep_canvas::schedule::core_ops::Fields;
@@ -534,10 +535,11 @@ fn written_vectors(
     };
     let mut swap: BTreeMap<&str, Vec<Written>> = BTreeMap::new();
     let mut mix = [0u8; 8];
-    for (id, item) in doc["items"].as_object()? {
-        if item["kind"].as_str() != Some("vector@1") {
-            continue;
-        }
+    for id in session
+        .values(sched, "vector.paint")
+        .into_iter()
+        .filter_map(|(id, _)| id)
+    {
         // With motion's edits folded in, as marks2d reads them.
         let Some(fields) = session
             .read(sched, "core.fields", Some(id))
@@ -595,7 +597,7 @@ fn written_vectors(
         for (m, b) in mix.iter_mut().zip(progress.to_bits().to_le_bytes()) {
             *m ^= b;
         }
-        swap.insert(id.as_str(), paths);
+        swap.insert(id, paths);
     }
     if swap.is_empty() {
         return None;
@@ -709,7 +711,7 @@ pub fn drawing_of(
             });
         }
         #[cfg(feature = "vector")]
-        if let Some(frame) = written_vectors(sched, session, doc, &d.frame) {
+        if let Some(frame) = written_vectors(sched, session, &d.frame) {
             *d = Arc::new(Drawing {
                 frame,
                 runs: d.runs.clone(),
@@ -745,7 +747,40 @@ pub fn drawing_of(
         boxes,
         status,
         size: [side(0), side(1)],
+        camera: camera_at(sched, session, program_of, doc),
     })
+}
+
+fn camera_at(
+    sched: &Scheduler<'_>,
+    session: &Session,
+    program_of: ProgramOf<'_>,
+    doc: &Value,
+) -> Option<View> {
+    use deep_canvas::schedule::core_ops::Fields;
+    let id = doc.get("camera")?.as_str()?;
+    if program_of(sched, session).is_some_and(|p| plan_of(&p, doc).is_some()) {
+        return None;
+    }
+    let camera = session
+        .read(sched, "core.fields", Some(id))
+        .and_then(|(v, _)| v.as_typed::<Fields>())?;
+    let mut items = doc.get("items")?.as_object()?.clone();
+    items.insert(id.to_string(), camera.to_json());
+    drawn::camera_of(doc.as_object()?, &items)
+}
+
+pub fn plan_of<'a>(program: &'a Program, doc: &Value) -> Option<(&'a Plan, usize)> {
+    let plan = program
+        .shots
+        .as_deref()
+        .filter(|p| !p.shots.is_empty() || p.stage.iter().any(Option::is_some))?;
+    let cam = plan.camera(doc.get("camera")?.as_str()?)?;
+    let camera = &plan.cameras[cam];
+    let straight = camera.own.is_some_and(|p| {
+        p.perspective() && p.position[0] == p.target[0] && p.position[1] == p.target[1]
+    });
+    (camera.flat || straight).then_some((plan, cam))
 }
 
 /// #538: a cell grid row's tracking, so each glyph advances one cell whatever the mono face's own

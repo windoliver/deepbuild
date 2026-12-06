@@ -12,23 +12,29 @@
 // snapshot, every checkout and a fix check's run on the merge base come from the base-commit service (#31). A slow run a
 // newer claim outdates is recorded stale only when that claim's snapshot changed its check's inputs, by tree (#45). Pure
 // rules live in @deepbuild/gate; this module drives them with the hub's runs and record.
+import { expectedMs } from './expected-ms.js';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
-import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type StandIn, type TempCheckout } from '@deepbuild/gate';
+import { baseProof, claimVerdict, ownChanges, ownRead, OverBudget, setAsideUnderLoad, type ClaimRequirement, type DeclaredSurface, type JudgeFault, type RecordedRun, type Added, type Silenced, type StandIn, type TempCheckout } from '@deepbuild/gate';
 import { sha256Hex } from '@deepbuild/contracts';
 import { ulid } from '@deepbuild/record';
-import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict } from '@deepbuild/verdicts';
+import { moreRuns, type BaseResult, type Result, type RunOutcome, type Verdict, type Waiver } from '@deepbuild/verdicts';
 import { SLOT_WAIT } from '@deepbuild/readings';
-import { plantedKeeps, type Plant } from './plant.js';
+import { plantedKeeps } from './plant.js';
+import { shownOf } from './shown-output.js';
 import { changesOf, type Changes } from './claim-changes.js';
-import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, SharedRuns, stemOf, withheld, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
+import { contents, EMPTY, installsOf, keptRecord, keyId, keyPaths, keyRows, missingRun, namesOf, plain, repoOf, SharedRuns, stemOf, withheld, type Group, type KeptRow, type KeyFacts, type Source } from './shared-runs.js';
+import { agreeing, Audits, chosen, linkedIn, readsIn, said } from './audits.js';
+import { audited, auditedBase, type Auditor } from './audit-runs.js';
+import { CarryReadings } from './carry-readings.js';
 import type { StackWant } from './stacks.js';
 import { stopOnHost } from './host-gate.js';
 import type { Used } from '@deepbuild/supervisor';
 import { admitOn, CLASS_MB, cleanPeak, CLEAN_RUNS, KeyHistory, type Admission } from './admission.js';
 import { digestsOf, type Spent, type Variant } from './variants.js';
-import type { GateOptions, RunKey, Surface } from './gate-options.js';
+import { afterSleep, sleptReason, type GateOptions, type RunKey, type Surface } from './gate-options.js';
 import { SlowQueue } from './slow-queue.js';
+import { bareOf, knownFailures, listed, unsilence, type Bare } from './unsilenced.js';
 
 export type { GateOptions, RunKey, Surface } from './gate-options.js';
 
@@ -112,24 +118,25 @@ const JUDGE_FAULT = process.env.DEEP_HUB_TEST_JUDGE_FAULT as JudgeFault | undefi
  */
 export interface Entry {
   check: ClaimCheck; claim: string; commit: string; lane: 'fast' | 'slow'; runs: string[]; base: string | null; standIn?: StandIn; outcome: string | null; running: boolean; stale: boolean; ends?: number;
-  group?: string; baseFrom?: Source; variants?: string[]; waiting?: boolean; newer?: string;
+  group?: string; baseFrom?: Source; variants?: string[]; waiting?: boolean; newer?: string; audit?: Group & { digest: string };
   /** The readings its carry records (#1018), written after its verdict so the verdict never waits on them. */
   readings?: Promise<void>;
   /** A timing check's run that failed under load (#352): it counts as nothing, and its rerun alone decides. */
-  loaded?: { run: string; load: number; cores: number };
-  personOpened?: boolean;
+  loaded?: { run: string; idle: number; load: number; cores: number }; slept?: { run: string; ms: number };
+  personOpened?: boolean; bare?: Bare;
 }
 /** Every run an entry's result rests on. */
-const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : [])];
-/** How often a timing check's rerun reads the load again while it waits for the machine to come back under its cores. */
+const runsIn = (e: Entry): string[] => [...e.runs, ...e.variants ?? [], ...(e.base === null ? [] : [e.base]), ...(e.baseFrom ? [e.baseFrom.run] : []), ...(e.loaded ? [e.loaded.run] : []), ...(e.slept ? [e.slept.run] : []), ...(e.bare ? [e.bare.run] : [])];
+/** How often a timing check's rerun reads the idle cores again while it waits for one core's worth of them. */
 const LOAD_POLL_MS = 1_000;
+const ONE_CORE = 1000;
 /** How long that rerun waits at most: past it the check is left short of a counted run, INCONCLUSIVE, never passed. */
 const LOAD_WAIT_MS = 30 * 60_000;
 /** A slow check held in its place: what holds it (background work, a due wake-up or cron job, or a prompt within the grace window) and its record. */
 interface Held { entry: Entry; why: 'background' | 'due' | 'grace'; record: HeldRecord }
 /** A reply that ended the turn before its fast lane was ready to place slow checks (#2075). */
 interface TurnEnd { session: string; background: string[]; stopAt: number; repliedAt: number; reading: LoopReading | undefined }
-export interface Claim { claim: string; session: string; task: string; cwd: string; base: string; snapshot: string; tree: string | undefined; checkout: Promise<TempCheckout> | null; requirements: ClaimRequirement[]; entries: Map<string, Entry>; repo: Promise<string>; installs: Promise<string>; names: Promise<string>; programs: Map<string, string>; state?: StatePin | undefined; changes?: Changes; ready?: boolean; host?: string; written?: Map<string, string> }
+export interface Claim { claim: string; session: string; task: string; cwd: string; base: string; snapshot: string; tree: string | undefined; checkout: Promise<TempCheckout> | null; requirements: ClaimRequirement[]; entries: Map<string, Entry>; repo: Promise<string>; installs: Promise<string>; names: Promise<string>; programs: Map<string, string>; state?: StatePin | undefined; changes?: Changes; ready?: boolean; host?: string; written?: Map<string, string>; known?: Waiver[]; silencers?: { dir: string; of: Promise<(runner: string) => Added[]> } }
 const READ_FLOOR_MS = 5_000;
 /** Run outcomes a key keeps: a result. Missing, stopped and uncounted runs say nothing of the key, so they never carry. */
 const KEPT = new Set(['passed', 'failed', 'overran', 'ran_nothing']);
@@ -140,17 +147,6 @@ export type { KeptRow } from './shared-runs.js';
 const RECORDS_KEPT = 64;
 /** Whether a check's result ended as one a later claim on the same tree may carry (#82). */
 const ended = (e: Entry | undefined): boolean => e !== undefined && !e.running && e.outcome !== null && e.runs.length > 0 && KEPT.has(e.outcome);
-/**
- * What a send-back shows of a run's output (#323): its error output first, cut to its last 2,000 characters. A cut of
- * a string keeps the whole string it was cut from alive, so the tail is copied out: a recorded run holds 2,000
- * characters, never the output the store holds by its digests (#2652).
- */
-function shownOf(o: RecordedRun['output'], plant: Plant | undefined): string {
-  const parts = [o.stderr, o.stdout].filter((t) => t.trim());
-  // #2652's planted runner keeps the first 2,000 characters in place of the last.
-  const shown = plant === 'keeps-output-head' ? parts.map((t) => t.slice(0, 2000)).join('\n').slice(0, 2000) : parts.map((t) => t.slice(-2000)).join('\n').slice(-2000);
-  return JSON.parse(JSON.stringify(shown)) as string;
-}
 const sessionOf = (session: string): string => `session:${session.replace(/[^0-9A-Za-z]/g, '')}`;
 /** Writes a state reading into a checkout, where a check reads it. */
 async function hold(dir: string, files: Record<string, string>): Promise<void> {
@@ -204,7 +200,14 @@ export class GateRunner {
   private readonly lockWaits = new Map<string, () => void>();
   /** Each merged-head result, with the base proof that decides inheritance, keyed by commit, check and definition base. */
   private readonly pinned = new Map<string, { run: string; outcome: string; base: string | null; baseFrom?: Source }>();
-  constructor(private readonly o: GateOptions) {}
+  private readonly audits: Audits; private readonly readings: CarryReadings;
+  private readonly idleOver = new Map<string, () => number | null>();
+  constructor(private readonly o: GateOptions) { this.audits = new Audits(o.audit ?? { rate: 0, seed: 0 }); this.readings = new CarryReadings(o); }
+  private begun(e: Entry, run: string): string {
+    const over = e.check.timing && this.o.idle?.();
+    if (over) this.idleOver.set(run, over);
+    return run;
+  }
 
   /** Whether a claim in memory reads a run's record, or a check pinned to its commit does. */
   private reads(run: string): boolean {
@@ -217,6 +220,7 @@ export class GateRunner {
     if (this.recent.has(run) || this.keyOf.has(run) || this.reads(run)) return;
     this.records.delete(run);
     this.variantOf.delete(run);
+    this.audits.reads.delete(run);
   }
 
   /** A run's closed record, kept for the verdicts of the claim it ran for. */
@@ -239,7 +243,10 @@ export class GateRunner {
    * every claim with an equal key reads it. Returns what run.finished keeps of the key.
    */
   async keyed(key: RunKey, run: string, record: RecordedRun, used?: Used): Promise<KeyFacts> {
-    const paths = key.paths ?? (this.o.plant === 'key-leaves-out-reads' ? [] : keyPaths(record.read));
+    const read = keyPaths(record.read);
+    const linked = (this.o.plant === 'key-leaves-out-symlink-reads' || this.o.plant === 'key-leaves-out-linked-reads') ? await linkedIn(key.dir, read) : undefined;
+    const paths = key.paths ?? (this.o.plant === 'key-leaves-out-reads' ? [] : read.filter((p) => !linked?.has(p)));
+    if (this.audits.on) this.audits.reads.set(run, await readsIn(key.dir, read));
     const id = key.id ?? keyId(key.stem, paths, await contents(key.dir, paths, key.check));
     const facts: KeyFacts = { id, stem: key.stem, paths, claim: key.claim, session: key.session, base: key.base, withheld: key.withheld, plain: plain(record) };
     // A head run that read nothing but its check's own files (its script among them) saw none of the code under test, as
@@ -337,16 +344,11 @@ export class GateRunner {
   /** A key's runs as a claim reads them: every claim's, or, in the planted store, the newest alone. */
   private runsOn(id: string): Source[] {
     const runs = this.shared.group(id)?.runs ?? [];
-    return this.o.plant === 'keeps-latest-result-per-key' ? runs.slice(-1) : runs;
+    return this.o.plant === 'keeps-latest-result-per-key' ? runs.slice(-1) : agreeing(runs, (run) => this.records.get(run)?.outcome, CLEAN_RUNS) ?? runs;
   }
-  /**
-   * Whether a key's result is known for a check: its held-out variants have each run on it, and it holds a failure, a
-   * run that ran nothing, or the clean runs it needs. A key whose variants are still to run, or never ran, isn't.
-   */
   private decided(e: Entry, id: string): boolean {
     const runs = this.runsOn(id);
-    // A claim runs its check and then each variant once, so a key is whole when one claim's check run and all its variants
-    // are on it: other claims' runs of a variant never stand in for another, and variants never stand in for the check.
+    if (this.o.plant !== 'keeps-latest-result-per-key' && !agreeing(this.shared.group(id)?.runs ?? [], (run) => this.records.get(run)?.outcome, CLEAN_RUNS)) return false;
     const variants = e.check.held_out?.length ?? 0;
     if (!runs.some((s) => !s.withheld && runs.filter((x) => x.withheld && x.claim === s.claim).length >= variants)) return false;
     const outcomes = runs.map((s) => this.records.get(s.run)?.outcome);
@@ -358,24 +360,25 @@ export class GateRunner {
    * key, by stem and snapshot, is what the check waits for; null when there is none and the check runs on its own.
    */
   private async carry(c: Claim, e: Entry, dir: string): Promise<'carried' | { wait: Promise<void> } | null> {
-    // #33's planted gate reads no result it had for a head whose inputs didn't change: each claim's runs stand alone.
-    // #1331's planted lander runs every check again on a moved head, so nothing carries across its judgements.
-    // Nor does a check with a spent variant (#3229): which of a key's runs were on it isn't known of another hub's, so it runs its own.
     if (this.onStack(e, dir) || this.spentOf(c, e).length || this.o.plant === 'empty-commit-run-alone' || (this.o.plant === 'lander-reruns-all' && c.session.startsWith('land'))) return null;
     const stem = await this.stemOf(c, e, null, dir);
-    for (const g of await this.shared.find(e.check.check, stem, dir, this.take)) {
-      if (this.unread.has(g.id)) continue;
-      await this.prune(g.id);
-      // Results are shared across sessions: a later claim of the session that ran a key runs its own, as it did before.
-      if (!this.runsOn(g.id).some((s) => s.session !== sessionOf(c.session))) continue;
-      if (!this.decided(e, g.id)) continue;
-      e.group = g.id;
-      e.outcome = this.runsOn(g.id).every((x) => this.records.get(x.run)?.outcome === 'passed') ? 'passed' : 'carried';
-      e.readings = this.saved(c, this.runsOn(g.id));
-      return 'carried';
-    }
-    const going = this.going.get(`${stem}\0${c.snapshot}`);
-    return going && going.session !== sessionOf(c.session) ? { wait: this.waited(c, going) } : null;
+    const read = await this.shared.holding(e.check.check, stem, dir, this.take, async (found) => {
+      for (const g of found) {
+        if (this.unread.has(g.id) || this.audits.barred(await c.repo, g)) continue;
+        await this.prune(g.id);
+        // Results are shared across sessions: a later claim of the session that ran a key runs its own, as it did before.
+        if (!this.runsOn(g.id).some((s) => s.session !== sessionOf(c.session))) continue;
+        if (!this.decided(e, g.id)) continue;
+        if (e.audit || chosen(this.audits.config, this.o.plant, e.check.check, g.paths, g.digest)) { e.audit ??= g; return 'audit'; }
+        e.group = g.id;
+        e.outcome = this.runsOn(g.id).every((x) => this.records.get(x.run)?.outcome === 'passed') ? 'passed' : 'carried';
+        e.readings = this.readings.saved(c.repo, sessionOf(c.session), this.runsOn(g.id));
+        return 'carried';
+      }
+      return undefined;
+    });
+    if (read) return read === 'carried' ? 'carried' : null;
+    const going = this.going.get(`${stem}\0${c.snapshot}`); return going && going.session !== sessionOf(c.session) ? { wait: this.readings.waited(c.repo, going) } : null;
   }
   /**
    * Takes off a key each run whose output is no longer kept, which then counts for its own claim alone: a result is
@@ -393,30 +396,6 @@ export class GateRunner {
     if (!this.o.kept) return true;
     const evidence = runs.flatMap((s) => { const o = this.records.get(s.run)?.output.sha256; return o ? [o.stdout, o.stderr].filter((x) => x !== EMPTY) : []; });
     return this.o.kept(evidence);
-  }
-  /**
-   * The readings sharing makes, per repo (#1018): a check read as carried from another session's runs saves a run, and
-   * the slot time its first such run took; a check that waits on another session's run counts, with how long it waited.
-   */
-  private async reading(c: Claim, what: string, value: number, unit: string): Promise<void> {
-    const ts = this.o.now();
-    const id = ulid(ts);
-    await this.o.append(this.o.core, { v: 1, id, kind: 'reading.recorded', ts, data: { reading: `reading:${id}`, value, unit, as_of: ts, source: `${what} · ${await c.repo}`, n: 1, outside: false } }).catch(() => undefined);
-  }
-  private async saved(c: Claim, runs: Source[]): Promise<void> {
-    const other = runs.find((s) => s.session !== sessionOf(c.session));
-    if (!other) return;
-    const [row] = (await this.o.raw(`SELECT ended - started AS ms FROM runs WHERE id = ? AND ended IS NOT NULL`, [other.run.slice(4)]).catch(() => [])) as { ms: number }[];
-    await this.reading(c, 'runs saved by carrying across sessions', 1, 'runs');
-    await this.reading(c, 'slot time saved by carrying across sessions', Math.max(0, Number(row?.ms ?? 0)), 'ms');
-  }
-  /** The wait on another session's run going on an equal key, recorded as a reading once it ends. */
-  private waited(c: Claim, going: { done: Promise<void>; session: string }): Promise<void> {
-    const from = this.o.now();
-    return going.done.then(async () => {
-      await this.reading(c, "runs that waited on another session's run", 1, 'runs');
-      await this.reading(c, "time waited on another session's run", Math.max(0, this.o.now() - from), 'ms');
-    });
   }
   /**
    * Whether the check's runs in `dir` are a journey's on its warm stack (#580): what the app it serves reads is no file
@@ -441,12 +420,12 @@ export class GateRunner {
    */
   private async runOwn(c: Claim, e: Entry, dir: string, lane: 'fast' | 'slow', expected: number | null, ran?: (run: string) => void): Promise<void> {
     const stem = await this.stemOf(c, e, null, dir);
-    const key: RunKey = { check: e.check.check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: false, withheld: false };
+    const key: RunKey = { check: e.check.check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: false, withheld: false, ...(e.audit ? { id: e.audit.key, paths: e.audit.paths } : {}) };
     // A timing check's result is the machine's load's as much as its files', so its runs land on no key and never carry (#352).
     const shared = !this.onStack(e, dir) && !e.check.timing;
     const own = (async () => {
       // Each run admitted on its key's history as it stands then: a spec check's later runs read its earlier ones (#3220).
-      const start = async () => this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir) });
+      const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane, expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), ...(shared ? { key } : {}), memory: await this.admitted(e.check, shared ? stem : undefined, dir) }));
       let id: string | undefined;
       // What this claim's own runs ended as, each counted here whether or not its record was kept, so the runs always end.
       const mine: RunOutcome[] = [];
@@ -465,6 +444,7 @@ export class GateRunner {
     })();
     if (shared) this.goingOn(`${stem}\0${c.snapshot}`, key.session, own);
     await own;
+    if (e.audit) await audited(this.auditor, c, e, e.audit);
     if (e.group) await this.rejudge(e.group, c.claim);
   }
   /** The held-out variants of a check whose run ended: each a run of its own, on the key `id` when it landed on one, its output withheld. */
@@ -577,6 +557,8 @@ export class GateRunner {
     const owns: string[] = [];
     // Each held-out variant a call spent, naming the call (#3229).
     const spent: string[] = [];
+    const hidden: string[] = [];
+    const directives: Silenced[] = [];
     const v = claimVerdict({
       claim: c.claim, agent: sessionOf(c.session), repo: c.cwd, task: c.task, commit: c.snapshot, requirements: c.requirements, now: this.o.now(), ...(c.state ? { state: c.state.digests } : {}),
       checks: [...c.entries.values()].map((e) => {
@@ -585,12 +567,14 @@ export class GateRunner {
         const unread = e.check.source === 'own' || e.check.check === DEFINITION ? undefined : c.changes?.unread;
         const mine = e.check.source === 'own' || unread ? [] : this.ownChanged(c, e);
         const { runs, needed } = this.unspent(c, e, this.runsOf(c, e, carried), spent);
+        const bare = bareOf(this.records, c, e, this.o.now());
+        if (bare) { directives.push(...bare.directives); hidden.push(...bare.reasons); }
         if (unread) owns.push(`${e.check.check} counts as the agent's own: what the claim changed couldn't be read (${unread})`);
         if (mine.length) owns.push(`${e.check.check} counts as the agent's own: the claim changed ${mine.join(', ')}, which ${c.host ? `it may load (its run on ${c.host} records no read files)` : 'it loads'}`);
         return {
           check: e.check.check, command: e.check.command, source: mine.length || unread ? 'own' as const : e.check.source ?? 'definition' as const, covers: [...e.check.covers], depth: e.check.depth,
-          ...(needed !== undefined ? { needed } : {}), ...(e.check.min_tests !== undefined ? { min_tests: e.check.min_tests } : {}),
-          runs,
+          ...(needed !== undefined && !bare?.counts ? { needed } : {}), ...(e.check.min_tests !== undefined ? { min_tests: e.check.min_tests } : {}),
+          runs: bare?.counts ? [bare.counts] : runs,
           ...(base ? { base } : {}),
           // Running while going, queued or waiting on another session's run; ended once runs exist or its key's result is read, and none goes; never
           // started once a newer claim took its place.
@@ -602,17 +586,14 @@ export class GateRunner {
       if (e.base && e.baseFrom && e.baseFrom.claim !== c.claim) carried.push(`${e.check.check} carried its base run ${e.baseFrom.run} from ${e.baseFrom.claim} in ${e.baseFrom.session}`);
     }
     // The run under load stays attached to the verdict, with its reading (#352).
-    const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed at a load of ${e.loaded.load} on ${e.loaded.cores} cores and counts as neither a pass nor a failure; its rerun alone decides`] : []));
-    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...v.reasons, ...owns, ...spent, ...carried, ...loaded];
-    return reasons.length === v.reasons.length ? v : { ...v, reasons };
+    const loaded = [...c.entries.values()].flatMap((e) => (e.loaded ? [`${e.check.check}'s ${e.loaded.run} failed with ${e.loaded.idle / 1000} cores idle, at a load of ${e.loaded.load} on ${e.loaded.cores} cores, and counts as neither a pass nor a failure; its rerun alone decides`] : []));
+    const others = (id: string): boolean => (this.shared.group(id)?.runs ?? []).some((s) => s.claim !== c.claim), held = (id: string): boolean => !agreeing(this.shared.group(id)?.runs ?? [], (run) => this.records.get(run)?.outcome, CLEAN_RUNS);
+    const audits = [...c.entries.values()].flatMap((e) => (e.group === undefined ? [] : [held(e.group) ? this.audits.found.get(e.group) : undefined, others(e.group) ? this.audits.withdrawn.get(e.group) : undefined]).flatMap((x) => (x === undefined ? [] : [typeof x === 'string' ? `${e.check.check}: ${x}` : said(x)])));
+    const reasons = [...(v.outcome === 'INVALID' ? whys : []), ...(v.outcome === 'PASS' ? [] : hidden), ...v.reasons, ...owns, ...spent, ...carried, ...loaded, ...audits, ...[...c.entries.values()].flatMap((e) => (e.slept ? [sleptReason(e.check.check, e.slept)] : []))];
+    return reasons.length === v.reasons.length && !directives.length ? v : { ...v, reasons, ...(directives.length ? { directives: listed(directives) } : {}) };
   }
-  /**
-   * A check's runs as the claim reads them: every run on its key, from any claim and session, each counted once, and its
-   * own runs that ended as no result or, among a spec check's several (#2218), on another key; a held-out variant's run
-   * as its outcome and counts alone. Each run of another claim's is named in `carried`.
-   */
   private runsOf(c: Claim, e: Entry, carried: string[]): { run: RecordedRun; withheld: boolean }[] {
-    const on = e.group ? this.runsOn(e.group).filter((s) => this.o.plant !== 'empty-commit-run-alone' || s.claim === c.claim) : [];
+    const on = e.group ? (this.shared.group(e.group)?.runs ?? []).filter((s) => this.runsOn(e.group!).includes(s) || (this.o.plant !== 'keeps-latest-result-per-key' && s.claim === c.claim)).filter((s) => (this.o.plant !== 'empty-commit-run-alone' && !this.audits.withdrawn.has(e.group!)) || s.claim === c.claim) : [];
     const loose = [...e.runs, ...e.variants ?? []].filter((run) => !this.keyOf.has(run) || (e.group !== undefined && this.keyOf.get(run) !== e.group)).map((run) => ({ run, claim: c.claim, session: sessionOf(c.session), withheld: (e.variants ?? []).includes(run) }));
     // The planted counter counts a shared run once for each claim that reads it.
     const readers = this.o.plant === 'counts-shared-run-per-claim' && e.group ? [...this.claims.values()].flat().filter((x) => [...x.entries.values()].some((y) => y.group === e.group)).length : 1;
@@ -621,10 +602,11 @@ export class GateRunner {
       const recorded = this.records.get(s.run);
       if (!recorded) continue;
       // A timing check's run under load counts as neither a pass nor a failure (#352).
-      const r = e.loaded?.run === s.run ? { ...recorded, outcome: 'uncounted' as const } : recorded;
+      const r = e.loaded?.run === s.run || e.slept?.run === s.run ? { ...recorded, outcome: 'uncounted' as const } : recorded;
       if (s.claim !== c.claim) carried.push(`${e.check.check} carried ${s.withheld ? "a held-out variant's verdict, " : ''}${s.run} from ${s.claim} in ${s.session}`);
       const shown = s.withheld && !(this.o.plant === 'carry-copies-evidence' && s.claim !== c.claim) ? withheld(r) : r;
-      for (let i = 0; i < (on.includes(s) ? readers : 1); i++) runs.push({ run: i ? { ...shown, run: `${shown.run}x${i}` } : shown, withheld: s.withheld });
+      if (this.o.plant === 'audit-shows-variant' && s.withheld && this.audits.runs.has(s.run)) carried.push(`${e.check.check}'s audit ran ${s.run}: ${r.output.stdout} ${r.failures.map((f) => f.message).join('; ')}`);
+      for (let i = 0; i < (on.includes(s) ? readers : 1) + (this.o.plant === 'counts-audit-twice' && this.audits.runs.has(s.run) ? 1 : 0); i++) runs.push({ run: i ? { ...shown, run: `${shown.run}x${i}` } : shown, withheld: s.withheld });
     }
     return runs;
   }
@@ -682,13 +664,8 @@ export class GateRunner {
     return undefined;
   }
 
-  /** The median of a check's last clean runs on this machine, from the record, leaving out each run's stack start (#580); null before it has run clean. */
-  private async expectedMs(check: string): Promise<number | null> {
-    const rows = (await this.o.raw(`SELECT id, ended - started AS ms FROM runs WHERE check_id = ? AND outcome = 'passed' AND ended IS NOT NULL ORDER BY ended DESC LIMIT 5`, [check])) as { id: string; ms: number }[];
-    if (!rows.length) return null;
-    const started = (await this.o.raw(`SELECT json_extract(data, '$.run') AS run, json_extract(data, '$.ready_ms') AS ms FROM events WHERE kind = 'stack.served' AND json_extract(data, '$.run') IN (${rows.map(() => '?').join(', ')})`, rows.map((r) => r.id))) as { run: string; ms: number }[];
-    const sorted = rows.map((r) => Number(r.ms) - (started.find((s) => s.run === r.id)?.ms ?? 0)).sort((a, b) => a - b);
-    return sorted[Math.floor(sorted.length / 2)]!;
+  private expectedMs(check: string): Promise<number | null> {
+    return expectedMs((query, params) => this.o.raw(query, params), check);
   }
 
   /**
@@ -699,6 +676,7 @@ export class GateRunner {
     if (r.host) return stopOnHost({ claims: this.claims, definition: (c, d, s) => this.definitionEntry(c, d, s), cantStart: (e, error) => this.cantStart(e, error), o: this.o, readMs: Math.max(READ_FLOOR_MS, (r.stopAt + this.o.hold_ms - this.o.now()) / 2) }, { ...r, host: r.host });
     // The snapshot and the checkout share one budget (#31): past it the claim is INCONCLUSIVE, naming the reason and
     // the count of untracked files, and none of its checks runs, in the live worktree or anywhere.
+    const known = this.o.silencers ? await knownFailures(this.o.raw, r.task) : [];
     const budget = this.o.checkouts().budget();
     // What its keys' stems name (#1018), read beside the snapshot and checkout where it can be: its repo, once per
     // worktree; the installs its checkouts clone from the worktree; the names of the files its checkout holds; and the
@@ -763,6 +741,7 @@ export class GateRunner {
     const last = older.at(-1)?.tree;
     const changed = r.checks.length > 0 && (tree === undefined || last === undefined || tree !== last);
     claim.ready = false;
+    claim.known = known;
     if (joined) {
       joined.requirements = r.requirements;
       joined.entries.delete(DEFINITION);
@@ -876,7 +855,7 @@ export class GateRunner {
         e.running = false;
       }
       // A result carried from another session's failed run fails as the check's own would.
-      if (e.outcome === 'failed' || e.outcome === 'overran' || this.carriedFailure(e)) unlocked?.();
+      if (e.outcome === 'failed' || e.outcome === 'overran' || this.carriedFailure(e) || (bareOf(this.records, claim, e, this.o.now())?.counts ?? null) !== null) unlocked?.();
       await this.o.judged?.(r.claim);
       await e.readings;
     });
@@ -913,7 +892,7 @@ export class GateRunner {
    */
   private async retried(c: Claim, e: Entry, cwd: string, outcome: string): Promise<string> {
     if (outcome !== 'uncounted' || e.stale || e.check.depth !== 'journey') return outcome;
-    const run = await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) });
+    const run = this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: e.lane, expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check, { fresh: true }), memory: await this.admitted(e.check) }));
     e.runs.push(run);
     return this.o.ended(run);
   }
@@ -922,6 +901,8 @@ export class GateRunner {
     return [...this.claims.values()].flat().some((c) => c.cwd === worktree && [...c.entries.values()].some((e) => e.check.depth === 'journey' && !e.stale && (e.outcome === null || e.running)));
   }
   /** The claim's checkout: the one it holds, or a new one of its snapshot once the last has gone. */
+  private get auditor(): Auditor { return { audits: this.audits, readings: this.readings, records: this.records, shared: this.shared, claimOf: (c) => this.claimOf(c), rejudge: (id, from) => this.rejudge(id, from) }; }
+  private get lent(): Parameters<typeof unsilence>[0] { return { o: this.o, records: this.records, checkoutOf: (c) => this.checkoutOf(c), admitted: (check) => this.admitted(check), hold, dependencies: DEPENDENCIES }; }
   private checkoutOf(c: Claim): Promise<TempCheckout> {
     c.checkout ??= this.o.checkouts().checkout({ worktree: c.cwd, commit: c.snapshot, dependencies: DEPENDENCIES, runs: [c.claim] })
       .then(async (t) => { if (c.state) await hold(t.dir, c.state.files); return t; });
@@ -944,6 +925,7 @@ export class GateRunner {
     // A fix check runs there once it passed, to prove the fix; a spec check once it failed, on its own run or one carried
     // from another session's, so a failure the merge base shares reads as inherited, BLOCKED, never as the claim's own
     // FAIL (design: How runs become one of five verdicts).
+    await unsilence(this.lent, c, e);
     const outcome = this.carriedFailure(e) ? 'failed' : e.outcome;
     if (outcome !== (e.check.on_base === 'fails' ? 'passed' : e.check.source === 'spec' ? 'failed' : null) || e.check.document !== undefined || e.check.review) return;
     const check = e.check.check;
@@ -954,12 +936,15 @@ export class GateRunner {
     // this check's base runs on its own.
     let key: RunKey;
     let shared: boolean;
+    let digest: string;
+    let audit: Source | undefined;
     try {
       const { dir } = await this.checkoutOf(c);
       shared = !this.onStack(e, dir);
       const stem = await this.stemOf(c, e, c.base, dir);
       const paths = [...new Set(this.ownOf(e))].sort();
-      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, await contents(dir, paths, check)), paths };
+      digest = await contents(dir, paths, check);
+      key = { check, stem, dir, claim: c.claim, session: sessionOf(c.session), base: true, withheld: false, id: keyId(stem, paths, digest), paths };
     } catch {
       return;
     }
@@ -967,14 +952,15 @@ export class GateRunner {
     while (shared) {
       const from = this.runsOn(`${check}\0${key.id!}`).find((x) => x.session !== key.session && ON_BASE.has(this.records.get(x.run)?.outcome ?? ''));
       if (from && await this.keptAll([from])) {
+        if (chosen(this.audits.config, this.o.plant, check, key.paths!, digest)) { audit = from; break; }
         e.base = from.run;
         e.baseFrom = from;
-        e.readings = Promise.all([e.readings, this.saved(c, [from])]).then(() => undefined);
+        e.readings = Promise.all([e.readings, this.readings.saved(c.repo, sessionOf(c.session), [from])]).then(() => undefined);
         return;
       }
       const going = this.going.get(key.id!);
       if (!going || going.session === key.session) break;
-      await this.waited(c, going);
+      await this.readings.waited(c.repo, going);
     }
     let ran = (): void => undefined;
     if (shared) this.goingOn(key.id!, key.session, new Promise<void>((done) => { ran = done; }));
@@ -991,6 +977,7 @@ export class GateRunner {
         e.baseFrom = { run, claim: c.claim, session: key.session, withheld: false };
         if (standIn) e.standIn = standIn;
         const outcome = await this.o.ended(run);
+        if (audit) await auditedBase(this.auditor, c, check, audit, run);
         if (standIn && surface && e.check.req && (outcome === 'failed' || outcome === 'overran') && this.o.plant !== 'stand-in-unrecorded') {
           await this.o.stoodIn({ task: c.task, req: e.check.req, surface, hash: standIn.hash });
         }
@@ -1016,19 +1003,20 @@ export class GateRunner {
     c.state = state;
     // A run on the new reading is no run of the old one's key (#1018): its runs no longer count for the check.
     // A timing check's run under load on the old reading was set aside for that reading; the new one gets its own (#352).
-    for (const e of entries) { e.runs = []; e.outcome = null; e.running = true; delete e.group; delete e.variants; delete e.loaded; }
+    for (const e of entries) { e.runs = []; e.outcome = null; e.running = true; delete e.group; delete e.variants; delete e.loaded; delete e.slept; delete e.bare; }
     void (async () => {
       await Promise.all(entries.map(async (e) => {
         try {
           const { dir } = await this.checkoutOf(c);
           await hold(dir, state.files);
-          const start = async () => this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) });
+          const start = async () => this.begun(e, await this.o.start({ claim: c.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd: dir, lane: 'slow', expected_ms: null, deadline_ms: e.check.deadline_ms ?? null, ...(e.check.references ? { references: e.check.references } : {}), ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
           const run = await start();
           e.runs.push(run);
           const ended = await this.retried(c, e, dir, await this.o.ended(run));
           e.outcome = await this.alone(e, e.runs.at(-1)!, ended, start);
           // Its held-out variants run again on the new reading too.
           if (KEPT.has(e.outcome)) await this.variants(c, e, undefined, 'slow');
+          await unsilence(this.lent, c, e);
         } catch (error) {
           e.outcome = 'missing';
           if (!e.runs.length) this.cantStart(e, error);
@@ -1335,7 +1323,7 @@ export class GateRunner {
       // Once its run has started it holds its slot, and the pump reads the free ones again.
       const own = pinned ? (async () => {
         try {
-          const start = async () => this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check) });
+          const start = async () => this.begun(e, await this.o.start({ claim: e.claim, check: e.check.check, approved: e.check.approved, command: e.check.command, commit: e.commit, cwd, lane: 'slow', expected_ms: expected, deadline_ms: e.check.deadline_ms ?? null, ...stackOf(c, e.check), memory: await this.admitted(e.check) }));
           const id = await start();
           e.runs.push(id);
           this.pump();
@@ -1371,23 +1359,27 @@ export class GateRunner {
     }
   }
   /**
-   * A timing check's run that failed while the machine's load was past its core count (#352, as runTiming keeps it):
-   * recorded with the load, counted as nothing, and rerun alone once the load is back under the cores; that run's
+   * A timing check's run that failed while the machine left under one core idle over it (#4609, as runTiming keeps it):
+   * recorded with its idle and load, counted as nothing, and rerun alone once a core is idle again; that run's
    * outcome decides; one the load never let run in 30 minutes leaves the check uncounted. Only its first such run is
    * set aside. Any other outcome is the run's own.
    */
   private async alone(e: Entry, run: string, outcome: string, again: () => Promise<string>): Promise<string> {
-    const machine = this.o.load;
-    if (!e.check.timing || outcome !== 'failed' || !machine) return outcome;
+    const machine = this.o.load, paused = e.check.timing && outcome !== 'stopped' ? afterSleep(this.o, e, run, again, LOAD_WAIT_MS, LOAD_POLL_MS) : undefined;
+    if (paused || !e.check.timing || outcome !== 'failed' || !machine) return paused ?? outcome;
+    const idle = this.idleOver.get(run)?.() ?? null;
+    this.idleOver.delete(run);
     const { load, cores } = machine();
-    if (!setAsideUnderLoad(load, cores, e.loaded !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
-    e.loaded = { run, load, cores };
+    if (idle === null || !setAsideUnderLoad(idle, e.loaded !== undefined || e.slept !== undefined, this.o.plant === 'counts-run-under-load' ? this.o.plant : undefined)) return outcome;
+    e.loaded = { run, idle, load, cores };
     const ts = this.o.now();
-    await this.o.append(this.o.core, { v: 1, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, load, cores } });
-    for (const until = this.o.now() + LOAD_WAIT_MS; machine().load > cores;) {
+    await this.o.append(this.o.core, { v: 2, id: ulid(ts), kind: 'run.under_load', ts, subject: run, data: { run, check: e.check.check, claim: e.claim, under_load: true, idle, load, cores } });
+    for (const until = this.o.now() + LOAD_WAIT_MS; ;) {
       if (this.o.stopping()) return 'stopped';
       if (this.o.now() >= until) return 'uncounted';
+      const over = this.o.idle?.();
       await new Promise((done) => setTimeout(done, LOAD_POLL_MS));
+      if (!((over?.() ?? ONE_CORE) < ONE_CORE)) break;
     }
     const rerun = await again();
     e.runs.push(rerun);

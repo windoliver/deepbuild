@@ -340,7 +340,7 @@ fn read_back(
     done: impl FnOnce(Option<image::RgbaImage>, &mut App) + 'static,
 ) {
     window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
-        Some(frame) => done(Some(frame), cx),
+        Some(frame) => done(Some(image::gpui::from_gpui(frame)), cx),
         None if tries < 120 => {
             window.refresh();
             read_back(window, cx, tries + 1, done);

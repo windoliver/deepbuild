@@ -1,19 +1,18 @@
 //! Issue #1454: the views you installed, in the real window. The hub lists every loaded package's views with what
-//! `panel@1` said of them. A view that passed mounts in its area, from a copy of its folder, since gpui-shell writes
-//! files beside a script it runs and the installed bytes are the ones their digest names. Its pages and commands, and
-//! the shipped pages, go to ⌘K. One that didn't ship with the app runs in a panel host, with its pages (#358).
+//! `panel@1` said of them. A view that passed mounts in its area, from a copy of its folder, so the installed bytes
+//! are the ones their digest names. Its pages and commands, and the shipped pages, go to ⌘K. Every view runs in the
+//! app's own panel guest, with its pages (#4375).
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use gpui_kit::*;
-use gpui_shell::ShellRuntime;
 use serde_json::{json, Value};
 
 use crate::address::Address;
 use crate::commands::{entries, Entry, Open, Palette, View};
 use crate::copy;
-use crate::panel_tree::Node;
 use crate::views;
 
 /// The pages ⌘K always lists, which View lists too (#1462): Home, Needs you, Agents, Rules and Decided, then each
@@ -41,9 +40,15 @@ pub fn shipped_pages() -> Vec<Entry> {
         .collect()
 }
 
-/// A view's command run from ⌘K, off the main thread: it ends in one notice in the window saying it ran or why it
-/// didn't (#1462). The planted opener only logs, as the merge base did.
-pub fn run_command(name: &str, action: &str, cx: &mut App) {
+pub fn choose_command(name: &str, action: &str, window: &mut Window, cx: &mut App) {
+    if cfg!(feature = "plant-commandk-runs-command") {
+        run_command(name, action, cx);
+    } else {
+        crate::words::open_command(name, window, cx);
+    }
+}
+
+fn run_command(name: &str, action: &str, cx: &mut App) {
     let (name, action) = (name.to_owned(), action.to_owned());
     let ran = cx.background_spawn(async move {
         crate::hub::call_app("command.run", json!({ "action": action }))
@@ -53,10 +58,6 @@ pub fn run_command(name: &str, action: &str, cx: &mut App) {
             Ok(_) => copy::fill("installed.ran", &[&name]),
             Err(error) => copy::fill("installed.didnt_run", &[&name, &crate::hub::why(&error)]),
         };
-        if cfg!(feature = "plant-opener-only-logs") {
-            eprintln!("deep-app: {said}");
-            return;
-        }
         cx.update(|cx| crate::notice::show(said, cx));
     })
     .detach();
@@ -71,11 +72,11 @@ pub fn failed(name: &str, why: &str, cx: &mut App) {
     }
 }
 
-/// What opening a ⌘K entry does in the app: a command runs off the main thread, a page mounts in the page region.
-pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
+/// What opening a ⌘K entry does in the app: a command is drafted in the box, a page mounts in the page region.
+pub fn opener() -> Open {
     Rc::new(move |entry, window, cx| match entry {
         Entry::Command { name, action } => {
-            run_command(name, action, cx);
+            choose_command(name, action, window, cx);
             None
         }
         // ⌘K runs an action of the table and opens an address itself.
@@ -88,20 +89,14 @@ pub fn opener(runtime: Rc<ShellRuntime>) -> Open {
             let page = entry.page_props()?;
             #[cfg(feature = "plant-page-drops-param")]
             let page = json!({ "name": page["name"] });
-            let mounted = if HOSTED.with(|hosted| hosted.borrow().contains(panel)) {
-                let name = entry.name().to_owned();
-                let shown: crate::hosted::Shown = Box::new(move |shown, cx| {
-                    if let Err(why) = shown {
-                        failed(&name, &why, cx);
-                    }
-                });
-                crate::hosted::mount(entry.name(), panel, Some(&page), |_| Ok(()), shown, cx)
-                    .map(AnyView::from)
-            } else {
-                crate::mount_page(&runtime, panel, &page, window, cx)
-                    .map(AnyView::from)
-                    .map_err(|error| format!("{error:#}"))
-            };
+            let fallback = HOSTED.with(|hosted| hosted.borrow().get(panel).cloned());
+            let mounted = crate::admit(panel)
+                .map_err(|error| format!("{error:#}"))
+                .and_then(|()| {
+                    let unheld = crate::panel_rules::unheld;
+                    crate::hosted::mount(entry.name(), panel, Some(&page), unheld, fallback, cx)
+                })
+                .map(AnyView::from);
             match mounted {
                 Ok(view) => Some(view),
                 Err(error) => {
@@ -141,24 +136,43 @@ fn copy_of(extension: &str, name: &str) -> PathBuf {
 }
 
 thread_local! {
-    static HOSTED: std::cell::RefCell<std::collections::HashSet<PathBuf>> = Default::default();
+    static HOSTED: std::cell::RefCell<std::collections::HashMap<PathBuf, crate::hosted::Fallback>> = Default::default();
 }
 
-fn first_tree(dir: &Path) -> fn(&Node) -> Result<(), String> {
-    fn held(tree: &Node) -> Result<(), String> {
-        match crate::panel_rules::findings(tree).into_iter().next() {
-            Some(found) => Err(found.text),
-            None => Ok(()),
+fn copy_view(view: &Value, dir: &Path) -> Result<(), String> {
+    let from = view["folder"]
+        .as_str()
+        .ok_or_else(|| copy::text("installed.no_folder").to_owned())?;
+    copy_folder(Path::new(from), dir).map_err(|e| e.to_string())?;
+    // The record of the kit revision a view was installed against is the hub's word, never its package's: a view the
+    // hub lists with none passed panel@1 before revision 2 (#3233), and still loads.
+    let record = json!({ "slot": "panel@1", "revision": view["revision"].as_u64().unwrap_or(1) });
+    std::fs::write(dir.join(crate::panel_rules::RECORD), record.to_string())
+        .map_err(|e| e.to_string())
+}
+
+fn earlier(extension: &str, name: &str, dir: &Path) -> crate::hosted::Fallback {
+    let (extension, name, dir) = (extension.to_owned(), name.to_owned(), dir.to_owned());
+    Arc::new(move |why| {
+        let hub = |method: &str, params: Value| {
+            crate::hub::call_app(method, params).map_err(|error| crate::hub::why(&error))
+        };
+        let back = hub(
+            "view.crashed",
+            json!({ "id": extension, "view": name, "why": why }),
+        )?;
+        if back["status"] != "rolled_back" {
+            return Err(back["reason"].as_str().unwrap_or_default().to_owned());
         }
-    }
-    fn earlier(_: &Node) -> Result<(), String> {
-        Ok(())
-    }
-    if crate::panel_rules::held_to(dir) >= crate::panel_rules::REVISION {
-        held
-    } else {
-        earlier
-    }
+        let listed = hub("views.installed", json!({}))?;
+        let view = listed["views"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|view| view["extension"] == extension.as_str() && view["name"] == name.as_str())
+            .ok_or_else(|| copy::text("installed.no_folder").to_owned())?;
+        copy_view(view, &dir)
+    })
 }
 
 /// One listed view: whether `panel@1` passed, the planted app taking every one.
@@ -168,12 +182,7 @@ fn may_mount(view: &Value) -> bool {
 
 /// Mounts the views the hub lists and gives ⌘K their entries. A view that fails its kit, or doesn't mount, stays out,
 /// and the app's log names why.
-pub fn load(
-    palette: &Entity<Palette>,
-    runtime: &Rc<ShellRuntime>,
-    window: &mut Window,
-    cx: &mut App,
-) {
+pub fn load(palette: &Entity<Palette>, window: &mut Window, cx: &mut App) {
     let listed = crate::record::call("views.installed", json!({}));
     let listed = listed
         .as_ref()
@@ -201,52 +210,20 @@ pub fn load(
         }
         let dir = copy_of(view["extension"].as_str().unwrap_or_default(), name);
         let area = view["area"].as_str().unwrap_or("tab").to_owned();
-        let copied = view["folder"]
-            .as_str()
-            .ok_or_else(|| copy::text("installed.no_folder").to_owned())
-            .and_then(|from| copy_folder(Path::new(from), &dir).map_err(|e| e.to_string()));
-        let mounted = copied.and_then(|()| {
-            // The record of the kit revision a view was installed against is the hub's word, never its package's: a
-            // view the hub lists with none passed panel@1 before revision 2 (#3233), and still loads.
-            let record =
-                json!({ "slot": "panel@1", "revision": view["revision"].as_u64().unwrap_or(1) });
+        let extension = view["extension"].as_str().unwrap_or_default();
+        let mounted = copy_view(view, &dir).and_then(|()| {
             // What the kit's current revision would refuse in a view held to an earlier one, as its listing has it.
             if let Some(reading) = view["reading"].as_str() {
                 eprintln!("deep-app: {name}: {reading}");
             }
-            std::fs::write(dir.join(crate::panel_rules::RECORD), record.to_string())
-                .map_err(|e| e.to_string())?;
-            if view["origin"] == "shipped" {
-                return crate::mount_panel(runtime, &dir, window, cx)
-                    .map(|view| Some(AnyView::from(view)))
-                    .map_err(|e| format!("{e:#}"));
-            }
-            HOSTED.with(|hosted| hosted.borrow_mut().insert(dir.clone()));
-            let handle = window.window_handle();
-            let (named, panel, area) = (name.to_owned(), dir.clone(), area.clone());
-            let (views_in_commands, republish) = (views_in_commands.clone(), republish.clone());
-            let shown: crate::hosted::Shown = Box::new(move |shown, cx| {
-                match shown {
-                    Ok(view) => {
-                        let _ = handle.update(cx, |_, window, cx| {
-                            views::place(&area, &named, view.into(), window, cx);
-                            window.refresh();
-                        });
-                    }
-                    Err(why) => {
-                        failed(&named, &why, cx);
-                        views_in_commands
-                            .borrow_mut()
-                            .retain(|view| view.panel != panel);
-                    }
-                }
-                republish(cx);
-            });
-            crate::hosted::mount(name, &dir, None, first_tree(&dir), shown, cx).map(|_| None)
+            crate::admit(&dir).map_err(|e| format!("{e:#}"))?;
+            let fallback = earlier(extension, name, &dir);
+            HOSTED.with(|hosted| hosted.borrow_mut().insert(dir.clone(), fallback.clone()));
+            let first = crate::panel_rules::first_tree(&dir);
+            crate::hosted::mount(name, &dir, None, first, Some(fallback), cx).map(AnyView::from)
         });
         match mounted {
-            Ok(Some(mounted)) => views::place(&area, name, mounted, window, cx),
-            Ok(None) => {}
+            Ok(mounted) => views::place(&area, name, mounted),
             Err(why) => {
                 failed(name, &why, cx);
                 continue;

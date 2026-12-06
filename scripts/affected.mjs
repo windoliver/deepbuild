@@ -7,7 +7,7 @@
 // else, which runs in parallel, and those it leaves to a person or to a lane of its own don't run: they leave the run
 // INCONCLUSIVE, naming them. Its timed files run last, one at a time
 // under a timed grant, and only with --timed: unrun, they leave the run INCONCLUSIVE. Failures main already has
-// (known-failures.json) read apart from new ones, and a timing budget missed at a load above the core count reads INCONCLUSIVE. So does a
+// (known-failures.json) read apart from new ones, and a timing budget missed with under one core idle over the timed files reads INCONCLUSIVE (#4689). So does a
 // skip, or BLOCKED by its note, unless the same file's `skips` list covers it, which is printed.
 //
 //   node scripts/affected.mjs [--list] [--wide] [--settled] [--timed] [--slow] [--results=<file>] [path ...]
@@ -33,7 +33,7 @@
 // the selection without running it. A test that starts a package's build is selected when the change is in that
 // package or the test is in the changed file's own package; otherwise it is WIDE, and --wide also runs it (select, below).
 import { spawn, spawnSync } from 'node:child_process';
-import { closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { availableParallelism, constants, homedir, loadavg, tmpdir } from 'node:os';
 import { dirname, join, posix, relative, resolve, sep } from 'node:path';
@@ -48,6 +48,7 @@ import { binaryNames, binaryPlan, buildBinaries, buildInPlace, builtIn, commandF
 import { claimShards, cloneBuilds, roomy, shardsRoom } from './shards.mjs';
 import { acquire, asking, descendants, killTree, release } from './throttle.mjs';
 import { begun, keep, look, reportOptions } from './job-look.mjs';
+import { idleMark, idleSince } from './benchmark.mjs';
 
 export { cargoResults, crates, reportResults };
 
@@ -407,15 +408,16 @@ export function lintFindings(cwd, name, output, status) {
 
 /**
  * Each failure as new, already failing on main (the baseline names it, or its lint finding as many times), or
- * INCONCLUSIVE for a timing budget the baseline names when the load is above the core count, where a Mac can't measure
- * it; at or below the core count the budget was measurable, so its failure stands.
+ * INCONCLUSIVE for a timing budget the baseline names when `idle`, idleSince's thousandths of a core over the timed
+ * files, is under one core, whatever the load (#4689); with a core or more, or no reading, its failure stands.
  */
-export function classify(failures, findings, baseline, load = loadavg()[0]) {
-  const loaded = load > availableParallelism();
+export function classify(failures, findings, baseline, idle = null) {
+  const loaded = typeof idle === 'number' && idle < 1000;
+  const load = loadavg()[0];
   const known = [], fresh = [], unsure = [];
   for (const failure of failures) {
     if (failure.state !== 'FAIL') unsure.push(failure);
-    else if (loaded && baseline.timing.includes(failure.id)) unsure.push({ ...failure, state: 'INCONCLUSIVE', message: `a timing budget, unmeasured at load ${load.toFixed(0)}` });
+    else if (loaded && baseline.timing.includes(failure.id)) unsure.push({ ...failure, state: 'INCONCLUSIVE', message: `a timing budget, unmeasured with ${idle / 1000} cores idle over the timed files (load ${load.toFixed(1)})` });
     else if (baseline.failures[failure.id]) known.push({ ...failure, message: baseline.failures[failure.id] });
     else fresh.push(failure);
   }
@@ -458,15 +460,24 @@ const reachBound = () => {
 };
 // Each file's time by its tests' own (#3567), from the rows its runner reported: the top-level ones hold the rest.
 function fileMs(cwd, report) {
-  const sums = new Map();
+  const sums = new Map(), whole = new Map();
   for (const line of report.split('\n')) {
     let row;
     try { row = JSON.parse(line); } catch { continue; }
-    if (!['pass', 'fail'].includes(row?.type) || typeof row.ms !== 'number' || typeof row.file !== 'string' || row.nesting) continue;
+    if (!['pass', 'fail', 'file'].includes(row?.type) || typeof row.ms !== 'number' || typeof row.file !== 'string' || row.nesting) continue;
     const file = relative(cwd, row.file.startsWith('file:') ? fileURLToPath(row.file) : row.file).split(sep).join('/');
-    sums.set(file, (sums.get(file) ?? 0) + row.ms);
+    if (row.type === 'file') whole.set(file, row.ms);
+    else sums.set(file, (sums.get(file) ?? 0) + row.ms);
   }
-  return sums;
+  return new Map([...sums, ...whole]);
+}
+
+function noteTimes(times, files) {
+  const ran = files.filter(({ file }) => times.has(file));
+  if (!ran.length) return;
+  const at = new Date().toISOString(), tree = exactTree(root), branch = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+  mkdirSync(join(homedir(), '.deepbuild'), { recursive: true });
+  appendFileSync(join(homedir(), '.deepbuild', 'test-times.jsonl'), ran.map(({ file, state }) => `${JSON.stringify({ at, tree, branch, file, ms: Math.round(times.get(file)), state })}\n`).join(''));
 }
 // What a stopped run's tests leave in the shared temporary folder, their clean-up skipped (#2857): 605's repo copies
 // and 305's deep-show copies, about 1 GB each. A run removes those a day old before it starts any job: no test of
@@ -1038,13 +1049,16 @@ async function main(args) {
         jobs.push({ ...job, files: group });
       }
     };
-    if (runTimed) {
+    let idle = null;
+    if (runTimed && timedFiles.vitest.length + timedFiles.node.length) {
+      const mark = idleMark();
       await timedJobs('vitest', timedFiles.vitest);
       await timedJobs('node', timedFiles.node);
+      idle = idleSince(mark);
     }
 
     if (stopped) return console.log(`BLOCKED affected: stopped by ${stopped}; its jobs were stopped and none of their results is read; logs in ${logs}`), 128 + constants.signals[stopped];
-    const failures = [], passed = [], findings = [], skips = [], partial = new Set(), slowRan = [];
+    const failures = [], timedIds = new Set(), passed = [], findings = [], skips = [], partial = new Set(), slowRan = [], times = new Map();
     // What an earlier run of this tree kept, as its runner reported it.
     if (kept) { const before = kept.results([...done.vitest, ...done.node]); failures.push(...before.failures); passed.push(...before.passed); skips.push(...before.skips); }
     for (const job of jobs) {
@@ -1084,13 +1098,17 @@ async function main(args) {
       if (tests) {
         const files = job.files ?? ({ ...blocks, timed: timedFiles })[job.label.split('-')[1] ?? 'parallel'][job.label.split('-')[0]];
         failures.push(...clipped(results.failures));
+        if (/-timed(?:-\d+)?$/.test(job.label)) for (const { id } of clipped(results.failures)) timedIds.add(id);
         passed.push(...results.passed);
         skips.push(...results.skips ?? []);
         // A file that reported no test didn't run, and nothing unrun passes. A job stopped for standing still may have
         // stopped part way through a file that reported, so it reads INCONCLUSIVE itself, and the run with it.
         const stuck = job.idle && (job.idle.bound ? `the run reached its bound of ${bound} min and stopped its job` : job.idle.over ? pastBound(job.idle) : `its job reported nothing for ${job.idle.minutes} min and was stopped`);
         if (job.idle?.bound) for (const file of files) failures.push({ id: file, state: 'INCONCLUSIVE', message: `not finished: ${stuck}` });
-        for (const [file, ms] of fileMs(job.cwd ?? root, report)) if (ms > 600_000) slowRan.push(`SLOW ${file} ran ${Math.round(ms / 60_000)} min: a file over ten minutes belongs on the slow list`);
+        for (const [file, ms] of fileMs(job.cwd ?? root, report)) {
+          times.set(file, ms);
+          if (ms > 600_000) slowRan.push(`SLOW ${file} ran ${Math.round(ms / 60_000)} min: a file over ten minutes belongs on the slow list`);
+        }
         if (stuck || results.cut || results.failures.some(({ id }) => id === `${job.label} report`)) for (const file of files) partial.add(file);
         const flight = stuck ? begun(job.cwd ?? root, report).map((name) => `\n  in flight: ${name}`).join('') + (job.idle.look ?? []).map((line) => `\n${line}`).join('') : '';
         if (stuck) failures.push({ id: `${job.label} job`, state: 'INCONCLUSIVE', message: `${stuck}; a file it reported may be part run${job.idle.over ? `; ${job.idle.quote}` : ''} (${job.log})${flight}` });
@@ -1106,7 +1124,9 @@ async function main(args) {
     }
     const baseline = { failures: {}, ...readKnown(root) };
     const { covered, open } = readSkips(skips, baseline.skips, timed);
-    const { known, fresh, unsure } = classify([...failures, ...open], findings, baseline);
+    const timedRan = (failure) => timedIds.has(failure.id);
+    const [timedRun, rest] = [classify(failures.filter(timedRan), [], baseline, idle), classify([...failures.filter((failure) => !timedRan(failure)), ...open], findings, baseline)];
+    const [known, fresh, unsure] = ['known', 'fresh', 'unsure'].map((part) => [...timedRun[part], ...rest[part]]);
     for (const { id, message } of known) console.log(`KNOWN ${id}${message === 'lint' ? '' : `: ${message}`}`);
     for (const { id, state, message } of unsure) console.log(`${state} ${id}${message ? `: ${message}` : ''}`);
     for (const { id, note, reason } of covered) console.log(`LISTED ${id}${note ? `: ${note}` : ''} (${reason})`);
@@ -1124,7 +1144,9 @@ async function main(args) {
     const resultsFile = args.find((arg) => arg.startsWith('--results='))?.slice(10);
     // Each test's result as its runner reported it, which runLanes reads for the unit lane's record as a runner's report.
     const tests = block ? { tests: { failures, passed, skips }, ...kept && { kept: { read: done.vitest.length + done.node.length } } } : {};
-    if (resultsFile) writeFileSync(resultsFile, `${JSON.stringify({ state, ...fileResults(selection, { fresh, known, unsure, passed }, jobs.some(({ label, status }) => label === 'cargo' && status === 0), partial), ...tests }, null, 2)}\n`);
+    const byFile = fileResults(selection, { fresh, known, unsure, passed }, jobs.some(({ label, status }) => label === 'cargo' && status === 0), partial);
+    noteTimes(times, byFile.files);
+    if (resultsFile) writeFileSync(resultsFile, `${JSON.stringify({ state, ...byFile, ...tests }, null, 2)}\n`);
     console.log(`${state} affected: ${fresh.length} new, ${known.length} already failing on main, ${unsure.length} inconclusive or blocked, ${covered.length} listed skips, ${passed.length} passed, in ${((performance.now() - started) / 1000).toFixed(0)} s at load ${loadavg()[0].toFixed(0)}; logs in ${logs}`);
     return { FAIL: 1, INCONCLUSIVE: 2, BLOCKED: 3, INVALID: 3 }[state] ?? 0;
   } catch (error) {

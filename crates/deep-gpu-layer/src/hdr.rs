@@ -171,10 +171,10 @@ pub fn surface_json(out: &str, hdr: Option<&[u8]>, sdr: &[u8]) -> Result<Value, 
     Ok(match hdr {
         Some(f16) => {
             json!({"format": "rgba16float", "color_space": "extended_linear_srgb", "edr": true,
-            "file": crate::view3d::write_named(out, f16, "bin")?})
+            "file": crate::view3d_reply::write_named(out, f16, "bin")?})
         }
         None => json!({"format": "bgra8unorm", "color_space": "srgb", "edr": false,
-            "file": crate::view3d::write_named(out, sdr, "bin")?}),
+            "file": crate::view3d_reply::write_named(out, sdr, "bin")?}),
     })
 }
 

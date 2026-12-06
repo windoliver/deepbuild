@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU and the container runtime; linux.test.ts builds deep-gpu with cargo and draws on the Mac's Metal device, and builds or reuses the headless Linux image by scripts/headless-image.mjs and draws the same fixtures in it on lavapipe Vulkan", "timed": [], "slow": ["linux.test.ts"] }

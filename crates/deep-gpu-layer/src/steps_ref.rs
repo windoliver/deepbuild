@@ -24,7 +24,7 @@ use serde_json::{json, Map, Value};
 
 use crate::effects::pollster_block;
 use crate::frames::hex;
-use crate::view3d::write_named;
+use crate::view3d_reply::write_named;
 use crate::{refused, App};
 
 /// Every harness is 64 × 64 pixels (or elements).

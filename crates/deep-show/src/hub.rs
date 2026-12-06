@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::atomic::AtomicU32;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use deep_canvas::document::{
     canonical_in, check_costed, check_sized, Expansion, Issue, Notice, Packs,
@@ -52,6 +52,7 @@ pub enum Planted {
     RefsReadOneLayer,
     /// #1801: `cost` leaves out the assets, which items share by their hash.
     CostWithoutSharedAssets,
+    PricesPixelsAlone,
     /// #544: a start_on run on a logic item's occurrences starts at the first frame its session
     /// evaluates at or after the occurrence.
     StartOnAtFirstFrame,
@@ -704,10 +705,11 @@ pub(crate) mod presented;
 mod reply;
 mod revise;
 mod schedule_options;
+mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use job::Job;
-use machine::machine_factor;
+use machine::planted_costs;
 use pack_order::required_first;
 use planted::read_programs;
 pub(crate) use planted::{clock_noise, export_noise};
@@ -762,6 +764,7 @@ pub struct Hub<'a> {
     pub(crate) inset_pictures: BTreeMap<String, std::sync::Arc<deep_canvas_scene3d::light::Texels>>,
     /// #903: the tour pointer's anchors of the played form last asked for, by control and time.
     pub(crate) tour_anchors: crate::tour::Anchors,
+    pub(crate) shown_before: BTreeMap<String, crate::played::ShownBefore>,
     /// The scheduler every document session shares, with its content-key cache (#387).
     pub sched: Scheduler<'a>,
     /// The scenario's background jobs' progress (#857).
@@ -913,6 +916,7 @@ impl<'a> Hub<'a> {
             forms: BTreeMap::new(),
             inset_pictures: BTreeMap::new(),
             tour_anchors: Default::default(),
+            shown_before: BTreeMap::new(),
             renderer: Renderer::new().turning_about_corner(
                 scenario.module_planted.as_deref() == Some("turns_about_corner"),
             ),
@@ -1572,6 +1576,7 @@ impl<'a> Hub<'a> {
                 },
             },
             Call::World { doc, world } => self.world_call(doc, world),
+            Call::PlayBake { doc, world } => self.play_bake_call(doc, world),
             Call::Net(c) => self.net_call(c),
             Call::Scope(panel) => self.scope_reply(panel),
             Call::Presented(_) | Call::CameraPaths(_) => self.presented_reply(call),
@@ -1769,16 +1774,9 @@ impl<'a> Hub<'a> {
                 // #1801: the meter holds each asset's bytes on the device and a mesh's vertices.
                 let sizes = self.asset_sizes(&doc);
                 let started = Instant::now();
-                let result = match self.scenario.planted {
-                    Some(Planted::EstimatesOnThisMachine) => {
-                        let coefficients = self
-                            .startup
-                            .sealed
-                            .costs
-                            .scaled(machine_factor(self.scenario.machine.as_ref()));
-                        check_costed(&doc, &self.startup.sealed, &coefficients)
-                    }
-                    _ => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
+                let result = match planted_costs(self.scenario, &self.startup.sealed.costs) {
+                    Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
+                    None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
                 let check_ms = started.elapsed().as_secs_f64() * 1000.0;
                 let timing = show.include.iter().any(|i| matches!(i, Include::Timing));
@@ -2296,31 +2294,6 @@ impl<'a> Hub<'a> {
                 .iter()
                 .find(|(_, s)| writer.kind == WriterKind::Agent && s.thread == writer.id)
                 .map(|(id, _)| id.clone()),
-        }
-    }
-
-    /// What keeps the frame from settling at `now`, a call admitted at `admitted`: a pipeline it
-    /// would draw with a fallback, items in its rebuild queue, or an asset not decoded. On the CPU
-    /// none of them is left once the draw list is prepared (its assets decoded with it); the fault
-    /// fixture holds one of them.
-    fn unsettled(&self, admitted: Instant, now: Instant) -> Option<Hold> {
-        let fault = self.scenario.fault?;
-        (now < admitted + Duration::from_millis(fault.ms)).then_some(fault.holds)
-    }
-
-    /// Waits, from admission, until the frame has settled or 2 s have passed.
-    fn settle(&self) -> Result<(), ()> {
-        let admitted = Instant::now();
-        let deadline = admitted + Duration::from_secs(2);
-        loop {
-            let now = Instant::now();
-            if self.unsettled(admitted, now).is_none() {
-                return Ok(());
-            }
-            if now >= deadline {
-                return Err(());
-            }
-            std::thread::sleep(Duration::from_millis(1).min(deadline - now));
         }
     }
 

@@ -1,9 +1,8 @@
-//! A 2D writer layer drawn by Vello GPU on a wgpu device (issue #385; Decided, The 2D renderer):
-//! the same painter `raster` draws with, on Vello GPU's scene, into a texture the caller hands
-//! over or into one read back. An image's pixmap reaches Vello GPU's atlas the first time it's
-//! painted and stays there while each frame paints it, so it uploads once (#1485). Vello GPU 0.3.0
-//! refuses mask layers as unimplemented, so a layer with an alpha or luminance mask is refused
-//! here, naming the mask, before anything draws.
+//! A 2D writer layer drawn by the strip renderer on a wgpu device (issues #385 and #4368; Decided,
+//! The 2D renderer): the same painter `raster` draws with, cut into Vello CPU's strips and drawn
+//! by `strips.wgsl`, into a texture the caller hands over or into one read back. An image's
+//! pixmap is uploaded the first time it's painted and stays while each frame paints it, so it
+//! uploads once (#1485). Alpha, luminance and feathered mask layers composite on the GPU.
 
 use std::cell::RefCell;
 use std::path::PathBuf;
@@ -12,27 +11,31 @@ use std::sync::Arc;
 use deep_canvas_marks::scene::{Drawn, Scope};
 use deep_gpu::counted::CountedView as _;
 use deep_marks_vello::Canvas;
+use glifo::GlyphPrepCache;
 use serde_json::Value;
 use vello_cpu::kurbo::{Affine, BezPath, Rect, Stroke};
 use vello_cpu::peniko::{self, BlendMode, Brush, FontData};
 use vello_cpu::{ImageSource, Mask, PaintType};
-use vello_gpu::{
-    ClearSettings, RenderSize, RenderTargetConfig, Renderer, Resources, Scene, TargetInit,
-};
 
 use crate::asset::{Kept, Plant};
 use crate::raster::{Glyphs, Painter};
 use crate::refused;
+use crate::strips::{Fine, Recorder, Source, Text};
 
-/// The Vello GPU version Cargo.lock holds (a test holds it to the lock).
+/// The 2D renderer's version: the vello_common strips it cuts are this version's (a test holds it
+/// to the lock).
 pub const VELLO_GPU: &str = "0.3.0";
 
-/// Whether Vello GPU draws mask layers: 0.3.0 refuses them as unimplemented.
-pub const MASK_LAYERS: bool = false;
+/// Whether the 2D renderer draws mask layers.
+pub const MASK_LAYERS: bool = true;
+
+pub const RENDERER: &str = "deep_strips";
+
+pub const SHADERS: &[&str] = &[crate::strips::SHADER];
 
 /// The spike record shipped with the GPU layer: five runs of `deep-gpu`'s `spike2d` on a reference
 /// Mac, its build and each run's load beside the frames.
-pub const SPIKE: &str = include_str!("../spike/vello_gpu_2d.json");
+pub const SPIKE: &str = include_str!("../spike/deep_strips_2d.json");
 
 /// Whether Vello GPU draws: the spike record in force and its verdict (Decided, The 2D renderer:
 /// "provided its spike shows a second 2D handoff under 1 ms a frame").
@@ -63,7 +66,7 @@ impl Gate {
 /// this build's version, five or more runs of at least 300 frames, each run's p95 handoff within
 /// the budget.
 fn passes(record: &Value) -> bool {
-    if record["renderer"] != serde_json::json!({"name": "vello_gpu", "version": VELLO_GPU}) {
+    if record["renderer"] != serde_json::json!({"name": RENDERER, "version": VELLO_GPU}) {
         return false;
     }
     let budget = record["budget_ms"].as_f64().unwrap_or(1.0);
@@ -87,48 +90,44 @@ fn passes(record: &Value) -> bool {
         })
 }
 
-/// Vello GPU's scene while a layer is painted, with what it needs to put images in its atlas.
 struct Gpu<'a> {
-    scene: Scene,
-    transform: Affine,
-    renderer: &'a mut Renderer,
-    resources: &'a mut Resources,
+    rec: &'a mut Recorder,
     device: &'a deep_gpu::counted::Wgpu,
-    queue: &'a wgpu::Queue,
     encoder: &'a mut wgpu::CommandEncoder,
-    /// The pixmaps in the atlas, and how many the renderer has uploaded.
     uploaded: &'a mut Vec<Uploaded>,
     uploads: &'a mut u64,
-    /// #468: the fills and glyph runs encoded into Vello GPU's scenes.
     fills: &'a mut u64,
-    /// #1485 AC5's wrong program: each paint uploads, and the drawing frees them all after.
-    per_draw: Option<Vec<vello_cpu::ImageId>>,
-    /// #385 AC1's wrong program: every solid fill two codes redder.
+    per_draw: bool,
     shifts_fill: bool,
-    /// #458's wrong program: a group whose blend is multiply composites as screen.
     multiply_as_screen: bool,
-    /// #269: the grid images rebuilt on the device.
     grids: &'a mut crate::grid_gpu::Grids,
+    prep: &'a mut GlyphPrepCache,
 }
 
-/// A pixmap in Vello GPU's atlas: the pixmap it was made from, its ID there, and whether the frame
-/// painted it.
-type Uploaded = (Arc<vello_cpu::Pixmap>, vello_cpu::ImageId, bool);
+type Uploaded = (
+    Arc<vello_cpu::Pixmap>,
+    wgpu::Texture,
+    wgpu::TextureView,
+    bool,
+);
 
 impl Canvas for Gpu<'_> {
     fn width(&self) -> u16 {
-        self.scene.width()
+        self.rec.width()
     }
+
     fn height(&self) -> u16 {
-        self.scene.height()
+        self.rec.height()
     }
+
     fn transform(&self) -> Affine {
-        self.transform
+        self.rec.transform()
     }
+
     fn set_transform(&mut self, transform: Affine) {
-        self.transform = transform;
-        self.scene.set_transform(transform);
+        self.rec.set_transform(transform);
     }
+
     fn set_paint(&mut self, paint: PaintType) {
         let paint = match paint {
             Brush::Solid(c) if self.shifts_fill => {
@@ -136,82 +135,55 @@ impl Canvas for Gpu<'_> {
                 c.components[0] = (c.components[0] + 2.0 / 255.0).min(1.0);
                 Brush::Solid(c)
             }
-            Brush::Image(mut image) => {
-                if let ImageSource::Pixmap(pixmap) = &image.image {
-                    let found = (self.per_draw.is_none())
-                        .then(|| {
-                            self.uploaded
-                                .iter_mut()
-                                .find(|(p, ..)| Arc::ptr_eq(p, pixmap))
-                        })
-                        .flatten();
-                    let id = match found {
-                        Some((_, id, painted)) => {
-                            *painted = true;
-                            *id
-                        }
-                        None => {
-                            let id = self.renderer.upload_image(
-                                self.resources,
-                                self.device,
-                                self.queue,
-                                self.encoder,
-                                &Arc::clone(pixmap),
-                            );
-                            *self.uploads += 1;
-                            match &mut self.per_draw {
-                                Some(ids) => ids.push(id),
-                                None => self.uploaded.push((pixmap.clone(), id, true)),
-                            }
-                            id
-                        }
-                    };
-                    image.image = ImageSource::OpaqueId {
-                        id,
-                        may_have_transparency: true,
-                    };
-                }
-                Brush::Image(image)
-            }
             p => p,
         };
-        self.scene.set_paint(paint);
+        self.rec.set_paint(paint);
     }
+
     fn set_paint_transform(&mut self, transform: Affine) {
-        self.scene.set_paint_transform(transform);
+        self.rec.set_paint_transform(transform);
     }
+
     fn reset_paint_transform(&mut self) {
-        self.scene.reset_paint_transform();
+        self.rec.set_paint_transform(Affine::IDENTITY);
     }
+
     fn set_fill_rule(&mut self, rule: peniko::Fill) {
-        self.scene.set_fill_rule(rule);
+        self.rec.set_fill_rule(rule);
     }
+
     fn set_stroke(&mut self, stroke: Stroke) {
-        self.scene.set_stroke(stroke);
+        self.rec.set_stroke(stroke);
     }
+
     fn fill_path(&mut self, path: &BezPath) {
         *self.fills += 1;
-        self.scene.fill_path(path);
+        self.rec.fill_path(path);
     }
+
     fn stroke_path(&mut self, path: &BezPath) {
-        self.scene.stroke_path(path);
+        self.rec.stroke_path(path);
     }
+
     fn fill_rect(&mut self, rect: &Rect) {
         *self.fills += 1;
-        self.scene.fill_rect(rect);
+        self.rec.fill_rect(rect);
     }
+
     fn push_clip_rect(&mut self, rect: &Rect) {
-        self.scene.push_clip_rect(rect);
+        self.rec.push_clip_rect(rect);
     }
+
     fn pop_clip(&mut self) {
-        self.scene.pop_clip();
+        self.rec.pop_clip();
     }
+
     fn push_layer(
         &mut self,
         clip: Option<&BezPath>,
         blend: Option<BlendMode>,
         opacity: Option<f32>,
-        _mask: Option<Mask>,
+        mask: Option<Mask>,
     ) {
         let blend = blend.map(|mut b| {
             if self.multiply_as_screen && b.mix == peniko::Mix::Multiply {
@@ -219,15 +191,17 @@ impl Canvas for Gpu<'_> {
             }
             b
         });
-        // A mask never gets here: `refusal` turns its layer away first.
-        self.scene.push_layer(clip, blend, opacity, None, None);
+        self.rec.push_layer(clip, blend, opacity, mask);
     }
+
     fn pop_layer(&mut self) {
-        self.scene.pop_layer();
+        self.rec.pop_layer();
     }
+
     fn set_aliasing_threshold(&mut self, threshold: Option<u8>) {
-        self.scene.set_aliasing_threshold(threshold);
+        self.rec.set_aliasing_threshold(threshold);
     }
+
     fn grid_source(
         &mut self,
         item: &str,
@@ -249,8 +223,8 @@ impl Glyphs for Gpu<'_> {
         glyphs: &[vello_cpu::Glyph],
     ) {
         *self.fills += 1;
-        let run = self.scene.glyph_run(self.resources, font);
-        let _ = run
+        let _ = self
+            .glyph_run(font)
             .font_size(size)
             .hint(false)
             .glyph_transform(deep_text::atlas::glyph_transform(skew, turn))
@@ -269,14 +243,71 @@ impl Glyphs for Gpu<'_> {
     ) {
         self.set_stroke(deep_marks_vello::stroke(width));
         *self.fills += 1;
-        let run = self.scene.glyph_run(self.resources, font);
-        let _ = run
+        let _ = self
+            .glyph_run(font)
             .font_size(size)
             .hint(false)
             .glyph_transform(deep_text::atlas::glyph_transform(skew, turn))
             .normalized_coords(coords)
             .stroke_glyphs(std::iter::once(glyph));
     }
+}
+
+impl Gpu<'_> {
+    fn glyph_run(&mut self, font: &FontData) -> glifo::GlyphRunBuilder<'_, Text<'_>> {
+        let state = &self.rec.state;
+        let (t, pt) = (state.transform, state.paint_transform);
+        glifo::GlyphRunBuilder::new(
+            font.clone(),
+            t,
+            pt,
+            Text {
+                rec: &mut *self.rec,
+                prep: &mut *self.prep,
+            },
+        )
+    }
+
+    fn upload(&mut self, queue: &wgpu::Queue) {
+        for p in &self.rec.pixmaps {
+            if let Some(u) = self.uploaded.iter_mut().find(|u| Arc::ptr_eq(&u.0, p)) {
+                u.3 = true;
+                continue;
+            }
+            let size = wgpu::Extent3d {
+                width: u32::from(p.width()),
+                height: u32::from(p.height()),
+                depth_or_array_layers: 1,
+            };
+            let texture = device_texture(self.device, size);
+            queue.write_texture(
+                texture.as_image_copy(),
+                p.data_as_u8_slice(),
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(4 * size.width),
+                    rows_per_image: None,
+                },
+                size,
+            );
+            *self.uploads += 1;
+            let view = texture.counted_view(&Default::default());
+            self.uploaded.push((p.clone(), texture, view, true));
+        }
+    }
+}
+
+fn device_texture(device: &deep_gpu::counted::Wgpu, size: wgpu::Extent3d) -> wgpu::Texture {
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("2d image"),
+        size,
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8Unorm,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    })
 }
 
 /// #2053: each lit image's normal page read from a store, as the GPU layer's light pass reads it.
@@ -329,6 +360,9 @@ pub struct Options {
     pub grid_picks_first: bool,
     /// #269 AC3's wrong program: a played frame's grid image holds the step before its own.
     pub grid_keeps_previous: bool,
+    pub mask_skips_feather: bool,
+    pub mask_luminance_as_alpha: bool,
+    pub allocates_each_frame: bool,
 }
 
 impl Default for Options {
@@ -340,6 +374,9 @@ impl Default for Options {
             plant: Plant::None,
             grid_picks_first: false,
             grid_keeps_previous: false,
+            mask_skips_feather: false,
+            mask_luminance_as_alpha: false,
+            allocates_each_frame: false,
         }
     }
 }
@@ -348,43 +385,27 @@ impl Default for Options {
 /// from drawing to drawing, and the images it decoded and the pixmaps in its atlas, kept while
 /// each frame draws them.
 pub struct Vello2d {
-    renderer: Renderer,
-    resources: Resources,
-    format: wgpu::TextureFormat,
-    depth: Option<([u16; 2], wgpu::TextureView)>,
-    /// The content-addressed store images are read from; with one, the owner ends each frame
-    /// ([`Vello2d::frame_ended`]), else each drawing is a frame.
+    rec: Recorder,
+    fine: Fine,
+    prep: GlyphPrepCache,
     store: Option<PathBuf>,
     kept: RefCell<Kept>,
     uploaded: Vec<Uploaded>,
-    /// Pixmaps the last frame didn't paint, freed from the atlas once the next drawing has rendered.
-    freeing: Vec<vello_cpu::ImageId>,
     uploads: u64,
     fills: u64,
-    /// #269: the grid images it has drawn, kept on the device, and what the last drawing's did.
     grids: crate::grid_gpu::Grids,
     grid_frame: crate::grid_gpu::GridFrame,
 }
 
 impl Vello2d {
     pub fn new(device: &deep_gpu::counted::Wgpu, format: wgpu::TextureFormat) -> Self {
-        let (renderer, resources) = Renderer::new(
-            device,
-            &RenderTargetConfig {
-                format,
-                width: 1,
-                height: 1,
-            },
-        );
         Vello2d {
-            renderer,
-            resources,
-            format,
-            depth: None,
+            rec: Recorder::new(),
+            fine: Fine::new(device, format),
+            prep: GlyphPrepCache::default(),
             store: None,
             kept: RefCell::default(),
             uploaded: Vec::new(),
-            freeing: Vec::new(),
             uploads: 0,
             fills: 0,
             grids: Default::default(),
@@ -392,7 +413,6 @@ impl Vello2d {
         }
     }
 
-    /// Reads images from `store`, the folder whose files are named by their sha256.
     pub fn set_store(&mut self, store: Option<PathBuf>) {
         self.store = store;
     }
@@ -400,16 +420,10 @@ impl Vello2d {
     /// A frame is drawn: the images and pixmaps none of its drawings painted are let go.
     pub fn frame_ended(&mut self) {
         self.kept.get_mut().frame_ended();
-        let freeing = &mut self.freeing;
-        self.uploaded.retain_mut(|(_, id, painted)| {
-            if !*painted {
-                freeing.push(*id);
-            }
-            std::mem::replace(painted, false)
-        });
+        self.uploaded
+            .retain_mut(|u| std::mem::replace(&mut u.3, false));
     }
 
-    /// #1489: the frame each animated image item shows in the frames it draws next, by its ID.
     pub fn frames(&mut self) -> &mut std::collections::HashMap<String, u32> {
         &mut self.kept.get_mut().frames
     }
@@ -435,9 +449,13 @@ impl Vello2d {
         self.grids.time(device, queue, on);
     }
 
+    pub fn time_frames(&mut self, set: Option<wgpu::QuerySet>) {
+        self.fine.stamps = set;
+    }
+
     /// The format it draws into.
     pub fn format(&self) -> wgpu::TextureFormat {
-        self.format
+        self.fine.format()
     }
 
     /// `marks` at zoom 1 over transparent black into `view`, `size` px, encoded on `encoder`.
@@ -458,75 +476,73 @@ impl Vello2d {
         let (Ok(w), Ok(h)) = (u16::try_from(size[0]), u16::try_from(size[1])) else {
             return Err(refused("out_of_range", "size"));
         };
-        let render_size = RenderSize {
-            width: w,
-            height: h,
-        };
-        if self.depth.as_ref().is_none_or(|(s, _)| *s != [w, h]) {
-            let depth = Renderer::create_depth_texture_view(device, &render_size);
-            self.depth = Some(([w, h], depth));
-        }
         self.kept.get_mut().plant = options.plant;
         self.grids.picks_first = options.grid_picks_first;
         self.grids.keeps_previous = options.grid_keeps_previous;
+        self.rec.reset(w, h);
         let gpu = Gpu {
-            scene: Scene::new(w, h),
-            transform: Affine::IDENTITY,
-            renderer: &mut self.renderer,
-            resources: &mut self.resources,
+            rec: &mut self.rec,
             device,
-            queue,
             encoder,
             uploaded: &mut self.uploaded,
             uploads: &mut self.uploads,
             fills: &mut self.fills,
-            per_draw: (options.plant == Plant::UploadsPerFrame).then(Vec::new),
+            per_draw: options.plant == Plant::UploadsPerFrame,
             shifts_fill: options.shifts_fill,
             multiply_as_screen: options.multiply_as_screen,
             grids: &mut self.grids,
+            prep: &mut self.prep,
         };
         let mut p = Painter::on(gpu);
         p.zoom = options.zoom;
         p.store = self.store.as_deref();
         p.kept = Some(&self.kept);
+        p.scopes
+            .plant_masks(options.mask_skips_feather, options.mask_luminance_as_alpha);
         p.ctx.set_transform(Affine::scale(options.zoom));
         let painted = p.marks(marks);
+        let mut gpu = p.ctx;
+        if gpu.per_draw {
+            gpu.uploaded.clear();
+        }
+        gpu.upload(queue);
         let Gpu {
-            scene,
-            renderer,
-            resources,
+            rec,
             encoder,
-            per_draw,
+            uploaded,
             grids,
             ..
-        } = p.ctx;
-        let depth = self.depth.as_ref().map(|(_, d)| d);
-        let drawn = painted.and_then(|()| {
-            renderer
-                .render(
-                    &scene,
-                    resources,
-                    device,
-                    queue,
-                    encoder,
-                    &render_size,
-                    view,
-                    depth,
-                    &grids.bindings,
-                    TargetInit::Clear(ClearSettings::default()),
-                )
-                .map_err(|e| refused("not_drawn", &format!("vello_gpu: {e:?}")))
-        });
-        self.grid_frame = grids.rendered(encoder);
-        // Freed once the drawing has rendered, since a free's clear runs after the uploads land:
-        // freed before, a new pixmap given the same place in the atlas would be cleared.
-        for id in per_draw.into_iter().flatten().chain(self.freeing.drain(..)) {
-            renderer.destroy_image(resources, encoder, id);
+        } = gpu;
+        if painted.is_ok() {
+            while rec.open_layers() > 0 {
+                rec.pop_layer();
+            }
+            let sources = |s: Source| match s {
+                Source::None => None,
+                Source::Pixmap(i) => {
+                    let p = &rec.pixmaps[i as usize];
+                    uploaded
+                        .iter()
+                        .find(|u| Arc::ptr_eq(&u.0, p))
+                        .map(|u| u.2.clone())
+                }
+                Source::External(id) => grids.bindings.get(&id).cloned(),
+            };
+            let fine = &mut self.fine;
+            deep_gpu::alloc::outside(|| fine.render(device, queue, encoder, rec, &sources, view));
+        }
+        self.grid_frame = deep_gpu::alloc::outside(|| grids.rendered(encoder));
+        if options.plant == Plant::UploadsPerFrame {
+            self.uploaded.clear();
+        }
+        if options.allocates_each_frame {
+            self.uploaded.reserve_exact(self.uploaded.capacity() + 1);
+            self.uploaded.shrink_to_fit();
         }
         if self.store.is_none() {
             self.frame_ended();
         }
-        drawn
+        painted
     }
 
     /// `marks` drawn by [`Vello2d::draw`] into a texture of its own, read back as straight RGBA.
@@ -544,12 +560,12 @@ impl Vello2d {
             depth_or_array_layers: 1,
         };
         let texture = device.create_texture(&wgpu::TextureDescriptor {
-            label: Some("vello_gpu picture"),
+            label: Some("2d picture"),
             size: extent,
             mip_level_count: 1,
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
-            format: self.format,
+            format: self.format(),
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
@@ -564,7 +580,7 @@ impl Vello2d {
             &view,
             options,
         )?;
-        read_back(device, queue, encoder, &texture, size, self.format)
+        read_back(device, queue, encoder, &texture, size, self.format())
     }
 }
 
@@ -584,7 +600,7 @@ pub fn read_back(
     };
     let row = (size[0] * 4).next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
     let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("vello_gpu picture read back"),
+        label: Some("2d picture read back"),
         size: u64::from(row) * u64::from(size[1]),
         usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
         mapped_at_creation: false,
@@ -608,12 +624,12 @@ pub fn read_back(
     });
     let _ = deep_gpu::wait::poll(device, "gpu::read_back");
     if !matches!(rx.try_recv(), Ok(Ok(()))) {
-        return Err(refused("no_read_back", "vello_gpu picture"));
+        return Err(refused("no_read_back", "2d picture"));
     }
     let data = buffer
         .slice(..)
         .get_mapped_range()
-        .map_err(|_| refused("no_read_back", "vello_gpu picture"))?;
+        .map_err(|_| refused("no_read_back", "2d picture"))?;
     let bgra = format == wgpu::TextureFormat::Bgra8Unorm;
     let mut out = Vec::with_capacity((size[0] * size[1] * 4) as usize);
     for y in 0..size[1] as usize {
@@ -624,7 +640,7 @@ pub fn read_back(
         }
     }
     image::RgbaImage::from_raw(size[0], size[1], out)
-        .ok_or_else(|| refused("not_written", "vello_gpu picture"))
+        .ok_or_else(|| refused("not_written", "2d picture"))
 }
 
 /// A premultiplied pixel as straight alpha, as Vello CPU's pixmap gives it.
@@ -640,7 +656,7 @@ fn straight(p: [u8; 4]) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     /// The version of `name` this crate resolves in Cargo.lock (#2497). The lock may hold several
-    /// versions of one name: it holds vello_cpu 0.0.8 for deep-typeset beside the 0.3.0 drawn here.
+    /// versions of one name.
     /// Then this crate's own entry lists the dependency with its version; with a single version it
     /// lists the bare name, and the entry of that name holds the version.
     fn resolved(name: &str) -> Option<String> {
@@ -672,7 +688,7 @@ mod tests {
     #[test]
     fn the_named_versions_are_the_locked_ones() {
         for (name, named) in [
-            ("vello_gpu", super::VELLO_GPU),
+            ("vello_common", super::VELLO_GPU),
             ("vello_cpu", crate::raster::VELLO_CPU),
         ] {
             let locked = resolved(name)

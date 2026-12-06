@@ -20,32 +20,7 @@ use super::*;
 const FRAME_NS: u64 = 4_000_000;
 const SLICE: f64 = 0.85;
 
-#[cfg(target_os = "macos")]
-const CLOCK_THREAD_CPUTIME_ID: std::ffi::c_int = 16;
-#[cfg(not(target_os = "macos"))]
-const CLOCK_THREAD_CPUTIME_ID: std::ffi::c_int = 3;
-
-#[repr(C)]
-struct Timespec {
-    tv_sec: i64,
-    tv_nsec: i64,
-}
-
-extern "C" {
-    fn clock_gettime(clock: std::ffi::c_int, tp: *mut Timespec) -> std::ffi::c_int;
-}
-
-/// This thread's CPU time, ns.
-fn cpu_ns() -> u64 {
-    let mut t = Timespec {
-        tv_sec: 0,
-        tv_nsec: 0,
-    };
-    // SAFETY: `t` is a valid, writable timespec for the call to fill; the clock ID is the
-    // platform's thread CPU clock.
-    unsafe { clock_gettime(CLOCK_THREAD_CPUTIME_ID, &mut t) };
-    t.tv_sec as u64 * 1_000_000_000 + t.tv_nsec as u64
-}
+use deep_cpu_time::thread_ns as cpu_ns;
 
 /// A view open on this runner: the channels to its render worker.
 pub(super) struct View {
@@ -77,14 +52,20 @@ impl Run {
             vehicle: self.vehicle,
             centre: self.centre,
             declared_masses_only: self.declared_masses_only,
+            inertia_scale: self.inertia_scale,
             twin: self.twin,
+            falls: self.falls,
             test: self.test,
             kit_planted: self.kit_planted,
             leave_ccd_off: self.leave_ccd_off,
             lint: self.lint,
             ccd_on_kinematic: self.ccd_on_kinematic,
             set_applies_both: self.set_applies_both,
+            rebuild_uses: self.rebuild_uses,
+            reads_twice: self.reads_twice,
             through: self.through,
+            module: self.module,
+            acceleration: self.acceleration,
             views: std::cell::RefCell::default(),
         }
     }
@@ -454,9 +435,14 @@ impl Session {
             .by_step
             .get(&self.at)
             .map_or(&[][..], Vec::as_slice);
-        self.b
-            .step(inputs, &Targets::default())
-            .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
+        motor::step(
+            &mut self.b,
+            &self.w,
+            motor::Motors::of(&self.w, self.run.falls),
+            inputs,
+            &Targets::default(),
+        )
+        .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.at += 1;
         let k = self.at;
         self.rows.insert(
@@ -542,7 +528,7 @@ fn prefix(record: &Value, w: &World, from: u64, drops_oldest: bool) -> Trace {
     // #2248: and each valued output's values after those states' steps.
     let mut values = BTreeMap::new();
     for (id, series) in record["values"].as_object().into_iter().flatten() {
-        let kept = series.as_array().into_iter().flatten().take(n);
+        let kept = series.as_array().into_iter().flatten().take(n + 1);
         let v = kept.map(|v| {
             v.as_array()
                 .into_iter()

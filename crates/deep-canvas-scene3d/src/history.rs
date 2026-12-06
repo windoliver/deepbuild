@@ -343,7 +343,7 @@ impl Appearance {
         Appearance {
             color: s.color,
             emission: s.emission,
-            material: s.material,
+            material: s.material.as_deref().copied(),
             maps: s.maps.clone(),
             adjust: s.adjust,
             shape: s.shape,

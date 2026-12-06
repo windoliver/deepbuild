@@ -1251,6 +1251,7 @@ impl Post for Post3 {
             order: 0,
             reads: vec!["linear", "depth", "ids"],
             writes: vec!["linear"],
+            keeps: Vec::new(),
             resolution: Resolution::Full,
             ns_per_px: 0.2,
             determinism: Determinism::SameMachine,

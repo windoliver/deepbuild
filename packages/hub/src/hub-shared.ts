@@ -1,15 +1,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 
-import { readFacts } from '@deepbuild/adapters';
+import { ADAPTERS, factsFiles, FOREIGN, readFacts } from '@deepbuild/adapters';
 
 import { AskRefused } from '@deepbuild/asks';
 
 import { canonicalize, isRecord as isObj, sha256Hex, type JsonValue } from '@deepbuild/contracts';
+import { idleReading } from '@deepbuild/gate';
 
 import { type Connection, type EventInput, type Receipt, type RecordStore } from '@deepbuild/record';
 
@@ -121,14 +122,24 @@ export const CORES = Number(process.env.DEEP_HUB_TEST_CORES) > 0 ? Math.floor(Nu
 export const TEST_MEM_MB = Number(process.env.DEEP_HUB_TEST_MEM_MB) > 0 ? Math.floor(Number(process.env.DEEP_HUB_TEST_MEM_MB)) : undefined;
 
 /**
- * The machine's 1-minute load against those cores, for a timing check's failed run (#352): DEEP_HUB_TEST_LOAD names a
- * file holding the load instead, read afresh each time; only tests set it.
+ * The machine's 1-minute load and its idle cores over a timing check's run (#352, #4609): DEEP_HUB_TEST_LOAD and DEEP_HUB_TEST_IDLE name
+ * files holding them instead, read afresh each time; only tests set them.
  */
 export const machineLoad = (): { load: number; cores: number } => {
   const file = process.env.DEEP_HUB_TEST_LOAD;
   let read = NaN;
   try { if (file) read = Number(readFileSync(file, 'utf8').trim()); } catch { /* unreadable: the machine's own reading */ }
   return { load: file && Number.isFinite(read) ? read : loadavg()[0]!, cores: CORES };
+};
+
+export const machineIdle = (): (() => number | null) => {
+  const file = process.env.DEEP_HUB_TEST_IDLE;
+  if (!file) return idleReading();
+  return () => {
+    let read = NaN;
+    try { read = Number(readFileSync(file, 'utf8').trim()); } catch { read = NaN; }
+    return Number.isFinite(read) ? read : null;
+  };
 };
 
 /** How many ended sessions the core still answers for, newest first. */
@@ -278,8 +289,15 @@ export const OWN_TURN = "NOT (e.kind = 'agent.stop' AND json_extract(e.data, '$.
 
 export const holdsTurns = (data: Obj): boolean => data.owner === 'you' || ['sign_in_required', 'token_refresh_failed', 'plan_window_spent', 'refusal'].includes(String(data.cause));
 
-/** A prompt Codex's subagent got, which its hook names with the root's session ID and an agent_id. */
-export const childPrompt = (meta: HookMeta): boolean => meta.agent === 'codex' && Boolean(meta.fields?.agent_id);
+const testFacts = process.env.DEEP_HUB_TEST_FACTS;
+const loadedFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; providers?: unknown; mapping?: Record<string, { kind?: unknown } | null> }[];
+const factsByAdapter = new Map(loadedFacts.flatMap((f) => (typeof f.agent === 'string' ? [[f.agent, f] as const] : [])));
+const factsAtLoad = (agent: string | undefined) => (agent === undefined || FOREIGN.has(agent) ? undefined : factsByAdapter.get(ADAPTERS[agent] ?? agent));
+export const relaysOthers = (agent: string | undefined): boolean => factsAtLoad(agent)?.providers !== undefined;
+const promptsInRoot = (agent: string): boolean => Object.values(factsAtLoad(agent)?.mapping ?? {}).some((m) => m?.kind === 'subagent.start');
+export const CHILD_PROMPT_AGENTS = [...new Set([...Object.keys(ADAPTERS), ...factsByAdapter.keys()])].filter(promptsInRoot);
+/** A prompt a subagent got, which its hook names with the root's session ID and an agent_id: its agent's facts map a subagent's start. */
+export const childPrompt = (meta: HookMeta): boolean => Boolean(meta.fields?.agent_id) && promptsInRoot(meta.agent);
 
 /**
  * The record, killed with SIGKILL right after the append a test names (DEEP_HUB_TEST_CRASH): job.recorded, once a
@@ -487,3 +505,23 @@ export function picturesListed(store: string, evidence: string): string[] | unde
 export function lazyServices<T extends Record<string, () => unknown>>(read: T): { [K in keyof T]: ReturnType<T[K]> } {
   return Object.defineProperties({}, Object.fromEntries(Object.entries(read).map(([key, get]) => [key, { get }]))) as { [K in keyof T]: ReturnType<T[K]> };
 }
+
+export async function beatGap(owner: object, beat: { wall: number; mono: number; at: number; beating: boolean }, now: { wall: number; mono: number; at: number }, away: (from: number, to: number) => Promise<unknown>, record: (data: { from: number; to: number; slept_ms: number }) => Promise<unknown>): Promise<void> {
+  const asleep = beat.beating ? now.wall - beat.wall : now.wall - beat.wall - (now.mono - beat.mono);
+  if (asleep > SLEPT) await away(beat.beating ? beat.at : now.at - asleep, now.at);
+  await noteSleep(owner, now.at - beat.at - (now.mono - beat.mono), beat.beating ? beat.at : undefined, now.at, record);
+}
+
+const sleeps = new WeakMap<object, { from: number; to: number; ms: number }[]>();
+
+async function noteSleep(owner: object, gap: number, beatAt: number | undefined, at: number, record: (data: { from: number; to: number; slept_ms: number }) => Promise<unknown>): Promise<void> {
+  const ms = Math.round(gap);
+  if (ms <= SLEPT) return;
+  const list = sleeps.get(owner) ?? [];
+  list.push({ from: beatAt ?? at - ms, to: at, ms });
+  sleeps.set(owner, list.slice(-64));
+  await record({ from: beatAt ?? at - ms, to: at, slept_ms: ms });
+}
+
+export const sleptBetween = (owner: object, from: number, to: number): number =>
+  (sleeps.get(owner) ?? []).filter((z) => z.from >= from && z.from < to).reduce((ms, z) => ms + z.ms, 0);

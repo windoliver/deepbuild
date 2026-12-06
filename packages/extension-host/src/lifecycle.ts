@@ -47,9 +47,9 @@ type Kept = Entry & { next?: string };
 
 export class Versions {
   private readonly previous: Record<string, Kept>;
-  constructor(private readonly files: HostFiles, private readonly entries: Record<string, Entry>, private readonly saved: () => void) {
+  constructor(private readonly files: HostFiles, private readonly entries: Record<string, Entry>, private readonly saved: () => void, prunes: boolean) {
     this.previous = files.read<Kept>(KEPT);
-    this.prune(false);
+    if (prunes) this.prune(false);
   }
   keep(id: string, before: Entry | undefined, entry: Entry): Entry | undefined {
     const stale = before && before.version !== entry.version ? this.previous[id] : before;

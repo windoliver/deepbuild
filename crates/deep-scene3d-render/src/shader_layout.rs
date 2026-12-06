@@ -33,6 +33,11 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
         "the mirror's flip, which mirror.rs writes as one [f32; 4], with no host struct",
     ),
     (
+        "exposure/finite.wgsl",
+        "Params",
+        "the non-finite count's size, last writer and rotation, which finite.rs writes as one [u32; 4], with no host struct",
+    ),
+    (
         "exposure.wgsl",
         "Partial",
         "the reduction's partial sums, which its compute pass writes and the host reads back",
@@ -52,10 +57,16 @@ const GPU_ONLY: &[(&str, &str, &str)] = &[
 /// The scene's module, in the order `SHADER` joins it.
 const SCENE: &[&str] = &[
     "scene3d.wgsl",
+    "side_passes.wgsl",
+    "lines.wgsl",
     "cycle.wgsl",
+    "area.wgsl",
     "scene3d_labels_sky.wgsl",
     "tiles.wgsl",
     "fog.wgsl",
+    "grid.wgsl",
+    "shafts.wgsl",
+    "reflect_probes.wgsl",
     "ao_shade.wgsl",
     "ambient.wgsl",
     "tint.wgsl",
@@ -96,6 +107,17 @@ pub(crate) fn lane() -> &'static Lane {
                 concat!(include_str!("inset_unlit.wgsl"), include_str!("inset.wgsl")),
             ),
             Module::new(&["sss.rs"], crate::sss::SHADER),
+            Module::new(
+                &["reflect_probes.wgsl", "probe_points.wgsl"],
+                concat!(
+                    include_str!("reflect_probes.wgsl"),
+                    include_str!("probe_points.wgsl")
+                ),
+            ),
+            Module::new(
+                &["grid.wgsl", "grid_points.wgsl"],
+                concat!(include_str!("grid.wgsl"), include_str!("grid_points.wgsl")),
+            ),
         ];
         modules.extend(alone![
             "ao.wgsl",

@@ -10,6 +10,8 @@
 //! of that frame, with the menu bar's title), after `{"ready": true, "at"}` once the reader has reached the hub. It
 //! runs until stopped.
 
+use deep_fonts as _;
+
 fn main() {
     #[cfg(target_os = "macos")]
     std::process::exit(live::run());
@@ -181,7 +183,7 @@ mod live {
                 if let Ok(mut last) = WAITING.lock() {
                     *last = waiting;
                 }
-                if (frame - FRAMES) % REACTIVATE == 0 {
+                if (frame - FRAMES).is_multiple_of(REACTIVATE) {
                     cx.activate(true);
                 }
             }

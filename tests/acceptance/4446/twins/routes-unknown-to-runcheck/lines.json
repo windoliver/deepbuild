@@ -1,0 +1,17 @@
+{
+  "packages/hub/src/tools.ts": [
+    {
+      "find": ["  const schema = published()[tool] ?? ACTION_SCHEMAS[tool];"],
+      "wrong": ["  const schema = published()[tool] ?? ACTION_SCHEMAS[tool] ?? published().deep_run;"]
+    }
+  ],
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": ["      const canvas = this.options.services.canvasSide;"],
+      "wrong": [
+        "      const canvas = this.options.services.canvasSide;",
+        "      if (!toolList().some((t) => t.name === tool) && tool !== 'call_action' && tool !== 'find_actions') return await this.runCheck(session!, args);"
+      ]
+    }
+  ]
+}

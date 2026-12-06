@@ -21,10 +21,17 @@ mod centres;
 mod chains;
 mod fixtures;
 mod frames;
+mod grips;
 mod laws;
+mod rolls;
+mod scales;
 pub mod scan;
 mod sensors;
 mod small;
+mod soft;
+mod speeds;
+mod still;
+mod tilted;
 mod turns;
 mod vehicles;
 pub mod walks;
@@ -57,17 +64,39 @@ pub struct Probe {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Measure {
     /// How far `body` moved from its start by the end of step `step`, m.
-    Travel { body: &'static str, step: usize },
+    Travel {
+        body: &'static str,
+        step: usize,
+    },
     /// How far along x `body` lands back at its launch height, m.
-    Range { body: &'static str },
+    Range {
+        body: &'static str,
+    },
     /// The time between `body`'s first two crossings of x = 0 toward −x, s.
-    Period { body: &'static str },
+    Period {
+        body: &'static str,
+    },
     /// `body`'s highest y after its first contact, less `base`, m.
-    Apex { body: &'static str, base: f64 },
+    Apex {
+        body: &'static str,
+        base: f64,
+    },
     /// `body`'s turn rate after step `step`, deg/s.
-    Spin { body: &'static str, step: usize },
+    Spin {
+        body: &'static str,
+        step: usize,
+    },
     /// The largest size of `joint`'s coordinate over the run (deg or m).
-    Peak { joint: &'static str },
+    Peak {
+        joint: &'static str,
+    },
+    Read {
+        output: &'static str,
+        step: usize,
+    },
+    Crossing {
+        output: &'static str,
+    },
     /// The time of the first row of `kind` between `a` and `b`, s.
     When {
         kind: &'static str,
@@ -87,7 +116,10 @@ pub enum Measure {
         body: &'static str,
     },
     /// The steps from `body`'s speed falling under `speed` m/s, for good, to its `rest` row.
-    SleepSteps { body: &'static str, speed: f64 },
+    SleepSteps {
+        body: &'static str,
+        speed: f64,
+    },
     /// How many of the probes, asked after the first step, meet other shape uses than a scan over
     /// every shape of the world meets, or in another order.
     Queries(Vec<Probe>),
@@ -111,11 +143,20 @@ pub enum Measure {
     Walks(Vec<walks::Walk>),
     /// #251: each wheel of vehicle `body`'s compression after step `step`, m: the one farthest
     /// from the answer.
-    Sag { body: &'static str, step: usize },
+    Sag {
+        body: &'static str,
+        step: usize,
+    },
     /// #251: how far `body` travels from step `step` until it stops, m.
-    Stop { body: &'static str, step: usize },
+    Stop {
+        body: &'static str,
+        step: usize,
+    },
     /// #251: `body`'s speed after step `step`, m/s.
-    Speed { body: &'static str, step: usize },
+    Speed {
+        body: &'static str,
+        step: usize,
+    },
     /// #251: the radius of the circle `point` on `body` traces from step `step`, over one turn.
     Circle {
         body: &'static str,
@@ -138,7 +179,10 @@ pub enum Measure {
     },
     /// #2306: `joint`'s coordinate after each step from `from` on: the one farthest from the
     /// answer.
-    Angle { joint: &'static str, from: usize },
+    Angle {
+        joint: &'static str,
+        from: usize,
+    },
     /// #2306: how far `body` is after step `step` from its place on `ground`, along the ground (x
     /// and z), m.
     Carried {
@@ -147,9 +191,14 @@ pub enum Measure {
         step: usize,
     },
     /// #2309: how far below where it started `body` is after step `step`, along y, m.
-    Sink { body: &'static str, step: usize },
+    Sink {
+        body: &'static str,
+        step: usize,
+    },
     /// #2240: the most `body` has turned from the orientation it was built with, at any step, deg.
-    Turn { body: &'static str },
+    Turn {
+        body: &'static str,
+    },
     /// #2241: how far `body` has moved along `along` by the end of step `step`, m, signed.
     Along {
         body: &'static str,
@@ -176,7 +225,10 @@ pub enum Measure {
     /// #2308: how deep the deepest two neighbours of the row of dominoes are inside each other
     /// after the last step, m; it fails wherever they don't pass `tilt` degrees in order, or the
     /// last passes it outside `last` seconds.
-    Topple { last: [f64; 2], tilt: f64 },
+    Topple {
+        last: [f64; 2],
+        tilt: f64,
+    },
     /// #2307: how far `body` moves from the end of step `from` to the end of step `to`, m.
     Parked {
         body: &'static str,
@@ -185,7 +237,10 @@ pub enum Measure {
     },
     /// #2310: `body`'s distance from the point `from` after each step, m: the one farthest from
     /// the answer; it fails wherever a joint of the world opens.
-    Reach { body: &'static str, from: [f64; 3] },
+    Reach {
+        body: &'static str,
+        from: [f64; 3],
+    },
     /// #2310: `body`'s speed where it passes its lowest point, m/s: let go along `along` from
     /// `from`, square to gravity; it fails wherever a joint of the world opens.
     Lowest {
@@ -218,7 +273,49 @@ pub enum Measure {
     /// #2317: how far `body`'s centre is from the vertical through the origin, m, after the step
     /// that leaves it farthest from the answer; a fail names the first step that leaves it past
     /// the tolerance.
-    Rides { body: &'static str },
+    Rides {
+        body: &'static str,
+    },
+    Spinning {
+        body: &'static str,
+    },
+    Momentum {
+        body: &'static str,
+        inertia: [f64; 3],
+        turn: bool,
+    },
+    Kept {
+        mover: &'static str,
+        sensor: &'static str,
+        asleep: usize,
+    },
+    Force {
+        output: &'static str,
+        from: usize,
+        to: usize,
+    },
+    Dip {
+        soft: &'static str,
+        particle: usize,
+        ends: [usize; 2],
+        step: usize,
+    },
+    Spring {
+        body: &'static str,
+        period: f64,
+    },
+    Height {
+        body: &'static str,
+        step: usize,
+    },
+    Enclosed {
+        soft: &'static str,
+        step: usize,
+    },
+    Tear {
+        soft: &'static str,
+        strain: f64,
+    },
 }
 
 /// One fixture of the behavior part.
@@ -235,6 +332,7 @@ pub struct Fixture {
     /// over its first so many steps and then holds: the part a scene's channel plays for a motor
     /// whose `target` names a path.
     pub ramps: Vec<(&'static str, f64, u64)>,
+    pub lifts: Vec<(&'static str, f64, u64)>,
     pub measure: Measure,
     pub answer: f64,
     pub tolerance: Tolerance,
@@ -255,6 +353,9 @@ impl Fixture {
         for (joint, to, steps) in &self.ramps {
             out["ramps"][joint] = json!({"to": to, "steps": steps});
         }
+        for (body, accel, steps) in &self.lifts {
+            out["lifts"][body] = json!({"accel": accel, "steps": steps});
+        }
         out
     }
 }
@@ -273,6 +374,7 @@ pub enum Planted {
     /// #1931's: the kit with the force laws' fixtures taken out, so a candidate that claims a
     /// law is refused; its runner leaves them out of the fixtures it hands over.
     WithoutLaws,
+    WithoutSoft,
 }
 
 /// The kit's report on one backend.
@@ -351,6 +453,7 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
         characters: vec![b.characters()],
         vehicles: vec![b.vehicles()],
     };
+    let motors = crate::motor::Motors::of(w, crate::motor::Falls::WithSpeed);
     for k in 1..=f.steps {
         let inputs: Vec<Input> = by_step
             .get(&(k - 1))
@@ -372,11 +475,25 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
                 .poses
                 .insert((*id).into(), [0, 1, 2].map(|i| from[i] + v[i] * s));
         }
+        for (id, a, steps) in &f.lifts {
+            let from = body_of(&start, id)
+                .ok_or_else(|| format!("{id} isn't a body"))?
+                .pos;
+            let (s, held) = (k as f64 / rate, *steps as f64 / rate);
+            let rise = if s <= held {
+                0.5 * a * s * s
+            } else {
+                0.5 * a * held * held + a * held * (s - held)
+            };
+            targets
+                .poses
+                .insert((*id).into(), [from[0], from[1] + rise, from[2]]);
+        }
         for (joint, to, steps) in &f.ramps {
             let target = to * k.min(*steps) as f64 / *steps as f64;
             targets.motors.insert((*joint).into(), target);
         }
-        b.step(&inputs, &targets).map_err(|r| r.what)?;
+        crate::motor::step(b, w, motors, &inputs, &targets).map_err(|r| r.what)?;
         t.rows
             .extend(occurrence::sorted(k as u32, b.occurrences(), &rank));
         t.states.push(b.read());
@@ -538,6 +655,16 @@ fn reading(value: Option<f64>, extra: Value) -> Reading {
     }
 }
 
+fn farthest(values: impl Iterator<Item = (usize, f64)>, answer: f64) -> Option<(usize, f64)> {
+    values.reduce(|a, b| {
+        if (b.1 - answer).abs() > (a.1 - answer).abs() {
+            b
+        } else {
+            a
+        }
+    })
+}
+
 /// The measure's reading of a run.
 fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Reading {
     let s = |k: usize| k as f64 / t.rate;
@@ -592,6 +719,42 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
                 .and_then(|st| body_of(st, body))
                 .map(|b| b.angular);
             reading(w.map(|a| dist(a, [0.0; 3])), json!({"body": body}))
+        }
+        Measure::Read { output, step } => {
+            let value = w.outputs.get(*output).and_then(|o| {
+                let (s, joints) = (t.states.get(*step)?, t.joints.get(*step)?);
+                let change = crate::reading::Accelerations::new();
+                crate::reading::value(o, w, s, joints, &[], &change, crate::Planted::default())
+            });
+            let size = value.map(|v| match v.as_slice() {
+                [x] => *x,
+                v => dist([v[0], v[1], v[2]], [0.0; 3]),
+            });
+            reading(size, json!({"output": output, "step": step}))
+        }
+        Measure::Crossing { output } => {
+            let crossings: Vec<(i64, i8)> = t
+                .rows
+                .iter()
+                .filter_map(|r| match &r.raw.payload {
+                    occurrence::Payload::Crossing {
+                        t,
+                        output: o,
+                        direction,
+                        ..
+                    } if o == output => Some((*t, *direction)),
+                    _ => None,
+                })
+                .collect();
+            let flicks = occurrence::step_flicks(w) as f64 * t.rate;
+            let rising_once = match crossings.as_slice() {
+                [(at, 1)] => Some(*at as f64 / flicks),
+                _ => None,
+            };
+            reading(
+                rising_once,
+                json!({"output": output, "crossings": crossings.len()}),
+            )
         }
         Measure::Peak { joint } => {
             let top = t
@@ -770,16 +933,31 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             let steps = t.states.iter().enumerate().take(to + 1).skip(from + 1);
             let loads =
                 steps.filter_map(|(k, s)| Some((k, body_of(s, body)?.contact_impulse * t.rate)));
-            let worst = loads.reduce(|a, b| {
-                if (b.1 - f.answer).abs() > (a.1 - f.answer).abs() {
-                    b
-                } else {
-                    a
-                }
-            });
+            let worst = farthest(loads, f.answer);
             reading(
                 worst.map(|w| w.1),
                 json!({"body": body, "step": worst.map(|w| w.0)}),
+            )
+        }
+        Measure::Force { output, from, to } => {
+            let o = w.outputs.get(*output);
+            let steps = t.states.iter().enumerate().take(to + 1).skip(from + 1);
+            let forces = steps.filter_map(|(k, s)| {
+                let v = crate::reading::value(
+                    o?,
+                    w,
+                    s,
+                    &t.joints[k],
+                    &t.characters[k],
+                    &crate::reading::Accelerations::new(),
+                    crate::Planted::default(),
+                )?;
+                Some((k, v[0]))
+            });
+            let worst = farthest(forces, f.answer);
+            reading(
+                worst.map(|w| w.1),
+                json!({"output": output, "step": worst.map(|w| w.0)}),
             )
         }
         Measure::Angle { joint, from } => {
@@ -869,6 +1047,27 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             between,
         } => laws::gyration_of(t, body, (*speed, *band), *between, room(f, t.rate)),
         Measure::Apart { a, b, step } => laws::apart_of(t, a, b, *step),
+        Measure::Dip {
+            soft,
+            particle,
+            ends,
+            step,
+        } => soft::dip_of(t, soft, *particle, *ends, *step),
+        Measure::Spring { body, period } => soft::spring_of(t, body, (f.answer, *period)),
+        Measure::Height { body, step } => soft::height_of(t, body, *step),
+        Measure::Enclosed { soft, step } => soft::ratio_of(t, w, soft, *step),
+        Measure::Tear { soft, strain } => soft::tear_of(t, w, soft, *strain),
+        Measure::Spinning { body } => rolls::spinning(t, body, f.answer),
+        Measure::Momentum {
+            body,
+            inertia,
+            turn,
+        } => rolls::conserved(t, body, *inertia, *turn, f.answer),
+        Measure::Kept {
+            mover,
+            sensor,
+            asleep,
+        } => rolls::kept(t, mover, sensor, *asleep),
     }
 }
 
@@ -900,6 +1099,10 @@ fn named_measure(m: &Measure) -> String {
         Measure::Apex { body, .. } => format!("height of {body}'s first bounce, m"),
         Measure::Spin { body, step } => format!("turn rate of {body} after step {step}, deg/s"),
         Measure::Peak { joint } => format!("largest coordinate joint {joint} reached"),
+        Measure::Read { output, step } => format!("value of output {output} after step {step}"),
+        Measure::Crossing { output } => {
+            format!("time of output {output}'s one rising crossing, s")
+        }
         Measure::When { kind, a, b } => format!("time of the first {kind} of {a} and {b}, s"),
         Measure::Field { kind, a, b, field } => {
             format!("{field} of the first {kind} of {a} and {b}")
@@ -932,6 +1135,9 @@ fn named_measure(m: &Measure) -> String {
         }
         Measure::Load { body, from, to } => {
             format!("contact impulse of {body} per step's length over steps {from} to {to}, N")
+        }
+        Measure::Force { output, from, to } => {
+            format!("output {output}'s reading over steps {from} to {to}")
         }
         Measure::Angle { joint, from } => {
             format!("coordinate of joint {joint} from step {from} on, deg")
@@ -976,6 +1182,33 @@ fn named_measure(m: &Measure) -> String {
         Measure::Rides { body } => {
             format!("distance of {body}'s centre from the axis after the step that leaves it farthest from the answer, m")
         }
+        Measure::Dip { soft, particle, step, .. } => {
+            format!("how far particle {particle} of {soft} rests below its pins after step {step}, m")
+        }
+        Measure::Spring { body, .. } => {
+            format!("how far {body} swings from the point between passes, the swing farthest from the answer, m")
+        }
+        Measure::Height { body, step } => {
+            format!("height of {body}'s centre above the fluid plane after step {step}, m")
+        }
+        Measure::Enclosed { soft, step } => {
+            format!("volume {soft} encloses after step {step} over its rest volume")
+        }
+        Measure::Tear { soft, strain } => {
+            format!("step of {soft}'s tear occurrence, against the first step the kit measures an edge of it past {} × its rest length", 1.0 + strain)
+        }
+        Measure::Spinning { body } => {
+            format!("turn rate of {body} after the step that leaves it farthest from the answer, deg/s")
+        }
+        Measure::Momentum {
+            body, turn: true, ..
+        } => format!("angle {body}'s angular momentum swings from its start's, deg"),
+        Measure::Momentum { body, .. } => {
+            format!("size of {body}'s angular momentum after the step that leaves it farthest from the answer, kg·m²/s")
+        }
+        Measure::Kept { mover, sensor, .. } => {
+            format!("count of sensor_exit rows of {mover} from {sensor}")
+        }
     }
 }
 
@@ -997,14 +1230,14 @@ fn room(f: &Fixture, rate: f64) -> f64 {
     }
 }
 
-fn within(f: &Fixture, m: f64, rate: f64) -> bool {
+fn within(f: &Fixture, answer: f64, m: f64, rate: f64) -> bool {
     let room = room(f, rate);
     if f.never_past {
-        m <= f.answer + room
+        m <= answer + room
     } else if f.past {
-        m > f.answer + room
+        m > answer + room
     } else {
-        (m - f.answer).abs() <= room
+        (m - answer).abs() <= room
     }
 }
 
@@ -1046,10 +1279,12 @@ fn one(
         .map_err(whats)
         .and_then(|w| b.build(&w).map(|()| w).map_err(whats))
         .and_then(|w| trace(b.as_mut(), &w, f).map(|t| (w, t)));
+    let answer_of = |r: &Reading| r.extra.get("answer").and_then(Value::as_f64);
     let r = match &ran {
         Ok((w, t)) => {
             let mut r = read(&f.measure, t, b.as_ref(), w, f);
-            if r.value.is_some_and(|m| !within(f, m, t.rate)) && r.broke.is_none() {
+            let answer = answer_of(&r).unwrap_or(f.answer);
+            if r.value.is_some_and(|m| !within(f, answer, m, t.rate)) && r.broke.is_none() {
                 r.broke = Some(String::new());
             }
             r
@@ -1062,7 +1297,10 @@ fn one(
     };
     let ok = r.value.is_some() && r.broke.is_none();
     let shown = r.value.map_or_else(|| "nothing".into(), |m| format!("{m}"));
-    let (answer, tolerance) = (f.answer, tolerance_text(f.tolerance));
+    let (answer, tolerance) = (
+        answer_of(&r).unwrap_or(f.answer),
+        tolerance_text(f.tolerance),
+    );
     let what = if ok {
         format!("{name} passes {}: its {} read {shown} against the interface's answer {answer} within {tolerance}", f.name, named_measure(&f.measure))
     } else {

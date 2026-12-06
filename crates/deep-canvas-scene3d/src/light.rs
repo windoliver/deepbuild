@@ -12,13 +12,17 @@ use deep_canvas::budget::Class;
 use deep_canvas::camera::Vec3;
 use deep_canvas::ops;
 
-use crate::scene::{num, Camera, Depth, Refused};
+use crate::scene::{num, Camera, Refused};
 
 mod chains;
 use chains::{cover_uses, map_use};
 pub use chains::{Chain, MapUse, MapUses};
 mod shadowing;
 pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
+mod blackbody;
+mod frustum;
+pub use blackbody::temperature;
+use frustum::frustum;
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [
@@ -291,12 +295,21 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
 }
 
 /// Every map the `material@1` items of `doc` name: what a host makes ready before it draws, such
-/// as the web player at load (#1040).
+/// as the web player at load (#1040), and the image inputs of the operator each one names (#4653).
 pub fn material_maps(doc: &Value) -> MapUses {
     let mut uses = MapUses::new();
     let items = doc.get("items").and_then(Value::as_object).into_iter();
     for (_, i) in items.flatten().filter(|(_, i)| i["kind"] == "material@1") {
         let p = &i["params"];
+        let op = (p["op"].as_str())
+            .map(|id| &doc["items"][id])
+            .filter(|o| o["kind"] == "gpu.material@1");
+        let inputs = op.and_then(|o| o["params"]["inputs"].as_object());
+        for (_, input) in inputs.into_iter().flatten() {
+            if let Some(sha) = input["from"]["texture"].as_str() {
+                map_use(&mut uses, &sha.to_ascii_lowercase(), "operator", None);
+            }
+        }
         let maps = ["base_color", "metallic_roughness", "emission", "occlusion"];
         let fields = (maps.map(|f| (f, &p["maps"][f])).into_iter())
             .chain([("normal_map", &p["normal_map"])]);
@@ -569,6 +582,7 @@ pub struct Light {
     pub fill: bool,
     /// Whether it names no `range`, so its range follows the shot's exposure.
     pub auto_range: bool,
+    pub emission: Option<u32>,
 }
 
 /// A light's IES table: its layer in the scene's distributions, what its values are multiplied by
@@ -887,35 +901,6 @@ fn seed(v: &Value) -> u32 {
     })
 }
 
-/// A blackbody's color at `kelvin`, in linear sRGB at unit luminance, so a temperature never
-/// changes a light's photometric power: Planck's law integrated against the CIE 1931 observer
-/// (Wyman, Sloan and Shirley's multi-lobe fit) from 380 to 780 nm, then XYZ to linear sRGB.
-pub fn temperature(kelvin: f64) -> Vec3 {
-    let lobe = |l: f64, mu: f64, s1: f64, s2: f64| {
-        let t = (l - mu) / if l < mu { s1 } else { s2 };
-        ops::exp(-0.5 * t * t)
-    };
-    let t = kelvin.clamp(1000.0, 40_000.0);
-    let mut xyz = [0.0; 3];
-    for nm in 380..=780 {
-        let l = f64::from(nm);
-        let b = 1.0 / (ops::powi(l * 1e-9, 5) * (ops::exp(1.4388e-2 / (l * 1e-9 * t)) - 1.0));
-        xyz[0] += b
-            * (1.056 * lobe(l, 599.8, 37.9, 31.0) + 0.362 * lobe(l, 442.0, 16.0, 26.7)
-                - 0.065 * lobe(l, 501.1, 20.4, 26.2));
-        xyz[1] += b * (0.821 * lobe(l, 568.8, 46.9, 40.5) + 0.286 * lobe(l, 530.9, 16.3, 31.1));
-        xyz[2] += b * (1.217 * lobe(l, 437.0, 11.8, 36.0) + 0.681 * lobe(l, 459.0, 26.0, 13.8));
-    }
-    let [x, y, z] = xyz.map(|c| c / xyz[1]);
-    let rgb = [
-        (3.240_454_2 * x - 1.537_138_5 * y - 0.498_531_4 * z).max(0.0),
-        (-0.969_266 * x + 1.876_010_8 * y + 0.041_556 * z).max(0.0),
-        (0.055_643_4 * x - 0.204_025_9 * y + 1.057_225_2 * z).max(0.0),
-    ];
-    let lum = 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-    rgb.map(|c| c / lum)
-}
-
 /// A light item of `kind` at its world position `pos`, shining along `dir`, its face's axes
 /// `axes` (its local +X and +Y in the world, unit), `flicker` its flicker channel's value at t
 /// (1 when it names none).
@@ -988,6 +973,7 @@ pub fn light(
         distribution: None,
         fill: params.get("fill").and_then(Value::as_bool).unwrap_or(false),
         auto_range: kind != LightKind::Sun && num(params.get("range")).is_none(),
+        emission: None,
     })
 }
 
@@ -1153,27 +1139,6 @@ pub fn scores(lights: &[Light], camera: &Camera) -> Vec<f64> {
             }) * ops::pow(2.0, l.priority)
         })
         .collect()
-}
-
-/// The camera's six planes (n, w), inside where n·p + w ≥ 0, from its reversed-Z clip matrix.
-fn frustum(camera: &Camera) -> [(Vec3, f64); 6] {
-    let m = camera.clip(Depth::Reversed);
-    let row = |i: usize| m[i];
-    let plane = |a: [f64; 4], s: f64, b: [f64; 4]| {
-        (
-            [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]],
-            a[3] + s * b[3],
-        )
-    };
-    let (w, x, y, z) = (row(3), row(0), row(1), row(2));
-    [
-        plane(w, 1.0, x),
-        plane(w, -1.0, x),
-        plane(w, 1.0, y),
-        plane(w, -1.0, y),
-        plane(z, 0.0, z),
-        plane(w, -1.0, z),
-    ]
 }
 
 fn sub(a: Vec3, b: Vec3) -> Vec3 {
@@ -1491,5 +1456,28 @@ mod tests {
             .collect();
         assert_eq!(caps, [32, 32, 32, 512, 2048, 2048]);
         assert_eq!(fill_shaded(None), MOST_FILL);
+    }
+
+    #[test]
+    fn a_materials_operator_names_its_image_inputs_as_maps_to_make_ready() {
+        let a = "a".repeat(64);
+        let b = "B".repeat(64);
+        let doc = serde_json::json!({"items": {
+            "mat": {"kind": "material@1", "params": {"op": "op"}},
+            "op": {"kind": "gpu.material@1", "params": {"inputs": {
+                "one": {"type": "texture", "from": {"texture": a}},
+                "two": {"type": "texture", "from": {"texture": b}},
+                "k": {"type": "float", "from": {"param": "k"}},
+            }}},
+        }});
+        let maps = material_maps(&doc);
+        let named: Vec<(&str, &str)> = maps.iter().map(|(k, u)| (k.as_str(), u.role())).collect();
+        assert_eq!(
+            named,
+            [
+                (a.as_str(), "data"),
+                (b.to_ascii_lowercase().as_str(), "data")
+            ]
+        );
     }
 }

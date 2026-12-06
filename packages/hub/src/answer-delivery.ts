@@ -45,7 +45,7 @@ import type { CallContext, Routes, CutOff, Note, Session } from './session-types
 import { parents } from './children.js';
 
 import { FOREIGN, type LiveTranscriptReader } from '@deepbuild/adapters';
-import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql } from "./hub-shared.js";
+import { letters, ghToken, WAKE_GRACE, SHOWN_SOON, said, placesItself, type Obj, isObj, asRefused, effectEntries, callOf, sendKey, PULL_LOOKUP_MS, OWN_TURN, continueText, holdsTurns, sql, relaysOthers } from "./hub-shared.js";
 
 interface AnswerDeliveryOptions {
   settings: CoreOptions & { forge: string };
@@ -608,9 +608,9 @@ export class AnswerDelivery {
     if (meta.event === 'UserPromptSubmit') r.prompt = meta.fields?.prompt_id;
   }
 
-  /** Claude Code's cap on stop-hook continuations in one turn, from its facts. */
-  cap(): number {
-    const continuation = (registry().get('claude').facts as Obj).continuation;
+  /** The cap on stop-hook continuations in one turn, from the facts of the adapter the agent maps through. */
+  cap(agent: string): number {
+    const continuation = (adapterOf(agent)?.facts as Obj | undefined)?.continuation;
     return isObj(continuation) && typeof continuation.cap === 'number' ? continuation.cap : CONTINUATION_CAP;
   }
 
@@ -635,7 +635,7 @@ export class AnswerDelivery {
     if (this.options.settings.plant === 'sends-shown-again') return this.answerText(rows);
     // Codex's rollout shows no hook's context, and its facts name no stable format to read one from (#39): its reply is
     // in flight until the hub writes it to deep-hook, and one deep-hook gave up on first reads stalled (#3923).
-    if (this.options.state().sessions.get(hook.session)?.agent === 'codex') {
+    if (adapterOf(this.options.state().sessions.get(hook.session)?.agent)?.caps.replyUnseen === true) {
       if (this.options.schedule.abandoned.has(hook.id)) {
         for (const row of rows) await this.answers.outcome(row.id, via, 'stalled');
         return undefined;
@@ -1176,7 +1176,7 @@ export class AnswerDelivery {
   stopWaiting(context: CallContext): Obj {
     for (const [ask, session] of [...this.askWaits]) if (session === context.session) this.stopAskWait(ask);
     // One answered as it was aborted: the call's reply went unread.
-    if (context.session && this.options.state().sessions.get(context.session)?.agent === 'pi') { const session = context.session; void this.options.schedule.queue(() => this.placeOrRefuse(session)).catch(() => undefined); }
+    if (context.session && placesItself(this.options.state().sessions.get(context.session)?.agent)) { const session = context.session; void this.options.schedule.queue(() => this.placeOrRefuse(session)).catch(() => undefined); }
     return {};
   }
 
@@ -1212,7 +1212,7 @@ export class AnswerDelivery {
     // A request paseo calls `other` is never one a saved decision answers: it asks you (#55).
     const about = meta.paseo?.kind === 'other' ? { ...tool, subject: { ...tool.subject, target: { ...tool.subject.target, kind: `other:${meta.call.tool}`, owner: `other:${tool.subject.target.owner}` } } } : tool;
     // A prompt shown in paseo, not in a terminal, is asked here: there is no dialog of the agent's own to draw it (#55).
-    const shown = meta.agent === 'paseo' || inPaseo || this.inPaseo.has(meta.session);
+    const shown = meta.paseo !== undefined || inPaseo || this.inPaseo.has(meta.session);
     if (!shown && !(await this.covered(meta.session, about))) {
       this.pending.set(`${meta.session}|${about.subject.target.owner}`, { meta, about });
       return { decision: 'none' };
@@ -1246,7 +1246,7 @@ export class AnswerDelivery {
   paseoOwner(meta: HookMeta): Promise<string | null> {
     return this.options.schedule.queue(async () => {
       const session = this.options.state().sessions.get(meta.session);
-      const owner = session && session.agent !== 'paseo' ? session.agent : null;
+      const owner = session && !relaysOthers(session.agent) ? session.agent : null;
       if (owner) this.inPaseo.add(meta.session);
       const bind = owner ? meta.paseo?.bind : undefined;
       // Each line, token and process is read once: a process the agent doesn't run under never comes to be above it.
@@ -1267,7 +1267,7 @@ export class AnswerDelivery {
    * line is recorded unverified, with one reading per pair naming both sessions.
    */
   async tokenTaken(meta: HookMeta): Promise<boolean> {
-    const holder = meta.agent === 'paseo' && meta.session && meta.paseo?.bind ? this.binds.get(meta.paseo.bind) : undefined;
+    const holder = meta.session && meta.paseo?.bind ? this.binds.get(meta.paseo.bind) : undefined;
     if (holder === undefined || holder === meta.session) return false;
     if (!this.takenRead.has(`${meta.session}\0${holder}`)) {
       this.takenRead.add(`${meta.session}\0${holder}`);
@@ -1278,7 +1278,7 @@ export class AnswerDelivery {
   private readonly takenRead = new Set<string>();
   /** A paseo line the core checked against its session maps the bind token it carries there, once (#2070); `verified` passes through. */
   checked(meta: HookMeta, verified: boolean): boolean {
-    if (verified && meta.agent === 'paseo' && meta.session && meta.paseo?.bind && !this.binds.has(meta.paseo.bind)) this.binds.set(meta.paseo.bind, meta.session);
+    if (verified && meta.session && meta.paseo?.bind && !this.binds.has(meta.paseo.bind)) this.binds.set(meta.paseo.bind, meta.session);
     return verified;
   }
 

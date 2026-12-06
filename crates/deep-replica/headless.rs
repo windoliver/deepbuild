@@ -24,6 +24,7 @@ mod suite {
     };
 
     use deep_app::events::Fixture;
+    use deep_app::hosted::Hosted;
     use deep_app::views::{Layout, LINE, NEEDS_YOU, SHIPPED_VIEWS, SIDEBAR};
     use deep_replica::{
         fixture_path, kit, panel_dir, repo_root,
@@ -31,13 +32,11 @@ mod suite {
         snapshot::{first_difference, from_observed, Snapshot},
         SCALE, WINDOW,
     };
-    use gpui_kit::base::dock::DockPlacement;
     use gpui_kit::test::TestWindowExt;
     use gpui_kit::{
         AnyWindowHandle, AppContext as _, HeadlessAppContext, Hsla, Rgba, TestAppContext,
         TestDispatcher,
     };
-    use gpui_shell::{ScriptView, ShellRuntime};
     use serde_json::{json, Value};
 
     const SCRIPT: &str = "shell:deepbuild-panel/";
@@ -363,10 +362,9 @@ mod suite {
         cx: HeadlessAppContext,
         handle: AnyWindowHandle,
         shell: gpui_kit::Entity<deep_app::views::Shell>,
-        /// The runtime and the mounted applications outlive the window, as in the app; a
-        /// mounted application that drops releases the retained state its panels made.
-        _runtime: Rc<ShellRuntime>,
-        _mounted: Vec<gpui_kit::Entity<ScriptView>>,
+        /// The runtime and the mounted panels outlive the window, as in the app.
+        _runtime: Rc<deep_app::Runtime>,
+        _mounted: Vec<gpui_kit::Entity<Hosted>>,
     }
 
     /// Opens the shell on `layout` with the script panels under `panels` registered first.
@@ -401,21 +399,28 @@ mod suite {
         }
     }
 
-    fn names(opened: &mut Opened, placement: DockPlacement) -> Vec<&'static str> {
+    fn list_names(opened: &mut Opened) -> Vec<&'static str> {
         let shell = opened.shell.clone();
         opened
             .cx
-            .update(|cx| panel_names(shell.read(cx).dock.read(cx), placement, cx))
+            .update(|cx| panel_names(shell.read(cx).dock.read(cx), cx).0)
     }
 
-    fn tree_of(opened: &mut Opened, name: &str) -> String {
+    fn page_names(opened: &mut Opened) -> Vec<&'static str> {
+        let shell = opened.shell.clone();
+        opened
+            .cx
+            .update(|cx| panel_names(shell.read(cx).dock.read(cx), cx).1)
+    }
+
+    fn tree_of(opened: &mut Opened, name: &str) -> deep_app::panel_tree::Node {
         let shell = opened.shell.clone();
         opened
             .cx
             .update_window(opened.handle, |_, window, cx| {
                 window.render_frame(cx);
                 let panel = script_panel(shell.read(cx).dock.read(cx), name, cx)
-                    .unwrap_or_else(|| panic!("{name} is not a script panel in the dock"));
+                    .unwrap_or_else(|| panic!("{name} is not a script panel in the shell"));
                 script_tree(panel.read(cx).view().read(cx))
             })
             .unwrap()
@@ -591,14 +596,11 @@ mod suite {
             ..Layout::shipped("needs-you")
         };
         let mut opened = open_with(&["338-sidebar"], &layout);
-        assert_eq!(names(&mut opened, DockPlacement::Left), [script("sidebar")]);
+        assert_eq!(list_names(&mut opened), [script("sidebar")]);
         // #1454, #1461: the pages are the app's, home first.
-        assert_eq!(
-            names(&mut opened, DockPlacement::Center)[0],
-            deep_app::views::HOME
-        );
-        let tree = tree_of(&mut opened, &script("sidebar"));
-        assert!(tree.contains("\"script sidebar\""), "{tree}");
+        assert_eq!(page_names(&mut opened)[0], deep_app::views::HOME);
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("sidebar")));
+        assert!(tree.iter().any(|text| text == "script sidebar"), "{tree:?}");
     }
 
     fn slot_home_from_registry() {
@@ -607,9 +609,9 @@ mod suite {
             ..Layout::shipped("home")
         };
         let mut opened = open_with(&["338-home"], &layout);
-        assert_eq!(names(&mut opened, DockPlacement::Center), [script("home")]);
-        let tree = tree_of(&mut opened, &script("home"));
-        assert!(tree.contains("\"script home\""), "{tree}");
+        assert_eq!(page_names(&mut opened), [script("home")]);
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("home")));
+        assert!(tree.iter().any(|text| text == "script home"), "{tree:?}");
     }
 
     fn slot_tab_from_registry() {
@@ -620,11 +622,11 @@ mod suite {
         };
         let mut opened = open_with(&["338-tab"], &layout);
         assert_eq!(
-            names(&mut opened, DockPlacement::Center),
+            page_names(&mut opened),
             [NEEDS_YOU.to_owned(), script("tab")]
         );
-        let tree = tree_of(&mut opened, &script("tab"));
-        assert!(tree.contains("\"script tab\""), "{tree}");
+        let tree = deep_app::panel_tree::texts(&tree_of(&mut opened, &script("tab")));
+        assert!(tree.iter().any(|text| text == "script tab"), "{tree:?}");
     }
 
     fn slot_line_from_registry() {
@@ -634,17 +636,14 @@ mod suite {
             ..Layout::shipped("needs-you")
         };
         let mut opened = open_with(&["338-line"], &layout);
-        assert!(names(&mut opened, DockPlacement::Bottom).is_empty());
+        assert!(!page_names(&mut opened).contains(&script("line").as_str()));
+        assert!(!list_names(&mut opened).contains(&script("line").as_str()));
     }
 
     fn slot_replace_needs_you_from_registry() {
         let mut opened = open_with(&["338-needs-you"], &needs_you_layout());
-        assert_eq!(
-            names(&mut opened, DockPlacement::Center),
-            [script("needs-you")]
-        );
-        assert_eq!(names(&mut opened, DockPlacement::Left), [SIDEBAR]);
-        assert!(names(&mut opened, DockPlacement::Bottom).is_empty());
+        assert_eq!(page_names(&mut opened), [script("needs-you")]);
+        assert_eq!(list_names(&mut opened), [SIDEBAR]);
         let rows = rows_of(&tree_of(&mut opened, &script("needs-you")));
         assert_eq!(
             rows,
@@ -656,25 +655,12 @@ mod suite {
     // The canvas.
 
     fn canvas_component_in_registry() {
-        let registry = deep_app::components().expect("the component registry");
-        let described = deep_app::canvas::describe(&registry).expect("Canvas is registered");
-        write_json(&out().join("canvas.json"), &described);
-        let arguments: Vec<&str> = described["arguments"]
-            .as_array()
-            .expect("arguments")
-            .iter()
-            .map(|argument| argument["name"].as_str().expect("a name"))
-            .collect();
-        assert_eq!(arguments, ["scene", "color"]);
-        assert_eq!(described["retainedState"], json!(true));
-
         let layout = Layout {
             center: vec![script("canvas")],
             ..Layout::shipped("home")
         };
         let mut opened = open_with(&["338-canvas"], &layout);
-        let tree = tree_of(&mut opened, &script("canvas"));
-        assert!(tree.contains("Canvas"), "{tree}");
+        tree_of(&mut opened, &script("canvas"));
         let items = deep_app::canvas::items();
         assert!(
             items

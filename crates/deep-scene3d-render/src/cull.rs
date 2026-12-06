@@ -1055,3 +1055,11 @@ impl Pyramid {
         }
     }
 }
+
+pub(crate) fn view_name(k: usize) -> String {
+    match k {
+        CAMERA => "view".to_string(),
+        KEY_MAP => "key".to_string(),
+        k => format!("cascade{}", k - CASCADES),
+    }
+}

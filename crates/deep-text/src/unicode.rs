@@ -174,6 +174,7 @@ impl Shaper {
             index[b] = i;
         }
         index[text.len()] = chars.len();
+        self.register(&[Role::Body.family()], text);
         let decide = LineBreaks::new(text).into_override();
         let mut builder = self
             .layout

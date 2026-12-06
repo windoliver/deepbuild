@@ -1,6 +1,6 @@
 import { StopReply } from './stop-reply.js';
 import { recordRefusal } from './claim-refusal.js';
-import { backgrounded } from './hub-shared.js';
+import { backgrounded, CHILD_PROMPT_AGENTS } from './hub-shared.js';
 import { STOP_HOLD_MS } from './claude-settings.js';
 import { readFileSync, realpathSync } from 'node:fs';
 import { LandingJudge } from './landing-judge.js';
@@ -763,13 +763,13 @@ export class StopJudging {
     const sized = await this.options.services.sizing.keysIn(session).catch(() => new Set<string>());
     const open = async () => ((await this.options.services.record.raw(`SELECT key, status FROM asks WHERE session_id = ? AND (status = 'answered' OR (status IN ('open', 'later') AND provisional = 0)) AND id NOT IN (SELECT delivery FROM deliveries WHERE outcome = 'delivered')`, [session])) as { key: string; status: string }[])
       .some((a) => a.status === 'answered' || (!sized.has(a.key) && !this.options.services.holds.offers.has(a.key)));
-    if (this.options.settings.plant !== 'no-stop-count' && r.continued >= this.options.delivery().cap()) {
+    if (this.options.settings.plant !== 'no-stop-count' && r.continued >= this.options.delivery().cap(meta.agent)) {
       // One more block would pass Claude Code's cap and be overridden: what would continue the turn waits for its next prompt.
       if (!r.sendBacks.length && !await open()) return undefined;
       r.later.push(...r.sendBacks.splice(0));
       r.capped = true;
       this.options.schedule.askingSoon();
-      await this.options.events.appendReading(session, meta.agent, `This turn's stop was sent back ${r.continued} times in a row with no tool call between, Claude Code's cap of ${this.options.delivery().cap()} stop-hook continuations, so the next would be overridden: what waits for this session goes with its next prompt instead.`).catch(() => undefined);
+      await this.options.events.appendReading(session, meta.agent, `This turn's stop was sent back ${r.continued} times in a row with no tool call between, Claude Code's cap of ${this.options.delivery().cap(meta.agent)} stop-hook continuations, so the next would be overridden: what waits for this session goes with its next prompt instead.`).catch(() => undefined);
       return undefined;
     }
     if (r.sendBacks.length) {
@@ -973,7 +973,7 @@ export class StopJudging {
     live.looping = read.loop?.state === 'looping' || live.looping;
     // A session's newest windows are what the runner admits the account's Codex jobs by.
     if (read.limits && read.account) await this.options.services.runner.report({ agent: 'codex', account: read.account, rate_limits: read.limits } as unknown as WindowReport).then(() => this.options.services.tasks.windowChanged()).catch(() => undefined);
-    const readings = read.version && !loopsCovered(read.version) && coveredBy('codex', read.version) ? [uncoveredLoops(read.version)] : read.readings;
+    const readings = read.version && !loopsCovered(read.version) && coveredBy(meta.agent, read.version) ? [uncoveredLoops(read.version)] : read.readings;
     const before = (await this.options.services.record.raw(`SELECT json_extract(data, '$.reading') AS reading FROM events WHERE session_id = '${sql(meta.session)}' AND kind = 'session.reading' AND json_extract(data, '$.reading') LIKE 'Codex %: %' ORDER BY log_pos`)) as { reading: string }[];
     const standing = standingReadings(before.map((b) => b.reading));
     if (readings === read.readings) for (const gone of heartbeatsGone(standing, readings)) await this.options.events.appendReading(meta.session, meta.agent, gone);
@@ -1246,7 +1246,7 @@ export class StopJudging {
     try {
       // Joined to the host's job pool (#1016), as a build `deep lease` runs is.
       const env = typeof r.makeflags === 'string' ? { MAKEFLAGS: r.makeflags, CARGO_MAKEFLAGS: r.makeflags } : {};
-      const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', b.command], cwd: b.cwd, env, grant: RUN_AS_YOU, output: { stdout: keep, stderr: keep } });
+      const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', b.command], cwd: b.cwd, env, grant: RUN_AS_YOU, awake: true, output: { stdout: keep, stderr: keep } });
       if (started.status !== 'started') { await this.options.services.heavy.release(own); return { code: null, tail: `BLOCKED: no ${started.kind} free` }; }
       await this.options.services.heavy.started({ ...own, pid: started.pid, pgid: started.pgid, cwd: b.cwd });
       const exit = await this.options.services.host.wait(run);
@@ -1417,7 +1417,7 @@ export class StopJudging {
         const run = `run:${ulid(this.options.services.now())}`;
         let tail = '';
         const keep = (chunk: Buffer): void => { tail = `${tail}${chunk.toString('utf8')}`.slice(-2000); };
-        const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', build], cwd, own_sandbox: true, output: { stdout: keep, stderr: keep } });
+        const started = await this.options.services.host.start({ run, argv: ['/bin/sh', '-c', build], cwd, own_sandbox: true, awake: true, output: { stdout: keep, stderr: keep } });
         if (started.status !== 'started') throw Error(`its checkout's build \`${build}\` found no ${started.kind} free`);
         const exit = await this.options.services.host.wait(run);
         if (exit.code !== 0) throw Error(`its checkout's build \`${build}\` exited ${String(exit.code)}: ${tail.trim().split('\n').slice(-3).join(' ')}`);
@@ -1479,11 +1479,11 @@ export class StopJudging {
     const [row] = session ? await this.options.services.record.raw(`SELECT MAX(json_extract(data, '$.msg')) AS msg FROM events WHERE session_id = ? AND kind = 'user.ask'`, [session]).catch(() => []) as { msg: number | null }[] : [];
     // The newest prompt stands for the turn's: a mid-turn message after the one that opened a task reads, until
     // the next prompt, as a prompt that opened none.
-    const [prompt] = session ? await this.options.services.record.raw(`SELECT json_extract(data, '$.from') AS f, json_extract(data, '$.tasks[0]') AS task, log_pos FROM events WHERE session_id = ? AND kind = 'user.ask' AND NOT (agent = 'codex' AND json_extract(data, '$.from') = 'subagent') ORDER BY log_pos DESC LIMIT 1`, [session]).catch(() => []) as { f: string | null; task: string | null; log_pos: number }[] : [];
+    const [prompt] = session ? await this.options.services.record.raw(`SELECT json_extract(data, '$.from') AS f, json_extract(data, '$.tasks[0]') AS task, log_pos FROM events WHERE session_id = ? AND kind = 'user.ask' AND NOT (agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(data, '$.from') = 'subagent') ORDER BY log_pos DESC LIMIT 1`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { f: string | null; task: string | null; log_pos: number }[] : [];
     const [started] = prompt ? await this.options.services.record.raw(`SELECT 1 AS one FROM events WHERE session_id = ? AND kind = 'session.start' AND log_pos > ? LIMIT 1`, [session, prompt.log_pos]).catch(() => []) as { one: number }[] : [];
     // The turn's work since its last boundary (its prompt, its last stop or a start), so a turn a hub restart
     // interrupted is judged at its stop as the rule reads it (#83): a tool call, and one that may have changed code.
-    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'user.ask' AND e.agent = 'codex' AND json_extract(e.data, '$.from') = 'subagent')`, [session]).catch(() => []) as { at: number | null }[] : [];
+    const [boundary] = session ? await this.options.services.record.raw(`SELECT MAX(log_pos) AS at FROM events e WHERE e.session_id = ? AND e.kind IN ('user.ask', 'agent.stop', 'session.start') AND ${OWN_TURN} AND NOT (e.kind = 'user.ask' AND e.agent IN (${CHILD_PROMPT_AGENTS.map(() => '?').join(', ')}) AND json_extract(e.data, '$.from') = 'subagent')`, [session, ...CHILD_PROMPT_AGENTS]).catch(() => []) as { at: number | null }[] : [];
     const calls = boundary?.at !== null && boundary?.at !== undefined ? (await this.options.services.record.raw(`SELECT json_extract(data, '$.kind') AS k FROM events WHERE session_id = ? AND kind = 'tool.after' AND log_pos > ?`, [session, boundary.at]).catch(() => [])) as { k: string | null }[] : [];
     const count = this.counters.get(session) ?? {
       msgs: row?.msg === null || row?.msg === undefined ? 0 : Number(row.msg) + 1, turns: 0, worked: calls.length > 0, changed: calls.some((c) => !READS.has(String(c.k))),

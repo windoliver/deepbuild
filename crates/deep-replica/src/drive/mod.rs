@@ -12,6 +12,7 @@
 //! read once, before any input, over a connection closed straight after. `DEEP_DRIVE_PLANT` lifts one guard at a
 //! time, for the checks that must catch it.
 
+mod access;
 mod arms;
 mod check;
 mod clocks;
@@ -27,6 +28,8 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
+mod png_file;
+mod record_copy;
 mod said;
 mod see;
 
@@ -59,6 +62,8 @@ use glyphs::Glyphs;
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
 pub use plant::Plant;
+use png_file::write_png;
+use record_copy::{copy_agents, copy_record};
 
 /// Flicks a second: every time a replica answers is in flicks since its launch.
 pub const FLICKS: u64 = 705_600_000;
@@ -202,7 +207,7 @@ struct Replica {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
     glyphs: Glyphs,
-    _runtime: Option<Rc<gpui_shell::ShellRuntime>>,
+    _runtime: Option<Rc<deep_app::Runtime>>,
     out: PathBuf,
     plant: Option<Plant>,
     clock: Clock,
@@ -240,7 +245,7 @@ struct Replica {
     /// whose declared transitions and springs a recording lists.
     motion: Option<motion::Recorder>,
     reduced: bool,
-    script: Option<Entity<gpui_shell::ScriptView>>,
+    script: Option<Entity<deep_app::hosted::Hosted>>,
     /// Issue #1546: in `launch.frames: "dirty"`, the frames GPUI drew on request and each step's comparison.
     dirty: Option<frames::Dirty>,
     /// Issue #1482: in that mode, what each frame asked for and drew.
@@ -284,7 +289,11 @@ impl Replica {
             &["not_asked", "allowed", "denied", "alerts_none", ""],
             "",
         )?;
-        let hub_state = word("hub", &["answering", "stopped", "slow"], "answering")?;
+        let hub_state = word(
+            "hub",
+            &["answering", "stopped", "slow", "refusing"],
+            "answering",
+        )?;
         // Issue #1349: the folder that stands for the app's Contents/Resources/runtime, whose bin/deep Set up runs.
         let runtime = match &args["runtime"] {
             Value::Null => None,
@@ -561,7 +570,7 @@ impl Replica {
                     .map(|r| renderer_glyphs.renderer(r)))
             },
         );
-        type Mounted = Option<(Rc<gpui_shell::ShellRuntime>, Entity<gpui_shell::ScriptView>)>;
+        type Mounted = Option<(Rc<deep_app::Runtime>, Entity<deep_app::hosted::Hosted>)>;
         let mounted: Rc<RefCell<Result<Mounted, String>>> = Rc::new(RefCell::new(Ok(None)));
         // Issue #1462: a registered view whose panel doesn't load launches anyway, as the app does, naming it in a notice.
         let failing = view.as_ref().map(|view| view.name.clone());
@@ -578,7 +587,7 @@ impl Replica {
             },
             shared_clock.clone(),
         );
-        let hub_copy = hubcopy::HubCopy::new(&events, core, agents);
+        let hub_copy = hubcopy::HubCopy::new(&events, core, agents, args["reads"].clone());
         hub_copy.answers_as(&hub_state);
         if from == "record_copy" {
             hub_copy.copy_record_for_lookups(&deep_app::hub::root(), &out.join("lookups"));
@@ -601,24 +610,7 @@ impl Replica {
             cx.set_reduce_motion(reduced);
             // A panel gets the clipboard its manifest declares, as its install card would grant it; nothing else. What
             // it writes lands in the replica's own clipboard, which never reaches your Mac.
-            if let Some(manifest) = panel.as_ref().and_then(|dir| {
-                gpui_shell::plugin::PluginManifest::read(dir)
-                    .ok()
-                    .map(|m| (dir.clone(), m))
-            }) {
-                let (dir, manifest) = manifest;
-                let declared = manifest.capabilities(&dir, &dir);
-                let clipboard = gpui_shell::Capabilities::default()
-                    .clipboard_read(declared.is_clipboard_readable())
-                    .clipboard_write(declared.is_clipboard_writable());
-                gpui_shell::policy::update_default(|policy| policy.with_capabilities(clipboard));
-            }
-            let mode = if theme == "dark" {
-                gpui_kit::component::ThemeMode::Dark
-            } else {
-                gpui_kit::component::ThemeMode::Light
-            };
-            gpui_kit::component::Theme::change(mode, None, cx);
+            deep_app::hosted::grant_declared_clipboard();
             // gpui's headless window always reports light, so the chrome is told the theme instead.
             deep_app::chrome::force_dark(Some(theme == "dark"));
             let options = WindowOptions {
@@ -711,8 +703,6 @@ impl Replica {
                                     area,
                                     placed_as.as_deref().unwrap_or("panel"),
                                     view.clone().into(),
-                                    window,
-                                    cx,
                                 ),
                                 (None, true) => {}
                                 (None, false) => {
@@ -994,7 +984,9 @@ impl Replica {
             let log_pos = deep_app::record::with_view(|view| view.log_pos).unwrap_or(0) + 1;
             event["log_pos"] = json!(log_pos);
             event["ts"] = json!(now);
-            event["id"] = json!(format!("01KB1462HC{log_pos:016}"));
+            if event["id"].is_null() {
+                event["id"] = json!(format!("01KB1462HC{log_pos:016}"));
+            }
             self.notifier.saw(&event, now);
             self.events.push(event.clone());
             self.cx.update(|cx| deep_app::record::deliver(event, cx));
@@ -1328,7 +1320,10 @@ impl Replica {
                     return Err(fail("refused", format!("{bad:?} is no keystroke")));
                 }
                 for key in keys {
-                    let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
+                    for _ in 0..times {
+                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    }
                 }
             }
             "scroll" => {
@@ -1666,10 +1661,10 @@ impl Replica {
     /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped` or `slow` (#1461); then a frame.
     fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
-        if !["answering", "stopped", "slow"].contains(&state) {
+        if !["answering", "stopped", "slow", "refusing"].contains(&state) {
             return Err(fail(
                 "refused",
-                format!("hub.state is answering, stopped or slow, not {state:?}"),
+                format!("hub.state is answering, stopped, slow or refusing, not {state:?}"),
             ));
         }
         self.hub_state = state.to_owned();
@@ -1683,7 +1678,7 @@ impl Replica {
         if self.hub_state == "slow" {
             return;
         }
-        let answering = self.hub_state == "answering";
+        let answering = ["answering", "refusing"].contains(&self.hub_state.as_str());
         self.watch.tick(now, || answering);
         let reach = deep_app::notify::Reach {
             hub_down: self.watch.down(),
@@ -1713,12 +1708,16 @@ impl Replica {
     /// The window's pixels now, with every match of the mask locators filled with the look's ink, or blurred.
     fn pixels(&mut self, mask: &[Value], blur: bool) -> Result<(RgbaImage, Vec<[i64; 4]>), Fail> {
         self.draw();
-        let mut image = self.cx.capture_screenshot(self.window).map_err(|e| {
-            fail(
-                "blocked",
-                format!("offscreen rendering isn't available: {e}"),
-            )
-        })?;
+        let mut image = self
+            .cx
+            .capture_screenshot(self.window)
+            .map(image::gpui::from_gpui)
+            .map_err(|e| {
+                fail(
+                    "blocked",
+                    format!("offscreen rendering isn't available: {e}"),
+                )
+            })?;
         let boxes = bounds_of_all(&self.frame(), mask)?;
         for b in &boxes {
             if blur {
@@ -2138,98 +2137,8 @@ fn with_strips(
     out
 }
 
-fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
-    use image::ImageEncoder as _;
-    let mut bytes = Vec::new();
-    image::codecs::png::PngEncoder::new(&mut bytes)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            image::ExtendedColorType::Rgba8,
-        )
-        .map_err(|e| fail("blocked", format!("PNG: {e}")))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| fail("blocked", format!("{}: {e}", dir.display())))?;
-    }
-    std::fs::write(path, &bytes)
-        .map_err(|e| fail("blocked", format!("{}: {e}", path.display())))?;
-    Ok(sha256(&bytes))
-}
-
-fn copy_agents(socket: &Path, token: &str) -> Option<Value> {
-    let mut client = deep_app::hub::HubClient::connect(socket).ok()?;
-    client.hello_app(token).ok()?;
-    client.call("agents.read", json!({})).ok().map(redact)
-}
-
-/// Your record's whole log, read as the app reads it, page by page, redacted; the connection closes when this returns.
-fn copy_record(socket: &Path, token: &str) -> Result<Vec<Value>, String> {
-    const PAGE: usize = 1000;
-    let mut client = deep_app::hub::HubClient::connect(socket).map_err(|e| format!("{e:?}"))?;
-    client.hello_app(token).map_err(|e| format!("{e:?}"))?;
-    let (mut events, mut after) = (Vec::new(), 0);
-    loop {
-        let page = client
-            .call("events.read", json!({"after": after, "limit": PAGE}))
-            .map_err(|e| format!("{e:?}"))?;
-        let read = page["events"].as_array().cloned().unwrap_or_default();
-        // A page the hub's byte cap ended says `more` however few events it holds (#1576).
-        let full = read.len() == PAGE || page["more"] == true;
-        events.extend(read.into_iter().map(redact));
-        after = page["log_pos"].as_u64().unwrap_or(after);
-        if !full {
-            return Ok(events);
-        }
-    }
-}
-
 mod animated_png;
 use animated_png::*;
-
-/// A copy of your record with what reads as a secret taken out: values under secret-sounding keys, and strings
-/// shaped like keys and tokens.
-fn redact(value: Value) -> Value {
-    const KEYS: &[&str] = &[
-        "token",
-        "secret",
-        "password",
-        "credential",
-        "authorization",
-        "cookie",
-        "api_key",
-        "private_key",
-    ];
-    const SHAPES: &[&str] = &[
-        "sk-",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "xoxb-",
-        "xoxp-",
-        "AKIA",
-        "-----BEGIN",
-    ];
-    match value {
-        Value::Object(fields) => Value::Object(
-            fields
-                .into_iter()
-                .map(|(key, v)| {
-                    let lower = key.to_ascii_lowercase();
-                    if KEYS.iter().any(|k| lower.contains(k)) && !v.is_null() {
-                        (key, json!("[redacted]"))
-                    } else {
-                        (key, redact(v))
-                    }
-                })
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.into_iter().map(redact).collect()),
-        Value::String(s) if SHAPES.iter().any(|shape| s.contains(shape)) => json!("[redacted]"),
-        other => other,
-    }
-}
 
 #[cfg(test)]
 mod tests;

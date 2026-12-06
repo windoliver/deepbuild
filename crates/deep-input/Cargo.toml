@@ -14,4 +14,6 @@ path = "src/main.rs"
 
 [dependencies]
 deep-canvas-input = { path = "../deep-canvas-input" }
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

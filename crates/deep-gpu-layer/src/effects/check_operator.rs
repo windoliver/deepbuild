@@ -130,7 +130,7 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
         };
         let lowered = match &text {
             None => None,
-            Some(t) => match deep_canvas_effects::source::lower(&operator, t, &check_options.source) {
+            Some(t) => match deep_effects_source::lower(&operator, t, &check_options.source) {
                 Ok(l) => Some(l),
                 Err(issues) => {
                     let lower_ms = started.elapsed().as_secs_f64() * 1e3;
@@ -231,7 +231,7 @@ pub fn check_operator(app: &mut App, out: &str, call: &Value) -> Value {
 
 pub(crate) fn pipeline_key(canonical: &Value, op: &Value) -> String {
     let basis = json!({
-        "steps": canonical["hash"], "op_table": deep_canvas_effects::table::version(),
+        "steps": canonical["hash"], "op_table": deep_canvas_effects::table::version(deep_effects_source::op_table()),
         "core": env!("CARGO_PKG_VERSION"), "kind": op["kind"], "format": "rgba16float", "msaa": 1,
     });
     hex(basis.to_string().as_bytes())[..32].to_string()

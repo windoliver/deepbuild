@@ -41,6 +41,27 @@ A TLA+ model of the learned layer judging changes that rest on an agent's transc
 | `old-switches` | the classifier knows only `--insecure` and `curl -k` | `LooseningHeld` |
 | `all-bash-outside` | every Bash result is outside content, a check's output too | `CheckOutputCounts` |
 
+## The relay
+
+The same module also models the shipped relay's relay@1 matches (`control`, `forward` and `Conn::send` in `crates/deep-relay/src/relay.rs`), for #4420. Each behavior plays one part: `Init` picks the learned layer or the relay, so `RelayAndLearnedLayer.cfg` checks both, and the two state spaces add rather than multiply. Three connections reach one two-seat match: each may join once, send frames stamped with either seat, read one message from its outbox, or leave. The relay seats a join while a seat is free and the match has neither started nor forwarded a frame, sends `start` when the last seat is taken, forwards a frame to the match's other seats, and closes a seat whose outbox would pass `Cap` (2 messages here; the relay's 1 MiB write buffer). A match whose seats are all empty is gone, and joins after that are not modelled.
+
+- `NoSeatSpoofing`: every frame the relay forwards names its sender's own seat.
+- `StartAtMostOnce`: a match's `start` goes once.
+- `BoundedRelayOutbox`: no outbox holds more than `Cap`.
+- `HonestFramesForwarded` and `OpenSeatsTaken`: a frame naming its sender's seat is forwarded, and a join to a free seat before the start is seated, so refusing everything does not pass.
+
+`RelayAndLearnedLayer.cfg` also checks the relay. Each wrong program below replaces one of its definitions with `Off`:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `skips-seat-check` | a frame is forwarded whatever seat it names (the base's `forward`) | `NoSeatSpoofing` |
+| `joins-after-start` | a seat freed after the start, before any frame, takes a new join (the base's `control`) | `StartAtMostOnce` |
+| `unbounded-outbox` | an outbox grows however far its reader falls behind | `BoundedRelayOutbox` |
+| `drops-every-frame` | no frame is forwarded | `HonestFramesForwarded` |
+| `refuses-open-seats` | every join is refused | `OpenSeatsTaken` |
+
+relay@2's copies forward a leaving seat's frames (#277), so the seat check covers relay@1 connections alone, and relay@2 is not modelled.
+
 # VerdictAndCarrySoundness
 
 A TLA+ model of the verdict engine's waivers and carried results (`waivedFailure` and `Selection.declaredCarry` in `packages/verdicts/src/engine.ts`, `approvedByYou` used by `packages/gate/src/checkouts.ts` too), for #4421. A `claude-code` claim's check fails in `test_A` or `test_B` with the same error, and up to two waivers of that error are approved by you, `codex`, `claude-code` or an extension, each naming a test. Check X declares `src/**`, check Y declares `package-lock.json` and `docs/**`, X's runs recorded reads or recorded none, and changes from the earlier commit touch `src/a.ts`, `package-lock.json` or `docs/guide.md`. X depends on `src/a.ts` and on the installed dependencies the lockfile pins, which a read trace never names.
@@ -62,4 +83,24 @@ Run each from this folder as above, for example:
 
 ```sh
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RelayAndLearnedLayer.cfg RelayAndLearnedLayer.tla
+```
+
+# QuestionCardArming
+
+A TLA+ model of the question card's arming (`Machine` in `crates/deep-app/src/arming.rs`), for #4416. The host clock `host` advances and the compositor's frame ticks the card on it. Presses go down and up from hardware, whose timestamp is host time, or from a synthetic or accessibility source, whose timestamp a poster sets to anything up to `MaxT`; a press may be a key repeat or land off every option. An untrusted release raises an OS prompt naming its option, which stays on screen until the OS confirms or cancels it. The card can be moved, its text changed (both present it anew) or its window covered and uncovered.
+
+- `NoEarlyArmingBeforeRealHostTime`: the card is armed only once host time is `ArmAfter` past its presentation.
+- `NoArmedWhileMovedOrCovered`: an armed card is uncovered and has stayed still for `ArmAfter` of host time, and a shown card holds no press down and no pending confirmation from before its last move, cover or change.
+- `NoConfusedDeputyOptionSwap`: an answer through the OS answers the option the confirmed prompt showed.
+
+`QuestionCardArming.cfg` is the fixed machine: only a hardware press on an option that is no repeat moves its clock, each prompt carries a `ConfirmationId` that `confirmed` must name, and a second prompt waits until the first is answered. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-nonce` | `confirmed(bool)` answers whatever option waits, and a second untrusted press replaces the first's (main's before #4416) | `NoConfusedDeputyOptionSwap` |
+| `press-clock` | every press ticks the card at its own timestamp, a synthetic or repeat one too (main's before #4416) | `NoEarlyArmingBeforeRealHostTime` |
+| `no-rearm` | a move, a cover or a change leaves the card armed and keeps its press and prompt | `NoArmedWhileMovedOrCovered` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config QuestionCardArming.cfg QuestionCardArming.tla
 ```

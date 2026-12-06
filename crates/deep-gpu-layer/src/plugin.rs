@@ -1,6 +1,5 @@
 //! The plug-in fixture (README: The plug-in fixture): a plug-in beside a live GPU-layer view. Its
-//! panel runs in the app's panel runtime (gpui-shell with the app's registry and the `deepbuild`
-//! module), which offers no GPU and no drawing surface; its documents go to the canvas core as the
+//! panel runs in the app's panel guest, which offers no GPU and no drawing surface; its documents go to the canvas core as the
 //! plug-in's revisions, which carry descriptions, never pixels, surfaces or shaders. With a panel
 //! (#380), the script's view takes the panel's header strip in the window and the panel's canvas
 //! view below it draws the plug-in's first presented 3D document through the GPU layer.
@@ -23,7 +22,7 @@ use serde_json::{json, Value};
 #[cfg(target_os = "macos")]
 use crate::frames::{self, Args};
 #[cfg(target_os = "macos")]
-use crate::{refused, view3d, App, Planted};
+use crate::{refused, view3d_args, view3d_reply, App, Planted};
 
 /// The plug-in's panel, copied out to a folder of its own (the runtime writes its typings beside
 /// an application it loads). The planted runtime runs it with a global `deepGpu` holding the GPU
@@ -69,26 +68,21 @@ pub(crate) fn shipped_modules() -> Vec<Module> {
 /// The shipped build's canvas modules, sealed, as `deep_show` checks a writer's document in it;
 /// a host checks a revision in the same set (#382).
 pub(crate) fn shipped() -> Option<Sealed> {
-    shipped_modules()
-        .into_iter()
-        .fold(Registry::new(BuildSet::Full), Registry::with)
-        .seal()
-        .ok()
+    lent(
+        shipped_modules()
+            .into_iter()
+            .fold(Registry::new(BuildSet::Full), Registry::with),
+    )
 }
 
-/// Every text the panel's script described, in tree order.
-#[cfg(target_os = "macos")]
-fn texts(tree: &str) -> Vec<String> {
-    tree.lines()
-        .filter_map(|line| line.trim_start().strip_prefix("text \""))
-        .filter_map(|rest| rest.strip_suffix('"'))
-        .map(|t| t.replace("\\\"", "\"").replace("\\\\", "\\"))
-        .collect()
+pub(crate) fn lent(registry: Registry) -> Option<Sealed> {
+    let sealed = registry.seal().ok()?;
+    Some(sealed.lend(deep_effects_source::front_end()))
 }
 
 #[cfg(target_os = "macos")]
 struct Host {
-    view: Option<Entity<gpui_shell::ScriptView>>,
+    view: Option<Entity<deep_app::hosted::Hosted>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -137,11 +131,7 @@ fn panel(app: &mut App, dir: &Path) -> Value {
         .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
             let view = host.read(cx).view.clone()?;
-            let view = view.read(cx);
-            if view.build_error().is_some() {
-                return None;
-            }
-            view.snapshot().map(|s| s.debug_tree())
+            view.read(cx).tree().map(deep_app::panel_tree::texts)
         })
         .ok()
         .flatten();
@@ -149,7 +139,7 @@ fn panel(app: &mut App, dir: &Path) -> Value {
         .cx
         .update_window(handle, |_, window, _| window.remove_window());
     match tree {
-        Some(tree) => json!({"loaded": true, "text": texts(&tree)}),
+        Some(tree) => json!({"loaded": true, "text": tree}),
         None => json!({"loaded": false, "error": error, "text": []}),
     }
 }
@@ -270,8 +260,8 @@ fn in_panel(
             let image = win
                 .capture(&mut app.cx)
                 .map_err(|e| refused("no_capture", e))?;
-            let png = view3d::png(image.as_raw(), [image.width(), image.height()])?;
-            return view3d::write_named(out, &png, "png").map(Some);
+            let png = view3d_reply::png(image.as_raw(), [image.width(), image.height()])?;
+            return view3d_reply::write_named(out, &png, "png").map(Some);
         };
         let size = match app.planted {
             Some(Planted::HostUnclipped) => {
@@ -283,7 +273,7 @@ fn in_panel(
             std::env::temp_dir().join(format!("deep-gpu-plugin-doc-{}.json", std::process::id()));
         std::fs::write(&path, doc.to_string())
             .map_err(|e| refused("not_written", e.to_string()))?;
-        let reply = view3d::call(
+        let reply = view3d_args::call(
             app,
             out,
             &json!({
@@ -299,13 +289,8 @@ fn in_panel(
         Ok(reply["frames"][0]["window"].as_str().map(str::to_string))
     })();
     let tree = view.and_then(|v| {
-        app.cx.update(|cx| {
-            let v = v.read(cx);
-            if v.build_error().is_some() {
-                return None;
-            }
-            v.snapshot().map(|s| s.debug_tree())
-        })
+        app.cx
+            .update(|cx| v.read(cx).tree().map(deep_app::panel_tree::texts))
     });
     if let Some(win) = app.window.as_ref() {
         win.paint.borrow_mut().panel = None;
@@ -313,7 +298,7 @@ fn in_panel(
     let window = drawn?;
     let panel = match tree {
         Some(tree) => {
-            json!({"id": id, "loaded": true, "text": texts(&tree), "rect": p.rect, "canvas": canvas})
+            json!({"id": id, "loaded": true, "text": tree, "rect": p.rect, "canvas": canvas})
         }
         None => {
             json!({"id": id, "loaded": false, "error": error, "text": [], "rect": p.rect, "canvas": canvas})

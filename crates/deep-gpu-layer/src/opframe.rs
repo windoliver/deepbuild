@@ -17,7 +17,7 @@ use serde_json::{json, Map, Value};
 use deep_groups_render::read::{f32_bytes, read_texture};
 
 use crate::effects::{operator_hooks, operator_plants};
-use crate::view3d::{png, write_named};
+use crate::view3d_reply::{png, write_named};
 use crate::{refused, App};
 
 /// Whether a check_operator call asks for a frame (any of this suite's fields).
@@ -334,6 +334,11 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         }
     }
     let doc = json!({"seed": 0, "items": items});
+    let assets = crate::effects::authored::assets_of(call);
+    let images = match crate::effects::operator_images(&doc, &assets) {
+        Ok(i) => i,
+        Err(e) => return e,
+    };
     let res: BTreeMap<String, f64> = ops
         .iter()
         .map(|op| {
@@ -401,6 +406,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
         }
         let view = color.counted_view(&Default::default());
         let mut ops = DocOps::with(&device, &doc, options, check_options, &[], hooks, core);
+        ops.hold_images(&device, &images);
         let mut dispatches = Vec::new();
         let mut gpu_ns: BTreeMap<String, Vec<f64>> = BTreeMap::new();
         let tail = d.create_texture(&wgpu::TextureDescriptor {

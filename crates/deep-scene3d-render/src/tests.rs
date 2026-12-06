@@ -399,3 +399,114 @@ fn the_renderers_srgb_decodes_are_the_cores_for_every_code() {
         );
     }
 }
+
+fn image_operator_scene(images: usize) -> serde_json::Value {
+    let mut inputs = serde_json::Map::new();
+    let mut steps = serde_json::Map::new();
+    steps.insert("uv".into(), json!({"op": "uv0@1", "args": {}}));
+    let mut out = "c".to_string();
+    steps.insert(
+        "c".into(),
+        json!({"op": "const@1", "args": {"value": [1, 0, 1], "type": "vec3"}}),
+    );
+    for k in 0..images {
+        inputs.insert(
+            format!("img{k}"),
+            json!({"type": "texture", "from": {"texture": format!("{k:064x}")}}),
+        );
+        steps.insert(
+            format!("s{k}"),
+            json!({"op": "sample@1", "args": {"tex": format!("img{k}"), "uv": "uv"}}),
+        );
+        steps.insert(
+            format!("r{k}"),
+            json!({"op": "split@1", "args": {"x": format!("s{k}"), "pick": "x"}}),
+        );
+        steps.insert(format!("v{k}"), json!({"op": "compose@1", "args": {"x": format!("r{k}"), "y": format!("r{k}"), "z": format!("r{k}")}}));
+        steps.insert(
+            format!("a{k}"),
+            json!({"op": "add@1", "args": {"a": out, "b": format!("v{k}")}}),
+        );
+        out = format!("a{k}");
+    }
+    stamped(
+        &[
+            (
+                "cam",
+                json!({"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 20], "target": [0, 0, 0], "view_width": 1.28, "near": 0.1, "far": 100}}),
+            ),
+            (
+                "imageop",
+                json!({"kind": "gpu.material@1", "params": {"kind": "material", "origin": "composed", "about": "images", "inputs": inputs, "steps": steps, "outputs": {"base_color": out}, "cost": {"ns_per_px": 50}}}),
+            ),
+            (
+                "facem",
+                json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true, "op": "imageop"}}),
+            ),
+            (
+                "face",
+                json!({"kind": "mark.box@1", "params": {"size": [0.64, 0.64, 0.02]}, "at": {"pos": [0, 0, 0]}, "material": "facem"}),
+            ),
+        ],
+        json!({}),
+    )
+}
+
+#[test]
+fn an_operator_past_the_devices_sampled_textures_is_refused_by_count_and_one_within_them_compiles()
+{
+    let gpu = Gpu::open(Backend::Noop).expect("the noop backend gives a device");
+    let device = gpu.device();
+    assert_eq!(
+        device.device.limits().max_sampled_textures_per_shader_stage,
+        16
+    );
+    let look = Look3::read(&json!({"roles": {"accent": "#1aa3c8", "ground": "#000000"}})).unwrap();
+    let refusals = |images: usize| {
+        let doc = image_operator_scene(images);
+        let mut labels = Labels::new();
+        let mut frames = Frames::new(&doc, &look, &mut labels).unwrap();
+        frames
+            .at(0, [128, 96], &Default::default(), &mut labels)
+            .unwrap();
+        let solid = frames
+            .scene()
+            .layers
+            .iter()
+            .flat_map(|l| &l.solids)
+            .find(|s| s.op.is_some());
+        let bindings = solid.and_then(|s| fragment_bindings(s.op.as_ref()?));
+        let mut renderer = Renderer::new(&device, Planted::default());
+        renderer.prepare(&device, frames.scene(), &look);
+        (
+            bindings,
+            renderer.counts().operators_refused.clone(),
+            device.take_raised(),
+        )
+    };
+    let (none, refused, raised) = refusals(0);
+    assert_eq!(
+        none,
+        Some(FragmentBindings {
+            sampled_textures: 16,
+            storage_buffers: 8
+        })
+    );
+    assert!(
+        refused.is_empty() && raised.is_empty(),
+        "no image: {refused:?} {raised:?}"
+    );
+    let (one, refused, raised) = refusals(1);
+    assert_eq!(
+        one,
+        Some(FragmentBindings {
+            sampled_textures: 17,
+            storage_buffers: 8
+        })
+    );
+    assert_eq!(
+        refused,
+        vec![("imageop".to_string(), "its fragment stage binds 17 sampled textures and 8 storage buffers with the scene's, past the device's 16 and 8".to_string())]
+    );
+    assert!(raised.is_empty(), "the device raised: {raised:?}");
+}

@@ -11,7 +11,8 @@
 use serde_json::{json, Map, Value};
 
 use crate::backend::{product, rotate};
-use crate::doc::World;
+use crate::bake::read::{self, Pose, Poses, Series};
+use crate::doc::{Read, World};
 use crate::module::changed;
 use crate::occurrence::step_flicks;
 
@@ -32,25 +33,42 @@ fn element_ids(scene: &Value, item: &str) -> Vec<String> {
     }
 }
 
-/// #2288: `state`'s `part` (`pos` or `rot`) in `frame` (`{pos, rot}`, an instancer's world
-/// transform), each number an f32: taken back through the frame's inverse; as it is without one.
-fn local(state: &Value, part: &str, frame: &Value) -> Value {
+fn frame_of(frame: &Value) -> Option<(Vec<f64>, Vec<f64>)> {
     let numbers =
         |v: &Value| -> Option<Vec<f64>> { v.as_array()?.iter().map(Value::as_f64).collect() };
-    let (Some(at), Some(q), Some(x)) = (
-        numbers(&frame["pos"]),
-        numbers(&frame["rot"]),
-        numbers(&state[part]),
-    ) else {
-        return state[part].clone();
-    };
-    let back = [-q[0], -q[1], -q[2], q[3]];
-    let v: Vec<f64> = match (part, x.as_slice()) {
-        ("pos", [a, b, c]) => rotate(back, [a - at[0], b - at[1], c - at[2]]).to_vec(),
-        (_, [a, b, c, d]) => product(back, [*a, *b, *c, *d]).to_vec(),
-        _ => return state[part].clone(),
-    };
-    json!(v.iter().map(|c| f64::from(*c as f32)).collect::<Vec<_>>())
+    Some((numbers(&frame["pos"])?, numbers(&frame["rot"])?))
+}
+
+fn object<const N: usize>(fields: [(&str, Value); N]) -> Value {
+    Value::Object(
+        fields
+            .into_iter()
+            .map(|(k, v)| (k.to_string(), v))
+            .collect(),
+    )
+}
+
+type Cell = [Option<f64>; 4];
+
+/// #2288: `pose`'s `part` (`pos` or `rot`) in `frame` (an instancer's world transform), each
+/// number an f32: taken back through the frame's inverse; as it is without one.
+fn local(pose: &Pose, part: &str, frame: Option<&(Vec<f64>, Vec<f64>)>) -> Cell {
+    let (p, r) = read::widened(pose);
+    let mut x = [f64::NAN; 4];
+    match (frame, part) {
+        (None, "pos") => x[..3].copy_from_slice(&p),
+        (None, _) => x = r,
+        (Some((at, q)), part) => {
+            let back = [-q[0], -q[1], -q[2], q[3]];
+            match part {
+                "pos" => x[..3]
+                    .copy_from_slice(&rotate(back, [p[0] - at[0], p[1] - at[1], p[2] - at[2]])),
+                _ => x = product(back, r),
+            }
+            x = x.map(|c| f64::from(c as f32));
+        }
+    }
+    x.map(|c| Some(c).filter(|c| c.is_finite()))
 }
 
 /// #2248: the array an output to a readout writes, named `<world>.<output>.value`: the value it
@@ -77,13 +95,42 @@ fn readout(o: &crate::doc::Output, frames: &[Value], every: i64) -> Value {
     json!({"type": ty, "count": 1, "every": every, "linear": false, "hold": o.hold, "steps": steps})
 }
 
+pub fn kept(w: &World, scene: &Value) -> (Vec<String>, Vec<String>) {
+    let skinned = w.outputs.values().filter(|o| o.skin.is_some());
+    let soft = skinned
+        .map(|o| o.from.clone())
+        .filter(|id| w.soft.contains_key(id));
+    let mut posed = std::collections::BTreeSet::new();
+    for o in w.outputs.values() {
+        let to = o.to.as_deref().unwrap_or_default();
+        match (o.from.strip_suffix("#*"), to.strip_prefix("items/")) {
+            (Some(body), Some(item)) => posed.extend(
+                element_ids(scene, item)
+                    .into_iter()
+                    .map(|e| format!("{body}#{e}")),
+            ),
+            (None, _) if to.contains('/') && matches!(o.read, Read::Pose | Read::Position) => {
+                posed.insert(o.from.clone());
+            }
+            _ => {}
+        }
+    }
+    posed.retain(|id| w.bodies.contains_key(id));
+    (soft.collect(), posed.into_iter().collect())
+}
+
 /// The arrays world `id`'s outputs write in `scene` from its bake's `reply`: each `<body>#*`
 /// output's, named `<world>.<output>.pos` and `.rot`, from `bodies` (each body's state after each
 /// step from step 0, `pos` and `rot`), in its instancer's frame (#2288: `frames`); and (#2248)
 /// each output's to a readout, an item its `to` names by its ID, from what the output writes at
 /// each frame.
-pub fn arrays(id: &str, w: &World, scene: &Value, reply: &Value) -> Map<String, Value> {
-    let bodies = &reply["bodies"];
+pub fn arrays(
+    id: &str,
+    w: &World,
+    scene: &Value,
+    reply: &Value,
+    poses: &Poses,
+) -> Map<String, Value> {
     let mut out = Map::new();
     let rate = reply["outputs"]["frame_rate"].as_str();
     let frame = rate.and_then(|r| crate::bake::frame_rate(&json!(r)).ok());
@@ -99,28 +146,44 @@ pub fn arrays(id: &str, w: &World, scene: &Value, reply: &Value) -> Map<String, 
         let (Some(body), Some(item)) = (body, item) else {
             continue;
         };
-        let rows: Vec<&Vec<Value>> = element_ids(scene, item)
+        let rows: Vec<&Series> = element_ids(scene, item)
             .iter()
-            .filter_map(|e| bodies[format!("{body}#{e}")].as_array())
+            .filter_map(|e| poses.of(&format!("{body}#{e}")))
             .collect();
         let count = rows.iter().map(|s| s.len()).min().unwrap_or(0);
-        let frame = &reply["frames"][item];
-        for (part, ty, _) in COLUMNS {
-            let (mut prev, mut steps) = (Vec::new(), Vec::new());
+        let frame = frame_of(&reply["frames"][item]);
+        for (part, ty, width) in COLUMNS {
+            let (mut prev, mut now, mut steps) = (Vec::new(), Vec::new(), Vec::new());
+            let mut series: Vec<_> = rows.iter().map(|s| s.iter()).collect();
             for k in 0..count {
-                let now: Vec<Value> = rows.iter().map(|s| local(&s[k], part, frame)).collect();
+                now.clear();
+                let poses = series.iter_mut().filter_map(Iterator::next);
+                now.extend(poses.map(|p| local(p, part, frame.as_ref())));
                 let ranges = changed(&prev, &now);
                 if !ranges.is_empty() {
-                    let values: Vec<Value> = ranges
-                        .iter()
-                        .map(|[a, b]| json!([a, now[*a as usize..*b as usize]]))
-                        .collect();
-                    steps.push(json!({"step": k, "changed": ranges, "values": values}));
+                    let cell =
+                        |c: &Cell| Value::Array(c[..width].iter().map(|x| json!(x)).collect());
+                    let run = |[a, b]: &[u64; 2]| {
+                        let cells = now[*a as usize..*b as usize].iter().map(cell).collect();
+                        Value::Array(vec![json!(a), Value::Array(cells)])
+                    };
+                    let values = Value::Array(ranges.iter().map(run).collect());
+                    steps.push(object([
+                        ("step", json!(k)),
+                        ("changed", json!(ranges)),
+                        ("values", values),
+                    ]));
                 }
-                prev = now;
+                std::mem::swap(&mut prev, &mut now);
             }
-            let array = json!({"type": ty, "count": rows.len(), "every": step_flicks(w),
-                               "linear": false, "hold": o.hold, "steps": steps});
+            let array = object([
+                ("type", json!(ty)),
+                ("count", json!(rows.len())),
+                ("every", json!(step_flicks(w))),
+                ("linear", json!(false)),
+                ("hold", json!(o.hold)),
+                ("steps", Value::Array(steps)),
+            ]);
             out.insert(format!("{id}.{oid}.{part}"), array);
         }
     }
@@ -238,9 +301,9 @@ fn value_at(array: &Value, t: i64) -> Value {
 /// skin's item is drawn at `t` too (#524: skin.rs), and (#2248) each readout an output's `to`
 /// names takes the value it writes at `t` as its `value`, which its template's slot `{value}`
 /// shows, or `{value/<i>}` its part i.
-pub fn write(form: &mut Value, t: i64) {
+pub fn write(form: &mut Value, t: i64, drawn: Option<&mut crate::plot::Drawn>) {
     crate::skin::write(form, t);
-    crate::plot::write(form, t);
+    crate::plot::write(form, t, drawn);
     readouts(form, t);
     let mut cols = Vec::new();
     for (id, oid, item, each) in outputs(form) {
@@ -298,10 +361,10 @@ mod tests {
             let w = crate::doc::read(&doc).expect("the world reads");
             let mut form = json!({"worlds": {"rig": doc}, "items": {"vy": {"params": {}}, "other": {"params": {}}}});
             assert!(writes(&form), "an output names the readout");
-            let arrays = arrays("rig", &w, &form, &reply);
+            let arrays = arrays("rig", &w, &form, &reply, &Poses::default());
             assert_eq!(arrays.keys().collect::<Vec<_>>(), ["rig.fall.value"]);
             form["arrays"] = Value::Object(arrays);
-            write(&mut form, t);
+            write(&mut form, t, None);
             assert_eq!(form["items"]["other"]["params"], json!({}));
             form["items"]["vy"]["params"]["value"].clone()
         };

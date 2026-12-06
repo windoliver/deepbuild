@@ -10,17 +10,15 @@ use deep_canvas_physics::backend::{
     Backend, BodyState, Canonical, Checkpoint, Held, Hit, Input, JointState, Query, ShapeRef,
     State, Targets, VehicleState, FIELDS,
 };
-use deep_canvas_physics::bake::{Build, Pin};
 use deep_canvas_physics::caps::{Caps, RAPIER2D, RAPIER3D};
 use deep_canvas_physics::doc::{
-    BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Pose as DocPose, Read,
+    BodyKind, Breaks, End, Force, Joint, JointKind, Material, Mode, Motor, Output, Pose as DocPose,
     Refusal, Rot, Rule, Shape, World,
 };
 use deep_canvas_physics::occurrence::Raw;
 use rapier3d::control::KinematicCharacterController;
 use rapier3d::math::glamx::EulerRot;
 use rapier3d::math::{Pose, Rotation};
-use rapier3d::parry::query::{self as parry_query, ShapeCastOptions};
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
 
@@ -34,24 +32,32 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 
 mod articulated;
 mod belt;
+mod cone;
+pub mod breakable;
 pub mod bound;
 pub mod cast;
 pub mod channels;
 mod character;
+mod delta;
 mod dim2;
+mod follow;
 mod forces;
 pub mod fp;
+mod hits;
 mod inputs;
 mod joints;
 mod kinematic;
 mod laws;
+mod motor_caps;
 mod occurrences;
 pub mod planted;
+mod resolved;
 pub mod runner;
 pub mod scene;
 mod soft;
 pub mod source;
 mod vehicle;
+pub use resolved::{build, build_2d};
 pub use vehicle::Plant as VehiclePlant;
 
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
@@ -67,57 +73,20 @@ fn tally(_method: &'static str) {
     }
 }
 
+fn timed(spent: &mut std::time::Duration, solve: impl FnOnce()) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let at = std::time::Instant::now();
+    solve();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        *spent += at.elapsed();
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = spent;
+}
+
 /// The code of a checkpoint refused at restore.
 pub const CHECKPOINT_REFUSED: &str = "physics.checkpoint_refused";
-
-/// `name version f1,f2`, as build.rs writes a resolved crate.
-fn pin(text: &str) -> Pin {
-    let mut w = text.splitn(3, ' ');
-    let mut next = || w.next().unwrap_or_default().to_string();
-    let (name, version, features) = (next(), next(), next());
-    Pin {
-        name,
-        version,
-        features: features
-            .split(',')
-            .filter(|f| !f.is_empty())
-            .map(String::from)
-            .collect(),
-    }
-}
-
-/// This build as cargo resolved it (build.rs): this crate, rapier3d and the crates under it whose
-/// results it depends on, the target triple and rustc.
-pub fn build() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND"),
-        env!("DEEP_PHYSICS_PINS"),
-        env!("DEEP_PHYSICS_CARRIED"),
-    )
-}
-
-/// #2098: this build as a 2D world runs on it: rapier2d and the crates under it, so a 2D world's
-/// bake key and runtime digest name them, and a 3D world's stay what they were.
-pub fn build_2d() -> Build {
-    built(
-        env!("DEEP_PHYSICS_BACKEND_2D"),
-        env!("DEEP_PHYSICS_PINS_2D"),
-        env!("DEEP_PHYSICS_CARRIED_2D"),
-    )
-}
-
-fn built(backend: &str, pins: &str, carried: &str) -> Build {
-    let pins_of = |text: &str| text.split(';').filter(|s| !s.is_empty()).map(pin).collect();
-    Build {
-        implementation: env!("CARGO_PKG_NAME").into(),
-        version: env!("CARGO_PKG_VERSION").into(),
-        backend: pin(backend),
-        pins: pins_of(pins),
-        carried: pins_of(carried),
-        target: env!("DEEP_PHYSICS_TARGET").into(),
-        rustc: env!("DEEP_PHYSICS_RUSTC").into(),
-    }
-}
 
 /// `x` moved `ulps` f32 values, toward +∞ when positive.
 fn by_ulps(x: f32, ulps: i64) -> f32 {
@@ -134,8 +103,14 @@ pub enum Twin {
     CoordinateWraps,
     /// A restored checkpoint keeps no turn count.
     CheckpointDropsTurns,
+    FlatHitAfterSolve,
+    FlatTouchingKept,
+    FlatLookupPerStep,
     /// The backend caps as before but writes no `fault {kind: speed_cap}`.
     SpeedCapSilent,
+    FollowKeepsRotation,
+    FollowSetsOutright,
+    FollowNormalizes,
     /// A joint's force is its impulse over the whole step, not the substep it came from.
     ForcePerStep,
     /// A kinematic solve that ends its iteration cap past its tolerance reports success.
@@ -207,6 +182,7 @@ pub enum Twin {
     FlatOnRapier3d,
     WindNoiseFromSin,
     InertiaIgnored,
+    InertiaOffDiagonalDropped,
     /// #2310's wrong wrappers: one that builds every articulated joint as a separate one; one
     /// that drops an articulated joint's limits; and one that leaves every articulated joint at
     /// coordinate 0, whatever its two bodies' poses. And the wrapper under its planted check,
@@ -219,15 +195,24 @@ pub enum Twin {
     ShapelessMassIgnored,
     Small(runner::contact::Small),
     /// #1931's wrong laws: an inverse square that falls off as 1 ÷ r; a magnetic law that holds
-    /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; and one
-    /// without the cutoff. And its wrong check, which admits a held central force at any
-    /// substeps.
+    /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; one
+    /// without the cutoff; and a check that admits a held central force at any substeps.
     LawFallsAsR,
     LawHoldsQvb,
     LawTakesBv,
     LawWithoutTwo,
     LawWithoutCutoff,
     SubstepsAdmitted,
+    SlidingHeldByStatic,
+    RestingHeldByKinetic,
+    SlipFromEndState,
+    InertiaTwice,
+    FrictionZero,
+    AngularDamped,
+    GyroscopicOff,
+    SensorDropsSleeping,
+    Kit(planted::Kit),
+    Breaks(breakable::Plant),
 }
 
 /// A Rapier world behind the backend interface.
@@ -255,11 +240,15 @@ pub struct Rapier {
     kin: Option<kinematic::Kinematic>,
     jams: Vec<String>,
     /// #523: each output watching levels on a joint's reading: (output, joint, read, levels).
-    watched: Vec<(String, String, Read, Vec<f64>)>,
+    watched: Vec<(String, Output)>,
+    pushes_read: bool,
     /// The world's step length, flicks, which a crossing's time counts in.
     step_flicks: i64,
     /// #523's planted twin, if any.
     pub twin: Twin,
+    pub module: deep_canvas_physics::Planted,
+    last_coordinates: Vec<(String, f64)>,
+    coordinates_after_step: Vec<(String, f64)>,
     motors: Vec<(String, ImpulseJointHandle, JointKind, Motor)>,
     /// #2310: every articulated joint, by ID, with its kind; and those whose motor target a
     /// channel sets.
@@ -292,6 +281,8 @@ pub struct Rapier {
     walked: Vec<Raw>,
     up: Vector,
     fall: f32,
+    slip: f32,
+    ended: Vec<(ColliderHandle, ColliderHandle, bool)>,
     /// #2243: within a step's character moves, what the later ones cast against.
     stage: Option<character::Stage>,
     /// #251: its vehicle bodies, and the wheel contacts this step's places and drives wrote.
@@ -304,6 +295,10 @@ pub struct Rapier {
     flat: Option<dim2::World2>,
     /// #2098: the triangles a wind pushes, by body, in the body's frame.
     aero: BTreeMap<String, Vec<deep_canvas_physics::wind::Triangle>>,
+    pub(crate) breaks: breakable::Breakables,
+    found: occurrences::Before,
+    pub rebuild_uses: bool,
+    solved: std::time::Duration,
 }
 
 /// #189's test builds of the physics implementation: a document's every world built as if it
@@ -315,6 +310,15 @@ pub const GRAVITY_TIMES: Option<f64> = if cfg!(feature = "test-gravity-heavy") {
 } else {
     None
 };
+
+fn doubled(m: MassProperties) -> MassProperties {
+    MassProperties::with_principal_inertia_frame(
+        m.local_com,
+        m.mass(),
+        m.principal_inertia() * 2.0,
+        m.principal_inertia_local_frame,
+    )
+}
 
 fn v3(a: [f64; 3]) -> Vector {
     Vector::new(a[0] as f32, a[1] as f32, a[2] as f32)
@@ -564,7 +568,11 @@ impl Rapier {
             .map_or(&w.defaults, |m| &w.contact_materials[m]);
         c = c
             .position(pose(&u.offset))
-            .friction(m.friction as f32)
+            .friction(if self.twin == Twin::FrictionZero {
+                0.0
+            } else {
+                m.friction as f32
+            })
             .restitution(m.restitution as f32)
             .friction_combine_rule(combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
@@ -580,7 +588,8 @@ impl Rapier {
                 InteractionTestMode::And,
             ))
             .sensor(u.sensor);
-        c = belt::carrying(c, m.tangent_speed, belt::turns(w, id, self.twin), self.twin);
+        let surface = (m.tangent_speed, m.friction_static);
+        c = belt::carrying(c, surface, belt::turns(w, id, self.twin), self.twin);
         // #191: a sensor reports every body that overlaps it, kinematic ones included, which the
         // engine's default pair filter would skip against a static or kinematic sensor.
         if u.sensor && self.twin != Twin::DefaultPairFilter {
@@ -643,10 +652,7 @@ impl Rapier {
                             .into(),
                     ));
                 }
-                SphericalJointBuilder::new()
-                    .local_anchor1(p1)
-                    .local_anchor2(p2)
-                    .into()
+                cone::ball(j, p1, p2, unlimited)
             }
             JointKind::Hinge => {
                 let mut b = RevoluteJointBuilder::new(axis)
@@ -742,6 +748,9 @@ impl Rapier {
             return self.link(id, j, (h1, h2), data, out);
         }
         let h = self.world.insert_impulse_joint(h1, h2, data);
+        if let Some(m) = cone::pose_motor(j) {
+            self.world.insert_impulse_joint(h1, h2, m);
+        }
         self.joints.push((id.into(), h, j.kind));
         if let Some(b) = &j.breaks_at {
             self.breakable.push((id.into(), h, b.clone()));
@@ -759,8 +768,54 @@ impl Rapier {
         }
     }
 
+    fn state_bytes(&self) -> Vec<u8> {
+        self.state_bytes_of(bincode::serialize(&self.world).expect("a Rapier world serializes"))
+    }
+
+    fn seeded_state_bytes(&self) -> Vec<u8> {
+        let bytes = bincode::serialize(&self.world).expect("a Rapier world serializes");
+        let mut seeded: PhysicsWorld = bincode::deserialize(&bytes).expect("a Rapier world deserializes");
+        if seeded.impulse_joints.is_empty() {
+            seeded.detect_collisions(&(), &());
+        } else {
+            let params = seeded.integration_parameters;
+            let enabled = seeded.colliders.iter().filter(|(_, c)| c.is_enabled());
+            let all: Vec<ColliderHandle> = enabled.map(|(h, _)| h).collect();
+            for h in all {
+                let aabb = seeded.colliders[h].compute_broad_phase_aabb(&params, &seeded.bodies);
+                seeded.broad_phase.set_aabb(&params, h, aabb);
+            }
+        }
+        self.state_bytes_of(bincode::serialize(&seeded).expect("a Rapier world serializes"))
+    }
+
+    fn state_bytes_of(&self, world: Vec<u8>) -> Vec<u8> {
+        [
+            world,
+            self.vehicles.bytes(),
+            self.soft.bytes(),
+            self.breaks.bytes(),
+            self.character_bytes(),
+            self.strength_bytes(),
+            self.grab_bytes(),
+        ]
+        .concat()
+    }
+
+    fn breaks_plant(&self) -> breakable::Plant {
+        match self.twin {
+            Twin::Breaks(p) => p,
+            _ => breakable::Plant::None,
+        }
+    }
+
+    pub fn solved(&self) -> std::time::Duration {
+        self.flat.as_ref().map_or(self.solved, |f| f.solved)
+    }
+
     fn handle_of(&self, id: &str) -> Option<RigidBodyHandle> {
-        self.bodies.iter().find(|(b, _)| b == id).map(|(_, h)| *h)
+        let at = self.bodies.binary_search_by(|(b, _)| b.as_str().cmp(id));
+        at.ok().map(|i| self.bodies[i].1)
     }
 
     /// #523: body `id`'s mass as its shapes give it, density × volume, kg.
@@ -783,18 +838,11 @@ impl Rapier {
         ))
     }
 
-    /// Sets what a step reads of its scene (#1918): each kinematic body's next position, keeping
-    /// its rotation; each channel motor's target, touching the joint only when it changes; and in
-    /// kinematic mode the solve's placements, each driven joint at its channel's coordinate (#523:
-    /// kinematic.rs).
-    fn aim(&mut self, t: &Targets) {
-        for (id, pos) in &t.poses {
-            if let Some(h) = self.handle_of(id) {
-                let rb = &mut self.world.bodies[h];
-                let p = Pose::from_parts(v3(*pos), *rb.rotation());
-                rb.set_next_kinematic_position(p);
-            }
-        }
+    /// Sets what a step reads of its scene (#1918): each kinematic body's next pose (#2318); each
+    /// channel motor's target, touching the joint only when it changes; and in kinematic mode the
+    /// solve's placements, each driven joint at its channel's coordinate (#523: kinematic.rs).
+    fn aim(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
+        self.follow(t, turns);
         for (id, h, kind, m) in &self.motors {
             let Some(target) = t.motors.get(id) else {
                 continue;
@@ -823,115 +871,8 @@ impl Rapier {
             articulated::drive(&mut j.data, *kind, m, *target);
         }
         self.aim_links(t);
+        self.cap(t);
         self.jams = self.solve_step(t).into_iter().collect();
-    }
-}
-
-impl Rapier {
-    /// What `query()` answers, from Rapier's own spatial queries: every shape use `q` meets among
-    /// those in `groups`, sorted by distance, then shape use. Only the backend interface calls it,
-    /// but for #1919's planted physics.query, which reaches it past the interface.
-    pub fn hits(&self, q: &Query, groups: u32) -> Vec<Hit> {
-        let w = &self.world;
-        // A probe shape as Rapier's, at its pose, with the motion a sweep takes.
-        let probe = |shape: &Shape, at: &DocPose, to: [f64; 3]| {
-            let (at, s) = (pose(at), shared(&self.shapes, shape)?);
-            let motion = v3(to) - at.translation;
-            let aabb = s.compute_aabb(&at);
-            let end = s.compute_aabb(&Pose::from_parts(v3(to), at.rotation));
-            Some((s, at, motion, aabb.merged(&end)))
-        };
-        let (cast, aabb) = match q {
-            Query::Ray { from, dir, max } => {
-                let ray = Ray::new(v3(*from), v3(*dir).normalize());
-                let max = *max as f32;
-                let aabb = Aabb::from_points([ray.origin, ray.point_at(max)]);
-                (Err((ray, max)), aabb)
-            }
-            Query::Sweep { shape, from, to } => match probe(shape, from, to.pos) {
-                Some((s, at, motion, aabb)) => (Ok((s, at, motion)), aabb),
-                None => return Vec::new(),
-            },
-            Query::Overlap { shape, at } => match probe(shape, at, at.pos) {
-                Some((s, at, motion, aabb)) => (Ok((s, at, motion)), aabb),
-                None => return Vec::new(),
-            },
-        };
-        // The distance along the probe at which collider `c` meets it, if it does, with the point
-        // it meets in world space and the collider's outward normal there (zero for an overlap).
-        let meet = |c: &Collider| -> Option<(f32, Vector, Vector)> {
-            match &cast {
-                Err((ray, max)) => {
-                    // The distance from the plain cast, as #1919's physics.query reads it.
-                    let toi = c.shape().cast_ray(c.position(), ray, *max, true)?;
-                    let normal = c
-                        .shape()
-                        .cast_ray_and_get_normal(c.position(), ray, *max, true)
-                        .map_or(Vector::ZERO, |i| i.normal);
-                    Some((toi, ray.point_at(toi), normal))
-                }
-                Ok((s, at, motion)) if *motion == Vector::ZERO => {
-                    parry_query::intersection_test(at, s.as_ref(), c.position(), c.shape())
-                        .ok()?
-                        .intersecting
-                        .then_some((0.0, Vector::ZERO, Vector::ZERO))
-                }
-                Ok((s, at, motion)) => {
-                    let hit = parry_query::cast_shapes(
-                        at,
-                        *motion,
-                        s.as_ref(),
-                        c.position(),
-                        Vector::ZERO,
-                        c.shape(),
-                        ShapeCastOptions::with_max_time_of_impact(1.0),
-                    )
-                    .ok()??;
-                    let (p, n) = (c.position(), c.position().rotation * hit.normal2);
-                    Some((
-                        hit.time_of_impact * motion.length(),
-                        p.transform_point(hit.witness2),
-                        n,
-                    ))
-                }
-            }
-        };
-        let member =
-            |_: ColliderHandle, c: &Collider| c.collision_groups().memberships.bits() & groups != 0;
-        let filter = QueryFilter::default().predicate(&member);
-        // A world never stepped has no broad-phase tree yet; after a step, the tree's boxes hold
-        // each collider's current pose, so only those under the probe's box are tested.
-        let candidates: Vec<(ColliderHandle, &Collider)> = if self.step == 0 {
-            w.all_colliders()
-                .filter(|(h, c)| c.is_enabled() && member(*h, c))
-                .collect()
-        } else if let Err((ray, max)) = &cast {
-            // #213: a ray walks the tree along itself, so only the colliders it meets are tested.
-            w.intersect_ray(*ray, *max, true, filter)
-                .map(|(h, c, _)| (h, c))
-                .collect()
-        } else {
-            w.intersect_aabb_conservative(aabb, filter).collect()
-        };
-        let mut hits: Vec<Hit> = candidates
-            .into_iter()
-            .filter_map(|(h, c)| {
-                let (distance, point, normal) = meet(c)?;
-                let f = |v: Vector| [v.x, v.y, v.z].map(f64::from);
-                Some(Hit {
-                    shape: self.uses.get(&h)?.clone(),
-                    distance: f64::from(distance),
-                    point: f(point),
-                    normal: f(normal),
-                })
-            })
-            .collect();
-        hits.sort_by(|a, b| {
-            a.distance
-                .total_cmp(&b.distance)
-                .then_with(|| a.shape.cmp(&b.shape))
-        });
-        hits
     }
 }
 
@@ -951,10 +892,9 @@ impl Backend for Rapier {
         tally("build");
         self.flat = None;
         if w.dimensions == 2 && self.twin != Twin::FlatOnRapier3d {
-            self.flat = Some(dim2::World2::build(
-                w,
-                self.twin != Twin::ShapelessMassIgnored,
-            )?);
+            let mut flat = dim2::World2::build(w, self.twin != Twin::ShapelessMassIgnored)?;
+            flat.twin = self.twin;
+            self.flat = Some(flat);
             return Ok(());
         }
         let mut out = Vec::new();
@@ -972,12 +912,14 @@ impl Backend for Rapier {
             .outputs
             .iter()
             .filter(|(_, o)| !o.crossings.is_empty())
-            .map(|(id, o)| (id.clone(), o.from.clone(), o.read, o.crossings.clone()))
+            .map(|(id, o)| (id.clone(), o.clone()))
             .collect();
+        self.pushes_read = w.outputs.values().any(joints::reads_pushes);
         self.step_flicks = deep_canvas_physics::occurrence::step_flicks(w);
         self.last.clear();
         self.shapes = w.shapes.clone();
         self.hit_threshold = w.solver.hit_threshold as f32;
+        (self.slip, self.ended) = (w.solver.slip_speed as f32, Vec::new());
         self.tags = w
             .bodies
             .iter()
@@ -1043,7 +985,11 @@ impl Backend for Rapier {
                 .linvel(v3(b.linear))
                 .angvel(deg(b.angular))
                 .linear_damping(b.linear_damping as f32)
-                .angular_damping(b.angular_damping as f32)
+                .angular_damping(if self.twin == Twin::AngularDamped {
+                    0.05
+                } else {
+                    b.angular_damping as f32
+                })
                 .gravity_scale(b.gravity_scale as f32)
                 .ccd_enabled(ccd)
                 // #191: a body with ccd is also met by the contacts its next step reaches, so its
@@ -1058,6 +1004,9 @@ impl Backend for Rapier {
                 .locked_axes(locks)
                 .user_data(belt::fitted(w, id, self.twin))
                 .build();
+            if self.twin == Twin::GyroscopicOff {
+                rb.enable_gyroscopic_forces(false);
+            }
             let a = rb.activation_mut();
             a.normalized_linear_threshold = (w.solver.sleep.speed / sleep) as f32;
             a.time_until_sleep = w.solver.sleep.time as f32;
@@ -1092,7 +1041,8 @@ impl Backend for Rapier {
                 }
                 _ => MassProperties::default(),
             };
-            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0;
+            let twice = self.twin == Twin::InertiaTwice && self.world.bodies[h].is_dynamic();
+            let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0 || twice;
             for ((index, c), vol) in colliders.into_iter().zip(volumes) {
                 let mut c = match b.mass {
                     Some(m) if b.kind == BodyKind::Dynamic && total > 0.0 => {
@@ -1119,8 +1069,20 @@ impl Backend for Rapier {
             if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));
                 let whole = written.map_or(whole, |i| {
-                    MassProperties::new(whole.local_com, whole.mass(), v3(i))
+                    let i = if self.twin == Twin::InertiaOffDiagonalDropped {
+                        let t = deep_canvas_physics::inertia::tensor(&i);
+                        deep_canvas_physics::inertia::Principal::diagonal([t[0], t[1], t[2]])
+                    } else {
+                        i
+                    };
+                    MassProperties::with_principal_inertia_frame(
+                        whole.local_com,
+                        whole.mass(),
+                        v3(i.moments),
+                        rotation(&Rot::Quat(i.frame)),
+                    )
                 });
+                let whole = if twice { doubled(whole) } else { whole };
                 let rb = &mut self.world.bodies[h];
                 rb.set_additional_mass_properties(whole, false);
                 rb.recompute_mass_properties_from_colliders(&self.world.colliders);
@@ -1128,6 +1090,7 @@ impl Backend for Rapier {
             handles.insert(id.clone(), h);
             self.bodies.push((id.clone(), h));
         }
+        tally("uses");
         self.aero = forces::aero(w);
         // #2310: an articulated joint is a link of the engine's articulation; in kinematic mode
         // the solve places every body, so it is built as any other.
@@ -1139,7 +1102,8 @@ impl Backend for Rapier {
         self.kinematic(w);
         self.walked.clear();
         self.characters_build(w);
-        self.soft.build(w, &mut self.world, &handles);
+        self.soft.build(w, &mut self.world, &handles, self.twin);
+        self.breaks.build(w, &mut self.world, &mut self.bodies, &mut self.uses, sleep, &mut out);
         self.particle_capacity = w.capacity.get("particles").copied().unwrap_or(u64::MAX);
         self.checkpoint_every = w.checkpoint_every;
         self.forces = w.forces.clone().into_iter().collect();
@@ -1149,6 +1113,9 @@ impl Backend for Rapier {
             named.map(move |(name, p)| (format!("{id}#{name}"), (h, *p)))
         });
         self.anchors = anchors.collect();
+        if !self.breaks.all.is_empty() {
+            self.breaks.keep_built(self.seeded_state_bytes());
+        }
         if out.is_empty() {
             Ok(())
         } else {
@@ -1167,17 +1134,27 @@ impl Backend for Rapier {
         self.wheel_rows.clear();
         self.placed.clear();
         self.moved.clear();
+        let (turns, flips) = self.turns(targets)?;
         let resting = self.vehicles.resting(&self.world);
+        let before_inputs = self.readings();
         self.apply(inputs)?;
         self.walk();
         let before = self.before();
         let start = self.start();
-        let watched = self.readings();
-        self.aim(targets);
+        self.last_coordinates = std::mem::take(&mut self.coordinates_after_step);
+        let watched = self.speeds_before_inputs(self.readings(), before_inputs);
+        self.aim(targets, &turns);
         self.push(targets);
         self.spring_half_kicks(targets);
         let vehicles = self.vehicles.ids();
-        let belts = belt::hook(&mut self.world, &self.bodies, self.twin, self.up);
+        let mut belts = belt::hook(
+            &mut self.world,
+            &self.bodies,
+            (self.twin, self.up, self.slip),
+        );
+        if self.twin == Twin::SlipFromEndState {
+            belts.ended = Some(std::mem::take(&mut self.ended));
+        }
         // #251: a world never stepped has no broad phase yet, so a wheel's ray would meet nothing
         // on the first step; it is built first, as the world stands.
         if self.step == 0 && !vehicles.is_empty() {
@@ -1198,6 +1175,7 @@ impl Backend for Rapier {
                 }
             }
         }
+        self.vehicles.aim(&targets.drives);
         for id in vehicles {
             self.drive_vehicle(&id)?;
         }
@@ -1212,17 +1190,25 @@ impl Backend for Rapier {
         if std::mem::take(&mut self.cold) {
             self.world.integration_parameters.warmstart_coefficient = 0.0;
         }
-        let torn = self.soft.step(&mut self.world, &belts);
+        let torn = self.soft.step(&mut self.world, &belts, &mut self.solved);
         self.world.integration_parameters.warmstart_coefficient = warm;
         self.spring_half_kicks(targets);
+        if self.twin == Twin::SlipFromEndState {
+            self.ended = belt::ended(&self.world, self.slip);
+        }
         self.step += 1;
         self.vehicles.rouse(&mut self.world, &resting);
         self.last = self.gather(&before);
+        self.last.extend(flips);
+        self.keep(before);
         self.last.append(&mut self.walked);
         let turned = self.turned(&start);
         self.last.extend(turned);
         let broken = self.breaks();
         self.last.extend(broken);
+        let plant = self.breaks_plant();
+        let rows = self.breaks.after(&mut self.world, self.step, &mut self.uses, plant);
+        self.last.extend(rows);
         let crossed = self.crossings(&watched);
         self.last.extend(crossed);
         let jams: Vec<Raw> = self.jams.iter().map(|j| joints::fault(j, "jam")).collect();
@@ -1235,6 +1221,7 @@ impl Backend for Rapier {
         self.last.extend(faults);
         let faults = self.nan_faults();
         self.last.extend(faults);
+        self.hold_coordinates_after_step();
         // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
         // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run
         // and a seek from any checkpoint pass through the same states.
@@ -1265,14 +1252,7 @@ impl Backend for Rapier {
             .map(|(id, h)| {
                 let rb = &self.world.bodies[*h];
                 let q = rb.rotation();
-                // Each contact's impulse as it pushed this body, summed over its pairs.
-                let mut impulse = Vector::ZERO;
-                for c in rb.colliders() {
-                    for pair in self.world.contact_pairs_with(*c) {
-                        let sign = if pair.collider1 == *c { -1.0 } else { 1.0 };
-                        impulse += pair.total_impulse() * sign;
-                    }
-                }
+                let (impulse, pushes, contacts) = self.pushes(rb);
                 BodyState {
                     id: id.clone(),
                     pos: back(rb.translation()),
@@ -1285,7 +1265,9 @@ impl Backend for Rapier {
                     linear: back(rb.linvel()),
                     angular: back(rb.angvel() * (180.0 / PI)),
                     contact_impulse: f64::from(impulse.length()),
+                    pushes,
                     sleeping: rb.is_sleeping(),
+                    contacts,
                     ..self.measured(rb)
                 }
             })
@@ -1318,6 +1300,7 @@ impl Backend for Rapier {
             .chain(self.character_canonical())
             .chain(self.vehicles.canonical())
             .chain(self.soft.canonical(&self.world))
+            .chain(self.breaks.canonical())
             .collect()
     }
 
@@ -1350,20 +1333,14 @@ impl Backend for Rapier {
             version: RAPIER3D.version.into(),
             features: RAPIER3D.features.iter().map(|f| f.to_string()).collect(),
             step: self.step,
-            state: [
-                bincode::serialize(&self.world).expect("a Rapier world serializes"),
-                self.vehicles.bytes(),
-                self.soft.bytes(),
-                self.character_bytes(),
-                self.strength_bytes(),
-                self.grab_bytes(),
-            ]
-            .concat(),
+            state: self.breaks.thin(self.state_bytes()),
         }
     }
 
     fn restore(&mut self, cp: &Checkpoint) -> Result<(), Box<Refusal>> {
         tally("restore");
+        self.last_coordinates.clear();
+        self.coordinates_after_step.clear();
         self.placed.clear();
         self.moved.clear();
         let pin = self.pin();
@@ -1378,7 +1355,8 @@ impl Backend for Rapier {
                 ),
             )));
         }
-        let mut rest = &cp.state[..];
+        let whole = self.breaks.whole(&cp.state).unwrap_or_default();
+        let mut rest = &whole[..];
         let unread = |e: bincode::Error| {
             Box::new(refusal(
                 CHECKPOINT_REFUSED,
@@ -1399,6 +1377,7 @@ impl Backend for Rapier {
         self.world = world;
         let rest = self.vehicles.restore(rest);
         let rest = self.soft.restore(rest);
+        let rest = self.breaks.restore(rest, &mut self.uses);
         let rest = self.characters_of(rest);
         let rest = self.strengths_of(rest);
         self.grabs = Rapier::grabs_of(rest);

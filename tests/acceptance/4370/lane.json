@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: packages/jobs/typeset/tool/typeset.wasm, which workspace.test.mjs rebuilds with cargo through node scripts/typeset-wasm.mjs and puts back after, while #220's suite loads it", "slow": ["workspace.test.mjs"] }

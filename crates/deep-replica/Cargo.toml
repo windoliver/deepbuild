@@ -10,13 +10,16 @@ rust-version = "1.95"
 # the live capture that reads the real app's accessibility tree. Both are tools beside the app,
 # so the app binary carries no test support.
 [dependencies]
+# Issue #4394: the font folder's reader, set before main for this crate's binaries.
+deep-fonts = { path = "../deep-fonts" }
 deep-app = { path = "../deep-app", features = ["fixtures"] }
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
-gpui-shell = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["quickjs", "components"] }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["assets", "x11", "test-support"] }
 serde_json = "1"
 sha2 = "0.10"
 crc32fast = "1"
-image = { version = "0.25", default-features = false, features = ["png"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's
+# paths; with GPUI's frames and captures.
+image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] }
 # Issue #184: the play mode steps a piece's logic and a logic bot's, as the logic module does.
 deep-logic = { path = "../deep-logic" }
 # #1048: logic.edges puts each control kind's edge values, as its control@1 entry declares them.
@@ -111,24 +114,6 @@ name = "acceptance_326_panels_redraft"
 path = "../../tests/acceptance/326/panels/redraft/panels_redraft.rs"
 harness = false
 
-[[test]]
-name = "acceptance_326_panels_planted"
-path = "../../tests/acceptance/326/panels/planted.rs"
-harness = false
-
-# #1620: independently drafted wrong-loader probe; validate before replacing the stale original.
-[[test]]
-name = "acceptance_1620_planted_loader"
-path = "../../tests/acceptance/1620/planted_loader_proposal.rs"
-harness = false
-
-# AC7's two planted hosts, redrafted blind: gpui-shell's own loader, so they load the fixtures
-# whatever the app's loader admits.
-[[test]]
-name = "acceptance_326_panels_planted_redraft"
-path = "../../tests/acceptance/326/panels/redraft-ac7/planted_redraft.rs"
-harness = false
-
 # Issue #326, criterion group "surfaces": notifications on the virtual clock and every row of States
 # people see on every surface, written blind in tests/acceptance/326/surfaces. No harness, as above.
 [[test]]
@@ -195,34 +180,6 @@ name = "acceptance_994_window"
 path = "../../tests/acceptance/994/window.rs"
 harness = false
 
-# Issue #1425: the pack check and the load path refusing toolkit imports, names off the panel catalog and lists that
-# run script per frame, and every catalog name drawn in light and dark, written blind in tests/acceptance/1425. The
-# rest of the suite is in vitest there. No harness, as above.
-[[test]]
-name = "acceptance_1425"
-path = "../../tests/acceptance/1425/app/panels.rs"
-harness = false
-
-# Issue #1425 AC3, redrafted blind in tests/acceptance/1425/ac3-redraft: a component off the panel catalog is
-# refused at pack check and at load, and every catalog name renders in light and dark. No harness, as above.
-[[test]]
-name = "acceptance_1425_ac3"
-path = "../../tests/acceptance/1425/ac3-redraft/ac3.rs"
-harness = false
-
-# Issue #1847: a panel's imports refused whatever way their name is spelled, at pack check and at load, written blind
-# in tests/acceptance/1847. No harness, as above.
-[[test]]
-name = "acceptance_1847"
-path = "../../tests/acceptance/1847/imports.rs"
-harness = false
-
-# Issue #1454: the refused panel's blind redraft, which needs no window. AppKit needs the main thread, so no libtest harness.
-[[test]]
-name = "acceptance_1454_panel_redraft"
-path = "../../tests/acceptance/1454/panel-redraft/app/refused.rs"
-harness = false
-
 # Issue #1550: the probe its acceptance tests run chrome's wrapper through (tests/acceptance/1550/README.md).
 [[example]]
 name = "acceptance_1550_probe"
@@ -239,14 +196,27 @@ path = "../../tests/acceptance/1550/redraft/probe.rs"
 name = "acceptance_2660_terminal"
 path = "../../tests/acceptance/2660/terminal.rs"
 
-# Issue #3233: the pack check, the load and a panel driven by key, read for tests/acceptance/3233, written blind.
-# A probe that judges nothing: panels.test.ts runs it by name and judges what it wrote, so a workspace run leaves
-# it. No harness: AppKit wants the main thread.
+# Issue #4375's blind redrafts of the suites that loaded panels through gpui-shell or deep-panel-host: the panel now runs
+# in the app's process, in deep-panel-runtime. No harness, as above.
 [[test]]
-name = "acceptance_3233"
-path = "../../tests/acceptance/3233/app/probe.rs"
+name = "acceptance_1425_redraft_4375"
+path = "../../tests/acceptance/1425-redraft-4375/panels.rs"
 harness = false
-test = false
+
+[[test]]
+name = "acceptance_1620_redraft_4375"
+path = "../../tests/acceptance/1620-redraft-4375/planted_loader.rs"
+harness = false
+
+[[test]]
+name = "acceptance_1847_redraft_4375"
+path = "../../tests/acceptance/1847-redraft-4375/imports.rs"
+harness = false
+
+[[test]]
+name = "acceptance_326_redraft_4375_subscription"
+path = "../../tests/acceptance/326-redraft-4375/subscription.rs"
+harness = false
 
 [[test]]
 name = "acceptance_1584_app"

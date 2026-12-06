@@ -337,6 +337,7 @@ impl After for Shared {
             order: 0,
             reads: vec!["slot"],
             writes: vec!["slot"],
+            keeps: Vec::new(),
             resolution: Resolution::Full,
             ns_per_px,
             determinism: Determinism::SameMachine,

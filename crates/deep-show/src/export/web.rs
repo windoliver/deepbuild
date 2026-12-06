@@ -439,7 +439,56 @@ fn gpu_needs(doc: &Value, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Value {
     } else {
         vec![]
     };
-    json!({"features": features, "any_of": any_of, "limits": {}})
+    json!({"features": features, "any_of": any_of, "limits": operator_limits(doc)})
+}
+
+fn operator_limits(doc: &Value) -> Map<String, Value> {
+    use deep_scene3d_render::{
+        fragment_bindings, FragmentBindings, SCENE_FRAGMENT_SAMPLED_TEXTURES,
+        SCENE_FRAGMENT_STORAGE_BUFFERS,
+    };
+    let items = doc["items"].as_object();
+    let named = |id: &str| items.and_then(|i| i.get(id));
+    let mut most = FragmentBindings {
+        sampled_textures: SCENE_FRAGMENT_SAMPLED_TEXTURES,
+        storage_buffers: SCENE_FRAGMENT_STORAGE_BUFFERS,
+    };
+    let mut limits = Map::new();
+    for (_, i) in items
+        .into_iter()
+        .flatten()
+        .filter(|(_, i)| i["kind"] == "material@1")
+    {
+        let Some((id, item)) = i["params"]["op"]
+            .as_str()
+            .and_then(|id| Some((id, named(id)?)))
+        else {
+            continue;
+        };
+        let op = deep_canvas_scene3d::scene::SolidOp {
+            id: id.to_string(),
+            item: std::sync::Arc::new(item.clone()),
+            t: 0.0,
+            doc_seed: 0,
+        };
+        if let Some(b) = fragment_bindings(&op) {
+            if b.sampled_textures > most.sampled_textures {
+                most.sampled_textures = b.sampled_textures;
+                limits.insert(
+                    "maxSampledTexturesPerShaderStage".into(),
+                    json!(b.sampled_textures),
+                );
+            }
+            if b.storage_buffers > most.storage_buffers {
+                most.storage_buffers = b.storage_buffers;
+                limits.insert(
+                    "maxStorageBuffersPerShaderStage".into(),
+                    json!(b.storage_buffers),
+                );
+            }
+        }
+    }
+    limits
 }
 
 /// A map's size and whether it can become a block format: a KTX2 map of whole 4 × 4 blocks with
@@ -547,7 +596,7 @@ fn index_html(
 <meta http-equiv=\"Content-Security-Policy\" content=\"{policy}\">\n<meta name=\"referrer\" content=\"no-referrer\">\n{stamp}{title}\
 <style>html,body{{margin:0;background:#101012;color:#e8e8ec;font:14px system-ui,sans-serif}}deep-player{{display:block;position:relative}}\
 deep-player canvas{{display:block;width:100%;height:auto;max-height:100vh;object-fit:contain}}[data-deep-notice],[data-deep-unstarted],[data-deep-reading]{{margin:8px 12px}}\
-[data-deep-notice=stopped]{{position:absolute;top:12px;left:12px;max-width:560px;margin:0;padding:8px 12px;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}deep-player a{{color:#9db4ff}}\
+[data-deep-notice=stopped],[data-deep-notice=gpu_error]{{position:absolute;top:12px;left:12px;max-width:560px;margin:0;padding:8px 12px;background:#1b1b20;border:1px solid #55555f;border-radius:6px}}deep-player a{{color:#9db4ff}}\
 [data-deep-saves]{{display:flex;gap:8px;margin:8px 12px}}[data-deep-saves] button,[data-deep-saves] select{{font:inherit;color:inherit;background:#232329;border:1px solid #4a4a55;border-radius:6px;padding:4px 10px}}</style>\n\
 <script type=\"importmap\">{map}</script>\n<script type=\"module\" src=\"./{}\" integrity=\"{}\" blocking=\"render\"></script>\n</head>\n<body>\n\
 <deep-player><p data-deep-unstarted>The player hasn't started: the host may have changed its script or served it under the wrong type. <a href=\"./{fallback}\">Open the fallback page</a></p></deep-player>\n{foot}\
@@ -1015,7 +1064,10 @@ impl Hub<'_> {
         let mut fonts = Vec::new();
         for face in deep_text::FACES {
             let ext = face.file.rsplit('.').next();
-            let bytes = shown.face(face.bytes()).map_err(|why| {
+            let whole = face.bytes().ok_or_else(
+                || json!({"outcome": "failed", "code": "font_refused", "file": face.file}),
+            )?;
+            let bytes = shown.face(whole).map_err(|why| {
                 json!({"outcome": "failed", "code": "web.font_subset", "file": face.file, "why": why})
             })?;
             let (_, sha) = files.put(bytes, ext, Map::new());
@@ -1250,5 +1302,64 @@ impl Hub<'_> {
             receipt["share"] = s;
         }
         Ok(receipt)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::gpu_needs;
+    use serde_json::{json, Value};
+
+    fn with_images(images: usize, light: bool) -> Value {
+        let mut inputs = serde_json::Map::new();
+        let mut steps = serde_json::Map::new();
+        steps.insert("uv".into(), json!({"op": "uv0@1", "args": {}}));
+        let mut out = "c".to_string();
+        steps.insert(
+            "c".into(),
+            json!({"op": "const@1", "args": {"value": [1, 0, 1], "type": "vec3"}}),
+        );
+        for k in 0..images {
+            inputs.insert(
+                format!("img{k}"),
+                json!({"type": "texture", "from": {"texture": format!("{k:064x}")}}),
+            );
+            steps.insert(
+                format!("s{k}"),
+                json!({"op": "sample@1", "args": {"tex": format!("img{k}"), "uv": "uv"}}),
+            );
+            steps.insert(
+                format!("r{k}"),
+                json!({"op": "split@1", "args": {"x": format!("s{k}"), "pick": "x"}}),
+            );
+            steps.insert(format!("v{k}"), json!({"op": "compose@1", "args": {"x": format!("r{k}"), "y": format!("r{k}"), "z": format!("r{k}")}}));
+            steps.insert(
+                format!("a{k}"),
+                json!({"op": "add@1", "args": {"a": out, "b": format!("v{k}")}}),
+            );
+            out = format!("a{k}");
+        }
+        let mut op = json!({"kind": "material", "origin": "composed", "about": "images", "inputs": inputs, "steps": steps, "outputs": {"base_color": out}, "cost": {"ns_per_px": 50}});
+        if light {
+            op["light"] = json!({"steps": {"k": {"op": "const@1", "args": {"value": [0.5, 0, 0], "type": "vec3"}}}, "outputs": {"radiance": "k"}});
+        }
+        json!({"items": {
+            "imageop": {"kind": "gpu.material@1", "params": op},
+            "facem": {"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "op": "imageop"}},
+        }})
+    }
+
+    #[test]
+    fn a_bundle_whose_operators_bind_past_webgpus_defaults_asks_for_the_most_any_binds() {
+        let limits = |doc: &Value| gpu_needs(doc, &|_| None)["limits"].clone();
+        assert_eq!(limits(&with_images(0, false)), json!({}));
+        assert_eq!(
+            limits(&with_images(2, false)),
+            json!({"maxSampledTexturesPerShaderStage": 18})
+        );
+        assert_eq!(
+            limits(&with_images(1, true)),
+            json!({"maxSampledTexturesPerShaderStage": 17, "maxStorageBuffersPerShaderStage": 9})
+        );
     }
 }

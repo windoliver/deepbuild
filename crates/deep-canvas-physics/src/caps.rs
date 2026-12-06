@@ -28,6 +28,7 @@ pub struct Caps {
     pub sweep: Sweep,
     /// #2308: whether it scales its own lengths by `solver.length_unit`; else that must be 1.
     pub scales_lengths: bool,
+    pub elliptical_cones: bool,
 }
 
 /// #2239: what a backend's swept collision holds, as data, by body kind as a document writes it.
@@ -69,7 +70,7 @@ impl Sweep {
 /// bodies, a character controller, (#251) a vehicle controller, (#2241) belts, a contact
 /// material's `tangent_speed`, (#2310) articulations, the joints of one tree placed from their
 /// own coordinates, and (#1931) each closed force law by name.
-pub const CLAIMS: [&str; 9] = [
+pub const CLAIMS: [&str; 11] = [
     "ccd",
     "soft_bodies",
     "character_controller",
@@ -79,6 +80,8 @@ pub const CLAIMS: [&str; 9] = [
     "inverse_square",
     "magnetic",
     "lennard_jones",
+    "breakables",
+    "swing_cones",
 ];
 
 /// Rapier 0.36.1 in 3D, as the design pins it.
@@ -105,6 +108,9 @@ pub const RAPIER3D: Caps = Caps {
         "An articulated joint's turning coordinates are damped at 0.1 N·m·s/rad, the engine's own, which no world field sets; a sliding one's aren't.",
         "A body an articulated joint holds moves by its joints' coordinates alone: a velocity written on it, a launch and a poke are refused, and a grab's force moves it.",
         "Two bodies keep their contact points while they have moved less than solver.length_unit ÷ 20 against each other; a pair that touches a kinematic body or a dynamic body a hinge's motor turns finds them anew at every step, and so does a dynamic body thinner than that distance in each step after it has moved a twentieth of its own thinnest extent.",
+        "A pair one of whose contact materials sets friction_static takes its static or its kinetic friction from its two bodies' slip at the step's start, against solver.slip_speed, through the contact hook, so such a pair finds its contacts anew at every step and keeps none of the points a stack of small things rests on, such as five 1 cm cubes at solver.length_unit 0.01; a kinematic body's slip is read from its last step's velocity, and a soft body's contacts take its kinetic friction alone; every other pair is solved as before.",
+        "A cylinder on its side rolls down a slope from 2% slower than a rigid one would, at 60 Hz and 1 substep, to 0.4% faster, across step rates, substeps and cylinder lengths; the cause is not known.",
+        "A ball joint's swing is held inside a circular cone, both swing axes under one limit, so its two swing angles must be equal.",
     ],
     claims: &CLAIMS,
     sweep: Sweep {
@@ -116,6 +122,7 @@ pub const RAPIER3D: Caps = Caps {
         predicts: true,
     },
     scales_lengths: true,
+    elliptical_cones: false,
 };
 
 /// #2098: Rapier 0.36.1 in 2D, which a `dimensions: 2` world runs on, beside `RAPIER3D`.

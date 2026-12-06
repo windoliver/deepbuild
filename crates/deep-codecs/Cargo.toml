@@ -15,11 +15,16 @@ publish = false
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 sha2 = "0.10"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+# #4454: deep-pixels, the workspace's one picture facade, keyed `image` so the code keeps image@0.25's paths.
+image = { package = "deep-pixels", path = "../deep-pixels" }
 # #1488: a still converted at intake is written as a PNG tagged sRGB.
 png = "0.18"
 # Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC in the decode worker.
-basisu_c_sys = { version = "0.9.1", features = ["extra"] }
+# #4380: a pure-Rust port of the reference transcoder, byte for byte the same output, pinned
+# because maps.rs transcodes a UASTC level's rows in bands through its per-block entry; ruzstd
+# (the version it uses) inflates those levels.
+basisu = "=0.1.0"
+ruzstd = { version = "0.7.3", default-features = false }
 # Issue #503: our own audio decoders, pure Rust so the web player builds the same ones for
 # wasm32: MP3, Vorbis and ALAC; AAC-LC and HE-AAC; Opus, a port of the reference decoder's float
 # form, built without std so its math runs through libm, as Opus's output gain does here. FLAC
@@ -39,6 +44,16 @@ deep-catalog = { path = "../deep-catalog" }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "0.2"
+
+# #4380: AV1 off macOS, in software and pure Rust: rav1d decodes (no assembly), rav1e encodes.
+[target.'cfg(not(any(target_os = "macos", target_arch = "wasm32")))'.dependencies]
+libc = "0.2"
+rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
+rav1e = { version = "0.8.1", default-features = false }
+
+[dev-dependencies]
+rav1d = { version = "1.1.0", default-features = false, features = ["bitdepth_8", "bitdepth_16"] }
+rav1e = { version = "0.8.1", default-features = false }
 
 # Issue #1414: the acceptance tests, written blind in tests/acceptance/1414.
 [[test]]
