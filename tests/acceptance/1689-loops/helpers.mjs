@@ -245,10 +245,11 @@ export async function started(hub, s, text) {
   if (prompted.ack === null || prompted.ack?.error !== undefined) throw Error(`BLOCKED: the hub refused ${s.agent}'s UserPromptSubmit: ${shown(hub, prompted)}`);
 }
 
-export async function stoppedAfterAWakeup(hub, s, extra = {}) {
+export async function stoppedAfterAWakeup(hub, s) {
   await started(hub, s, 'Watch the header colour and look again later.');
   const due = s.wakeupScheduled(WAKEUP_SECONDS);
-  const said = await fire(hub, s, 'Stop', { stop_hook_active: false, last_assistant_message: 'I will look again in half an hour.', ...extra });
+  if (!s.prompt) throw Error(`BLOCKED: ${s.agent}'s prompt has no promptId in its transcript to send as the Stop's prompt_id`);
+  const said = await fire(hub, s, 'Stop', { stop_hook_active: false, last_assistant_message: 'I will look again in half an hour.', prompt_id: s.prompt });
   const stop = await recorded(hub, (e) => e.kind === 'agent.stop' && ofSession(e, s), 30_000);
   return { agent: s.agent, due, said, stop, loop: stop?.data?.loop };
 }

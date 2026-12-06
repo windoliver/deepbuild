@@ -7,7 +7,7 @@ test(`${AC2} AC2: a fake adapter with Claude Code's facts and parts has its turn
   const runs = [];
   for (const agent of ['claude-code', FAKES.claudeCopy.name]) {
     const s = claudeShaped(hub, agent);
-    runs.push(await stoppedAfterAWakeup(hub, s, { prompt_id: s.prompt }));
+    runs.push(await stoppedAfterAWakeup(hub, s));
   }
   const [claude, fake] = runs;
   t.diagnostic(shown(hub, runs));
@@ -21,7 +21,7 @@ test(`${AC2} AC2: a fake adapter with Claude Code's facts and parts has its turn
 test(`${AC2} AC2: a fake adapter with Codex's facts and parts has no loop read from a promptId turn at its stop, as on the base`, async (t) => {
   const hub = await startHub(t);
   const s = codexShapedBesideClaude(hub, FAKES.codexCopy.name);
-  const run = await stoppedAfterAWakeup(hub, s, { prompt_id: s.prompt });
+  const run = await stoppedAfterAWakeup(hub, s);
   t.diagnostic(shown(hub, run));
   assert.equal(run.said.ack?.error, undefined, `the hub refused ${run.agent}'s Stop: ${shown(hub, run.said)}`);
   assert.ok(run.stop, `the fake adapter ${FAKES.codexCopy.name}'s Stop was not recorded as an agent.stop within 30 s: ${shown(hub, run)}`);
