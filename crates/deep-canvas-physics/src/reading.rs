@@ -87,12 +87,17 @@ fn length(v: &[f64]) -> f64 {
     ops::sqrt(v.iter().map(|x| x * x).sum())
 }
 
-pub fn contact_force(pushes: &[Push], with: &[String], rate: f64) -> f64 {
+pub fn pushed(read: Read, pushes: &[Push], with: &[String], rate: f64, substeps: f64) -> f64 {
+    let (part, per): (fn(&Push) -> [f64; 3], f64) = match read {
+        Read::ContactFriction => (|p| p.friction, rate * substeps),
+        _ => (|p| p.impulse, rate),
+    };
     let mut sum = [0.0; 3];
     for p in pushes.iter().filter(|p| with.contains(&p.with)) {
-        (0..3).for_each(|i| sum[i] += p.impulse[i]);
+        let v = part(p);
+        (0..3).for_each(|i| sum[i] += v[i]);
     }
-    ops::sqrt(sum.iter().map(|x| x * x).sum()) * rate
+    length(&sum) * per
 }
 
 /// What `read` reads of `from` in `s`: one number or one vector; an angle its rotation
@@ -124,7 +129,10 @@ fn raw(
         Read::Mass => vec![body()?.mass],
         Read::Energy => vec![body()?.energy],
         Read::ContactCount => vec![f64::from(body()?.contacts)],
-        Read::ContactForce => vec![contact_force(&body()?.pushes, with, w.step_rate)],
+        Read::ContactForce | Read::ContactFriction => {
+            let substeps = f64::from(w.substeps);
+            vec![pushed(read, &body()?.pushes, with, w.step_rate, substeps)]
+        }
         Read::JointCoordinate => vec![joint()?.coordinate.unwrap_or(0.0)],
         Read::JointVelocity => vec![joint()?.velocity.unwrap_or(0.0)],
         Read::JointForce => vec![joint()?.force, joint()?.torque],

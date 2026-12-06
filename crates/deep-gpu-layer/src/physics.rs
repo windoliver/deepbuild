@@ -15,7 +15,7 @@ use deep_canvas_physics::written;
 use deep_physics_rapier::runner::Run;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Bakes each world `doc` lists, with its track from `tracks` (#251), into the arrays its
 /// `<body>#*` outputs and skins write and the channels its outputs to item paths write; a world
@@ -24,10 +24,11 @@ use std::path::PathBuf;
 pub(crate) fn bake(
     doc: &mut Value,
     tracks: &Value,
-    assets: &BTreeMap<String, PathBuf>,
-) -> Result<(), Value> {
+    assets: &mut BTreeMap<String, PathBuf>,
+    evidence: Option<&Path>,
+) -> Result<Map<String, Value>, Value> {
     let Some(worlds) = doc.get("worlds").and_then(Value::as_object).cloned() else {
-        return Ok(());
+        return Ok(Map::new());
     };
     let span = doc.pointer("/transport/span").cloned().unwrap_or(json!(0));
     let span = deep_canvas::document::duration(doc, &span)
@@ -38,24 +39,34 @@ pub(crate) fn bake(
         .cloned()
         .unwrap_or(json!([60, 1]));
     let run = Run::new(None).expect("the unplanted runner");
-    let (mut arrays, mut channels) = (Map::new(), Map::new());
+    let (mut arrays, mut channels, mut drawn) = (Map::new(), Map::new(), Map::new());
     // #449: each world's occurrence list, as the column view reads it, for particles' bursts.
     let mut lists = Map::new();
-    let read = |sha: &str| std::fs::read(assets.get(sha)?).ok();
-    let scene = deep_physics_rapier::source::sourced(doc, &read);
+    let read = |sha: &str| match assets.get(sha) {
+        Some(path) => std::fs::read(path).ok(),
+        None => deep_physics_rapier::source::stored(evidence?, sha),
+    };
+    let mut scene = deep_physics_rapier::source::sourced(doc, &read).into_owned();
     for (id, world) in &worlds {
-        let w = deep_physics_rapier::bound::expand(Some(&scene), world)
+        scene["worlds"][id] = deep_physics_rapier::breakable::inlined(world, &read).into_owned();
+    }
+    for id in worlds.keys() {
+        let w = deep_physics_rapier::bound::expand(Some(&scene), &scene["worlds"][id])
             .and_then(|d| check(&d, &RAPIER3D, &TABLE))
             .map_err(|e| {
                 let issues: Vec<Value> = e.iter().map(|r| json!({"code": r.code, "path": r.path, "what": r.what})).collect();
                 json!({"code": "physics_refused", "reason": format!("worlds/{id}"), "issues": issues})
             })?;
         let step = step_flicks(&w);
-        let mut call = json!({"call": "bake", "scene": &*scene, "world": id, "steps": (span + step - 1) / step, "frame_rate": rate});
+        let mut call = json!({"call": "bake", "scene": &scene, "world": id, "steps": (span + step - 1) / step, "frame_rate": rate});
         if let Some(track) = tracks.get(id) {
             call["track"] = track.clone();
         }
-        let (soft, posed) = written::kept(&w, doc);
+        let (soft, mut posed) = written::kept(&w, doc);
+        for (bid, b) in &w.breakables {
+            let pool = (b.max_active as usize).min(b.fracture.pieces.len());
+            posed.extend((0..=pool).map(|k| deep_physics_rapier::breakable::slot_name(bid, k)));
+        }
         (call["read"], call["poses"]) = (json!(soft), json!(posed));
         let (reply, poses) = run.answer_posed(&call).unwrap_or_default();
         if reply["ok"] != json!(true) {
@@ -88,6 +99,17 @@ pub(crate) fn bake(
             &w,
             &reply["particles"],
         ));
+        let mut items = doc["items"].as_object().cloned().unwrap_or_default();
+        let shown = deep_physics_rapier::channels::breakables(id, &w, &reply, &poses, &frames, &mut items, &mut channels);
+        for sha in w.breakables.values().filter_map(|b| b.fracture.source.as_ref()) {
+            if let (Some(root), false) = (evidence, assets.contains_key(sha)) {
+                assets.insert(sha.clone(), root.join(&sha[..2]).join(&sha[2..]));
+            }
+        }
+        if !shown.is_empty() {
+            doc["items"] = Value::Object(items);
+            drawn.extend(shown);
+        }
         let rows = reply["occurrences"].as_array().cloned().unwrap_or_default();
         lists.insert(format!("{id}.occurrences"), json!(timed(&rows, &w)));
     }
@@ -102,5 +124,18 @@ pub(crate) fn bake(
             }
         }
     }
-    Ok(())
+    Ok(drawn)
+}
+
+pub(crate) fn report(drawn: &Map<String, Value>, t: i64, frame: &mut Map<String, Value>) {
+    let mut out = Map::new();
+    for (name, d) in drawn {
+        let k = t / d["step"].as_i64().unwrap_or(1).max(1);
+        let pieces = d["states"].get(k as usize).and_then(Value::as_bool) == Some(true);
+        let draws = if pieces { d["pieces"].clone() } else { json!(1) };
+        out.insert(name.clone(), json!({"drawn": if pieces { "pieces" } else { "source" }, "draws": draws}));
+    }
+    if !out.is_empty() {
+        frame.insert("breakables".into(), Value::Object(out));
+    }
 }
