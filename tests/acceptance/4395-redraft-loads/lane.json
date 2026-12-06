@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs times inbox.read and sessions.read on a hub over a 30-day record of 100,000 events against 2 ms at p95 on a reference Mac, reading each run's idle cores and load, so a suite beside it would take the cores it times; plans.test.mjs starts its own hub on its own record", "timed": ["budget.test.mjs"], "slow": [] }

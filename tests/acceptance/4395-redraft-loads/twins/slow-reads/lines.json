@@ -1,0 +1,24 @@
+{
+  "packages/hub/src/human-answers.ts": [
+    {
+      "find": [
+        "  async inbox(params: Obj = {}, person?: string): Promise<Obj> {"
+      ],
+      "wrong": [
+        "  async inbox(params: Obj = {}, person?: string): Promise<Obj> {",
+        "    const spinUntil = performance.now() + 5; while (performance.now() < spinUntil);"
+      ]
+    }
+  ],
+  "packages/hub/src/session-state.ts": [
+    {
+      "find": [
+        "  async sessionRows(seen = '', params: Obj = {}): Promise<Obj> {"
+      ],
+      "wrong": [
+        "  async sessionRows(seen = '', params: Obj = {}): Promise<Obj> {",
+        "    const spinUntil = performance.now() + 5; while (performance.now() < spinUntil);"
+      ]
+    }
+  ]
+}
