@@ -124,7 +124,7 @@ export type TestBackend =
   | 'friction_average' | 'no_joint_limits' | 'restitution_min' | 'drops_cap' | 'query_ignores_groups'
   | 'rapier_caps' | 'no_soft_bodies' | 'loose_tolerance';
 /** This suite's planted names (`deep-physics --planted <name>`), each one criterion's wrong program. */
-export type Planted = 'kit_runs_excluded' | 'kit_admits_unfixtured' | 'pair_filter_default' | 'swept_collision_off' | 'recipe_leaves_ccd_off';
+export type Planted = 'kit_runs_excluded' | 'kit_admits_unfixtured' | 'kit_without_soft_body_fixtures' | 'pair_filter_default' | 'swept_collision_off' | 'recipe_leaves_ccd_off';
 export interface Runner { backend?: TestBackend; planted?: Planted; build?: PhysicsBuild }
 
 function readReplies(status: number | null, stdout: string, stderr: string, calls: JsonObject[], what: string): JsonObject[] {

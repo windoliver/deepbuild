@@ -51,6 +51,7 @@ mod host;
 use deep_groups_render::indexed;
 mod insets;
 mod interp_suite;
+mod kept;
 mod levels;
 mod live;
 mod liveview;
@@ -134,6 +135,7 @@ pub enum Planted {
     /// feature sets in use at t = 0; only each variant set's default option's fused chain; only
     /// the pipelines that draw into the view.
     WarmsInUseAtT0,
+    KeepsUnreadDepth,
     FusesDefaultOptions,
     WarmsViewOnly,
     /// #431's wrong programs (tests/acceptance/431/README.md: Planted programs).
@@ -464,6 +466,8 @@ pub enum Planted {
     IesPeakNormalized,
     CascadeUnsnapped,
     CascadeFilterInTexels,
+    SunShadowAcne,
+    SunShadowDroppedAtGrazing,
     CascadeNoPenumbraReach,
     LocalMapIgnoresT,
     LocalMapRekeysOnAnyT,
@@ -712,6 +716,7 @@ impl Planted {
     fn parse(name: &str) -> Option<Planted> {
         Some(match name {
             "warms_in_use_at_t0" => Planted::WarmsInUseAtT0,
+            "keeps_unread_depth" => Planted::KeepsUnreadDepth,
             "fuses_default_options" => Planted::FusesDefaultOptions,
             "warms_view_only" => Planted::WarmsViewOnly,
             "velocity_from_previous_frame" => Planted::VelocityFromPreviousFrame,
@@ -983,6 +988,8 @@ impl Planted {
             "ies_peak_normalized" => Planted::IesPeakNormalized,
             "cascade_unsnapped" => Planted::CascadeUnsnapped,
             "cascade_filter_in_texels" => Planted::CascadeFilterInTexels,
+            "sun_shadow_acne" => Planted::SunShadowAcne,
+            "sun_shadow_dropped_at_grazing" => Planted::SunShadowDroppedAtGrazing,
             "cascade_no_penumbra_reach" => Planted::CascadeNoPenumbraReach,
             "local_map_ignores_t" => Planted::LocalMapIgnoresT,
             "local_map_rekeys_on_any_t" => Planted::LocalMapRekeysOnAnyT,
@@ -1109,7 +1116,10 @@ impl Planted {
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
                         .chain(deep_scene3d_render::air::PLANTED)
+                        .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
+                        .chain(deep_scene3d_render::volumes::PLANTED)
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(worker::PLANTED)

@@ -77,6 +77,9 @@ pub(crate) struct Args {
     pub(crate) environment: bool,
     pub(crate) probes: bool,
     pub(crate) probe_points: Option<Vec<[f64; 2]>>,
+    pub(crate) volumes: bool,
+    pub(crate) fog_points: Option<Vec<[f64; 2]>>,
+    pub(crate) effects_off: bool,
     pub(crate) overlays: bool,
     pub(crate) masks: bool,
     pub(crate) export: bool,
@@ -136,6 +139,7 @@ pub(crate) struct Prepared {
     pub(crate) operators: Value,
     pub(crate) shown: Vec<Shown>,
     pub(crate) bakes: crate::probes::Bakes,
+    pub(crate) breakables: Map<String, Value>,
 }
 
 pub(crate) struct Shown {
@@ -584,6 +588,14 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         environment: call["environment"].as_bool().unwrap_or(false),
         probes: call["probes"].as_bool().unwrap_or(false),
         probe_points: pixels_of(call, "probe_points")?,
+        volumes: call["volumes"].as_bool().unwrap_or(false),
+        fog_points: pixels_of(call, "fog_points")?,
+        effects_off: match call["rung"].as_str() {
+            None => false,
+            Some(name) => !deep_gpu::meter::Rung::parse(name)
+                .ok_or_else(|| refused("bad_input", "rung is one of the ladder's rungs"))?
+                .effects(),
+        },
         overlays: call["overlays"].as_bool().unwrap_or(false),
         masks: call["masks"].as_bool().unwrap_or(false),
         export,
@@ -971,7 +983,8 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
         return Err(json!({"code": "refused", "issues": broken}));
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
-    crate::physics::bake(&mut args.doc, &call["tracks"], &args.assets)?;
+    let evidence = call["evidence"].as_str().map(std::path::Path::new);
+    let breakables = crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
     let operators = crate::particles::refuse(app, call, &mut args.doc)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
@@ -989,6 +1002,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
         operators,
         shown,
         bakes,
+        breakables,
     };
     let played = view3d::play(app, out, prepared, sub).map_err(Value::from)?;
     let mut reply = played.reply();

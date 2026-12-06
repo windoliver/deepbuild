@@ -2378,6 +2378,7 @@ dependencies = [
  "deep-canvas-scene3d",
  "deep-cpu-time",
  "deep-fonts",
+ "miniz_oxide 0.9.1",
  "rapier2d",
  "rapier3d",
  "serde_json",

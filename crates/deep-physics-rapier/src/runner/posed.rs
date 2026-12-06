@@ -68,7 +68,8 @@ impl Run {
                                "step_hashes": t.step_hashes, "outputs": record["outputs"],
                                "occurrences": record["occurrences"],
                                "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});
-        if with_checkpoints {
+        super::breaking::reply(&mut reply, &t);
+        if with_checkpoints || dir.is_some() {
             reply["checkpoints"] = record["checkpoints"].clone();
         }
         let poses = std::mem::take(&mut t.poses);

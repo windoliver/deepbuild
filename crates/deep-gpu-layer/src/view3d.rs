@@ -53,6 +53,7 @@ pub(crate) fn play(
         operators,
         shown,
         mut bakes,
+        breakables,
     } = prep;
     // #463: a look's operator finish over a render's bytes (BGRA), status boxes kept, its GPU
     // time added to the frame's.
@@ -135,7 +136,7 @@ pub(crate) fn play(
     if args.cull_on_cpu {
         session3::cull_on_cpu(app);
     }
-    session3::set_occlusion(app, !args.occlusion_off);
+    session3::set_switches(app, !args.occlusion_off, !args.effects_off);
     // The core targets the document's operators read, built only then (#431); the planted core
     // builds both for every frame.
     let builds_all = app.planted == Some(Planted::BuildsUnreadTargets);
@@ -1520,6 +1521,7 @@ pub(crate) fn play(
                 });
             }
             row.put("frame", n);
+            row.breakables(&breakables, t);
             row.put("settled", settled);
             let fx2 = fx.clone();
             let carried = app.worker.run(move |_| {

@@ -735,5 +735,22 @@
       "answer": "same",
       "held_by": "document.determinism"
     }
+  },
+  "volume@1": {
+    "section": "Volume `volume@1`",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
   }
 }
