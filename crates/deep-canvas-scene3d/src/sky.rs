@@ -106,6 +106,7 @@ pub struct Sky {
     pub atmosphere: Option<crate::atmosphere::Atmosphere>,
     pub air_sun: Option<AirSun>,
     pub shafts: Option<Shafts>,
+    pub froxels: Option<crate::volume::Froxels>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -478,6 +479,7 @@ pub fn parse(
             None => None,
             Some(v) => shafts(v, &bad)?,
         },
+        froxels: crate::volume::froxels(params.get("froxels"), &path)?,
     };
     // A video's frames can't be blurred or laid on a ground, and a ground needs a background
     // that shows the environment; each refused naming its field.
@@ -489,7 +491,10 @@ pub fn parse(
     }
     // The froxel grid (#175) scatters light rather than mixing in a color, so it can't take
     // background fog (#426): refused naming the sky's fog.
-    if sky.fog == Fog::Background && params.get("froxels").is_some_and(|v| !v.is_null()) {
+    if sky.fog == Fog::Background
+        && sky.froxels.is_some()
+        && planted != Some(crate::volume::PLANTED_BACKGROUND_FOG)
+    {
         return Err(bad("fog"));
     }
     if matches!(sky.background, Background::Environment) && sky.environment.is_none() {

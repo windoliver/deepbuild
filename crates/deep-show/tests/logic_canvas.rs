@@ -476,3 +476,91 @@ fn deep_query_answers_a_programs_source_and_receipts_and_deep_kinds_lists_source
     let kinds = entry["check_kinds"].as_array().expect("check_kinds");
     assert!(kinds.contains(&json!("logic.provenance")), "{kinds:?}");
 }
+
+fn git(repo: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(repo)
+        .args(args)
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("HOME", repo)
+        .env("GIT_AUTHOR_NAME", "fixture")
+        .env("GIT_AUTHOR_EMAIL", "fixture@example.invalid")
+        .env("GIT_COMMITTER_NAME", "fixture")
+        .env("GIT_COMMITTER_EMAIL", "fixture@example.invalid")
+        .output()
+        .expect("git runs");
+    assert!(out.status.success(), "git {args:?}: {out:?}");
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+#[test]
+fn an_invalid_logic_provenance_row_carries_the_checks_report() {
+    let (root, sha) = store("provenance-invalid", COUNTER);
+    let (home, repo) = (root.join("home"), root.join("claim"));
+    std::fs::create_dir_all(repo.join("src")).expect("the claim's repo");
+    for (path, text) in [
+        ("Cargo.toml", "[package]\nname = \"counter\"\n"),
+        ("src/lib.rs", "pub fn step() {}\n"),
+        ("Cargo.lock", "version = 4\n"),
+    ] {
+        std::fs::write(repo.join(path), text).expect("a source file");
+    }
+    git(&repo, &["init", "-q", "-b", "main"]);
+    git(&repo, &["add", "."]);
+    git(&repo, &["commit", "-q", "-m", "counter"]);
+    let commit = git(&repo, &["rev-parse", "HEAD"]);
+    let source = json!({"paths": ["Cargo.toml", "src/lib.rs"], "build": {"toolchain": "rust@1.99.1",
+        "lockfile": "Cargo.lock", "target": "wasm32-unknown-unknown", "command": ["cargo", "build", "--release"]}});
+    let repo_text = repo.to_str().expect("a UTF-8 path");
+    let key =
+        deep_logic::provenance::build_key(&source, repo_text, &commit).expect("the build key");
+    let rebuilds = home.join(".deepbuild").join("rebuilds").join(&key);
+    std::fs::create_dir_all(&rebuilds).expect("the runner's store");
+    std::fs::write(
+        home.join(".deepbuild").join("rebuild-hosts.json"),
+        r#"{"hosts": ["macos-arm64", "linux-x86_64"]}"#,
+    )
+    .expect("the hosts");
+    for (os, arch) in [("macos", "aarch64"), ("linux", "x86_64")] {
+        let receipt = json!({"item": "counter", "commit": commit, "build_key": key, "module": sha, "host": {"os": os, "arch": arch}});
+        std::fs::write(rebuilds.join(format!("{os}.json")), receipt.to_string())
+            .expect("a receipt");
+    }
+    let doc = board(
+        json!({"counter": {"id": "counter", "kind": "logic@1", "name": "Counter", "order": "a1", "params": {
+            "program": sha, "step_rate": 60, "writes": {"steps": {"type": "i32"}}, "source": source}}}),
+        json!({}),
+    );
+    let check = json!({"kind": "logic.provenance", "receipts": [{"build_key": "f".repeat(64), "module": sha}]});
+    let scenario = json!({
+        "evidence": root,
+        "sessions": {"sess-alpha": {"thread": "thread-alpha", "name": "Alpha", "process": {"pid": 4100, "start": 1000}}},
+        "processes": [{"pid": 1, "ppid": 0, "start": 0}, {"pid": 3000, "ppid": 1, "start": 100}, {"pid": 4100, "ppid": 3000, "start": 1000}],
+        "panels": {"main": {"rect": [0, 0, 800, 600]}},
+        "docs": {DOC: {"panel": "main"}},
+        "claims": {"claim:c1": {"session": "sess-alpha", "deliverables": [DOC], "requirements": [{"id": "req:r1", "check": check}], "repo": repo_text, "commit": commit}},
+        "calls": [
+            {"call": "deep_show", "session": "sess-alpha", "doc": DOC, "document": doc, "include": ["issues"]},
+            {"call": "verdict", "claim": "claim:c1"},
+        ],
+    });
+    let mut child = Command::new(env!("CARGO_BIN_EXE_deep-show"))
+        .arg("run")
+        .env("HOME", &home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("deep-show runs");
+    writeln!(child.stdin.take().expect("stdin"), "{scenario}").expect("written");
+    let out = child.wait_with_output().expect("deep-show answers");
+    std::fs::remove_dir_all(&root).ok();
+    let answer: Value = serde_json::from_slice(&out.stdout).expect("one JSON answer");
+    let row = &answer["replies"][1]["requirements"][0];
+    assert_eq!(row["result"], "INVALID", "{answer}");
+    let report = &row["results"][0];
+    assert_eq!(report["verdict"], "INVALID", "{row}");
+    assert_eq!(report["refusals"][0]["rule"], "carried_receipt", "{row}");
+    assert_eq!(report["failures"], json!([]), "{row}");
+    assert_eq!(report["ask"], Value::Null, "{row}");
+}

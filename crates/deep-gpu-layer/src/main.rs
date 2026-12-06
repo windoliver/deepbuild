@@ -152,6 +152,8 @@ pub enum Planted {
     /// group whose blend is multiply as screen.
     InstancedSkipsVelocity,
     GpuLayerMultiplyAsScreen,
+    VelocityTargetFourF32,
+    VelocityTarget8bit,
     /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
     LightSumClamped,
     ExposureAfterToneMap,
@@ -728,6 +730,8 @@ impl Planted {
             "period_first_octave" => Planted::PeriodFirstOctave,
             "voronoi_trig_hash" => Planted::VoronoiTrigHash,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
+            "velocity_target_four_f32" => Planted::VelocityTargetFourF32,
+            "velocity_target_8bit" => Planted::VelocityTarget8bit,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
             "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
@@ -1116,7 +1120,10 @@ impl Planted {
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
                         .chain(deep_scene3d_render::air::PLANTED)
+                        .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
+                        .chain(deep_scene3d_render::volumes::PLANTED)
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(worker::PLANTED)

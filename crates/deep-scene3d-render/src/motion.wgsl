@@ -10,8 +10,6 @@ struct U {
     // alone: clip at t − s/2 and t + s/2 of a frame point at t's depth 0.
     sky_o: mat4x4<f32>,
     sky_c: mat4x4<f32>,
-    // The view's forward axis and −forward·eye: a world point's view depth.
-    fwd: vec4<f32>,
     // Width, height, taps, the travel cap in px.
     size: vec4<f32>,
     // Tile px, tiles across, tiles down.
@@ -20,12 +18,13 @@ struct U {
 
 @group(0) @binding(0) var<uniform> u: U;
 @group(0) @binding(1) var vel: texture_2d<f32>;
-@group(0) @binding(2) var tiles_out: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(2) var tiles_out: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(3) var tiles_in: texture_2d<f32>;
-@group(0) @binding(4) var near_out: texture_storage_2d<rgba32float, write>;
+@group(0) @binding(4) var near_out: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(5) var near_in: texture_2d<f32>;
 @group(0) @binding(6) var lin: texture_2d<f32>;
 @group(0) @binding(7) var out: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(8) var depth: texture_depth_2d;
 
 struct In {
     @location(0) p_t: vec3<f32>,
@@ -46,7 +45,6 @@ struct Out {
     @builtin(position) pos: vec4<f32>,
     @location(0) o: vec4<f32>,
     @location(1) c: vec4<f32>,
-    @location(2) z: f32,
 }
 
 fn place(r0: vec4<f32>, r1: vec4<f32>, r2: vec4<f32>, p: vec3<f32>) -> vec4<f32> {
@@ -61,7 +59,6 @@ fn vs(i: In) -> Out {
     o.pos = u.clip_t * wt;
     o.o = u.clip_o * place(i.o0, i.o1, i.o2, i.p_o);
     o.c = u.clip_c * place(i.c0, i.c1, i.c2, i.p_c);
-    o.z = dot(u.fwd.xyz, wt.xyz) + u.fwd.w;
     return o;
 }
 
@@ -70,7 +67,8 @@ fn to_px(c: vec4<f32>) -> vec2<f32> {
     return vec2<f32>((n.x * 0.5 + 0.5) * u.size.x, (0.5 - n.y * 0.5) * u.size.y);
 }
 
-// rg: the pixel's travel over the shutter in px, capped; b: its view depth; a: 1 where drawn.
+// The pixel's travel over the shutter in px, capped; its depth and coverage are the pass's own
+// depth target's.
 @fragment
 fn fs(i: Out) -> @location(0) vec4<f32> {
     var v = to_px(i.c) - to_px(i.o);
@@ -78,7 +76,7 @@ fn fs(i: Out) -> @location(0) vec4<f32> {
     if (l > u.size.w) {
         v = v * (u.size.w / l);
     }
-    return vec4<f32>(v, i.z, 1.0);
+    return vec4<f32>(v, 0.0, 0.0);
 }
 
 // The core's velocity target (#431): the pixel's travel over the shutter in px, uncapped, for an
@@ -88,12 +86,12 @@ fn fs_target(i: Out) -> @location(0) vec4<f32> {
     return vec4<f32>(to_px(i.c) - to_px(i.o), 0.0, 1.0);
 }
 
-// A pixel's travel, view depth and coverage; where nothing drew, the background's travel under
-// the camera's move, far away and uncovered.
+// A pixel's travel, its distance (the negated reversed depth, greater farther) and coverage;
+// where nothing drew, the background's travel under the camera's move, far away and uncovered.
 fn vel_at(p: vec2<i32>) -> vec4<f32> {
-    let t = textureLoad(vel, p, 0);
-    if (t.w > 0.0) {
-        return t;
+    let d = textureLoad(depth, p, 0);
+    if (d > 0.0) {
+        return vec4<f32>(textureLoad(vel, p, 0).xy, -d, 1.0);
     }
     let ndc = vec4<f32>((f32(p.x) + 0.5) / u.size.x * 2.0 - 1.0, 1.0 - (f32(p.y) + 0.5) / u.size.y * 2.0, 0.0, 1.0);
     let o = u.sky_o * ndc;

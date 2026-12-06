@@ -269,6 +269,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         tints,
         covers,
         volumes,
+        media,
         stroked,
         pictures,
         projected,
@@ -316,6 +317,7 @@ fn same_but_layers(a: &Scene, b: &Scene) -> bool {
         && *tints == b.tints
         && *covers == b.covers
         && *volumes == b.volumes
+        && *media == b.media
         && *stroked == b.stroked
         && *pictures == b.pictures
         && *projected == b.projected

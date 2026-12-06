@@ -91,6 +91,51 @@ impl Renderer {
                     ));
                 }
             }
+            if kind_mask {
+                let maps_layout =
+                    device
+                        .device
+                        .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                            label: Some("scene3d.shadow_mask_maps"),
+                            bind_group_layouts: &[
+                                Some(&self.frame_layout),
+                                None,
+                                None,
+                                Some(&self.maps.layout),
+                            ],
+                            immediate_size: 0,
+                        });
+                let fs = ["shadow_mask_map_fs", "local_shadow_mask_map_fs"];
+                for (k, slot) in self.shadow.mask_maps.iter_mut().enumerate() {
+                    if wanted[k] && slot.is_none() {
+                        *slot = Some(shadow_pipeline(
+                            &device.device,
+                            "scene3d.shadow_mask_maps",
+                            &maps_layout,
+                            module,
+                            ("mesh_vs", &mesh_buffers()),
+                            fs[k],
+                        ));
+                    }
+                }
+            }
+            let slots = if kind_mask {
+                &mut self.shadow.mask
+            } else {
+                &mut self.shadow.pipeline
+            };
+            for (k, slot) in slots.iter_mut().enumerate() {
+                if wanted[k] && slot.is_none() {
+                    *slot = Some(shadow_pipeline(
+                        &device.device,
+                        name,
+                        layout,
+                        module,
+                        ("mesh_vs", &mesh_buffers()),
+                        fs[k],
+                    ));
+                }
+            }
             let mut sets: Vec<&str> = casters.iter().map(|s| created::caster_set(s)).collect();
             sets.sort_unstable();
             sets.dedup();

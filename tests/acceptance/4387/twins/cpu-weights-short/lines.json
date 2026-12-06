@@ -1,0 +1,20 @@
+{
+  "crates/deep-canvas-effects/src/interp.rs": [
+    {
+      "find": [
+        "                .map(Image::half)"
+      ],
+      "wrong": [
+        "                .map(|m| {",
+        "                    let mut out = m.half();",
+        "                    for p in out.px.iter_mut() {",
+        "                        for v in p.iter_mut() {",
+        "                            *v *= 0.99;",
+        "                        }",
+        "                    }",
+        "                    out",
+        "                })"
+      ]
+    }
+  ]
+}
