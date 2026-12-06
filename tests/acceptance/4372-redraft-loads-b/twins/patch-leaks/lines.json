@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/shared/calls.rs": [
+    {
+      "find": ["        let started = Instant::now();", "        let outcome = self.check_patch(call, checked, &mut reply);"],
+      "wrong": ["        let started = Instant::now();", "        std::mem::forget(vec![1u8; 1 << 16]);", "        let outcome = self.check_patch(call, checked, &mut reply);"]
+    }
+  ]
+}

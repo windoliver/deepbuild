@@ -1,0 +1,8 @@
+{
+  "crates/deep-show/src/shared/calls.rs": [
+    {
+      "find": ["        let started = Instant::now();", "        let outcome = self.check_patch(call, checked, &mut reply);"],
+      "wrong": ["        let started = Instant::now();", "        while started.elapsed() < std::time::Duration::from_millis(2) {}", "        let outcome = self.check_patch(call, checked, &mut reply);"]
+    }
+  ]
+}

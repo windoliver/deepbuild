@@ -1,0 +1,8 @@
+{
+  "crates/deep-play/src/worlds.rs": [
+    {
+      "find": [") -> Result<(), Box<Issue>> {"],
+      "wrong": [") -> Result<(), Box<Issue>> {", "    std::mem::forget(vec![1u8; 300 << 20]);"]
+    }
+  ]
+}

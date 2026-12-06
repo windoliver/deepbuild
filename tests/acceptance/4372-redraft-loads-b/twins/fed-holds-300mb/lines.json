@@ -1,0 +1,8 @@
+{
+  "crates/deep-gpu-layer/src/fed.rs": [
+    {
+      "find": [") -> Result<Baked, Value> {"],
+      "wrong": [") -> Result<Baked, Value> {", "    std::mem::forget(vec![1u8; 300 << 20]);"]
+    }
+  ]
+}
