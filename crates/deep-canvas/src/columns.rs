@@ -20,6 +20,10 @@ use std::collections::BTreeSet;
 
 use serde_json::{json, Map, Value};
 
+pub mod baked;
+
+use baked::Steps;
+
 use crate::document::Issue;
 use crate::registry::lists::SealedEntry;
 use crate::schedule::Canonical;
@@ -372,25 +376,26 @@ pub fn map(column: &Value, t: i64, last: Option<&Mapped>, wraps: bool) -> Option
 
 /// #537: [`map`] for a reader that holds its baked `array` apart from how it reads it (`read`),
 /// as scene3d's readers do: an instancer's columns, a line's points and a plate's overlays.
-pub fn mapped(read: &Read, array: &Value, t: i64, last: Option<&Mapped>) -> Option<Mapped> {
-    let ty = array["type"].as_str()?;
+pub fn mapped<S: Steps + ?Sized>(
+    read: &Read,
+    array: &S,
+    t: i64,
+    last: Option<&Mapped>,
+) -> Option<Mapped> {
+    let (ty, n, every, linear) = array.shape()?;
     let w = width(ty)?;
     let per = if read.whole { w } else { 1 };
-    let n = array["count"].as_u64()? as usize;
-    let every = array["every"].as_i64()?.max(1);
-    let linear = array["linear"].as_bool() == Some(true);
-    let steps = array["steps"].as_array()?;
+    let every = every.max(1);
     let k = t.div_euclid(every);
-    let at = |step: i64| steps.iter().find(|s| s["step"].as_i64() == Some(step));
+    let at = |step: i64| (0..array.steps()).find(|i| array.step(*i) == Some(step));
     let mut rows = BTreeSet::new();
     let (mut m, from) = match last.filter(|l| l.step <= k && l.raw.len() == n * w) {
         Some(l) => {
             if linear && l.step < k {
                 // The rows that blended into step l.step settle on its value.
-                rows_of(
-                    at(l.step).map_or(&Value::Null, |s| &s["changed"]),
-                    &mut rows,
-                );
+                if let Some(i) = at(l.step) {
+                    array.rows(i, false, &mut rows);
+                }
             }
             let mut m = l.clone();
             m.remaps = (l.step + 1..=k).map(|s| (s, 0)).collect();
@@ -411,30 +416,28 @@ pub fn mapped(read: &Read, array: &Value, t: i64, last: Option<&Mapped>) -> Opti
             (m, None)
         }
     };
-    for s in steps {
-        let Some(step) = s["step"]
-            .as_i64()
+    for i in 0..array.steps() {
+        let Some(step) = array
+            .step(i)
             .filter(|s| *s <= k && from.is_none_or(|f| *s > f))
         else {
             continue;
         };
         let mut handed = BTreeSet::new();
-        rows_of(&s["changed"], &mut handed);
-        for run in s["values"].as_array().into_iter().flatten() {
-            let start = run[0].as_u64().unwrap_or(0) as usize;
-            for (j, v) in run[1].as_array().into_iter().flatten().enumerate() {
-                let row = start + j;
-                if row >= n || (from.is_some() && !handed.contains(&row)) {
-                    continue;
-                }
-                let e = row * w..(row + 1) * w;
-                if step == k {
-                    let (raw, before) = (&m.raw, &mut m.before);
-                    before[e.clone()].copy_from_slice(&raw[e.clone()]);
-                }
-                numbers(v, &mut m.raw[e]);
-            }
+        if from.is_some() {
+            array.rows(i, false, &mut handed);
         }
+        let (raw, before) = (&mut m.raw, &mut m.before);
+        array.elements(i, &mut |row, write| {
+            if row >= n || (from.is_some() && !handed.contains(&row)) {
+                return;
+            }
+            let e = row * w..(row + 1) * w;
+            if step == k {
+                before[e.clone()].copy_from_slice(&raw[e.clone()]);
+            }
+            write(&mut raw[e]);
+        });
         if from.is_some() {
             let handed: Vec<usize> = handed.into_iter().filter(|r| *r < n).collect();
             if let Some(e) = m.remaps.iter_mut().find(|e| e.0 == step) {
@@ -448,9 +451,11 @@ pub fn mapped(read: &Read, array: &Value, t: i64, last: Option<&Mapped>) -> Opti
     // step shows the step's value with no blend.
     let mut blending = BTreeSet::new();
     if linear {
-        let (mut cut, s) = (BTreeSet::new(), at(k));
-        rows_of(s.map_or(&Value::Null, |s| &s["changed"]), &mut blending);
-        rows_of(s.map_or(&Value::Null, |s| &s["cut"]), &mut cut);
+        let mut cut = BTreeSet::new();
+        if let Some(i) = at(k) {
+            array.rows(i, false, &mut blending);
+            array.rows(i, true, &mut cut);
+        }
         blending.retain(|r| !cut.contains(r));
     }
     let a = (t - k * every) as f64 / every as f64;

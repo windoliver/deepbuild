@@ -90,6 +90,7 @@ pub enum Plant {
     JumperAssumesRunSpeed,
     JumperInPiece,
     JumperJitterByStep,
+    PanelKeyTwice,
 }
 
 impl Plant {
@@ -137,6 +138,7 @@ impl Plant {
             "jumper-assumes-run-speed" => Some(Plant::JumperAssumesRunSpeed),
             "jumper-in-piece" => Some(Plant::JumperInPiece),
             "jumper-jitter-by-step" => Some(Plant::JumperJitterByStep),
+            "panel-key-twice" => Some(Plant::PanelKeyTwice),
             _ => None,
         }
     }

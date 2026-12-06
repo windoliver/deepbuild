@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde_json::{json, Value};
 
 use crate::caps::Caps;
-use crate::doc::{read, BodyKind, Joint, JointKind, Read, Refusal, World};
+use crate::doc::{BodyKind, Joint, JointKind, Read, Refusal, World};
 use crate::roles::{self, Row};
 
 /// The code of a refusal by a backend's caps.
@@ -112,11 +112,20 @@ pub fn fix(code: &str) -> String {
 /// Every refusal `doc` raises against `caps`, its roles expanded through `table` (roles.rs), the
 /// reader's and the caps' together, or the world it builds when there is none.
 pub fn check(doc: &Value, caps: &Caps, table: &[Row]) -> Result<World, Vec<Refusal>> {
+    check_planted(doc, caps, table, crate::Planted::default())
+}
+
+pub fn check_planted(
+    doc: &Value,
+    caps: &Caps,
+    table: &[Row],
+    planted: crate::Planted,
+) -> Result<World, Vec<Refusal>> {
     let expanded = roles::expand(doc, table)?;
     let doc = &expanded.doc;
     let mut out = refused_by(doc, caps);
     out.extend(crate::doc::flat(doc));
-    match read(doc) {
+    match crate::doc::read_planted(doc, planted) {
         Ok(w) if out.is_empty() => {
             out.extend(springs(&w));
             out.extend(capacity(&w));
@@ -124,6 +133,7 @@ pub fn check(doc: &Value, caps: &Caps, table: &[Row]) -> Result<World, Vec<Refus
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
             out.extend(crate::doc::held(&w));
+            out.extend(crate::doc::floats(&w));
             if out.is_empty() {
                 return Ok(w);
             }
@@ -135,6 +145,7 @@ pub fn check(doc: &Value, caps: &Caps, table: &[Row]) -> Result<World, Vec<Refus
             out.extend(crate::wind::uncaught(&w));
             out.extend(articulated(&w));
             out.extend(crate::doc::held(&w));
+            out.extend(crate::doc::floats(&w));
         }
         Err(e) => out.extend(e),
     }
@@ -351,6 +362,9 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
                 out.push(cap(format!("joints/{id}/articulated"), v, caps, &what));
             }
         }
+        if let Some(r) = cone(id, j, caps, &claims) {
+            out.push(r);
+        }
         let Some(k) = j
             .get("kind")
             .and_then(Value::as_str)
@@ -376,7 +390,33 @@ fn refused_by(doc: &Value, caps: &Caps) -> Vec<Refusal> {
             });
         }
     }
+    for (id, b) in doc.get("breakables").and_then(Value::as_object).into_iter().flatten() {
+        if !claims("breakables") {
+            let what = format!("claims no breakables, so breakable {id} can't run on it");
+            out.push(cap(format!("breakables/{id}"), b, caps, &what));
+        }
+    }
     out
+}
+
+fn cone(id: &str, j: &Value, caps: &Caps, claims: &dyn Fn(&str) -> bool) -> Option<Refusal> {
+    let swing = j.get("swing")?;
+    if j.get("kind").and_then(Value::as_str) != Some("ball") {
+        return None;
+    }
+    if !claims("swing_cones") {
+        let what = format!("claims no swing cones, so joint {id}'s swing can't be held on it");
+        return Some(cap(format!("joints/{id}/swing"), swing, caps, &what));
+    }
+    let a: Vec<f64> = swing.as_array()?.iter().filter_map(Value::as_f64).collect();
+    if caps.elliptical_cones || a.len() != 2 || a[0] == a[1] {
+        return None;
+    }
+    let what = format!(
+        "holds only a circular cone, both swing axes under one limit, so joint {id}'s swing of {}° and {}° can't be held",
+        a[0], a[1]
+    );
+    Some(cap(format!("joints/{id}/swing"), swing, caps, &what))
 }
 
 /// #2310: what an articulated joint is and holds (Joint: `articulated`). It is a fixed, ball, hinge

@@ -1,0 +1,268 @@
+Base run of tests/acceptance/1491-redraft-4375 at HEAD 3a263e36f (origin/main, detached; no implementation of #4375), 2026-12-03, macOS, 18 cores.
+Command: node --test --test-concurrency=1 tests/acceptance/1491-redraft-4375/*.test.mjs, node v26.14.0, toolchain 1.99.1 on PATH.
+
+First attempt, through the lease: `sh scripts/lease node --test …` waited 15 minutes (23:13:52 to 23:28:52; load 23.9 to 23.7 on 18 cores) with no grant and was stopped by its own timeout (exit 124). That is BLOCKED, and it ran no test.
+
+Second attempt, bare, below. The only cargo step is `cargo build … -p deep-panel-runtime …`, and it stops at package resolution before compiling anything. Expected at this base:
+- The 19 tests that run the panel fail as BLOCKED. The base has no `deep-panel-runtime` package, so there is no in-process `panel-check`.
+- applied-ops.test.mjs doesn't load, because `fast-check` isn't installed in this worktree (no node_modules). After `npm ci` it would BLOCK like the rest.
+- The two text tests of limits.test.mjs pass. The base holds the design's limits line and the panel- budget tasks, and the planted 512 MiB heap, the planted 8 ms budget and the changed task are each caught.
+
+✖ #1491.2b20f648 the app's frame after one op at 443 nodes records views rendered and elements built beside the write-to-op time, and builds no native tree (688.630625ms)
+✖ #1491.2b20f648 a planted app that rebuilds the panel's native tree on an op fails at 443 nodes, naming the node count (433.838166ms)
+✖ #1491.2b20f648 the app's frame after one op at 4096 nodes records views rendered and elements built beside the write-to-op time, and builds no native tree (437.506083ms)
+✖ #1491.2b20f648 a planted app that rebuilds the panel's native tree on an op fails at 4096 nodes, naming the node count (363.91875ms)
+node:internal/modules/esm/resolve:989
+    throw error;
+    ^
+
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'fast-check' imported from <worktree>/tests/acceptance/1491-redraft-4375/applied-ops.test.mjs
+  code: 'ERR_MODULE_NOT_FOUND'
+}
+
+Node.js v26.14.0
+✖ tests/acceptance/1491-redraft-4375/applied-ops.test.mjs (99.503667ms)
+✖ #1491.019ece70 each write reaches the app as one op under a tenth of the full panel.tree@1 tree's bytes (826.641125ms)
+✖ #1491.019ece70 a planted runtime that sends the whole tree on a write fails, naming the bytes (496.509292ms)
+✖ #1491.f0a8be1b an op that fails its node's check or names a missing key leaves the last good tree marked stale and reaches the author once (433.836541ms)
+✖ #1491.f0a8be1b a planted app that drops the stale mark on a failed op fails (360.753125ms)
+✔ #1491.c5d1e5ae the design's panel update budget and limits and the panel- budget tasks are as at the base (54.448417ms)
+✔ #1491.c5d1e5ae a planted heap of 512 MiB or budget of 8 ms in the design, or a changed panel- budget task, fails naming the limit no longer held (33.102083ms)
+✖ #1491.c5d1e5ae in the app's own process a panel using a signal and holding 192 MiB draws and takes a write under the 256 MiB heap, and one holding 320 MiB is stopped by it (368.455083ms)
+✖ #1491.f56ad62b 1,000 writes to one bound text in a 443-node panel make one {key, prop, value} op each and enter the script's render 0 times, in the app's own process (564.766292ms)
+✖ #1491.f56ad62b a planted runtime that renders the script on every write fails, naming the render count (457.601166ms)
+✖ #1491.c612e22c a write of the value a bound text already shows sends 0 lines and draws 0 frames (545.258625ms)
+✖ #1491.c612e22c a planted signal that sends every write fails, naming the key (617.692834ms)
+✖ #1491.019ece70 on a reference Mac the update from a write to its op in the app has p99 at most 0.2 ms, against the full tree's 2.10 ms (1494.02425ms)
+✖ #1491.2b20f648 on a reference Mac the app's frame after one op fits the 4 ms update budget at 443 nodes (732.805125ms)
+✖ #1491.2b20f648 on a reference Mac the app's frame after one op fits the 4 ms update budget at 4096 nodes (672.801083ms)
+✖ #1491.882a513b a signal read by value inside render reaches the author once, naming the node, and a write to it still shows the new value (789.293125ms)
+✖ #1491.882a513b a planted module that sends nothing and keeps the old text fails, naming the node (764.895708ms)
+ℹ tests 21
+ℹ suites 0
+ℹ pass 2
+ℹ fail 19
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12537.854709
+
+✖ failing tests:
+
+test at tests/acceptance/1491-redraft-4375/app-frame.test.mjs:21:3
+✖ #1491.2b20f648 the app's frame after one op at 443 nodes records views rendered and elements built beside the write-to-op time, and builds no native tree (688.630625ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/app-frame.test.mjs:30:3
+✖ #1491.2b20f648 a planted app that rebuilds the panel's native tree on an op fails at 443 nodes, naming the node count (433.838166ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/app-frame.test.mjs:21:3
+✖ #1491.2b20f648 the app's frame after one op at 4096 nodes records views rendered and elements built beside the write-to-op time, and builds no native tree (437.506083ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/app-frame.test.mjs:30:3
+✖ #1491.2b20f648 a planted app that rebuilds the panel's native tree on an op fails at 4096 nodes, naming the node count (363.91875ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/applied-ops.test.mjs:1:1
+✖ tests/acceptance/1491-redraft-4375/applied-ops.test.mjs (99.503667ms)
+  'test failed'
+
+test at tests/acceptance/1491-redraft-4375/boundary.test.mjs:15:1
+✖ #1491.019ece70 each write reaches the app as one op under a tenth of the full panel.tree@1 tree's bytes (826.641125ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/boundary.test.mjs:21:1
+✖ #1491.019ece70 a planted runtime that sends the whole tree on a write fails, naming the bytes (496.509292ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /carried \d+ bytes against the full tree's \d+ bytes/. Input:
+  
+  'AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages'
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    expected: /carried \d+ bytes against the full tree's \d+ bytes/,
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/failed-op.test.mjs:40:1
+✖ #1491.f0a8be1b an op that fails its node's check or names a missing key leaves the last good tree marked stale and reaches the author once (433.836541ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/failed-op.test.mjs:44:1
+✖ #1491.f0a8be1b a planted app that drops the stale mark on a failed op fails (360.753125ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /left the last good tree with stale false/. Input:
+  
+  'AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages'
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    expected: /left the last good tree with stale false/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/limits.test.mjs:78:1
+✖ #1491.c5d1e5ae in the app's own process a panel using a signal and holding 192 MiB draws and takes a write under the 256 MiB heap, and one holding 320 MiB is stopped by it (368.455083ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/renders.test.mjs:5:1
+✖ #1491.f56ad62b 1,000 writes to one bound text in a 443-node panel make one {key, prop, value} op each and enter the script's render 0 times, in the app's own process (564.766292ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/renders.test.mjs:9:1
+✖ #1491.f56ad62b a planted runtime that renders the script on every write fails, naming the render count (457.601166ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /entered the script's render [1-9]\d* times/. Input:
+  
+  'AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages'
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    expected: /entered the script's render [1-9]\d* times/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/same-value.test.mjs:5:1
+✖ #1491.c612e22c a write of the value a bound text already shows sends 0 lines and draws 0 frames (545.258625ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/same-value.test.mjs:9:1
+✖ #1491.c612e22c a planted signal that sends every write fails, naming the key (617.692834ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /a write of the value text (?!\(no key\))\S+ already shows sent [1-9]\d* lines/. Input:
+  
+  'AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages'
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    expected: /a write of the value text (?!\(no key\))\S+ already shows sent [1-9]\d* lines/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/timed.test.mjs:18:1
+✖ #1491.019ece70 on a reference Mac the update from a write to its op in the app has p99 at most 0.2 ms, against the full tree's 2.10 ms (1494.02425ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:     Blocking waiting for file lock on package cache |     Blocking waiting for file lock on package cache | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/timed.test.mjs:26:3
+✖ #1491.2b20f648 on a reference Mac the app's frame after one op fits the 4 ms update budget at 443 nodes (732.805125ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/timed.test.mjs:26:3
+✖ #1491.2b20f648 on a reference Mac the app's frame after one op fits the 4 ms update budget at 4096 nodes (672.801083ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/value-read.test.mjs:31:1
+✖ #1491.882a513b a signal read by value inside render reaches the author once, naming the node, and a write to it still shows the new value (789.293125ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1491-redraft-4375/value-read.test.mjs:35:1
+✖ #1491.882a513b a planted module that sends nothing and keeps the old text fails, naming the node (764.895708ms)
+  AssertionError [ERR_ASSERTION]: The input did not match the regular expression /node \S+ shows "count-[0-9a-f]+:v0" after the write of v1/. Input:
+  
+  'AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages'
+  
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed:       what is locked in the Cargo.lock file, run `cargo update` to use the new |       version. This may also occur with an optional dependency that is not enabled. | error: package ID specification `deep-panel-runtime` did not match any packages
+    expected: /node \S+ shows "count-[0-9a-f]+:v0" after the write of v1/,
+    operator: 'rejects',
+    diff: 'simple'
+  }
+exit 1

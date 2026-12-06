@@ -1,0 +1,40 @@
+#2888 acceptance tests at the base
+
+Base: 9ed09eace (origin/main, 2026-12-04)
+Machine: Mac17,10 (a reference Mac), Metal, load averages 90 to 210 through the runs (164 at the end)
+Command, one file at a time:
+  PATH=~/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    npx vitest run tests/acceptance/2888/<file> --testTimeout=1200000 --no-file-parallelism --reporter=verbose
+
+ac1-cascades.test.ts         FAIL (as expected, 190 s)
+  every-pass at 1280x800: 343.29 MB held with the sun's shadow, 206.85 MB without
+  136.45 MB of cascades over 2 renderers (view and mirror) = 68.22 MB a set, over 34 MB
+
+ac2-local-maps.test.ts       FAIL (as expected, 6 s after the probe build)
+  the point light's cube holds 7.98 MB (10.17 MB with its shadow, 2.20 MB without), over 3.2 MB
+  the spot's map holds 1.06 MB (3.26 MB with its shadow, 2.20 MB without), over 0.6 MB
+
+ac3-sweep.test.ts            PASS (120 s): #2033's four tests pass unedited over the base's 32-bit maps
+
+ac4-estimate.test.ts         1 PASS, 1 FAIL (30 s)
+  PASS  envelope: one shadowed point, estimate 80.02 MB, peak 84.20 MB (-5.0%)
+        envelope: one shadowed spot, estimate 74.78 MB, peak 78.92 MB (-5.2%)
+  FAIL  the point light's cube: the estimate counts 6.29 MB, the device holds 7.98 MB (-21%)
+        the spot's map: the estimate counts 1.05 MB, the device holds 1.06 MB (within 10%)
+  The cube's failure is the device's padding of the six-layer 512 px map, not the format (README, Ambiguities).
+
+ac5-castle-timing.test.ts    INCONCLUSIVE (skip, 1200 s including the merge base's build)
+  merge base 9ed09eace: 4.058 3.392 3.894 3.485 3.740 ms (median 3.740)
+  change (the same program): 3.564 3.339 3.331 3.540 3.541 ms
+  idle cores (thousandths) 0 0 55 0 0, thermal fair: judgeLimit reads a loaded machine as INCONCLUSIVE
+
+ac6-unedited.test.ts         PASS, both tests (no file under tests/acceptance edited or removed; the git self-check names a and b)
+
+Twins over the base (lines laid in place with the tests unchanged, then restored)
+
+eight-bit-map (scene3d.wgsl)            ac3-sweep FAILS (230 s): all four #2033 tests fail; the message names
+                                        "the first elevation that stripes: 15°" and the spot and point lights at 1, 4 and 16 m
+local-bias-under-a-step (scene3d.wgsl)  ac3-sweep PASSES (383 s): half a 16-bit step is under a 32-bit map's
+                                        step, so this twin only bites over the change's 16-bit maps; not run as proof here
+estimate-four-bytes (local.rs)          not run: the base's format is 4 bytes a texel, so the twin is the base's own count
+slow-sun-lookup (scene3d.wgsl)          not run: AC5 reads INCONCLUSIVE on this loaded machine, so a twin run would too

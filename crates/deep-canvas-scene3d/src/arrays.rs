@@ -5,6 +5,7 @@
 //! playing; narrowing, hiding and `column.out_of_range` are the view's one rule. Only the records
 //! a step changed upload, by the renderer's own comparison of each record with its last.
 
+use deep_canvas::columns::baked::{Arrays, Steps};
 use deep_canvas::columns::{self, Mapped, Read};
 use deep_canvas::document::Issue;
 use deep_canvas::registry::lists::SealedEntry;
@@ -57,18 +58,27 @@ fn baked<'d>(map: &'d Map<String, Value>, r: &Reader) -> Option<&'d Value> {
     map.get("arrays")?.get(r.form())
 }
 
-/// `r`'s values as a frame at `t` maps them, from nothing; refused at its column where the
-/// document holds no such array or the reader can't take it (both refused at check first).
-pub(crate) fn at(map: &Map<String, Value>, r: &Reader, t: i64) -> Result<Mapped, Refused> {
+/// `r`'s values at `t` from nothing, from the host's binary columns (`logic`) where they hold its
+/// array, else the document's; refused at its column where neither does or the reader can't.
+pub(crate) fn at(
+    map: &Map<String, Value>,
+    logic: Option<&Arrays>,
+    r: &Reader,
+    t: i64,
+) -> Result<Mapped, Refused> {
     let refused = |code| Refused {
         code,
         path: format!("{}/array", r.path),
     };
-    let array = baked(map, r).ok_or_else(|| refused("ref_unresolved"))?;
-    let read = r
-        .read(array["type"].as_str().unwrap_or_default())
-        .ok_or_else(|| refused("bad_column"))?;
-    columns::mapped(&read, array, t, None).ok_or_else(|| refused("bad_column"))
+    let mapped = |array: &dyn Steps| {
+        let ty = array.shape().map_or("", |s| s.0);
+        let read = r.read(ty).ok_or_else(|| refused("bad_column"))?;
+        columns::mapped(&read, array, t, None).ok_or_else(|| refused("bad_column"))
+    };
+    match logic.and_then(|l| l.get(r.form())) {
+        Some(array) => mapped(array),
+        None => mapped(baked(map, r).ok_or_else(|| refused("ref_unresolved"))?),
+    }
 }
 
 /// The length of a step of the array `r` reads, in flicks.
@@ -77,6 +87,14 @@ pub(crate) fn every(map: &Map<String, Value>, r: &Reader) -> i64 {
         .and_then(|a| a["every"].as_i64())
         .unwrap_or(1)
         .max(1)
+}
+
+pub fn column_paths(doc: &Value) -> Vec<String> {
+    let mut out: Vec<String> = (items(doc).flat_map(|(id, item)| readers(id, item)))
+        .map(|r| r.path)
+        .collect();
+    out.extend(crate::tints::grid_paths(doc));
+    out
 }
 
 /// The items of `doc`, by ID.

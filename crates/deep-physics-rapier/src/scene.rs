@@ -8,6 +8,7 @@
 //! output writes takes its columns in its own frame, its world transform at t = 0; one that motion
 //! moves (it or an item it's parented to), or one that is scattered, is refused at check.
 
+use deep_fonts as _;
 use std::collections::BTreeSet;
 
 use deep_canvas_motion::doc::{DriverInput, Kind, Target};

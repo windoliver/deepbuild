@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:a37492b71c10c4234129656a681081fe13967bdecfb951f9f301d4aaab1c1f79",
+  "digest": "d1:ead586cbc7cb7546a4cd6c3a9f0108280c77fd1afbb5bbb8ffbee409d6757273",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -27,7 +27,8 @@
     "simulate",
     "render",
     "light",
-    "tessellate"
+    "tessellate",
+    "navigate"
   ],
   "job_tools": [
     {
@@ -65,6 +66,10 @@
     {
       "kind": "light",
       "tool": "deep-light@1.1.0"
+    },
+    {
+      "kind": "navigate",
+      "tool": "deep-navigate@1.0.0"
     }
   ],
   "requires": {

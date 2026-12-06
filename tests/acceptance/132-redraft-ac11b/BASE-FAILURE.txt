@@ -1,0 +1,38 @@
+Run at base 9ed09eace43b8bb9e177d2d16e4cf1a059fd5087 on the reference Mac (arm64, macOS), in the checkout:
+PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH node node_modules/vitest/vitest.mjs run --root tests/acceptance/132-redraft-ac11b
+exit 1
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-132-5d2736/agent-a2bacca33958c46b2/tests/acceptance/132-redraft-ac11b
+
+ ❯ source-then-pieces.test.ts (1 test | 1 failed) 9407ms
+   ❯ #132.fd5ffd1b a breakable wall draws its source mesh in one draw until its first break and its pieces from then on (1)
+     × #132.fd5ffd1b a 300-piece wall struck by a ball draws its source mesh in one draw with the pixel hash of that mesh drawn alone before its first break step, its pieces from that step on, and seeking to the steps around the break equals playing by pixel hash 2828ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  source-then-pieces.test.ts > #132.fd5ffd1b a breakable wall draws its source mesh in one draw until its first break and its pieces from then on > #132.fd5ffd1b a 300-piece wall struck by a ball draws its source mesh in one draw with the pixel hash of that mesh drawn alone before its first break step, its pieces from that step on, and seeking to the steps around the break equals playing by pixel hash
+AssertionError: the breaking wall's bake is baked: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"breakables","actual":{"wall":{"pieces":"e44b4c0f2f1eb032d67135694a243a6fd5b616189ee1af528e2fd27270bb0e90","load":"contact","at":{"pos":[0,0,0]},"contact_material":"brick","strength":{"per_level":[50]},"max_active":300}},"t":null,"what":"breakables is not a field here; the fields are kind, dimensions, step_rate, substeps, span, gravity, seed, mode, capacity, solver, combine, defaults, contact_materials, collision_groups, checkpoint, budget, backend, shapes, bodies, joints, forces, inputs, outputs, balance, solve, soft","fix":"Remove the field, or require the kind's minor that defines it."}]}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ firstBreakStep helpers.ts:116:59
+    114|
+    115| export function firstBreakStep(reply: JsonObject, what: string): numbe…
+    116|   expect(reply['ok'], `${what} is baked: ${show(reply)}`).toBe(true);
+       |                                                           ^
+    117|   const steps = arr(reply['occurrences'], `${what}: occurrences`)
+    118|     .filter((r) => isObject(r) && r['kind'] === 'break')
+ ❯ source-then-pieces.test.ts:24:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+   Start at  23:11:20
+   Duration  9.91s (tests 97%, transform 2%)
+

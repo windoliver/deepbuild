@@ -73,7 +73,10 @@ pub struct DocShape<'a> {
 
 impl<'a> DocShape<'a> {
     pub fn new(doc: &'a Value, registry: &'a Registry) -> Self {
-        let kinds = json!(derived_kinds(doc, registry));
+        Self::with_kinds(doc, registry, json!(derived_kinds(doc, registry)))
+    }
+
+    pub(crate) fn with_kinds(doc: &'a Value, registry: &'a Registry, kinds: Value) -> Self {
         DocShape {
             doc,
             registry,
@@ -85,9 +88,37 @@ impl<'a> DocShape<'a> {
     /// The registered param `name` of the item `id`'s kind, at the major the item names.
     fn param(&self, id: &str, name: &str) -> Option<&Param> {
         let item = member(self.doc, "items").and_then(|items| member(items, id))?;
+        self.param_of(item, name)
+    }
+
+    fn param_of(&self, item: &Value, name: &str) -> Option<&Param> {
         let (kind, major) = parse_kind(kind_text(item)?)?;
         let entry = self.registry.entry(&kind)?;
         entry.version(major)?.param(name)
+    }
+}
+
+pub(crate) struct ItemShape<'s, 'a> {
+    pub doc: &'s DocShape<'a>,
+    pub item: &'s Value,
+}
+
+impl Shape for ItemShape<'_, '_> {
+    fn width(&self, path: &[&str]) -> Width {
+        match path {
+            ["items", _, "params", name] => match self.doc.param_of(self.item, name) {
+                Some(p) if p.ty == crate::kinds::ParamType::F32 => Width::F32,
+                _ => Width::F64,
+            },
+            _ => self.doc.width(path),
+        }
+    }
+
+    fn default_at(&self, path: &[&str]) -> Option<&Value> {
+        match path {
+            ["items", _, "params", name] => self.doc.param_of(self.item, name).map(|p| &p.default),
+            _ => self.doc.default_at(path),
+        }
     }
 }
 

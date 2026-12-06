@@ -49,7 +49,7 @@ if (!existsSync(sqlite) || !existsSync(core) || needHelper) {
     process.exit(1);
   }
   link(join(platform, 'bin', 'better_sqlite3.node'), sqlite);
-  for (const name of [coreName, 'dxcompiler.dll', 'dxil.dll']) if (existsSync(join(platform, 'bin', name))) link(join(platform, 'bin', name), join(dirname(core), name));
+  for (const name of [coreName, 'fonts', 'dxcompiler.dll', 'dxil.dll']) if (existsSync(join(platform, 'bin', name))) link(join(platform, 'bin', name), join(dirname(core), name));
   if (process.platform !== 'win32' && existsSync(join(platform, 'bin', 'deep-supervisor'))) link(join(platform, 'bin', 'deep-supervisor'), helper);
 }
 const git = join(root, 'git', 'cmd');

@@ -1,0 +1,10 @@
+# #2135 redraft for #4375, AC2, at 3a263e36f (8 commits past the brief's base a5b319ce2), macOS (Apple silicon), Thu Dec  3 23:50:39 PST 2026.
+# BLOCKED, not run: this worktree has no node_modules and no packages/cli/dist (vitest is found only globally):
+$ ls node_modules packages/cli/dist
+ls: node_modules: No such file or directory
+ls: packages/cli/dist: No such file or directory
+$ npx --no-install vitest --version
+vitest/5.1.2 darwin-arm64 node-v26.14.0
+# A run needs npm ci && npm run build --workspaces (a full workspace build), then the real deep-app window with Accessibility and Screen Recording granted to the runner.
+# The redraft job's 60-minute timebox had run out, so neither was attempted.
+# Expected at the base: a pass. The base already keys copy folders <ext>+<name> (#2135's fix is in), and its page still mounts through the panel host, so each page should draw its own text. The criterion's wrong program is the twin one-folder-per-name, which must fail at step 2 and step 3. Neither the base run nor the twin has been run.

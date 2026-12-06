@@ -30,11 +30,18 @@ unicode-security = { version = "0.1.3", default-features = false }
 # Issue #443: the glyph outlines of a shaped run, read unscaled from the face the shaper set each
 # glyph in, the reader parley and Vello CPU already use.
 skrifa = { version = "0.44", default-features = false, features = ["std"] }
+# Issue #4394: each face's file checked against its SHA-256 before it's shaped; 0.11 hashes on
+# the CPU's SHA-2 instructions, so the 8 MB CJK face loads in about 3 ms, where 0.10 takes 20.
+sha2 = { version = "0.11", default-features = false }
 # Issue #140: the fonts seam's backend names itself as the platform seams name every backend.
 deep-canvas-seams = { path = "../deep-canvas-seams" }
 # Issue #2144: the slant's tan through the canvas core's one ops module on pinned libm (technical
 # design: Seeded and replayable); deep-canvas-seams already builds on it.
 deep-canvas = { path = "../deep-canvas" }
+
+[dev-dependencies]
+# Issue #4394: the font folder's reader for the tests that shape text.
+deep-fonts = { path = "../deep-fonts" }
 
 [features]
 # Issue #140: the same fonts backend at its next version and nothing else, for the test that a

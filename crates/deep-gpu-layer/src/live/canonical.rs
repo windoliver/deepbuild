@@ -234,7 +234,7 @@ pub(super) fn render_canonical(
         return reply;
     };
     if let (true, Some(bgra)) = (final_, &pixels) {
-        match crate::view3d::write_final(out, bgra, size) {
+        match crate::view3d_reply::write_final(out, bgra, size) {
             Ok(name) => reply["final"] = json!(name),
             Err(e) => return e,
         }
@@ -243,7 +243,7 @@ pub(super) fn render_canonical(
         .then(|| view.renderer().read_targets(device))
         .flatten();
     if let Some((floats, _)) = read {
-        match crate::view3d::write_named(out, &floats, "f32") {
+        match crate::view3d_reply::write_named(out, &floats, "f32") {
             Ok(name) => reply["linear"] = json!(name),
             Err(e) => return e,
         }

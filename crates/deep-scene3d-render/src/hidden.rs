@@ -26,6 +26,42 @@ use deep_gpu::degradations::Pipelined as _;
 /// The passes' names in a frame's timings and its hidden views' report.
 pub const DEPTH_PASS: &str = "scene3d.hidden_depth";
 pub const PASS: &str = "scene3d.hidden";
+pub const IDS_PASS: &str = "scene3d.hidden_ids";
+pub const OWN_DEPTH: &str = "hidden depth";
+
+pub fn passes(ids: bool) -> Vec<deep_gpu::render::Pass> {
+    use crate::module::{inner_pass, kept};
+    let mut passes = vec![
+        inner_pass(
+            DEPTH_PASS,
+            0,
+            Vec::new(),
+            vec![OWN_DEPTH],
+            vec![kept(OWN_DEPTH)],
+        ),
+        inner_pass(
+            PASS,
+            1,
+            vec![OWN_DEPTH],
+            vec!["linear"],
+            if ids {
+                vec![kept(OWN_DEPTH)]
+            } else {
+                Vec::new()
+            },
+        ),
+    ];
+    if ids {
+        passes.push(inner_pass(
+            IDS_PASS,
+            2,
+            vec![OWN_DEPTH],
+            vec!["ids"],
+            Vec::new(),
+        ));
+    }
+    passes
+}
 
 /// #290's wrong programs, each reachable only through the binary's `--planted`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -242,7 +278,7 @@ impl Hidden {
             culled(
                 d,
                 1,
-                "scene3d.hidden_ids",
+                IDS_PASS,
                 Some(&r.solid_layout),
                 module,
                 ("mesh_vs", &buffers),
@@ -436,7 +472,8 @@ impl Frame {
         } else {
             clear_depth
         };
-        let own = |clear: bool| wgpu::RenderPassDepthStencilAttachment {
+        let declared = passes(self.ids.is_some());
+        let own = |clear: bool, pass: &str| wgpu::RenderPassDepthStencilAttachment {
             view: &self.own_depth,
             depth_ops: Some(wgpu::Operations {
                 load: if clear {
@@ -444,7 +481,7 @@ impl Frame {
                 } else {
                     wgpu::LoadOp::Load
                 },
-                store: wgpu::StoreOp::Store,
+                store: deep_gpu::render::store_of(&declared, pass, OWN_DEPTH),
             }),
             stencil_ops: None,
         };
@@ -468,7 +505,7 @@ impl Frame {
                     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                         label: Some(DEPTH_PASS),
                         color_attachments: &[],
-                        depth_stencil_attachment: Some(own(true)),
+                        depth_stencil_attachment: Some(own(true, DEPTH_PASS)),
                         timestamp_writes,
                         ..Default::default()
                     });
@@ -481,7 +518,7 @@ impl Frame {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(PASS),
                     color_attachments: &[over(linear)],
-                    depth_stencil_attachment: Some(own(false)),
+                    depth_stencil_attachment: Some(own(false, PASS)),
                     timestamp_writes,
                     ..Default::default()
                 });
@@ -490,9 +527,9 @@ impl Frame {
             });
             if let Some(pipeline) = &self.ids {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("scene3d.hidden_ids"),
+                    label: Some(IDS_PASS),
                     color_attachments: &[over(ids)],
-                    depth_stencil_attachment: Some(own(false)),
+                    depth_stencil_attachment: Some(own(false, IDS_PASS)),
                     ..Default::default()
                 });
                 pass.uses(pipeline);

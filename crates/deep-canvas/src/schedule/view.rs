@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::core_ops::Edits;
+use super::core_ops::{Edits, Transform};
 use super::{
     view_input, Access, Bound, HashVersion, Key, Loaded, Node, OpError, Outside, Pool, Session,
     Tokens, Val, VIEW_INPUTS,
@@ -73,8 +73,11 @@ impl<'a> View<'a> {
         forgets_changes: bool,
         planted: Option<&'a str>,
         pool: Option<&'a Arc<dyn Pool>>,
+        mut out: Vec<Val>,
     ) -> View<'a> {
         let sop = &sealed.ops[node.op];
+        out.clear();
+        out.resize(sop.op.writes.len(), Val::None);
         View {
             session,
             sealed,
@@ -84,7 +87,7 @@ impl<'a> View<'a> {
             tables,
             log,
             access: Vec::new(),
-            out: vec![Val::None; sop.op.writes.len()],
+            out,
             step,
             noted: None,
             tails: Vec::new(),
@@ -248,6 +251,59 @@ impl<'a> View<'a> {
         Ok((self.session.hash == HashVersion::V2).then_some(self.l.envelope))
     }
 
+    pub fn document_key(&mut self) -> Result<Key, OpError> {
+        self.declared("refs")?;
+        Ok(self.l.doc_key)
+    }
+
+    pub fn item_key(&mut self) -> Result<Option<Key>, OpError> {
+        self.declared("self")?;
+        let item = self.node.item.filter(|_| self.source().is_none());
+        Ok(item.map(|i| self.l.items[i].key))
+    }
+
+    pub fn moved_only(&self, inert: impl Fn(&str) -> bool) -> bool {
+        let (node, l, s) = (self.node, self.l, self.session);
+        let last = node.last_run;
+        let quiet = |n: &usize| {
+            let n = &l.nodes[*n];
+            n.changed_at <= last || n.item.is_some_and(|i| inert(&l.items[i].id))
+        };
+        s.mode == super::Mode::Live
+            && node.has_run
+            && node.err.is_none()
+            && s.items_at <= last
+            && node.reads.iter().all(|b| match b {
+                Bound::Array {
+                    writers,
+                    contributions,
+                    ..
+                } => writers.iter().all(quiet) && contributions.iter().all(|(_, c)| quiet(c)),
+                Bound::SelfItem(i) => l.items[*i].changed_at.iter().all(|e| *e <= last),
+                Bound::SelfDoc | Bound::Refs | Bound::Asset => s.refs_at <= last,
+                Bound::Parent(p) => p.is_none_or(|p| l.nodes[p].changed_at <= last),
+                Bound::Earlier(_) | Bound::Table(_) | Bound::Input => true,
+                Bound::View(k) => s.view_at[*k] <= last,
+                Bound::T => s.t_at <= last,
+                Bound::Look => s.look_at <= last,
+                Bound::Seed => s.seed_at <= last,
+                Bound::Reading => s.reading_at <= last,
+            })
+    }
+
+    pub fn written(&self, name: &str) -> Option<&Val> {
+        let k = self.sop.op.writes.iter().position(|w| w == name)?;
+        self.out.get(k)
+    }
+
+    pub fn retained<T: Any + Send + Default>(&self) -> T {
+        self.node.retained.with(T::default, std::mem::take)
+    }
+
+    pub fn retain<T: Any + Send + Default>(&self, value: T) {
+        self.node.retained.with(T::default, |kept| *kept = value);
+    }
+
     /// What this node reads instead of its item and document, under a source perturbation of
     /// an array its operator writes.
     fn source(&self) -> Option<&'a super::Source> {
@@ -336,6 +392,45 @@ impl<'a> View<'a> {
             Some(Val::Json(v)) => Some(v),
             _ => None,
         })
+    }
+
+    pub fn transform(&mut self, name: &str) -> Result<Option<Transform>, OpError> {
+        let k = self.declared(name)?;
+        if let Some(v) = self.step.as_ref().and_then(|step| step.current.get(name)) {
+            return Ok(v.as_typed::<Transform>().map(|t| *t));
+        }
+        let (node, l) = (self.node, self.l);
+        let Bound::Array {
+            name,
+            writers,
+            contributions,
+        } = &node.reads[k]
+        else {
+            return Ok(None);
+        };
+        let item = node.item;
+        let Some(w) = writers.iter().copied().find(|w| {
+            let wi = l.nodes[*w].item;
+            wi == item || wi.is_none()
+        }) else {
+            return Ok(None);
+        };
+        let mut out = self
+            .output(&l.nodes[w], name)?
+            .as_typed::<Transform>()
+            .map(|t| *t);
+        for (c, cn) in contributions
+            .iter()
+            .filter(|(_, cn)| l.nodes[*cn].item == item)
+        {
+            self.note(c);
+            if let (Some(t), Some(e)) =
+                (&mut out, self.output(&l.nodes[*cn], c)?.as_typed::<Edits>())
+            {
+                e.0.iter().for_each(|e| t.apply(e));
+            }
+        }
+        Ok(out)
     }
 
     /// A typed array the operator declared; `None` where nothing wrote it.

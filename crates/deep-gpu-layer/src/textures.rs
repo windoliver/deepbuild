@@ -108,7 +108,7 @@ pub fn prepare(
                 .unwrap_or_else(|e| json!({"error": e}));
             let (Some(format), Some(size), Some(mips)) = (
                 reply["format"].as_str(),
-                crate::view3d::pair(&reply["size"]),
+                crate::view3d_args::pair(&reply["size"]),
                 reply["mips"].as_u64(),
             ) else {
                 return Err(refused(

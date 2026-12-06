@@ -1,0 +1,1 @@
+{ "alone": true, "why": "needs a built target/debug/deep-app with panel-check, a heavy shared build", "slow": ["panels.test.mjs"] }

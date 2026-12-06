@@ -152,8 +152,7 @@ use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
     flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
-    Planted, PressPhase, Process, RecordObject, Requirement, Scenario, Session, Show, Slot,
-    Startup, Via,
+    Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot, Startup, Via,
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
@@ -892,11 +891,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         _ => return None,
     };
     if let Some(body) = body {
-        return Some(Call::Patch(Box::new(PatchCall {
-            via,
-            doc: doc()?,
-            body,
-        })));
+        return Some(Call::Patch(Box::new(PatchCall::new(via, doc()?, body, c))));
     }
     let include = match c.get("include") {
         None => vec![Include::Issues],
@@ -1090,33 +1085,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         ),
         _ => (record_objects(input)?, Vec::new()),
     };
-    let claims = entries(input, "claims", |c| {
-        let session = c.get("session")?.as_str()?.to_string();
-        let requirements = match c.get("requirements") {
-            None => Vec::new(),
-            Some(list) => list
-                .as_array()?
-                .iter()
-                .map(|r| {
-                    let check = r.get("check")?;
-                    check.as_object()?.get("kind")?.as_str()?;
-                    Some(Requirement {
-                        id: r.get("id")?.as_str()?.to_string(),
-                        check: check.clone(),
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?,
-        };
-        Some(Claim {
-            session,
-            deliverables: strings(c.get("deliverables"))?,
-            requirements,
-            brief: match c.get("brief") {
-                None => None,
-                Some(b) => Some(b.as_object().map(|_| b.clone())?),
-            },
-        })
-    })?;
+    let claims = entries(input, "claims", Claim::parse)?;
     let size_field = |k: &str| match input.get(k) {
         None => Some(None),
         Some(w) => {
@@ -1400,6 +1369,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_parents_only" => Planted::RefsParentsOnly,
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
+                "prices_pixels_alone" => Planted::PricesPixelsAlone,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -2675,15 +2645,7 @@ fn main() {
     };
     // The cost model reads its coefficients before any scenario: a file a debug build measured
     // answers none.
-    let coefficients = match costs::coefficients(costs.as_deref()) {
-        Ok(c) => c,
-        Err(refused) => {
-            let line = json!({"ok": false, "code": "costs_refused", "profile": refused.profile, "what": refused.what});
-            let _ = writeln!(out, "{line}");
-            let _ = out.flush();
-            std::process::exit(2);
-        }
-    };
+    let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),

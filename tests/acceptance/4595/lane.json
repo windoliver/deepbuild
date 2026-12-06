@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; each test starts a real hub that installs the unwrap plug-in or its planted copy and runs job tools through the supervisor in the platform sandbox" }

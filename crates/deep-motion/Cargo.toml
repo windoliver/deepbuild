@@ -19,6 +19,8 @@ deep-canvas-motion = { path = "../deep-canvas-motion" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 # Issue #491: the shaper the auto layout measures text with, for a frame's layout glide.
 deep-text = { path = "../deep-text" }
+# Issue #4394: the font folder's reader, set before main for every binary and test that links this crate.
+deep-fonts = { path = "../deep-fonts" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 
 # Issue #1468: the acceptance tests, written blind in tests/acceptance/1468: the closed function list's parse

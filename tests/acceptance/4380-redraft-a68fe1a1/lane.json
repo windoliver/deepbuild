@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: speed.test.ts times #499's 10-minute reverb against the base's scalar reverb at a 4x p50 bound, and the packed checkpoint's save and restore against the base's JSON at a 20x p50 bound, each recorded with the machine's load; checkpoint.test.ts shares the release build of the suite's own reverb tool", "timed": ["speed.test.ts"] }

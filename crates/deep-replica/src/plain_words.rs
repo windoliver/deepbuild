@@ -19,6 +19,8 @@ fn main() {
     }
 }
 
+use deep_fonts as _;
+
 #[cfg(target_os = "macos")]
 mod lane {
     use deep_app::{

@@ -610,9 +610,12 @@ fn opened(
     };
     let mut offset = at + ln;
     // Each world restored from its checkpoint and stepped on, its readings delivered to logic.
+    let planted = hub.physics_planted();
     let sourced = hub.sourced(form);
     let scene = &*sourced;
-    let run = Run::new(None).expect("the unplanted runner");
+    let run = Run::new(None)
+        .expect("the unplanted runner")
+        .planting(planted);
     let mut read: Vec<Value> = Vec::new();
     let mut worlds_out = Map::new();
     let mut checkpoints = Map::new();
@@ -643,7 +646,7 @@ fn opened(
                 .to_json()
             }
         };
-        let kept = match derive::kept(scene, &id, &w, viewer) {
+        let kept = match derive::kept(scene, &id, &w, viewer, planted) {
             Ok(x) => x,
             Err(r) => return refused(&id, json!([{"code": r.code, "what": r.what}])).to_json(),
         };

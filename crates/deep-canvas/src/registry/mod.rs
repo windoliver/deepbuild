@@ -23,6 +23,8 @@ mod known;
 pub mod lists;
 mod operators;
 pub mod paths;
+mod priced;
+mod report;
 mod rules;
 mod semver;
 mod shapes;
@@ -41,6 +43,7 @@ use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
+pub use report::{Report, ReportRun};
 pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
@@ -619,18 +622,6 @@ pub type FramesRun = fn(&Value, &Value, &[Frame]) -> Report;
 /// A registered check kind's run over a document, given the check input that named it: each
 /// raised issue with the item it names.
 pub type CheckRun = fn(&Value, &Value) -> Vec<(String, Raised)>;
-
-/// What a check kind that measures returns (#453): each raised issue with the item it names and
-/// its `actual`; one result per item it read, as its requirement's row carries it; and one row
-/// per thing it couldn't read, each of which makes the requirement BLOCKED, never PASS.
-#[derive(Debug, Default)]
-pub struct Report {
-    pub raised: Vec<(String, Raised, Value)>,
-    pub results: Vec<Value>,
-    pub blocked: Vec<Value>,
-}
-
-pub type ReportRun = fn(&Value, &Value) -> Report;
 
 pub const CORE_CHECK_KINDS: [&str; 14] = [
     "document.validate",
@@ -3017,6 +3008,7 @@ impl Registry {
             .collect();
         outlines.sort_by(|a, b| (&a.module, &a.entry).cmp(&(&b.module, &b.entry)));
         let fills = crate::contributed::sealed(&shapes[1..]);
+        let costs = priced::every_pass(&shapes[1..], self.costs.take())?;
         // Digests: each module's own; the core's shapes are no module's. Each module's shapes
         // hash to its interface's digest: its reference's, registered beside it when the module
         // isn't that reference (Canvas module: interface and implementation).
@@ -3101,10 +3093,7 @@ impl Registry {
             fills,
             lists,
             services: Services::default(),
-            costs: self
-                .costs
-                .take()
-                .unwrap_or_else(crate::cost::Coefficients::reference),
+            costs,
         })
     }
 }

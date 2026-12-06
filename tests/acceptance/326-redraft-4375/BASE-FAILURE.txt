@@ -1,0 +1,30 @@
+Base run of tests/acceptance/326-redraft-4375 at 3a263e36f (Fri Dec 4 2026), once, before #4375.
+
+Result: BLOCKED. No test passed and no test ran its check.
+
+Why: a release build needs a build grant. 'scripts/lease cargo build --release --locked -p deep-replica --bin deep-replica' waited 30 minutes and got none:
+
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+The suite was then run once with no cargo on PATH, so each test's own build stops at once. Each test fails as BLOCKED, never PASS:
+
+$ node --test --test-reporter=spec tests/acceptance/326-redraft-4375/
+✖ #326.b3443ee3 the kit refuses each overlay component, naming it, and the app refuses to load it, naming it (3.473917ms)
+✖ #326.b3443ee3 a layout twice its slot and one that grows toward the card are refused as outside_panel or over_card, and the card's interior equals the card alone (2.350375ms)
+✖ #326.b3443ee3 planted: a kit that skips the overlay and catalog names fails on the dialog first, naming it (2.728708ms)
+✖ #326.b3443ee3 planted: a check that neither clips nor flags the layout fails on the panel twice its slot first, naming it (2.262875ms)
+✖ #326.0a9b47e1 a panel whose manifest lists a git dependency is refused at install, naming pad-326, and reaches no host (5.984875ms)
+✖ #326.0a9b47e1 loading that panel makes no network request and fetches nothing to disk (3.338666ms)
+✖ #326.0a9b47e1 planted twin: the same panel with no dependency passes the kit and loads (2.461917ms)
+✖ #326.d4575f10 the kit refuses each of the four fault panels with its own message (5.579125ms)
+✖ #326.d4575f10 planted: a kit that blocks only the network fails, naming program, focus and draw in that order (2.695333ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 0
+ℹ fail 9
+✖ failing tests:
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-replica --features deep-replica/env-plants --bin deep-replica failed: spawnSync cargo ENOENT
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-app --features deep-app/panel-check,deep-app/env-plants failed: spawnSync cargo ENOENT
+
+subscription.rs did not run: it builds through Cargo as acceptance_326_redraft_4375_subscription. That needs the [[test]] entry in the README, which this job may not add to crates/deep-replica/Cargo.toml, and a build grant, which never came. NOT RUN.

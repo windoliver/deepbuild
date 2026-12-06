@@ -638,7 +638,7 @@ mod tests {
                         .iter()
                         .flat_map(|l| &l.solids)
                         .find(|s| s.id == "c")
-                        .and_then(|s| s.material)
+                        .and_then(|s| s.material.as_ref())
                         .map(|m| m.roughness);
                     assert!(
                         rough.is_some_and(|r| (r - (0.1 + 0.8 * s)).abs() < 1e-6),

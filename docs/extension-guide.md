@@ -32,8 +32,6 @@ A panel imports only `@deepbuild/panel`, DeepBuild's own module, by name: `impor
 - `View`: The class a panel's views extend: init(props, cx), render(cx).
 - `div`: A box element, styled by chained calls such as .p(8), .bg(color) and .child(x).
 - `svg`: An element drawing an SVG path or file, sized and colored like a div.
-- `PathBuilder`: Builds a vector path: move_to, line_to, curve_to, then fill or stroke it.
-- `Background`: A background beyond a plain color, such as a gradient, for .bg(…).
 - `h_flex`: A box laying its children out in a row.
 - `v_flex`: A box laying its children out in a column.
 - `DockArea`: The app's dock: DockArea.register_panel(slot, View) puts a view in a slot.

@@ -1,0 +1,53 @@
+Commit: 59bcfd5fd (base 9ed09eace "Merge pull request #4801 from windoliver/claude/1820-redraft-alone-reason-4723" plus
+the first blind draft tests/acceptance/4630/)
+Machine: Mac17,10 (a reference Mac), on mains power, load average about 250 on 18 cores, display awake
+Command: node --test --test-concurrency=1 --test-reporter=spec tests/acceptance/4630-redraft/*.test.mjs
+  (cargo 1.99.1 on PATH, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0; each file builds deep-gpu through
+  sh scripts/lease, already built, and neighbour.m with clang)
+
+Result: 4 tests, 0 pass, 4 fail, each for the expected reason, none INCONCLUSIVE. Stack lines under each failure are
+left out; they named only this checkout's test files.
+
+- 3 tests run `frame_budget` on Metal. The base answers with #1899's Result and no `gpu_others`, so each fails at
+  "<what>: run 1 carries gpu_others: {"p95_ms": …, "invalid": []}", before any ioreg condition is read:
+    beside.test.mjs  #4630.e123e510, at the first way (nothing started beside it), p95 1.67 ms
+    tree.test.mjs    #4630.195516f0 outside the tree, beside the running drawer: p95 38.06 ms against 1.67 and
+                     2.29 ms with nothing beside it, so the drawer draws, the run feels it, and nothing reads it
+    tree.test.mjs    #4630.195516f0 the child comparison, at its none-started run (the base ignores `child`)
+- 1 test starts `deep-gpu run --planted reader_counts_every_process`: the name isn't in the base's Planted::parse, so
+  deep-gpu prints {"ok":false,"code":"bad_input"} and exits 2, and the test fails at "deep-gpu run --planted
+  reader_counts_every_process exits 0".
+
+Output (exit 1 after 134 s):
+
+▶ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one
+  ✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (22998.309292ms)
+✖ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one (22999.2965ms)
+▶ #4630.195516f0 gpu_others counts only processes outside the run's tree
+  ✖ #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5 (69780.826125ms)
+  ✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (22619.186917ms)
+  ✖ #4630.195516f0 a planted reader that counts every process calls the child another's and fails this criterion (1153.291125ms)
+✖ #4630.195516f0 gpu_others counts only processes outside the run's tree (93554.123459ms)
+ℹ tests 4
+ℹ suites 2
+ℹ pass 0
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 133967.781125
+✖ failing tests:
+test at tests/acceptance/4630-redraft/beside.test.mjs:27:3
+✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (22998.309292ms)
+  AssertionError [ERR_ASSERTION]: nothing started beside it: run 1 carries gpu_others: {"p95_ms":1.6669170260429382,"invalid":[]}
+test at tests/acceptance/4630-redraft/tree.test.mjs:46:3
+✖ #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5 (69780.826125ms)
+  AssertionError [ERR_ASSERTION]: the always-drawing process started outside the run: run 1 carries gpu_others: {"p95_ms":38.06274998188019,"invalid":[]}
+test at tests/acceptance/4630-redraft/tree.test.mjs:61:3
+✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (22619.186917ms)
+  AssertionError [ERR_ASSERTION]: nothing started: run 1 carries gpu_others: {"p95_ms":2.2944169640541077,"invalid":[]}
+test at tests/acceptance/4630-redraft/tree.test.mjs:66:3
+✖ #4630.195516f0 a planted reader that counts every process calls the child another's and fails this criterion (1153.291125ms)
+  AssertionError [ERR_ASSERTION]: deep-gpu run --planted reader_counts_every_process exits 0 (2); stdout: {"ok":false,"code":"bad_input"}
+  ; stderr:
+  2 !== 0

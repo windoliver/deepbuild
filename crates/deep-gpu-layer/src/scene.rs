@@ -505,6 +505,7 @@ impl RenderModule for SceneModule {
             order,
             reads,
             writes: vec!["slot"],
+            keeps: Vec::new(),
             resolution: Resolution::Full,
             ns_per_px: 0.02,
             determinism: Determinism::SameMachine,

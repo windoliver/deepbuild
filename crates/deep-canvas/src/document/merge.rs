@@ -4,6 +4,7 @@
 //! dropped.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use serde_json::{json, Map, Value};
 
@@ -175,18 +176,41 @@ pub fn merge_as(
     (b, writer_b): (&Value, &str),
     registry: &Registry,
 ) -> Merged {
+    merge_as_timed(base, (a, writer_a), (b, writer_b), registry, &|| {
+        Duration::ZERO
+    })
+    .0
+}
+
+pub fn merge_as_timed(
+    base: &Value,
+    (a, writer_a): (&Value, &str),
+    (b, writer_b): (&Value, &str),
+    registry: &Registry,
+    clock: &dyn Fn() -> Duration,
+) -> (Merged, Duration) {
     let mut outside: Vec<Issue> = outside_layer(base, a, writer_a);
     outside.extend(outside_layer(base, b, writer_b));
     if outside.is_empty() {
-        return merge(base, a, b, registry);
+        return merge_timed(base, a, b, registry, clock);
     }
     outside.sort_by_key(|i| (i.path.clone(), i.actual.to_string()));
-    Merged::Invalid(outside)
+    (Merged::Invalid(outside), Duration::ZERO)
 }
 
 /// Merges `a` and `b`, each a revision of `base`. `merge(base, a, b)` and `merge(base, b, a)`
 /// give the same document, its keys sorted, with `requires.kinds` as the merged fields need.
 pub fn merge(base: &Value, a: &Value, b: &Value, registry: &Registry) -> Merged {
+    merge_timed(base, a, b, registry, &|| Duration::ZERO).0
+}
+
+pub fn merge_timed(
+    base: &Value,
+    a: &Value,
+    b: &Value,
+    registry: &Registry,
+    clock: &dyn Fn() -> Duration,
+) -> (Merged, Duration) {
     let empty = Map::new();
     let (fb, fa, fbb) = (
         base.as_object().unwrap_or(&empty),
@@ -240,7 +264,7 @@ pub fn merge(base: &Value, a: &Value, b: &Value, registry: &Registry) -> Merged 
     let requires = merge_requires([fb, fa, fbb], &mut conflicts);
     if !conflicts.is_empty() {
         conflicts.sort();
-        return Merged::Conflict(conflicts);
+        return (Merged::Conflict(conflicts), Duration::ZERO);
     }
     // The kinds either side requires, at the higher minor, then lowered to what the merged
     // fields use where this build can.
@@ -265,11 +289,12 @@ pub fn merge(base: &Value, a: &Value, b: &Value, registry: &Registry) -> Merged 
         doc["requires"] = r;
     }
     write_required_kinds(&mut doc, registry);
+    let started = clock();
     let fresh = new_errors(&doc, [a, b], registry);
-    if fresh.is_empty() {
-        Merged::Clean(doc)
-    } else {
-        Merged::Invalid(fresh)
+    let checking = clock().saturating_sub(started);
+    match fresh.is_empty() {
+        true => (Merged::Clean(doc), checking),
+        false => (Merged::Invalid(fresh), checking),
     }
 }
 
@@ -278,19 +303,20 @@ fn new_errors(doc: &Value, sides: [&Value; 2], registry: &Registry) -> Vec<Issue
     if checked.ok {
         return Vec::new();
     }
+    fresh_errors(
+        checked.issues,
+        sides.map(|d| check_with(d, registry).issues),
+    )
+}
+
+pub(crate) fn fresh_errors(merged: Vec<Issue>, sides: [Vec<Issue>; 2]) -> Vec<Issue> {
     let key = |i: &Issue| (i.code, i.ids.clone(), i.path.clone());
     let errors = |issues: Vec<Issue>| issues.into_iter().filter(|i| i.severity == "error");
     let had: BTreeSet<_> = sides
-        .iter()
-        .flat_map(|d| {
-            errors(check_with(d, registry).issues)
-                .map(|i| key(&i))
-                .collect::<Vec<_>>()
-        })
+        .into_iter()
+        .flat_map(|issues| errors(issues).map(|i| key(&i)).collect::<Vec<_>>())
         .collect();
-    errors(checked.issues)
-        .filter(|i| !had.contains(&key(i)))
-        .collect()
+    errors(merged).filter(|i| !had.contains(&key(i))).collect()
 }
 #[cfg(test)]
 mod tests {

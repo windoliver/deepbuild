@@ -18,6 +18,7 @@ pub const SMALL_BODY: &str = "physics.small_body";
 
 /// The share of `solver.length_unit` under which a body's thinnest extent is too small for it.
 const LEAST_SHARE: f64 = 1.0 / 20.0;
+const KEPT_POINTS_DISTANCE: f64 = 0.05;
 /// The most a body at rest may sink, as a share of its thinnest extent.
 const MOST_SINK: f64 = 0.02;
 /// The fastest step the reader takes, Hz.
@@ -90,6 +91,9 @@ pub fn issues(w: &World, planted: Planted) -> Vec<Value> {
                 "what": format!("body {id}'s thinnest extent, {extent} m, is under a twentieth of solver.length_unit, {unit} m, the length the backend scales its own lengths by, so it meets contacts tuned for a body far larger"),
                 "fix": format!("Set solver.length_unit to {length}.")}));
         }
+        if extent < KEPT_POINTS_DISTANCE {
+            out.extend(held_still(w, id, b, extent));
+        }
         if sinks > MOST_SINK * extent {
             let hz = (ops::sqrt(2.0 * g / (MOST_SINK * extent)) / (2.0 * PI)).floor() + 1.0;
             let rate = least_rate(w, hz);
@@ -105,4 +109,22 @@ pub fn issues(w: &World, planted: Planted) -> Vec<Value> {
         }
     }
     out
+}
+
+fn held_still(w: &World, id: &str, b: &Body, extent: f64) -> Option<Value> {
+    let sets = |m: &&String| {
+        let material = w.contact_materials.get(*m);
+        material.is_some_and(|c| c.friction_static.is_some())
+    };
+    let m = b
+        .shapes
+        .iter()
+        .filter_map(|u| u.material.as_ref())
+        .find(sets)?;
+    Some(
+        json!({"check": SMALL_BODY, "code": SMALL_BODY, "kind": "friction_static", "severity": "warning", "ids": [id],
+        "path": format!("contact_materials/{m}/friction_static"), "body": id, "extent": extent, "material": m, "t": Value::Null,
+        "what": format!("body {id}'s thinnest extent, {extent} m, is under {KEPT_POINTS_DISTANCE} m, and its contact material {m} sets friction_static, so its pairs find their contacts anew at every step and keep none of the contact points a body this small rests on"),
+        "fix": format!("Leave friction_static out of contact material {m}, or give body {id} a material without it.")}),
+    )
 }

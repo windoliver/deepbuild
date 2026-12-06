@@ -475,6 +475,7 @@ impl Scheduler<'_> {
             look_hook: self.look_hook,
             writer: self.writer,
             deferred: self.deferred,
+            spare: self.spare,
         }
     }
 }

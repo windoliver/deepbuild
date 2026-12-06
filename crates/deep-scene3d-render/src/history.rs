@@ -653,6 +653,7 @@ impl Resolve {
         &self,
         encoder: &mut wgpu::CommandEncoder,
         out: &wgpu::TextureView,
+        lines_follow: bool,
         timestamps: Option<wgpu::RenderPassTimestampWrites<'_>>,
     ) {
         deep_gpu::alloc::outside(|| {
@@ -671,7 +672,11 @@ impl Resolve {
                     view: &self.depth,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Store,
+                        store: if lines_follow {
+                            wgpu::StoreOp::Store
+                        } else {
+                            wgpu::StoreOp::Discard
+                        },
                     }),
                     stencil_ops: None,
                 }),

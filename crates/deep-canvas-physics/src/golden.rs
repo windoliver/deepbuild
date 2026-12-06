@@ -16,7 +16,7 @@ fn h64(bytes: &[u8]) -> String {
 /// The step hash of a state: each body's ID, then its pose and velocity, by bits; then each
 /// joint's ID, its whole turns and its steps past `breaks_at` (#523: Joint); then each soft body's
 /// particles, their positions and velocities (#524), in the Checkpoint ring's order.
-pub fn step_hash(state: &[Canonical], joints: &[JointState]) -> String {
+pub fn step_hash(state: &[Canonical], joints: &[JointState], planted: crate::Planted) -> String {
     let mut bytes = Vec::new();
     let particle = |b: &&Canonical| b.values.len() == PARTICLE_FIELDS.len();
     let mut take = |b: &Canonical| {
@@ -28,11 +28,15 @@ pub fn step_hash(state: &[Canonical], joints: &[JointState]) -> String {
     };
     state.iter().filter(|b| !particle(b)).for_each(&mut take);
     let mut joint_bytes = Vec::new();
+    let holds_speed = planted.is("step_hash_holds_joint_velocity");
     for j in joints {
         joint_bytes.extend_from_slice(&(j.id.len() as u64).to_le_bytes());
         joint_bytes.extend_from_slice(j.id.as_bytes());
         joint_bytes.extend_from_slice(&j.turns.to_le_bytes());
         joint_bytes.extend_from_slice(&j.past.to_le_bytes());
+        if let Some(v) = j.velocity.filter(|_| holds_speed) {
+            joint_bytes.extend_from_slice(&v.to_bits().to_le_bytes());
+        }
     }
     let mut tail = Vec::new();
     for b in state.iter().filter(particle) {

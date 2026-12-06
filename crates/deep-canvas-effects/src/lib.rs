@@ -7,6 +7,8 @@
 //! same steps, fx@1's named operators ([`fx`]) are a pack's, and [`module`] registers it through
 //! the registry and seal.
 
+#[cfg(test)]
+use deep_fonts as _;
 pub mod audit;
 pub mod check;
 pub mod chrome_fx;

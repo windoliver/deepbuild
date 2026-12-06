@@ -26,6 +26,8 @@ path = "src/main.rs"
 test-fonts-next = ["deep-text/test-fonts-next"]
 
 [dependencies]
+# Issue #4394: the font folder beside the binary, which deep-text's faces are read from.
+deep-fonts = { path = "../deep-fonts" }
 # Issue #140: every result names the seams' backends that fed it.
 deep-canvas-seams = { path = "../deep-canvas-seams" }
 deep-canvas = { path = "../deep-canvas" }
@@ -48,9 +50,11 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # level (the scalar level on every platform comes from deep-text's fearless_simd feature). Issue
 # #385: `raster` draws a reading through the u8 pipeline too, which a golden refuses.
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline", "u8_pipeline"] }
-# Issue #385: a 2D writer layer drawn by Vello GPU on the GPU layer's device (`gpu`), never Vello's
-# compute renderer.
-vello_gpu = { version = "0.3", default-features = false, features = ["wgpu", "std", "text"] }
+# Issue #4368: the 2D writer layer's strips, cut on the CPU as Vello CPU cuts them and drawn by
+# this crate's WGSL on the GPU layer's device (`gpu`, `strips`).
+vello_common = { version = "0.3", default-features = false, features = ["std"] }
+glifo = { version = "0.4", default-features = false, features = ["std"] }
+bytemuck = "1"
 wgpu = { version = "30", default-features = false }
 # Issue #385: the GPUI live view draws a layer that needs Vello GPU on a device the GPU layer's
 # code opens the first time a layer needs it.
@@ -66,7 +70,7 @@ image = { package = "deep-pixels", path = "../deep-pixels", features = ["gpui"] 
 deep-replica = { path = "../deep-replica" }
 deep-text-gpui = { path = "../deep-text-gpui" }
 deep-marks-gpui = { path = "../deep-marks-gpui" }
-gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", features = ["test-support"] }
+gpui-kit = { git = "https://github.com/longbridge/gpui-kit", rev = "e97fe438129c5e4ccab504f2e6fafd9a4e396bba", default-features = false, features = ["assets", "x11", "test-support"] }
 gpui-pre-apple = "=0.3.14"
 # Issue #499: a video item's frames, decoded in a decode worker (this binary started as one) into
 # pooled NV12 pixel buffers tagged with the probe's matrix and range.

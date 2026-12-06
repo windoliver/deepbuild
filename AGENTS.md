@@ -35,6 +35,7 @@ These hold in the core and every extension:
 ## Machine and safety
 
 - Never kill processes by name or port. Stop only processes you started, by PID.
+- Builds run under `scripts/lease`, tests under `node scripts/throttle.mjs test --wait <min> --`. Each waits for its grant itself: start a long one in the background and wait for its exit notice, never loop on the load, `ps` or the throttle's table. No grant in the wait means not run, never run bare.
 - Never write hooks into a repo's settings; this project installs hooks at user level only.
 - No CI on push or pull request. Checks run locally; everything runs once at release through preflight.
 - No secrets or personal data in code, fixtures, logs, run records or evidence. Redact; write every home folder, a test's own HOME too, as `~`, and check with `node scripts/repo-rules.mjs`.

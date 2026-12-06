@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; masks.test.ts, budget.test.ts and shaders.test.ts build deep-gpu with cargo and draw on the Mac's Metal device, and budget.test.ts times six runs of 300 frames of a 10,000-mark view, judged at 0.5 ms with the load recorded", "timed": ["budget.test.ts"] }

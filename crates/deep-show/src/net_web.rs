@@ -71,8 +71,13 @@ impl Hub<'_> {
         }
         let fonts = deep_text::FACES
             .iter()
-            .map(|f| json!({"file": f.file, "sha256": put(f.bytes().to_vec())}))
-            .collect();
+            .map(|f| {
+                let bytes = f.bytes().ok_or_else(|| {
+                    json!(format!("the font folder holds no verified {}", f.file))
+                })?;
+                Ok(json!({"file": f.file, "sha256": put(bytes.to_vec())}))
+            })
+            .collect::<Result<_, Value>>()?;
         Ok(Files {
             by_sha,
             fonts,

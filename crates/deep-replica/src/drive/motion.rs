@@ -225,25 +225,27 @@ impl Replica {
         let Some(view) = self.script.clone() else {
             return;
         };
-        let tree = self
-            .cx
-            .update(|cx| view.read(cx).snapshot().map(|s| s.debug_tree()));
-        let Some(tree) = tree else { return };
-        let recorder = self.motion.as_mut().expect("recording");
-        for line in tree.lines() {
-            let Some(key) = line
-                .split(":id[Str(\"")
-                .nth(1)
-                .and_then(|rest| rest.split("\")]").next())
-            else {
-                continue;
-            };
-            for (mark, kind) in [(":transition(", "flight"), (":spring(", "spring")] {
-                if line.contains(mark) {
-                    recorder.declared.insert((key.to_owned(), kind));
+        let declared = self.cx.update(|cx| {
+            fn walk(node: &deep_app::panel_tree::Node, found: &mut Vec<(String, &'static str)>) {
+                if let Some(key) = deep_app::panel_tree::text(node, "id") {
+                    for (name, kind) in [("transition", "flight"), ("spring", "spring")] {
+                        if node.op(name).is_some() {
+                            found.push((key.to_owned(), kind));
+                        }
+                    }
+                }
+                for child in &node.children {
+                    walk(child, found);
                 }
             }
-        }
+            let mut found = Vec::new();
+            if let Some(tree) = view.read(cx).tree() {
+                walk(tree, &mut found);
+            }
+            found
+        });
+        let recorder = self.motion.as_mut().expect("recording");
+        recorder.declared.extend(declared);
     }
 
     fn window_px(&mut self) -> [i64; 2] {

@@ -4,6 +4,7 @@
 //! or a refusal naming its code and item. `readings` is accepted and never read: a text bound to
 //! a reading is measured by its `widest`.
 
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 
 use deep_canvas_marks::layout::solve;

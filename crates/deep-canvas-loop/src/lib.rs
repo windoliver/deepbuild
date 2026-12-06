@@ -4,6 +4,8 @@
 //! each UV set, hidden faces, unused vertices and islands; #1938 lands `scene.scale` and
 //! `camera.framing` on evaluated data.
 
+#[cfg(test)]
+use deep_fonts as _;
 mod chunked;
 pub mod contrast;
 pub mod count;

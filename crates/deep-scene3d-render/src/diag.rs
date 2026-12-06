@@ -21,6 +21,37 @@ use crate::{bind_group, buffer_entry, read_texture, target, texture2d, Renderer}
 use deep_gpu::degradations::Pipelined as _;
 
 const SHADER: &str = include_str!("diag.wgsl");
+pub const SHADED_PASS: &str = "scene3d diag shaded count";
+pub const SOLIDS_PASS: &str = "scene3d diag solids";
+pub const LINES_PASS: &str = "scene3d diag lines";
+pub const DIAG_DEPTH: &str = "diag depth";
+
+pub fn passes() -> Vec<deep_gpu::render::Pass> {
+    use crate::module::inner_pass;
+    vec![
+        inner_pass(
+            SHADED_PASS,
+            0,
+            Vec::new(),
+            vec!["shaded", DIAG_DEPTH],
+            Vec::new(),
+        ),
+        inner_pass(
+            SOLIDS_PASS,
+            1,
+            Vec::new(),
+            vec!["color", "value", DIAG_DEPTH],
+            Vec::new(),
+        ),
+        inner_pass(
+            LINES_PASS,
+            2,
+            vec!["color", "value"],
+            vec!["color", "value", DIAG_DEPTH],
+            Vec::new(),
+        ),
+    ]
+}
 /// What a view counts per pixel: overdraw, lights reaching it, the cascade that holds it.
 const VALUE: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 const MAX_LIGHTS: usize = 32;
@@ -586,6 +617,7 @@ pub fn white(scene: &Scene) -> Scene {
             solid.op = None;
             solid.adjust = None;
             if let Some(m) = &mut solid.material {
+                let m = std::sync::Arc::make_mut(m);
                 m.base = [1.0, 1.0, 1.0, m.base[3]];
                 m.emission = [0.0; 3];
                 m.pattern = 0;
@@ -926,6 +958,7 @@ fn draw(
         VALUE,
         wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
     );
+    let declared = passes();
     let (color_view, value_view, shaded_view, depth_view) = (
         color.create_view(&Default::default()),
         value.create_view(&Default::default()),
@@ -969,7 +1002,7 @@ fn draw(
             }
             {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("scene3d diag shaded count"),
+                    label: Some(SHADED_PASS),
                     color_attachments: &[attachment(
                         &shaded_view,
                         wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
@@ -978,7 +1011,7 @@ fn draw(
                         view: &depth_view,
                         depth_ops: Some(wgpu::Operations {
                             load: wgpu::LoadOp::Clear(0.0),
-                            store: wgpu::StoreOp::Discard,
+                            store: deep_gpu::render::store_of(&declared, SHADED_PASS, DIAG_DEPTH),
                         }),
                         stencil_ops: None,
                     }),
@@ -1064,7 +1097,7 @@ fn draw(
         }
         _ => {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("scene3d diag solids"),
+                label: Some(SOLIDS_PASS),
                 color_attachments: &[
                     attachment(&color_view, wgpu::LoadOp::Clear(clear)),
                     attachment(&value_view, wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)),
@@ -1073,7 +1106,7 @@ fn draw(
                     view: &depth_view,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(0.0),
-                        store: wgpu::StoreOp::Store,
+                        store: deep_gpu::render::store_of(&declared, SOLIDS_PASS, DIAG_DEPTH),
                     }),
                     stencil_ops: None,
                 }),
@@ -1088,7 +1121,7 @@ fn draw(
     // The scene's lines over the view.
     if line_count > 0 && !matches!(diag, Diag::ShadowAtlas) {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("scene3d diag lines"),
+            label: Some(LINES_PASS),
             color_attachments: &[
                 attachment(&color_view, wgpu::LoadOp::Load),
                 attachment(&value_view, wgpu::LoadOp::Load),
@@ -1097,7 +1130,7 @@ fn draw(
                 view: &depth_view,
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(0.0),
-                    store: wgpu::StoreOp::Discard,
+                    store: deep_gpu::render::store_of(&declared, LINES_PASS, DIAG_DEPTH),
                 }),
                 stencil_ops: None,
             }),

@@ -42,7 +42,7 @@ let adapters: AdapterRegistry | undefined;
 /** The event loop's adapters, read once. */
 export const registry = (): AdapterRegistry => (adapters ??= widened(shipped(), emptyRegistry));
 export const adapterOf = adapterIn(registry);
-const factsOf = (agent: string): JsonObject | undefined => (FOREIGN.has(agent) ? undefined : (adapterOf(agent)?.facts as JsonObject | undefined));
+export const factsOf = (agent: string): JsonObject | undefined => (FOREIGN.has(agent) ? undefined : (adapterOf(agent)?.facts as JsonObject | undefined));
 const objectAt = (value: unknown): JsonObject | undefined => (value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as JsonObject) : undefined);
 export const agentWords = (agent: string): string => {
   const name = objectAt(factsOf(agent)?.entries)?.name;

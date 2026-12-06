@@ -32,7 +32,7 @@ import type { PlanInput, PlanStep } from '@deepbuild/asks';
 import type { BudgetInput, Outcome, RunRequest } from '@deepbuild/budget';
 import { isRecord as isObj, canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import type { SendBoundary, SendRequest, Receipt } from '@deepbuild/evidence';
-import type { ExtensionHost } from '@deepbuild/extension-host';
+import { kept, type ExtensionHost } from '@deepbuild/extension-host';
 import { ulid } from '@deepbuild/record';
 import type { Used } from '@deepbuild/supervisor';
 import type { RunningJob } from './rows.js';
@@ -331,6 +331,7 @@ export class Jobs {
         if (typeof i.path !== 'string' || !isAbsolute(i.path)) return refused(`the input ${name} is a file, by its SHA-256 in the evidence store or its absolute path`);
         try { file = new Uint8Array(await readFile(i.path)); } catch (e) { return refused(`the input ${name} can't be read: ${message(e)}`); }
       }
+      try { file = kept(held.descriptor.schema.inputs[name]?.keep, file); } catch (e) { return refused(`the input ${name}: ${message(e)}`); }
       if (many(name)) (bytes[name] as Uint8Array[]).push(file);
       else bytes[name] = file;
     }

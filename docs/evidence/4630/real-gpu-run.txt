@@ -1,0 +1,91 @@
+#4630.e123e510 on Mac17,10: {"way":"nothing started beside it","verdict":"INCONCLUSIVE","p95_ms":[1.2584159970283508,1.2589170336723328,1.2584999799728394,1.2539169788360596,1.2572090029716492],"gpu_others":[0,0,0,0,0],"shared":[],"unread":[]}
+#4630.e123e510 on Mac17,10: {"way":"beside a process drawing a quarter of the time","verdict":"INCONCLUSIVE","p95_ms":[0.6813340187072754,1.256250023841858,1.2530829906463623,0.9525829553604126,1.253499984741211],"gpu_others":[0,0,0,0,0],"shared":[],"unread":[]}
+#4630.e123e510 on Mac17,10: {"way":"beside a process drawing all the time","verdict":"INCONCLUSIVE","p95_ms":[15.073499977588654,15.194665968418121,10.191042006015778,10.82574999332428,10.879333972930908],"gpu_others":[0.11387331532374505,0.11805864238417768,0.14121790460920358,0.14624297195741662,0.14579456659558282],"shared":[{"run":1,"gpu_others":0.11387331532374505,"command":"gpu-neighbour"},{"run":2,"gpu_others":0.11805864238417768,"command":"gpu-neighbour"},{"run":3,"gpu_others":0.14121790460920358,"command":"gpu-neighbour"},{"run":4,"gpu_others":0.14624297195741662,"command":"gpu-neighbour"},{"run":5,"gpu_others":0.14579456659558282,"command":"gpu-neighbour"}],"unread":[]}
+▶ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one
+  ✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (42681.354125ms)
+✖ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one (42682.1545ms)
+#4630.195516f0: {"way":"the always-drawing process started outside the run","verdict":"INCONCLUSIVE","p95_ms":[13.736042022705078,17.22299998998642,13.22841602563858,14.972917020320892,12.76987498998642],"gpu_others":[0.27459067972518286,0.554781362802115,0.5050378520339533,0.47233331600398437,0.4264493387652259],"shared":[{"run":1,"gpu_others":0.27459067972518286,"command":"WindowServer"},{"run":2,"gpu_others":0.554781362802115,"command":"WindowServer"},{"run":3,"gpu_others":0.5050378520339533,"command":"WindowServer"},{"run":4,"gpu_others":0.47233331600398437,"command":"WindowServer"},{"run":5,"gpu_others":0.4264493387652259,"command":"WindowServer"}],"unread":[]}
+#4630.195516f0: {"way":"nothing started","verdict":"INCONCLUSIVE","p95_ms":[2.4421249628067017,1.5756250023841858,1.5315419435501099,1.5426660180091858,1.4996249675750732],"gpu_others":[0.1745975082144383,0.10923369486161372,0.10745016583867617,0.1019316793841262,0.08861258697706406],"shared":[{"run":1,"gpu_others":0.1745975082144383,"command":"WindowServer"},{"run":2,"gpu_others":0.10923369486161372,"command":"WindowServer"},{"run":3,"gpu_others":0.10745016583867617,"command":"WindowServer"},{"run":4,"gpu_others":0.1019316793841262,"command":"WindowServer"},{"run":5,"gpu_others":0.08861258697706406,"command":"WindowServer"}],"unread":[]}
+#4630.195516f0: {"way":"the always-drawing process started as the run's child","verdict":"INCONCLUSIVE","p95_ms":[13.50774997472763,12.522208034992218,12.32037502527237,12.767250001430511,12.081165969371796],"gpu_others":[0.3722836448073817,0.4499030706001273,0.42508984871388455,0.41970599885941035,0.4267655048570967],"shared":[{"run":1,"gpu_others":0.3722836448073817,"command":"WindowServer"},{"run":2,"gpu_others":0.4499030706001273,"command":"WindowServer"},{"run":3,"gpu_others":0.42508984871388455,"command":"WindowServer"},{"run":4,"gpu_others":0.41970599885941035,"command":"WindowServer"},{"run":5,"gpu_others":0.4267655048570967,"command":"WindowServer"}],"unread":[]}
+#4630.195516f0: {"way":"nothing started under --planted reader_counts_every_process","verdict":"INCONCLUSIVE","p95_ms":[2.1407500505447388,2.15325003862381,2.273415982723236,2.2537089586257935,2.1950830221176147],"gpu_others":[0.20079957995246306,0.1927488904797443,0.24207995582181888,0.21304290295019485,0.21832885779405597],"shared":[{"run":1,"gpu_others":0.20079957995246306,"command":"WindowServer"},{"run":2,"gpu_others":0.1927488904797443,"command":"WindowServer"},{"run":3,"gpu_others":0.24207995582181888,"command":"WindowServer"},{"run":4,"gpu_others":0.21304290295019485,"command":"WindowServer"},{"run":5,"gpu_others":0.21832885779405597,"command":"WindowServer"}],"unread":[]}
+#4630.195516f0: {"way":"the always-drawing process started as the run's child under --planted reader_counts_every_process","verdict":"INCONCLUSIVE","p95_ms":[11.657042026519775,11.329208016395569,12.520666003227234,12.60354197025299,12.258291959762573],"gpu_others":[0.49006613259325854,0.4533582024879323,0.44071836920728025,0.4710831468631884,0.4527000172470202],"shared":[{"run":1,"gpu_others":0.49006613259325854,"command":"WindowServer"},{"run":2,"gpu_others":0.4533582024879323,"command":"WindowServer"},{"run":3,"gpu_others":0.44071836920728025,"command":"WindowServer"},{"run":4,"gpu_others":0.4710831468631884,"command":"WindowServer"},{"run":5,"gpu_others":0.4527000172470202,"command":"WindowServer"}],"unread":[]}
+▶ #4630.195516f0 gpu_others counts only processes outside the run's tree
+  ✖ #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5 (22788.22525ms)
+  ✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (23105.261875ms)
+  ✔ #4630.195516f0 a planted reader that counts every process calls the child another's and fails this criterion (28192.600292ms)
+✖ #4630.195516f0 gpu_others counts only processes outside the run's tree (74086.660708ms)
+ℹ tests 4
+ℹ suites 2
+ℹ pass 1
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 602911.641084
+
+✖ failing tests:
+
+test at tests/acceptance/4630/beside.test.mjs:23:3
+✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (42681.354125ms)
+  AssertionError [ERR_ASSERTION]: beside the always-drawing process run 1's gpu_others is at least 0.5, got 0.11387331532374505
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630/beside.test.mjs:38:62)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1950:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/tree.test.mjs:33:3
+✖ #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5 (22788.22525ms)
+  AssertionError [ERR_ASSERTION]: run 1's gpu_others is at least 0.5, got 0.27459067972518286
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630/tree.test.mjs:42:55)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1950:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630/tree.test.mjs:45:3
+✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (23105.261875ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'run 2 beside its own child reads gpu_others 0.4499030706001273, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2',
+  +   'run 3 beside its own child reads gpu_others 0.42508984871388455, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2',
+  +   'run 4 beside its own child reads gpu_others 0.41970599885941035, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2',
+  +   'run 5 beside its own child reads gpu_others 0.4267655048570967, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630/tree.test.mjs:47:12)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Suite.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1950:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'run 2 beside its own child reads gpu_others 0.4499030706001273, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2', 'run 3 beside its own child reads gpu_others 0.42508984871388455, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2', 'run 4 beside its own child reads gpu_others 0.41970599885941035, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2', 'run 5 beside its own child reads gpu_others 0.4267655048570967, above what the machine read with none started (at most 0.1745975082144383) by more than 0.2' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

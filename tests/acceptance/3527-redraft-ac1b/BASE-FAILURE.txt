@@ -1,0 +1,39 @@
+Base 16ebe63b5, with the [[test]] entry the README names in crates/deep-canvas-scene3d/Cargo.toml (run 2026-12-04).
+Command:
+  cargo test -p deep-canvas-scene3d --test acceptance_3527_redraft_ac1b_two_node_loop
+Exit 0. Output past the Compiling lines and the workspace's unused-patch warnings:
+
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8m 38s
+     Running ../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs (target/debug/deps/acceptance_3527_redraft_ac1b_two_node_loop-390bca09384973ef)
+
+running 1 test
+test rig_refuses_a_glb_whose_two_nodes_list_each_other_as_children_at_params_sha256_inside_its_deadline ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+The base already refuses the loop (its rig keeps the nodes it reached), so the test passes there and the twin is its
+proof.
+
+The twin rig-forgets-taken-nodes laid over the base's crates/deep-canvas-scene3d/src/gltf.rs (rustfmt --check clean,
+no compiler warning), the same command. Exit 101:
+
+     Running ../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs (target/debug/deps/acceptance_3527_redraft_ac1b_two_node_loop-390bca09384973ef)
+
+running 1 test
+test rig_refuses_a_glb_whose_two_nodes_list_each_other_as_children_at_params_sha256_inside_its_deadline ... FAILED
+
+failures:
+
+---- rig_refuses_a_glb_whose_two_nodes_list_each_other_as_children_at_params_sha256_inside_its_deadline stdout ----
+
+thread 'rig_refuses_a_glb_whose_two_nodes_list_each_other_as_children_at_params_sha256_inside_its_deadline' (74703973) panicked at crates/deep-canvas-scene3d/../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs:37:43:
+#3527.03722d52: gltf::rig on the two-node loop a -> b -> a, scene 0, did not return within 5 s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    rig_refuses_a_glb_whose_two_nodes_list_each_other_as_children_at_params_sha256_inside_its_deadline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.01s
+
+The base's gltf.rs was restored after the twin run and compares equal to 16ebe63b5's.

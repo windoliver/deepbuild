@@ -17,6 +17,8 @@ export const RUNS = 5;
 /** Each run's load at its start and end, as `judge` gives them to judgeLimit (#2870). */
 export const loadsOf = (measured) => measured.map((r) => ({ start: r.loadStart, end: r.loadEnd }));
 export const idleOf = (measured) => measured.map((r) => r.idle);
+export const othersOf = (measured) => measured.map((r) => r.gpu_others);
+export const gpuTime = (name) => /gpu(_p95)?_ms$/.test(name);
 export const BOARD_ITEMS = 10_000;
 export const DIRTY_BOARDS = [1_000, BOARD_ITEMS];
 

@@ -114,7 +114,13 @@ impl Rapier {
     pub(crate) fn link_states(&self) -> Vec<JointState> {
         let state = |(id, h, kind): &(String, MultibodyJointHandle, JointKind)| {
             let (mb, link) = self.world.multibody_joints.get(*h)?;
-            let q = mb.link(link)?.joint().coords();
+            let l = mb.link(link)?;
+            let parent = l.parent_id().and_then(|p| mb.link(p));
+            let velocity = parent.and_then(|p| {
+                let bodies = (p.rigid_body_handle(), l.rigid_body_handle());
+                self.speed(bodies, &l.joint().data, *kind)
+            });
+            let q = l.joint().coords();
             let coordinate = match kind {
                 JointKind::Hinge => Some(f64::from(q[3]).to_degrees()),
                 JointKind::Slider => Some(f64::from(q[0])),
@@ -128,6 +134,7 @@ impl Rapier {
                 turns,
                 past: 0,
                 coordinate,
+                velocity,
                 force: 0.0,
                 torque: 0.0,
                 motor: 0.0,

@@ -256,7 +256,7 @@ fn describe(node: &Node, field: &str) -> String {
     }
 }
 
-/// `ListBoxOption` → `list_box_option`, as gpui-shell spells roles for scripts.
+/// `ListBoxOption` → `list_box_option`, as a panel script spells roles.
 pub fn snake_case(variant: &str) -> String {
     let mut out = String::with_capacity(variant.len() + 4);
     for (index, character) in variant.char_indices() {

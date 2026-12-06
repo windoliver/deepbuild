@@ -212,7 +212,7 @@ fn measured(
     let memo = app.memo.clone();
     app.worker.run(move |state| {
         let device = state.gpu.recover().map_err(|e| refused("no_device", e))?;
-        let runs = budget::measure(
+        let (runs, shared) = budget::measure(
             &state.gpu,
             device,
             &args,
@@ -221,7 +221,13 @@ fn measured(
             &mut Labels::sharing(memo),
             planted,
         )?;
-        let r = budget::result(&judged.limits, &runs[1..], judged.reference, planted);
+        let r = budget::result(
+            &judged.limits,
+            &runs[1..],
+            &shared,
+            judged.reference,
+            planted,
+        );
         let mut p95s: Vec<f64> = match r["limits"]["gpu"]["runs"].as_array() {
             Some(runs) => runs
                 .iter()
@@ -239,7 +245,7 @@ fn measured(
 /// `doc` with `ops` applied as the writer's patch.
 fn patched(doc: &Value, writer: &str, ops: &[Value]) -> Result<Value, Value> {
     let mut p = doc.clone();
-    crate::view3d::apply_patch(&mut p, writer, &json!(ops), 0)?;
+    crate::view3d_args::apply_patch(&mut p, writer, &json!(ops), 0)?;
     Ok(p)
 }
 
@@ -265,7 +271,7 @@ fn frame(
     if !ops.is_empty() {
         view["patches"] = json!([{"frame": 0, "writer": writer, "ops": ops}]);
     }
-    let reply = crate::view3d::call(app, out, &view);
+    let reply = crate::view3d_args::call(app, out, &view);
     if reply.get("code").is_some() {
         return Err(reply);
     }

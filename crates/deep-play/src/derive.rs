@@ -17,8 +17,8 @@ use serde_json::{json, Value};
 
 static FIRES_AFTER_SHARED_STEP: AtomicBool = AtomicBool::new(false);
 
-pub fn plant_registration_order(physics_first: bool) {
-    let planted = deep_canvas_physics::planted("logic_steps_in_registration_order");
+pub fn plant_registration_order(planted: deep_canvas_physics::Planted, physics_first: bool) {
+    let planted = planted.is("logic_steps_in_registration_order");
     FIRES_AFTER_SHARED_STEP.store(planted && physics_first, Ordering::Relaxed);
 }
 
@@ -46,6 +46,7 @@ pub fn kept(
     track: &[Value],
     fired: &[Fired],
     modules_first: bool,
+    planted: deep_canvas_physics::Planted,
 ) -> Result<Vec<Value>, Box<Refusal>> {
     let track = &indexed(form, track)[..];
     let h = step_flicks(w);
@@ -78,7 +79,11 @@ pub fn kept(
                "from": from, "written": n})
     };
     let mut out: Vec<Value> = Vec::new();
-    for (i, e) in track::from_controls(w, h, track, &track::Document::of(form)) {
+    let document = track::Document {
+        planted,
+        ..track::Document::of(form)
+    };
+    for (i, e) in track::from_controls(w, h, track, &document) {
         let control = track[i]["control"].as_str().unwrap_or_default();
         out.push(row(&e, format!("control:{control}"), place[&(0, i)]));
     }
@@ -224,7 +229,16 @@ mod tests {
             input: None,
         };
         let fired = [fire(40, 9.0), fire(40, 2.0), fire(41, 5.0)];
-        let kept = kept(&json!({}), "lab", &w, &[], &fired, false).unwrap();
+        let kept = kept(
+            &json!({}),
+            "lab",
+            &w,
+            &[],
+            &fired,
+            false,
+            Default::default(),
+        )
+        .unwrap();
         let values: Vec<_> = kept
             .iter()
             .map(|k| (k["step"].clone(), k["data"]["value"].clone()))

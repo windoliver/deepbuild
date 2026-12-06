@@ -6,6 +6,7 @@
 //! upload.
 
 use deep_canvas::camera::Vec3;
+use deep_canvas::columns::baked::Arrays;
 use deep_canvas::document::Issue;
 use serde_json::{json, Map, Value};
 
@@ -154,7 +155,7 @@ pub(crate) fn check(id: &str, params: &Value, array: &Value) -> Vec<Issue> {
 /// its points are written.
 #[allow(clippy::type_complexity)]
 pub(crate) fn of(
-    map: &Map<String, Value>,
+    (map, logic): (&Map<String, Value>, Option<&Arrays>),
     id: &str,
     params: &Value,
     t: i64,
@@ -162,7 +163,7 @@ pub(crate) fn of(
     let Some(r) = readers(id, params).pop() else {
         return Ok(None);
     };
-    let m = arrays::at(map, &r, t)?;
+    let m = arrays::at(map, logic, &r, t)?;
     let refused = |field: &str| Refused {
         code: "out_of_range",
         path: format!("items/{id}/params/points/{field}"),
@@ -178,12 +179,19 @@ pub(crate) fn of(
     Ok(Some((points, rows.map(|i| m.hidden[i]).collect())))
 }
 
-/// The rows of the array line `id`'s points read in `doc` that its segments `uploaded` (by place)
-/// join, in order: what a frame wrote of the array.
-pub fn uploaded_rows(doc: &Value, id: &str, uploaded: &[u32]) -> Vec<u32> {
+/// The rows of the array line `id`'s points read in `doc` or `logic` that its segments
+/// `uploaded` (by place) join, in order: what a frame wrote of the array.
+pub fn uploaded_rows(
+    (doc, logic): (&Value, Option<&Arrays>),
+    id: &str,
+    uploaded: &[u32],
+) -> Vec<u32> {
     let params = &doc["items"][id]["params"];
     let form = params["points"]["array"].as_str().unwrap_or_default();
-    let count = doc["arrays"][form]["count"].as_u64().unwrap_or(0) as usize;
+    let count = match logic.and_then(|l| l.get(form)) {
+        Some(array) => array.count,
+        None => doc["arrays"][form]["count"].as_u64().unwrap_or(0) as usize,
+    };
     let Some(rows) = rows(&params["points"], count) else {
         return Vec::new();
     };
@@ -199,31 +207,23 @@ pub fn uploaded_rows(doc: &Value, id: &str, uploaded: &[u32]) -> Vec<u32> {
     out
 }
 
-/// The planted reader that takes the previous step's array: in `doc`, each array a line's points
-/// read with every step one step later, so a frame at step k draws step k − 1's points.
-pub fn plant_previous_step(doc: &mut Value) {
-    let forms: Vec<String> = doc
+/// The planted reader that takes the previous step's array: in `arrays`, each array a line's
+/// points read with every step one step later, so a frame at step k draws step k − 1's points.
+pub fn plant_previous_step(doc: &Value, arrays: &mut Arrays) {
+    let lines = (doc
         .get("items")
         .and_then(Value::as_object)
         .into_iter()
-        .flatten()
-        .filter(|(_, i)| i["kind"].as_str() == Some("mark.line@1"))
-        .filter_map(|(_, i)| {
-            i.pointer("/params/points/array")?
-                .as_str()
-                .map(str::to_string)
-        })
-        .collect();
-    for form in forms {
-        let steps = doc
-            .get_mut("arrays")
-            .and_then(|a| a.get_mut(&form))
-            .and_then(|a| a.get_mut("steps"))
-            .and_then(Value::as_array_mut);
-        for s in steps.into_iter().flatten() {
-            if let Some(k) = s["step"].as_i64() {
-                s["step"] = json!(k + 1);
-            }
+        .flatten())
+    .filter(|(_, i)| i["kind"].as_str() == Some("mark.line@1"));
+    for (_, line) in lines {
+        let form = line.pointer("/params/points/array").and_then(Value::as_str);
+        for s in form
+            .and_then(|f| arrays.get_mut(f))
+            .into_iter()
+            .flat_map(|a| &mut a.steps)
+        {
+            s.step += 1;
         }
     }
 }
@@ -303,7 +303,7 @@ mod tests {
         });
         let params = doc["items"]["laser"]["params"].clone();
         let map = doc.as_object().expect("a document").clone();
-        let (points, hidden) = of(&map, "laser", &params, 0)
+        let (points, hidden) = of((&map, None), "laser", &params, 0)
             .expect("read")
             .expect("an array");
         assert_eq!(points.len(), 64);
@@ -315,15 +315,51 @@ mod tests {
             .filter(|s| hidden[pairs[*s].0] || hidden[pairs[*s].1])
             .collect();
         assert_eq!(hidden_segments, vec![3]);
-        let (now, _) = of(&map, "laser", &params, 10)
+        let (now, now_hidden) = of((&map, None), "laser", &params, 10)
             .expect("read")
             .expect("an array");
         assert_eq!(now[10], [100.0, 0.0, 0.0]);
-        plant_previous_step(&mut doc);
+        use deep_canvas::columns::baked::{Baked, BakedStep, Elem};
+        let bytes = |xs: &[[f64; 3]]| -> Vec<u8> {
+            xs.iter().flatten().flat_map(|x| x.to_le_bytes()).collect()
+        };
+        let first: Vec<[f64; 3]> = (0..64)
+            .map(|i| {
+                if i == 7 {
+                    [1.0, f64::NAN, 0.0]
+                } else {
+                    [f64::from(i), 0.5, -1.0]
+                }
+            })
+            .collect();
+        let step = |step, changed, runs| BakedStep {
+            step,
+            changed,
+            cut: Vec::new(),
+            runs,
+        };
+        let ends = Baked {
+            elem: Elem::Vec3,
+            count: 64,
+            every: 10,
+            linear: false,
+            steps: vec![
+                step(0, vec![[0, 64]], vec![(0, bytes(&first))]),
+                step(
+                    1,
+                    vec![[10, 12]],
+                    vec![(10, bytes(&[[100.0, 0.0, 0.0], [101.0, 0.0, 0.0]]))],
+                ),
+            ],
+        };
+        let mut typed = Arrays::from([("brain.ends".to_string(), ends)]);
+        doc["arrays"] = json!({});
         let map = doc.as_object().expect("a document").clone();
-        let (late, _) = of(&map, "laser", &params, 10)
-            .expect("read")
-            .expect("an array");
+        let read = |typed: &Arrays| of((&map, Some(typed)), "laser", &params, 10).expect("read");
+        let shown = |m: Option<(Vec<Vec3>, Vec<bool>)>| format!("{m:?}");
+        assert_eq!(shown(read(&typed)), shown(Some((now, now_hidden))));
+        plant_previous_step(&doc, &mut typed);
+        let (late, _) = read(&typed).expect("an array");
         assert_eq!(late[10], [10.0, 0.5, -1.0]);
     }
 }

@@ -1,12 +1,14 @@
 #[derive(Clone, Debug, PartialEq)]
 pub struct Material {
     pub friction: f64,
+    pub friction_static: Option<f64>,
     pub restitution: f64,
     pub density: Option<f64>,
     pub rolling_resistance: f64,
     pub tangent_speed: f64,
     /// Such as "wood": a hit carries both sides' tags (#1918).
     pub tag: Option<String>,
+    pub strength: Option<super::Modes>,
 }
 
 #[derive(Clone, Debug, PartialEq)]

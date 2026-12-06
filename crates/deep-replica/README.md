@@ -16,7 +16,7 @@ The replica (#338): a headless copy of the app on GPUI's virtual clock that chec
 
 ## What it may import
 
-A tool beside the app: deep-app through its crate root, gpui-kit with `test-support` and gpui-shell, so the app binary itself carries no test support. AppKit (objc2) only on macOS, for the live capture. deep-app never imports it.
+A tool beside the app: deep-app through its crate root and gpui-kit with `test-support`, so the app binary itself carries no test support. AppKit (objc2) only on macOS, for the live capture. deep-app never imports it.
 
 ## Deviations
 

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // The panel catalog's lint check (#1425): a panel imports only @deepbuild/panel, so the extension guide and its samples
-// never name the toolkit (no `gpui-` string in any of their files), every component the pinned toolkit exports is on the
-// catalog or on its not_offered list (so a toolkit bump can't add one unnoticed), and each not_offered entry says why.
+// never name the toolkit (no `gpui-` string in any of their files), every name the panel guest's prelude exports is on the
+// catalog or on its not_offered list (so a guest change can't add one unnoticed), every name the catalog offers is one
+// the prelude exports (#4375), and each not_offered entry says why.
 // One `PASS panel-catalog` line, or one `FAIL panel-catalog: <finding>` line per finding and exit 1.
 //   node scripts/panel-catalog.mjs
-// DEEP_PANEL_CATALOG and DEEP_PANEL_TOOLKIT_INVENTORY name other copies of the catalog and of the toolkit's inventory.
+// DEEP_PANEL_CATALOG names another copy of the catalog.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -24,25 +25,18 @@ for (const file of [...new Set(guide)].sort()) {
   });
 }
 
-/** The pinned gpui-shell's component inventory, from cargo's metadata for this checkout's Cargo.lock. */
-function pinnedInventory() {
-  const metadata = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--locked'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 29 }));
-  const shell = metadata.packages.find((p) => p.name === 'gpui-shell');
-  if (!shell) throw Error('cargo metadata lists no gpui-shell');
-  return join(dirname(shell.manifest_path), 'component-inventory.json');
-}
+const PRELUDE = join(ROOT, 'crates/deep-panel-runtime/guest/prelude.js');
 
 const catalog = JSON.parse(readFileSync(CATALOG, 'utf8'));
 const listed = new Set([...(catalog.components ?? []), ...(catalog.not_offered ?? [])].map((entry) => entry.name));
-const inventory = JSON.parse(readFileSync(process.env.DEEP_PANEL_TOOLKIT_INVENTORY || pinnedInventory(), 'utf8'));
-const exported = new Set();
-for (const item of inventory.items ?? []) {
-  if (item.classification === 'infrastructure') continue;
-  for (const name of item.registration?.exports ?? []) exported.add(name);
-  for (const part of item.registration?.related ?? []) for (const name of part.exports ?? []) exported.add(name);
-}
+const core = new Set((catalog.core ?? []).map((entry) => entry.name));
+const DATA = ['needs_you', 'sessions', 'quotes', 'rebuild_count', 'fold'];
+const exported = new Set([...readFileSync(PRELUDE, 'utf8').matchAll(/^export (?:const|class|function) (\w+)/gm)].map((m) => m[1]));
 for (const name of [...exported].sort()) {
-  if (!listed.has(name)) fails.push(`${name}: the toolkit exports it, and it is on neither the catalog nor its not_offered list in crates/deep-app/panel-catalog.json`);
+  if (!listed.has(name) && !core.has(name) && !DATA.includes(name)) fails.push(`${name}: the panel guest exports it, and it is on neither the catalog nor its not_offered list in crates/deep-app/panel-catalog.json`);
+}
+for (const entry of [...(catalog.core ?? []), ...(catalog.components ?? [])]) {
+  if (!exported.has(entry.name)) fails.push(`${entry.name}: the catalog offers it, and the panel guest (crates/deep-panel-runtime/guest/prelude.js) doesn't export it`);
 }
 
 for (const entry of catalog.not_offered ?? []) {
@@ -56,6 +50,6 @@ for (const entry of catalog.not_offered ?? []) {
   if (offered.has(entry.name)) fails.push(`${entry.name}: it is both on the catalog and not offered`);
 }
 
-for (const fail of fails) console.log(`FAIL panel-catalog: ${fail}\n  Fix: name the toolkit nowhere in the guide, put the component on the catalog or on not_offered with its reason`);
+for (const fail of fails) console.log(`FAIL panel-catalog: ${fail}\n  Fix: name the toolkit nowhere in the guide, put the component on the catalog or on not_offered with its reason, and offer only what the guest exports`);
 if (fails.length) process.exit(1);
-console.log(`PASS panel-catalog: the guide names no toolkit, the ${exported.size} toolkit components are each on the catalog or not offered, each with its reason`);
+console.log(`PASS panel-catalog: the guide names no toolkit, the ${exported.size} names the panel guest exports are each on the catalog or its data, and each name offered is exported`);

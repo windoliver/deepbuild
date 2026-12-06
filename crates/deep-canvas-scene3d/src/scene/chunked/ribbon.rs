@@ -104,7 +104,7 @@ pub(super) fn draw(
         inset: 0.0,
         cast_shadow: casts(item, &material),
         receive_shadow: shadows(item, "receive_shadow"),
-        material,
+        material: material.map(std::sync::Arc::new),
         sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
         alpha: surface.alpha,
         emission: surface.emission,

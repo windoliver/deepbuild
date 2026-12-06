@@ -1,0 +1,8 @@
+{
+  "file": "av1-64.mp4",
+  "made_with": "ffmpeg -f lavfi -i testsrc2=size=64x64:rate=25 -frames:v 12 -pix_fmt yuv420p -c:v libsvtav1 -preset 8 -g 6 -video_track_timescale 1009 -movflags +faststart -map_metadata -1 -fflags +bitexact av1-64.mp4",
+  "times_read_with": "ffprobe -select_streams v -show_entries packet=pts,dts,stream=time_base",
+  "size": [64, 64],
+  "timescale": 1009,
+  "pts": [0, 40, 81, 121, 161, 202, 242, 283, 323, 363, 404, 444]
+}

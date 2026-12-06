@@ -29,7 +29,7 @@ fn shaft_seen(k: u32, p: vec3<f32>) -> f32 {
                 if !inside_map(t) {
                     return 1.0;
                 }
-                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z - 1e-4);
+                return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z - SUN_BIAS_STEPS * SHADOW_STEP);
             }
         }
         return 1.0;
@@ -44,9 +44,9 @@ fn shaft_seen(k: u32, p: vec3<f32>) -> f32 {
         return 1.0;
     }
     if l.size.z > 0.5 {
-        return tile_cmp(l, t.uv, t.z - 1e-5, t.layer);
+        return tile_cmp(l, t.uv, t.z - LOCAL_BIAS_STEPS * SHADOW_STEP, t.layer);
     }
-    return textureSampleCompareLevel(local_maps, shadow_cmp, t.uv, t.layer, t.z - 1e-5);
+    return textureSampleCompareLevel(local_maps, shadow_cmp, t.uv, t.layer, t.z - LOCAL_BIAS_STEPS * SHADOW_STEP);
 }
 
 fn shaft_phase(g: f32, c: f32) -> f32 {
@@ -81,7 +81,8 @@ fn shaft_light(o: vec3<f32>, end: vec3<f32>, cell: vec2<f32>) -> vec3<f32> {
                 let li = lights.items[k];
                 let a = arriving(li, p, u32(li.up.w + 0.5));
                 let seen = shaft_seen(k, p);
-                sum += a.e * (keep * sigma * seen * shaft_phase(g, dot(dir, a.l)) * dx);
+                let tint = select(vec3<f32>(1.0), shaft_tint(p), li.pos.w < 0.5 && shaft_opts.y == 0u);
+                sum += a.e * tint * (keep * sigma * seen * shaft_phase(g, dot(dir, a.l)) * dx);
             }
         }
         tau += sigma * dx;

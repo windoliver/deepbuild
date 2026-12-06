@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds a probe against this checkout with cargo and draws on the GPU, the device bytes AC1, AC2 and AC4 read are what one process's renderers allocate on a shared Metal device, and ac4-estimate.test.ts also builds deep-gpu and plays two envelopes", "slow": ["ac1-cascades.test.ts", "ac4-estimate.test.ts"] }

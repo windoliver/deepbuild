@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::Value;
 
-use super::check::strings_in;
+use super::check::{costs::CostCache, strings_in};
 use super::member;
 
 #[derive(Clone, Debug, Default)]
@@ -10,6 +10,7 @@ pub struct Referrers {
     pub(super) named_by: BTreeMap<String, BTreeSet<String>>,
     pub(super) children: BTreeMap<String, BTreeSet<String>>,
     pub(super) costless: bool,
+    pub(super) costs: CostCache,
 }
 
 impl Referrers {
@@ -30,6 +31,7 @@ impl Referrers {
     }
 
     pub fn update(&mut self, id: &str, was: Option<&Value>, now: Option<&Value>) {
+        self.costs.stale(id);
         for (item, add) in [(was, false), (now, true)] {
             let Some(item) = item else { continue };
             let entry = |map: &mut BTreeMap<String, BTreeSet<String>>, key: &str| {

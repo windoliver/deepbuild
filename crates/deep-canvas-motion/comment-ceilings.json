@@ -15,7 +15,7 @@
   "crates/deep-canvas-motion/src/doc.rs": 275,
   "crates/deep-canvas-motion/src/doc/channel_of.rs": 36,
   "crates/deep-canvas-motion/src/emits.rs": 26,
-  "crates/deep-canvas-motion/src/eval.rs": 91,
+  "crates/deep-canvas-motion/src/eval.rs": 50,
   "crates/deep-canvas-motion/src/follow.rs": 30,
   "crates/deep-canvas-motion/src/held.rs": 33,
   "crates/deep-canvas-motion/src/hover.rs": 9,

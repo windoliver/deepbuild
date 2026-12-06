@@ -1,10 +1,10 @@
 import { CHECKS } from './check/bake.mjs';
 
-const MAPS = ['base_color', 'normal', 'metallic', 'roughness', 'emission'];
+const MAPS = ['base_color', 'normal', 'metallic', 'roughness', 'emission', 'curvature'];
 const PARAMS = {
   type: 'object',
   properties: {
-    from: { enum: ['document'] },
+    from: { enum: ['document', 'asset'] },
     t: { type: 'number', minimum: 0, default: 0 },
     mode: { enum: ['atlas', 'tile'] },
     maps: { type: 'array', items: { enum: MAPS }, minItems: 1, uniqueItems: true },
@@ -13,6 +13,9 @@ const PARAMS = {
     padding: { type: 'integer', minimum: 0, default: 8 },
     normal_space: { enum: ['tangent'], default: 'tangent' },
     normal_convention: { enum: ['+y'], default: '+y' },
+    source: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+    cage: { type: 'number', exclusiveMinimum: 0 },
+    distance: { type: 'number', exclusiveMinimum: 0 },
     tiles: {
       type: 'object',
       properties: {
@@ -52,7 +55,7 @@ export default async function (deep: any): Promise<void> {
     });
   }
   await deep.registerJob('bake', {
-    schema: { params: PARAMS, inputs: { document: { media: 'application/json' }, mesh: { media: 'application/json', many: true } } },
+    schema: { params: PARAMS, inputs: { document: { media: 'application/json', many: true }, mesh: { media: 'model/gltf-binary', many: true }, source: { media: 'model/gltf-binary', many: true } } },
     outputs: OUTPUTS,
     key: ['tool', 'params', 'inputs'],
     output_checks: ['bake.wrap', 'bake.texels', 'bake.padding'],

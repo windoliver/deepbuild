@@ -1,6 +1,6 @@
 {
   "crates/deep-replica/card_size.rs": 7,
-  "crates/deep-replica/headless.rs": 43,
+  "crates/deep-replica/headless.rs": 42,
   "crates/deep-replica/src/canvas.rs": 10,
   "crates/deep-replica/src/chrome.rs": 15,
   "crates/deep-replica/src/deep_drive.rs": 6,
@@ -28,7 +28,7 @@
   "crates/deep-replica/src/main.rs": 38,
   "crates/deep-replica/src/plain_words.rs": 23,
   "crates/deep-replica/src/replica.rs": 94,
-  "crates/deep-replica/src/shell.rs": 27,
+  "crates/deep-replica/src/shell.rs": 25,
   "crates/deep-replica/src/snapshot.rs": 54,
   "crates/deep-replica/src/terminal.rs": 30,
   "crates/deep-replica/tests/drive.rs": 23,

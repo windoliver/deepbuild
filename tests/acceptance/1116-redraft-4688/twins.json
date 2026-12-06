@@ -1,0 +1,22 @@
+{
+  "#1116.8a08ae16": [
+    "waits-on-load",
+    "window-no-drain",
+    "builds-in-window"
+  ],
+  "#1116.96a59f57": [
+    "waits-on-load",
+    "wait-runs-in-window",
+    "builds-in-window"
+  ],
+  "#1116.8e06730a": [
+    "shared-base"
+  ],
+  "#1116.dead61b9": [
+    "shared-base",
+    "no-follow-up"
+  ],
+  "#1116.5aa02a5a": [
+    "mark-at-tip"
+  ]
+}

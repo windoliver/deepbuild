@@ -1,0 +1,13 @@
+{
+  "packages/hub/src/stacks.ts": [
+    {
+      "find": [
+        "    if (this.o.stopping()) return { status: 'BLOCKED', worktree, cause: 'the hub is stopping' };"
+      ],
+      "wrong": [
+        "    if (this.o.stopping()) return { status: 'BLOCKED', worktree, cause: 'the hub is stopping' };",
+        "    await new Promise((resolve) => setTimeout(resolve, 1500));"
+      ]
+    }
+  ]
+}

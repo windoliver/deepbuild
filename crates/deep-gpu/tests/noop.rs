@@ -31,6 +31,7 @@ fn pass(name: &str, place: &'static str, reads: &[&'static str], writes: &[&'sta
         order: 0,
         reads: reads.to_vec(),
         writes: writes.to_vec(),
+        keeps: Vec::new(),
         resolution: Resolution::Full,
         ns_per_px: 0.01,
         determinism: Determinism::SameMachine,

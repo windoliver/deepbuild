@@ -67,6 +67,7 @@ pub struct BodyState {
 pub struct Push {
     pub with: String,
     pub impulse: [f64; 3],
+    pub friction: [f64; 3],
 }
 
 /// The world as the last step left it, bodies in canonical (ID) order.
@@ -200,6 +201,7 @@ pub struct JointState {
     /// `joint_coordinate`: a hinge's angle between its bodies plus 360° a turn, deg; a slider's
     /// travel, m; none for another kind.
     pub coordinate: Option<f64>,
+    pub velocity: Option<f64>,
     /// N and N·m: its locks' and limits' impulses over the substep they came from, never its
     /// motor's.
     pub force: f64,

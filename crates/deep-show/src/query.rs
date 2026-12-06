@@ -384,7 +384,10 @@ impl Hub<'_> {
         let sizes = self.asset_sizes(doc);
         let sealed = &self.startup.sealed;
         let checked = deep_canvas::document::check_sized(doc, sealed, &self.packs, &sizes);
-        let e = deep_canvas::cost::estimate_sized(&checked.lowered, sealed, &sealed.costs, &sizes);
+        let pixels_alone = (self.scenario.planted == Some(Planted::PricesPixelsAlone))
+            .then(|| sealed.costs.pixels_alone());
+        let costs = pixels_alone.as_ref().unwrap_or(&sealed.costs);
+        let e = deep_canvas::cost::estimate_sized(&checked.lowered, sealed, costs, &sizes);
         let kinds = checked.lowered.get("items");
         let share = |part: f64, total: f64| if total > 0.0 { part / total } else { 0.0 };
         // Each row's columns, in ms and MB, with its share of each.

@@ -1,0 +1,58 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-4595-redraft-twin.json'), 'utf8'));
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const request = Buffer.concat(chunks);
+const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: process.cwd(), env: process.env, input: request, maxBuffer: 1 << 28 });
+process.stderr.write(ran.stderr ?? '');
+const answer = JSON.parse(String(ran.stdout));
+
+function chunksOf(glb) {
+  const found = {};
+  for (let at = 12; at + 8 <= glb.length; ) {
+    const length = glb.readUInt32LE(at);
+    const type = glb.readUInt32LE(at + 4);
+    if (type === 0x4e4f534a) found.json = { at: at + 8, value: JSON.parse(glb.subarray(at + 8, at + 8 + length).toString('utf8')) };
+    else if (type === 0x004e4942) found.bin = at + 8;
+    at += 8 + length;
+  }
+  return found;
+}
+
+function facesOf(glb) {
+  const { json } = chunksOf(glb);
+  let faces = 0;
+  for (const mesh of json.value.meshes ?? []) for (const p of mesh.primitives ?? []) {
+    const counted = typeof p.indices === 'number' ? p.indices : p.attributes?.POSITION;
+    faces += Math.floor((json.value.accessors?.[counted]?.count ?? 0) / 3);
+  }
+  return faces;
+}
+
+function halveTexcoord1(glb) {
+  const out = Buffer.from(glb);
+  const { json, bin } = chunksOf(out);
+  const accessors = new Set();
+  for (const mesh of json.value.meshes ?? []) for (const p of mesh.primitives ?? []) if (typeof p.attributes?.TEXCOORD_1 === 'number') accessors.add(p.attributes.TEXCOORD_1);
+  for (const index of accessors) {
+    const a = json.value.accessors[index];
+    const view = json.value.bufferViews[a.bufferView];
+    const stride = view.byteStride ?? 8;
+    const base = bin + (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < 2; k++) {
+      const at = base + i * stride + k * 4;
+      out.writeFloatLE(out.readFloatLE(at) / 2, at);
+    }
+  }
+  return out;
+}
+
+const input = Buffer.from(String(JSON.parse(request.toString('utf8')).inputs?.mesh ?? ''), 'base64');
+if (answer.outputs?.mesh && facesOf(input) > 2) answer.outputs.mesh = halveTexcoord1(Buffer.from(answer.outputs.mesh, 'base64')).toString('base64');
+process.stdout.write(`${JSON.stringify(answer)}\n`);
+process.exitCode = ran.status ?? 1;

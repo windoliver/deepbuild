@@ -521,7 +521,6 @@ pub fn diff_report(
 fn written_vectors(
     sched: &deep_canvas::schedule::Scheduler<'_>,
     session: &Session,
-    doc: &Value,
     frame: &deep_canvas_marks::scene::Frame,
 ) -> Option<deep_canvas_marks::scene::Frame> {
     use deep_canvas::schedule::core_ops::Fields;
@@ -536,10 +535,11 @@ fn written_vectors(
     };
     let mut swap: BTreeMap<&str, Vec<Written>> = BTreeMap::new();
     let mut mix = [0u8; 8];
-    for (id, item) in doc["items"].as_object()? {
-        if item["kind"].as_str() != Some("vector@1") {
-            continue;
-        }
+    for id in session
+        .values(sched, "vector.paint")
+        .into_iter()
+        .filter_map(|(id, _)| id)
+    {
         // With motion's edits folded in, as marks2d reads them.
         let Some(fields) = session
             .read(sched, "core.fields", Some(id))
@@ -597,7 +597,7 @@ fn written_vectors(
         for (m, b) in mix.iter_mut().zip(progress.to_bits().to_le_bytes()) {
             *m ^= b;
         }
-        swap.insert(id.as_str(), paths);
+        swap.insert(id, paths);
     }
     if swap.is_empty() {
         return None;
@@ -711,7 +711,7 @@ pub fn drawing_of(
             });
         }
         #[cfg(feature = "vector")]
-        if let Some(frame) = written_vectors(sched, session, doc, &d.frame) {
+        if let Some(frame) = written_vectors(sched, session, &d.frame) {
             *d = Arc::new(Drawing {
                 frame,
                 runs: d.runs.clone(),

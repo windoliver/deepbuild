@@ -105,6 +105,7 @@ impl Draw {
             planted: None,
             memo: None,
             clock_ms: None,
+            logic: None,
         };
         deep_play::scene::evaluate(
             doc,

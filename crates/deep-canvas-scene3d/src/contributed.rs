@@ -27,6 +27,7 @@ pub struct Fills<'a> {
     /// What the host keeps between a run's frames, where it keeps it.
     pub memo: Option<&'a RefCell<Memo>>,
     pub clock_ms: Option<crate::shore::ClockMs<'a>>,
+    pub logic: Option<&'a deep_canvas::columns::baked::Arrays>,
 }
 
 /// What a host keeps between the frames of one run (#226): each item a module's deform moved,
@@ -73,6 +74,7 @@ impl<'a> Fills<'a> {
             planted,
             memo: None,
             clock_ms: None,
+            logic: None,
         }
     }
 }
@@ -400,7 +402,8 @@ pub(crate) fn drawn(
         let m = crate::scene::matmul(&world, &at);
         match mark.kind {
             "mark.line@1" => {
-                let mut l = crate::scene::line(items, id, &mark.params, look, doc)?;
+                let mut l =
+                    crate::scene::line(items, id, &mark.params, look, (doc.0, None, doc.1))?;
                 l.id = sub.clone();
                 out.bounds.extend(crate::points::ends(&l));
                 out.layer.lines.push(l);

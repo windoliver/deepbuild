@@ -207,7 +207,7 @@ struct Replica {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
     glyphs: Glyphs,
-    _runtime: Option<Rc<gpui_shell::ShellRuntime>>,
+    _runtime: Option<Rc<deep_app::Runtime>>,
     out: PathBuf,
     plant: Option<Plant>,
     clock: Clock,
@@ -245,7 +245,7 @@ struct Replica {
     /// whose declared transitions and springs a recording lists.
     motion: Option<motion::Recorder>,
     reduced: bool,
-    script: Option<Entity<gpui_shell::ScriptView>>,
+    script: Option<Entity<deep_app::hosted::Hosted>>,
     /// Issue #1546: in `launch.frames: "dirty"`, the frames GPUI drew on request and each step's comparison.
     dirty: Option<frames::Dirty>,
     /// Issue #1482: in that mode, what each frame asked for and drew.
@@ -570,7 +570,7 @@ impl Replica {
                     .map(|r| renderer_glyphs.renderer(r)))
             },
         );
-        type Mounted = Option<(Rc<gpui_shell::ShellRuntime>, Entity<gpui_shell::ScriptView>)>;
+        type Mounted = Option<(Rc<deep_app::Runtime>, Entity<deep_app::hosted::Hosted>)>;
         let mounted: Rc<RefCell<Result<Mounted, String>>> = Rc::new(RefCell::new(Ok(None)));
         // Issue #1462: a registered view whose panel doesn't load launches anyway, as the app does, naming it in a notice.
         let failing = view.as_ref().map(|view| view.name.clone());
@@ -610,24 +610,7 @@ impl Replica {
             cx.set_reduce_motion(reduced);
             // A panel gets the clipboard its manifest declares, as its install card would grant it; nothing else. What
             // it writes lands in the replica's own clipboard, which never reaches your Mac.
-            if let Some(manifest) = panel.as_ref().and_then(|dir| {
-                gpui_shell::plugin::PluginManifest::read(dir)
-                    .ok()
-                    .map(|m| (dir.clone(), m))
-            }) {
-                let (dir, manifest) = manifest;
-                let declared = manifest.capabilities(&dir, &dir);
-                let clipboard = gpui_shell::Capabilities::default()
-                    .clipboard_read(declared.is_clipboard_readable())
-                    .clipboard_write(declared.is_clipboard_writable());
-                gpui_shell::policy::update_default(|policy| policy.with_capabilities(clipboard));
-            }
-            let mode = if theme == "dark" {
-                gpui_kit::component::ThemeMode::Dark
-            } else {
-                gpui_kit::component::ThemeMode::Light
-            };
-            gpui_kit::component::Theme::change(mode, None, cx);
+            deep_app::hosted::grant_declared_clipboard();
             // gpui's headless window always reports light, so the chrome is told the theme instead.
             deep_app::chrome::force_dark(Some(theme == "dark"));
             let options = WindowOptions {
@@ -1337,7 +1320,10 @@ impl Replica {
                     return Err(fail("refused", format!("{bad:?} is no keystroke")));
                 }
                 for key in keys {
-                    let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
+                    for _ in 0..times {
+                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    }
                 }
             }
             "scroll" => {

@@ -23,6 +23,11 @@ pub fn evaluate_any(
     assets: Option<Assets<'_>>,
     outlines: Outlines<'_>,
 ) -> Result<Scene, Refused> {
+    let program = program_any(doc)?;
+    evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
+}
+
+pub(crate) fn program_any(doc: &Value) -> Result<Program, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
@@ -35,11 +40,10 @@ pub fn evaluate_any(
     crate::water::dragged(map)?;
     // #268: a shore item that anything moves or reshapes, refused at check.
     crate::shore::static_items(map)?;
-    let program = Program::compile(map).map_err(|r| Refused {
+    Program::compile(map).map_err(|r| Refused {
         code: r.code,
         path: r.path,
-    })?;
-    evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
+    })
 }
 
 /// The document with each item hidden that a view-class control bound to its `visible` holds
@@ -410,7 +414,7 @@ pub(super) fn shadows(item: &Value, name: &str) -> bool {
 
 /// Whether a solid casts: its Object flag, and its material's `shadow` (#421).
 pub(super) fn casts(item: &Value, material: &Option<Material>) -> bool {
-    shadows(item, "cast_shadow") && material.as_ref().is_none_or(|m| m.casts)
+    shadows(item, "cast_shadow") && material.as_ref().is_none_or(|m| m.casts || m.colored)
 }
 
 /// A solid's outline: its own stroke, else its material's ink in the ink's role at its weight;
@@ -787,7 +791,7 @@ pub(super) fn asset_scene(
                 cast_shadow: true,
                 receive_shadow: true,
                 emission: material.as_ref().map_or([0.0; 3], |m| m.emission),
-                material,
+                material: material.map(std::sync::Arc::new),
                 sort_bias: 0.0,
                 alpha,
                 maps,

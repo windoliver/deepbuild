@@ -1,0 +1,528 @@
+✖ #4375.20ae6c75 Cargo.lock holds no gpui-shell, quickjs-jit-*, rquickjs*, llrt_* or cranelift-codegen@0.116.1 (21.348125ms)
+✖ #4375.20ae6c75 vendor/ holds no quickjs-jit-*, rquickjs*, llrt_*, gpui-shell or gpui-component folder (0.366209ms)
+✖ #4375.20ae6c75 cargo tree -i gpui-component over the whole workspace, all features and all targets prints no tree (1483.266292ms)
+✖ #4375.20ae6c75 no Cargo.lock package but gpui-kit lists gpui-component among its dependencies (2.063625ms)
+✔ #4375.20ae6c75 planted: the base commit's Cargo.lock is found holding gpui-shell, quickjs-jit-runtime, quickjs-jit-stdlib and cranelift-codegen@0.116.1, not 0.136.5 (21.013ms)
+✔ #4375.20ae6c75 planted: the base commit's vendor/ is found holding quickjs-jit-runtime and quickjs-jit-stdlib (17.050875ms)
+✔ #4375.20ae6c75 planted: cargo tree -i gpui-component finds gpui-component in the base commit's workspace build (3092.861709ms)
+✔ #4375.20ae6c75 planted: a cargo tree that fails, in a folder with no Cargo.toml, is BLOCKED and never read as gpui-component absent (81.636541ms)
+✔ #4375.20ae6c75 planted: the base commit's Cargo.lock is found with gpui-shell listing gpui-component (18.783375ms)
+ℹ tests 9
+ℹ suites 0
+ℹ pass 5
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 5041.534166
+
+✖ failing tests:
+
+test at tests/acceptance/4375-redraft-lock/removed.test.mjs:70:1
+✖ #4375.20ae6c75 Cargo.lock holds no gpui-shell, quickjs-jit-*, rquickjs*, llrt_* or cranelift-codegen@0.116.1 (21.348125ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'cranelift-codegen@0.116.1',
+  +   'gpui-shell@0.11.0',
+  +   'quickjs-jit@0.14.1',
+  +   'quickjs-jit-core@0.14.1',
+  +   'quickjs-jit-macro@0.14.1',
+  +   'quickjs-jit-runtime@0.14.1',
+  +   'quickjs-jit-stdlib@0.14.1',
+  +   'quickjs-jit-sys@0.14.1'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/tests/acceptance/4375-redraft-lock/removed.test.mjs:71:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'cranelift-codegen@0.116.1', 'gpui-shell@0.11.0', 'quickjs-jit@0.14.1', 'quickjs-jit-core@0.14.1', 'quickjs-jit-macro@0.14.1', 'quickjs-jit-runtime@0.14.1', 'quickjs-jit-stdlib@0.14.1', 'quickjs-jit-sys@0.14.1' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4375-redraft-lock/removed.test.mjs:74:1
+✖ #4375.20ae6c75 vendor/ holds no quickjs-jit-*, rquickjs*, llrt_*, gpui-shell or gpui-component folder (0.366209ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'quickjs-jit-runtime',
+  +   'quickjs-jit-stdlib'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/tests/acceptance/4375-redraft-lock/removed.test.mjs:75:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'quickjs-jit-runtime', 'quickjs-jit-stdlib' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4375-redraft-lock/removed.test.mjs:78:1
+✖ #4375.20ae6c75 cargo tree -i gpui-component over the whole workspace, all features and all targets prints no tree (1483.266292ms)
+  AssertionError [ERR_ASSERTION]: gpui-component is in the workspace's build:
+  gpui-component v0.11.0 (https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba#e97fe438)
+  ├── gpui-component feature "default"
+  │   ├── gpui-kit v0.11.0 (https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba#e97fe438)
+  │   │   ├── gpui-kit feature "assets"
+  │   │   │   └── gpui-kit feature "default"
+  │   │   │       ├── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app)
+  │   │   │       │   ├── deep-app feature "canvas-fixture" (command-line)
+  │   │   │       │   ├── deep-app feature "chrome-fixture" (command-line)
+  │   │   │       │   │   └── deep-replica feature "chrome-fixture" (command-line)
+  │   │   │       │   ├── deep-app feature "contact-sheet" (command-line)
+  │   │   │       │   ├── deep-app feature "default" (command-line)
+  │   │   │       │   │   ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer)
+  │   │   │       │   │   │   ├── deep-gpu-layer feature "default" (command-line)
+  │   │   │       │   │   │   ├── deep-gpu-layer feature "test-faults" (command-line)
+  │   │   │       │   │   │   ├── deep-gpu-layer feature "test-meter" (command-line)
+  │   │   │       │   │   │   │   └── deep-gpu-layer feature "test-faults" (command-line)
+  │   │   │       │   │   │   ├── deep-gpu-layer feature "test-pool" (command-line)
+  │   │   │       │   │   │   ├── deep-gpu-layer feature "test-seam" (command-line)
+  │   │   │       │   │   │   └── deep-gpu-layer feature "test-spike" (command-line)
+  │   │   │       │   │   ├── deep-panel-host v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-panel-host)
+  │   │   │       │   │   │   └── deep-panel-host feature "default" (command-line)
+  │   │   │       │   │   └── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica)
+  │   │   │       │   │       ├── deep-replica feature "chrome-fixture" (command-line)
+  │   │   │       │   │       ├── deep-replica feature "default" (command-line)
+  │   │   │       │   │       │   ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer) (*)
+  │   │   │       │   │       │   ├── deep-marks-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-marks-render)
+  │   │   │       │   │       │   │   ├── deep-marks-render feature "default" (command-line)
+  │   │   │       │   │       │   │   │   ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer) (*)
+  │   │   │       │   │       │   │   │   └── deep-groups-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-groups-render)
+  │   │   │       │   │       │   │   │       ├── deep-groups-render feature "default" (command-line)
+  │   │   │       │   │       │   │   │       │   ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer) (*)
+  │   │   │       │   │       │   │   │       │   └── deep-show v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-show)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "core" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "default" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "full" (command-line)
+  │   │   │       │   │       │   │   │       │       │   └── deep-show feature "default" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "plant-engine-differs" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "r1" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "r2" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-a" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-accent" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-actions-reads-logic-array" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-attrs" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-b" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-b-requires-a" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-bare" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-boom" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-camera-in-scene3d" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-cast-sorts-by-id" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-check-kind" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-column-source" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-control-kind" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-core-motion-media" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-cue" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-cue-span" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-cycle" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-data-m4-drops-last" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-data-reads-logic-array" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-debug-alt" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-debug-digest" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-deprecated" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-ease-in-motion" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-ease-renumbered" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-effects-audit-in-loop" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-encode-tools" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-export-guards" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-export-needs-scene3d" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-export-target" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-export-target-in-media" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-export-target-self-read" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-fill-a" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-fill-b" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-fill-b-part" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-fill-c" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-follow-stream-in-motion" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-frame-cache" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-glyph-label" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-gpu-output-in-effects" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-gpu-second-backend" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-gpustep" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-gpustep-no-fixture" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-gpustep-no-twin" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-graph-layout-no-cost" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-graph-tie-by-registration" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-held" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-hold-min-2s" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-json" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-blind" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-blind-fixed" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-carry" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-carry-drops-hits" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-cover" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-cover-fixed" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-crash" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-fixer" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-fixer-dangles" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-fixer-unproved" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-formula" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-glyphs" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-glyphs-no-box" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-gpu-pass" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-gpu-pass-cpu-ref-fails" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-gpu-pass-shifted" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-keys" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-keys-kept-index" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-loose" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-mig-1" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-mig-2" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-mig-2-moves" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-mig-2-overflow" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-noisy" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-noisy-fixed" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-order" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-pointer" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-pointer-declared" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-rogue" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-rogue-listed" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-selfish" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-selfish-analytic" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-snap" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-snap-off" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-sneak" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-tally" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-kit-tally-keeps-occurrence" (command-line)
+  │   │   │       │   │       │   │   │       │       │   └── deep-show feature "test-kit-tally-skips-restored" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-blind" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-blind-fixed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-carry" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-carry-drops-hits" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-cover" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-cover-fixed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-crash" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-fixer" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-fixer-dangles" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-fixer-unproved" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-formula" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-glyphs" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-glyphs-no-box" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-gpu-pass" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-gpu-pass-cpu-ref-fails" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-gpu-pass-shifted" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-keys" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-keys-kept-index" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-loose" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-mig-1" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-mig-2" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-mig-2-moves" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-mig-2-overflow" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-noisy" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-noisy-fixed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-order" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-pointer" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-pointer-declared" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-rogue" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-rogue-listed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-selfish" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-selfish-analytic" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-snap" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-snap-off" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-sneak" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-tally" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-tally-keeps-occurrence" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-kit-tally-skips-restored" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-ladder-kind" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-later-phase" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-launch-module" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-launch-module-first" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-data" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-effects" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-input" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-logic" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-look" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-media" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-motion" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-motion-backend" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-physics" (command-line)
+  │   │   │       │   │       │   │   │       │       │   └── deep-show feature "test-physics-shapes-empty" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-sandbox" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-scene3d" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-text" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-leave-out-vector" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-logic-needs-physics" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-logic-patch" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-logic-version-bump" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-long-descriptions" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-look-finish-off" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-machines" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark-binds-author" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark-dot-9" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark-dot-twice" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark-no-planted" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark-no-since" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark-schema-changed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mark-v2" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-media-checkpoint-without-tail" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mesh-item" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-missing-dep" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mode-closed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mode-registry" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-mode-renumbered" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-motion-reads-physics-array" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-nudge" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-page-latch" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-paths" (command-line)
+  │   │   │       │   │       │   │   │       │       │   └── deep-show feature "test-paths-no-final" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-paths-no-final" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-peek" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-physics-checkpoint-drops-break-steps" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-physics-hands-no-changes" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-physics-needs-logic" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-physics-rapier-patch" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-physics-rapier-patch-drift" (command-line)
+  │   │   │       │   │       │   │   │       │       │   └── deep-show feature "test-physics-rapier-patch-heavy" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-physics-rapier-patch-drift" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-physics-rapier-patch-heavy" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-physics-shapes-empty" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-preview" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-preview-removed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-preview-removed-bare" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-probe" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-probe-via-media" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-prog-registry" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-registries-load" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-ring-a" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-ring-b" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-rounded" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-rounded-copied" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-rounded-restated" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-rules-isolated" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-rules-shared" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sandbox-alt" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sandbox-needs-logic" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sandbox-version-bump" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-scatter" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-scene3d-reads-vector" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-scene3d-tie-by-order" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-session-call-decided" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-session-call-undecided" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sheet-wordy" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-a" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-a-1-0-1" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-1-0-1" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-f64" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-false-bit" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-off" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-pin-feature" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-plus-one" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-private-renamed" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-b-public-renamed" (command-line)
+  │   │   │       │   │       │   │   │       │       │   ├── deep-show feature "test-sim-behavior" (command-line)
+  │   │   │       │   │       │   │   │       │       │   └── deep-show feature "test-sim-c" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-a" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-a-1-0-1" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-1-0-1" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-f64" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-false-bit" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-off" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-pin-feature" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-plus-one" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-private-renamed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-b-public-renamed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-behavior" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-sim-c" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-step" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-step-cycle" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-step-renamed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-steps-in-effects" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-swirl" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-threads" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-tick" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-title-cap" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-tone-closed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-tone-unclosed" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-two-writers" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-up-1-0" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-up-1-1" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-vector-currentcolor-ink" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-web-lacks" (command-line)
+  │   │   │       │   │       │   │   │       │       ├── deep-show feature "test-weight" (command-line)
+  │   │   │       │   │       │   │   │       │       └── deep-show feature "test-window" (command-line)
+  │   │   │       │   │       │   │   │       └── deep-groups-render feature "plant-3256-host-sizes" (command-line)
+  │   │   │       │   │       │   │   └── deep-marks-render feature "test-fonts-next" (command-line)
+  │   │   │       │   │       │   ├── deep-show v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-show) (*)
+  │   │   │       │   │       │   └── deep-text-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-text-render)
+  │   │   │       │   │       │       └── deep-text-render feature "default" (command-line)
+  │   │   │       │   │       ├── deep-replica feature "env-plants" (command-line)
+  │   │   │       │   │       ├── deep-replica feature "frame-clocks" (command-line)
+  │   │   │       │   │       └── deep-replica feature "test-renders-unkept-frames" (command-line)
+  │   │   │       │   │   [dev-dependencies]
+  │   │   │       │   │   ├── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │   │       │   │   └── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica) (*)
+  │   │   │       │   ├── deep-app feature "env-plants" (command-line)
+  │   │   │       │   │   [dev-dependencies]
+  │   │   │       │   │   └── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica) (*)
+  │   │   │       │   │   └── deep-replica feature "env-plants" (command-line)
+  │   │   │       │   ├── deep-app feature "fixtures" (command-line)
+  │   │   │       │   │   └── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica) (*)
+  │   │   │       │   │   [dev-dependencies]
+  │   │   │       │   │   └── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │   │       │   │   └── deep-app feature "test-bound" (command-line)
+  │   │   │       │   ├── deep-app feature "hdr-fixture" (command-line)
+  │   │   │       │   ├── deep-app feature "panel-check" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-action-missing-from-menu" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-approve-menu-item" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-calls-unlisted" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-card-skips-confirm" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-card-starts-on-allow" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-chart-label-beside" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-commands-click-only" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-context-only-action" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-drops-close" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-element-per-cell" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-f32-offset" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-failed-view-silent" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-handle-rows" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-hover-only-control" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-key-in-file" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-list-hides-row" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-no-later" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-no-quit-item" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-open-writes-event" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-opener-only-logs" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-page-drops-param" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-panel-grays-on-reading" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-panel-skips-kit" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-panel-ticks" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-panel-waits-for-redraw" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-posts-unchecked" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-row" (command-line)
+  │   │   │       │   │   └── deep-replica feature "env-plants" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-row-index-ids" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-row-skips-open" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-row-title-only" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-spike-window" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-step-ignores-press" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-tab-skips-control" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-tab-text" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-unstable-text-sort" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-walks-events" (command-line)
+  │   │   │       │   ├── deep-app feature "plant-written-key-hint" (command-line)
+  │   │   │       │   ├── deep-app feature "spike" (command-line)
+  │   │   │       │   │   [dev-dependencies]
+  │   │   │       │   │   └── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │   │       │   │   └── deep-app feature "plant-spike-window" (command-line)
+  │   │   │       │   ├── deep-app feature "test-bound" (command-line)
+  │   │   │       │   ├── deep-app feature "test-confirm" (command-line)
+  │   │   │       │   └── deep-app feature "test-secrets" (command-line)
+  │   │   │       ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer) (*)
+  │   │   │       ├── deep-marks-gpui v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-marks-gpui)
+  │   │   │       │   └── deep-marks-gpui feature "default" (command-line)
+  │   │   │       │       ├── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │   │       │       └── deep-marks-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-marks-render) (*)
+  │   │   │       ├── deep-marks-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-marks-render) (*)
+  │   │   │       ├── deep-panel-host v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-panel-host) (*)
+  │   │   │       ├── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica) (*)
+  │   │   │       ├── deep-show v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-show) (*)
+  │   │   │       ├── deep-text-gpui v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-text-gpui)
+  │   │   │       │   └── deep-marks-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-marks-render) (*)
+  │   │   │       │   ├── deep-text-gpui feature "default" (command-line)
+  │   │   │       │   │   ├── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │   │       │   │   ├── deep-marks-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-marks-render) (*)
+  │   │   │       │   │   ├── deep-show v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-show) (*)
+  │   │   │       │   │   └── deep-text-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-text-render) (*)
+  │   │   │       │   └── deep-text-gpui feature "gpui" (command-line)
+  │   │   │       │       └── deep-text-gpui feature "default" (command-line) (*)
+  │   │   │       └── deep-text-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-text-render) (*)
+  │   │   │       [dev-dependencies]
+  │   │   │       └── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │   ├── gpui-kit feature "component"
+  │   │   │   └── gpui-kit feature "default" (*)
+  │   │   ├── gpui-kit feature "default" (*)
+  │   │   ├── gpui-kit feature "profiler"
+  │   │   │   └── deep-replica feature "frame-clocks" (command-line)
+  │   │   ├── gpui-kit feature "test-support"
+  │   │   │   ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer) (*)
+  │   │   │   ├── deep-marks-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-marks-render) (*)
+  │   │   │   ├── deep-panel-host v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-panel-host) (*)
+  │   │   │   ├── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica) (*)
+  │   │   │   ├── deep-show v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-show) (*)
+  │   │   │   └── deep-text-render v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-text-render) (*)
+  │   │   │   [dev-dependencies]
+  │   │   │   └── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │   │   └── deep-app feature "panel-check" (command-line)
+  │   │   └── gpui-kit feature "x11"
+  │   │       └── gpui-shell v0.11.0 (https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba#e97fe438)
+  │   │           ├── gpui-shell feature "components"
+  │   │           │   ├── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │           │   ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer) (*)
+  │   │           │   ├── deep-panel-host v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-panel-host) (*)
+  │   │           │   └── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica) (*)
+  │   │           └── gpui-shell feature "quickjs"
+  │   │               ├── deep-app v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-app) (*)
+  │   │               ├── deep-gpu-layer v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-gpu-layer) (*)
+  │   │               ├── deep-panel-host v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-panel-host) (*)
+  │   │               └── deep-replica v0.0.0 (/private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/crates/deep-replica) (*)
+  │   │       └── gpui-kit feature "default" (*)
+  │   └── gpui-shell v0.11.0 (https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba#e97fe438) (*)
+  ├── gpui-component feature "syntect"
+  │   └── gpui-shell v0.11.0 (https://github.com/longbridge/gpui-kit?rev=e97fe438129c5e4ccab504f2e6fafd9a4e396bba#e97fe438) (*)
+  └── gpui-component feature "test-support"
+      └── gpui-kit feature "test-support" (*)
+  
+  
+  true !== false
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/tests/acceptance/4375-redraft-lock/removed.test.mjs:80:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4375-redraft-lock/removed.test.mjs:83:1
+✖ #4375.20ae6c75 no Cargo.lock package but gpui-kit lists gpui-component among its dependencies (2.063625ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   'gpui-shell@0.11.0'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-g/tests/acceptance/4375-redraft-lock/removed.test.mjs:84:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:1019:18)
+      at Test.postRun (node:internal/test_runner/test:1587:19)
+      at Test.run (node:internal/test_runner/test:1512:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'gpui-shell@0.11.0' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

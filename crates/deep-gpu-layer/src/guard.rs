@@ -8,7 +8,8 @@ use deep_scene3d_render::status::{Mode, Stage};
 use serde_json::{json, Map, Value};
 
 use crate::status;
-use crate::view3d::{pair, write_named};
+use crate::view3d_args::pair;
+use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
 pub fn call(app: &mut App, out: &str, call: &Value) -> Value {

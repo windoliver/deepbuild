@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds deep-gpu or deep-canvas-render with cargo or runs cargo tree, and gate.test.ts and spike.test.ts draw on Metal through deep-gpu's wgpu device, as tests/acceptance/385/ does; spike.test.ts times 2D handoff frames against 1 ms on the reference Mac", "timed": ["spike.test.ts"] }

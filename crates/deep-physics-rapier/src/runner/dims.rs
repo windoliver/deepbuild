@@ -29,6 +29,9 @@ pub(super) fn planted(name: &str, run: &mut Run) -> bool {
     run.twin = match name {
         "world_2d_built_on_rapier3d" => Twin::FlatOnRapier3d,
         "wind_noise_from_platform_sin" => Twin::WindNoiseFromSin,
+        "flat_hit_speed_after_solve" => Twin::FlatHitAfterSolve,
+        "flat_touching_never_cleared" => Twin::FlatTouchingKept,
+        "flat_lookup_per_step" => Twin::FlatLookupPerStep,
         "inertia_ignored" => Twin::InertiaIgnored,
         "inertia_off_diagonal_dropped" => Twin::InertiaOffDiagonalDropped,
         _ => return false,
