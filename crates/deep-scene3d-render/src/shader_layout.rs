@@ -60,6 +60,7 @@ const SCENE: &[&str] = &[
     "side_passes.wgsl",
     "lines.wgsl",
     "local_lit.wgsl",
+    "sun_plane.wgsl",
     "cycle.wgsl",
     "area.wgsl",
     "scene3d_labels_sky.wgsl",

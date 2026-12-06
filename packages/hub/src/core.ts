@@ -50,7 +50,7 @@ import { Questions } from './questions.js';
 import { Staging } from './staging.js';
 import { CAN_RUN, CANT_RUN, describe, RUN_BY, unrunnable } from './hook-programs.js';
 import { coverage, coveredBy, ownProcess } from './adapter-facts.js';
-import { SLASH_COMMAND, adapterOf, claudeLimitStop, mappedHook, planWindowsOf, registry, spentWindowOf, toolClasses, versionOf, WINDOW_AGENT } from './hookmap.js';
+import { SLASH_COMMAND, adapterOf, claudeLimitStop, mappedHook, planWindowsOf, spentWindowOf, toolClasses, versionOf, WINDOW_AGENT } from './hookmap.js';
 import { continueLine, fit, type Part } from './context-fit.js';
 
 import { briefing, headOf, loadsOf } from './session-facts.js';
@@ -126,7 +126,7 @@ import { SessionState } from './session-state.js';
 import { SessionFlags } from './session-flags.js';
 import { McpOperations } from './mcp-operations.js';
 import { HubControl } from './hub-control.js';
-import { loopAt, loopsOfTurn, turnFrom } from './turn-loops.js';
+import { loopAt, loopsOfTurn, promptTurnOf, turnFrom } from './turn-loops.js';
 export type { CallContext } from './session-types.js';
 
 type HookReply = { context?: string; block?: string; message?: string };
@@ -499,7 +499,7 @@ export class Core {
         const api = options.forge;
         return { fetch: liveFetch(api, token), graphql: liveGraphql(api, token) };
       },
-      taskList: (agent) => ((registry().get(agent === 'codex' ? 'codex' : 'claude').facts as Obj).taskList as TaskListFacts | undefined),
+      taskList: (agent) => (adapterOf(agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined,
     });
   }
 
@@ -1904,7 +1904,7 @@ export class Core {
         }
       } else if (draft.kind === 'agent.stop' && !draft.data.child) {
         await this.stopRecords(draft, meta, session);
-        if (session && meta.agent === 'claude-code' && meta.fields?.prompt_id && !meta.fields.agent_id) loopsOfTurn(live, await turnFrom(session, meta.fields.prompt_id, this.transcriptReader), this.stepped);
+        if (session) { const turn = promptTurnOf(meta.agent, meta.fields); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }
         const loop = loopAt(live, this.options.plant);
         if (loop) data.loop = loop;
         if (session && !meta.watchOnly && stopTurnRead(meta.agent, meta.fields) === 'payload.turn_id') await this.judging.codexStop(meta, data, live).catch(() => undefined);

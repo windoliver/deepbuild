@@ -2,23 +2,28 @@ use crate::{
     AssetSource, DevicePixels, IsZero, RenderImage, Result, SharedString, Size,
     swap_rgba_pa_to_bgra,
 };
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 use collections::HashMap;
 use image::Frame;
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 use parking_lot::Mutex;
 use resvg::tiny_skia::Pixmap;
 use smallvec::SmallVec;
 use std::{
     hash::Hash,
-    path::Path,
-    sync::{Arc, LazyLock, OnceLock},
+    // DeepBuild patch (windoliver/deepbuild#4378): no SVG text, so no font database or emoji regex.
+    sync::Arc,
 };
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 #[cfg(target_os = "macos")]
 const EMOJI_FONT_FAMILIES: &[&str] = &["Apple Color Emoji", ".AppleColorEmojiUI"];
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 #[cfg(target_os = "windows")]
 const EMOJI_FONT_FAMILIES: &[&str] = &["Segoe UI Emoji", "Segoe UI Symbol"];
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 const EMOJI_FONT_FAMILIES: &[&str] = &[
     "Noto Color Emoji",
@@ -27,6 +32,7 @@ const EMOJI_FONT_FAMILIES: &[&str] = &[
     "JoyPixels",
 ];
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 #[cfg(not(any(
     target_os = "macos",
     target_os = "windows",
@@ -35,6 +41,7 @@ const EMOJI_FONT_FAMILIES: &[&str] = &[
 )))]
 const EMOJI_FONT_FAMILIES: &[&str] = &[];
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn is_emoji_presentation(c: char) -> bool {
     static EMOJI_PRESENTATION_REGEX: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new("\\p{Emoji_Presentation}").unwrap());
@@ -42,6 +49,7 @@ fn is_emoji_presentation(c: char) -> bool {
     EMOJI_PRESENTATION_REGEX.is_match(c.encode_utf8(&mut buf))
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn font_has_char(db: &usvg::fontdb::Database, id: usvg::fontdb::ID, ch: char) -> bool {
     db.with_face_data(id, |font_data, face_index| {
         ttf_parser::Face::parse(font_data, face_index)
@@ -52,6 +60,7 @@ fn font_has_char(db: &usvg::fontdb::Database, id: usvg::fontdb::ID, ch: char) ->
     .unwrap_or(false)
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn select_emoji_font(
     ch: char,
     fonts: &[usvg::fontdb::ID],
@@ -138,6 +147,7 @@ impl From<f32> for SvgSize {
 impl SvgRenderer {
     /// Creates a new SVG renderer with the provided asset source.
     pub fn new(asset_source: Arc<dyn AssetSource>) -> Self {
+        #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
         static SYSTEM_FONT_DB: LazyLock<Arc<usvg::fontdb::Database>> = LazyLock::new(|| {
             let mut db = usvg::fontdb::Database::new();
             db.load_system_fonts();
@@ -148,9 +158,12 @@ impl SvgRenderer {
         // eagerly at construction time. This avoids the expensive deep-clone
         // of the system font database for code paths that never render SVGs
         // (e.g. tests).
+        #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
         let enriched_fontdb = Arc::new(OnceLock::<Mutex<FontDatabase>>::new());
 
+        #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
         let default_font_resolver = usvg::FontResolver::default_font_selector();
+        #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
         let font_resolver = Box::new({
             let asset_source = asset_source.clone();
             let enriched_fontdb = enriched_fontdb.clone();
@@ -182,7 +195,9 @@ impl SvgRenderer {
                 Some(fontdb.lock().owned_face(db, id))
             }
         });
+        #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
         let default_fallback_selection = usvg::FontResolver::default_fallback_selector();
+        #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
         let fallback_selection = Box::new(
             move |ch: char, fonts: &[usvg::fontdb::ID], db: &mut Arc<usvg::fontdb::Database>| {
                 let mut select = |fonts: &[usvg::fontdb::ID]| {
@@ -209,6 +224,7 @@ impl SvgRenderer {
             },
         );
         let options = usvg::Options {
+            #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
             font_resolver: usvg::FontResolver {
                 select_font: font_resolver,
                 select_fallback: fallback_selection,
@@ -227,6 +243,7 @@ impl SvgRenderer {
     }
 
     /// Returns the advance of `text` drawn by this renderer as a single line of SVG `<text>`.
+    #[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
     pub fn measure_text_width(
         &self,
         text: &str,
@@ -364,8 +381,10 @@ fn rasterize_tree(tree: &usvg::Tree, size: SvgSize) -> Result<Pixmap, usvg::Erro
     Ok(pixmap)
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 const MAX_OWNED_FONT_BYTES: u64 = 64 * 1024 * 1024;
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 struct FontDatabase {
     database: Arc<usvg::fontdb::Database>,
     owned_faces: HashMap<usvg::fontdb::ID, usvg::fontdb::ID>,
@@ -373,6 +392,7 @@ struct FontDatabase {
     fallback_faces: HashMap<(usvg::fontdb::ID, char), Option<usvg::fontdb::ID>>,
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 impl FontDatabase {
     fn owned_face(
         &mut self,
@@ -436,8 +456,10 @@ impl FontDatabase {
     }
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 const MAX_CACHED_FALLBACK_FACES: usize = 16 * 1024;
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn cached_fallback_face(
     fontdb: &Mutex<FontDatabase>,
     ch: char,
@@ -466,6 +488,7 @@ fn cached_fallback_face(
     }
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn underline_width(group: &usvg::Group) -> f32 {
     group.children().iter().fold(0., |width, node| {
         width
@@ -483,6 +506,7 @@ fn underline_width(group: &usvg::Group) -> f32 {
     })
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn push_xml_escaped(xml: &mut String, text: &str) {
     for character in text.chars() {
         match character {
@@ -497,6 +521,7 @@ fn push_xml_escaped(xml: &mut String, text: &str) {
     }
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn load_bundled_fonts(asset_source: &dyn AssetSource, db: &mut usvg::fontdb::Database) {
     let font_paths = [
         "fonts/ibm-plex-sans/IBMPlexSans-Regular.ttf",
@@ -514,6 +539,7 @@ fn load_bundled_fonts(asset_source: &dyn AssetSource, db: &mut usvg::fontdb::Dat
 // fontdb defaults generic families to Microsoft fonts ("Arial", "Times New Roman")
 // which aren't installed on most Linux systems. fontconfig normally overrides these,
 // but when it fails the defaults remain and all generic family queries return None.
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 fn fix_generic_font_families(db: &mut usvg::fontdb::Database) {
     use usvg::fontdb::{Family, Query};
 
@@ -544,6 +570,7 @@ fn fix_generic_font_families(db: &mut usvg::fontdb::Database) {
     }
 }
 
+#[cfg(any())] // DeepBuild patch (windoliver/deepbuild#4378)
 #[cfg(test)]
 mod tests {
     use super::*;

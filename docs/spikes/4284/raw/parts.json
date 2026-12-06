@@ -1,0 +1,146 @@
+[
+ {
+  "world": "cart_pole",
+  "way": "wrapper",
+  "copies": 900,
+  "steps": 540000,
+  "whole_ns": 6724,
+  "parts_ns": {
+   "backend_step": 5021,
+   "occurrences": 32,
+   "hash": 1314,
+   "ring": 315,
+   "logic": 0
+  },
+  "backend_step_split_ns": {
+   "rapier": 4641,
+   "wrapper_around": 380
+  },
+  "start_ns": 63223,
+  "machine": "reference",
+  "load": {
+   "start": 59.54,
+   "end": 59.54
+  }
+ },
+ {
+  "world": "cart_pole",
+  "way": "replica",
+  "copies": 900,
+  "steps": 540000,
+  "whole_ns": 10820,
+  "parts_ns": {
+   "backend_step": 5321,
+   "occurrences": 36,
+   "hash": 1344,
+   "ring": 317,
+   "logic": 3747
+  },
+  "backend_step_split_ns": {
+   "rapier": 4934,
+   "wrapper_around": 387
+  },
+  "start_ns": 396641,
+  "machine": "reference",
+  "load": {
+   "start": 59.54,
+   "end": 57.86
+  }
+ },
+ {
+  "world": "figure_30",
+  "way": "wrapper",
+  "copies": 90,
+  "steps": 54000,
+  "whole_ns": 71577,
+  "parts_ns": {
+   "backend_step": 54422,
+   "occurrences": 691,
+   "hash": 11666,
+   "ring": 4669,
+   "logic": 0
+  },
+  "backend_step_split_ns": {
+   "rapier": 51346,
+   "wrapper_around": 3076
+  },
+  "start_ns": 291491,
+  "machine": "reference",
+  "load": {
+   "start": 57.86,
+   "end": 55.63
+  }
+ },
+ {
+  "world": "figure_30",
+  "way": "replica",
+  "copies": 90,
+  "steps": 54000,
+  "whole_ns": 74827,
+  "parts_ns": {
+   "backend_step": 54157,
+   "occurrences": 834,
+   "hash": 11426,
+   "ring": 4805,
+   "logic": 3522
+  },
+  "backend_step_split_ns": {
+   "rapier": 51098,
+   "wrapper_around": 3059
+  },
+  "start_ns": 673809,
+  "machine": "reference",
+  "load": {
+   "start": 55.63,
+   "end": 55.63
+  }
+ },
+ {
+  "world": "boxes_800",
+  "way": "wrapper",
+  "copies": 8,
+  "steps": 4800,
+  "whole_ns": 932582,
+  "parts_ns": {
+   "backend_step": 660181,
+   "occurrences": 3854,
+   "hash": 170765,
+   "ring": 97314,
+   "logic": 0
+  },
+  "backend_step_split_ns": {
+   "rapier": 568450,
+   "wrapper_around": 91730
+  },
+  "start_ns": 3758526,
+  "machine": "reference",
+  "load": {
+   "start": 55.63,
+   "end": 54.62
+  }
+ },
+ {
+  "world": "boxes_800",
+  "way": "replica",
+  "copies": 8,
+  "steps": 4800,
+  "whole_ns": 916697,
+  "parts_ns": {
+   "backend_step": 637693,
+   "occurrences": 3214,
+   "hash": 172171,
+   "ring": 100149,
+   "logic": 2860
+  },
+  "backend_step_split_ns": {
+   "rapier": 546563,
+   "wrapper_around": 91130
+  },
+  "start_ns": 4353104,
+  "machine": "reference",
+  "load": {
+   "start": 54.62,
+   "end": 52.4
+  }
+ }
+]
