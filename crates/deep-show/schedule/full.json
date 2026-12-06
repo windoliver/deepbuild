@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "c1ac264644e1c123faa2b05ac293dc8a469bb6da98946bae1a4fa17dc3531fc9",
+  "set_digest": "d7745b5e386db44c59fa7a66d50dc8fe59440e7b07e229617742df8a20e16a85",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -209,7 +209,7 @@
       }
     },
     "logic@1": {
-      "digest": "5f365bad578a16db3798daeb13aac34a97afa1d2175eaba01a10eb7e97c13ffa",
+      "digest": "7fae6a1e354bd4f648af50262e8d09eade4eecc05f97e0d9045946a0134d612b",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -306,7 +306,7 @@
       }
     },
     "marks2d@1": {
-      "digest": "db176045abafdb568e00f9680a63557cf72158b8e7bd47d9023491e405e1fc5c",
+      "digest": "b748193d592d7e6e716ce8ae664e97cc8c462c088e4caf52f5363d18146d610d",
       "reference": "marks2d",
       "kit": [
         "fixtures",
@@ -646,7 +646,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "fce5f50ba487ea631b7287a6971b47293f5dbcfade35033399ed7ee3bed4fae1",
+      "digest": "b2c0a61b94533bfc7acddcec8054cc160ac3278c0a4907af6b580a22a5f8ecf2",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -990,6 +990,20 @@
         ],
         "writes": [
           "look.finish"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "marks2d.atlas_frame",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "marks2d.atlas_frame"
         ],
         "per": "item"
       },
@@ -1511,6 +1525,7 @@
       "data.match",
       "data.vector_field",
       "graph.bands",
+      "marks2d.atlas_frame",
       "marks2d.warp",
       "motion.fields",
       "motion.flip",
