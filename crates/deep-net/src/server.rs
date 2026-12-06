@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::rc::Rc;
 
 use deep_canvas::kinds::{Entry, ParamType, Version};
@@ -23,8 +23,12 @@ pub const VISIBILITY_LEAK: &str = "net.visibility_leak";
 
 pub const TRUSTS_CLIENT_POSITIONS: &str = "server_trusts_client_positions";
 pub const BROADCASTS_FULL_STATE: &str = "server_broadcasts_full_state";
+pub const REPLAYS_ACKED_INPUTS: &str = "client_replays_acked_inputs";
 
+pub mod client;
+pub mod delta;
 pub mod masks;
+use delta::{Header, State};
 use masks::{Masks, Scope};
 
 pub(crate) fn register(r: &mut Registrar) {
@@ -41,6 +45,7 @@ pub(crate) fn register(r: &mut Registrar) {
         param("auth", ParamType::Json("token | none"), "", json!("token")),
         ranged("auth_timeout", "s", 5.0, [0.05, 3600.0]),
         param("join_in_progress", ParamType::Json("bool"), "", json!(true)),
+        ranged("delta_window", "snapshots", 16.0, [1.0, 255.0]),
         param(
             "visibility",
             ParamType::Json("{<logic>.<name> → all | owner | team | spatial}"),
@@ -195,6 +200,7 @@ pub struct Server {
     pub token: bool,
     pub auth_timeout: i64,
     pub join_in_progress: bool,
+    pub delta_window: usize,
     pub controls: Value,
     pub visibility: Vec<(String, Scope)>,
     pub radius: f64,
@@ -221,6 +227,7 @@ impl Server {
             token: p.get("auth").and_then(Value::as_str) != Some("none"),
             auth_timeout: (timeout.max(0.05) * FLICKS as f64).round() as i64,
             join_in_progress: p.get("join_in_progress") != Some(&json!(false)),
+            delta_window: whole("delta_window", 16, [1, 255]) as usize,
             controls: form.get("controls").cloned().unwrap_or(json!({})),
             visibility: p["visibility"]
                 .as_object()
@@ -244,8 +251,7 @@ impl Server {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Out {
     Snapshot {
-        step: i64,
-        baseline: bool,
+        header: Header,
         players: Vec<u8>,
         frame: Rc<[u8]>,
     },
@@ -255,8 +261,14 @@ pub enum Out {
 
 enum Conn {
     Waiting { opened: i64 },
-    Playing { player: u8, snapped: bool },
+    Playing(Box<Seated>),
     Closed,
+}
+
+struct Seated {
+    player: u8,
+    ack: Option<i64>,
+    sent: VecDeque<(i64, Rc<State>)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -316,6 +328,8 @@ pub struct Host<S: Stepper> {
     conns: BTreeMap<u32, Conn>,
     players: BTreeMap<u8, u32>,
     pending: BTreeMap<u8, Vec<(String, Value)>>,
+    stamped: BTreeMap<u8, BTreeMap<i64, Vec<(String, Value)>>>,
+    applied_input: BTreeMap<u8, i64>,
     pub next: i64,
     track: Vec<Value>,
     joins: Vec<(u8, i64)>,
@@ -335,6 +349,8 @@ impl<S: Stepper> Host<S> {
             conns: BTreeMap::new(),
             players: BTreeMap::new(),
             pending: BTreeMap::new(),
+            stamped: BTreeMap::new(),
+            applied_input: BTreeMap::new(),
             next: 0,
             track: Vec::new(),
             joins: Vec::new(),
@@ -351,7 +367,7 @@ impl<S: Stepper> Host<S> {
 
     pub fn player_of(&self, conn: u32) -> Option<u8> {
         match self.conns.get(&conn) {
-            Some(Conn::Playing { player, .. }) => Some(*player),
+            Some(Conn::Playing(s)) => Some(s.player),
             _ => None,
         }
     }
@@ -388,8 +404,9 @@ impl<S: Stepper> Host<S> {
                 self.hello(conn, m)
             }
             Conn::Waiting { .. } => Some(Out::Refused(json!({"code": UNAUTHENTICATED}))),
-            Conn::Playing { player, .. } => {
-                let player = *player;
+            Conn::Playing(s) => {
+                let player = s.player;
+                self.acked(conn, m);
                 self.input(player, m).map(Out::Refused)
             }
             Conn::Closed => None,
@@ -416,13 +433,26 @@ impl<S: Stepper> Host<S> {
             return Some(self.close(conn, why));
         };
         self.players.insert(player, conn);
-        let state = Conn::Playing {
+        let seated = Seated {
             player,
-            snapped: false,
+            ack: None,
+            sent: VecDeque::new(),
         };
-        self.conns.insert(conn, state);
+        self.conns.insert(conn, Conn::Playing(Box::new(seated)));
         self.joins.push((player, self.next));
         None
+    }
+
+    fn acked(&mut self, conn: u32, m: &Value) {
+        let Some(ack) = m.get("ack").and_then(Value::as_i64) else {
+            return;
+        };
+        if let Some(Conn::Playing(s)) = self.conns.get_mut(&conn) {
+            if ack < self.next && s.ack.is_none_or(|a| ack > a) {
+                s.ack = Some(ack);
+                s.sent.retain(|(k, _)| *k >= ack);
+            }
+        }
     }
 
     fn input(&mut self, player: u8, m: &Value) -> Option<Value> {
@@ -441,12 +471,8 @@ impl<S: Stepper> Host<S> {
             self.teleport(m);
             return None;
         }
-        let only = |v: &Value, keys: &[&str]| {
-            v.as_object()
-                .and_then(|o| o.keys().find(|k| !keys.contains(&k.as_str())).cloned())
-        };
         let input = m.get("type").and_then(Value::as_str) == Some("input");
-        let field = match only(m, &["type", "player_id", "entries"]) {
+        let field = match only(m, &["type", "player_id", "entries", "inputs", "ack"]) {
             Some(k) => Some(k),
             None if !input => Some("type".to_string()),
             None => None,
@@ -454,31 +480,52 @@ impl<S: Stepper> Host<S> {
         if let Some(field) = field {
             return refuse(CLIENT_STATE, json!({"field": field}));
         }
-        let entries = m
-            .get("entries")
-            .and_then(Value::as_array)
-            .cloned()
-            .unwrap_or_default();
+        let mut stamped = Vec::new();
+        for i in m.get("inputs").and_then(Value::as_array).into_iter().flatten() {
+            let step = i.get("step").and_then(Value::as_i64);
+            let field = only(i, &["step", "entries"]).or(step.is_none().then(|| "step".into()));
+            if let Some(field) = field {
+                return refuse(CLIENT_STATE, json!({"field": field}));
+            }
+            match self.admitted(&i["entries"]) {
+                Ok(list) => stamped.push((step.unwrap_or_default(), list)),
+                Err((code, why)) => return refuse(&code, why),
+            }
+        }
+        let taken = match self.admitted(&m["entries"]) {
+            Ok(list) => list,
+            Err((code, why)) => return refuse(&code, why),
+        };
+        self.pending.entry(player).or_default().extend(taken);
+        let done = self.applied_input.get(&player).copied();
+        let ahead = self.next + self.cfg.step_rate;
+        let held = self.stamped.entry(player).or_default();
+        for (step, list) in stamped {
+            if done.is_none_or(|d| step > d) && step <= ahead {
+                held.entry(step).or_insert(list);
+            }
+        }
+        None
+    }
+
+    fn admitted(&self, entries: &Value) -> Result<Vec<(String, Value)>, (String, Value)> {
         let mut taken = Vec::new();
-        for e in &entries {
+        for e in entries.as_array().into_iter().flatten() {
             if let Some(k) = only(e, &["control", "value"]) {
-                return refuse(CLIENT_STATE, json!({"field": k}));
+                return Err((CLIENT_STATE.into(), json!({"field": k})));
             }
             let control = e.get("control").and_then(Value::as_str).unwrap_or_default();
             let value = e.get("value").cloned().unwrap_or(Value::Null);
             if control.starts_with(':') {
-                return refuse(CLIENT_STATE, json!({"field": control}));
+                return Err((CLIENT_STATE.into(), json!({"field": control})));
             }
             if let Err(why) = kind::admit(&self.cfg.controls, control, &value) {
-                return refuse(
-                    why["code"].as_str().unwrap_or("refused"),
-                    json!({"why": why}),
-                );
+                let code = why["code"].as_str().unwrap_or("refused").to_string();
+                return Err((code, json!({"why": why})));
             }
             taken.push((control.to_string(), value));
         }
-        self.pending.entry(player).or_default().extend(taken);
-        None
+        Ok(taken)
     }
 
     fn teleport(&mut self, m: &Value) {
@@ -501,9 +548,12 @@ impl<S: Stepper> Host<S> {
 
     pub fn leave(&mut self, conn: u32) -> Option<Out> {
         match self.conns.insert(conn, Conn::Closed)? {
-            Conn::Playing { player, .. } => {
+            Conn::Playing(seated) => {
+                let player = seated.player;
                 self.players.remove(&player);
                 self.pending.remove(&player);
+                self.stamped.remove(&player);
+                self.applied_input.remove(&player);
                 self.leaves.push((player, self.next));
                 None
             }
@@ -515,7 +565,15 @@ impl<S: Stepper> Host<S> {
     pub fn step(&mut self) -> Vec<(u32, Out)> {
         let k = self.next;
         let len = self.cfg.step();
-        let pending = std::mem::take(&mut self.pending);
+        let mut pending = std::mem::take(&mut self.pending);
+        for (player, held) in &mut self.stamped {
+            let due: Vec<i64> = held.range(..=k).map(|(s, _)| *s).collect();
+            for s in due {
+                let list = held.remove(&s).unwrap_or_default();
+                pending.entry(*player).or_default().extend(list);
+                self.applied_input.insert(*player, s);
+            }
+        }
         let lists = Seats::of(&self.joins, &self.leaves);
         let entries = lists.step(k, |p| pending.get(&p).cloned().unwrap_or_default());
         for (player, seq, control, value) in entries {
@@ -536,11 +594,11 @@ impl<S: Stepper> Host<S> {
 
     fn snapshots(&mut self, k: i64) -> Vec<(u32, Out)> {
         let due = k % self.cfg.snapshot_every() == 0;
-        let wants: Vec<(u32, bool)> = self
+        let wants: Vec<u32> = self
             .conns
             .iter()
             .filter_map(|(c, s)| match s {
-                Conn::Playing { snapped, .. } if due || !snapped => Some((*c, !snapped)),
+                Conn::Playing(s) if due || s.sent.is_empty() && s.ack.is_none() => Some(*c),
                 _ => None,
             })
             .collect();
@@ -550,33 +608,59 @@ impl<S: Stepper> Host<S> {
         let masks = self.masks();
         let players: Vec<u8> = self.players.keys().copied().collect();
         let whole = !masks.hides_any() || self.broadcasts_full_state;
-        let full: Rc<[u8]> = masks::frame(k, &players, &masks.body(None)).into();
+        let full = Rc::new(State::of_body(&masks.body(None)).unwrap_or_default());
         let mut out = Vec::new();
-        for (c, baseline) in wants {
-            let player = match self.conns.get_mut(&c) {
-                Some(Conn::Playing { snapped, player }) => {
-                    *snapped = true;
-                    *player
-                }
-                _ => continue,
+        for c in wants {
+            let Some(Conn::Playing(seat)) = self.conns.get_mut(&c) else {
+                continue;
             };
-            let frame = match whole {
+            let state = match whole {
                 true => full.clone(),
-                false => masks::frame(k, &players, &masks.body(Some(&masks.eye(player)))).into(),
+                false => {
+                    let body = masks.body(Some(&masks.eye(seat.player)));
+                    Rc::new(State::of_body(&body).unwrap_or_default())
+                }
             };
-            let snapshot = Out::Snapshot {
+            let base = seat
+                .ack
+                .and_then(|a| seat.sent.iter().find(|(s, _)| *s == a).cloned());
+            let (base_step, payload) = match &base {
+                Some((b, then)) => (*b, state.delta(then)),
+                None => (delta::NONE, state.body()),
+            };
+            let header = Header {
                 step: k,
-                baseline,
-                players: players.clone(),
-                frame,
+                base_step,
+                acked_input_step: self
+                    .applied_input
+                    .get(&seat.player)
+                    .copied()
+                    .unwrap_or(delta::NONE),
+                delta_bytes: payload.len() as u32,
             };
-            out.push((c, snapshot));
+            seat.sent.push_back((k, state));
+            while seat.sent.len() > self.cfg.delta_window {
+                seat.sent.pop_front();
+            }
+            let frame: Rc<[u8]> = delta::frame(header, &players, &payload).into();
+            out.push((c, Out::Snapshot { header, players: players.clone(), frame }));
         }
         out
     }
 
     pub fn state(&mut self) -> Vec<u8> {
         self.sim.state()
+    }
+
+    pub fn arrays(&mut self) -> Vec<crate::copy::Array> {
+        self.sim.arrays()
+    }
+
+    pub fn held(&self, conn: u32) -> usize {
+        match self.conns.get(&conn) {
+            Some(Conn::Playing(s)) => s.sent.len(),
+            _ => 0,
+        }
     }
 
     pub fn masks(&mut self) -> Masks {
@@ -596,6 +680,11 @@ impl<S: Stepper> Host<S> {
             end_state_hash: self.sim.hash(),
         }
     }
+}
+
+fn only(v: &Value, keys: &[&str]) -> Option<String> {
+    v.as_object()
+        .and_then(|o| o.keys().find(|k| !keys.contains(&k.as_str())).cloned())
 }
 
 struct Seats {

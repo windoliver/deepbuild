@@ -4,11 +4,14 @@ use std::time::Instant;
 
 use deep_canvas::base64;
 use deep_canvas::canon::sha256_hex;
+use deep_net::server::client::Client;
+use deep_net::server::delta::Taken;
 use deep_net::server::{self, masks, Host, Out, Record, Server};
-use deep_net::FLICKS;
+use deep_net::{Array, Stepper, FLICKS};
 use deep_play::net::Logic;
 use serde_json::{json, Map, Value};
 
+use super::link::Link;
 use crate::hub::Hub;
 
 pub struct ServeCall {
@@ -19,6 +22,7 @@ pub struct ServeCall {
     packets: Vec<(u32, i64, Value)>,
     visible_at: BTreeSet<i64>,
     check: bool,
+    watch: Option<String>,
 }
 
 pub struct ServerReplayCall {
@@ -33,6 +37,7 @@ struct PeerAsk {
     join_step: i64,
     leave_step: Option<i64>,
     plays: Vec<(i64, String, Value)>,
+    link: Value,
 }
 
 pub fn parse_serve(c: &Map<String, Value>) -> Option<ServeCall> {
@@ -76,8 +81,13 @@ pub fn parse_serve(c: &Map<String, Value>) -> Option<ServeCall> {
             _ => return None,
         },
     };
+    let watch = match c.get("watch") {
+        None | Some(Value::Null) => None,
+        Some(w) => Some(w.as_str().filter(|w| w.contains('.'))?.to_string()),
+    };
     Some(ServeCall {
         check,
+        watch,
         doc: c.get("doc")?.as_str()?.to_string(),
         steps: c
             .get("steps")?
@@ -113,7 +123,9 @@ fn peer_of(p: &Value) -> Option<PeerAsk> {
             })
             .collect::<Option<_>>()?,
     };
+    Link::of(p)?;
     Some(PeerAsk {
+        link: p.clone(),
         peer: u32::try_from(p.get("peer")?.as_u64()?).ok()?,
         token,
         auth_at: match p.get("auth_at") {
@@ -141,25 +153,30 @@ struct View {
     held: Option<(i64, Rc<[u8]>)>,
     visible: Vec<Value>,
     wire: Vec<Value>,
+    link: Link,
+    client: Option<Client<Logic>>,
+    up: Vec<Value>,
+    rows: Vec<Value>,
+    fault: Option<Value>,
 }
 
 impl View {
-    fn take(&mut self, k: i64, out: Out) -> Option<Value> {
+    fn take(&mut self, k: i64, out: Out, lost: bool) -> Option<Value> {
         match out {
             Out::Snapshot {
-                step,
-                baseline,
+                header,
                 players,
                 frame,
+                ..
             } => {
-                let kind = if baseline { "baseline" } else { "snapshot" };
+                let step = header.step;
+                let kind = if header.baseline() { "baseline" } else { "snapshot" };
+                let none = |v: i64| (v != server::delta::NONE).then_some(v);
                 self.received.push(json!({"type": kind, "step": step}));
-                self.wire
-                    .push(json!({"step": step, "bytes": base64::encode(&frame)}));
-                if baseline {
-                    let hash = visible(masks::body(&frame));
-                    self.baseline = Some(json!({"step": step, "visible_hash": hash}));
-                }
+                self.wire.push(json!({"step": step, "bytes": base64::encode(&frame), "lost": lost,
+                    "header": {"step": step, "base_step": none(header.base_step),
+                               "acked_input_step": none(header.acked_input_step),
+                               "delta_bytes": header.delta_bytes}}));
                 let now: BTreeSet<u8> = players.into_iter().collect();
                 for p in now.difference(&self.known) {
                     if Some(*p) != self.player {
@@ -183,6 +200,79 @@ impl View {
             }
         }
     }
+
+    fn arrive(&mut self, frame: &[u8]) {
+        let Some(client) = self.client.as_mut() else {
+            return;
+        };
+        match client.receive(frame) {
+            Ok(Taken::Applied { baseline: true }) if self.baseline.is_none() => {
+                let step = client.decoder.applied;
+                let hash = self.shown();
+                self.baseline = Some(json!({"step": step, "visible_hash": hash}));
+            }
+            Ok(_) => {}
+            Err(e) => self.fail(e),
+        }
+    }
+
+    fn fail(&mut self, e: Value) {
+        self.fault.get_or_insert(e);
+        self.client = None;
+    }
+
+    fn shown(&self) -> Option<String> {
+        let state = self.client.as_ref()?.decoder.state()?;
+        Some(visible(&state.body()))
+    }
+
+    fn predict(&mut self, ask: &PeerAsk, upto: i64, steps: i64, watch: Option<&str>, server_held: usize) {
+        let Some(client) = self.client.as_mut() else {
+            return;
+        };
+        let mut faults = None;
+        while client.next <= upto {
+            let at = client.next;
+            let entries = ask
+                .plays
+                .iter()
+                .filter(|(s, _, _)| *s == at)
+                .map(|(_, c, v)| (c.clone(), v.clone()))
+                .collect();
+            if let Err(e) = client.predict(entries) {
+                faults = Some(e);
+                break;
+            }
+            if at >= steps {
+                continue;
+            }
+            let player = client.player;
+            let pos = watch.and_then(|w| owned(&client.sim().arrays(), w, player));
+            let snapshot = client.decoder.applied.map(|s| {
+                let hash = client.decoder.state().map(|st| visible(&st.body()));
+                json!({"step": s, "hash": hash})
+            });
+            self.rows.push(json!({"step": at, "pos": pos, "snapshot": snapshot,
+                "unacked": client.unacked(), "held": client.decoder.held(),
+                "server_held": server_held}));
+        }
+        if let Some(e) = faults {
+            self.fail(e);
+        }
+    }
+}
+
+fn owned(arrays: &[Array], watch: &str, player: u8) -> Option<Vec<f64>> {
+    let (item, _) = watch.split_once('.')?;
+    let owner = arrays.iter().find(|a| a.path == format!("{item}.owner"))?;
+    let i = owner
+        .values
+        .iter()
+        .position(|v| *v as i64 == i64::from(player))?;
+    let a = arrays.iter().find(|a| a.path == watch)?;
+    a.values
+        .get(a.width * i..a.width * (i + 1))
+        .map(<[f64]>::to_vec)
 }
 
 fn visible(state: &[u8]) -> String {
@@ -207,13 +297,25 @@ impl Hub<'_> {
             Ok(s) => s,
             Err(e) => return e,
         };
+        let template = match sim.again() {
+            Ok(t) => t,
+            Err(e) => return e,
+        };
         let len = cfg.step();
+        let window = cfg.delta_window;
         let mut host = Host::new(cfg, sim, c.tokens.clone(), runtime.clone());
         let planted = self.scenario.module_planted.as_deref();
         host.trusts_positions = planted == Some(server::TRUSTS_CLIENT_POSITIONS);
         host.broadcasts_full_state = planted == Some(server::BROADCASTS_FULL_STATE);
-        let mut views: BTreeMap<u32, View> =
-            c.peers.iter().map(|p| (p.peer, View::default())).collect();
+        let replays_acked = planted == Some(server::REPLAYS_ACKED_INPUTS);
+        let mut views: BTreeMap<u32, View> = c
+            .peers
+            .iter()
+            .map(|p| {
+                let link = Link::of(&p.link).unwrap_or_default();
+                (p.peer, View { link, ..View::default() })
+            })
+            .collect();
         let mut packets: BTreeMap<i64, Vec<(u32, Value)>> = BTreeMap::new();
         for (peer, step, packet) in &c.packets {
             packets
@@ -221,10 +323,12 @@ impl Hub<'_> {
                 .or_default()
                 .push((*peer, packet.clone()));
         }
+        let mut server_pos: BTreeMap<(u8, i64), Vec<f64>> = BTreeMap::new();
         let (mut rejected, mut hashes, mut shown, mut ticks, mut leaks) =
             (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for k in 0..c.steps {
             let now = k * len;
+            let end = now + len;
             let began = Instant::now();
             let mut outs: Vec<(u32, Out, Option<Value>)> = Vec::new();
             for (conn, out) in host.tick(now) {
@@ -250,20 +354,42 @@ impl Hub<'_> {
                     }
                 }
             }
+            let clients = Instant::now();
             for p in &c.peers {
-                let Some(player) = host.player_of(p.peer) else {
+                let (Some(player), Some(view)) = (host.player_of(p.peer), views.get_mut(&p.peer))
+                else {
                     continue;
                 };
-                let entries: Vec<Value> = p
-                    .plays
-                    .iter()
-                    .filter(|(s, _, _)| *s == k)
-                    .map(|(_, control, value)| json!({"control": control, "value": value}))
-                    .collect();
-                if !entries.is_empty() {
-                    let m = json!({"type": "input", "player_id": player, "entries": entries});
-                    if let Some(out) = host.message(p.peer, now, &m) {
-                        outs.push((p.peer, out, Some(m)));
+                if view.client.is_none() && view.fault.is_none() {
+                    match template.again() {
+                        Ok(sim) => {
+                            let mut client = Client::new(player, sim, len, window, k);
+                            client.replays_acked = replays_acked;
+                            view.client = Some(client);
+                        }
+                        Err(e) => view.fail(e),
+                    }
+                }
+                let lead = view.link.lead(len);
+                let upto = k + lead;
+                let countdown = k == 0;
+                for stop in (if countdown { 0 } else { upto })..=upto {
+                    view.predict(p, stop, c.steps, c.watch.as_deref(), host.held(p.peer));
+                    let Some(client) = view.client.as_ref() else {
+                        break;
+                    };
+                    let m = client.message();
+                    let step = client.next - 1;
+                    let sent = if countdown { (stop - lead) * len } else { now };
+                    let lost = view.link.send_up(sent, m);
+                    view.up.push(json!({"step": step, "lost": lost}));
+                }
+            }
+            let clients = clients.elapsed();
+            for (peer, view) in &mut views {
+                for m in view.link.arrived_up(end) {
+                    if let Some(out) = host.message(*peer, now, &m) {
+                        outs.push((*peer, out, Some(m)));
                     }
                 }
             }
@@ -273,7 +399,7 @@ impl Hub<'_> {
                 }
             }
             let stepped = host.step();
-            ticks.push(began.elapsed().as_secs_f64() * 1000.0);
+            ticks.push((began.elapsed() - clients).as_secs_f64() * 1000.0);
             hashes.push(json!({"step": k, "hash": server::hex(host.hash())}));
             for (conn, out, sent) in outs
                 .into_iter()
@@ -283,13 +409,32 @@ impl Hub<'_> {
                     continue;
                 };
                 view.player = host.player_of(conn).or(view.player);
-                if let Some(why) = view.take(k, out) {
+                let lost = match &out {
+                    Out::Snapshot { header, frame, .. } => {
+                        view.link.send_down(end, header.step, frame.clone())
+                    }
+                    _ => false,
+                };
+                if let Some(why) = view.take(k, out, lost) {
                     let kind = sent
                         .as_ref()
                         .and_then(|m| m.get("type"))
                         .cloned()
                         .unwrap_or(json!("input"));
                     rejected.push(json!({"peer": conn, "step": k, "type": kind, "code": why["code"], "why": why}));
+                }
+            }
+            if let Some(w) = c.watch.as_deref() {
+                let arrays = host.arrays();
+                for view in views.values() {
+                    if let Some(at) = view.player.and_then(|p| owned(&arrays, w, p)) {
+                        server_pos.insert((view.player.unwrap_or_default(), k), at);
+                    }
+                }
+            }
+            for view in views.values_mut() {
+                for frame in view.link.arrived_down(end) {
+                    view.arrive(&frame);
                 }
             }
             if c.check {
@@ -305,8 +450,7 @@ impl Hub<'_> {
             if c.visible_at.contains(&k) {
                 shown.push(json!({"step": k, "hash": visible(&host.masks().body(None))}));
                 for view in views.values_mut() {
-                    if let Some((_, held)) = &view.held {
-                        let hash = visible(masks::body(held));
+                    if let Some(hash) = view.shown() {
                         view.visible.push(json!({"step": k, "hash": hash}));
                     }
                 }
@@ -314,10 +458,15 @@ impl Hub<'_> {
         }
         let peers: Vec<Value> = views
             .into_iter()
-            .map(|(peer, v)| {
+            .map(|(peer, mut v)| {
+                for row in &mut v.rows {
+                    let at = (v.player.unwrap_or_default(), row["step"].as_i64().unwrap_or(-1));
+                    row["server_pos"] = json!(server_pos.get(&at));
+                }
                 json!({"peer": peer, "player": v.player, "code": v.code, "closed_at": v.closed_at,
                        "received": v.received, "baseline": v.baseline, "spawns": v.spawns,
-                       "visible": v.visible, "wire": v.wire})
+                       "visible": v.visible, "wire": v.wire, "up": v.up, "client": v.rows,
+                       "fault": v.fault})
             })
             .collect();
         let record = host.record();

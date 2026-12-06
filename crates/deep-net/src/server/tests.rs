@@ -225,17 +225,13 @@ fn a_client_joining_mid_match_gets_a_baseline_of_that_step_and_its_join_is_on_th
             *c == 2
                 && matches!(
                     o,
-                    Out::Snapshot {
-                        baseline: true,
-                        step: 10,
-                        ..
-                    }
+                    Out::Snapshot { header, .. } if header.baseline() && header.step == 10
                 )
         })
         .collect();
     assert_eq!(baseline.len(), 1);
     assert!(
-        matches!(&baseline[0].1, Out::Snapshot { frame, players, .. } if masks::body(frame) == state && players == &[1, 2])
+        matches!(&baseline[0].1, Out::Snapshot { frame, players, .. } if delta::payload(frame) == state && players == &[1, 2])
     );
     assert_eq!(h.record().joins, vec![(1, 0), (2, 10)]);
 }
@@ -290,7 +286,7 @@ fn an_owner_scoped_array_reaches_only_its_owner_and_the_planted_broadcast_leaks_
         let masks = h.masks();
         let frame = frames_of(&out, 1).pop().unwrap();
         (
-            masks::sent(&frame).unwrap(),
+            delta::sent(&frame).unwrap(),
             masks::leaks(&masks.eye(1), &frame),
         )
     };
