@@ -1,20 +1,4 @@
 {
-  "#960.8a7feccc": [
-    {
-      "name": "band_by_camera_distance",
-      "switch": "deep-gpu run --planted band_by_camera_distance",
-      "wrong": "an instancer's icon band is chosen by the unit's distance from the camera alone: a unit draws its icon beyond the distance at which it would project to the band's below_px under the camera's default field of view (40° across the wider side) in a view 1,920 px wide, whatever the camera's field of view or the view's size, so it switches the same units at both fields of view; the reported projected size stays the unit's true one",
-      "fails": "ac1-icons.test.ts: 'a planted band chosen by camera distance alone switches the same units at both fields of view and fails, naming the first unit whose projected size is on the wrong side of the band'",
-      "names": "the first unit, in slot order, as army#<slot>.1, with its projected size above 12 px while it draws its icon at the halved field of view"
-    }
-  ],
-  "#960.91380b90": [
-    {
-      "name": "bar_reads_previous_step",
-      "switch": "deep-gpu run --planted bar_reads_previous_step",
-      "wrong": "a 3D bar's fill and its shown or hidden state read its column as the step before the frame's left it",
-      "fails": "ac2-bars.test.ts: 'a planted bar that reads the hp column one step late fails on the unit hit at step 300, naming the slot and the step'",
-      "names": "slot 17 at step 300, whose bar stays hidden at the hp of 0.99 step 299 left"
-    }
-  ]
+  "#960.8a7feccc": ["band_by_camera_distance"],
+  "#960.91380b90": ["bar_reads_previous_step"]
 }

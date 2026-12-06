@@ -79,13 +79,13 @@ unit whose `seen` lacks bit 0 is hidden here. No document writes `match.me`.
 
 ### Planted twins
 
-Each is a value of `deep-gpu run --planted`, reachable only there; `twins.json` gives each one's wrong program, the test
-that must fail and what its message names. At the base an unknown name is refused (`bad_input`).
+Each is a value of `deep-gpu run --planted`, reachable only there, and changes nothing else; `twins.json` maps each
+criterion to its twin's name. At the base an unknown name is refused (`bad_input`).
 
 | Name | Criterion | The wrong program | Fails |
 |---|---|---|---|
-| `band_by_camera_distance` | 1 | the icon band is chosen by the unit's distance from the camera alone: the distance at which it would project to `below_px` under the default field of view (40° across the wider side) in a view 1,920 px wide, whatever the camera's field of view or the view's size | naming the first unit, `army#<slot>.1`, whose projected size is above 12 px while it draws its icon at the halved field of view |
-| `bar_reads_previous_step` | 2 | a bar's fill and its shown state read its column as the step before the frame's left it | naming slot 17 at step 300 |
+| `band_by_camera_distance` | 1 | the icon band is chosen by the unit's distance from the camera alone: the distance at which it would project to `below_px` under the default field of view (40° across the wider side) in a view 1,920 px wide, whatever the camera's field of view or the view's size, so it switches the same units at both fields of view; the reported projected size stays the unit's true one | `ac1-icons.test.ts`'s planted-band test, naming the first unit in slot order, `army#<slot>.1`, whose projected size is above 12 px while it draws its icon at the halved field of view |
+| `bar_reads_previous_step` | 2 | a bar's fill and its shown state read its column as the step before the frame's left it | `ac2-bars.test.ts`'s planted-bar test, naming slot 17 at step 300, whose bar stays hidden at the hp of 0.99 step 299 left |
 
 Criterion 3 names no twin; its test fails a program that draws or picks a hidden unit by its own readings.
 
