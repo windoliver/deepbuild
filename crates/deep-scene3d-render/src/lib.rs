@@ -479,7 +479,7 @@ struct LightsUniform {
     /// tan of half the key sun's angle; 1 with a contact shadow; the sample's turn and its flag.
     key: [f32; 4],
     local_size: [f32; 4],
-    /// x: 1 with a light grid; y: its far plane (#446).
+    /// x: 1 with a light grid; y: its far plane (#446); w: 1 for #4808's planted grazing sun.
     grid: [f32; 4],
     locals: [LocalUniform; local::MAPS],
     items: [[[f32; 4]; 6]; SHADED],
@@ -602,6 +602,7 @@ struct SolidRecord {
 
 /// #446's planted wrong program's bit in the shader's planted word (scene3d.wgsl).
 const FILTER_IN_TEXELS: u32 = 1 << 30;
+const SUN_ACNE: u32 = 1 << 31;
 /// #1381's planted sky occlusion from a terrain plate's slope alone (scene3d.wgsl: `P_SKY_BY_SLOPE`).
 const OCCLUSION_FROM_SLOPE: u32 = 1 << 25;
 /// A solid the shadow pass leaves out (`cast_shadow: false`).
@@ -3311,6 +3312,7 @@ impl Renderer {
             } else {
                 0
             }
+            | if self.planted.local.sun_acne { SUN_ACNE } else { 0 }
             | self.planted.lobes;
         let mut u = LightsUniform {
             view: view.map(|v| v as f32),
@@ -3345,7 +3347,7 @@ impl Renderer {
                 }
                 _ => [self.locals.size as f32; 4],
             },
-            grid: [0.0; 4],
+            grid: [0.0, 0.0, 0.0, if self.planted.local.sun_dropped_grazing { 1.0 } else { 0.0 }],
             locals: [LocalUniform::zeroed(); local::MAPS],
             items: [[[0.0; 4]; 6]; SHADED],
             answers: [[0.0; 4]; SHADED],
@@ -3473,7 +3475,7 @@ impl Renderer {
         // order: scene3d.wgsl's `cluster_at` (#446).
         let grid = clusters::grid(&scene.lights, &policy, cam, scene.size);
         if let Some(g) = &grid {
-            u.grid = [1.0, g.far as f32, cam.near.max(1e-3) as f32, 0.0];
+            u.grid = [1.0, g.far as f32, cam.near.max(1e-3) as f32, u.grid[3]];
             if self.clusters.as_ref() != Some(g) {
                 deep_gpu::alloc::outside(|| {
                     device.queue.write_buffer(
