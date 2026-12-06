@@ -118,7 +118,7 @@ import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
 import { FOREIGN, LiveTranscriptReader, transcriptReaders } from '@deepbuild/adapters';
-import { AnswerDelivery } from './answer-delivery.js';
+import { AnswerDelivery, carryUnshown } from './answer-delivery.js';
 import { StopJudging } from './stop-judging.js';
 import { SessionMemory } from './session-memory.js';
 import { Transcripts } from './transcripts.js';
@@ -126,7 +126,7 @@ import { SessionState } from './session-state.js';
 import { SessionFlags } from './session-flags.js';
 import { McpOperations } from './mcp-operations.js';
 import { HubControl } from './hub-control.js';
-import { loopAt, loopsOfTurn, turnFrom } from './turn-loops.js';
+import { loopAt, loopsOfTurn, promptTurnOf, turnFrom } from './turn-loops.js';
 export type { CallContext } from './session-types.js';
 
 type HookReply = { context?: string; block?: string; message?: string };
@@ -1904,7 +1904,7 @@ export class Core {
         }
       } else if (draft.kind === 'agent.stop' && !draft.data.child) {
         await this.stopRecords(draft, meta, session);
-        if (session && meta.agent === 'claude-code' && meta.fields?.prompt_id && !meta.fields.agent_id) loopsOfTurn(live, await turnFrom(session, meta.fields.prompt_id, this.transcriptReader), this.stepped);
+        if (session) { const turn = promptTurnOf(meta.agent, meta.fields); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }
         const loop = loopAt(live, this.options.plant);
         if (loop) data.loop = loop;
         if (session && meta.agent === 'codex' && !meta.fields?.agent_id && !meta.watchOnly) await this.judging.codexStop(meta, data, live).catch(() => undefined);
@@ -2259,6 +2259,7 @@ export class Core {
           }
         }
         if (gone) {
+          carryUnshown(r, prompt);
           this.memory.captureRejection(meta, prompt, from);
           if (from === 'person') await this.memory.saveTyped(prompt);
           return {};
@@ -2267,9 +2268,7 @@ export class Core {
         if (held) return { block: held, message: held.split(':')[0]! };
         const status = await this.statusReply(meta, from);
         for (const [ask, handed] of [...this.delivery.handed]) if (handed.session === meta.session) await this.delivery.unwoken(meta.session, ask, prompt);
-        // A continue a waiter took is shown by the wake that carries it; any other prompt carries it instead (#85).
-        r.later.unshift(...(r.handed ?? []).filter((text) => !prompt.includes(text)));
-        delete r.handed;
+        carryUnshown(r, prompt);
         // An answer whose delivery timed out is read for first: one a turn already showed isn't sent again.
         for (const [ask, session] of [...this.delivery.unread]) {
           if (session !== meta.session) continue;
