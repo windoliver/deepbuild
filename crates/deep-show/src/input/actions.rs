@@ -449,7 +449,7 @@ impl Hub<'_> {
         if let Err(issue) = self.inline_occurrences(&mut baked, track) {
             return blocked(issue.to_json());
         }
-        let kept = self.forms.insert(doc.to_string(), baked.clone());
+        let kept = self.put_form(doc, baked.clone());
         let layout = self.scenario.keys.layout.clone();
         let devices = self.devices_of(doc).to_vec();
         let of = |control: &str| -> Vec<(i64, Device)> {
@@ -461,7 +461,7 @@ impl Hub<'_> {
         let mut drawn = |t: i64| self.prompt_texts_at(doc, track, t);
         let failures = actions::agree(&baked, prompts, steps, &layout, &of, &mut drawn);
         if let Some(kept) = kept {
-            self.forms.insert(doc.to_string(), kept);
+            self.put_form(doc, kept);
         }
         let now = self.now;
         self.replay(doc, now);
