@@ -21,6 +21,7 @@ mod centres;
 mod chains;
 mod fixtures;
 mod frames;
+mod grips;
 mod laws;
 mod rolls;
 mod scales;
@@ -28,6 +29,7 @@ pub mod scan;
 mod sensors;
 mod small;
 mod speeds;
+mod still;
 mod tilted;
 mod turns;
 mod vehicles;
@@ -427,6 +429,7 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
         characters: vec![b.characters()],
         vehicles: vec![b.vehicles()],
     };
+    let motors = crate::motor::Motors::of(w, crate::motor::Falls::WithSpeed);
     for k in 1..=f.steps {
         let inputs: Vec<Input> = by_step
             .get(&(k - 1))
@@ -466,8 +469,7 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
             let target = to * k.min(*steps) as f64 / *steps as f64;
             targets.motors.insert((*joint).into(), target);
         }
-        crate::motor::step(b, w, crate::motor::Falls::WithSpeed, &inputs, &targets)
-            .map_err(|r| r.what)?;
+        crate::motor::step(b, w, motors, &inputs, &targets).map_err(|r| r.what)?;
         t.rows
             .extend(occurrence::sorted(k as u32, b.occurrences(), &rank));
         t.states.push(b.read());
@@ -1101,7 +1103,7 @@ fn named_measure(m: &Measure) -> String {
             format!("contact impulse of {body} per step's length over steps {from} to {to}, N")
         }
         Measure::Force { output, from, to } => {
-            format!("output {output}'s contact_force over steps {from} to {to}, N")
+            format!("output {output}'s reading over steps {from} to {to}")
         }
         Measure::Angle { joint, from } => {
             format!("coordinate of joint {joint} from step {from} on, deg")

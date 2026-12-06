@@ -300,6 +300,7 @@ impl Prefilter {
     /// or the first `filled` (the rest left black). With `blur`, the background's own cube
     /// (#426): one mip holding the lobe at exactly that roughness, at the size of the lighting
     /// cube's mip at or below it, which lighting never reads and `builds` doesn't count.
+    #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
         device: &Device,

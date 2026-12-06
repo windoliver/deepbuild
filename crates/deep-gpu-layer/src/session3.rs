@@ -147,6 +147,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             no_reach: p == Some(Planted::CascadeNoPenumbraReach),
             noise_from_frame: p == Some(Planted::SoftNoiseFromFrame),
             filter_in_texels: p == Some(Planted::CascadeFilterInTexels),
+            sun_acne: p == Some(Planted::SunShadowAcne),
+            sun_dropped_grazing: p == Some(Planted::SunShadowDroppedAtGrazing),
             tile_arrival_order: p == Some(Planted::TileArrivalOrder),
             tile_keeps_fixed_caps: p == Some(Planted::TileKeepsFixedCaps),
             tile_hysteresis: p == Some(Planted::TileHysteresis),
@@ -492,17 +494,6 @@ pub fn masks(app: &mut App, key: u32, level: u32) -> Vec<(&'static str, [u32; 2]
     })
 }
 
-pub fn set_volumes(app: &mut App, on: bool) {
-    app.worker.run(move |state| {
-        if let Some(s) = state.scene3d.as_ref() {
-            let mut shared = lock(&s.shared);
-            if shared.renderer.is_some() || shared.planted.builds_on_first_frame {
-                shared.setup(s.view.device(), move |r, _| r.set_volumes(on));
-            }
-        }
-    })
-}
-
 pub fn fog_points(app: &App, at: Vec<[f64; 2]>, view: [u32; 2]) -> Result<Vec<[f32; 4]>, Value> {
     app.worker
         .run(move |state| -> Result<Vec<[f32; 4]>, String> {
@@ -523,14 +514,17 @@ pub fn volumes_key(app: &App) -> Option<deep_scene3d_render::volumes::Key> {
     })
 }
 
-/// Culls the camera's lists by occlusion too, or by the frustum alone (a view's `occlusion:
-/// off`, #1637).
-pub fn set_occlusion(app: &mut App, on: bool) {
+/// Culls the camera's lists by occlusion too or by the frustum alone (`occlusion: off`, #1637),
+/// and draws volumes or, under a rung without effects, their fallbacks (#478).
+pub fn set_switches(app: &mut App, occlusion: bool, volumes: bool) {
     app.worker.run(move |state| {
         if let Some(s) = state.scene3d.as_ref() {
             let mut shared = lock(&s.shared);
             if shared.renderer.is_some() || shared.planted.builds_on_first_frame {
-                shared.setup(s.view.device(), move |r, _| r.set_occlusion(on));
+                shared.setup(s.view.device(), move |r, _| {
+                    r.set_occlusion(occlusion);
+                    r.set_volumes(volumes);
+                });
             }
         }
     })
@@ -926,7 +920,8 @@ pub fn draw_on(
                 (Some(stage), true) => lock(stage).moved(&device),
                 _ => None,
             };
-            let shared = lock(&s.shared);
+            let mut shared = lock(&s.shared);
+            shared.next = None;
             let r = shared.renderer.as_ref().ok_or("no renderer")?;
             Ok(Drawn {
                 slot: drawn.slot,

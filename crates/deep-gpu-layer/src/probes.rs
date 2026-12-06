@@ -13,6 +13,8 @@ use sha2::{Digest, Sha256};
 use crate::session3::lock;
 use crate::{refused, App, Planted};
 
+type Surface = ([f64; 3], [f64; 3], u32);
+
 fn omits_content(app: &App) -> bool {
     app.planted == Some(Planted::Named(bake::OMITS_CONTENT))
 }
@@ -256,12 +258,11 @@ pub(crate) fn points(app: &App, scene: &Scene, at: &[[f64; 2]]) -> Result<Value,
             .next()
             .unwrap_or(0)
     };
-    let met: Vec<Option<([f64; 3], [f64; 3], u32)>> =
-        deep_canvas_scene3d::hit::through(scene, &asked)
-            .into_iter()
-            .map(|hits| hits.last().map(|h| (h.point, h.normal, sets(h))))
-            .collect();
-    let surfaces: Vec<([f64; 3], [f64; 3], u32)> = met.iter().flatten().copied().collect();
+    let met: Vec<Option<Surface>> = deep_canvas_scene3d::hit::through(scene, &asked)
+        .into_iter()
+        .map(|hits| hits.last().map(|h| (h.point, h.normal, sets(h))))
+        .collect();
+    let surfaces: Vec<Surface> = met.iter().flatten().copied().collect();
     let lit = match scene.grids.is_empty() {
         true => Vec::new(),
         false => crate::session3::probe_irradiance(

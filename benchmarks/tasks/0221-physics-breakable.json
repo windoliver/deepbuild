@@ -1,0 +1,21 @@
+{
+  "id": "physics-breakable",
+  "command": [
+    "node",
+    "benchmarks/physics.mjs",
+    "breakable"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "wall_step_ms": 2,
+    "stress_step_ms": 3,
+    "checkpoint_bytes_per_piece": 4096,
+    "stress_bytes_per_bond": 12,
+    "dummy_step_ms": 0.1
+  },
+  "initialReason": "Issue #132 first measurement: the merge base has no breakable bodies and no such task. Release deep-physics times a 300-piece wall's 120 Hz steps as a wrecking ball breaks it and as two shots break it under stress loading, and a 15-body dummy on swing-limited ball joints, the 95th percentile a run; it measures a checkpoint's growth per released piece and what stress loading adds per bond. One warm-up and five runs each in a fresh process; physics.mjs judge holds each target on a reference Mac.",
+  "criteria": [
+    "#132.0eeaf685"
+  ]
+}

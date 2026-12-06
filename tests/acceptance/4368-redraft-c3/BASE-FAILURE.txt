@@ -1,0 +1,60 @@
+
+ RUN  v5.0.5 $TMPDIR/opencode/4368/redraft/tests/acceptance/4368-redraft-c3
+
+ ❯ budget.test.ts (2 tests | 2 failed) 4280ms
+   ❯ C3 a 10,000-mark view draws within 0.5 ms GPU and 0.5 ms CPU a frame, allocation-free after warm-up, twice as fast as the base (2)
+     × C3 five runs of 300 frames after warm-up: each p95 within 0.5 ms GPU and CPU, no heap allocation in any frame, and frame p50 at most half the base's vello_gpu frame p50 on the same measure 2327ms
+     × C3 a planted renderer that allocates each frame is caught by the per-frame allocation count 26ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budget.test.ts > C3 a 10,000-mark view draws within 0.5 ms GPU and 0.5 ms CPU a frame, allocation-free after warm-up, twice as fast as the base > C3 five runs of 300 frames after warm-up: each p95 within 0.5 ms GPU and CPU, no heap allocation in any frame, and frame p50 at most half the base's vello_gpu frame p50 on the same measure
+AssertionError: frames2d: renderer is an object, got undefined: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ obj ../4368/helpers.ts:18:149
+     16|
+     17| export function obj(value: JsonValue | undefined, what: string): JsonO…
+     18|   expect(typeof value === 'object' && value !== null && !Array.isArray…
+       |                                                                                                                                                     ^
+     19|   return value as JsonObject;
+     20| }
+ ❯ framesOfTheUnifiedRenderer budget.test.ts:15:14
+ ❯ budget.test.ts:30:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  budget.test.ts > C3 a 10,000-mark view draws within 0.5 ms GPU and 0.5 ms CPU a frame, allocation-free after warm-up, twice as fast as the base > C3 a planted renderer that allocates each frame is caught by the per-frame allocation count
+AssertionError: deep-gpu_test-meter run --planted allocates_each_frame exited 0; stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ answers ../4368/helpers.ts:85:117
+     83|   const shown = `${bin.split('/').pop()} ${args.join(' ')}`;
+     84|   expect(run.error && (run.error as NodeJS.ErrnoException).code !== 'E…
+     85|   expect(run.status, `${shown} exited 0; stdout: ${run.stdout.slice(0,…
+       |                                                                                                                     ^
+     86|   const lines = run.stdout.split('\n').filter((l) => l !== '');
+     87|   expect(lines.length, `${shown}: one answer per input line; stdout: $…
+ ❯ gpuReplies ../4368/helpers.ts:92:20
+ ❯ framesOfTheUnifiedRenderer budget.test.ts:14:19
+ ❯ budget.test.ts:53:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  10:38:07
+   Duration  4.63s (tests 97%, transform 3%)
+

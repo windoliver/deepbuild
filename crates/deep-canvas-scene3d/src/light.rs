@@ -21,8 +21,8 @@ mod shadowing;
 pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
 mod frustum;
-use frustum::frustum;
 pub use blackbody::temperature;
+use frustum::frustum;
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [

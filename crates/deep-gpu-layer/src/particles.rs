@@ -20,7 +20,7 @@ use deep_gpu::device::Backend;
 use serde_json::{json, Map, Value};
 
 use crate::effects::{item_pos, item_seed, Seeding};
-use crate::view3d::write_named;
+use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
 pub(crate) mod stepped;
@@ -173,7 +173,7 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     if crate::flows2d::any(&doc) {
         return crate::flows2d::answer(&doc, call, app.planted);
     }
-    crate::physics::bake(&mut doc, &Value::Null, &BTreeMap::new())?;
+    crate::physics::bake(&mut doc, &Value::Null, &mut BTreeMap::new(), None)?;
     let (plants, flags, every) = plants(app.planted);
     // The rules that read the document alone refuse it before anything evaluates.
     let early: Vec<_> = rule::issues(&doc, every)
