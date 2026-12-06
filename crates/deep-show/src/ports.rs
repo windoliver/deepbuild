@@ -105,14 +105,14 @@ pub struct Ports {
 }
 
 /// A document's port as it declares it.
-struct Decl {
-    plugin: String,
-    out: Vec<String>,
-    inn: Vec<String>,
+pub(crate) struct Decl {
+    pub(crate) plugin: String,
+    pub(crate) out: Vec<String>,
+    pub(crate) inn: Vec<String>,
     sound: bool,
 }
 
-fn decls(doc: &Value) -> BTreeMap<String, Decl> {
+pub(crate) fn decls(doc: &Value) -> BTreeMap<String, Decl> {
     let list = |v: Option<&Value>| -> Vec<String> {
         v.and_then(Value::as_array)
             .into_iter()
@@ -227,7 +227,7 @@ fn refusal(code: &str, port: &str, more: Value) -> Value {
 }
 
 /// The item a list name `<item>.occurrences` belongs to.
-fn list_item(name: &str) -> Option<&str> {
+pub(crate) fn list_item(name: &str) -> Option<&str> {
     name.strip_suffix(".occurrences")
 }
 
@@ -330,26 +330,14 @@ impl Hub<'_> {
         let Some(gesture) = gesture else {
             return refusal("no_serial", name, json!({}));
         };
-        let Some(plugin) = self.ports.plugins.get(&decl.plugin) else {
-            return refusal("plugin_missing", name, json!({"plugin": decl.plugin}));
+        let theirs = match self.plugin_port(name, &decl) {
+            Ok(theirs) => theirs.sound,
+            Err(r) => return r,
         };
-        let Some(theirs) = plugin.ports.get(name) else {
-            return refusal("plugin_port_missing", name, json!({"plugin": decl.plugin}));
-        };
-        // A plug-in asks only for what the document lists.
-        for (asked, listed) in [
-            (&theirs.entries, &decl.out),
-            (&theirs.rows, &decl.out),
-            (&theirs.sources, &decl.inn),
-        ] {
-            if let Some(c) = asked.iter().find(|c| !listed.contains(c)) {
-                return refusal("not_listed", name, json!({"control": c}));
-            }
-        }
         // A plug-in whose port says its gear makes sound is a gate owner whatever the document
         // says; the planted gate trusts the document's flag.
         let trusts = self.scenario.planted == Some(Planted::GateTrustsDocumentSound);
-        let sound = decl.sound || (theirs.sound && !trusts);
+        let sound = decl.sound || (theirs && !trusts);
         if sound && gesture != panel {
             return refusal("serial_not_granting", name, json!({}));
         }
@@ -373,6 +361,25 @@ impl Hub<'_> {
         }
         self.view_of(panel, name)
             .unwrap_or_else(|| refusal("unknown_port", name, json!({})))
+    }
+
+    pub(crate) fn plugin_port(&self, name: &str, decl: &Decl) -> Result<&PluginPort, Value> {
+        let Some(plugin) = self.ports.plugins.get(&decl.plugin) else {
+            return Err(refusal("plugin_missing", name, json!({"plugin": decl.plugin})));
+        };
+        let Some(theirs) = plugin.ports.get(name) else {
+            return Err(refusal("plugin_port_missing", name, json!({"plugin": decl.plugin})));
+        };
+        for (asked, listed) in [
+            (&theirs.entries, &decl.out),
+            (&theirs.rows, &decl.out),
+            (&theirs.sources, &decl.inn),
+        ] {
+            if let Some(c) = asked.iter().find(|c| !listed.contains(c)) {
+                return Err(refusal("not_listed", name, json!({"control": c})));
+            }
+        }
+        Ok(theirs)
     }
 
     /// `{port: {name, state, prompt, received}}`: a closed port's prompt is the app's own,
