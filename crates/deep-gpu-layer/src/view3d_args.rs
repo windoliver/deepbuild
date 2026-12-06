@@ -77,6 +77,9 @@ pub(crate) struct Args {
     pub(crate) environment: bool,
     pub(crate) probes: bool,
     pub(crate) probe_points: Option<Vec<[f64; 2]>>,
+    pub(crate) volumes: bool,
+    pub(crate) fog_points: Option<Vec<[f64; 2]>>,
+    pub(crate) effects_off: bool,
     pub(crate) overlays: bool,
     pub(crate) masks: bool,
     pub(crate) export: bool,
@@ -602,6 +605,14 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
         environment: call["environment"].as_bool().unwrap_or(false),
         probes: call["probes"].as_bool().unwrap_or(false),
         probe_points: pixels_of(call, "probe_points")?,
+        volumes: call["volumes"].as_bool().unwrap_or(false),
+        fog_points: pixels_of(call, "fog_points")?,
+        effects_off: match call["rung"].as_str() {
+            None => false,
+            Some(name) => !deep_gpu::meter::Rung::parse(name)
+                .ok_or_else(|| refused("bad_input", "rung is one of the ladder's rungs"))?
+                .effects(),
+        },
         overlays: call["overlays"].as_bool().unwrap_or(false),
         masks: call["masks"].as_bool().unwrap_or(false),
         export,
