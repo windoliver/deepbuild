@@ -119,7 +119,7 @@ const FIXTURES = [
   tilemapAll('flips.tmx', ['ground.png', 'props.png']), tilemapAll('script.tmx', ['ground.png']),
   cellsFixture('forms.tmx', ['tiles.png'], ['table', 'report'], ['base64']), tilemap('map.tmx', 'Top'),
   cellsFixture('order-stone-first.tmx', ['grass.png', 'stone.png'], ['table', 'report']),
-  cellsFixture('chunks.tmx', ['tiles.png'], ['report', 'table']), cellsFixture('stagger-odd.tmx', ['iso.png'], ['report', 'table']),
+  cellsFixture('chunks.tmx', ['tiles.png'], ['report', 'table']), cellsFixture('stagger-odd.tmx', ['iso.png'], ['report', 'table', 'fragment']),
   cellsFixture('hex-pointy.tmx', ['hex60.png'], ['report', 'table']), cellsFixture('tall-iso.tmx', ['wall.png'], ['fragment', 'report']),
   cellsFixture('flame.tmx', ['tiles.png'], ['report', 'fragment']),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),

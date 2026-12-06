@@ -158,7 +158,7 @@ function boundsOf(layout, layers, setsOf) {
     box[3] = Math.max(box[3], y + h * (1 - ay));
   };
   for (const l of layers) {
-    if (!l.infinite) for (const [cx, cy] of l.at) add(centerOf(grid, cx, cy), layout.cell, [0.5, 0.5]);
+    if (!l.infinite) for (const [cx, cy] of l.span) add(centerOf(grid, cx, cy), layout.cell, [0.5, 0.5]);
     for (const s of setsOf.get(l)) for (const r of s.rows) add(centerOf(grid, ...l.at[r.i]), s.drawn?.draw ?? layout.cell, s.drawn?.anchor ?? [0.5, 0.5]);
   }
   return Number.isFinite(box[0]) ? box : [0, 0, 0, 0];
@@ -224,8 +224,9 @@ export function importTilemap(params, file, images) {
   const layers = layersOf(map, params);
   if (layout.shape === 'hex') hexTurned(layers);
   for (const l of layers) {
+    l.span = [...l.xs.keys()].map((i) => layout.at(l.xs[i], l.ys[i]));
     if (layout.tilesOnly) Object.assign(l, tiled(l));
-    l.at = [...l.xs.keys()].map((i) => layout.at(l.xs[i], l.ys[i]));
+    l.at = layout.tilesOnly ? [...l.xs.keys()].map((i) => layout.at(l.xs[i], l.ys[i])) : l.span;
   }
   const { number, lookup } = numbering(map);
   const cellsOf = new Map(layers.map((l) => [l, Uint32Array.from(l.gids, (g) => ((g & (PLANT === 'drops_flip_bits' ? HEX_TURN : BITS)) | number(g)) >>> 0)]));
