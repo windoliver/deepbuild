@@ -1,19 +1,38 @@
 // The files a job reads, watched through the OS (#2648): a job whose answer comes from them works again when one of
 // them changes, not on every beat.
-import { watch, type FSWatcher } from 'node:fs';
-import { basename, dirname } from 'node:path';
+import { lstatSync, statSync, watch, type BigIntStats, type FSWatcher } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+
+const FOLDER_POLL_MS = 1000;
+const stamp = (s: BigIntStats): string => `${s.ino}:${s.mtimeNs}:${s.ctimeNs}:${s.size}`;
+const entryStamp = (path: string): string | null => {
+  try {
+    return stamp(lstatSync(path, { bigint: true }));
+  } catch {
+    return null;
+  }
+};
+const folderStamp = (folder: string): string | null => {
+  try {
+    return stamp(statSync(folder, { bigint: true }));
+  } catch {
+    return null;
+  }
+};
+interface Folder { stamp: string; names: Map<string, string | null> }
 
 /**
  * Calls `changed` when a file it watches changes. A file whose content is read and that exists is watched itself
  * (kqueue on macOS, inotify on Linux), which reports a write, a replacement or a removal at once whatever else the
  * machine is doing. A program is watched only through its folder, for being installed, replaced or removed: on macOS
  * running a program fires its own file's watch, and agents run theirs all day. So is a file that doesn't exist, for
- * being made. A folder's watch is FSEvents on macOS, which a busy machine can leave silent, so what a job must see at
- * once has to be a file that exists.
+ * being made. A folder's stat is read every second, its named entries once it changed: its FSEvents watch on macOS
+ * can stay silent, and each close waits seconds on a busy fseventsd (#4877). What a job must see at once is a file.
  */
 export class FileWatch {
   private readonly files = new Map<string, FSWatcher>();
-  private readonly folders = new Map<string, { watcher: FSWatcher; names: Set<string> }>();
+  private readonly folders = new Map<string, Folder>();
+  private polling: NodeJS.Timeout | undefined;
   constructor(private readonly changed: () => void) {}
 
   /**
@@ -37,19 +56,17 @@ export class FileWatch {
       else if (code) all = false;
     }
     for (const program of run) inFolder(program);
-    for (const [folder, held] of this.folders) {
-      if (byFolder.has(folder)) continue;
-      held.watcher.close();
-      this.folders.delete(folder);
-    }
+    for (const folder of this.folders.keys()) if (!byFolder.has(folder)) this.folders.delete(folder);
     for (const [folder, names] of byFolder) if (!this.watchFolder(folder, names)) all = false;
+    this.pollWhileWatching();
     return all;
   }
 
   close(): void {
-    for (const watcher of [...this.files.values(), ...[...this.folders.values()].map((f) => f.watcher)]) watcher.close();
+    for (const watcher of this.files.values()) watcher.close();
     this.files.clear();
     this.folders.clear();
+    this.pollWhileWatching();
   }
 
   /** Watches a file itself; the error's code when it can't, ENOENT when it doesn't exist. */
@@ -79,25 +96,45 @@ export class FileWatch {
   /** Watches a folder for entries of these names; true when it is watched, or doesn't exist either. */
   private watchFolder(folder: string, names: Set<string>): boolean {
     const held = this.folders.get(folder);
+    const stamped = (name: string): [string, string | null] => [name, held?.names.has(name) ? held.names.get(name)! : entryStamp(join(folder, name))];
     if (held) {
-      held.names = names;
+      held.names = new Map([...names].map(stamped));
       return true;
     }
     try {
-      const watcher = watch(folder, { persistent: false }, (_, name) => {
-        const now = this.folders.get(folder)?.names;
-        if (now && (!name || now.has(String(name)))) this.changed();
-      });
-      watcher.on('error', () => {
-        watcher.close();
-        if (this.folders.get(folder)?.watcher === watcher) this.folders.delete(folder);
-        this.changed();
-      });
-      this.folders.set(folder, { watcher, names });
+      this.folders.set(folder, { stamp: stamp(statSync(folder, { bigint: true })), names: new Map([...names].map(stamped)) });
       return true;
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       return code === 'ENOENT' || code === 'ENOTDIR';
     }
+  }
+  private pollWhileWatching(): void {
+    if (this.folders.size && !this.polling) (this.polling = setInterval(() => this.readFolders(), FOLDER_POLL_MS)).unref();
+    else if (!this.folders.size && this.polling) {
+      clearInterval(this.polling);
+      this.polling = undefined;
+    }
+  }
+  private readFolders(): void {
+    let changed = false;
+    for (const [folder, held] of this.folders) {
+      const now = folderStamp(folder);
+      if (now === held.stamp) continue;
+      if (now === null) {
+        this.folders.delete(folder);
+        changed = true;
+        continue;
+      }
+      held.stamp = now;
+      for (const [name, was] of held.names) {
+        const entry = entryStamp(join(folder, name));
+        if (entry === was) continue;
+        held.names.set(name, entry);
+        changed = true;
+      }
+    }
+    this.pollWhileWatching();
+    if (changed) this.changed();
   }
 }
