@@ -509,9 +509,11 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
 }
 
 const testFacts = process.env.DEEP_HUB_TEST_FACTS;
-const allFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; usage?: { costFrom?: unknown } }[];
+const allFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; usage?: { costFrom?: unknown }; process?: { commandLines?: unknown } }[];
 const costFromStatusLine = new Set(allFacts.filter((f) => typeof f.usage?.costFrom === 'string' && f.usage.costFrom.startsWith("the status line's")).map((f) => String(f.agent)));
 const usageFromStatusLine = (agent: string): boolean => !FOREIGN.has(agent) && costFromStatusLine.has(ADAPTERS[agent] ?? agent);
+const startChecked = new Set(allFacts.filter((f) => Array.isArray(f.process?.commandLines)).map((f) => String(f.agent)));
+export const startsAgainInPlace = (agent: string): boolean => !startChecked.has(ADAPTERS[agent] ?? agent);
 /** Each session's row, from the record's tables through `query` (the hub's record, or its database read-only). */
 export async function statusRows(query: Query, now: number, only?: ReadonlySet<string>): Promise<StatusRow[]> {
   const facts = await sessionFacts(query, only);
