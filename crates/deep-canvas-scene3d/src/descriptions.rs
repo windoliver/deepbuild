@@ -9,6 +9,7 @@ pub fn of(kind: &str) -> Option<&'static str> {
         "mark.point@1" => "dots in 3D at given positions, or a point cloud from a depth video's frame",
         "mark.text@1" => "text placed in 3D, facing the camera or fixed in the scene, sized in px or m",
         "mark.image@1" => "a picture on one quad in 3D by asset hash, facing the camera or fixed",
+        "mark.bar@1" => "a bar over each unit of a logic-fed instancer, filled from a logic column, hidden when full unless the unit is selected",
         "light.sun@1" => "the key light: shines along its local -Z, shades the solids and casts cascaded shadows",
         "light.point@1" => "a light that shines every way from a point, fading over its range",
         "light.spot@1" => "a cone of light from a point, fading over its range",
