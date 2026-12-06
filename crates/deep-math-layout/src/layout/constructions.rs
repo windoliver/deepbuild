@@ -438,8 +438,7 @@ impl<'f> Layout<'f> {
         );
         let paren = self.base_glyph("(", Class::Opening, &probe, false)?;
         let (pa, pd) = (paren.ascent(), paren.descent());
-        let mut cols: Vec<Vec<(Vec<Vec<Frag>>, (f64, f64))>> =
-            (0..ncols).map(|_| Vec::new()).collect();
+        let mut cols: Vec<Vec<Cell>> = (0..ncols).map(|_| Vec::new()).collect();
         let mut heights = vec![(0.0f64, 0.0f64); nrows];
         for (r, row) in rows.iter().enumerate() {
             for (c, cell) in row.iter().enumerate() {
@@ -603,6 +602,8 @@ impl<'f> Layout<'f> {
 }
 
 type Row = (Vec<Vec<Frag>>, (f64, f64), Option<(f64, f64)>);
+type Cell = (Vec<Vec<Frag>>, (f64, f64));
+type Stacked = ((f64, f64), Vec<(Frame, f64, f64)>);
 
 fn stack(
     rows: impl IntoIterator<Item = Row>,
@@ -611,7 +612,7 @@ fn stack(
     start: bool,
     leading: f64,
     start_y: f64,
-) -> ((f64, f64), Vec<(Frame, f64, f64)>) {
+) -> Stacked {
     let (points, total) = if widths.len() <= 1 {
         (Vec::new(), widths.first().copied().unwrap_or(0.0))
     } else {
