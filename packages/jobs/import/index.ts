@@ -21,7 +21,7 @@ import { tilemapOutputs } from './tilemap/check.mjs';
 const TOOL = 'lottie-import@1.0.0';
 const URDF_TOOL = 'urdf-import@1.3.0';
 const TABLE_TOOL = 'table-import@1.0.0';
-const TILEMAP_TOOL = 'tilemap-import@1.0.0';
+const TILEMAP_TOOL = 'tilemap-import@1.1.0';
 
 const TABLE_FIELDS = {
   member: { type: 'string', minLength: 1 },
@@ -96,6 +96,15 @@ const tilemapAll = (file: string, images: string[]) => {
     expect: { report: read(`${stem}.report.json`), tables: read(`${stem}.tables.json`), objects: read(`${stem}.objects.csv`) },
   };
 };
+const cellsFixture = (file: string, images: string[], expect: string[], layers?: string[]) => {
+  const stem = file.slice(0, file.indexOf('.'));
+  return {
+    name: file,
+    params: { from: 'tilemap', images: Object.fromEntries(images.map((i) => [i, sha(`2388/${i}`)])), ...(layers && { layers }) },
+    inputs: { file: base64(`2388/${file}`), image: images.map((i) => base64(`2388/${i}`)) },
+    expect: Object.fromEntries(expect.map((o) => [o, read(`2388/${stem}.${o}.${o === 'table' ? 'csv' : 'json'}`)])),
+  };
+};
 const COUNTY = {
   columns: { GEO_ID: { from: 'GEO_ID', dtype: 'str', unit: 'text' }, NAME: { from: 'NAME', dtype: 'str', unit: 'text' }, POP: { from: 'POP', dtype: 'i64', unit: 'people', missing: ['(D)'] } },
   key: 'GEO_ID', where: [{ column: 'GEO_ID', prefix: '0500000US' }],
@@ -106,8 +115,13 @@ const FIXTURES = [
   table('counties-pipe', 'counties.psv', { delimiter: 'pipe', ...COUNTY }),
   table('counties-zip', 'counties.zip', { member: 'data/counties.tsv', delimiter: 'tab', ...COUNTY }),
   table('sum-xlsx', 'sum.xlsx', { format: 'xlsx', sheet: 'Counties', columns: { name: { from: 'name', dtype: 'str', unit: 'text' }, pop: { from: 'pop', dtype: 'i64', unit: 'people' } }, key: 'name' }),
-  tilemap('map.tmx', 'Ground'), tilemap('map.tmx', 'Top'), tilemap('turns.tmj', 'Floor'), tilemap('rooms.ldtk', 'Floor'),
+  tilemap('map.tmx', 'Ground'), tilemap('turns.tmj', 'Floor'), tilemap('rooms.ldtk', 'Floor'),
   tilemapAll('flips.tmx', ['ground.png', 'props.png']), tilemapAll('script.tmx', ['ground.png']),
+  cellsFixture('forms.tmx', ['tiles.png'], ['table', 'report'], ['base64']), tilemap('map.tmx', 'Top'),
+  cellsFixture('order-stone-first.tmx', ['grass.png', 'stone.png'], ['table', 'report']),
+  cellsFixture('chunks.tmx', ['tiles.png'], ['report', 'table']), cellsFixture('stagger-odd.tmx', ['iso.png'], ['report', 'table']),
+  cellsFixture('hex-pointy.tmx', ['hex60.png'], ['report', 'table']), cellsFixture('tall-iso.tmx', ['wall.png'], ['fragment', 'report']),
+  cellsFixture('flame.tmx', ['tiles.png'], ['report', 'fragment']),
   table('places-latin1', 'places.csv', { encoding: 'latin-1', columns: { id: { from: 'id', dtype: 'i64', unit: 'id' }, name: { from: 'name', dtype: 'str', unit: 'text' }, people: { from: 'people', dtype: 'i64', unit: 'people', group: ',' } }, key: 'id' }),
 ];
 

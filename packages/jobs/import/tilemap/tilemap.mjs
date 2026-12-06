@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
-import { atlasOf, GID } from './atlas.mjs';
+import { atlasOf, GID, numbering } from './atlas.mjs';
 import { readMap, refusal } from './maps.mjs';
 
 const PLANT = process.env.DEEP_515_PLANT;
+const PLANT_2388 = process.env.DEEP_2388_PLANT;
 const FLIPS = 0xe0000000;
-const SHAPES = { orthogonal: 'square', isometric: 'isometric' };
+const BITS = 0xf0000000;
+const HEX_TURN = 0x10000000;
+const LAYOUTS = { orthogonal: 'square', isometric: 'isometric', staggered: 'isometric', hexagonal: 'hex' };
 
-const cellOf = (layer, i) => `(${i % layer.width}, ${Math.floor(i / layer.width)})`;
+const cellOf = (layer, i) => `(${layer.xs[i]}, ${layer.ys[i]})`;
 const named = (layer) => JSON.stringify(layer.name);
 const itemId = (name, n) => `${name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^[^a-z0-9]+|-+$/g, '') || 'layer'}${n ? `-${n}` : ''}`;
 
@@ -48,9 +51,52 @@ function imagesOf(params, given) {
   return (source) => (Object.hasOwn(images, source) ? bySha.get(images[source]) : undefined);
 }
 
-function tableOf(layer, gids) {
+const mod2 = (v) => ((v % 2) + 2) % 2;
+
+function layoutOf(map) {
+  const shape = LAYOUTS[map.orientation];
+  if (!shape) throw refusal('layout_unsupported', `the map's layout is ${map.orientation}, and the import reads orthogonal, isometric, staggered and hexagonal maps`, { layout: map.orientation });
+  const tile = [map.tilewidth, map.tileheight];
+  const { index, side } = map.stagger;
+  const rows = (map.stagger.axis === 'y') !== (PLANT_2388 === 'swaps_stagger_axis');
+  const shifted = (i) => (index === 'even' ? 1 - mod2(i) : mod2(i));
+  const same = (x, y) => [x, y];
+  if (shape === 'hex') {
+    const cell = rows ? [tile[0], ((tile[1] + side) * 2) / 3] : [((tile[0] + side) * 2) / 3, tile[1]];
+    return { shape, cell, tile, hex: { orient: rows ? 'pointy' : 'flat', offset: index === 'even' ? 'even' : 'odd' }, at: same };
+  }
+  if (map.orientation !== 'staggered') return { shape, cell: tile, tile, at: same };
+  if (PLANT_2388 === 'reads_stagger_as_square') return { shape: 'square', cell: tile, tile, at: same };
+  const iso = (a, b) => [(a + b) / 2, (b - a) / 2];
+  const at = rows ? (x, y) => iso(2 * x + shifted(y) - shifted(0), y) : (x, y) => iso(x, 2 * y + shifted(x) - shifted(0));
+  return { shape, cell: tile, tile, at, tilesOnly: true };
+}
+
+function tiled(layer) {
+  const keep = [...layer.gids.keys()].filter((i) => layer.gids[i] !== 0);
+  return { xs: Int32Array.from(keep, (i) => layer.xs[i]), ys: Int32Array.from(keep, (i) => layer.ys[i]), gids: Uint32Array.from(keep, (i) => layer.gids[i]) };
+}
+
+function centerOf(grid, cx, cy) {
+  const [w, h] = grid.cell;
+  if (grid.shape === 'isometric') return [((cx - cy) * w) / 2, ((cx + cy) * h) / 2];
+  if (grid.shape !== 'hex') return [cx * w, cy * h];
+  const s = (v) => (grid.hex.offset === 'odd' ? mod2(v) : 1 - mod2(v));
+  return grid.hex.orient === 'pointy' ? [w * (cx + s(cy) / 2), 0.75 * h * cy] : [0.75 * w * cx, h * (cy + s(cx) / 2)];
+}
+
+function drawOf(layout, set, [w, h]) {
+  if (PLANT_2388 === 'leaves_draw_out') return null;
+  const [tw, th] = layout.tile;
+  const [dw, dh] = set.size === 'grid' ? [tw, th] : [w, h];
+  const anchor = [(tw / 2 - set.offset[0]) / dw, (dh - th / 2 - set.offset[1]) / dh];
+  const plain = dw === layout.cell[0] && dh === layout.cell[1] && anchor[0] === 0.5 && anchor[1] === 0.5;
+  return plain ? null : { draw: [dw, dh], anchor };
+}
+
+function tableOf(layer, cells) {
   const lines = ['cx,cy,cell'];
-  for (let i = 0; i < gids.length; i += 1) lines.push(`${i % layer.width},${Math.floor(i / layer.width)},${gids[i] | 0}`);
+  for (let i = 0; i < cells.length; i += 1) lines.push(`${layer.at[i][0]},${layer.at[i][1]},${cells[i] | 0}`);
   return Buffer.from(`${lines.join('\n')}\n`, 'utf8');
 }
 
@@ -63,98 +109,151 @@ function objectsOf(map) {
   return Buffer.from(`${lines.join('\n')}\n`, 'utf8');
 }
 
-function setOf(map, layer, gids, atlas, sha) {
-  const shape = SHAPES[map.orientation];
-  const grid = [map.tilewidth, map.tileheight];
-  const rows = { cx: [], cy: [], tile: [], flip: [] };
-  gids.forEach((g, i) => {
+function setsOf(layout, layer, cells, atlas) {
+  const classes = new Map();
+  cells.forEach((g, i) => {
     if ((g & GID) === 0) return;
-    rows.cx.push(i % layer.width);
-    rows.cy.push(Math.floor(i / layer.width));
-    rows.tile.push(atlas.index.get(g & GID));
-    rows.flip.push((g & 0x80000000 ? 1 : 0) | (g & 0x40000000 ? 2 : 0) | (g & 0x20000000 ? 4 : 0));
+    const entry = atlas.index.get(g & GID);
+    const band = atlas.bands[entry.band];
+    const drawn = drawOf(layout, entry.set, band.cell);
+    const key = `${entry.band} ${JSON.stringify(drawn)}`;
+    if (!classes.has(key)) classes.set(key, { band, drawn, rows: [] });
+    classes.get(key).rows.push({ i, entry, flip: (g & 0x80000000 ? 1 : 0) | (g & 0x40000000 ? 2 : 0) | (g & 0x20000000 ? 4 : 0) });
   });
-  const [tw, th] = atlas.cell;
-  const iso = shape === 'isometric';
-  const fits = tw === grid[0] && th === grid[1];
-  const size = iso ? [((layer.width + layer.height) * grid[0]) / 2, ((layer.width + layer.height) * grid[1]) / 2 + th - grid[1]] : [layer.width * grid[0], layer.height * grid[1] + th - grid[1]];
-  const pos = iso ? [(layer.height * grid[0]) / 2, th - grid[1] / 2, 0] : [grid[0] / 2, th - grid[1] / 2, 0];
-  const params = {
-    mark: 'image', n: rows.cx.length,
-    atlas: { asset: sha, cell: atlas.cell, margin: atlas.margin, separation: atlas.separation, ...(fits ? {} : { draw: atlas.cell, anchor: [iso ? 0.5 : grid[0] / 2 / tw, (th - grid[1] / 2) / th] }) },
-    grid: { shape, cell: grid },
-    columns: { cx: column('i32', rows.cx), cy: column('i32', rows.cy), tile: column('u16', rows.tile), flip: column('u8', rows.flip) },
-  };
-  return { size, pos, params };
+  const sets = [...classes.values()].sort((a, b) => Number(!!a.drawn) - Number(!!b.drawn) || a.band.margin[1] - b.band.margin[1]);
+  const tall = sets.filter((s) => s.drawn);
+  if (tall.length > 1) {
+    const sizes = tall.map((s) => s.drawn.draw.join(' × ')).join(' and ');
+    throw refusal('layer_sizes', `the layer ${named(layer)} draws tiles of ${sizes} px, past its grid's ${layout.cell.join(' × ')} cell, and two sets can't keep the one order the file draws them in`, { layer: layer.name });
+  }
+  return sets;
 }
 
-function fragmentOf(map, layers, gidsOf, atlas, sha) {
+function setParams(layout, layer, set, sha) {
+  const { rows } = set;
+  const animated = rows.some((r) => r.entry.frames > 1);
+  const grid = { shape: layout.shape, cell: layout.cell, ...(layout.hex && { hex: layout.hex }) };
+  return {
+    mark: 'image', n: rows.length,
+    atlas: { asset: sha, cell: set.band.cell, margin: set.band.margin, separation: set.band.separation, ...set.drawn },
+    grid,
+    columns: {
+      cx: column('i32', rows.map((r) => layer.at[r.i][0])), cy: column('i32', rows.map((r) => layer.at[r.i][1])),
+      tile: column('u16', rows.map((r) => r.entry.tile)), flip: column('u8', rows.map((r) => r.flip)),
+      ...(animated && {
+        frames: column('u8', rows.map((r) => r.entry.frames)),
+        frame_rate: { dtype: 'str', len: rows.length, data: rows.map((r) => r.entry.rate ?? '1') },
+      }),
+    },
+  };
+}
+
+function boundsOf(layout, layers, setsOf) {
+  const grid = { shape: layout.shape, cell: layout.cell, hex: layout.hex };
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  const add = ([x, y], [w, h], [ax, ay]) => {
+    box[0] = Math.min(box[0], x - w * ax);
+    box[1] = Math.min(box[1], y - h * ay);
+    box[2] = Math.max(box[2], x + w * (1 - ax));
+    box[3] = Math.max(box[3], y + h * (1 - ay));
+  };
+  for (const l of layers) {
+    if (!l.infinite) for (const [cx, cy] of l.at) add(centerOf(grid, cx, cy), layout.cell, [0.5, 0.5]);
+    for (const s of setsOf.get(l)) for (const r of s.rows) add(centerOf(grid, ...l.at[r.i]), s.drawn?.draw ?? layout.cell, s.drawn?.anchor ?? [0.5, 0.5]);
+  }
+  return Number.isFinite(box[0]) ? box : [0, 0, 0, 0];
+}
+
+function fragmentOf(map, layout, layers, setsOf, sha) {
+  const [x0, y0, x1, y1] = boundsOf(layout, layers, setsOf);
   const items = {};
-  const size = [0, 0];
   layers.forEach((layer, k) => {
-    const set = setOf(map, layer, gidsOf.get(layer), atlas, sha);
-    let n = 0;
-    while (items[itemId(layer.name, n)]) n += 1;
-    const id = itemId(layer.name, n);
-    items[id] = { id, kind: 'marks@1', layer: 'main', name: layer.name, order: `a${k}`, at: { pos: set.pos }, params: set.params };
-    size[0] = Math.max(size[0], set.size[0]);
-    size[1] = Math.max(size[1], set.size[1]);
+    setsOf.get(layer).forEach((set, j) => {
+      const base = j ? `${layer.name} ${set.drawn?.draw.join('x') ?? set.band.cell.join('x')}` : layer.name;
+      let n = 0;
+      while (items[itemId(base, n)]) n += 1;
+      const id = itemId(base, n);
+      items[id] = { id, kind: 'marks@1', layer: 'main', name: layer.name, order: `a${k}${j ? String.fromCharCode(97 + j) : ''}`, at: { pos: [-x0, -y0, 0] }, params: setParams(layout, layer, set, sha) };
+    });
   });
   const names = layers.map((l) => l.name).join(', ');
+  const extent = layers.some((l) => l.infinite) ? 'a map of no fixed size' : `a ${map.width} x ${map.height} ${map.orientation} tile map`;
   return {
     format: 1, id: 'tilemap', profile: 'figure', title: `Tile map layers ${names}`,
-    description: `The tile layers ${names} of a ${map.width} x ${map.height} ${map.orientation} tile map, each imported as an atlas tile set.`,
-    size, budget: { class: 'figure' }, layers: { main: { writer: 'import', title: 'Tile map import', order: 'a0' } },
-    assets: { [sha]: { sha256: sha, license: 'NOASSERTION' } },
+    description: `The tile layers ${names} of ${extent}, each imported as atlas tile sets.`,
     items,
+    size: [x1 - x0, y1 - y0], budget: { class: 'figure' }, layers: { main: { writer: 'import', title: 'Tile map import', order: 'a0' } },
+    assets: { [sha]: { sha256: sha, license: 'NOASSERTION' } },
   };
 }
 
-function reportOf(map, layers, gidsOf, used) {
+function reportOf(map, layout, layers, cellsOf, atlas) {
   const issues = PLANT === 'drops_script_issue' ? [] : map.properties.map((p) => ({
     code: 'property_not_imported', at: p.at, name: p.name, type: p.type,
     what: `the property ${p.name} (${p.type}) at ${p.at} isn't imported: a map's property may hold a script, which the import never runs or keeps`,
   }));
   const layer = (l) => {
-    const gids = gidsOf.get(l);
-    const flipped = [...gids.keys()].filter((i) => gids[i] & FLIPS);
+    const cells = cellsOf.get(l);
+    const flipped = [...cells.keys()].filter((i) => cells[i] & FLIPS);
+    const grid = { shape: layout.shape, cell: layout.cell, hex: layout.hex };
+    const centers = Object.fromEntries([...cells.keys()].filter((i) => (cells[i] & GID) !== 0).map((i) => [cellOf(l, i), centerOf(grid, ...l.at[i])]));
     return [l.name, {
       size: [l.width, l.height],
+      centers,
       flipped: { first: flipped.length ? `${l.name} ${cellOf(l, flipped[0])}` : null, cells: flipped.length },
-      cells: gids.filter((g) => (g & GID) !== 0).length,
+      cells: cells.filter((g) => (g & GID) !== 0).length,
     }];
   };
-  return Buffer.from(JSON.stringify({ issues, orientation: map.orientation, layers: Object.fromEntries(layers.map(layer)), tiles: used }), 'utf8');
+  const animated = Object.fromEntries([...atlas.index.values()].filter((e) => e.frames > 1).map((e) => [e.label, { cells: e.frames, rate: e.rate }]));
+  return Buffer.from(JSON.stringify({
+    issues, orientation: map.orientation, layers: Object.fromEntries(layers.map(layer)), tiles: atlas.index.size,
+    ...(Object.keys(animated).length && { animated }), ...(atlas.converted.length && { converted: atlas.converted }),
+  }), 'utf8');
+}
+
+function hexTurned(layers) {
+  for (const l of layers) {
+    const i = l.gids.findIndex((g) => g & HEX_TURN);
+    if (i >= 0) throw refusal('hex_turn', `the layer ${named(l)}'s cell ${cellOf(l, i)} is turned 120°, which an atlas row's flip bits can't hold`, { layer: l.name });
+  }
 }
 
 export function importTilemap(params, file, images) {
   const map = readMap(file);
-  if (!SHAPES[map.orientation]) throw refusal('orientation_unsupported', `the map is ${map.orientation}, and the import reads orthogonal and isometric maps`);
+  const layout = layoutOf(map);
   const layers = layersOf(map, params);
-  const gidsOf = new Map(layers.map((l) => [l, PLANT === 'drops_flip_bits' ? l.gids.map((g) => (g & ~FLIPS) >>> 0) : l.gids]));
+  if (layout.shape === 'hex') hexTurned(layers);
+  for (const l of layers) {
+    if (layout.tilesOnly) Object.assign(l, tiled(l));
+    l.at = [...l.xs.keys()].map((i) => layout.at(l.xs[i], l.ys[i]));
+  }
+  const { number, lookup } = numbering(map);
+  const cellsOf = new Map(layers.map((l) => [l, Uint32Array.from(l.gids, (g) => ((g & (PLANT === 'drops_flip_bits' ? HEX_TURN : BITS)) | number(g)) >>> 0)]));
   const image = imagesOf(params, images);
   let atlas;
   try {
-    atlas = atlasOf(map, layers.flatMap((l) => [...gidsOf.get(l)]), image);
+    atlas = atlasOf(map, layers.flatMap((l) => [...cellsOf.get(l)]), lookup, image);
   } catch (e) {
     for (const l of e.refusal?.tile === undefined ? [] : layers) {
-      const i = gidsOf.get(l).findIndex((g) => (g & GID) === e.refusal.tile);
+      const i = cellsOf.get(l).findIndex((g) => (g & GID) === e.refusal.tile);
       if (i < 0) continue;
       e.message = `${e.message}; it is first at ${cellOf(l, i)} in the layer ${named(l)}`;
       break;
     }
     throw e;
   }
-  if (atlas.index.size > 0xffff) throw refusal('tiles_many', `the layers ${layers.map(named).join(', ')} draw ${atlas.index.size} tiles, past the 65,535 an atlas tile set's tile column holds`);
+  const many = atlas.bands.find((b) => b.count > 0xffff);
+  if (many) throw refusal('tiles_many', `the layers ${layers.map(named).join(', ')} draw ${many.count} atlas cells of ${many.cell.join(' × ')} px, past the 65,535 an atlas tile set's tile column holds`);
+  const sets = new Map(layers.map((l) => [l, setsOf(layout, l, cellsOf.get(l), atlas)]));
   const sha = sha256(atlas.png);
-  const tables = layers.map((l) => [l.name, tableOf(l, gidsOf.get(l))]);
+  const tables = layers.map((l) => [l.name, tableOf(l, cellsOf.get(l))]);
   return {
     table: tables[0][1],
     tables: Buffer.from(JSON.stringify(Object.fromEntries(tables.map(([n, t]) => [n, t.toString('utf8')]))), 'utf8'),
     atlas: atlas.png,
-    fragment: Buffer.from(JSON.stringify(fragmentOf(map, layers, gidsOf, atlas, sha)), 'utf8'),
+    fragment: Buffer.from(JSON.stringify(fragmentOf(map, layout, layers, sets, sha)), 'utf8'),
     objects: objectsOf(map),
-    report: reportOf(map, layers, gidsOf, atlas.index.size),
+    report: reportOf(map, layout, layers, cellsOf, atlas),
   };
 }
 

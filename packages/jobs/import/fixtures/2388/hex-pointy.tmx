@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" orientation="hexagonal" renderorder="right-down" width="3" height="3" tilewidth="60" tileheight="60" hexsidelength="30" staggeraxis="y" staggerindex="odd" infinite="0" nextlayerid="2" nextobjectid="1">
+ <tileset firstgid="1" name="hex" tilewidth="60" tileheight="60" tilecount="2" columns="2">
+  <image source="hex60.png" width="120" height="60"/>
+ </tileset>
+ <layer id="1" name="board" width="3" height="3">
+  <data encoding="csv">
+1,2,1,
+2,1,2,
+1,2,1
+</data>
+ </layer>
+</map>
