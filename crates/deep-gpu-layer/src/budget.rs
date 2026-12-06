@@ -1014,9 +1014,70 @@ fn uniform(seed: i64, run: u64) -> f64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::is_reference;
-    use serde_json::json;
+pub(crate) mod tests {
+    use super::{admitted, is_reference, parse};
+    use deep_canvas_scene3d::scene::Labels;
+    use serde_json::{json, Value};
+    use std::path::PathBuf;
+
+    pub(crate) const PICTURE_SHA: &str =
+        "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+    pub(crate) fn picture_pass_payload(name: &str) -> PathBuf {
+        let wall = json!({"kind": "mark.box@1", "params": {"size": [20, 20, 0.2]}, "at": {"pos": [0, 0, 0]},
+                          "material": "grey"});
+        let show = json!({"kind": "gpu.pass@1", "name": "Operator show", "params": {
+            "origin": "composed", "about": "A pass reading an image by hash.",
+            "inputs": {"picture": {"type": "texture", "from": {"texture": PICTURE_SHA}}},
+            "steps": {"px": {"op": "pixel@1", "args": {}},
+                      "out": {"op": "load@1", "args": {"tex": "picture", "ixy": "px"}}},
+            "outputs": {"color": "out", "blend": "replace"}, "chain": "effects", "order": "a0",
+            "resolution": "full", "cost": {"ns_per_px": 50}, "fallback": "look"}});
+        let items = [
+            ("cam", json!({"kind": "camera@1", "params": {"projection": "orthographic", "position": [0, 0, 20],
+                           "target": [0, 0, 0], "view_width": 6.4, "near": 0.1, "far": 100}})),
+            ("grey", json!({"kind": "material@1", "params": {"base_color": [0.5, 0.5, 0.5, 1], "unlit": true}})),
+            ("wall", wall),
+            ("show", show),
+        ];
+        let mut named = serde_json::Map::new();
+        for (k, (id, mut item)) in items.into_iter().enumerate() {
+            item["id"] = json!(id);
+            item["name"] = json!(id);
+            item["order"] = json!(format!("a{k:03}"));
+            named.insert(id.to_string(), item);
+        }
+        let payload = json!({"format": 1, "profile": "scene", "title": name, "description": "A #4681 fixture.",
+            "size": [64, 64], "camera": "cam", "transport": {"span": "10s"},
+            "requires": {"modules": {"scene3d": "^1", "effects": "^1"}}, "budget": {"class": "showpiece"},
+            "items": named});
+        let dir = std::env::temp_dir().join(format!("deep-4681-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("the test's folder");
+        let path = dir.join("picture.json");
+        std::fs::write(&path, payload.to_string()).expect("the payload is written");
+        path
+    }
+
+    pub(crate) fn refused_naming_picture(e: &Value) -> bool {
+        e["code"] == "asset_missing"
+            && e.to_string().contains("items/show/params/inputs/picture")
+    }
+
+    #[test]
+    fn frame_budget_refuses_a_pass_reading_an_image_it_does_not_hold() {
+        let doc = picture_pass_payload("budget");
+        let look = deep_canvas_effects::particles::neutral_look(&json!({}));
+        let call = json!({"writer": "agent:alpha", "doc": doc, "look": look,
+                          "render": {"seconds": 1, "pixels": [64, 64]}});
+        let args = parse(&call).expect("the call parses");
+        let refusal = admitted(&args, &mut Labels::new())
+            .err()
+            .expect("the document is refused, not measured on its fallback");
+        assert!(
+            refused_naming_picture(&refusal),
+            "asset_missing naming picture: {refusal}"
+        );
+    }
 
     fn mac(model: &str, chip: &str, gib: u64) -> serde_json::Value {
         json!({ "model": model, "chip": chip, "memoryBytes": gib << 30, "power": "ac",
