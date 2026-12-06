@@ -468,6 +468,13 @@
       "reason": "retired by a blind redraft: in the first draft's motion fixture the shadowed spot's beam ends at the floor and the fog-lit pixels are dim (codes 16 to 50), so a nearest-cell read of the design's 64 slices over 100 m steps by about half a slice of lit beam, 4 code values, which is exactly the 2-code-value line, and the planted froxel_nearest_cell can't fail it; tests/acceptance/478-redraft-ac7/ is AC7's test over a brighter fixture of the same shape, where the twin steps past the line. The first draft's check itself passes (worst 1 code value).",
       "approval": "none in words: proposed in PR for #478 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/478-redraft-ac7/"
+    },
+    {
+      "id": "tests/acceptance/487/ac3-vertex-offset.test.ts › AC3 #487.291d31a7 the vertex offset grows bounds and picks, and checks read the shape without it › AC3 #487.291d31a7 a blade whose base is 0.25 m outside the frustum and whose tip sways in draws, 0.5 m draws clamped at 0.3 m with operator.offset_clamped, no offset_max is refused at check, the geometry audit finds no interpenetration where a tip sways into a wall, and a culling that ignores offset_max fails naming the element",
+      "note": "",
+      "reason": "retired by #487's blind redraft: the first draft reads the clamp at 0.95 m up a blade whose box has two rows of vertices, where a per-vertex offset interpolates linearly between the base and the clamped tip, so it reads 0.285 m on a right program. tests/acceptance/487-redraft-ac3/ reads the clamp at the tip (0.3 m within 0.01 m) and passes on the work; its twin cull_ignores_offset_max fails it. It still runs and reads as LISTED.",
+      "approval": "#487, the owner's yes in its session (2026-12-05) to retire the first-draft AC3 bounds test for its redraft",
+      "redraft": "tests/acceptance/487-redraft-ac3/"
     }
   ]
 }

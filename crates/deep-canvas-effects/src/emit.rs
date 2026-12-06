@@ -247,10 +247,10 @@ mod options;
 pub use options::Options;
 mod mat_outputs;
 mod procedural;
+pub mod vertex;
 use mat_outputs::mat_output_ty;
 pub use mat_outputs::{MAT_OUT, MAT_OUTPUTS};
 
-/// A uniform slot's value as its declared type.
 fn unslot(expr: &str, t: &Ty) -> String {
     match t {
         Ty::V(_, 1) => format!("{expr}.x"),

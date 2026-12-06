@@ -589,6 +589,7 @@ pub struct Light {
     /// Whether it names no `range`, so its range follows the shot's exposure.
     pub auto_range: bool,
     pub emission: Option<u32>,
+    pub function: Option<crate::light_fn::LightFunction>,
 }
 
 /// A light's IES table: its layer in the scene's distributions, what its values are multiplied by
@@ -986,6 +987,7 @@ pub fn light(
         fill: params.get("fill").and_then(Value::as_bool).unwrap_or(false),
         auto_range: kind != LightKind::Sun && num(params.get("range")).is_none(),
         emission: None,
+        function: None,
     })
 }
 
