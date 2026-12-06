@@ -299,6 +299,12 @@ impl Run {
                 let held = rated(self.kit_planted, call);
                 json!({"ok": true, "fixtures": held.iter().map(kit::Fixture::json).collect::<Vec<_>>()})
             }
+            "behavior_kit"
+                if rates(call)
+                    .is_some_and(|r| r.iter().any(|x| !kit::rates::RATES.contains(x))) =>
+            {
+                json!({"ok": false, "code": "bad_input", "what": format!("the kit runs at {:?} Hz only", kit::rates::RATES)})
+            }
             "behavior_kit" => {
                 let new = || -> Box<dyn Backend> { Box::new(self.backend()) };
                 let held = rated(self.kit_planted, call);

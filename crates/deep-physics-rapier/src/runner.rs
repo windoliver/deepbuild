@@ -877,8 +877,16 @@ impl Run {
         let done = |r: Result<Value, Value>| Some(r.unwrap_or_else(|e| e));
         match call.get("call")?.as_str()? {
             "check" => Some({
-                let mut reply = match self
-                    .subject(call)?
+                let subject = self.subject(call)?;
+                let doc = match &subject {
+                    Ok((world, _)) => world.clone(),
+                    Err(_) => match call.get("world") {
+                        Some(Value::String(id)) => call["scene"]["worlds"][id].clone(),
+                        Some(w) => w.clone(),
+                        None => Value::Null,
+                    },
+                };
+                let mut reply = match subject
                     .and_then(|(world, _)| self.build(&world))
                     .and_then(|(w, b)| self.track(&w, call).map(|_| (w, b)))
                 {
@@ -896,12 +904,8 @@ impl Run {
                     Err(e) => json!({"ok": true, "issues": e["issues"]}),
                 };
                 if !self.rates_quiet {
-                    let doc = match call.get("world") {
-                        Some(Value::String(id)) => &call["scene"]["worlds"][id],
-                        Some(w) => w,
-                        None => &Value::Null,
-                    };
-                    let rated = deep_canvas_physics::kit::rates::warnings(doc, &self.caps);
+                    let rated =
+                        deep_canvas_physics::kit::rates::warnings(&doc, &self.caps_of(&doc));
                     if let Some(issues) = reply["issues"].as_array_mut() {
                         issues.extend(rated);
                     }

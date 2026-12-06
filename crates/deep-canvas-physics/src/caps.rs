@@ -85,7 +85,7 @@ pub const CLAIMS: [&str; 11] = [
     "swing_cones",
 ];
 
-pub const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
+const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
     ("bounce_min", 60, "3.5% under its answer"),
     ("bounce_min", 240, "4.7% under its answer"),
     ("bounce_multiply", 60, "3.8% under its answer"),

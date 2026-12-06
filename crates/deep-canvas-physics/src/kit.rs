@@ -1346,12 +1346,16 @@ pub fn run(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Pl
     let miscounted = fixtures
         .iter()
         .zip(&results)
-        .filter(|(f, r)| r["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c)))
+        .filter(|(f, r)| counts_excluded(f, r, claims))
         .map(|(f, _)| f.name.clone())
         .collect();
     report.results = results;
     report.miscounted = miscounted;
     report
+}
+
+fn counts_excluded(f: &Fixture, row: &Value, claims: &[&str]) -> bool {
+    row["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c))
 }
 
 fn admit(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Planted) -> Report {

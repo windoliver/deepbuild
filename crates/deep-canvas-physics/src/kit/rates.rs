@@ -4,7 +4,7 @@ use serde_json::{json, Value};
 
 use super::fixtures::{G, HZ};
 use super::walks::{self, Rule};
-use super::{one, Fixture, Measure, Planted, Report, Tolerance};
+use super::{counts_excluded, one, Fixture, Measure, Planted, Report, Tolerance};
 use crate::backend::Backend;
 use crate::caps::Caps;
 
@@ -12,7 +12,7 @@ pub const RATES: [f64; 4] = [60.0, 120.0, 240.0, 480.0];
 const FALL_WITHIN: f64 = 2e-5;
 pub const RATE_MISS: &str = "physics.rate_out_of_tolerance";
 
-pub fn fall(rate: f64) -> f64 {
+fn fall(rate: f64) -> f64 {
     let n = 4.0 * rate;
     let h = 1.0 / n;
     0.5 * G * h * h * n * (n + 1.0)
@@ -29,13 +29,13 @@ pub fn ccd_bounce() -> Fixture {
     f
 }
 
-pub fn all() -> Vec<Fixture> {
+fn all() -> Vec<Fixture> {
     let mut out = super::all();
     out.push(ccd_bounce());
     out
 }
 
-pub fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
+fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
     let own = f.world["step_rate"].as_f64().unwrap_or(HZ);
     if own != HZ {
         return if own == rate {
@@ -64,7 +64,10 @@ pub fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
             }
         }
     }
-    if g.world["substeps"].as_u64().is_some_and(|n| n < u64::from(need)) {
+    if g.world["substeps"]
+        .as_u64()
+        .is_some_and(|n| n < u64::from(need))
+    {
         g.world["substeps"] = json!(need);
     }
     g.steps = k(f.steps as usize) as u64;
@@ -191,6 +194,9 @@ pub fn run(
                 }
             };
             row["rate"] = json!(rate);
+            if counts_excluded(f, &row, claims) && !report.miscounted.contains(&f.name) {
+                report.miscounted.push(f.name.clone());
+            }
             report.results.push(row);
         }
     }
@@ -231,6 +237,15 @@ fn tags(doc: &Value) -> BTreeSet<String> {
         if b["ccd"] == true {
             out.insert("ccd".into());
         }
+        let spin = &b["velocity"]["angular"];
+        if spin
+            .as_array()
+            .into_iter()
+            .flatten()
+            .any(|x| x.as_f64().is_some_and(|x| x != 0.0))
+        {
+            out.insert("spinning".into());
+        }
         if b["shapes"]
             .as_array()
             .into_iter()
@@ -242,7 +257,11 @@ fn tags(doc: &Value) -> BTreeSet<String> {
     }
     for (key, field) in [("joints", "kind"), ("soft", "shape"), ("forces", "kind")] {
         for v in each(key) {
-            out.insert(format!("{key}:{}", v[field].as_str().unwrap_or_default()));
+            let kind = format!("{key}:{}", v[field].as_str().unwrap_or_default());
+            if v.get("motor").is_some() {
+                out.insert(format!("{kind}:motor"));
+            }
+            out.insert(kind);
         }
     }
     out
@@ -271,4 +290,33 @@ pub fn warnings(doc: &Value, caps: &Caps) -> Vec<Value> {
                    "fix": crate::check::fix(RATE_MISS)})
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::caps::RAPIER3D;
+
+    fn boxed(angular: [f64; 3]) -> Value {
+        json!({"step_rate": 480, "contact_materials": {"m": {"friction": 0.5, "restitution": 0}},
+               "bodies": {"floor": {"kind": "static"},
+                          "box": {"kind": "dynamic", "velocity": {"angular": angular}}}})
+    }
+
+    fn named(doc: &Value) -> Vec<String> {
+        warnings(doc, &RAPIER3D)
+            .iter()
+            .map(|w| w["ids"][0].as_str().unwrap_or_default().to_string())
+            .collect()
+    }
+
+    #[test]
+    fn a_480_hz_world_of_resting_boxes_reads_no_spin_warning() {
+        assert!(!named(&boxed([0.0; 3])).contains(&"spin_long_axis".to_string()));
+    }
+
+    #[test]
+    fn a_480_hz_world_with_a_spinning_box_reads_the_spin_warning() {
+        assert!(named(&boxed([0.0, 0.0, 3.0])).contains(&"spin_long_axis".to_string()));
+    }
 }
