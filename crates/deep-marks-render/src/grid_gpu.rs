@@ -14,7 +14,6 @@ use deep_gpu::counted::CountedView as _;
 use vello_common::geometry::RectU16;
 use vello_common::TextureId;
 use vello_cpu::ImageSource;
-use wgpu::util::DeviceExt;
 
 const SOURCE: &str = include_str!("grid.wgsl");
 
