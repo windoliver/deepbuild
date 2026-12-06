@@ -32,12 +32,8 @@ license = "Apache-2.0 OR MIT"
 repository = "https://github.com/linebender/resvg"
 
 [features]
-default = [
-    "text",
-    "system-fonts",
-    "memmap-fonts",
-    "raster-images",
-]
+# DeepBuild patch (windoliver/deepbuild#4378): no SVG text by default, so no fontdb, rustybuzz or font parser.
+default = ["raster-images"]
 memmap-fonts = ["usvg/memmap-fonts"]
 raster-images = [
     "gif",

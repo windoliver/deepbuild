@@ -1,0 +1,8 @@
+{
+  "adapters/claude-code.facts.json": [
+    {
+      "find": ["    \"tool\": \"TodoWrite\",", "    \"items\": \"todos\",", "    \"text\": \"content\","],
+      "wrong": ["    \"tool\": \"update_plan\",", "    \"items\": \"plan\",", "    \"text\": \"step\","]
+    }
+  ]
+}
