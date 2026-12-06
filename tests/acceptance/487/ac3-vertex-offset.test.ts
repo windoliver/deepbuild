@@ -49,7 +49,7 @@ function boundsFailures(planted?: Planted): string[] {
   return failures;
 }
 
-const PICK = { tip: 0.2, width: 0.1, hole: [0.1, 0.3] as [number, number], clickY: 0.9, holeY: 0.2 };
+const PICK = { tip: 0.2, width: 0.1, hole: [0.1, 0.3] as [number, number], pickHeight: 0.9, holeY: 0.2 };
 function pickFailures(planted?: Planted): string[] {
   const out = dir();
   const items = {
@@ -61,8 +61,8 @@ function pickFailures(planted?: Planted): string[] {
     return [Math.floor(a) + 0.5, Math.floor(b) + 0.5];
   };
   const clicks = [
-    { name: 'the tip swayed 0.2 m from rest', at: px(PICK.tip * PICK.clickY, PICK.clickY), want: 'grass_pick' },
-    { name: 'the rest position the tip left', at: px(0, PICK.clickY), want: 'backdrop' },
+    { name: 'the tip swayed 0.2 m from rest', at: px(PICK.tip * PICK.pickHeight, PICK.pickHeight), want: 'grass_pick' },
+    { name: 'the rest position the tip left', at: px(0, PICK.pickHeight), want: 'backdrop' },
     { name: 'the hole its discard_if cuts', at: px(PICK.tip * PICK.holeY, PICK.holeY), want: 'backdrop' },
   ];
   const [reply] = runGpu(gpu(), out, [
