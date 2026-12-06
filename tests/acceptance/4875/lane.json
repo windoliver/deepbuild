@@ -1,0 +1,1 @@
+{"alone":true,"why":"shared: the sandbox log stream: each test clones the hub Node into a Homebrew-like prefix, starts a hub on it that opens the supervisor, and runs npm test in a Seatbelt sandbox; no criterion names a time, so nothing is timed","timed":[],"slow":["npm-outside-node-install.test.ts"]}

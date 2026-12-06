@@ -1,0 +1,68 @@
+Base c228d141b, hub Node v24.22.0 (nodejs.org layout, cloned into a Homebrew-like prefix by the test), macOS. Command: node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/4875. Both tests fail for the issue's reason: the run's bin/npm, a link to npm-cli.js outside the keg, is refused (Operation not permitted) and the run reads uncounted, evidence altered reads.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4875-c6425f/agent-a9f311351a29bcd1d/tests/acceptance/4875
+
+ ❯ npm-outside-node-install.test.ts (2 tests | 2 failed) 5692ms
+   ❯ #4875: npm under a Node whose npm lives outside its install, as Homebrew lays it out (2)
+     × AC1 #4875.005d973d under a Node whose npm's real file is outside its keg, a check that runs `npm test` passes when its tests pass 3157ms
+     × AC2 #4875.c6cea80e reading "that folder's parent" as the parent of npm's own install (lib/node_modules) and of Node's keg (Cellar/node): a check whose npm runs still can't read another package beside npm or another Node beside the keg 2018ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  npm-outside-node-install.test.ts > #4875: npm under a Node whose npm lives outside its install, as Homebrew lays it out > AC1 #4875.005d973d under a Node whose npm's real file is outside its keg, a check that runs `npm test` passes when its tests pass
+AssertionError: mask: evidence altered reads
+evidence: stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 19753777963825eebc3523324d0d9d570c1711039efa7d5038777c590e4a3366
+reads: no trailer
+failures: 
+stdout: 
+stderr: /bin/sh: <tmp>/deep-check-run-01K48750000000000000000001/bin/npm: Operation not permitted
+: expected [ 'uncounted', +0 ] to deeply equal [ 'passed', 1 ]
+
+- Expected
++ Received
+
+  [
+-   "passed",
+-   1,
++   "uncounted",
++   0,
+  ]
+
+ ❯ npm-outside-node-install.test.ts:29:184
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  npm-outside-node-install.test.ts > #4875: npm under a Node whose npm lives outside its install, as Homebrew lays it out > AC2 #4875.c6cea80e reading "that folder's parent" as the parent of npm's own install (lib/node_modules) and of Node's keg (Cellar/node): a check whose npm runs still can't read another package beside npm or another Node beside the keg
+AssertionError: mask: evidence altered reads
+evidence: stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 19753777963825eebc3523324d0d9d570c1711039efa7d5038777c590e4a3366
+reads: no trailer
+failures: 
+stdout: 
+stderr: /bin/sh: <tmp>/deep-check-run-01K48750000000000000000001/bin/npm: Operation not permitted
+: expected [ 'uncounted', +0 ] to deeply equal [ 'passed', 3 ]
+
+- Expected
++ Received
+
+  [
+-   "passed",
+-   3,
++   "uncounted",
++   0,
+  ]
+
+ ❯ npm-outside-node-install.test.ts:37:184
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  19:34:20
+   Duration  5.79s (tests 99%)
+

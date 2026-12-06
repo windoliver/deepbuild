@@ -1,0 +1,112 @@
+Base c228d141b with twins/grants-npm-parent/lines.json applied to packages/checks-command/src/index.ts, same command. AC1 passes (npm runs); AC2 fails: the run reads other-tool's files beside npm's install and another Node's file beside the keg.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4875-c6425f/agent-a9f311351a29bcd1d/tests/acceptance/4875
+
+ ❯ npm-outside-node-install.test.ts (2 tests | 1 failed) 5994ms
+   ❯ #4875: npm under a Node whose npm lives outside its install, as Homebrew lays it out (2)
+     × AC2 #4875.c6cea80e reading "that folder's parent" as the parent of npm's own install (lib/node_modules) and of Node's keg (Cellar/node): a check whose npm runs still can't read another package beside npm or another Node beside the keg 2199ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  npm-outside-node-install.test.ts > #4875: npm under a Node whose npm lives outside its install, as Homebrew lays it out > AC2 #4875.c6cea80e reading "that folder's parent" as the parent of npm's own install (lib/node_modules) and of Node's keg (Cellar/node): a check whose npm runs still can't read another package beside npm or another Node beside the keg
+AssertionError: mask: null
+evidence: stdout 047f7cbd1e7ff55d7612fd86917cd6b0c3361a4f30afa1132b2385c6b8110db8
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+failures: refused <tmp>/deep-4875-ACUi6m/homebrew/lib/node_modules/other-tool/package.json: Missing expected exception.
+refused <tmp>/deep-4875-ACUi6m/homebrew/lib/node_modules/other-tool/secret.txt: Missing expected exception.
+refused <tmp>/deep-4875-ACUi6m/homebrew/Cellar/node/0.0.1/secret.txt: Missing expected exception.
+stdout: :387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'EPERM' },
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at test/a.test.mjs:5:1
+✖ refused <tmp>/deep-4875-ACUi6m/homebrew/lib/node_modules/other-tool/secret.txt (0.179291ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file://<tmp>/deep-4875-ACUi6m/checkout-c-A08m0n/test/a.test.mjs:5:154)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'EPERM' },
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at test/a.test.mjs:6:1
+✖ refused <tmp>/deep-4875-ACUi6m/homebrew/Cellar/node/0.0.1/secret.txt (0.143042ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception.
+      at TestContext.<anonymous> (file://<tmp>/deep-4875-ACUi6m/checkout-c-A08m0n/test/a.test.mjs:6:144)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: { code: 'EPERM' },
+    operator: 'throws',
+    diff: 'simple'
+  }
+
+test at test/a.test.mjs:10:119
+⚠ deepbuild control 47597757ff07 (0.20225ms) # TODO
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  
+  0 !== 1
+  
+      at TestContext.<anonymous> (file://<tmp>/deep-4875-ACUi6m/checkout-c-A08m0n/test/a.test.mjs:10:227)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at node:internal/test_runner/test:1903:71
+      at node:internal/per_context/primordials:504:82
+      at new Promise (<anonymous>)
+      at new SafePromise (node:internal/per_context/primordials:478:3)
+      at node:internal/per_context/primordials:504:9
+      at Array.map (<anonymous>) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+stderr: : expected [ 'failed', 3 ] to deeply equal [ 'passed', 3 ]
+
+- Expected
++ Received
+
+  [
+-   "passed",
++   "failed",
+    3,
+  ]
+
+ ❯ TestContext.<anonymous> ../../../../../../../../..<tmp>/deep-4875-ACUi6m/checkout-c-A08m0n/test/a.test.mjs:5:154
+ ❯ TestContext.<anonymous> ../../../../../../../../..<tmp>/deep-4875-ACUi6m/checkout-c-A08m0n/test/a.test.mjs:6:144
+ ❯ TestContext.<anonymous> ../../../../../../../../..<tmp>/deep-4875-ACUi6m/checkout-c-A08m0n/test/a.test.mjs:10:227
+ ❯ npm-outside-node-install.test.ts:37:184
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  19:34:33
+   Duration  6.07s (tests 100%)
+

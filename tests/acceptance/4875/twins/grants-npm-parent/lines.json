@@ -1,0 +1,12 @@
+{
+  "packages/checks-command/src/index.ts": [
+    {
+      "find": [
+        "      grant: { read: [NODE_INSTALL, CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },"
+      ],
+      "wrong": [
+        "      grant: { read: [NODE_INSTALL, ...tools().map(([, real]) => dirname(dirname(dirname(real)))), CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },"
+      ]
+    }
+  ]
+}
