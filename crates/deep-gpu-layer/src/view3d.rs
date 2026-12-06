@@ -107,15 +107,12 @@ pub(crate) fn play(
             .status
             .clone()
             .ok_or_else(|| Refusal::new("status_unmapped", "look: status"))?;
+        // #462: every look a shot or region draws keeps the document's status distance too.
+        let looks = std::iter::once((&args.look_json, &args.look))
+            .chain(named.values().map(|n| (&n.json, &n.look)));
         if bound {
-            if let Some(r) =
-                status::clash(&args.doc, &args.look_json, &args.look, &status, &args.theme)
-            {
-                return Err(r.into());
-            }
-            // #462: every look a shot or region draws keeps the document's status distance.
-            for n in named.values() {
-                if let Some(r) = status::clash(&args.doc, &n.json, &n.look, &status, &args.theme) {
+            for (json, look) in looks {
+                if let Some(r) = status::clash(&args.doc, json, look, &status, &args.theme) {
                     return Err(r.into());
                 }
             }
