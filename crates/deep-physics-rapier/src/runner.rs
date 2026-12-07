@@ -121,6 +121,7 @@ pub struct Run {
     through: deep_canvas_physics::through::Planted,
     module: deep_canvas_physics::Planted,
     acceleration: deep_canvas_physics::reading::Planted,
+    drops_both_ways: bool,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::cell::RefCell<BTreeMap<String, live::View>>,
@@ -482,6 +483,7 @@ impl Run {
             through: deep_canvas_physics::through::Planted::None,
             module: deep_canvas_physics::Planted::default(),
             acceleration: deep_canvas_physics::reading::Planted::None,
+            drops_both_ways: false,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::cell::RefCell::default(),
         };
@@ -525,6 +527,7 @@ impl Run {
             Some("take_reads_twice") => run.reads_twice = true,
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
+            Some("nav_reach_drop_both_ways") => run.drops_both_ways = true,
             Some(name)
                 if !speed_planted(name, &mut run)
                     && !kit::planted(name, &mut run)
