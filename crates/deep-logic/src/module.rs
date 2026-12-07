@@ -257,7 +257,7 @@ fn register(r: &mut Registrar) {
     // region is the step's seed, a hash and never zero, so the kit program's sum of it isn't.
     let (sha, bytes) = readers_program();
     let mut params = json!({"program": sha, "step_rate": 60,
-                            "writes": {"steps": {"type": "i32"}, "presses": {"type": "i32"}}});
+                            "writes": {"presses": {"type": "i32"}}});
     params["wasm"] = json!(B64.encode(&bytes));
     r.fixture("readers", json!({
         "format": 1, "profile": "board", "title": "Array readers",
@@ -277,7 +277,9 @@ fn register(r: &mut Registrar) {
                 "params": {"mark": "text", "n": 1, "key": "k",
                     "columns": {"k": {"array": "counter.presses", "as": "i32", "dtype": "i32", "len": 1, "data": "AAAAAA=="},
                                 "text": {"copy": "labels", "key": "k"}},
-                    "encode": {"x": 20, "y": 100, "text": {"column": "text"}, "size": 13}}}
+                    "encode": {"x": 20, "y": 100, "text": {"column": "text"}, "size": 13}}},
+            "tiles": {"id": "tiles", "kind": "grid_image@1", "name": "Tiles", "order": "a5", "at": {"pos": [200, 40, 0]},
+                "params": {"grid": "counter.presses", "size": [1, 1], "cell": [16, 16], "roles": ["accent", "ink"]}}
         }
     }), None).fixture_assets(vec![bytes]).sidecar(json!({
         "checks": [{"kind": "document.validate"}], "oracles": ["analytic"], "codes": ["unknown_kind"],
