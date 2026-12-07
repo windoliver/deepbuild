@@ -1,0 +1,17 @@
+The planted twins of tests/acceptance/1482-redraft-4382-hover, from the same run at the base 8a0374cf7 as BASE-RUN.txt
+(Mac17,10, debug deep-drive built with --features env-plants).
+
+#1482 AC5, DEEP_DRIVE_PLANT=notifies-root-per-move, read by the counting reader (the first draft's countsOnly):
+  every pointer move notified the root; judgeHover FAILs the planted run naming the root view; the counting reader
+  reads PASS on it (at the base a clean move repaints 7 views, so a root notify adds none a count sees) and names no
+  view, so rootNamedProblems rejects it. The twin fails AC5's test, as it must: test PASS (4867 ms).
+  Not seen here: the same twin on a program where a clean move repaints only the two rows. There the counting reader
+  is expected to read FAIL by its count, still naming no view; the test asserts only that it names none, so it holds
+  either way. That reading waits for #4382's implementation.
+
+#1482 AC11, DEEP_HUB_PLANT=builds-row-out-of-view, on the wheel-and-title journey at 1,000 rows:
+  rowsOverScreen names the count from the first wheel step on:
+  "wheel 1 down the list: frame 32 (step 3) built 24 rows; 23 are on screen",
+  "wheel 1 down the list: frame 33 (step 3) built 24 rows; 23 are on screen".
+  The right program on the same journey builds 23 rows with 23 on screen at that step (BASE-RUN.txt), so the finding
+  is the plant's. The twin fails AC11's check, naming the count: test PASS (460 ms).

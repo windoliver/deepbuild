@@ -1,0 +1,105 @@
+
+ RUN  v5.0.5 <scratch>/base-974eb6fc0/tests/acceptance/1914
+
+ ❯ ac3-ktx2-color.test.ts (2 tests | 2 failed) 9ms
+   ❯ AC3 #1914.b34c61ab The chest's KTX2 files declare sRGB with BT.709 for color and linear with unspecified primaries for data, pass ktx validate --gltf-basisu, and the normal map decodes within the encoder's error (2)
+     × AC3 #1914.b34c61ab each of the chest's four .ktx2 files declares its map's transfer function and primaries in its data format descriptor and passes ktx validate --gltf-basisu, and the normal map's level 0 is within the receipt's PSNR of the baked PNG 7ms
+     × AC3 #1914.b34c61ab the planted normal-srgb encoder and the planted tool-defaults encode each fail the job naming the normal map, and keep nothing 0ms
+ ❯ ac1-chest-jobs.test.ts (2 tests | 2 failed) 5ms
+   ❯ AC1 #1914.44bd94e7 The treasure chest's jobs give uv1 without overlapping charts, a 1,024 px atlas with an ORM map, LODs at 1,600 and 500 triangles that keep uv1, and MikkTSpace tangents, and a rerun is a cache hit (2)
+     × AC1 #1914.44bd94e7 the chest's unwrap, bake, pack, simplify and tangents are done with those outputs, and each rerun is a cache hit on the same hashes 3ms
+     × AC1 #1914.44bd94e7 the planted drops-uv1 simplify, tangent-sign tangents and orm-swapped pack each fail their output check naming what is wrong, and keep nothing 0ms
+ ❯ ac2-generated-terms.test.ts (3 tests | 3 failed) 6ms
+   ❯ AC2 #1914.7b609d40 A generated asset's textures are never re-encoded without a decision when its provider's terms forbid altering identifiers it embeds (3)
+     × AC2 #1914.7b609d40 a PNG kept from a tool whose terms keep identifiers is held on one authority ask naming its hash and that tool before any encode process; deny refuses it with nothing run, and allow runs it once 4ms
+     × AC2 #1914.7b609d40 the same PNG made by a tool with no such terms, and a PNG no such tool made, are encoded with no ask 0ms
+     × AC2 #1914.7b609d40 (wrong program) a hub planted with job-reencode-no-ask encodes the kept PNG with no ask, and the held test fails on it 0ms
+ ❯ ac4-failed-chain.test.ts (2 tests | 2 failed) 5ms
+   ❯ AC4 #1914.88a0dbc9 In the chest's unwrap → bake → encode chain, a stub unwrap that flips one triangle leaves the bake and the encode BLOCKED on it with no bake or encode process, and a runner that feeds the bake the unwrap's last stored output fails naming its hash (2)
+     × AC4 #1914.88a0dbc9 with the flip-one unwrap, the bake and the encode are both BLOCKED with no ask, naming the unwrap job, its chart and the flipped triangle, and the spawn log holds 0 bake and 0 encode processes 4ms
+     × AC4 #1914.88a0dbc9 a hub planted with job-chain-last-output feeds the bake the flip-one unwrap's earlier stored mesh, runs the bake, and the bake fails job.chain naming the mesh input and that output's hash, keeping nothing 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 9 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-chest-jobs.test.ts > AC1 #1914.44bd94e7 The treasure chest's jobs give uv1 without overlapping charts, a 1,024 px atlas with an ORM map, LODs at 1,600 and 500 triangles that keep uv1, and MikkTSpace tangents, and a rerun is a cache hit > AC1 #1914.44bd94e7 the chest's unwrap, bake, pack, simplify and tangents are done with those outputs, and each rerun is a cache hit on the same hashes
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac1-chest-jobs.test.ts:17:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/9]⎯
+
+ FAIL  ac1-chest-jobs.test.ts > AC1 #1914.44bd94e7 The treasure chest's jobs give uv1 without overlapping charts, a 1,024 px atlas with an ORM map, LODs at 1,600 and 500 triangles that keep uv1, and MikkTSpace tangents, and a rerun is a cache hit > AC1 #1914.44bd94e7 the planted drops-uv1 simplify, tangent-sign tangents and orm-swapped pack each fail their output check naming what is wrong, and keep nothing
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac1-chest-jobs.test.ts:79:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/9]⎯
+
+ FAIL  ac2-generated-terms.test.ts > AC2 #1914.7b609d40 A generated asset's textures are never re-encoded without a decision when its provider's terms forbid altering identifiers it embeds > AC2 #1914.7b609d40 a PNG kept from a tool whose terms keep identifiers is held on one authority ask naming its hash and that tool before any encode process; deny refuses it with nothing run, and allow runs it once
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac2-generated-terms.test.ts:60:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/9]⎯
+
+ FAIL  ac2-generated-terms.test.ts > AC2 #1914.7b609d40 A generated asset's textures are never re-encoded without a decision when its provider's terms forbid altering identifiers it embeds > AC2 #1914.7b609d40 the same PNG made by a tool with no such terms, and a PNG no such tool made, are encoded with no ask
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac2-generated-terms.test.ts:67:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/9]⎯
+
+ FAIL  ac2-generated-terms.test.ts > AC2 #1914.7b609d40 A generated asset's textures are never re-encoded without a decision when its provider's terms forbid altering identifiers it embeds > AC2 #1914.7b609d40 (wrong program) a hub planted with job-reencode-no-ask encodes the kept PNG with no ask, and the held test fails on it
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac2-generated-terms.test.ts:83:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/9]⎯
+
+ FAIL  ac3-ktx2-color.test.ts > AC3 #1914.b34c61ab The chest's KTX2 files declare sRGB with BT.709 for color and linear with unspecified primaries for data, pass ktx validate --gltf-basisu, and the normal map decodes within the encoder's error > AC3 #1914.b34c61ab each of the chest's four .ktx2 files declares its map's transfer function and primaries in its data format descriptor and passes ktx validate --gltf-basisu, and the normal map's level 0 is within the receipt's PSNR of the baked PNG
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac3-ktx2-color.test.ts:12:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/9]⎯
+
+ FAIL  ac3-ktx2-color.test.ts > AC3 #1914.b34c61ab The chest's KTX2 files declare sRGB with BT.709 for color and linear with unspecified primaries for data, pass ktx validate --gltf-basisu, and the normal map decodes within the encoder's error > AC3 #1914.b34c61ab the planted normal-srgb encoder and the planted tool-defaults encode each fail the job naming the normal map, and keep nothing
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac3-ktx2-color.test.ts:44:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/9]⎯
+
+ FAIL  ac4-failed-chain.test.ts > AC4 #1914.88a0dbc9 In the chest's unwrap → bake → encode chain, a stub unwrap that flips one triangle leaves the bake and the encode BLOCKED on it with no bake or encode process, and a runner that feeds the bake the unwrap's last stored output fails naming its hash > AC4 #1914.88a0dbc9 with the flip-one unwrap, the bake and the encode are both BLOCKED with no ask, naming the unwrap job, its chart and the flipped triangle, and the spawn log holds 0 bake and 0 encode processes
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac4-failed-chain.test.ts:18:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/9]⎯
+
+ FAIL  ac4-failed-chain.test.ts > AC4 #1914.88a0dbc9 In the chest's unwrap → bake → encode chain, a stub unwrap that flips one triangle leaves the bake and the encode BLOCKED on it with no bake or encode process, and a runner that feeds the bake the unwrap's last stored output fails naming its hash > AC4 #1914.88a0dbc9 a hub planted with job-chain-last-output feeds the bake the flip-one unwrap's earlier stored mesh, runs the bake, and the bake fails job.chain naming the mesh input and that output's hash, keeping nothing
+Error: packages/jobs/engine is missing (no deepbuild.json there), so no plug-in registers simplify, tangents, pack or texture.encode, their tools or their checks
+ ❯ withWorld helpers.ts:216:58
+
+ ❯ ac4-failed-chain.test.ts:53:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/9]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  9 failed (9)
+   Start at  10:03:47
+   Duration  2.55s (transform 64%, import 34%, tests 1%, worker 1%)
+
+    Isolate  4 workers spawned · ~143ms startup each (spawn + environment, per file)
+             at least ~429ms faster with isolate: false — reuses workers across files instead of one per file
+
+exit 1

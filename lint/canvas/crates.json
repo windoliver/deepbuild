@@ -30,7 +30,6 @@
   "typenum": { "version": "1.20.1", "class": "no float math", "why": "Type-level integers for generic-array; resolved at compile time." },
   "hybrid-array": { "version": "0.4.15", "class": "no float math", "why": "Fixed-size arrays typed by length, for sha2 0.11's blocks and digest outputs (#4394); no computation." },
   "const-oid": { "version": "0.10.2", "class": "no float math", "why": "Object identifier constants digest 0.11's oid feature names; no computation. cargo metadata, which the lint reads, resolves features across the workspace, where rsa and ed25519-dalek turn on digest 0.11's oid, mac, rand_core and zeroize; a deep-text build alone compiles none of it (#4394)." },
-  "subtle": { "version": "2.6.1", "class": "no float math", "why": "Constant-time equality for digest outputs; integer code only." },
   "cpufeatures": { "versions": ["0.2.17", "0.3.1"], "class": "no float math", "why": "Detects CPU features once so sha2 picks an accelerated path; every path gives the digest SHA-2 specifies, so the choice never reaches a check." },
   "libc": { "version": "0.2.191", "class": "no float math", "why": "The FFI bindings cpufeatures reads the feature flags through; nothing a check reads." },
   "cfg-if": { "version": "1.0.5", "class": "no float math", "why": "A compile-time cfg macro sha2 and cpufeatures use; no code of its own at run time." },

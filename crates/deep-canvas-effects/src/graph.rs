@@ -524,6 +524,7 @@ pub struct Operator {
     /// A compute operator's instances outputs (#484).
     pub instances: BTreeMap<String, InstancesOut>,
     pub blend: Blend,
+    pub blended: BTreeSet<String>,
     pub declared: Option<Class>,
     pub fallback: Fallback,
     /// ns per pixel (material, pass) or per element (compute).
@@ -1095,6 +1096,8 @@ fn input(name: &str, v: &Value, issues: &mut Vec<Issue>) -> Option<Input> {
     })
 }
 
+mod blend;
+pub use blend::{blend_in, frame_color};
 mod read;
 pub use read::*;
 mod uses;
