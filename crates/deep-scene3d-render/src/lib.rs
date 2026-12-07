@@ -8363,12 +8363,8 @@ impl Renderer {
     }
 }
 
-pub(crate) fn read_half(
-    device: &Device,
-    texture: &wgpu::Texture,
-    size: [u32; 2],
-) -> Option<Vec<u8>> {
-    let half = read_texture(device, texture, size, 8)?;
+pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    let half = read_texture(device, t, size, 8)?;
     Some(
         half.as_chunks::<2>()
             .0
