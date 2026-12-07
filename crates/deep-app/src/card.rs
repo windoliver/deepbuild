@@ -32,6 +32,7 @@ mod look;
 pub(crate) use look::look;
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
+mod page_card;
 mod sync_diff;
 use sync_diff::sync_diff;
 
@@ -937,11 +938,21 @@ impl Card {
                 }))
                 .into_any_element();
         }
+        let key = matches!(row, Row::Undo).then(|| {
+            let key: SharedString = crate::actions::glyphs(UNDO_KEY).into();
+            crate::views::observed("card-undo-key")
+                .role(Role::Label)
+                .aria_label(key.clone())
+                .typed(sizes().small)
+                .text_color(chrome.ink_secondary)
+                .child(key)
+        });
         control(id, kind, label, chrome)
             .when_some(state, |control, state| control.aria_value(state))
             .border(sizes().ring)
             .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
             .when(focused, |control| control.aria_active_descendant())
+            .children(key)
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |card, down, window, cx| card.pressing(target, down, window, cx)),
@@ -976,7 +987,8 @@ impl Render for Card {
         self.drawn = self.controller.as_ref().map(Controller::state_name);
         // The card keeps the keyboard while it shows: focus anything else took, it takes back at its next frame, until
         // you move the keyboard off it yourself (#1462).
-        if !self.focus.is_focused(window) && !LET_GO.with(std::cell::Cell::get) {
+        let reclaims = crate::plain::planted("card-reclaims-focus");
+        if !self.focus.is_focused(window) && (reclaims || !LET_GO.with(std::cell::Cell::get)) {
             window.focus(&self.focus, cx);
         }
         FOCUS.with(|focus| *focus.borrow_mut() = Some(self.focus.clone()));
@@ -1146,155 +1158,6 @@ impl Render for Card {
                     )
                     .child(measure),
             )
-            .into_any_element()
-    }
-}
-
-impl Card {
-    /// The card on its ask's page (#1808): the rows above its last block scroll inside the lane, and its last block (its
-    /// options and their count, its default, what it's saved as and what a press was told) stays in view under them, so
-    /// every card fits its page and can arm. It arms once its end was shown and every option was.
-    fn page_card(&mut self, chrome: &Chrome, cx: &mut Context<Self>) -> AnyElement {
-        let (above, last) = self
-            .controller
-            .as_ref()
-            .map(Controller::page_parts)
-            .unwrap_or_default();
-        let above: Vec<AnyElement> = above
-            .iter()
-            .enumerate()
-            .map(|(index, row)| self.row(index, row, chrome, cx))
-            .collect();
-        let after = above.len();
-        let mut last: Vec<AnyElement> = last
-            .iter()
-            .enumerate()
-            .map(|(index, row)| self.row(after + index, row, chrome, cx))
-            .collect();
-        last.extend(self.failed.clone().map(|line| {
-            crate::views::observed("card-failed")
-                .role(Role::Label)
-                .aria_label(line.clone())
-                .typed(sizes().small)
-                .child(line)
-                .into_any_element()
-        }));
-        let card = cx.entity().downgrade();
-        let (rows, held) = (self.rows.clone(), self.last.clone());
-        let measure = canvas(
-            move |bounds, window, cx| {
-                // The card and the box share the page (#1461); a last block cut off at the card's foot isn't all in
-                // view, so the card doesn't fit (#1808).
-                let below = BOX_TALL.with(std::cell::Cell::get);
-                let cut = held.get().is_some_and(|last| {
-                    f32::from(last.bottom()) > f32::from(bounds.bottom()) + 0.5
-                });
-                let size = [
-                    f32::from(bounds.size.width).ceil() as i64,
-                    if cut {
-                        i64::MAX / 4
-                    } else {
-                        f32::from(bounds.size.height).ceil() as i64 + below
-                    },
-                ];
-                // Its end is shown when its rows all fit, or are scrolled to their end.
-                let most = f32::from(rows.max_offset().y);
-                let shown = most <= 0.5 || -f32::from(rows.offset().y) >= most - 0.5;
-                let now = crate::views::now();
-                let changed = card
-                    .update(cx, |card, _| {
-                        let heard = |c: &&mut Controller| !look::resize_unheard(c, window);
-                        let Some(controller) = card.controller.as_mut().filter(heard) else {
-                            return false;
-                        };
-                        let was = (controller.state_name(), controller.lines());
-                        controller.measured_on_page(size, now);
-                        controller.end_shown(shown, now);
-                        was != (controller.state_name(), controller.lines())
-                    })
-                    .unwrap_or(false);
-                // A frame can't redraw what it's drawing: the next one shows what changed.
-                if changed {
-                    let card = card.clone();
-                    cx.defer(move |cx| {
-                        card.update(cx, |_, cx| cx.notify()).ok();
-                    });
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .size_full();
-        let held = self.last.clone();
-        div()
-            .relative()
-            .w_full()
-            .flex_initial()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .child(
-                // In the page's lane, as wide as it, drawn on the page with no fill or box of its own (#1453 rule 7).
-                crate::views::observed(CARD_ID)
-                    .role(Role::Group)
-                    .when_some(self.controller.as_ref(), |card, controller| {
-                        card.aria_value(controller.state_name())
-                    })
-                    .track_focus(&self.focus)
-                    .on_key_down(cx.listener(|card, event: &KeyDownEvent, window, cx| {
-                        card.key_down(event, window, cx)
-                    }))
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|_, _, _, _| LET_GO.with(|l| l.set(false))),
-                    )
-                    .occlude()
-                    .w_full()
-                    .flex_initial()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .gap(sizes().space(0))
-                    .child(
-                        div()
-                            .id("card-rows")
-                            .w_full()
-                            .flex_initial()
-                            .min_h_0()
-                            .flex()
-                            .flex_col()
-                            .gap(sizes().space(0))
-                            .overflow_y_scroll()
-                            .track_scroll(&self.rows)
-                            .children(above),
-                    )
-                    .child(
-                        div()
-                            .relative()
-                            .w_full()
-                            .flex_none()
-                            .flex()
-                            .flex_col()
-                            .gap(sizes().space(0))
-                            .child(
-                                canvas(move |bounds, _, _| held.set(Some(bounds)), |_, _, _, _| {})
-                                    .absolute()
-                                    .size_full(),
-                            )
-                            .children(last),
-                    )
-                    // #1461's planted card draws a text field of its own above the box.
-                    .when(crate::plain::planted("card-field-and-box"), |card| {
-                        card.child(
-                            crate::views::observed("card-words")
-                                .role(Role::TextInput)
-                                .aria_label("Your words") // copy-exception: planted wrong program
-                                .h(sizes().space(5))
-                                .w_full(),
-                        )
-                    }),
-            )
-            .child(measure)
             .into_any_element()
     }
 }
@@ -1470,6 +1333,7 @@ impl Card {
 
 /// The id every element of a presented card draws under.
 pub const CARD_ID: &str = "question-card";
+const UNDO_KEY: &str = "cmd-z";
 
 /// Where the keyboard starts on a presented card (#1462): the option its default would apply (No on an approval), else
 /// the recommended one, else the first.
