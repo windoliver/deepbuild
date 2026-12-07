@@ -90,6 +90,53 @@
       }
     ]
   },
+  "nav.graph@3": {
+    "program": "8b48484b136cae74b6b6e872d22c3535f38e67d095d79703728fa7f7a33ca6da",
+    "twins": [
+      {
+        "asset": "6fbf4373919d864abe3f6b1ac752222eee1b4e776d721c7fab7f1dea1be911a3",
+        "valid": false,
+        "offset": 312
+      },
+      {
+        "asset": "130d30f6655d23f0ee1efab4aec80988b736dbbffb1cb6bf7a86b40a84b259ca",
+        "valid": false,
+        "offset": 68
+      },
+      {
+        "asset": "d94ee7b7af3bb1642660217b7a1e38dc17bdfc6ce8b1930468682754b7451c6b",
+        "valid": false,
+        "offset": 140
+      },
+      {
+        "asset": "8dc071b617ddb034793f84af65e701bd0a272d079c845259393a818bd975b5dd",
+        "valid": false,
+        "offset": 144
+      },
+      {
+        "asset": "b217d29ad7d892e84977f8436435e75ae2e12f9efeba7422b9bce16cc737258a",
+        "valid": false,
+        "offset": 196
+      },
+      {
+        "asset": "e55121f746f5f4fc285846dac40f79dfdbe744aaf5332a5d47bfa302ac32ce13",
+        "valid": false,
+        "offset": 373
+      },
+      {
+        "asset": "54d4a89680d290a89f645bb71da80d0378c8d5e22162853f5478c25b7fbde7d9",
+        "valid": false,
+        "offset": 396
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "519e95177e957a37c348adc90acc7556580b47571b2577accacb4bc522b3b506",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
   "pages@1": {
     "program": "a9db9ac7e18feafbb4daa721d7d88cfdf1eea72367634b3518784ea27ef704ef",
     "twins": [
