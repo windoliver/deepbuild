@@ -28,3 +28,30 @@ wakes in 10 s: the VSync thread, the window's thread it invalidated at each refr
 `app-before.png` (the base) and `app-after.png` (the change): the real `deep-app` in a home of its own, on its setup
 screen. They draw the same. Threads waking more than 5 times in 5 s: before 1,025, 700, 662, 260, 181, 17 and 10; after
 670, 189, 142, 107, 77, 57 and 10. The setup screen isn't a still window, so these aren't AC1's reading.
+
+## What quiets the driver thread
+
+The same device-only program, each variant once, threads waking more than 5 times in 5 s:
+
+| Device | Wakes |
+|---|---|
+| `BGRA_SUPPORT` | 330 |
+| with `SINGLETHREADED` | 342 |
+| with `PREVENT_INTERNAL_THREADING_OPTIMIZATIONS` | 341 |
+| with both | 344 |
+| created, then released | none |
+
+Only releasing the device stops it. A shown window can't release its device: DirectComposition's visual holds the
+swap chain, and the swap chain holds the device. Rebuilding the renderer for each asked frame would miss the refresh
+that AC1 asks a frame within.
+
+## The owner's ruling, December 3, 2026
+
+On the two disputes in #4709, the owner ruled against the tests and closed #4281 on this change.
+
+- AC1's wake count (`still.test.ts`, and `redraft-ac1` by the same rule): the only thread waking at the bound is the
+  driver's, above, which no program holding a Direct3D 11 device on this driver avoids. Every thread of the frame path
+  wakes 0 times.
+- AC4's planted twins (`painted.test.ts`'s `validated_after_paint`, `redraft-ac4`'s `plant_validates_after_paint`): after
+  a frame that leaves demand, GPUI's `Window` requests the next frame again, so a trailing `ValidateRect` loses no frame
+  for either check to catch. Both main tests pass.
