@@ -246,6 +246,15 @@ impl Limiter {
         }
     }
 
+    pub fn never_cuts(&self, loudest: f64) -> bool {
+        let spread = self
+            .phases
+            .iter()
+            .map(|taps| taps.iter().map(|t| t.abs()).sum::<f64>())
+            .fold(1.0, f64::max);
+        loudest * spread * 1.01 <= self.ceiling
+    }
+
     /// The peak around sample k = n − 7: the sample and the points between k − 1 and k, read
     /// from the history x[k − 8 ..= k + 7].
     fn peak(&self) -> f64 {
