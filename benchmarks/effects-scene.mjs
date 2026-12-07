@@ -20,7 +20,7 @@ export function sceneDoc({ title, budgetClass, size, boxes, segments }) {
   for (let i = 0; i < boxes; i++) {
     const paint = { fill: { role: 'accent' } };
     items[`box-${i}`] = { id: `box-${i}`, kind: segments ? 'ball@1' : 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
-      params: segments ? { tessellation: 'uv', radius: 0.5, segments, paint } : { size: [1, 1, 1], paint }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
+      params: segments ? { tessellation: 'uv', radius: 1, segments, paint } : { size: [1, 1, 1], paint }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
   }
   return { format: 1, profile: 'scene', title, description: `${title}: a #379 bench document.`, size, camera: 'cam',
     requires: { modules: { scene3d: '^1' } }, budget: { class: budgetClass }, transport: { span: '60s' }, items,
