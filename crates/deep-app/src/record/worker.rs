@@ -32,6 +32,7 @@ pub(super) struct Hub {
     pub(super) owed: bool,
     pub(super) up: bool,
     pub(super) silent: bool,
+    keeps: crate::kinds::Keeps,
     steps: Receiver<Step>,
     asks: Sender<Ask>,
     inline: Option<Box<RecordReader>>,
@@ -82,6 +83,7 @@ impl Hub {
             owed: reader.owed,
             up: reader.client.is_some(),
             silent: false,
+            keeps: Default::default(),
             steps,
             asks,
             inline: None,
@@ -114,15 +116,22 @@ impl Hub {
                     self.view = *view;
                     self.owed = owed;
                     self.kept = Rc::default();
+                    self.keeps = Default::default();
                 }
-                Step::Folded(table, threads, kept) => {
+                Step::Folded(table, threads, mut kept) => {
                     self.view.table = table;
                     self.view.threads = threads;
+                    self.keeps = Default::default();
+                    for event in kept.iter().chain(self.kept.iter()) {
+                        self.keeps.keeps(event);
+                    }
+                    let since = self.kept.iter().filter(|event| self.keeps.keeps(event));
+                    kept.extend(since.cloned());
                     self.kept = Rc::new(kept);
                     self.owed = false;
                 }
                 Step::Event(event) => {
-                    if crate::kinds::kept(&event) {
+                    if self.owed || self.keeps.keeps(&event) {
                         Rc::make_mut(&mut self.kept).push(event.clone());
                     }
                     self.view.apply(event);

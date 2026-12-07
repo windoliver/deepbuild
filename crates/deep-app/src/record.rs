@@ -160,6 +160,7 @@ impl View {
     /// already reflect those events, so nothing else of the view takes them, and the notifier never sees them as new.
     fn fold_before(&mut self, client: &mut HubClient) -> Result<Vec<Value>, HubError> {
         let (mut after, mut kept) = (0, Vec::new());
+        let mut keeps = crate::kinds::Keeps::default();
         while after < self.log_pos {
             let page = client.call("events.read", json!({ "after": after, "limit": PAGE }))?;
             // The page's events are read where they are (#2661).
@@ -170,7 +171,7 @@ impl View {
                     return Ok(kept);
                 }
                 self.before(event);
-                if crate::kinds::kept(event) {
+                if keeps.keeps(event) {
                     kept.push(event.clone());
                 }
             }
@@ -999,7 +1000,7 @@ pub fn mark_read(id: &str) {
 }
 
 /// The record's events up to the one reader's `log_pos`, oldest first, for a view that needs its history: those the
-/// reader's fold kept ([`crate::kinds::kept`], #1578), or the record held in memory. Empty until the fold lands.
+/// reader's fold kept ([`crate::kinds::Keeps`], #1578), or the record held in memory. Empty until the fold lands.
 pub fn history() -> Vec<Value> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
         Some(Source::Hub(hub)) => hub.kept.to_vec(),
