@@ -1101,8 +1101,6 @@ pub struct Session {
     stamps: Vec<(u32, u32)>,
     changes: Vec<(u32, u32)>,
     log_floor: u32,
-    /// The frame counter's value when the check phases last ran.
-    checked: u64,
     queue: Queue,
 }
 
@@ -1192,7 +1190,6 @@ impl Session {
             stamps: Vec::new(),
             changes: Vec::new(),
             log_floor: u32::MAX,
-            checked: 0,
             queue: Queue::default(),
         }
     }
@@ -1578,7 +1575,6 @@ impl Session {
         let mut report = Report::default();
         self.frames += 1;
         let frame = self.frames;
-        self.checked = frame;
         let groups = self.loaded.as_ref().map_or(0, |l| l.groups.len());
         for g in 0..groups {
             let op = self.loaded.as_ref().expect("loaded").groups[g].op;
@@ -1695,7 +1691,6 @@ impl Session {
         let mut report = Report::default();
         self.frames += 1;
         let frame = self.frames;
-        self.checked = frame;
         let groups = self.loaded.as_ref().map_or(0, |l| l.groups.len());
         for g in 0..groups {
             let op = self.loaded.as_ref().expect("loaded").groups[g].op;
@@ -1945,7 +1940,6 @@ impl Session {
             hook(&scratch.look);
         }
         scratch.frames = 1;
-        scratch.checked = 1;
         let mut report = Report::default();
         let groups = scratch.loaded.as_ref().map_or(0, |l| l.groups.len());
         for g in 0..groups {
@@ -2640,11 +2634,9 @@ impl Session {
         let mut out = Vec::new();
         for g in &l.groups {
             let sop = &s.sealed.ops[g.op];
-            let check = is_check_phase(&sop.op.phase);
             for &n in &g.nodes {
                 let node = &l.nodes[n];
-                let at = if check { self.checked } else { self.frames };
-                let run = if node.visited == at {
+                let run = if node.visited == self.frames {
                     node.run
                 } else {
                     Run::Kept
