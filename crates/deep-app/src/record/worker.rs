@@ -3,7 +3,7 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
-use gpui_kit::AppContext as _;
+use deep_shell::ui::AppContext as _;
 use serde_json::Value;
 
 use super::{take_touched, RecordReader, Source, View, READER, TICK};
@@ -185,8 +185,8 @@ pub fn call_off<V: 'static>(
     view: &mut V,
     method: &'static str,
     params: Value,
-    cx: &mut gpui_kit::Context<V>,
-    then: impl FnOnce(&mut V, Option<Value>, &mut gpui_kit::Context<V>) + 'static,
+    cx: &mut deep_shell::ui::Context<V>,
+    then: impl FnOnce(&mut V, Option<Value>, &mut deep_shell::ui::Context<V>) + 'static,
 ) {
     let on_a_timer = matches!(method, "canvas.user" | "agents.read");
     let call = route(method, !on_a_timer).filter(|_| crate::hub::local().is_none());
