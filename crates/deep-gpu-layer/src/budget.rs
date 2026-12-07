@@ -1015,8 +1015,29 @@ fn uniform(seed: i64, run: u64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::is_reference;
+    use super::{admitted, is_reference, parse};
+    use deep_canvas_scene3d::scene::Labels;
     use serde_json::json;
+
+    #[test]
+    fn the_linear_map_example_drawn_from_its_pack_is_admitted_for_its_frame_budget() {
+        let repo = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+        let look: serde_json::Value =
+            serde_json::from_str(include_str!("../../deep-canvas-marks/looks/clean.json"))
+                .expect("the clean look");
+        let args = parse(&json!({
+            "call": "frame_budget", "look": look, "writer": "agent:alpha",
+            "doc": format!("{repo}/packs/explain-1.0.0/examples/linear_map.json"),
+            "render": {"seconds": 1.0, "pixels": [640, 360]},
+            "packs": [
+                {"id": "deepbuild/explain", "dir": format!("{repo}/packs/explain-1.0.0")},
+                {"id": "deepbuild/verbs", "dir": format!("{repo}/packs/verbs-1.0.0")},
+            ],
+        }))
+        .expect("the call parses");
+        let admitted = admitted(&args, &mut Labels::new());
+        assert!(admitted.is_ok(), "{:?}", admitted.err());
+    }
 
     fn mac(model: &str, chip: &str, gib: u64) -> serde_json::Value {
         json!({ "model": model, "chip": chip, "memoryBytes": gib << 30, "power": "ac",
