@@ -1341,3 +1341,12 @@ const redrafted4688b3 = [
 ];
 Object.assign(redrafted, Object.fromEntries(redrafted4688b3));
 byHand.push(...redrafted4688b3.map(([path]) => path).filter((path) => path.endsWith('.test.ts') && !byHand.includes(path)));
+const redrafted4688b1 = [
+  ['103-redraft-1830/budgets.test.ts', '103'], ['124-redraft-1830/ac5-budgets.live.test.ts', '124'], ['142/ac6-budgets.test.ts', '142'], ['142/helpers.ts', '142'],
+  ['148-redraft-1830/budgets.test.ts', '148'], ['152/ac5-budgets.test.mjs', '152'], ['152/helpers.mjs', '152'], ['155/budgets.test.ts', '155'], ['157/budgets.test.ts', '157'],
+  ['161/ac4-measured.test.ts', '161'], ['161/ac6-timed.test.ts', '161'], ['161/helpers.ts', '161'], ['162/budgets.test.ts', '162'], ['164/ac11-budgets.test.ts', '164'],
+  ['166-redraft-1830/budgets.test.ts', '166'], ['169/budgets.test.ts', '169'], ['172/budgets.test.ts', '172'], ['172/images.test.ts', '172'], ['172/helpers.ts', '172'],
+].map(([path, n]) => [`tests/acceptance/${path}`, `tests/acceptance/${n}-redraft-4688/`]);
+Object.assign(redrafted, Object.fromEntries(redrafted4688b1));
+byHand.push(...redrafted4688b1.map(([path]) => path).filter((path) => /\.test\.[cm]?[jt]s$/.test(path) && !byHand.includes(path)));
+
