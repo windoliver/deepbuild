@@ -113,3 +113,27 @@ A TLA+ model of two memory bounds (#4579), with each behavior moving one of them
 ```
 
 `TLC-RUN.txt` holds one run of each config.
+
+# GpuPipelineAndPacing
+
+A TLA+ model of three waits on the GPU's pacing (#4576), with each behavior moving one of them:
+
+- The see-through fragment count (`crates/deep-scene3d-render/src/oit.rs`, `Oit::check`). Up to 6 frames are submitted, the GPU finishes them in order, and after each the CPU checks the count. A frame copies its count into one of 3 readback buffers, the first one not being mapped; the check maps it and reads every mapped one the GPU has finished, without waiting. `NoSyncGpuDrainInLiveFrame`: no check waits for the GPU to finish. `NoCopyIntoMappingRead`: no frame copies into a buffer still being mapped.
+- The wait for a free slot (`crates/deep-gpu/src/view.rs`, `View::wait_free`). The render side takes one of 3 slots per render; the UI side frees them. With none free, the render side sleeps on a condition variable that each freeing move signals. `ZeroBusySpinSlotWait`: the render side never wakes while no slot is free. `NoSleepPastFreeSlot`: it never sleeps on while a slot is free.
+- A still 3D view (#3516). Refreshes tick from 0 to 5 and the document holds until 4. `ZeroStillViewGpuBurn`: no refresh draws before the document's `valid_until`.
+
+`GpuPipelineAndPacing.cfg` is the design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `sync-drain` | the check waits for every submitted frame, as main's did | `NoSyncGpuDrainInLiveFrame` |
+| `one-read` | one readback buffer, copied into each frame | `NoCopyIntoMappingRead` |
+| `sleep-poll` | the render side sleeps a tick and checks again, as main's did | `ZeroBusySpinSlotWait` |
+| `no-notify` | a freeing move signals no one | `NoSleepPastFreeSlot` |
+| `still-repaint` | the view draws at each refresh | `ZeroStillViewGpuBurn` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config GpuPipelineAndPacing.cfg GpuPipelineAndPacing.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.

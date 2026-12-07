@@ -24,6 +24,7 @@ pub struct Counts {
     index_buffers: AtomicU64,
     command_buffers: AtomicU64,
     compile_ns: AtomicU64,
+    blocking_polls: AtomicU64,
     /// #231: each compile, in order: what was made, by its label, and the nanoseconds it took.
     compiles: Mutex<Vec<(String, u64)>>,
 }
@@ -47,6 +48,8 @@ pub struct Reading {
     /// #231: the nanoseconds making shader modules and pipelines took: the device's compiles. A
     /// kept one is made once, so a second document's compiles take none.
     pub compile_ns: u64,
+    /// #4576: the device's polls that block until the GPU finishes work, bounded or not.
+    pub blocking_polls: u64,
 }
 
 impl Reading {
@@ -61,6 +64,7 @@ impl Reading {
             index_buffers: self.index_buffers - earlier.index_buffers,
             command_buffers: self.command_buffers - earlier.command_buffers,
             compile_ns: self.compile_ns - earlier.compile_ns,
+            blocking_polls: self.blocking_polls - earlier.blocking_polls,
         }
     }
 }
@@ -77,6 +81,7 @@ impl Counts {
             index_buffers: self.index_buffers.load(Ordering::Relaxed),
             command_buffers: self.command_buffers.load(Ordering::Relaxed),
             compile_ns: self.compile_ns.load(Ordering::Relaxed),
+            blocking_polls: self.blocking_polls.load(Ordering::Relaxed),
         }
     }
 }
@@ -291,6 +296,13 @@ impl Wgpu {
 
     pub fn counts(&self) -> &Counts {
         &self.counts
+    }
+
+    pub fn poll(&self, poll: wgpu::PollType) -> Result<wgpu::PollStatus, wgpu::PollError> {
+        if matches!(poll, wgpu::PollType::Wait { .. }) {
+            add(&self.counts.blocking_polls, 1);
+        }
+        self.raw.poll(poll)
     }
 
     pub fn create_bind_group(&self, desc: &wgpu::BindGroupDescriptor<'_>) -> wgpu::BindGroup {

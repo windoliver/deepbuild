@@ -7017,7 +7017,7 @@ impl Renderer {
             )),
             _ => None,
         };
-        let staging = resolve.as_ref().map(|_| self.oit.staging.clone());
+        let staging = resolve.as_ref().and_then(|_| self.oit.staging());
         // Transmissive parts over the opaque scene's copy (#428), and the see-through parts whose
         // material operators read it (#431).
         let glass_draws = self.clear_kind_draws(GLASS);
