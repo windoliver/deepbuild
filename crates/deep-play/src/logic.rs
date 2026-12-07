@@ -170,6 +170,9 @@ pub fn inline_logic(
     let Some(piece) = piece else {
         return Ok(BTreeMap::new());
     };
+    let spelled = piece_json(form)
+        .map(|p| deep_canvas::schedule::canonical(&p))
+        .unwrap_or_default();
     let entries: Vec<Entry> = track
         .iter()
         .filter(|e| e.get("present").is_none())
@@ -180,6 +183,7 @@ pub fn inline_logic(
                 json!({"code": "bad_input", "what": "track: each entry is {t, control, value}"}),
             )
         })?;
+    let track_json = Value::Array(entries.iter().map(Entry::to_json).collect()).to_string();
     let span = deep_canvas_media::doc::time(form, form.pointer("/transport/span"))
         .unwrap_or(0)
         .max(0);
@@ -292,7 +296,14 @@ pub fn inline_logic(
             .first()
             .map(|w| format!("{id}.{}", w.name));
         if let Some(a) = first.and_then(|f| arrays.get_mut(&f)) {
-            let ran = deep_logic::bake_key(&piece, i, &entries);
+            let ran = sha256_hex(
+                &[
+                    spelled.as_slice(),
+                    piece.items[i].hash.as_bytes(),
+                    track_json.as_bytes(),
+                ]
+                .concat(),
+            );
             let of = sha256_hex(format!("{id} {ran} {steps}").as_bytes());
             a["compares"] = json!(of);
             let list = list.iter().map(|(k, bytes, ms)| json!([k, bytes, ms]));
