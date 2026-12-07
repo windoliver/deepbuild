@@ -6,7 +6,7 @@ use crate::icons::{Unit, Units};
 use crate::image::ImagePick;
 use crate::look::Look3;
 use crate::scene::{Camera, Facing, Image, Layer3, Refused, Scene};
-use crate::spec::{p, Spec, G, S};
+use crate::spec::{item, p, Spec, G, S};
 
 pub const KIND: &str = "mark.bar@1";
 
@@ -63,8 +63,29 @@ pub(crate) fn spec() -> Spec {
             ),
         ],
         reads: None,
-        fixture: json!({}),
+        fixture: json!({
+            "tank": {"kind": "mark.box@1", "visible": false,
+                     "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}},
+            "units": item("instance@1", json!({"of": ["tank"],
+                "live": {"array": "army.live", "as": "bool"},
+                "gen": {"array": "army.gen", "as": "u32"},
+                "pos": {"array": "army.pos", "as": "f32"}})),
+            "it": item(KIND, json!({"anchor": "units", "fill": {"array": "army.hp", "as": "f64"}})),
+        }),
     }
+}
+
+pub(crate) fn fixture_arrays() -> Value {
+    let array = |ty: &str, values: Value| {
+        json!({"type": ty, "count": 2, "every": 1, "linear": false,
+            "steps": [{"step": 0, "changed": [[0, 2]], "values": [[0, values]]}]})
+    };
+    json!({
+        "army.live": array("bool", json!([true, true])),
+        "army.gen": array("i32", json!([0, 0])),
+        "army.pos": array("vec3", json!([[-1, 0, 0], [1, 0, 0]])),
+        "army.hp": array("f64", json!([1.0, 0.5])),
+    })
 }
 
 pub(crate) fn readers(id: &str, item: &Value) -> Vec<Reader> {
@@ -276,42 +297,15 @@ mod tests {
     use crate::frames::Frames;
     use crate::scene::Labels;
 
-    fn bar_over_two_units() -> Value {
-        let array = |ty: &str, values: Value| {
-            json!({"type": ty, "count": 2, "every": 1, "linear": false,
-                "steps": [{"step": 0, "changed": [[0, 2]], "values": [[0, values]]}]})
-        };
-        json!({
-            "format": 1, "profile": "figure", "title": "A bar over a damaged unit",
-            "description": "Two units of a logic-fed instancer, one at full health and one at half, with a health bar.",
-            "size": [480, 360], "camera": "cam", "requires": {"modules": {"scene3d": "^1"}},
-            "arrays": {
-                "army.live": array("bool", json!([true, true])),
-                "army.gen": array("i32", json!([0, 0])),
-                "army.pos": array("vec3", json!([[-1, 0, 0], [1, 0, 0]])),
-                "army.hp": array("f64", json!([1.0, 0.5])),
-            },
-            "items": {
-                "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0",
-                        "params": {"projection": "perspective", "position": [0, 3, 6], "target": [0, 0, 0], "fov": 40}},
-                "tank": {"id": "tank", "kind": "mark.box@1", "name": "Tank", "order": "a1", "visible": false,
-                         "params": {"size": [1, 1, 1], "paint": {"fill": {"role": "ink"}}}},
-                "units": {"id": "units", "kind": "instance@1", "name": "Units", "order": "a2",
-                          "params": {"of": ["tank"],
-                                     "live": {"array": "army.live", "as": "bool"},
-                                     "gen": {"array": "army.gen", "as": "u32"},
-                                     "pos": {"array": "army.pos", "as": "f32"}}},
-                "health": {"id": "health", "kind": KIND, "name": "Health", "order": "a3",
-                           "params": {"anchor": "units", "fill": {"array": "army.hp", "as": "f64"}}},
-            },
-        })
+    fn spec_fixture() -> Value {
+        crate::spec::row(&spec(), None)["fixture"]["document"].clone()
     }
 
     #[test]
-    fn a_bar_draws_over_the_damaged_unit_only() {
+    fn the_spec_fixture_draws_a_bar_over_the_damaged_unit_only() {
         let look = Look3::read(&json!({"roles": {"ink": "#202020", "health": "#2fbf5f"}})).unwrap();
         let mut labels = Labels::new();
-        let mut frames = Frames::new(&bar_over_two_units(), &look, &mut labels).unwrap();
+        let mut frames = Frames::new(&spec_fixture(), &look, &mut labels).unwrap();
         frames
             .at(0, [480, 360], &Default::default(), &mut labels)
             .unwrap();
@@ -320,14 +314,14 @@ mod tests {
             .map(|i| i.id.as_str())
             .collect();
         assert!(
-            drawn.contains(&"health#1"),
+            drawn.contains(&"it#1"),
             "a bar over the unit at half health: {drawn:?}"
         );
         assert!(
-            !drawn.contains(&"health#0"),
+            !drawn.contains(&"it#0"),
             "none over the unit at full health: {drawn:?}"
         );
-        let slots = reading(scene, "health").expect("the bar's reading");
+        let slots = reading(scene, "it").expect("the bar's reading");
         assert_eq!(slots[1]["fill_px"], json!(WIDTH_PX / 2.0));
     }
 
