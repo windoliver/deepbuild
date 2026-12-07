@@ -67,6 +67,7 @@ impl Run {
             through: self.through,
             module: self.module,
             acceleration: self.acceleration,
+            drops_both_ways: self.drops_both_ways,
             views: std::cell::RefCell::default(),
         }
     }
