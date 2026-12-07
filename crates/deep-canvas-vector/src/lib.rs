@@ -76,7 +76,7 @@ pub fn check(
                         r.code,
                         id,
                         format!("items/{id}/params/formula{}", r.path),
-                        r.found,
+                        *r.found,
                         &r.what,
                     ));
                     continue;
