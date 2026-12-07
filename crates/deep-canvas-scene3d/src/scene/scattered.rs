@@ -43,7 +43,7 @@ pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     compiled_once(map)
 }
 
-type CompiledOf = (Map<String, Value>, Arc<Program>);
+type CompiledOf = (deep_canvas::schedule::Key, Arc<Program>);
 
 thread_local! {
     static LAST_COMPILED: std::cell::RefCell<Option<CompiledOf>> =
@@ -51,9 +51,15 @@ thread_local! {
 }
 
 fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
+    let mut h = deep_canvas::schedule::Hasher::new("scene3d.compiled");
+    for (k, v) in map {
+        h.text(k);
+        fingerprint(&mut h, v);
+    }
+    let of = h.finish();
     let last = LAST_COMPILED.with_borrow(|last| {
         last.as_ref()
-            .filter(|(of, _)| of == map)
+            .filter(|(key, _)| *key == of)
             .map(|(_, program)| program.clone())
     });
     if let Some(program) = last {
@@ -63,8 +69,44 @@ fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
         code: r.code,
         path: r.path,
     })?);
-    LAST_COMPILED.set(Some((map.clone(), program.clone())));
+    LAST_COMPILED.set(Some((of, program.clone())));
     Ok(program)
+}
+
+fn fingerprint(h: &mut deep_canvas::schedule::Hasher, v: &Value) {
+    match v {
+        Value::Null => {
+            h.int(0);
+        }
+        Value::Bool(b) => {
+            h.int(1).int(i64::from(*b));
+        }
+        Value::Number(n) => {
+            match (n.as_i64(), n.as_u64()) {
+                (Some(i), _) => h.int(2).int(i),
+                (None, Some(u)) => h.int(3).bytes(&u.to_le_bytes()),
+                (None, None) => h
+                    .int(4)
+                    .bytes(&n.as_f64().unwrap_or(f64::NAN).to_bits().to_le_bytes()),
+            };
+        }
+        Value::String(s) => {
+            h.int(5).text(s);
+        }
+        Value::Array(a) => {
+            h.int(6).bytes(&a.len().to_le_bytes());
+            for x in a {
+                fingerprint(h, x);
+            }
+        }
+        Value::Object(o) => {
+            h.int(7).bytes(&o.len().to_le_bytes());
+            for (k, x) in o {
+                h.text(k);
+                fingerprint(h, x);
+            }
+        }
+    }
 }
 
 /// The document with each item hidden that a view-class control bound to its `visible` holds
