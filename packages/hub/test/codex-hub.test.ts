@@ -5,9 +5,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect } from 'vitest';
+import { it, makeHome } from './late-hub.js';
 import {
-  allEvents, answer, childEnv, FIXTURES, NODE, own, asksOf, begin, call, choice, cleanup, codexHook, control, Daemon, deep, doctor, editStopTimeout, finished, git, hookShown, hubWithSetup, inSlowLane, makeHome, MINUTE, newThread, ofSession, patch, rowOf, shown, SLOW_ASK, slowRepo, startHub, stopHub, tag, waitFor, PAST_FACTS, type Home, type Line, type Thread,
+  allEvents, answer, childEnv, FIXTURES, NODE, own, asksOf, begin, call, choice, cleanup, codexHook, control, Daemon, deep, doctor, editStopTimeout, finished, git, hookShown, hubWithSetup, inSlowLane, MINUTE, newThread, ofSession, patch, rowOf, shown, SLOW_ASK, slowRepo, startHub, stopHub, tag, waitFor, PAST_FACTS, type Home, type Line, type Thread,
 } from '../../../tests/acceptance/39/helpers.ts';
 
 afterEach(cleanup, 60_000);
