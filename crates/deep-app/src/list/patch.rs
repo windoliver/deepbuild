@@ -341,3 +341,41 @@ fn changes(was: &[Item], now: &[Item]) -> Vec<RowDelta> {
     );
     deltas
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+
+    use super::{patch, patched};
+    use crate::list::{build, read, Item};
+
+    fn whole(id: &str) -> Option<Item> {
+        crate::record::with_view(|view| {
+            let (asks, sessions) = read(view, 0);
+            build(&asks, &sessions).into_iter().find(|item| item.id() == id)
+        })
+        .flatten()
+    }
+
+    #[test]
+    fn an_ask_its_exception_released_is_patched_as_the_whole_list_reads_it() {
+        let key = format!("{:x}", Sha256::digest(b"asks.fold:s1"));
+        crate::record::install_local([
+            json!({"log_pos": 1, "kind": "ask.created", "id": "x1", "session": "s1", "writer": "core",
+                   "data": {"kind": "exception", "key": key}}),
+            json!({"log_pos": 2, "kind": "row.set", "writer": "core",
+                   "data": {"id": "ask:a1", "listed": true, "order": "1", "title": "Ship it?"}}),
+            json!({"log_pos": 3, "kind": "ask.created", "id": "a1", "session": "s1", "writer": "mcp:agent",
+                   "data": {"kind": "taste"}}),
+        ]);
+        patch(0);
+        let folded = patched("ask:a1");
+        assert_eq!(folded, whole("ask:a1"));
+        crate::record::feed(json!({"log_pos": 4, "kind": "ask.answered", "writer": "core", "subject": "ask:x1",
+                                   "data": {"answer": "together"}}));
+        patch(0);
+        assert_ne!(whole("ask:a1"), folded);
+        assert_eq!(patched("ask:a1"), whole("ask:a1"));
+    }
+}

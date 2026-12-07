@@ -880,6 +880,10 @@ impl Table {
         self.rows.ids().filter_map(|id| self.row_of(id)).collect()
     }
 
+    pub fn touch(&mut self, id: &str) {
+        self.rows.touch(id);
+    }
+
     pub fn listed_ids(&self) -> impl Iterator<Item = &str> {
         self.rows.ids()
     }

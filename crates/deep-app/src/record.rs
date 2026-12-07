@@ -385,6 +385,7 @@ impl View {
                     "queued"
                 };
                 row["status"] = json!(status);
+                self.table.touch(row["ask"].as_str().unwrap_or_default());
             }
         } else if kind == "default.undone"
             && event["writer"] == "core"
