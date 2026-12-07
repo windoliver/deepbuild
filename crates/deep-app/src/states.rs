@@ -220,6 +220,13 @@ pub fn moment(at: u64, now: u64) -> String {
     }
 }
 
+pub fn clock_if_tomorrow(at: u64, now: u64) -> Option<String> {
+    use chrono::{Local, TimeZone as _};
+    let local = |ms: u64| Local.timestamp_millis_opt(ms as i64).unwrap();
+    let (at, today) = (local(at), local(now).date_naive());
+    ((at.date_naive() - today).num_days() == 1).then(|| at.format("%H:%M").to_string())
+}
+
 /// A moment on another day by its weekday, Monday first (#2403): the table's words, never the platform's.
 const ON_WEEKDAY: [&str; 7] = [
     "states.on_mon",

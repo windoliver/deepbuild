@@ -205,6 +205,14 @@ fn time_of(time: crate::list::Time, now: u64) -> String {
     }
 }
 
+fn applies_in(at: u64, now: u64, keeps_least: impl Fn(&str) -> bool) -> String {
+    let whole = states::moment(at, now);
+    match states::clock_if_tomorrow(at, now) {
+        Some(clock) if !keeps_least(&whole) => clock,
+        _ => whole,
+    }
+}
+
 /// One slot of a list row (#1461): a node of its own, `<row id>:<slot>`, with the slot's bounds.
 fn row_slot(row: &str, slot: &str, name: String) -> ObservedElement<Stateful<Div>> {
     observed(ElementId::Name(format!("{row}:{slot}").into()))
@@ -490,17 +498,24 @@ impl RowDrawn {
         // so: an ask's title cut to a few characters would otherwise be fitted to room its slot doesn't have, and lose
         // its ellipsis.
         let slot_wide = |text: &str| wide(text, FontWeight::NORMAL).ceil();
+        let flag = row
+            .flag
+            .as_ref()
+            .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
+        let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
+        let mut least: String = title.chars().take(TITLE_LEAST).collect();
+        if title.chars().count() > TITLE_LEAST {
+            least.push('…');
+        }
+        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
+        let time = match (row.time, shape.width) {
+            (Some(crate::list::Time::At(at)), Some(width)) if ask => applies_in(at, now, |time| {
+                (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
+            }),
+            _ => time,
+        };
         let roomy = shape.width.map(|width| {
-            let flag = row
-                .flag
-                .as_ref()
-                .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
-            let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
-            let time = (s.space(1) + slot_wide(&time)).max(s.space(5));
-            let mut least: String = title.chars().take(TITLE_LEAST).collect();
-            if title.chars().count() > TITLE_LEAST {
-                least.push('…');
-            }
+            let time = time_slot(&time);
             // The title's slot is laid out at whole points too, so it gets the room's whole points: a list dragged to a
             // fractional width never fits a title to room its slot doesn't have.
             let timed = ask || (width - fixed - time).floor() >= wide(&least, weight);
@@ -1073,7 +1088,30 @@ fn mark_name(ask: bool, value: &str, entry: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{mark_name, states};
+    use super::{applies_in, mark_name, states};
+
+    #[test]
+    fn an_asks_row_drops_tomorrow_from_its_time_only_when_the_title_would_lose_its_least() {
+        let now = 1_799_993_000_000;
+        let tomorrow = now + 24 * 3_600_000;
+        let whole = states::moment(tomorrow, now);
+        let clock = states::moment(tomorrow - 24 * 3_600_000, now);
+        assert_ne!(whole, clock);
+        assert_eq!(applies_in(tomorrow, now, |_| true), whole);
+        assert_eq!(
+            applies_in(tomorrow, now, |time| time.len() <= clock.len()),
+            clock
+        );
+        let in_three_days = now + 3 * 24 * 3_600_000;
+        assert_eq!(
+            applies_in(in_three_days, now, |_| false),
+            states::moment(in_three_days, now)
+        );
+        assert_eq!(
+            applies_in(now + 60_000, now, |_| false),
+            states::moment(now + 60_000, now)
+        );
+    }
 
     #[test]
     fn only_an_open_asks_mark_says_needs_you() {
