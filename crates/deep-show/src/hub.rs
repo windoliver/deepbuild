@@ -407,8 +407,7 @@ pub enum Planted {
     SpanRoundsStart,
     /// #501: the GPU BLAKE3 joins each parent's two children in the wrong order.
     ChunkTreeWrongOrder,
-    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words with no term for where
-    /// it is, so no swap moves it.
+    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words, blind to its place.
     HashXorsWithoutPosition,
     /// #501: a range's timecode starts at the job's start label, not at its first frame's.
     RangeRestartsTimecode,
@@ -488,6 +487,7 @@ pub enum Planted {
     NormalsFromFaces,
     /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
+    RenderBackKeepsFirstRanks,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
     /// #1551: the window's display link keeps running while it is still.

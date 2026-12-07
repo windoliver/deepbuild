@@ -111,6 +111,8 @@ pub struct Renderer {
     /// Each solid's rank by ID (#421), ranked again each frame (#450); and which way the planted
     /// ties_by_submission submits this frame.
     pub(super) ties: crate::ties::Ties,
+    pub(super) spare_draws: Vec<(String, String, String, u32)>,
+    pub(super) draw_key: (String, Shape),
     pub(super) flip: bool,
     pub(super) tone_buffer: wgpu::Buffer,
     /// What each per-frame uniform last uploaded (#1903).

@@ -399,6 +399,7 @@ pub enum Planted {
     /// over each frame; a spot's lumens spread over its cone; status outlines tone mapped.
     WindingIgnoresDeterminant,
     TiesBySubmission,
+    TiesRankOnSetChange,
     SpotCountsCone,
     StatusBeforeToneMap,
     /// #418's: the bloom's lens dirt laid over the frame instead of multiplying its light.
@@ -942,6 +943,7 @@ impl Planted {
             "motifs_write_document" => Planted::MotifsWriteDocument,
             "winding_ignores_determinant" => Planted::WindingIgnoresDeterminant,
             "ties_by_submission" => Planted::TiesBySubmission,
+            "ties_rank_on_set_change" => Planted::TiesRankOnSetChange,
             "spot_counts_cone" => Planted::SpotCountsCone,
             "status_before_tone_map" => Planted::StatusBeforeToneMap,
             "dirt_overlay" => Planted::DirtOverlay,

@@ -299,18 +299,14 @@ impl Gpu3 {
     }
 
     /// The app's GPU, or `None` where there is none to draw 3D on; it evaluates with the sealed
-    /// build's fills. `count_untested` is #3507's planted count.
+    /// build's fills. `wrong` holds #3507's planted count and #1562's kept tie ranks.
     pub fn open(
         sealed: &deep_canvas::registry::Sealed,
         planted: Option<String>,
-        count_untested: bool,
+        wrong: Planted,
     ) -> Option<Gpu3> {
         let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
-        let wrong = Planted {
-            shaded_count_skips_depth_test: count_untested,
-            ..Planted::default()
-        };
         let renderer = Renderer::new(&device, wrong);
         let fx = Arc::new(Mutex::new(Effects::new(
             Default::default(),
@@ -778,7 +774,13 @@ impl crate::hub::Hub<'_> {
                 Gpu3::open(
                     &self.startup.sealed,
                     self.scenario.module_planted.clone(),
-                    self.scenario.planted == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
+                    Planted {
+                        shaded_count_skips_depth_test: self.scenario.planted
+                            == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
+                        ties_rank_on_set_change: self.scenario.planted
+                            == Some(crate::hub::Planted::RenderBackKeepsFirstRanks),
+                        ..Planted::default()
+                    },
                 )
             })
             .as_mut()
