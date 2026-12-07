@@ -1,8 +1,8 @@
 //! The first-party data layouts (canvas primitives: Logic: data layouts; #415): `nav.graph@1`,
-//! `nav.graph@2`, `nav.graph@3` (#271), `table.layout@1`, `fn.table@1`, `pages@1` and `streams@1` (#223, whose bytes
-//! the core reads), entries of the core's `data.layout@1` that this module fills. Each has its
-//! documented bytes, a validator under the one subset (as WebAssembly text; the engine assembles
-//! it), malformed twins it must refuse,
+//! `nav.graph@2`, `nav.graph@3` (#271), `static.shapes@1` (#272), `table.layout@1`, `fn.table@1`,
+//! `pages@1` and `streams@1` (#223, whose bytes the core reads), entries of the core's
+//! `data.layout@1` that this module fills. Each has its documented bytes, a validator under the
+//! one subset (as WebAssembly text; the engine assembles it), malformed twins it must refuse,
 //! fixtures it must admit, and a reading of an offset as the field it lies in, so a refusal names
 //! the field. A validator treats its asset as untrusted: every field that sizes or indexes another
 //! is checked against the bytes and counts it points into before anything is read through it.
@@ -121,6 +121,15 @@ pub fn first_party() -> Vec<Layout> {
             twins: || nav_twins(3),
             fixtures: || vec![nav_level(3)],
             field: |b, o| nav_field(b, o, 3),
+        },
+        Layout {
+            name: "static.shapes@1",
+            max_bytes: PACK_MAX_BYTES,
+            doc: SHAPES_DOC,
+            program: |_| static_shapes(),
+            twins: shapes_twins,
+            fixtures: || vec![shapes_bytes(&SHAPES_FIXTURE)],
+            field: shapes_field,
         },
         Layout {
             name: "pages@1",
@@ -586,6 +595,134 @@ fn nav_twins(version: u32) -> Vec<Vec<u8>> {
         out.push(b);
     }
     out
+}
+
+// ---- static.shapes@1
+
+const SHAPES_DOC: &str = "A world's static shapes (Asset job: navigate, with `shapes`), little-endian: magic `SHPS` at 0, version u32 = 1 at 4, source, the graph's sha256 of the world's static shapes, 32 bytes at 8, shape_count u32 at 40, exactly that many shapes of 76 bytes from 44. A shape: shapes[i].id, the static body's ID (`<body>/<n>` for a body's n-th of several shapes), 32 bytes of UTF-8 padded with zeros, not empty, strictly increasing byte by byte; shapes[i].kind u32 at +32 (0 box, 1 sphere, 2 capsule, 3 cylinder); shapes[i].pos 3 f32 at +36; shapes[i].rot, a quaternion x, y, z, w, 4 f32 at +48; shapes[i].sizes 3 f32 at +64 (a box's half extents; a sphere's radius, 0, 0; a capsule's or cylinder's half height, radius, 0); every float finite.";
+const SHAPE_BYTES: u32 = 76;
+const SHAPE_FLOATS: u32 = 10;
+
+fn static_shapes() -> String {
+    let mut b = String::new();
+    b += &fixed(
+        0,
+        4,
+        "i32.load",
+        "(i32.eq (local.get $v) (i32.const 0x53504853))",
+    );
+    b += &fixed(4, 4, "i32.load", "(i32.eq (local.get $v) (i32.const 1))");
+    b += &format!("    {}\n", need("(i32.const 8)", "(i32.const 32)"));
+    b += &fixed(40, 4, "i32.load", "(i32.const 1)");
+    let floats: String = (0..SHAPE_FLOATS)
+        .map(|k| {
+            let at = at_p(36 + 4 * k);
+            format!("      (if (i32.eqz (call $ok {at})) (then {}))\n", bad(&at))
+        })
+        .collect();
+    b += &format!(
+        "    (if (i64.ne (i64.add (i64.const 44) (i64.mul (i64.extend_i32_u (local.get $v)) (i64.const {SHAPE_BYTES}))) (i64.extend_i32_u (local.get $len)))
+      (then (return (i64.const 40))))
+    (local.set $c (local.get $v))
+    (local.set $p (i32.const 44))
+    (block $done (loop $shape
+      (br_if $done (i32.ge_u (local.get $i) (local.get $c)))
+      (if (i32.eqz (i32.load8_u {P})) (then {badp}))
+      (if (local.get $i)
+        (then
+          (local.set $k (i32.const 0))
+          (local.set $before (i32.const 0))
+          (block $compared (loop $byte
+            (br_if $compared (i32.ge_u (local.get $k) (i32.const 32)))
+            (local.set $x (i32.load8_u (i32.sub (i32.add (local.get $p) (local.get $k)) (i32.const {SHAPE_BYTES}))))
+            (local.set $y (i32.load8_u (i32.add (local.get $p) (local.get $k))))
+            (if (i32.ne (local.get $x) (local.get $y)) (then (local.set $before (i32.lt_u (local.get $x) (local.get $y))) (br $compared)))
+            (local.set $k (i32.add (local.get $k) (i32.const 1)))
+            (br $byte)))
+          (if (i32.eqz (local.get $before)) (then {badp}))))
+      (if (i32.gt_u (i32.load {kind}) (i32.const 3)) (then {badkind}))
+{floats}      (local.set $p {next})
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $shape)))
+",
+        badp = bad(P),
+        kind = at_p(32),
+        badkind = bad(&at_p(32)),
+        next = at_p(SHAPE_BYTES),
+    );
+    module(
+        "(local $v i32) (local $c i32) (local $p i32) (local $i i32) (local $k i32) (local $x i32) (local $y i32) (local $before i32)",
+        &b,
+    )
+}
+
+fn shapes_field(_: &[u8], off: u64) -> String {
+    match off {
+        0..=3 => "header.magic".into(),
+        4..=7 => "header.version".into(),
+        8..=39 => "header.source".into(),
+        40..=43 => "header.shape_count".into(),
+        _ => {
+            let (i, r) = (
+                (off - 44) / u64::from(SHAPE_BYTES),
+                (off - 44) % u64::from(SHAPE_BYTES),
+            );
+            let field = match r {
+                0..=31 => "id".to_string(),
+                32..=35 => "kind".to_string(),
+                36..=47 => format!("pos[{}]", (r - 36) / 4),
+                48..=63 => format!("rot[{}]", (r - 48) / 4),
+                _ => format!("sizes[{}]", (r - 64) / 4),
+            };
+            format!("shapes[{i}].{field}")
+        }
+    }
+}
+
+pub type StaticShape = (&'static str, u32, [f32; 3], [f32; 4], [f32; 3]);
+
+const SHAPES_FIXTURE: [StaticShape; 2] = [
+    (
+        "crate",
+        0,
+        [2.0, 0.5, 2.0],
+        [0.0, 0.6, 0.0, 0.8],
+        [0.5, 0.5, 0.5],
+    ),
+    (
+        "floor",
+        0,
+        [0.0, -0.5, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+        [6.0, 0.5, 6.0],
+    ),
+];
+
+pub fn shapes_bytes(shapes: &[StaticShape]) -> Vec<u8> {
+    let mut w = b"SHPS".to_vec();
+    w.extend(1u32.to_le_bytes());
+    w.extend([0u8; 32]);
+    w.extend((shapes.len() as u32).to_le_bytes());
+    for (id, kind, pos, rot, sizes) in shapes {
+        let mut name = [0u8; 32];
+        name[..id.len()].copy_from_slice(id.as_bytes());
+        w.extend(name);
+        w.extend(kind.to_le_bytes());
+        for v in pos.iter().chain(rot).chain(sizes) {
+            w.extend(v.to_le_bytes());
+        }
+    }
+    w
+}
+
+fn shapes_twins() -> Vec<Vec<u8>> {
+    let good = shapes_bytes(&SHAPES_FIXTURE);
+    let mut past = good.clone();
+    past[40..44].copy_from_slice(&3u32.to_le_bytes());
+    let mut kind = good.clone();
+    kind[44 + 32..44 + 36].copy_from_slice(&4u32.to_le_bytes());
+    let [a, b] = SHAPES_FIXTURE;
+    vec![past, kind, shapes_bytes(&[b, a])]
 }
 
 // ---- pages@1
