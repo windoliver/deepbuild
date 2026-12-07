@@ -483,13 +483,13 @@ impl View {
                 self.reallocate(slot)?;
             }
         }
-        let Some((slot, stale)) = lock(&self.ui.ring).begin(frame) else {
+        let Some((slot, _)) = lock(&self.ui.ring).begin(frame) else {
             return Ok(None);
         };
         self.held[slot] = std::mem::take(&mut self.hold_next);
         self.done_while_held[slot] = false;
         let size = self.config.size;
-        if stale || self.storage[slot].as_ref().is_none_or(|s| s.size() != size) {
+        if self.storage[slot].as_ref().is_none_or(|s| s.size() != size) {
             // A failed allocation gives its slot back (#1413): on a healthy device the next
             // frame tries again, and a lost device takes the reopen path at the next `recover`.
             if let Err(e) = self.reallocate(slot) {
