@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use crate::light::{self, Tie};
 use crate::still::Still;
 
+pub const EXR_READER: &str = "exr_reader";
+
 /// The items a builder reads (#1801): a tube's or a sweep's curve, a hull's item.
 const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
@@ -331,6 +333,12 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.entry(
+        "export.target@1",
+        "exr",
+        json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
+        "R6",
+    );
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),

@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set e894cd7dffb35ce0abcfed61667251e303fd48a94cd6ea966c13a8cf8e1d2eac; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set d78df4126b792197d47c3ff4c94e1ecb627395af315d326b3b5529ac8ac835cc; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set e894cd7dffb35ce0abcfed61667251e303fd48a94cd6ea966c13a8cf8e1d2eac)
+## Kinds (module set d78df4126b792197d47c3ff4c94e1ecb627395af315d326b3b5529ac8ac835cc)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -220,7 +220,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### export.target@1
 
-- lottie, pptx, video, png, dieline
+- lottie, pptx, video, png, dieline, exr
 
 ### gpu.function@1
 
