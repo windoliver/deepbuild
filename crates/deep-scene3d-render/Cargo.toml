@@ -211,3 +211,11 @@ path = "../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs"
 [[test]]
 name = "acceptance_3527_redraft_ac1b_two_node_loop"
 path = "../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc"
+path = "../../tests/acceptance/1562/prepare_alloc.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc_twin"
+path = "../../tests/acceptance/1562/prepare_alloc_twin.rs"
