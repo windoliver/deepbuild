@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times the playtest check with eight rules against the same check with none over 20 recorded runs of 14,400 steps, five runs after a warm-up, judged by judgeLimit on each run's idle cores with the one-minute load pinned above the cores", "timed": ["budget.test.ts"] }

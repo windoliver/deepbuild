@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds the release deep-gpu with cargo, then times the one-pass fixture's draw-and-finish p95 on the zero-copy path over five runs of 300 frames after a warm-up, judged by scripts/benchmark.mjs judgeLimit on each run's idle cores, with the one-minute load the judge reads pinned above the cores", "timed": ["budget.test.ts"] }

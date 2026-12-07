@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.mjs times about 2,600 deep-hook and deep-hook check processes from spawn to exit against a 2 ms and a 10 ms limit at p95 and reads the cores left idle over each run, so another suite sharing the machine would move both the times and the idle reading", "timed": ["budgets.test.mjs"] }

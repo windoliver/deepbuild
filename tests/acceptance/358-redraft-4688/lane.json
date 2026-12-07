@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: cost.test.mjs times gpui-shell's 443-node update through the release deep-panel-host and deep-app panel-bench, JIT off, worst P99 per run against the 4 ms per-update budget, judged by judgeLimit on each run's idle cores", "timed": ["cost.test.mjs"] }

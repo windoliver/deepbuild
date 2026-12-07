@@ -1,0 +1,14 @@
+{
+  "crates/deep-gpu-layer/src/view3d/parse.rs": [
+    {
+      "find": [
+        "        occlusion_off: match call[\"occlusion\"].as_str() {",
+        "            None => false,"
+      ],
+      "wrong": [
+        "        occlusion_off: match call[\"occlusion\"].as_str() {",
+        "            None => true,"
+      ]
+    }
+  ]
+}

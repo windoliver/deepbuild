@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: cost.test.ts builds the release deep-drive and times the gauge reading its footprint calls report, five runs judged by judgeLimit on the cores left idle over each run, with a planted one-minute load above the cores", "timed": ["cost.test.ts"] }
