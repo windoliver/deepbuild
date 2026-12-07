@@ -685,6 +685,8 @@ mod tests {
     use super::{fitted, held, lacks};
     use deep_gpu::counted::Reading;
     use deep_gpu::device::{Backend, Gpu};
+    use deep_shell::ui::{bounds, point, px, rgb, size, Hsla, Offscreen, Paint, Primitive};
+    use deep_shell::Band;
     use serde_json::{json, Value};
 
     /// A scene the view holds every module for, with `more` written over its fields.
@@ -805,6 +807,21 @@ mod tests {
         view.show(&sha);
         let room = [0, 1].map(|i| doc["size"][i].as_u64().expect("its size") as u32);
         let counted = || gpu.device().device.counts().read();
+        let device = gpu.device();
+        let mut shell = Offscreen::on(&device.device, &device.queue, room);
+        let atlas = deep_text::Atlas::new();
+        let whole = bounds(
+            point(px(0.), px(0.)),
+            size(px(room[0] as f32), px(room[1] as f32)),
+        );
+        let veil: Hsla = rgb(0x808080).into();
+        let veiled = Paint::Quad {
+            background: Hsla { a: 0.1, ..veil },
+            gradient: None,
+            border_color: veil,
+            border: Default::default(),
+            radii: Default::default(),
+        };
         let mut frames: Vec<Reading> = Vec::new();
         for k in 0..300u64 {
             let began = counted();
@@ -818,11 +835,23 @@ mod tests {
                 assert!(start.elapsed().as_secs() < 60, "frame {k} answered");
                 std::thread::yield_now();
             }
-            frames.push(counted().since(began));
             let told = super::lock(&view.told).clone();
             assert_eq!(told.reason, None, "frame {k} is drawn");
             assert_eq!(told.drawn, k + 1, "frame {k} has its own slot");
-            told.ui.expect("the view's side").retire();
+            let (shown, _) = (told.ui.expect("the view's side").latch())
+                .unwrap_or_else(|| panic!("frame {k} is ready to show"));
+            let surface = Paint::Surface {
+                id: shown.id(),
+                view: shown.view().clone(),
+            };
+            let scene = [surface, veiled.clone()].map(|paint| Primitive {
+                band: Band::Canvas,
+                bounds: whole,
+                clip: whole,
+                paint,
+            });
+            shell.render(&scene, 1., &atlas, rgb(0xFFFFFF).into());
+            frames.push(counted().since(began));
         }
         let rows: Vec<Value> = (frames.iter().enumerate())
             .map(|(k, m)| {
