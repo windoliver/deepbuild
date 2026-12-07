@@ -4,6 +4,7 @@ use std::sync::Arc;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_scene3d_render::Profiler;
 
 use super::{timings, Effects};
@@ -54,9 +55,10 @@ pub fn profiler(device: &Device) -> Option<Profiler> {
 
 pub fn pass_ms(device: &Device, p: &Profiler) -> BTreeMap<String, f64> {
     let mut p = p.lock().unwrap_or_else(|e| e.into_inner());
-    let mut enc = device.device.create_command_encoder(&Default::default());
-    p.resolve_queries(&mut enc);
-    device.queue.submit([enc.finish()]);
+    let wait = "audit::pass_ms";
+    resolve_after_passes(&device.device, &device.queue, wait, |enc| {
+        p.resolve_queries(enc)
+    });
     if p.end_frame().is_err() {
         return BTreeMap::new();
     }

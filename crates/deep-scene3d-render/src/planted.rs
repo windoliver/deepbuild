@@ -76,6 +76,7 @@ pub struct Planted {
     pub water: water::Planted,
     pub shafts: shafts::Planted,
     pub volumes: volumes::Planted,
+    pub data_volume: crate::data_volume::Planted,
     /// #421: opaque solids submitted in an order that turns over each frame, ties left to the
     /// depth test.
     pub ties_by_submission: bool,

@@ -16,6 +16,7 @@ pub struct ElementSnapshot {
     label: Option<String>,
     disabled: bool,
     checked: Option<bool>,
+    row_index: Option<usize>,
 }
 
 impl ElementSnapshot {
@@ -50,6 +51,10 @@ impl ElementSnapshot {
     pub fn checked(&self) -> Option<bool> {
         self.checked
     }
+
+    pub fn row_index(&self) -> Option<usize> {
+        self.row_index
+    }
 }
 
 pub fn snapshots(window: &Window) -> Vec<ElementSnapshot> {
@@ -69,6 +74,7 @@ pub fn snapshots(window: &Window) -> Vec<ElementSnapshot> {
                 checked: matches!(node.role, Some(Role::CheckBox | Role::Switch))
                     .then_some(node.selected)
                     .flatten(),
+                row_index: node.row_index,
             })
         })
         .collect()

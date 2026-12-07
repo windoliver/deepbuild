@@ -263,7 +263,7 @@ fn read_back(
     queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    deep_gpu::wait::forever(device).ok()?;
+    deep_gpu::wait::poll(device, "deep-shell window read-back").ok()?;
     let mut bgra: Vec<u8> = {
         let data = slice.get_mapped_range().ok()?;
         data.chunks_exact(row as usize)

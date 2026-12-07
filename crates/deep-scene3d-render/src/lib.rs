@@ -32,6 +32,7 @@ pub mod cull;
 #[cfg(target_arch = "wasm32")]
 mod cxx_new;
 mod cycle;
+pub mod data_volume;
 mod diag;
 pub mod dof;
 pub mod env;
@@ -154,6 +155,7 @@ const SHADER: &str = concat!(
     include_str!("grid.wgsl"),
     include_str!("shafts.wgsl"),
     include_str!("volumes.wgsl"),
+    include_str!("data_volume.wgsl"),
     include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
@@ -2467,6 +2469,7 @@ impl Renderer {
             shafter: None,
             shafting: false,
             volumer: None,
+            data_volumer: None,
             volumes_off: false,
             froxel_region: None,
             hidden_puffs: Vec::new(),
@@ -4312,16 +4315,6 @@ impl Renderer {
         at: &[([f64; 3], [f64; 3])],
     ) -> Option<Vec<[f64; 3]>> {
         self.grids.irradiance(device, at)
-    }
-
-    pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
-        if self.froxel_region.is_some() {
-            return self.volumer.as_ref()?.read_shafts(device);
-        }
-        self.shafter
-            .as_ref()
-            .filter(|_| self.shafting)?
-            .read(device)
     }
 
     /// The copy of the opaque scene that transmission and `backdrop` read (#431), as the last
@@ -7311,6 +7304,7 @@ impl Renderer {
             jobs.push((shafts::SHAFTS_PASS.into(), job));
         }
         jobs.extend(self.volume_job(device));
+        jobs.extend(self.data_volume_job(device));
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (
             self.dofing,

@@ -8,6 +8,7 @@ use std::time::Instant;
 use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::seam;
+use deep_gpu::stamps::Stamps;
 
 use crate::Planted;
 
@@ -266,31 +267,6 @@ fn map(device: &Device, buffer: &wgpu::Buffer) -> Vec<u8> {
     bytes
 }
 
-/// The begin and end ticks of a pass's timestamps, resolved in a submission of their own once
-/// the pass's has completed (as #379's tick does).
-fn ticks(device: &Device, query: &wgpu::QuerySet) -> (u64, u64) {
-    let buffer = |usage| {
-        device.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("pass_timing ticks"),
-            size: 16,
-            usage,
-            mapped_at_creation: false,
-        })
-    };
-    let resolve = buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC);
-    let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
-    let mut encoder = device.device.create_command_encoder(&Default::default());
-    encoder.resolve_query_set(query, 0..2, &resolve, 0);
-    encoder.copy_buffer_to_buffer(&resolve, 0, &read, 0, 16);
-    device.queue.submit([encoder.finish()]);
-    let b = map(device, &read);
-    let at = |i: usize| {
-        b.get(i..i + 8)
-            .map_or(0, |s| u64::from_le_bytes(s.try_into().unwrap_or([0; 8])))
-    };
-    (at(0), at(8))
-}
-
 /// Whether every texel of `bytes` is `texel`.
 fn all(bytes: &[u8], texel: [u8; 4]) -> bool {
     !bytes.is_empty() && bytes.chunks(4).all(|t| t == texel)
@@ -345,16 +321,13 @@ pub fn run(
         "pass_timing" => {
             let (granted, took) = path(device, "timestamps");
             let (bytes, timed) = if granted {
-                let query = device.device.create_query_set(&wgpu::QuerySetDescriptor {
-                    label: Some("pass_timing"),
-                    ty: wgpu::QueryType::Timestamp,
-                    count: 2,
-                });
+                let stamps = Stamps::new(&device.device, "pass_timing", 2);
                 let mut d = flat("pass_timing", "pass_timing pass");
-                d.timestamps = Some(&query);
+                d.timestamps = Some(&stamps.set);
                 let bytes = draw(device, lane, d);
-                let (begin, end) = ticks(device, &query);
-                (bytes, begin > 0 && end >= begin)
+                let ticks = stamps.read(&device.device, &device.queue, 2, "fixtures::ticks");
+                let written = ticks.is_some_and(|t| t[0] > 0 && t[1] >= t[0]);
+                (bytes, written)
             } else {
                 let started = Instant::now();
                 let bytes = draw(device, lane, flat("pass_timing", "pass_timing pass"));

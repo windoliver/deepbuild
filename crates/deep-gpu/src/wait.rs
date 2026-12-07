@@ -82,11 +82,6 @@ pub fn poll(device: &wgpu::Device, wait: &str) -> Result<(), Expired> {
     poll_for(device, None, wait)
 }
 
-pub fn forever(device: &wgpu::Device) -> Result<(), wgpu::PollError> {
-    crate::counted::count_wait(device);
-    device.poll(wgpu::PollType::wait_indefinitely()).map(drop)
-}
-
 pub fn poll_until(
     device: &wgpu::Device,
     sent: wgpu::SubmissionIndex,

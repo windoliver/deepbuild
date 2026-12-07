@@ -21,6 +21,7 @@ use crate::counted::CountedView as _;
 use crate::counted::Wgpu;
 use crate::degradations::Pipelined as _;
 use crate::device::Device;
+use crate::stamps::Stamps;
 
 /// The spans a frame can time apart.
 pub const MAX_SPANS: usize = 512;
@@ -67,9 +68,7 @@ struct Inner {
 struct Query {
     device: Wgpu,
     queue: wgpu::Queue,
-    set: wgpu::QuerySet,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
+    stamps: Stamps,
     layout: wgpu::BindGroupLayout,
     pipeline: wgpu::ComputePipeline,
     /// Where a mark writes the texel it read, so the read stays.
@@ -97,7 +96,6 @@ pub const MARK: &str = "
 impl Query {
     fn new(device: &Device, period_ns: f32) -> Query {
         let d = &device.device;
-        let count = 2 * MAX_SPANS as u32;
         let buffer = |label, size, usage| {
             d.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -168,21 +166,7 @@ impl Query {
             own: bind(d, &layout, &sink, &own),
             device: d.clone(),
             queue: (*device.queue).clone(),
-            set: d.create_query_set(&wgpu::QuerySetDescriptor {
-                label: Some("spans"),
-                ty: wgpu::QueryType::Timestamp,
-                count,
-            }),
-            resolve: buffer(
-                "span times",
-                u64::from(count) * 8,
-                wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
-            ),
-            read: buffer(
-                "span times read",
-                u64::from(count) * 8,
-                wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            ),
+            stamps: Stamps::new(d, "spans", 2 * MAX_SPANS as u32),
             layout,
             pipeline,
             sink,
@@ -197,7 +181,7 @@ impl Query {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("span mark"),
                 timestamp_writes: Some(wgpu::ComputePassTimestampWrites {
-                    query_set: &self.set,
+                    query_set: &self.stamps.set,
                     beginning_of_pass_write_index: start.then_some(index),
                     end_of_pass_write_index: (!start).then_some(index),
                 }),
@@ -288,31 +272,13 @@ impl Spans {
         if inner.n == 0 {
             return Some(Vec::new());
         }
-        let count = 2 * inner.n as u32;
-        let bytes = u64::from(count) * 8;
-        let mut encoder = q.device.create_command_encoder(&Default::default());
-        encoder.resolve_query_set(&q.set, 0..count, &q.resolve, 0);
-        encoder.copy_buffer_to_buffer(&q.resolve, 0, &q.read, 0, bytes);
-        q.queue.submit([encoder.finish()]);
-        let slice = q.read.slice(..bytes);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = crate::wait::poll(&q.device, "spans::spans_ms");
-        let spans: Option<Vec<[f64; 2]>> = slice.get_mapped_range().ok().map(|data| {
-            data.as_chunks::<16>()
-                .0
-                .iter()
-                .map(|t| {
-                    let tick = |b: &[u8]| u64::from_le_bytes(b.try_into().expect("8 bytes"));
-                    [tick(&t[..8]), tick(&t[8..])].map(|k| k as f64 * q.period_ns / 1e6)
-                })
-                .collect()
-        });
-        q.read.unmap();
-        let spans = spans?;
-        if spans.iter().any(|[a, b]| b < a) {
-            return None;
-        }
-        Some(spans)
+        let spans = q
+            .stamps
+            .spans(&q.device, &q.queue, inner.n as u32, "spans::spans_ms")?;
+        spans
+            .into_iter()
+            .map(|ticks| Some(ticks?.map(|k| k as f64 * q.period_ns / 1e6)))
+            .collect()
     }
 }
 
@@ -355,6 +321,7 @@ mod tests {
     use super::{done_with, union, Spans};
     use crate::counted::CountedView as _;
     use crate::device::{Backend, Device, Gpu};
+    use crate::stamps::Stamps;
 
     /// Spans that overlap count once, and a gap between two counts in neither.
     #[test]
@@ -457,28 +424,11 @@ mod tests {
     }
 
     /// A pass's own two timestamps in ms, read once its work is done.
-    fn own(dev: &Device, query: &wgpu::QuerySet) -> [f64; 2] {
-        let d = &dev.device;
-        let buffer = |usage| {
-            d.create_buffer(&wgpu::BufferDescriptor {
-                label: None,
-                size: 16,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
-        let resolve = buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC);
-        let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
-        let mut encoder = d.create_command_encoder(&Default::default());
-        encoder.resolve_query_set(query, 0..2, &resolve, 0);
-        encoder.copy_buffer_to_buffer(&resolve, 0, &read, 0, 16);
-        dev.queue.submit([encoder.finish()]);
-        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = crate::wait::poll(d, "spans::own");
-        let data = read.slice(..).get_mapped_range().expect("mapped");
-        let tick = |b: &[u8]| u64::from_le_bytes(b.try_into().expect("8 bytes")) as f64;
+    fn own(dev: &Device, stamps: &Stamps) -> [f64; 2] {
+        let ticks = stamps.read(&dev.device, &dev.queue, 2, "spans::own");
+        let ticks = ticks.expect("mapped");
         let period = f64::from(dev.timestamps.period_ns.expect("timestamps"));
-        [tick(&data[..8]), tick(&data[8..])].map(|t| t * period / 1e6)
+        [ticks[0], ticks[1]].map(|t| t as f64 * period / 1e6)
     }
 
     /// Two passes, the second submitted 200 ms after the first's work is done, while the spans are
@@ -510,30 +460,24 @@ mod tests {
         if dev.timestamps.period_ns.is_none() {
             return;
         }
-        let query = || {
-            dev.device.create_query_set(&wgpu::QuerySetDescriptor {
-                label: None,
-                ty: wgpu::QueryType::Timestamp,
-                count: 2,
-            })
-        };
+        let query = || Stamps::new(&dev.device, "span trial", 2);
         let (heavy, light) = (query(), query());
         let witnesses = [query(), query()];
         // Past the spans: the device's own queue, which no span times.
-        let witness = |query| (*dev.queue).submit([pass(&dev, 1, query).0]);
+        let witness = |query: &Stamps| (*dev.queue).submit([pass(&dev, 1, &query.set).0]);
         let spans = Spans::new(&dev);
         let mut shared = None;
         for trial in 0..4 {
             {
                 let _armed = spans.arm();
-                done_with(&spin(&dev, 16384, &heavy));
+                done_with(&spin(&dev, 16384, &heavy.set));
                 witness(&witnesses[0]);
                 let _ = crate::wait::poll(
                     &dev.device,
                     "spans::a_span_holds_its_submission_and_not_the_gap_after_it",
                 );
                 std::thread::sleep(std::time::Duration::from_millis(200));
-                done_with(&spin(&dev, 1, &light));
+                done_with(&spin(&dev, 1, &light.set));
                 witness(&witnesses[1]);
             }
             let _ = crate::wait::poll(

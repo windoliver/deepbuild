@@ -288,6 +288,7 @@ pub enum Planted {
     RebuildsDrawList,
     /// #896: the bench view uploads every mark on every frame.
     RepaintsEveryMark,
+    ResolvesInPassEncoder,
     /// #857: the background jobs' threads run at the live view's priority.
     BackgroundAtLivePriority,
     /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
@@ -2004,7 +2005,7 @@ impl<'a> Hub<'a> {
 
     /// The geometry audit of a document's current revision on its session's frame at `t`
     /// (Geometry audit: scenes): `{failures}`.
-    fn audit_of(&mut self, doc: &str, t: i64) -> Value {
+    pub(crate) fn audit_of(&mut self, doc: &str, t: i64) -> Value {
         let Some(session) = self.sessions.get_mut(doc) else {
             return json!({"failures": []});
         };

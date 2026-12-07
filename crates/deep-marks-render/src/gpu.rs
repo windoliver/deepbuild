@@ -531,7 +531,7 @@ impl Vello2d {
             let fine = &mut self.fine;
             deep_gpu::alloc::outside(|| fine.render(device, queue, encoder, rec, &sources, view));
         }
-        self.grid_frame = deep_gpu::alloc::outside(|| grids.rendered(encoder));
+        self.grid_frame = deep_gpu::alloc::outside(|| grids.rendered());
         if options.plant == Plant::UploadsPerFrame {
             self.uploaded.clear();
         }
