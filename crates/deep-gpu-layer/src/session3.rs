@@ -102,6 +102,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             Some(Planted::Named(name)) => deep_scene3d_render::volumes::Planted::of(name),
             _ => deep_scene3d_render::volumes::Planted::default(),
         },
+        data_volume: match p {
+            Some(Planted::Named(name)) => deep_scene3d_render::data_volume::Planted::of(name),
+            _ => deep_scene3d_render::data_volume::Planted::default(),
+        },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),

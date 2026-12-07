@@ -1,0 +1,80 @@
+Base run of tests/acceptance/1554 (node --test tests/acceptance/1554/*.test.mjs, files in parallel)
+base commit: 4989395ea6fb0e398e113ebc61178302dea00a7b (origin/main), run in a detached scratch checkout
+machine: Mac18,1, 12 cores, node v22.22.1
+load averages (1, 5, 15 min) before | after: { 27.02 27.45 27.22 } | { 26.28 27.26 27.16 }
+Each test: its result and the first lines of its error. Paths: home as ~, the scratch checkout as <base checkout>, temp folders as $TMPDIR/deep-1554-XXXXXX.
+
+not ok 1 - \#1554.4fdf7c73 1% more work in a 10M region inside a Node bench reads FAIL against the merge base, where the whole-process judge on the same runs reads PASS
+    perf printed no line for region-more:
+    perf's line for region-more: null
+    its verdicts: none
+    exit 1
+    RUN perf
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<base checkout>/benchmarks/thread-reader.mjs' imported from $TMPDIR/deep-1554-XXXXXX/repo/benchmarks/region-more/bench.mjs
+
+not ok 2 - \#1554.4afd93db a planted change that moves the region's work to a worker never reads PASS, and perf's report gives thread and process counts side by side
+    perf printed no line for region-worker:
+    perf's line for region-worker: null
+    its verdicts: none
+    exit 1
+    RUN perf
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<base checkout>/benchmarks/thread-reader.mjs' imported from $TMPDIR/deep-1554-XXXXXX/repo/benchmarks/region-more/bench.mjs
+
+not ok 3 - \#1554.a7178304 with the reader missing, the budget reads INCONCLUSIVE
+    perf's line for region-missing has no region verdict:
+    perf's line for region-missing: {"task":"region-missing","baseCommit":"<fixture>","status":"PASS","current":{"p50Ms":82.94091600000047,"p95Ms":169.00479200000063,"peakBytes":44318720,"instructions":[367393039,365709940,365298760,374260091,375271649,365117963,368969
+    its verdicts: none
+    exit 1
+    RUN perf
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<base checkout>/benchmarks/thread-reader.mjs' imported from $TMPDIR/deep-1554-XXXXXX/repo/benchmarks/region-more/bench.mjs
+
+not ok 4 - \#1554.a7178304 a reader that returns 0 fails: the budget never reads PASS
+    perf's line for region-zero has no region verdict:
+    perf's line for region-zero: {"task":"region-zero","baseCommit":"<fixture>","status":"PASS","current":{"p50Ms":62.75237500000003,"p95Ms":149.27379100000144,"peakBytes":44400640,"instructions":[367106554,367818580,369426635,367315673,366256173,365779635,372140521,36
+    its verdicts: none
+    exit 1
+    RUN perf
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<base checkout>/benchmarks/thread-reader.mjs' imported from $TMPDIR/deep-1554-XXXXXX/repo/benchmarks/region-more/bench.mjs
+
+not ok 5 - \#1554.4fdf7c73 a region whose paired median rose 1% to 1.25% reads FAIL, wherever the other pairs fall within 20% (property, 400 seeded cases)
+    scripts/benchmark.mjs exports no judgeRegion()
+    + actual - expected
+    + 'undefined'
+    - 'function'
+
+not ok 6 - \#1554.4fdf7c73 a region whose paired median sits within 0.1% reads PASS, with up to 4 outlier pairs anywhere within 20% (property, 400 seeded cases)
+    scripts/benchmark.mjs exports no judgeRegion()
+    + actual - expected
+    + 'undefined'
+    - 'function'
+
+not ok 7 - \#1554.4afd93db a region whose work left the thread while the process's count did not fall never reads PASS, and the result gives thread and process counts side by side (property, 400 seeded cases)
+    scripts/benchmark.mjs exports no judgeRegion()
+    + actual - expected
+    + 'undefined'
+    - 'function'
+
+not ok 8 - \#1554.a7178304 with the reader missing the region reads INCONCLUSIVE, a reader that returns 0 never reads PASS, and one missing count among PASS pairs never reads PASS (property, 400 seeded cases)
+    scripts/benchmark.mjs exports no judgeRegion()
+    + actual - expected
+    + 'undefined'
+    - 'function'
+
+not ok 9 - \#1554.a7178304 an absolute ms limit stays INCONCLUSIVE whatever the count reads
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<base checkout>/benchmarks/thread-reader.mjs' imported from $TMPDIR/deep-1554-XXXXXX/bench.mjs
+
+not ok 10 - \#1554.ca0647f1 a fixed region run 200 times in each of 5 fresh processes, at load above the cores, gives medians within 0.5% in Node, and a planted reader backed by CPU time fails
+    Error [ERR_MODULE_NOT_FOUND]: Cannot find module '<base checkout>/benchmarks/thread-reader.mjs' imported from <base checkout>/tests/acceptance/1554/fixtures/region.mjs
+
+not ok 11 - \#1554.ca0647f1 a fixed region run 200 times in each of 5 fresh processes, at load above the cores, gives medians within 0.5% in Rust, and a planted reader backed by CPU time fails
+    rustc --extern deep_cpu_time=$TMPDIR/deep-1554-XXXXXX/libdeep_cpu_time.rlib -o $TMPDIR/deep-1554-XXXXXX/region <base checkout>/tests/acceptance/1554/fixtur
+      --> <base checkout>/tests/acceptance/1554/fixtures/region.rs:20:24
+       |
+    20 |         deep_cpu_time::thread_instructions
+       |                        ^^^^^^^^^^^^^^^^^^^ not found in `deep_cpu_time`
+    error: aborting due to 1 previous error
+# tests 11
+# pass 0
+# fail 11
+# skipped 0
+# duration_ms 14336.292458

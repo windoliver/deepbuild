@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/core.ts": [
+    {
+      "find": ["        if (session && !meta.fields?.agent_id) await this.delivery.promised(meta).catch(() => undefined);"],
+      "wrong": ["        if (session && !meta.fields?.agent_id) { await this.judging.codexStop(meta, data, live).catch(() => undefined); await this.delivery.promised(meta).catch(() => undefined); }"]
+    }
+  ]
+}
