@@ -824,7 +824,7 @@ mod tests {
     }
 
     #[test]
-    fn an_ask_from_another_session_posts_nothing_while_the_window_is_key_and_one_banner_once_it_is_not() {
+    fn another_sessions_ask_posts_nothing_while_the_window_is_key_and_a_banner_once_not() {
         let ask = |id: &str| {
             json!({"kind": "ask.created", "id": id, "session": "s2", "writer": "mcp:agent", "data": {
                 "question": "Push?", "default": "no", "deadline": 99_000_000,
