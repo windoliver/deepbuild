@@ -39,6 +39,37 @@ pub fn process_ns() -> u64 {
     clocks::ns(clocks::PROCESS)
 }
 
+#[cfg(target_os = "macos")]
+pub fn thread_instructions() -> Option<u64> {
+    use std::ffi::c_void;
+    use std::sync::OnceLock;
+    type SelfCounts = unsafe extern "C" fn(i32, *mut c_void, usize) -> i32;
+    extern "C" {
+        fn dlsym(handle: *mut c_void, symbol: *const u8) -> *mut c_void;
+    }
+    const RTLD_DEFAULT: isize = -2;
+    const THSC_CPI: i32 = 1;
+    static CALL: OnceLock<Option<SelfCounts>> = OnceLock::new();
+    let call = (*CALL.get_or_init(|| {
+        let found = unsafe { dlsym(RTLD_DEFAULT as *mut c_void, b"thread_selfcounts\0".as_ptr()) };
+        (!found.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, SelfCounts>(found) })
+    }))?;
+    let mut counts = [0u64; 2];
+    let failed = unsafe {
+        call(
+            THSC_CPI,
+            counts.as_mut_ptr().cast(),
+            std::mem::size_of_val(&counts),
+        )
+    };
+    (failed == 0 && counts[0] > 0).then_some(counts[0])
+}
+
+#[cfg(not(target_os = "macos"))]
+pub fn thread_instructions() -> Option<u64> {
+    None
+}
+
 #[cfg(windows)]
 mod cycles {
     use std::ffi::c_void;
