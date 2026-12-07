@@ -11,7 +11,7 @@ const DEADLINE: Duration = Duration::from_secs(5);
 
 fn glb(doc: &Value) -> Vec<u8> {
     let mut chunk = serde_json::to_vec(doc).unwrap();
-    while chunk.len() % 4 != 0 {
+    while !chunk.len().is_multiple_of(4) {
         chunk.push(b' ');
     }
     let mut out = Vec::new();
