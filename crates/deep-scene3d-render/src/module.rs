@@ -638,6 +638,17 @@ impl Module3 {
                 ns_per_px: 0.6,
                 determinism: Determinism::SameMachine,
             },
+            Pass {
+                name: crate::data_volume::DATA_PASS.into(),
+                place: "geometry",
+                order: 5,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: 0.6,
+                determinism: Determinism::SameMachine,
+            },
             // #468: depth of field, after geometry and before bloom, only while a frame has one.
             Pass {
                 name: dof::DOF_PASS.into(),

@@ -53,6 +53,7 @@ use crate::registry::{Per, Sealed, TableValue};
 pub use bytes::Canonical;
 use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
 use canonical_in::CanonicalBytes;
+use outside::sources_of;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
 pub use report::NodeReport;
@@ -515,24 +516,6 @@ pub struct Outside {
     /// `<source>.<column>` → its column.
     pub columns: BTreeMap<String, Column>,
     pub decoded: BTreeMap<String, Arc<dyn std::any::Any + Send + Sync>>,
-}
-
-impl Outside {
-    /// The key of everything outside the document: readings by their canonical bytes, columns by
-    /// the hash taken when each arrived.
-    fn key(&self, v: HashVersion) -> Key {
-        let mut h = Hasher::of(v, "outside");
-        for (handle, v) in &self.readings {
-            h.text(handle).bytes(&canonical(v));
-        }
-        for (name, c) in &self.columns {
-            h.text(name).bytes(&c.sha256);
-        }
-        for handle in self.decoded.keys() {
-            h.text(handle);
-        }
-        h.finish()
-    }
 }
 
 /// The process's scheduler: the sealed set, the content-key cache every session shares, the
@@ -1089,6 +1072,7 @@ pub struct Session {
     refs_at: u32,
     items_at: u32,
     outside: Outside,
+    sources: Option<BTreeSet<String>>,
     outside_key: Key,
     reading_at: u32,
     steps: steps::Steps,
@@ -1175,7 +1159,7 @@ impl Session {
     pub fn new(epoch_start: u32, look: Tokens) -> Session {
         let hash = HashVersion::default();
         let look_key = look_key(hash, &look);
-        let outside_key = Outside::default().key(hash);
+        let outside_key = Outside::default().key(hash, |_| true);
         Session {
             hash,
             epoch: epoch_start,
@@ -1193,6 +1177,7 @@ impl Session {
             refs_at: epoch_start,
             items_at: epoch_start,
             outside: Outside::default(),
+            sources: None,
             outside_key,
             reading_at: epoch_start,
             steps: steps::Steps::default(),
@@ -1226,7 +1211,7 @@ impl Session {
         let v = s.options.hash;
         self.hash = v;
         self.look_key = look_key(v, &self.look);
-        self.outside_key = self.outside.key(v);
+        self.outside_key = self.outside_key_now();
         let mut moves = Vec::new();
         let Some(l) = &mut self.loaded else {
             return moves;
@@ -1401,7 +1386,7 @@ impl Session {
             self.outside.columns.insert(name, Column { bytes, sha256 });
         }
         if changed {
-            self.outside_key = self.outside.key(self.hash);
+            self.outside_key = self.outside_key_now();
             self.reading_at = self.bump();
         }
         hashed
@@ -1583,6 +1568,12 @@ impl Session {
         self.generation += 1;
         self.threads = threads_for(s, doc);
         self.loaded = Some(next);
+        self.sources = Some(sources_of(doc));
+        let outside_key = self.outside_key_now();
+        if outside_key != self.outside_key {
+            self.outside_key = outside_key;
+            self.reading_at = epoch;
+        }
         // A new revision is the way out of a panic: its operators run again.
         self.frozen = None;
         let mut report = Report::default();
@@ -1968,6 +1959,7 @@ impl Session {
     pub fn probe(&self, s: &mut Scheduler<'_>, doc: &Value, t: i64, frames: bool) -> Session {
         let mut scratch = Session::new(self.epoch, self.look.clone());
         scratch.outside = self.outside.clone();
+        scratch.sources = Some(sources_of(doc));
         // Its look's and outside data's keys, under the scheduler's hash.
         scratch.rekey(s);
         scratch.view = if self.loaded.is_some() {
