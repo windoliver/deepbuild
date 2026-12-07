@@ -1,5 +1,5 @@
-// The gpui patches are ours to carry (#1426). `check`, run by the lint lane, compares each vendored tree with its
-// pinned release against the table in vendor/gpui-pre-apple/upstream/README.md: every changed file has a row, every
+// The upstream patches are ours to carry (#1426). `check`, run by the lint lane, compares each vendored tree with its
+// pinned release against the table in vendor/README.md: every changed file has a row, every
 // hunk the mark, every hunk and file its budget, and every row a removal condition and a test its suite lists. `diff`
 // prints what we carry. `merge <crate> <version>` three-way merges the new release onto our tree, leaves conflict
 // markers, and moves the pin only when the rows' tests pass on the result. It reads and writes its working folder.
@@ -10,12 +10,9 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const TABLE = 'vendor/gpui-pre-apple/upstream/README.md';
+const TABLE = 'vendor/README.md';
 const HEADING = '## Carried patches';
 const COLUMNS = 'Behavior|Issue|Files|Test|Budget|Removal';
-const RETIRED = '## Retired on gpui-fast 0.1.19';
-const RETIRED_COLUMNS = 'Behavior|Issue|Upstream change';
-const FAST_TWIN = /^vendor\/gpui-pre(-apple|-macos)?\//;
 const HUNK_BUDGET = 8; // lines, added and removed
 const FILE_BUDGET = 40; // lines added
 const MARK = /DeepBuild patch \(windoliver\/deepbuild#(\d+)\)/g;
@@ -229,14 +226,13 @@ function changesIn(crate, pinned) {
   return changes;
 }
 
-function judgeRow(row, fail, refuse) {
+function judgeRow(row, fail) {
   const name = `${row.issue} ${row.behavior}`;
   if (!/^#\d+$/.test(row.issue)) fail(`row ${row.behavior}: no issue`);
   const [, path, test] = /^`(.+?) › (.+)`$/.exec(row.test) ?? [];
   if (!path) fail(`row ${name}: no test`);
   else if (!existsSync(path)) fail(`row ${name}: the test ${path} › ${test} isn't there: no such file`);
   else if (!suiteList(path)) fail(`row ${name}: the test ${path} › ${test} can't be checked: its suite gave no list`);
-  else if (!suiteList(path).length && path.endsWith('.rs') && /^#!\[cfg\(/m.test(readFileSync(path, 'utf8'))) refuse(`BLOCKED row ${name}: the test ${path} › ${test} can't be checked here: its file is compiled out on this platform, so its suite lists nothing`);
   else if (!suiteList(path).includes(test)) fail(`row ${name}: the test ${path} › ${test} isn't in its suite's list`);
   if (!row.removal || /^(?:[—–-]|none:?)$/i.test(row.removal)) fail(`row ${name}: no removal condition; name the upstream change that would retire it, or none: <reason>`);
   const [, allowed, reason] = /^(\d+) over(?::\s*(.*))?$/.exec(row.budget) ?? [];
@@ -250,26 +246,10 @@ function judgeRow(row, fail, refuse) {
   for (const { path: file, added } of row.overFiles) fail(`${file}: ${added} added, over the budget of ${FILE_BUDGET} a file`);
 }
 
-function judgePort(row, retired, fail) {
+function judgePort(row, fail) {
   const name = `${row.issue} ${row.behavior}`;
   const carried = new Set(row.hunks.map(({ path }) => path));
   for (const file of row.files) if (!carried.has(file)) fail(`row ${name}: ${file} holds none of its marked hunks`);
-  const onPre = row.files.some((file) => FAST_TWIN.test(file));
-  const onFast = row.files.some((file) => file.startsWith('vendor/gpui-fast'));
-  const retiredAs = retired.find((entry) => entry.issue === row.issue && entry.behavior === row.behavior);
-  if (retiredAs && onFast) fail(`row ${name}: retired on gpui-fast 0.1.19, yet it lists ${row.files.find((file) => file.startsWith('vendor/gpui-fast'))}`);
-  if (onPre && !onFast && !retiredAs) {
-    fail(`row ${name}: carried on gpui-pre but on no gpui-fast 0.1.19 file; port it, or retire it under ${RETIRED} naming the upstream change`);
-  }
-}
-
-function judgeRetired(retired, rows, fail) {
-  for (const entry of retired) {
-    const name = `${entry.issue} ${entry.behavior}`;
-    if (!rows.some((row) => row.issue === entry.issue && row.behavior === entry.behavior)) fail(`retired ${name}: no carried row has that issue and behavior`);
-    if (!entry.change || /^(?:[—–-]|none:?)$/i.test(entry.change)) fail(`retired ${name}: no upstream change named that meets its removal condition`);
-    say(`RETIRED ${name}: ${entry.change}`);
-  }
 }
 
 async function check() {
@@ -300,12 +280,10 @@ async function check() {
       if (added > FILE_BUDGET) for (const row of listed) row.overFiles.push({ path, added });
     }
   }
-  const retired = (readSection(RETIRED, RETIRED_COLUMNS) ?? []).map(([behavior, issue, change]) => ({ behavior, issue, change }));
   for (const row of rows ?? []) {
-    judgeRow(row, fail, refuse);
-    judgePort(row, retired, fail);
+    judgeRow(row, fail);
+    judgePort(row, fail);
   }
-  judgeRetired(retired, rows ?? [], fail);
   return refused ? 1 : 0;
 }
 

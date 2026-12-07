@@ -6,7 +6,7 @@
 use std::cell::RefCell;
 use std::path::PathBuf;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde::{Deserialize, Serialize};
 
 use crate::chrome::sizes;
@@ -120,7 +120,7 @@ pub fn opening(kept: &Kept, cx: &App) -> (WindowBounds, Option<DisplayId>) {
     let Some(display) = cx
         .displays()
         .into_iter()
-        .find(|display| display.uuid().is_ok_and(|other| other.to_string() == uuid))
+        .find(|display| display.uuid().is_ok_and(|other| other == uuid))
     else {
         return centred();
     };
