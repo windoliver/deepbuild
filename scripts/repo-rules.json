@@ -4172,6 +4172,30 @@
         }
       }
     },
+    "tests/acceptance/2141/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-gpu": {
+          "spec": "* path=../../../../crates/deep-gpu",
+          "why": "Issue #2141: the acceptance probe asks whether Gpu::open(Backend::Gpu) opens a device through deep-gpu's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-marks-vello": {
+          "spec": "* path=../../../../crates/deep-marks-vello",
+          "why": "Issue #2141: the acceptance probe inlines a mark set's table column through deep-marks-vello's public tables entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-text": {
+          "spec": "* path=../../../../crates/deep-text",
+          "why": "Issue #2141: the acceptance probe shapes a glyph and places it through the atlas by deep-text's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-fonts": {
+          "spec": "* path=../../../../crates/deep-fonts",
+          "why": "Issue #2141: links the bundled faces' reader so the probe's shaper finds Inter Variable, as every binary that shapes does; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2141: the probe prints what it saw as one JSON line and builds the table document it inlines; already in the tree, test-only."
+        }
+      }
+    },
     "crates/deep-fonts/Cargo.toml": {
       "dependencies": {
         "deep-text": {
