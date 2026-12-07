@@ -1,7 +1,8 @@
+import { execFile } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'vitest';
-import { checkFile, draftFor, must, mustFail, requirement, World } from '../1331/helpers.ts';
+import { checkFile, draftFor, must, mustFail, requirement, sleep, World } from '../1331/helpers.ts';
 
 const FIRST_ISSUE = 100;
 const SECOND_ISSUE = 101;
@@ -17,12 +18,26 @@ const drafts = [
   ]),
 ];
 
+const childrenOf = (pid: number): Promise<number[]> => new Promise((resolve) => execFile('pgrep', ['-P', String(pid)], (_error, out) => resolve(out.split('\n').filter(Boolean).map(Number))));
+const alive = (pid: number): boolean => { try { process.kill(pid, 0); return true; } catch { return false; } };
+
+async function stopAll(pids: number[]): Promise<void> {
+  for (const pid of pids.filter(alive)) process.kill(pid, 'SIGTERM');
+  const until = Date.now() + 30_000;
+  while (pids.some(alive) && Date.now() < until) await sleep(50);
+  for (const pid of pids.filter(alive)) process.kill(pid, 'SIGKILL');
+}
+
 async function restartWithAuditRateZero(w: World): Promise<void> {
   const file = join(w.root, 'config.json');
   const config = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
   writeFileSync(file, `${JSON.stringify({ ...config, audit: { rate: 0, seed: 0 } }, null, 2)}\n`);
-  process.kill(w.hub.pid, 'SIGTERM');
-  await w.hub.exit;
+  const old = w.hub;
+  const workers = await childrenOf(old.pid);
+  if (alive(old.pid)) process.kill(old.pid, 'SIGCONT');
+  await stopAll([old.pid]);
+  await old.exit;
+  await stopAll(workers);
   w.hub = await (w as unknown as { startHub(): Promise<World['hub']> }).startHub();
 }
 
@@ -34,7 +49,8 @@ async function twoChangesJudgedOnTheSameHead(plant?: string): Promise<{ w: World
   must(first.issue === FIRST_ISSUE && second.issue === SECOND_ISSUE, `the changes link issues #${first.issue} and #${second.issue}, not the drafted #${FIRST_ISSUE} and #${SECOND_ISSUE}`);
   const judged = await w.judge();
   must(judged.code === 0, `deep land judge exited ${judged.code}: ${judged.stderr.slice(-800)}`);
-  must((await w.verdictTrees()).size >= 2, 'deep land judge posted no success verdict for one of the two changes on its merge with main');
+  const passed = (await w.verdictTrees()).size;
+  must(passed >= 2, `deep land judge posted ${passed} success verdicts, not one for each of the two changes on its merge with main; it held ${JSON.stringify(judged.json?.held ?? null)}; stdout ${judged.stdout.slice(-1200)}; stderr ${judged.stderr.slice(-800)}`);
   const before = await w.runCounts();
   for (const name of ['c', ...RERUN, ...CARRIED]) must((before[name] ?? 0) >= 1, `the judgement on the same head started no run of the drafted check ${name}.sh, so nothing could carry`);
   return { w, before };

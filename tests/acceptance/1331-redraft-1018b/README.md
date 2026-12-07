@@ -47,8 +47,12 @@ change's own run of `c`, whose key holds the same `src/c.ts`.
 This criterion tests carrying, not auditing, so the world pins `audit.rate: 0`. At the base the hub reads it from
 `config.json` in its root (`~/.deepbuild` under the world's HOME, `auditIn` in `root-config.ts`) once, when it starts.
 `World.open` writes that file without `audit` (the default rate is 0.05) and starts the hub, so the test adds
-`"audit": { "rate": 0, "seed": 0 }` to that file and restarts the hub (stopped by its PID, started again through the
-world's own start) before any change exists.
+`"audit": { "rate": 0, "seed": 0 }` to that file and restarts the hub before any change exists: it reads the hub's child
+processes, stops the hub by its PID and waits for it to exit, then stops those children by PID (as `World.close` does),
+so no worker of the first hub outlives it beside the second, and starts the hub again through the world's own start.
+
+If `deep land judge` posts fewer than two success verdicts, the setup's failure prints the round's `held` list and the
+command's output, so the reason a change didn't pass is in the failure itself.
 
 ## The planted wrong program
 
