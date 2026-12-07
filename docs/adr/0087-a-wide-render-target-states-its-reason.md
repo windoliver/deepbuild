@@ -1,4 +1,4 @@
-# 0086: A render target wider than 8 bytes a pixel states its reason
+# 0087: A render target wider than 8 bytes a pixel states its reason
 
 Status: accepted (#4819).
 
