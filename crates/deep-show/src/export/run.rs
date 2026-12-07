@@ -373,6 +373,9 @@ impl Hub<'_> {
         if target == "lottie" {
             return self.export_lottie(job, &doc, ((p, q), frame), frames, &out, &temp);
         }
+        if target == "exr" {
+            return self.export_exr(job, &doc, frame, frames, (&out, &temp));
+        }
         // Shards: contiguous runs of frames, each from its own fresh session and player.
         let len = frames.end - frames.start;
         let n = i64::from(job.shards).min(len.max(1));

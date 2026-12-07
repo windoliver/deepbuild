@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds its own Rust tool (the decode worker, the environment reader with wgpu, or deep-show full) through scripts/throttle.mjs under target/acceptance/1635/, and ac9-exr-export.test.ts renders on a reference Mac's Metal GPU", "slow": ["ac6-cube.test.ts", "ac7-sun-sky.test.ts", "ac8-fuzz.test.ts", "ac9-exr-export.test.ts"] }

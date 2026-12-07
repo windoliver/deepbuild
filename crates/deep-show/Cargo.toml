@@ -413,6 +413,8 @@ sha2 = "0.10"
 # isn't pinned), with crc32fast for the trailer; both already in the lockfile.
 miniz_oxide = "0.9"
 crc32fast = "1"
+# Issue #1635: the exr target's fidelity reader, which reads each written OpenEXR back apart from its writer.
+exr = { version = "=1.74.3", default-features = false }
 # Issue #1042: a web bundle's faces are subset to the glyphs the piece's text can show, by the
 # subsetter of the font crates the shaper reads faces with, which renumbers glyphs and closes them
 # over the layout tables; read-fonts is its own version of the reader, for the sets it takes.
