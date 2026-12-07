@@ -510,8 +510,13 @@ impl Serve {
         let (Some(points), Some(program)) = (points, c.get("program")) else {
             return bad();
         };
-        if self.terms.contains_key(&id) {
-            return json!({"code": "already_open", "terminal": id});
+        if let Some(t) = self.terms.get(&id) {
+            if !t.replies.0.lock().expect("replies").gone {
+                return json!({"code": "already_open", "terminal": id});
+            }
+            if let Some(t) = self.terms.remove(&id) {
+                end(t);
+            }
         }
         let (cols, rows) = (cols as u16, rows as u16);
         let (master, mut program) = match spawn_program(program, cols, rows) {
@@ -861,6 +866,9 @@ impl Serve {
         let Some(t) = self.terms.get(id) else {
             return json!({"code": "unknown_terminal"});
         };
+        if t.replies.0.lock().expect("replies").gone {
+            return json!({"code": "host_gone"});
+        }
         // The query goes after what the stream already holds, so its answer reads them.
         {
             let mut f = t.stream.flow.lock().expect("flow");
@@ -1275,19 +1283,23 @@ impl Serve {
             unsafe { libc::kill(window.id() as libc::pid_t, libc::SIGKILL) };
             let _ = window.wait();
         }
-        for (_, mut t) in std::mem::take(&mut self.terms) {
-            let mut program = t.program.lock().expect("program").take();
-            for child in std::iter::once(&mut t.host).chain(program.as_mut()) {
-                let pid = child.id() as libc::pid_t;
-                // SAFETY: kill on a PID this process started and has not reaped, so it is still
-                // that child's.
-                unsafe {
-                    libc::kill(pid, libc::SIGCONT);
-                    libc::kill(pid, libc::SIGKILL);
-                }
-                let _ = child.wait();
-            }
+        for (_, t) in std::mem::take(&mut self.terms) {
+            end(t);
         }
+    }
+}
+
+fn end(mut t: Term) {
+    let mut program = t.program.lock().expect("program").take();
+    for child in std::iter::once(&mut t.host).chain(program.as_mut()) {
+        let pid = child.id() as libc::pid_t;
+        // SAFETY: kill on a PID this process started and has not reaped, so it is still
+        // that child's.
+        unsafe {
+            libc::kill(pid, libc::SIGCONT);
+            libc::kill(pid, libc::SIGKILL);
+        }
+        let _ = child.wait();
     }
 }
 

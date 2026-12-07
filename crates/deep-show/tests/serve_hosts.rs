@@ -147,3 +147,22 @@ fn a_second_open_of_one_terminal_is_refused_and_nothing_outlives_serve() {
         }
     }
 }
+
+#[test]
+fn a_terminal_whose_host_was_killed_opens_again_and_its_first_program_ends() {
+    let mut served = Served::with_terminal_panel();
+    let first = served.open("trap '' HUP; sleep 120");
+    assert_eq!(first["opened"], true, "{first}");
+    unsafe { libc::kill(pid_of(&first, "host"), libc::SIGKILL) };
+    thread::sleep(Duration::from_millis(200));
+    let again = served.open("sleep 120");
+    assert_eq!(
+        again["opened"], true,
+        "the open after the host was killed: {again}"
+    );
+    assert!(
+        !still_running(pid_of(&first, "program")),
+        "the first program outlived its reopened terminal"
+    );
+    served.close_and_wait();
+}
