@@ -63,7 +63,7 @@ struct CanvasSide {
 struct Shown {
     t: i64,
     audit: bool,
-    pixels: bool,
+    drawn: bool,
     evals: Vec<Map<String, Value>>,
 }
 
@@ -224,10 +224,13 @@ impl CanvasSide {
                 return None;
             }
             played.push(json!(doc));
+            let now = hub.now;
             for eval in &shown.evals {
+                hub.now = eval.get("at").and_then(Value::as_i64).unwrap_or(now);
                 hub.call(&crate::call(eval)?);
                 played.push(json!(doc));
             }
+            hub.now = now;
         }
         Some(hub)
     }
@@ -481,7 +484,7 @@ impl CanvasSide {
                 let shown = Shown {
                     t: show.t,
                     audit: has(|i| matches!(i, hub::Include::Audit)),
-                    pixels: has(|i| matches!(i, hub::Include::Pixels)),
+                    drawn: has(|i| matches!(i, hub::Include::Pixels)) && hub.doc_visible(doc),
                     evals: Vec::new(),
                 };
                 self.shown_at.insert(doc.clone(), shown);
@@ -556,9 +559,10 @@ impl hub::Hub<'_> {
             self.make_current(doc, form, t);
         }
         if shown.audit {
+            self.load_frame(doc, t);
             self.audit_of(doc, t);
         }
-        if shown.pixels && self.doc_visible(doc) {
+        if shown.drawn {
             self.live_drawn(doc, t);
         }
         true

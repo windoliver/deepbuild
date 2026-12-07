@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::Value;
@@ -18,11 +18,8 @@ impl Session {
     }
 
     pub(super) fn outside_key_now(&self) -> Key {
-        let text = match self.outside.readings.is_empty() {
-            true => None,
-            false => self.document().map(Value::to_string),
-        };
-        let named = |handle: &str| text.as_ref().is_none_or(|t| t.contains(handle));
+        let sources = self.sources.as_ref();
+        let named = |handle: &str| sources.is_none_or(|s| s.contains(handle));
         self.outside.key(self.hash, named)
     }
 
@@ -33,4 +30,22 @@ impl Session {
             self.reading_at = self.bump();
         }
     }
+}
+
+pub(super) fn sources_of(doc: &Value) -> BTreeSet<String> {
+    let mut sources = BTreeSet::new();
+    let mut open = vec![doc];
+    while let Some(value) = open.pop() {
+        match value {
+            Value::Object(fields) => {
+                if let Some(Value::String(source)) = fields.get("source") {
+                    sources.insert(source.clone());
+                }
+                open.extend(fields.values());
+            }
+            Value::Array(values) => open.extend(values),
+            _ => {}
+        }
+    }
+    sources
 }

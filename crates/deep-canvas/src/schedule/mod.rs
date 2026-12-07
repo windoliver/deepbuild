@@ -53,6 +53,7 @@ use crate::registry::{Per, Sealed, TableValue};
 pub use bytes::Canonical;
 use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
 use canonical_in::CanonicalBytes;
+use outside::sources_of;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
 pub use report::NodeReport;
@@ -1088,6 +1089,7 @@ pub struct Session {
     refs_at: u32,
     items_at: u32,
     outside: Outside,
+    sources: Option<BTreeSet<String>>,
     outside_key: Key,
     reading_at: u32,
     steps: steps::Steps,
@@ -1192,6 +1194,7 @@ impl Session {
             refs_at: epoch_start,
             items_at: epoch_start,
             outside: Outside::default(),
+            sources: None,
             outside_key,
             reading_at: epoch_start,
             steps: steps::Steps::default(),
@@ -1582,6 +1585,7 @@ impl Session {
         self.generation += 1;
         self.threads = threads_for(s, doc);
         self.loaded = Some(next);
+        self.sources = Some(sources_of(doc));
         let outside_key = self.outside_key_now();
         if outside_key != self.outside_key {
             self.outside_key = outside_key;
@@ -1942,6 +1946,7 @@ impl Session {
     pub fn probe(&self, s: &mut Scheduler<'_>, doc: &Value, t: i64, frames: bool) -> Session {
         let mut scratch = Session::new(self.epoch, self.look.clone());
         scratch.outside = self.outside.clone();
+        scratch.sources = Some(sources_of(doc));
         // Its look's and outside data's keys, under the scheduler's hash.
         scratch.rekey(s);
         scratch.view = if self.loaded.is_some() {
