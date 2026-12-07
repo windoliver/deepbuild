@@ -109,7 +109,7 @@ fn keys_by_stepped_rank(keys: &[&str]) -> Vec<String> {
 
 #[test]
 fn ac5_a_stepped_fill_by_key_ranks_9_10_5a_and_numbers_before_texts_over_a_mixed_list() {
-    assert_eq!(keys_by_stepped_rank(&["10", "9", "5a"]), ["9", "10", "5a"]);
+    assert_eq!(keys_by_stepped_rank(&["5a", "10", "9"]), ["9", "10", "5a"]);
     assert_eq!(
         keys_by_stepped_rank(&["b", "10", "x2", "9", "5a", "-3", "a", "1.5"]),
         ["-3", "1.5", "9", "10", "5a", "a", "b", "x2"]
@@ -124,9 +124,19 @@ fn counter_text_in_locale(locale: &str) -> String {
     let sealed = registry.seal().expect("seals");
     let doc = board(json!({
         "set": {"id": "set", "kind": "marks@1", "layer": "main", "name": "Set", "order": "a0",
-            "params": {"mark": "point", "n": 1,
-                "columns": {"v": f64_column(&[1234.5]), "x": f64_column(&[10.0]), "y": f64_column(&[10.0])},
-                "encode": {"x": {"column": "x"}, "y": {"column": "y"}}}},
+            "params": {
+                "mark": "point",
+                "n": 2,
+                "columns": {
+                    "year": f64_column(&[1.0, 2.0]),
+                    "v": f64_column(&[1000.0, 1234.5]),
+                    "x": f64_column(&[10.0, 20.0]),
+                    "y": f64_column(&[10.0, 10.0])
+                },
+                "encode": {"x": {"column": "x"}, "y": {"column": "y"}},
+                "transforms": [{"reveal": {"by": "year", "to": 2}}]
+            }
+        },
         "head": {"id": "head", "kind": "text@1", "layer": "main", "name": "Head", "order": "a1",
             "at": {"pos": [20, 40, 0]},
             "params": {"text": {"counter": {"source": "items/set#head/v"}}, "font": "body", "size": 12,
