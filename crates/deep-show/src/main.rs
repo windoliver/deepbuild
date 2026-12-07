@@ -706,6 +706,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 via,
                 doc: doc()?,
                 patches: c.get("patches")?.as_array()?.clone(),
+                calibrate: c.get("calibrate").and_then(Value::as_bool).unwrap_or(false),
             })));
         }
         // #854's perf lane reads the core directly, bound to no session or plug-in: the summary or a
@@ -1360,6 +1361,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "reloads_revision" => Planted::ReloadsRevision,
                 "rebuilds_draw_list" => Planted::RebuildsDrawList,
                 "repaints_every_mark" => Planted::RepaintsEveryMark,
+                "resolves_in_pass_encoder" => Planted::ResolvesInPassEncoder,
                 "background_at_live_priority" => Planted::BackgroundAtLivePriority,
                 "accepts_every_sample_rate_8_to_192k" => Planted::AcceptsEverySampleRate8To192k,
                 "prefix_reads_final" => Planted::PrefixReadsFinal,
