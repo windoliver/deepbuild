@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use deep_app::chrome_fixture::{self, ChromeView, Fixture};
-use gpui_kit::{test::TestWindowExt, AppContext as _, *};
+use deep_shell::ui::{test::TestWindowExt, AppContext as _, *};
 use serde_json::{json, Value};
 
 pub fn run() -> i32 {
@@ -191,7 +191,7 @@ fn open<V: Render + 'static>(
         ..Default::default()
     };
     let (handle, _) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, move |_, cx| make(cx)))
+        .update(|cx| deep_shell::ui::open_window(options, cx, move |_, cx| make(cx)))
         .expect("the window opens");
     cx.simulate_scale_factor_change(handle, scale);
     handle

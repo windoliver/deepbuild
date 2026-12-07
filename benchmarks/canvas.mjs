@@ -15,7 +15,7 @@ import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, showpiec
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
-import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, FOGGED_SKY, unlayered } from './effects-scene.mjs';
+import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, sceneDoc, unlayered } from './effects-scene.mjs';
 import { costsFit, fitDraws, fitPass } from './pass-fit.mjs';
 import { PASS_SIZES, passTerms } from './pass-terms.mjs';
 
@@ -205,22 +205,6 @@ const PASS_RW_BYTES = { 'scene3d.geometry': 20, 'scene3d.output': 12 };
 // and the object-ID writes, which run and are timed inside scene3d.geometry, whose bytes count the object-ID target.
 const DECLARED_ONLY = ['scene3d.shadow', 'scene3d.object_id'];
 
-const BOX_VERTICES = 24;
-const ballVertices = (segments) => (segments + 1) * (Math.max(Math.floor(segments / 2), 2) + 1);
-
-function sceneDoc({ title, budgetClass, size, boxes, segments }) {
-  const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: [0, 1, 0], orbit: { azimuth: 30, elevation: 25, distance: 14 }, fov: 40 } },
-    sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: FOGGED_SKY } };
-  for (let i = 0; i < boxes; i++) {
-    const paint = { fill: { role: 'accent' } };
-    items[`box-${i}`] = { id: `box-${i}`, kind: segments ? 'ball@1' : 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
-      params: segments ? { tessellation: 'uv', radius: 0.5, segments, paint } : { size: [1, 1, 1], paint }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
-  }
-  return { format: 1, profile: 'scene', title, description: `${title}: a #379 bench document.`, size, camera: 'cam',
-    requires: { modules: { scene3d: '^1' } }, budget: { class: budgetClass }, transport: { span: '60s' }, items,
-    channels: { slide: { target: 'items/box-0/at/pos/2', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '60s', value: 3, interp: 'linear' } } } } };
-}
-
 /** `deep-gpu run` with one live call per entry of `calls`, each over its own documents: the replies. */
 function liveCalls(dir, calls) {
   const look = JSON.parse(readFileSync(LOOK, 'utf8'));
@@ -313,12 +297,8 @@ workloads.costs = () => {
       const many = timed({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 });
       const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'export', size: [256, 256], boxes: 8, segments }) }));
       for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, many, coarse, fine], refused)) {
-        const { ns_per_item, ns_per_vertex } = fitDraws({
-          few: { items: 8, vertices: BOX_VERTICES, ns: small.times[pass] },
-          many: { items: 64, vertices: BOX_VERTICES, ns: many.times[pass] },
-          coarse: { items: 8, vertices: ballVertices(coarse.segments), ns: coarse.times[pass] },
-          fine: { items: 8, vertices: ballVertices(fine.segments), ns: fine.times[pass] },
-        });
+        const at = (scene, items, vertices) => ({ items, vertices, ns: scene.times[pass] });
+        const { ns_per_item, ns_per_vertex } = fitDraws({ few: at(small, 8, BOX_VERTICES), many: at(many, 64, BOX_VERTICES), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)) });
         const { ns_per_pass } = fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
         terms[pass] = { ns_per_pass, ...(ns_per_item >= 0.1 ? { ns_per_item } : {}), ...(ns_per_vertex >= 0.01 ? { ns_per_vertex } : {}), bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
       }
@@ -1513,7 +1493,7 @@ for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChe
 // plug-in, and 20 runs of the 2-minute maze on four replicas as a multiple of real time (benchmarks/playtest.mjs).
 for (const task of ['playtest-maze', 'playtest-throughput', 'playtest-crawler']) workloads[task] = async () => (await import('./playtest.mjs')).playtest({ root, release, task, planted: planted() });
 workloads.catalog = async () => (await import('./catalog.mjs')).catalogBudgets({ root, release, once }); // #194's budgets
-for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
+for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding'], ['battlefield', './battlefield.mjs', 'battlefield']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
 
 const task = process.argv[2];
 if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);

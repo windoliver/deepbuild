@@ -48,3 +48,7 @@ impl Canonical for Run {
         s.shown.encode(out);
     }
 }
+
+pub(super) fn scoped(spec: deep_text::Spec<'_>, scope: u64) -> deep_text::Spec<'_> {
+    deep_text::Spec { scope, ..spec }
+}

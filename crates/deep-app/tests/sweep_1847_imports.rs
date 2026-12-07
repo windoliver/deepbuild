@@ -2,11 +2,10 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use deep_app::{hosted::Hosted, Runtime};
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{
-    div, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, Entity, IntoElement,
-    ParentElement as _, Point, Render, Styled as _, TestAppContext, Window, WindowBounds,
-    WindowOptions,
+use deep_shell::ui::test::TestWindowExt as _;
+use deep_shell::ui::{
+    div, px, size, AnyWindowHandle, Bounds, Context, Entity, IntoElement, ParentElement as _,
+    Point, Render, Styled as _, TestAppContext, Window, WindowBounds, WindowOptions,
 };
 
 const FIXTURES: &str = concat!(
@@ -109,7 +108,6 @@ struct Loaded {
 
 fn start_app(cx: &mut TestAppContext) {
     cx.update(|cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
     });
 }
@@ -119,7 +117,7 @@ fn load(cx: &mut TestAppContext, dir: &Path) -> Result<Loaded, String> {
         .unwrap_or_else(|error| blocked("the panel runtime didn't start", format!("{error:#}")));
     let mut mounted = Err(String::from("the window never opened"));
     let (window, _) = cx.update(|cx| {
-        gpui_kit::open_window(
+        deep_shell::ui::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
                     origin: Point::default(),
@@ -163,10 +161,9 @@ fn refusal_failure(
     }
 }
 
-#[gpui_kit::test]
-fn planted_imports_are_refused_at_pack_check_and_at_load_naming_the_file_and_the_line(
-    cx: &mut TestAppContext,
-) {
+#[test]
+fn planted_imports_are_refused_at_pack_check_and_at_load_naming_the_file_and_the_line() {
+    let cx = &mut TestAppContext::single();
     start_app(cx);
     let mut failures = Vec::new();
     for (panel, what, file, line) in PLANTED {
@@ -196,10 +193,9 @@ fn planted_imports_are_refused_at_pack_check_and_at_load_naming_the_file_and_the
     }
 }
 
-#[gpui_kit::test]
-fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loads_unchanged(
-    cx: &mut TestAppContext,
-) {
+#[test]
+fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loads_unchanged() {
+    let cx = &mut TestAppContext::single();
     start_app(cx);
     let mut failures = Vec::new();
     let dir = planted_copy(PLAIN);

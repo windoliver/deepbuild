@@ -11,6 +11,22 @@ export const EFFECT_RW_BYTES = { 'effects.grid': 12, 'effects.shadow': 12, 'effe
 
 export const FOGGED_SKY = { top: [0.85, 0.9, 1, 1], low: [0.03, 0.04, 0.08, 1], ambient_top: [0.25, 0.25, 0.25], ambient_low: [0.1, 0.1, 0.1], fog: 'background', fog_density: 0.03 };
 
+export const BOX_VERTICES = 24;
+export const ballVertices = (segments) => (segments + 1) * (Math.max(Math.floor(segments / 2), 2) + 1);
+
+export function sceneDoc({ title, budgetClass, size, boxes, segments }) {
+  const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: [0, 1, 0], orbit: { azimuth: 30, elevation: 25, distance: 14 }, fov: 40 } },
+    sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: FOGGED_SKY } };
+  for (let i = 0; i < boxes; i++) {
+    const paint = { fill: { role: 'accent' } };
+    items[`box-${i}`] = { id: `box-${i}`, kind: segments ? 'ball@1' : 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
+      params: segments ? { tessellation: 'uv', radius: 0.5, segments, paint } : { size: [1, 1, 1], paint }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
+  }
+  return { format: 1, profile: 'scene', title, description: `${title}: a #379 bench document.`, size, camera: 'cam',
+    requires: { modules: { scene3d: '^1' } }, budget: { class: budgetClass }, transport: { span: '60s' }, items,
+    channels: { slide: { target: 'items/box-0/at/pos/2', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '60s', value: 3, interp: 'linear' } } } } };
+}
+
 export function effectsDoc(size) {
   const box = (id, order, dims, pos, role) => ({ id, kind: 'mark.box@1', name: id, order, layer: 'main', params: { size: dims, paint: { fill: { role } } }, at: { pos } });
   const items = {

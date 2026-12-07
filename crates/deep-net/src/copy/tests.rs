@@ -130,6 +130,7 @@ pub(crate) fn cfg(delay: i64, hash_every: i64) -> Config {
         seats: false,
         draw_after: Vec::new(),
         courtesy: false,
+        readings_from: None,
     }
 }
 

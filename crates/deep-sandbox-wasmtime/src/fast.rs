@@ -327,3 +327,21 @@ impl Fast {
         })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::compile;
+    use crate::Faults;
+
+    const EXACT_FUNCTION_IMPORT: &[u8] = &[
+        0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x04, 0x01, 0x60, 0x00, 0x00, 0x02,
+        0x07, 0x01, 0x01, b'm', 0x01, b'f', 0x20, 0x00,
+    ];
+
+    #[test]
+    fn the_fast_tier_refuses_an_exact_function_import_with_an_error() {
+        let refused = compile(EXACT_FUNCTION_IMPORT, Faults::default())
+            .expect_err("an exact function import is outside the subset wasmi runs");
+        assert!(refused.contains("custom-descriptors"), "{refused}");
+    }
+}

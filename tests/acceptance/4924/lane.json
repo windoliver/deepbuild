@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its two Rust test binaries are [[test]] targets of deep-effects-render, which builds wgpu and naga; the tests themselves run the operator check on JSON operators with no GPU or clock" }

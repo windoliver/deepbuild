@@ -1,0 +1,22 @@
+{
+  "crates/deep-canvas-vector/src/module.rs": [
+    {
+      "find": [
+        "        let boxes = crate::formula::boxes(&local).unwrap_or_default();"
+      ],
+      "wrong": [
+        "        static FIRST: std::sync::Mutex<Vec<(String, Vec<[f64; 4]>)>> = std::sync::Mutex::new(Vec::new());",
+        "        let id = v.id().unwrap_or_default().to_string();",
+        "        let mut first = FIRST.lock().unwrap_or_else(|e| e.into_inner());",
+        "        let boxes = match first.iter().find(|(k, _)| *k == id) {",
+        "            Some((_, b)) => b.clone(),",
+        "            None => {",
+        "                let b = crate::formula::boxes(&local).unwrap_or_default();",
+        "                first.push((id, b.clone()));",
+        "                b",
+        "            }",
+        "        };"
+      ]
+    }
+  ]
+}

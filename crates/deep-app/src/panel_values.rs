@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use crate::chrome::sizes;
 use deep_canvas_marks::scene::{bound_text, Record, Shown};
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
 use crate::{chrome, text, views};

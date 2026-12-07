@@ -174,7 +174,7 @@ impl Replica {
             .map(|r| json!({"text": r.text, "bounds": r.bounds, "size": r.size, "face": r.face, "cut": r.cut, "weight": r.weight}))
             .collect();
         let scale = frame.scale;
-        let device = |v: gpui_kit::Pixels| (f32::from(v) * scale).round() as i64;
+        let device = |v: deep_shell::ui::Pixels| (f32::from(v) * scale).round() as i64;
         json["views"] = deep_app::views::drawn_views()
             .into_iter()
             .map(|(name, b)| {
@@ -215,9 +215,6 @@ impl Replica {
                         "name": menu.name.to_string(), "key": null, "enabled": !menu.disabled,
                         "items": items(&menu.items, cx),
                     })),
-                    OwnedMenuItem::SystemMenu(menu) => {
-                        Some(json!({"name": menu.name.to_string(), "key": null, "enabled": true}))
-                    }
                     OwnedMenuItem::Action {
                         name,
                         action,

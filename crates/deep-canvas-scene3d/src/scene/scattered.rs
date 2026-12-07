@@ -27,7 +27,7 @@ pub fn evaluate_any(
     evaluate_compiled(doc, &program, t, look, labels, assets, outlines)
 }
 
-pub(crate) fn program_any(doc: &Value) -> Result<Program, Refused> {
+pub(crate) fn program_any(doc: &Value) -> Result<Arc<Program>, Refused> {
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
@@ -40,10 +40,31 @@ pub(crate) fn program_any(doc: &Value) -> Result<Program, Refused> {
     crate::water::dragged(map)?;
     // #268: a shore item that anything moves or reshapes, refused at check.
     crate::shore::static_items(map)?;
-    Program::compile(map).map_err(|r| Refused {
+    compiled_once(map)
+}
+
+type CompiledOf = (Map<String, Value>, Arc<Program>);
+
+thread_local! {
+    static LAST_COMPILED: std::cell::RefCell<Option<CompiledOf>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+fn compiled_once(map: &Map<String, Value>) -> Result<Arc<Program>, Refused> {
+    let last = LAST_COMPILED.with_borrow(|last| {
+        last.as_ref()
+            .filter(|(of, _)| of == map)
+            .map(|(_, program)| program.clone())
+    });
+    if let Some(program) = last {
+        return Ok(program);
+    }
+    let program = Arc::new(Program::compile(map).map_err(|r| Refused {
         code: r.code,
         path: r.path,
-    })
+    })?);
+    LAST_COMPILED.set(Some((map.clone(), program.clone())));
+    Ok(program)
 }
 
 /// The document with each item hidden that a view-class control bound to its `visible` holds
@@ -379,10 +400,7 @@ pub fn placed_at(doc: &Value, t: i64) -> Result<Vec<(String, Value, Affine3)>, R
     let Some(map) = doc.as_object() else {
         return refused("out_of_range", "");
     };
-    let program = Program::compile(map).map_err(|r| Refused {
-        code: r.code,
-        path: r.path,
-    })?;
+    let program = compiled_once(map)?;
     let mut state = program.state();
     program.evaluate_local(t, eval::Validity::Full, &mut state);
     let empty = Map::new();

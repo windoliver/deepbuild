@@ -1,36 +1,6 @@
-# The only patches (#338 checks the manifests for a [patch] table): gpui-kit comes from upstream at a pinned commit,
-# with no fork. No panel runtime is patched here: agent-built panels run in crates/deep-panel-runtime (#4375).
+# The only patches (#338 checks the manifests for a [patch] table). No panel runtime is patched here: agent-built panels run in crates/deep-panel-runtime (#4375).
 [patch.crates-io]
-# Issue #2359: upstream XML-range fix, without a Typst update (MIT OR Apache-2.0).
-citationberg = { git = "https://github.com/typst/citationberg", rev = "06a591e2f237d25e1dfdedac3f3d1494c496c52d" }
 
-# Issue #390: the GPUI patch (technical design: Conventions, "the GPUI patch ... adds a tinted mask
-# sprite drawn from the core's glyph atlas"). vendor/gpui-pre is gpui-pre 0.3.14 from crates.io with
-# `AtlasKey::Mask`, `Window::paint_mask_sprite` and `Window::remove_mask_page` added, each marked
-# "DeepBuild patch". gpui-kit still comes from upstream, unforked.
-# Issue #124 adds, for test support only, `Hitbox::element` and `Window::hits_at`: a replica asks the frame's own
-# hit test what a pointer event would reach, and sends nothing.
-gpui-pre = { path = "vendor/gpui-pre" }
-# Issue #391: the GPUI patch's exact gradient mode (technical design: Conventions, "an exact
-# gradient mode (no dither, the sRGB curve, premultiplied stops)"). vendor/gpui-pre-apple is
-# gpui-pre-apple 0.3.14 from crates.io with `ColorSpace::OklabExact` drawn by its Metal shader,
-# each change marked "DeepBuild patch"; the variant itself is in vendor/gpui-pre's color.rs.
-# Issue #377 adds the GPU layer's handoff to it: BGRA surfaces composited premultiplied, and
-# `gpu_surfaces`, which reports the surfaces each frame command buffer samples and its completion.
-gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
-# Issue #1477: AccessKit's macOS adapter gives a row its AXIndex from the row index, so VoiceOver reads a long
-# table's rows by number. vendor/accesskit_macos is accesskit_macos 0.26.3 with `accessibilityIndex` added, marked
-# "DeepBuild patch".
-accesskit_macos = { path = "vendor/accesskit_macos" }
-# Issue #1551: a still window stops its display link. vendor/gpui-pre-macos is gpui-pre-macos 0.3.14
-# from crates.io, which pauses a still window's Metal display link itself (#3502); what we carry on it
-# is the hook that hears each request-frame callback, a screen change that leaves a still window
-# alone, and the planted twins.
-gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
-# Issue #4155: a GPU-layer frame reaches the window through a DXGI shared handle, and a
-# headless window draws through the Direct3D 11 renderer. vendor/gpui-pre-windows is
-# gpui-pre-windows 0.3.14 from crates.io, each change marked "DeepBuild patch".
-gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 # Issue #503: our own Vorbis decoder decodes within -90 dBFS of FFmpeg's decode on macOS.
 # vendor/symphonia-codec-vorbis is symphonia-codec-vorbis 0.6.1 from crates.io whose inverse coupling
 # takes a magnitude of +0.0 down the positive branch, as FFmpeg's arm64 decode does, marked
@@ -49,16 +19,14 @@ icu_segmenter = { path = "vendor/icu_segmenter" }
 # Issue #4370: one glam in the lock. vendor/nalgebra is 0.35.0 from crates.io without its optional glam
 # 0.30, 0.31 and 0.32 conversions, which nothing turns on, marked "DeepBuild patch".
 nalgebra = { path = "vendor/nalgebra" }
-# Issue #4370: one png, gif and zune-jpeg in the lock. vendor/tiny-skia is 0.11.4 and vendor/resvg 0.45.1
-# from crates.io on png 0.18, gif 0.14 and zune-jpeg 0.5, as their next releases are, marked "DeepBuild patch".
+# Issue #4370: one png in the lock. vendor/tiny-skia is 0.11.4 from crates.io on png 0.18, as its next release
+# is, marked "DeepBuild patch".
 tiny-skia = { path = "vendor/tiny-skia" }
-resvg = { path = "vendor/resvg" }
-
-# Issue #2359: migrate MiTeX's reader and compiled-in command archive together to rkyv 0.8.
-# Only these Apache-2.0 crates change; the parser/converter and Typst stay at their pins.
-[patch."https://github.com/mitex-rs/mitex"]
-mitex-spec = { path = "vendor/mitex-spec" }
-mitex-spec-gen = { path = "vendor/mitex-spec-gen" }
+# Issue #4378: no ttf-parser in the lock. vendor/fontdb is 0.23.0 reading faces through its own src/ttf_parser.rs.
+fontdb = { path = "vendor/fontdb" }
+# Issue #4678: one wasmparser in the lock. vendor/wasmi is 1.1.0 from crates.io on wasmtime's wasmparser
+# 0.258.3 in place of 0.239, marked "DeepBuild patch".
+wasmi = { path = "vendor/wasmi" }
 
 # Issue #449: an x86_64 build, the other machine a check runs under Rosetta 2, links CoreMedia for
 # Rust's x86_64 deployment target (macOS 10.12) through the Swift overlay
