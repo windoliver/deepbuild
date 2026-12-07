@@ -9,7 +9,7 @@ export const REPO = realpathSync(fileURLToPath(new URL('../../../', import.meta.
 export const BASE = 'c6973c2d0b8753398962df70c5eac4f87523745d';
 export const KIND = 'kind@1';
 export const VECTOR = 'vector@1';
-export const FILE_MS = 120 * 60_000;
+export const FILE_MS = 60 * 60_000;
 
 const WORK = join(realpathSync(tmpdir()), 'deep-1859-redraft-4999');
 const ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_')));
@@ -111,7 +111,13 @@ export function kindDifferences(base, now) {
     else if (text(nowFields.get(name)) !== text(field)) out.push(`${VECTOR} param ${name} changed: ${text(field)} -> ${text(nowFields.get(name))}`);
   }
   for (const name of nowFields.keys()) if (!baseFields.has(name)) out.push(`${VECTOR} param ${name} added`);
-  if (text([...baseFields.keys()]) !== text([...nowFields.keys()]) && out.length === 0) out.push(`${VECTOR} params reordered: ${text([...baseFields.keys()])} -> ${text([...nowFields.keys()])}`);
+  const baseNames = (base.fields ?? []).map((f) => f.name);
+  const nowNames = (now.fields ?? []).map((f) => f.name);
+  const timesIn = (names, name) => names.filter((n) => n === name).length;
+  for (const name of nowFields.keys()) {
+    if (baseFields.has(name) && timesIn(baseNames, name) !== timesIn(nowNames, name)) out.push(`${VECTOR} param ${name} listed ${timesIn(nowNames, name)} times, the base lists it ${timesIn(baseNames, name)}`);
+  }
+  if (text(baseNames) !== text(nowNames) && out.length === 0) out.push(`${VECTOR} params reordered: ${text(baseNames)} -> ${text(nowNames)}`);
   for (const key of new Set([...Object.keys(base), ...Object.keys(now)])) {
     if (key === 'fields') continue;
     if (text(base[key]) !== text(now[key])) out.push(`${VECTOR} ${key} changed: ${text(base[key])} -> ${text(now[key])}`);

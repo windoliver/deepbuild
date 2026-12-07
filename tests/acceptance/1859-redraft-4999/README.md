@@ -24,6 +24,8 @@ and `hotspot` from the kind passes the first criterion and fails this one, namin
 | vector@1's interface digest equals the merge base's | `listing.test.mjs` | the base dump's `interfaces` row `vector@1` has a digest, and this checkout's equals it |
 | planted: drops lines and hotspot | `planted.test.mjs` | the base entry with `lines` and `hotspot` taken out of its params fails the same comparison with exactly `vector@1 param lines removed` and `vector@1 param hotspot removed` |
 | planted: adds one param | `planted.test.mjs` | the base entry with one param added (`planted_param`) fails with exactly `vector@1 param planted_param added` |
+| planted: lists a param twice | `planted.test.mjs` | the base entry with `hotspot` listed a second time fails with exactly `vector@1 param hotspot listed 2 times, the base lists it 1` |
+| planted: alters the interface digest | `planted.test.mjs` | a copy of the base dump's `interfaces` with vector@1's digest's last hex digit changed fails `interfaceDifferences` with exactly `interface vector@1 digest changed: <base> -> <altered>` |
 
 ## Surface
 
@@ -40,7 +42,7 @@ entry or digest fails, so nothing missing passes.
 
 ## Interpretation
 
-- "Kinds listing" is read as the whole `vector@1` entry of the dump, every key, params by name and in order. The dump
+- "Kinds listing" is read as the whole `vector@1` entry of the dump, every key, params by name, by how many times each is listed, and in order. The dump
   leaves out each field's `grammar`, `forms` and `form`, as `dump_value` does; a change to a param's form text still
   moves the interface digest, which the second test compares.
 - The planted twin is a copy of the base listing, not a build of planted code: dropping `lines` and `hotspot` from the
