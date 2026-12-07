@@ -288,6 +288,7 @@ pub enum Planted {
     RebuildsDrawList,
     /// #896: the bench view uploads every mark on every frame.
     RepaintsEveryMark,
+    ResolvesInPassEncoder,
     /// #857: the background jobs' threads run at the live view's priority.
     BackgroundAtLivePriority,
     /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
