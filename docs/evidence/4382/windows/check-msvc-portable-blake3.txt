@@ -1,0 +1,446 @@
+The hub isn't answering; set this home up with deep setup. `cargo check --locked --keep-going -p deep-app --target x86_64-pc-windows-msvc --message-format=short` runs with no lease.
+warning: patch `citationberg v0.7.0 (https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2)` was not used in the crate graph
+warning: patch `mitex-spec v0.2.7 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/vendor/mitex-spec)` was not used in the crate graph
+warning: patch `mitex-spec-gen v0.2.7 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/vendor/mitex-spec-gen)` was not used in the crate graph
+help: Check that the patched package version and available features are compatible
+      with the dependency requirements. If the patch has a different version from
+      what is locked in the Cargo.lock file, run `cargo update` to use the new
+      version. This may also occur with an optional dependency that is not enabled.
+   Compiling blake3 v1.5.5
+    Checking zmij v1.0.23
+    Checking digest v0.10.7
+   Compiling serde_derive v1.0.229
+    Checking constant_time_eq v0.3.1
+    Checking linebender_resource_handle v0.1.1
+    Checking utf8_iter v1.0.4
+    Checking cpufeatures v0.2.17
+    Checking itoa v1.0.18
+    Checking sha2 v0.10.9
+    Checking serde_json v1.0.154
+    Checking icu_collections v2.3.0
+    Checking hybrid-array v0.4.15
+   Compiling icu_properties_data v2.3.0
+   Compiling icu_locale_fallback_data v2.3.0
+    Checking windows-result v0.4.1
+    Checking windows-strings v0.5.1
+   Compiling windows-interface v0.59.3
+   Compiling windows-implement v0.60.2
+    Checking polycool v0.4.0
+   Compiling icu_normalizer_data v2.3.0
+    Checking serde v1.0.229
+   Compiling icu_segmenter_data v2.3.0
+    Checking kurbo v0.13.1
+    Checking windows-core v0.62.2
+    Checking deep-canvas v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas)
+    Checking crypto-common v0.2.2
+    Checking block-buffer v0.12.1
+    Checking skrifa v0.44.0
+    Checking euclid v0.22.14
+    Checking color v0.3.3
+    Checking const-oid v0.10.2
+   Compiling zerocopy v0.8.63
+    Checking digest v0.11.3
+    Checking peniko v0.6.1
+    Checking guillotiere v0.7.0
+    Checking icu_properties v2.3.0
+    Checking icu_locale_fallback v2.3.0
+   Compiling zerocopy-derive v0.8.63
+    Checking cpufeatures v0.3.1
+    Checking memmap2 v0.9.11
+    Checking rustc-hash v1.1.0
+    Checking unicode-width v0.2.2
+    Checking fearless_simd v0.7.0
+    Checking parlance v0.1.1
+    Checking fontique v0.12.0
+    Checking naga-types v30.0.1
+    Checking parley_data v0.12.0
+    Checking icu_normalizer v2.3.0
+    Checking icu_segmenter v2.3.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/vendor/icu_segmenter)
+    Checking harfrust v0.12.0
+    Checking vello_common v0.3.0
+    Checking windows-threading v0.2.1
+    Checking parley_emoji v0.12.0
+    Checking bit-vec v0.9.1
+    Checking glifo v0.4.0
+    Checking bit-set v0.10.0
+    Checking windows-future v0.3.2
+    Checking half v2.7.1
+    Checking parley_engine v0.12.0
+    Checking deep-canvas-seams v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-seams)
+    Checking codespan-reporting v0.13.1
+    Checking sha2 v0.11.1
+    Checking windows-collections v0.3.2
+    Checking windows-numerics v0.3.1
+   Compiling slotmap v1.1.1
+    Checking raw-window-handle v0.6.2
+    Checking unicode-ident v1.0.27
+    Checking unicode-script v0.5.8
+    Checking static_assertions v1.1.0
+    Checking windows v0.62.2
+    Checking unicode-security v0.1.3
+    Checking parley v0.12.0
+    Checking vello_cpu v0.3.0
+   Compiling naga v30.0.1
+   Compiling ash v0.38.0+1.3.281
+   Compiling parking_lot_core v0.9.12
+   Compiling linktime-proc-macro v0.2.3
+    Checking link-section v0.19.3
+    Checking deep-text v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-text)
+    Checking ctor v1.0.13
+    Checking libloading v0.8.9
+    Checking spirv v0.4.0+sdk-1.4.341.0
+    Checking allocator-api2 v0.2.21
+    Checking scopeguard v1.2.0
+    Checking lock_api v0.4.14
+    Checking hashbrown v0.16.1
+    Checking taffy v0.14.0
+    Checking deep-fonts v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-fonts)
+    Checking wgpu-types v30.0.1
+    Checking deep-canvas-drawn v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-drawn)
+   Compiling wgpu-hal v30.0.1
+    Checking unicase v2.10.0
+    Checking presser v0.3.1
+    Checking deep-canvas-marks v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-marks)
+    Checking wgpu-naga-bridge v30.0.1
+    Checking parking_lot v0.12.5
+    Checking ordered-float v5.5.0
+    Checking renderdoc-sys v1.1.0
+    Checking profiling v1.0.18
+    Checking range-alloc v0.1.5
+    Checking gpu-allocator v0.28.0
+   Compiling wgpu-core v30.0.1
+    Checking simd-adler32 v0.3.10
+   Compiling litrs v1.0.1
+   Compiling windows_x86_64_msvc v0.52.6
+    Checking pin-project-lite v0.2.17
+   Compiling document-features v0.2.12
+    Checking wgpu-core-deps-windows-linux-android v30.0.1
+   Compiling wgpu v30.0.1
+   Compiling crc32fast v1.5.2
+    Checking adler2 v2.0.1
+    Checking futures-core v0.3.34
+    Checking float-cmp v0.9.0
+    Checking uuid v1.28.0
+    Checking futures-sink v0.3.34
+    Checking futures-channel v0.3.34
+    Checking accesskit v0.25.2
+    Checking strict-num v0.1.1
+    Checking windows-targets v0.52.6
+    Checking miniz_oxide v0.9.1
+   Compiling winit v0.30.13
+    Checking futures-io v0.3.34
+    Checking futures-task v0.3.34
+   Compiling deep-gpu v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-gpu)
+    Checking tracing-core v0.1.36
+    Checking slab v0.4.12
+    Checking futures-util v0.3.34
+    Checking tracing v0.1.44
+    Checking flate2 v1.1.10
+    Checking windows-sys v0.52.0
+    Checking tiny-skia-path v0.11.4
+    Checking accesskit_consumer v0.39.2
+    Checking kurbo v0.11.3
+    Checking unicode-segmentation v1.13.3
+    Checking smol_str v0.2.2
+    Checking dpi v0.1.2
+   Compiling anyhow v1.0.104
+    Checking web-time v1.1.0
+    Checking cursor-icon v1.2.0
+    Checking pollster v0.4.0
+    Checking siphasher v1.0.4
+    Checking svgtypes v0.15.3
+    Checking accesskit_windows v0.35.2
+    Checking futures-executor v0.3.34
+    Checking deep-canvas-motion v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-motion)
+    Checking simplecss v0.2.2
+    Checking imagesize v0.13.0
+    Checking xmlwriter v0.1.0
+    Checking data-url v0.3.2
+    Checking roxmltree v0.20.0
+    Checking base64 v0.22.1
+    Checking pico-args v0.5.0
+    Checking accesskit_winit v0.34.2
+    Checking usvg v0.45.1
+    Checking futures v0.3.34
+    Checking tiny-skia v0.11.4 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/vendor/tiny-skia)
+vendor/tiny-skia/src/wide/mod.rs:32:9: warning: unused import: `tiny_skia_path::f32x2`
+    Checking miniz_oxide v0.8.9
+    Checking fdeflate v0.3.7
+vendor/tiny-skia/src/edge_builder.rs:244:24: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:186:19: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:194:19: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:482:19: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:527:32: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/pixmap.rs:538:29: warning: hiding a lifetime that's elided elsewhere is confusing: the lifetime is elided here, the same lifetime is hidden here
+vendor/tiny-skia/src/shaders/pattern.rs:87:10: warning: hiding a lifetime that's named elsewhere is confusing: the same lifetime is hidden here
+warning: `tiny-skia` (lib) generated 8 warnings (run `cargo fix --lib -p tiny-skia` to apply 8 suggestions)
+   Compiling deep-shell-macros v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-shell-macros)
+    Checking async-task v4.7.1
+    Checking zune-core v0.5.3
+    Checking deep-shell v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-shell)
+    Checking zune-jpeg v0.5.15
+    Checking deep-canvas-scene3d v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-scene3d)
+    Checking png v0.18.1
+crates/deep-shell/src/ui/platform.rs:788:173: error[E0433]: cannot find module or crate `objc2_quartz_core` in this scope: use of unresolved module or unlinked crate `objc2_quartz_core`
+    Checking safe_arch v1.2.0
+error: could not compile `deep-shell` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+   Compiling semver v1.0.28
+   Compiling cfg-if v1.0.5
+   Compiling rustc_version v0.4.1
+    Checking wide v1.7.1
+   Compiling naga v30.0.1 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/vendor/naga)
+   Compiling meshopt v0.7.0
+    Checking weezl v0.1.12
+    Checking quick-error v2.0.1
+    Checking color_quant v1.1.0
+    Checking byteorder-lite v0.1.0
+    Checking unicode-xid v0.2.6
+    Checking pp-rs v0.2.1
+    Checking image-webp v0.2.4
+    Checking gif v0.14.2
+warning: meshopt@0.7.0: In file included from vendor/src/allocator.cpp:2:
+warning: meshopt@0.7.0: vendor/src/meshoptimizer.h:11:10: fatal error: 'assert.h' file not found
+warning: meshopt@0.7.0:    11 | #include <assert.h>
+warning: meshopt@0.7.0:       |          ^~~~~~~~~~
+warning: meshopt@0.7.0: 1 error generated.
+error: failed to run custom build command for `meshopt v0.7.0`
+
+Caused by:
+  process didn't exit successfully: `~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/debug/build/meshopt-287a6dbb750036c0/build-script-build` (exit status: 1)
+  --- stdout
+  cargo:rerun-if-env-changed=CC_FORCE_DISABLE
+  CC_FORCE_DISABLE = None
+  cargo:rerun-if-env-changed=CC_PREFER_CLANG_CL_OVER_MSVC
+  CC_PREFER_CLANG_CL_OVER_MSVC = None
+  cargo:rerun-if-env-changed=VCINSTALLDIR
+  VCINSTALLDIR = None
+  cargo:rerun-if-env-changed=CC_x86_64-pc-windows-msvc
+  CC_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_x86_64_pc_windows_msvc
+  CC_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=TARGET_CC
+  TARGET_CC = None
+  cargo:rerun-if-env-changed=CC
+  CC = None
+  cargo:rerun-if-env-changed=CROSS_COMPILE
+  CROSS_COMPILE = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:rerun-if-env-changed=CPATH
+  cargo:rerun-if-env-changed=C_INCLUDE_PATH
+  cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=COMPILER_PATH
+  cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+  cargo:rerun-if-env-changed=CCC_OVERRIDE_OPTIONS
+  cargo:rerun-if-env-changed=CLANG_NO_DEFAULT_CONFIG
+  cargo:rerun-if-env-changed=INCLUDE
+  cargo:rerun-if-env-changed=EXTERNAL_INCLUDE
+  cargo:rerun-if-env-changed=VCToolsInstallDir
+  cargo:rerun-if-env-changed=DEVELOPER_DIR
+  cargo:rerun-if-env-changed=TOOLCHAINS
+  cargo:rerun-if-env-changed=SDKROOT
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CFLAGS
+  CFLAGS = None
+  cargo:rerun-if-env-changed=TARGET_CFLAGS
+  TARGET_CFLAGS = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64_pc_windows_msvc
+  CFLAGS_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64-pc-windows-msvc
+  CFLAGS_x86_64-pc-windows-msvc = None
+  CFLAGS = None
+  TARGET_CFLAGS = None
+  CFLAGS_x86_64_pc_windows_msvc = None
+  CFLAGS_x86_64-pc-windows-msvc = None
+  cargo:warning=In file included from vendor/src/allocator.cpp:2:
+  cargo:warning=vendor/src/meshoptimizer.h:11:10: fatal error: 'assert.h' file not found
+  cargo:warning=   11 | #include <assert.h>
+  cargo:warning=      |          ^~~~~~~~~~
+  cargo:warning=1 error generated.
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit status: 1): "sccache" "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-g" "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" "-m64" "--target=x86_64-pc-windows-msvc" "-I" "src" "-Wall" "-Wextra" "-o" "~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/x86_64-pc-windows-msvc/debug/build/meshopt-566682679b8ec002/out/b9d70b28feb0c9f8-allocator.o" "-c" "vendor/src/allocator.cpp"
+
+
+   Compiling curve25519-dalek v5.0.0
+    Checking float-cmp v0.10.0
+   Compiling ring v0.17.14
+   Compiling deep-panel-runtime v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-panel-runtime)
+    Checking deep-canvas-effects v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-effects)
+warning: ring@0.17.14: In file included from ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/crypto/curve25519/curve25519.c:24:
+warning: ring@0.17.14: In file included from ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/crypto/curve25519/internal.h:20:
+warning: ring@0.17.14: In file included from ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/crypto/curve25519/../internal.h:20:
+warning: ring@0.17.14: ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/include/ring-core/check.h:27:11: fatal error: 'assert.h' file not found
+warning: ring@0.17.14:    27 | # include <assert.h>
+warning: ring@0.17.14:       |           ^~~~~~~~~~
+warning: ring@0.17.14: 1 error generated.
+error: failed to run custom build command for `ring v0.17.14`
+
+Caused by:
+  process didn't exit successfully: `~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/debug/build/ring-b0646c747b92fa04/build-script-build` (exit status: 1)
+  --- stdout
+  cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR
+  cargo:rerun-if-env-changed=CARGO_PKG_NAME
+  cargo:rerun-if-env-changed=CARGO_PKG_VERSION_MAJOR
+  cargo:rerun-if-env-changed=CARGO_PKG_VERSION_MINOR
+  cargo:rerun-if-env-changed=CARGO_PKG_VERSION_PATCH
+  cargo:rerun-if-env-changed=CARGO_PKG_VERSION_PRE
+  cargo:rerun-if-env-changed=CARGO_MANIFEST_LINKS
+  cargo:rerun-if-env-changed=RING_PREGENERATE_ASM
+  cargo:rerun-if-env-changed=OUT_DIR
+  cargo:rerun-if-env-changed=CARGO_CFG_TARGET_ARCH
+  cargo:rerun-if-env-changed=CARGO_CFG_TARGET_OS
+  cargo:rerun-if-env-changed=CARGO_CFG_TARGET_ENV
+  cargo:rerun-if-env-changed=CARGO_CFG_TARGET_ENDIAN
+  cargo:rerun-if-env-changed=CC_PREFER_CLANG_CL_OVER_MSVC
+  CC_PREFER_CLANG_CL_OVER_MSVC = None
+  cargo:rerun-if-env-changed=VCINSTALLDIR
+  VCINSTALLDIR = None
+  cargo:rerun-if-env-changed=CC_x86_64-pc-windows-msvc
+  CC_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_x86_64_pc_windows_msvc
+  CC_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=TARGET_CC
+  TARGET_CC = None
+  cargo:rerun-if-env-changed=CC
+  CC = None
+  cargo:rerun-if-env-changed=CROSS_COMPILE
+  CROSS_COMPILE = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:rerun-if-env-changed=CPATH
+  cargo:rerun-if-env-changed=C_INCLUDE_PATH
+  cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=COMPILER_PATH
+  cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+  cargo:rerun-if-env-changed=CCC_OVERRIDE_OPTIONS
+  cargo:rerun-if-env-changed=CLANG_NO_DEFAULT_CONFIG
+  cargo:rerun-if-env-changed=INCLUDE
+  cargo:rerun-if-env-changed=EXTERNAL_INCLUDE
+  cargo:rerun-if-env-changed=VCToolsInstallDir
+  cargo:rerun-if-env-changed=DEVELOPER_DIR
+  cargo:rerun-if-env-changed=TOOLCHAINS
+  cargo:rerun-if-env-changed=SDKROOT
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CFLAGS
+  CFLAGS = None
+  cargo:rerun-if-env-changed=TARGET_CFLAGS
+  TARGET_CFLAGS = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64_pc_windows_msvc
+  CFLAGS_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64-pc-windows-msvc
+  CFLAGS_x86_64-pc-windows-msvc = None
+  CFLAGS = None
+  TARGET_CFLAGS = None
+  CFLAGS_x86_64_pc_windows_msvc = None
+  CFLAGS_x86_64-pc-windows-msvc = None
+  cargo:warning=In file included from ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/crypto/curve25519/curve25519.c:24:
+  cargo:warning=In file included from ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/crypto/curve25519/internal.h:20:
+  cargo:warning=In file included from ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/crypto/curve25519/../internal.h:20:
+  cargo:warning=~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/include/ring-core/check.h:27:11: fatal error: 'assert.h' file not found
+  cargo:warning=   27 | # include <assert.h>
+  cargo:warning=      |           ^~~~~~~~~~
+  cargo:warning=1 error generated.
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit status: 1): "sccache" "cc" "-O0" "-ffunction-sections" "-fdata-sections" "-g" "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" "-m64" "--target=x86_64-pc-windows-msvc" "-I" "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/include" "-I" "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/pregenerated" "-Wall" "-Wextra" "-fvisibility=hidden" "-std=c1x" "-Wall" "-Wbad-function-cast" "-Wcast-align" "-Wcast-qual" "-Wconversion" "-Wmissing-field-initializers" "-Wmissing-include-dirs" "-Wnested-externs" "-Wredundant-decls" "-Wshadow" "-Wsign-compare" "-Wsign-conversion" "-Wstrict-prototypes" "-Wundef" "-Wuninitialized" "-g3" "-DNDEBUG" "-o" "~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/x86_64-pc-windows-msvc/debug/build/ring-ef1a8721e19d03f9/out/b9fed4bd5e786284-curve25519.o" "-c" "~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/ring-0.17.14/crypto/curve25519/curve25519.c"
+
+
+    Checking wgpu-profiler v0.28.0
+    Checking deep-marks-vello v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-marks-vello)
+   Compiling curve25519-dalek-derive v0.1.1
+    Checking getrandom v0.2.17
+    Checking subtle v2.6.1
+    Checking untrusted v0.9.0
+    Checking signature v3.0.0
+    Checking zeroize v1.9.1
+    Checking ed25519 v3.0.0
+    Checking deep-canvas-media v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-media)
+warning: deep-panel-runtime@0.0.0: ~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/x86_64-pc-windows-msvc/debug/build/deep-panel-runtime-36fe8b0e161bfc3e/out/panel.wasm2c.c:2:10: fatal error: 'assert.h' file not found
+warning: deep-panel-runtime@0.0.0:     2 | #include <assert.h>
+warning: deep-panel-runtime@0.0.0:       |          ^~~~~~~~~~
+warning: deep-panel-runtime@0.0.0: 1 error generated.
+error: failed to run custom build command for `deep-panel-runtime v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-panel-runtime)`
+
+Caused by:
+  process didn't exit successfully: `~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/debug/build/deep-panel-runtime-b2dec17718f9e32c/build-script-build` (exit status: 1)
+  --- stdout
+  cargo:rerun-if-changed=guest/panel.wasm2c.c.gz
+  cargo:rerun-if-changed=guest/panel.wasm2c.h
+  cargo:rerun-if-changed=guest/host.c
+  cargo:rerun-if-changed=../../vendor/wasm2c
+  cargo:rerun-if-env-changed=CC_FORCE_DISABLE
+  CC_FORCE_DISABLE = None
+  cargo:rerun-if-env-changed=CC_PREFER_CLANG_CL_OVER_MSVC
+  CC_PREFER_CLANG_CL_OVER_MSVC = None
+  cargo:rerun-if-env-changed=VCINSTALLDIR
+  VCINSTALLDIR = None
+  cargo:rerun-if-env-changed=CC_x86_64-pc-windows-msvc
+  CC_x86_64-pc-windows-msvc = None
+  cargo:rerun-if-env-changed=CC_x86_64_pc_windows_msvc
+  CC_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=TARGET_CC
+  TARGET_CC = None
+  cargo:rerun-if-env-changed=CC
+  CC = None
+  cargo:rerun-if-env-changed=CROSS_COMPILE
+  CROSS_COMPILE = None
+  cargo:rerun-if-env-changed=CC_ENABLE_DEBUG_OUTPUT
+  cargo:rerun-if-env-changed=CPATH
+  cargo:rerun-if-env-changed=C_INCLUDE_PATH
+  cargo:rerun-if-env-changed=CPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJC_INCLUDE_PATH
+  cargo:rerun-if-env-changed=OBJCPLUS_INCLUDE_PATH
+  cargo:rerun-if-env-changed=COMPILER_PATH
+  cargo:rerun-if-env-changed=SOURCE_DATE_EPOCH
+  cargo:rerun-if-env-changed=CCC_OVERRIDE_OPTIONS
+  cargo:rerun-if-env-changed=CLANG_NO_DEFAULT_CONFIG
+  cargo:rerun-if-env-changed=INCLUDE
+  cargo:rerun-if-env-changed=EXTERNAL_INCLUDE
+  cargo:rerun-if-env-changed=VCToolsInstallDir
+  cargo:rerun-if-env-changed=DEVELOPER_DIR
+  cargo:rerun-if-env-changed=TOOLCHAINS
+  cargo:rerun-if-env-changed=SDKROOT
+  cargo:rerun-if-env-changed=CRATE_CC_NO_DEFAULTS
+  CRATE_CC_NO_DEFAULTS = None
+  CRATE_CC_NO_DEFAULTS = None
+  cargo:rerun-if-env-changed=CFLAGS
+  CFLAGS = None
+  cargo:rerun-if-env-changed=TARGET_CFLAGS
+  TARGET_CFLAGS = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64_pc_windows_msvc
+  CFLAGS_x86_64_pc_windows_msvc = None
+  cargo:rerun-if-env-changed=CFLAGS_x86_64-pc-windows-msvc
+  CFLAGS_x86_64-pc-windows-msvc = None
+  CFLAGS = None
+  TARGET_CFLAGS = None
+  CFLAGS_x86_64_pc_windows_msvc = None
+  CFLAGS_x86_64-pc-windows-msvc = None
+  cargo:warning=~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/x86_64-pc-windows-msvc/debug/build/deep-panel-runtime-36fe8b0e161bfc3e/out/panel.wasm2c.c:2:10: fatal error: 'assert.h' file not found
+  cargo:warning=    2 | #include <assert.h>
+  cargo:warning=      |          ^~~~~~~~~~
+  cargo:warning=1 error generated.
+
+  --- stderr
+
+
+  error occurred in cc-rs: command did not execute successfully (status code exit status: 1): "sccache" "cc" "-O2" "-ffunction-sections" "-fdata-sections" "-g" "-fno-omit-frame-pointer" "-mno-omit-leaf-frame-pointer" "-m64" "--target=x86_64-pc-windows-msvc" "-I" "~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/x86_64-pc-windows-msvc/debug/build/deep-panel-runtime-36fe8b0e161bfc3e/out" "-I" "guest" "-I" "../../vendor/wasm2c" "-w" "-DWASM_RT_MEMCHECK_BOUNDS_CHECK=1" "-DWASM_RT_STACK_DEPTH_COUNT=1" "-DWASM_RT_MAX_CALL_STACK_DEPTH=4000" "-o" "~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/x86_64-pc-windows-msvc/debug/build/deep-panel-runtime-36fe8b0e161bfc3e/out/574d5a55758aae73-panel.wasm2c.o" "-c" "~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/target/windows-4382/x86_64-pc-windows-msvc/debug/build/deep-panel-runtime-36fe8b0e161bfc3e/out/panel.wasm2c.c"
+
+
+    Checking ed25519-dalek v3.0.0
+    Checking deep-canvas-cells v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-canvas-cells)
+    Checking deep-effects-source v0.0.0 (~/dev/claude-worktrees/doneright/github-issue-4382-b42cca/crates/deep-effects-source)
+    Checking chrono v0.4.45
+    Checking unicode-bidi v0.3.18
+exit 101

@@ -8,7 +8,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use gpui_kit::{AnyWindowHandle, App, AppContext as _, Window};
+use deep_shell::ui::{AnyWindowHandle, App, Window};
 use serde_json::{json, Value};
 
 use crate::hub::{HubClient, HubError};

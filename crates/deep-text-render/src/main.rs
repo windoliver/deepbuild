@@ -1,7 +1,7 @@
 //! `deep-text-render render`: JSON lines in, one JSON line out per input line, in order, exit 0.
 //! Each line names a PNG to write, a card `{w, h, color}` and labels `[{text, x, y, size, weight,
-//! font, color}]`; the card is drawn headless with GPUI's offscreen Metal renderer at scale 1,
-//! each label from the canvas's atlas through the GPUI patch's tinted mask sprite, and the answer
+//! font, color}]`; the card is drawn headless with deep-shell's offscreen wgpu renderer at scale 1,
+//! each label from the canvas's atlas as a tinted glyph sprite, and the answer
 //! reports each label's box, how many runs were shaped, what the sprites drew from and the most
 //! pages one frame uploaded. A number that isn't finite, a size or side that isn't above zero, or
 //! a weight outside 1..=1000 is `bad_input`. Off macOS every line answers
@@ -52,7 +52,7 @@ fn main() {
 }
 
 /// A global allocator that counts the allocations of a page or more (#1480, criterion 3): a frame
-/// that adds a glyph must clone no page.
+/// that adds a glyph must clone no page, from its draw through its present to the GPU.
 struct CountingAlloc;
 
 static PAGE_ALLOCS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -228,10 +228,10 @@ mod macos {
     use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
+    use deep_shell::ui::label::{paint_label, Label, Painted};
+    use deep_shell::ui::test::TestWindowExt;
+    use deep_shell::ui::*;
     use deep_text::Role;
-    use deep_text_gpui::{paint_label, Label, Painted};
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::*;
     use serde_json::{json, Value};
 
     use crate::{refused, LabelRequest, Request, PAGE_ALLOCS};
@@ -264,12 +264,12 @@ mod macos {
                     move |bounds, window, _| {
                         for (label, origin, _) in prepared.borrow().iter() {
                             let at = bounds.origin + *origin;
-                            deep_text_gpui::prepare_at(at, label, window.scale_factor());
+                            deep_shell::ui::label::prepare_at(at, label, window.scale_factor());
                         }
                     },
                     move |bounds, _, window, _| {
                         let mut drawn = Vec::with_capacity(labels.borrow().len());
-                        deep_text_gpui::begin_frame();
+                        deep_shell::ui::label::begin_frame();
                         for (label, origin, color) in labels.borrow().iter() {
                             let at = bounds.origin + *origin;
                             drawn.push(paint_label(at, label, (*color).into(), window));
@@ -359,9 +359,9 @@ mod macos {
                     Err(refusal) => return refusal,
                 }
             }
-            deep_text_gpui::plant_whole_page_upload(request.whole_page);
-            deep_text_gpui::plant_ring32_upload(request.ring32);
-            deep_text_gpui::watch_new_glyphs(true);
+            deep_shell::ui::label::plant_whole_page_upload(request.whole_page);
+            deep_shell::ui::label::plant_ring32_upload(request.ring32);
+            deep_shell::ui::label::watch_new_glyphs(true);
             let mut windows = Vec::new();
             for _ in 0..request.windows {
                 let labels = Rc::new(RefCell::new(Labels::new()));
@@ -387,12 +387,13 @@ mod macos {
                     let drawn = self
                         .cx
                         .update_window(*handle, |_, window, cx| window.render_frame(cx));
+                    self.cx.present_frame(*handle);
                     let page_allocs = PAGE_ALLOCS.load(Relaxed) - before;
                     if drawn.is_err() {
                         return refused("no_frame");
                     }
                     // Windows after the first find the glyphs already rasterized.
-                    new_glyphs.extend(deep_text_gpui::take_new_glyphs());
+                    new_glyphs.extend(deep_shell::ui::label::take_new_glyphs());
                     let painted = painted.borrow();
                     let mut pages: Vec<u32> = Vec::new();
                     let mut rects = Vec::new();
@@ -418,7 +419,7 @@ mod macos {
                     }));
                     if let Some(paths) = out {
                         let image = match self.cx.capture_screenshot(*handle) {
-                            Ok(image) => image,
+                            Ok(image) => deep_replica::picture(image),
                             Err(_) => return refused("no_capture"),
                         };
                         if image.save(&paths[k]).is_err() {
@@ -437,9 +438,9 @@ mod macos {
                     .cx
                     .update_window(*handle, |_, window, _| window.remove_window());
             }
-            deep_text_gpui::watch_new_glyphs(false);
-            deep_text_gpui::plant_whole_page_upload(false);
-            deep_text_gpui::plant_ring32_upload(false);
+            deep_shell::ui::label::watch_new_glyphs(false);
+            deep_shell::ui::label::plant_whole_page_upload(false);
+            deep_shell::ui::label::plant_ring32_upload(false);
             json!({"ok": true, "frames": reports})
         }
 
@@ -478,9 +479,9 @@ mod macos {
                     return refused("no_frame");
                 }
             }
-            let runs = deep_text_gpui::frame_runs();
+            let runs = deep_shell::ui::label::frame_runs();
             let image = match self.cx.capture_screenshot(handle) {
-                Ok(image) => image,
+                Ok(image) => deep_replica::picture(image),
                 Err(_) => return refused("no_capture"),
             };
             let _ = self
@@ -508,7 +509,7 @@ mod macos {
                             pages.push(*page);
                         }
                     }
-                    let shaped = deep_text_gpui::shape(label);
+                    let shaped = deep_shell::ui::label::shape(label);
                     json!({
                         "x": f32::from(origin.x),
                         "y": f32::from(origin.y),
