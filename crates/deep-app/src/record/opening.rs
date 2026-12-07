@@ -46,8 +46,10 @@ impl RecordReader {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use super::super::*;
 
+    #[cfg(unix)]
     #[test]
     fn the_windows_reader_presents_the_token_of_a_hub_started_after_it() {
         use std::io::{BufRead, BufReader, Write};
@@ -90,6 +92,7 @@ mod tests {
             "the reader presented another token than the one beside the socket"
         );
     }
+    #[cfg(unix)]
     #[test]
     fn the_reader_holds_every_open_ask_when_inbox_read_pages_them() {
         use std::io::{BufRead, BufReader, Write};

@@ -1,0 +1,13 @@
+running 2 tests
+test rows::tests::only_an_open_asks_mark_says_needs_you ... ok
+test rows::tests::the_hub_down_count_sits_apart_from_needs_you_and_ends_inside_the_list ... FAILED
+
+failures:
+
+---- rows::tests::the_hub_down_count_sits_apart_from_needs_you_and_ends_inside_the_list stdout ----
+
+thread 'rows::tests::the_hub_down_count_sits_apart_from_needs_you_and_ends_inside_the_list' (9980) panicked at crates\deep-app\src\rows.rs:1091:9:
+the count starts at 79px, under 8px past Needs you, which ends at 79px
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
