@@ -151,7 +151,12 @@ async function world(proof: Proof, names: string[]): Promise<{ home: string; hub
 
 async function openPage(home: string, app: App, session: string): Promise<void> {
   const address = `session/${session}`;
-  const r = await deep(home, ['open', address]);
+  const known = Date.now() + 20_000;
+  let r = await deep(home, ['open', address]);
+  while ((r.code !== 0 || !r.stdout.includes(`opened ${address}`)) && Date.now() < known) {
+    await pause(500);
+    r = await deep(home, ['open', address]);
+  }
   if (r.code !== 0 || !r.stdout.includes(`opened ${address}`)) blocked(`deep open ${address} didn't open it (exit ${String(r.code)}): ${(r.stdout + r.stderr).trim().slice(-300)}`);
   const until = Date.now() + 20_000;
   for (;;) {

@@ -28,7 +28,8 @@ surfaces only. Nothing here was read from the fix.
 `notifier.test.ts`, two tests, each in its own temp home with its own hub, agent stand-ins and app process:
 
 1. **`#1845.da1644fb`**, sessions A and B. Notification Center's list is read (before). `deep open session/<A>` opens
-   A's page; `probe.swift front` brings the window forward and the test waits until it reads key: the app is the
+   A's page (asked again every 0.5 s for up to 20 s while the app answers `No match`, since it may not have read the
+   session from the record yet); `probe.swift front` brings the window forward and the test waits until it reads key: the app is the
    frontmost one (`NSWorkspace`), its Accessibility element says it is frontmost and it has a focused window. A raises
    an ask through `deep_ask` with no recommendation, then B does. The test waits until Notification Center holds B's notification (at most
    30 s; A's came due first, so A's delay has passed by then), checks the window is still key and still on A's page,
