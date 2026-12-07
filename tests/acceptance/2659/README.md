@@ -47,10 +47,9 @@ tests/acceptance/2659/record-base.mjs`. It runs the #489 and #495 suites with Vi
 `record/recorder.mjs` as a setup file that notes every line those suites send to `deep-motion eval` and every
 document in what they send to `deep-show run` or `deep-gpu run` (and runs their `cargo` builds through
 `scripts/lease`), then evaluates each recorded fixture through the base's `deep-motion eval` and keeps the hashes.
-Both files are the merge base's record; never rewrite them on the change. They are not in this commit: the record
-run got no test grant in its 60-minute wait (BASE-FAILURE.txt), so run `record-base.mjs` once on `2787cb642` (a
-checkout of the merge base with its own `CARGO_TARGET_DIR`) before the change's run; until then `channels.test.mjs`
-reads BLOCKED.
+Both files are the merge base's record; never rewrite them on the change. They were recorded on
+`e9e8dbbd4`, which is `2787cb642` with only this folder added (BASE-FAILURE.txt). Each fixture's played and sought
+lines go to `deep-motion eval` one line a process, hashed frame by frame, so no answer is held as one string.
 
 ### One edit outside this folder
 
@@ -108,7 +107,9 @@ smallest count the test can read from outside: the base keeps a count of compile
 - **A frame** for the evaluation count is the second of two live `eval` calls at 1 s and 1 s + 1/60 s, so compiles and
   first-frame work aren't counted.
 - **Instructions per item** are a frame's instructions retired over its items: per process `/usr/bin/time -l`
-  (`parseInstructions`), a `deep-show run` with 32 `frames` less one with 2, over 30 frames. A round runs both sizes,
+  (`parseInstructions`), a `deep-show run` with 32 `frames` less one with 2, over 30 frames; each run first makes one `eval` call at 0 so
+  the document has a session (a `frames` call alone answers `no_revision` at the base), and the two runs' equal
+  pre-calls cancel. A round runs both sizes,
   their order swapped each round. The criterion holds when the median of the 15 rounds' ratios (2,000-item per item
   over 200-item per item) is at most 1.2. A round with no count is `INCONCLUSIVE`, which fails. Instruction counts
   don't wait for a quiet machine; each round's one-minute load is shown with it.

@@ -50,19 +50,23 @@ export function fixturesOf(recorded) {
   return [...seen.values()];
 }
 
-export function hashesOf(bin, fixtures, extra = {}) {
-  const lines = [];
-  for (const [k, { fixture }] of fixtures.entries()) {
-    const times = sampledTimes(fixture, 2659 + k);
-    lines.push({ ...fixture, ...extra, times }, { ...fixture, ...extra, times: shuffled(times, 9562 + k) });
-  }
-  const run = spawnSync(bin, ['eval'], { input: `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 3_600_000, killSignal: 'SIGKILL' });
+function answerHash(bin, line) {
+  const run = spawnSync(bin, ['eval'], { input: `${JSON.stringify(line)}\n`, encoding: 'utf8', maxBuffer: 1 << 29, timeout: 3_600_000, killSignal: 'SIGKILL' });
   if (run.error || run.status !== 0) throw Error(`deep-motion eval exited ${run.status ?? run.error?.message}: ${String(run.stderr).slice(-2000)}`);
-  const answers = run.stdout.split('\n').filter((l) => l !== '').map((l) => JSON.parse(l));
-  if (answers.length !== lines.length) throw Error(`deep-motion eval gave ${answers.length} answers to ${lines.length} lines`);
-  return fixtures.map(({ suite, via, sha256: id }, k) => {
-    const [played, sought] = [answers[2 * k], answers[2 * k + 1]];
-    const byTime = (answer) => (answer.ok ? JSON.stringify([...answer.frames].sort((a, b) => a.t - b.t)) : JSON.stringify(answer));
-    return { fixture: id, suite, via, ok: played.ok === true, played: sha256(byTime(played)), sought: sha256(byTime(sought)) };
+  const answers = run.stdout.split('\n').filter((l) => l !== '');
+  if (answers.length !== 1) throw Error(`deep-motion eval gave ${answers.length} answers to one line`);
+  const answer = JSON.parse(answers[0]);
+  if (!answer.ok) return { ok: false, hash: sha256(JSON.stringify(answer)) };
+  const hash = createHash('sha256').update('[');
+  [...answer.frames].sort((a, b) => a.t - b.t).forEach((frame, i) => hash.update(`${i ? ',' : ''}${JSON.stringify(frame)}`));
+  return { ok: true, hash: hash.update(']').digest('hex') };
+}
+
+export function hashesOf(bin, fixtures, extra = {}) {
+  return fixtures.map(({ suite, via, sha256: id, fixture }, k) => {
+    const times = sampledTimes(fixture, 2659 + k);
+    const played = answerHash(bin, { ...fixture, ...extra, times });
+    const sought = answerHash(bin, { ...fixture, ...extra, times: shuffled(times, 9562 + k) });
+    return { fixture: id, suite, via, ok: played.ok, played: played.hash, sought: sought.hash };
   });
 }

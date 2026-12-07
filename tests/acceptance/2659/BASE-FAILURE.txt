@@ -12,22 +12,27 @@ RUN ON THE BASE (2026-12-06, after every deep-show scenario got a fresh <tmp> ev
   The expected reason: the base reports no `evaluations`, and 2,000 motion.channels nodes and the one motion.clock
   node ran, each evaluating the whole program (kept.rs's Evaluated::at): 2,001 evaluations.
 
+  allocations.test.mjs, run on the base by the coordinating session:
+  ✖ #2659.f35986aa fails as expected: "every kind: 7900 allocations over 100 frames after the first; child_of: 1100;
+    follow_path: 700; …"
+  ✖ #2659.3e9a4976 BLOCKED as expected: the probe's `planted` doesn't build, Planted::ConstraintBuildsVectorPerFrame
+    doesn't exist on the base (E0599).
+
+  node scripts/throttle.mjs test --wait 120 -- node tests/acceptance/2659/record-base.mjs   (2026-12-07)
+  {"base":"e9e8dbbd4…","suites":[{"suite":"489","status":0,"summary":"Test Files 12 passed (12); Tests 38 passed |
+  2 skipped (40)"},{"suite":"495","status":0,"summary":"Test Files 5 passed (5); Tests 10 passed (10)"}],
+  "fixtures":65,"refused":13}
+  e9e8dbbd4 is 2787cb642 with only tests/acceptance/2659 added, so its motion code is the merge base's. It wrote
+  fixtures/documents.json (65 fixtures; 13 of them refused by deep-motion eval, their refusals hashed) and
+  fixtures/base-hashes.json; channels.test.mjs compares against these.
+
   dirty.test.mjs is not run: its #2659.c7555f79 test goes to a separate blind redraft (on the base every animated
   item's motion.channels node reads t, so all of them run each frame).
 
-NOT RUN. No other test in this folder ran on the base: the machine's throttle gave no grant in any wait.
+Earlier, 2026-12-06 at a one-minute load of 30 to 168, the throttle gave no grant in any wait (INCONCLUSIVE no
+grant, 30 and 60 min) for the probe build, a deep-show shape probe and record-base.mjs; those were not run then.
 
-  target/debug/deep-show built at the base under scripts/lease (exit 0).
-  The probe's `kinds` build (scripts/lease, cargo build --manifest-path target/acceptance-2659/probe/Cargo.toml):
-    INCONCLUSIVE no grant: no build grant came within 30 min
-    INCONCLUSIVE no grant: no build grant came within 60 min
-  A deep-show shape probe for evaluations.test.mjs and dirty.test.mjs (throttle test):
-    INCONCLUSIVE no grant: no test grant came within 60 min   (twice)
-  record-base.mjs (throttle test):
-    INCONCLUSIVE no grant: no test grant came within 60 min
-    so fixtures/documents.json and fixtures/base-hashes.json are not recorded at this commit.
-
-Expected on the base, by reading it (unproven until each runs once):
+Expected on the base, by reading it, before the runs above:
   allocations.test.mjs  #2659.f35986aa  fails: constrain() builds constraint_slots(k)'s vectors and `after` every step,
                                         so every kind's document but limit's (a Step::Limit, no constrain) allocates.
   allocations.test.mjs  #2659.3e9a4976  fails: the probe's `planted` doesn't build, Planted::ConstraintBuildsVectorPerFrame
@@ -38,4 +43,4 @@ Expected on the base, by reading it (unproven until each runs once):
                                         200-item frame's (each item node evaluates the whole program).
   dirty.test.mjs        #2659.c7555f79  first test should pass ("as today"); the planted test fails: deep-show run
                                         refuses the unknown planted name.
-  channels.test.mjs     #2659.93e36beb  both tests fail BLOCKED until record-base.mjs has recorded the base.
+  channels.test.mjs     #2659.93e36beb  passes on the base by construction (its record); not run against it here.
