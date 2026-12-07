@@ -10,6 +10,8 @@ use serde_json::{json, Map, Value};
 
 use crate::graph::{blend_in, frame_color, LITERAL_FIELDS};
 
+const HALF_MAX: f64 = 65504.0;
+
 /// The step IDs that read the frame's color at their own pixel: a `load@1` at a `pixel@1` step,
 /// or a `sample@1` at a `screen_uv@1` step at lod 0.
 fn own_pixel_reads(g: &Value) -> Option<BTreeSet<String>> {
@@ -143,7 +145,14 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
             .map(|(n, _)| n)
             .collect();
         let replaced: BTreeMap<String, String> = match &prev_out {
-            Some(out) => reads.iter().map(|r| (r.clone(), out.clone())).collect(),
+            Some(out) => {
+                let held = format!("held_{k}");
+                steps.insert(
+                    held.clone(),
+                    json!({"op": "clamp@1", "args": {"x": out, "lo": -HALF_MAX, "hi": HALF_MAX}}),
+                );
+                reads.iter().map(|r| (r.clone(), held.clone())).collect()
+            }
             None => BTreeMap::new(),
         };
         let rename = |s: &str| -> Option<String> {
