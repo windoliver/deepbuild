@@ -1180,9 +1180,6 @@ impl<'a> Hub<'a> {
         deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
     }
 
-    /// Each `vector@1` item's imported outline, inlined from the evidence store as
-    /// `params.outline` (#398, #1162): what the vector kind draws as in a frame.
-    /// The import's issues come back: an SVG the store doesn't hold is `asset_missing`.
     pub(crate) fn inline_vectors(&self, form: &mut Value) -> Vec<Issue> {
         let Value::Object(map) = form else {
             return Vec::new();
