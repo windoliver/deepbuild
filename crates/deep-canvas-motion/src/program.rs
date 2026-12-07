@@ -156,6 +156,7 @@ pub(crate) struct Compiled {
     pub(crate) table: Option<crate::constraint::PathRead>,
     /// #2500: where a reach aims in its target text's own space, at a line's or token's box.
     pub(crate) aim: Option<[f64; 2]>,
+    pub(crate) writes: Vec<usize>,
 }
 
 /// A placement's write: one clip channel into one bound item's slots, after its target's delay.
@@ -274,6 +275,7 @@ pub enum Planted {
     SliderEntriesIgnored,
     /// #504: a stage's shot that cuts to its pose at its entry, never gliding.
     StageShotCuts,
+    ConstraintBuildsVectorPerFrame,
 }
 
 impl Planted {
@@ -582,6 +584,12 @@ static COMPILED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::ne
 
 pub fn compiled() -> u64 {
     COMPILED.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+static EVALUATED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub fn evaluated() -> u64 {
+    EVALUATED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 impl Program {
@@ -956,6 +964,7 @@ impl Program {
                 chain,
                 table,
                 aim,
+                writes: Vec::new(),
             });
         }
         let mut at = std::collections::BTreeMap::new();
@@ -968,6 +977,9 @@ impl Program {
             .iter()
             .filter_map(|(child, parent)| Some((index(child)?, index(parent)?)))
             .collect();
+        for k in 0..program.constraints.len() {
+            program.constraints[k].writes = program.constraint_slots(k).1;
+        }
         program.staggered = program.build_staggers();
         program.refuse_second_writers(doc)?;
         program.refuse_look_ahead()?;
@@ -1966,6 +1978,7 @@ impl Program {
     /// [`Program::evaluate`] without child-of parenting: each item's own transform, as the
     /// scheduler's motion operator writes it and the core composes it with its parent's.
     pub fn evaluate_local(&self, t: i64, validity: Validity, state: &mut State) {
+        EVALUATED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         self.run(t, validity, state, |_, _, _| {});
     }
 
@@ -2193,6 +2206,11 @@ impl Program {
             }
         }
         state.valid_until = self.next_change(t, doc_t, validity, Default::default());
+    }
+
+    pub(crate) fn valid_until_at(&self, t: i64) -> Option<i64> {
+        let (doc_t, _) = self.position(t);
+        self.next_change(t, doc_t, Validity::Full, Default::default())
     }
 
     /// The earliest `t` after a frame at `t` (timeline position `doc_t`) at which what `counts`

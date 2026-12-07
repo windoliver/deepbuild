@@ -1,0 +1,38 @@
+Base run of tests/acceptance/2659-redraft-ac5 on the merge base 2787cb642 (main), 2026-12-07, Mac load about 23.
+
+Build: CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 PATH=/opt/homebrew/opt/rustup/bin:$PATH scripts/lease cargo build --locked --bin deep-show
+  -> Finished `dev` profile [unoptimized] target(s) in 9m 02s, exit 0 (the worktree's own target/).
+
+Run: PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/2659-redraft-ac5/ac5-one-item.test.mjs
+
+Result:
+  PASS  #2659.c7555f79 on a board of 100 moving rects and 100 still ones, a second frame at 1s after m050's fill
+        changed runs m050's nodes and the nodes that read the edit, and no node of an item nothing it reads changed
+        (4884 ms). As the criterion says ("as today"), it passes on the base.
+  FAIL  #2659.c7555f79 a planted module whose shared evaluation marks every item changed, started as deep-show run
+        --planted shared_evaluation_marks_every_item_changed, fails that check, naming the nodes it ran for every
+        still rect (35 ms). It fails because the plant doesn't exist at the base: start_args refuses the unknown
+        planted name before reading the scenario.
+
+        AssertionError [ERR_ASSERTION]: deep-show run --planted shared_evaluation_marks_every_item_changed exits 0,
+        taking its start arguments; stdout: {"ok":false,"code":"bad_input"}; stderr:
+        2 !== 0
+
+  tests 2, pass 1, fail 1, exit 1.
+
+An earlier run of the same file, before the helper let a spawn's EPIPE through to the exit-status check, failed the
+planted test the same way but showed only `spawnSync <repo>/target/debug/deep-show EPIPE` (deep-show exits before
+reading its stdin). The first test passed in that run too (4714 ms). The final run above is the one recorded.
+
+What the base runs on the second frame (a probe of the same scenario at 20 moving and 20 still rects, edited m005,
+nodes with run "ran" in the second eval, by operator [phase], count):
+  core.lower [validate]     1   m005
+  motion.compile [plan]     1   (document; reads refs)
+  core.fields [items]       1   m005
+  core.transform [items]    1   m005
+  motion.channels [items]  20   every moving rect (reads motion.program, which motion.compile rewrote)
+  motion.clock [items]      1   (document)
+  core.world [items]       20   every moving rect (reads core.transform, into which motion.at folds)
+  marks2d.item [extract]   20   every moving rect
+  marks2d.frame [extract]   1   (document; reads refs)
+No node of a still rect or of the ground ran. Every moving rect's nodes ran, as DISPUTE.md expects from doc_key.

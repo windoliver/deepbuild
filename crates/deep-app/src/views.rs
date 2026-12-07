@@ -2191,6 +2191,7 @@ impl Render for Shipped {
                     .flatten()
                     .map(|notice| {
                         label("sidebar-notice", notice)
+                            .block()
                             .h_auto()
                             .py(s.space(0))
                             .px(s.space(1))
