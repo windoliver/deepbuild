@@ -878,6 +878,8 @@ pub struct Player {
     /// #157: the end limiter's spec: its defaults, or an export's ceiling.
     end_spec: LimiterSpec,
     own: Ring<Own>,
+    trusted: i64,
+    loudest: std::sync::OnceLock<f64>,
     /// The next block to render.
     block: i64,
     /// The master's rendered block, each processor's output over it, and how much has been read.
@@ -911,6 +913,7 @@ pub struct Player {
 
 mod aired;
 mod player;
+mod quiet;
 
 /// A stereo pan of a stereo signal (W3C StereoPannerNode).
 fn balance(l: f32, r: f32, pan: f64) -> (f32, f32) {
@@ -938,14 +941,11 @@ mod tests {
     use super::*;
     use crate::analysis::loudness::measure;
 
-    /// #157: the true peak (8×) of 2 s of a 997 Hz stereo tone at 0 dBFS through a bare master,
-    /// with the export's ceiling set or not.
-    fn master_true_peak(ceiling: Option<f64>) -> f64 {
-        let rate = 48_000;
-        let n = 2 * rate as usize;
+    fn tone(rate: i64, seconds: i64, level: f64) -> Mix {
+        let n = (seconds * rate) as usize;
         let samples: Vec<f32> = (0..n)
             .flat_map(|i| {
-                let v = ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64) as f32;
+                let v = (level * ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64)) as f32;
                 [v, v]
             })
             .collect();
@@ -985,10 +985,15 @@ mod tests {
             sends: Vec::new(),
             duck: None,
         };
-        let mut player = Player::new(
-            Arc::new(Mix::new(rate, vec![strip], vec![master]).unwrap()),
-            Planted::default(),
-        );
+        Mix::new(rate, vec![strip], vec![master]).unwrap()
+    }
+
+    /// #157: the true peak (8×) of 2 s of a 997 Hz stereo tone at 0 dBFS through a bare master,
+    /// with the export's ceiling set or not.
+    fn master_true_peak(ceiling: Option<f64>) -> f64 {
+        let rate = 48_000;
+        let n = 2 * rate as usize;
+        let mut player = Player::new(Arc::new(tone(rate, 2, 1.0)), Planted::default());
         if let Some(c) = ceiling {
             player.set_ceiling(c);
         }
@@ -996,6 +1001,132 @@ mod tests {
         let mut out = vec![0f32; 2 * n];
         player.read(&mut out);
         measure(&out, &[1.0, 1.0], rate, 8).true_peak
+    }
+
+    fn sought_and_played(mix: Mix, at: i64) -> (Player, Vec<f32>, Vec<f32>) {
+        let mix = Arc::new(mix);
+        let mut sought = Player::new(mix.clone(), Planted::default());
+        sought.seek(at);
+        let mut heard = vec![0f32; 2 * mix.rate as usize];
+        sought.read(&mut heard);
+        let mut played = Player::new(mix.clone(), Planted::default());
+        played.seek(0);
+        let mut before = vec![0f32; 2 * at as usize];
+        played.read(&mut before);
+        let mut same_span = vec![0f32; heard.len()];
+        played.read(&mut same_span);
+        (sought, heard, same_span)
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_with_no_processors_starts_by_its_target_and_hears_what_a_play_does() {
+        let rate = 48_000;
+        let at = 9 * rate + 37;
+        let (sought, heard, played) = sought_and_played(tone(rate, 12, 0.25), at);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_none(),
+            "the seek rendered from before its target's last second"
+        );
+    }
+
+    #[test]
+    fn a_seek_after_a_silent_stretch_renders_only_the_block_it_lands_on() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let rate = 48_000;
+        let mut mix = tone(rate, 12, 0.25);
+        let heard_at = Arc::new(AtomicUsize::new(0));
+        let count = heard_at.clone();
+        mix.strips[0].disabled = vec![(0, 9 * FLICKS + FLICKS / 10)];
+        mix.strips[0].emitter = Some(Emit {
+            id: "tone".into(),
+            distance: Distance::default(),
+            cone: Cone::default(),
+            place: Arc::new(move |_| {
+                count.fetch_add(1, Ordering::SeqCst);
+                Place {
+                    source: [0.0, 0.0, -1.0],
+                    forward: [0.0, 0.0, 1.0],
+                    listener: [0.0; 3],
+                    right: [1.0, 0.0, 0.0],
+                }
+            }),
+            air: None,
+        });
+        let mix = Arc::new(mix);
+        let mut sought = Player::new(mix.clone(), Planted::default());
+        heard_at.store(0, Ordering::SeqCst);
+        sought.seek(9 * rate);
+        assert_eq!(heard_at.load(Ordering::SeqCst), 2);
+        let mut heard = vec![0f32; 2 * rate as usize];
+        sought.read(&mut heard);
+        let mut played = Player::new(mix, Planted::default());
+        played.seek(0);
+        let mut before = vec![0f32; 18 * rate as usize];
+        played.read(&mut before);
+        let mut same_span = vec![0f32; heard.len()];
+        played.read(&mut same_span);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, same_span);
+    }
+
+    #[test]
+    fn a_seek_just_before_a_checkpoint_a_quick_seek_took_hears_what_a_play_does() {
+        let rate = 48_000;
+        let mix = Arc::new(tone(rate, 12, 0.25));
+        let mut player = Player::new(mix.clone(), Planted::default());
+        player.seek(10 * rate);
+        let mut skipped = vec![0f32; rate as usize];
+        player.read(&mut skipped);
+        let at = 10 * rate - 30;
+        player.seek(at);
+        let mut heard = vec![0f32; 2 * rate as usize];
+        player.read(&mut heard);
+        let mut played = Player::new(mix, Planted::default());
+        played.seek(0);
+        let mut before = vec![0f32; 2 * at as usize];
+        played.read(&mut before);
+        let mut same_span = vec![0f32; heard.len()];
+        played.read(&mut same_span);
+        assert_eq!(heard, same_span);
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_its_limiter_cuts_still_hears_what_a_play_does() {
+        let rate = 48_000;
+        let (sought, heard, played) = sought_and_played(tone(rate, 4, 1.0), 2 * rate + 37);
+        assert_eq!(heard, played);
+        assert!(sought.own.get(1).is_some());
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_just_over_the_limiters_bound_renders_from_the_start() {
+        let rate = 48_000;
+        let end = Player::new(Arc::new(tone(rate, 1, 1.0)), Planted::default()).end;
+        let (mut quiet, mut loud) = (0.0, 2.0);
+        for _ in 0..60 {
+            let mid = 0.5 * (quiet + loud);
+            if end.never_cuts(mid) {
+                quiet = mid;
+            } else {
+                loud = mid;
+            }
+        }
+        let at_one = match &tone(rate, 1, 1.0).strips[0].source.samples {
+            crate::held::Samples::Floats(f) => {
+                f.iter().fold(0.0f64, |m, x| m.max(f64::from(x.abs())))
+            }
+            _ => unreachable!(),
+        };
+        let level = loud * 1.001 / at_one;
+        let (sought, heard, played) = sought_and_played(tone(rate, 4, level), 2 * rate + 37);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a mix just over the bound skipped to its target"
+        );
     }
 
     #[test]

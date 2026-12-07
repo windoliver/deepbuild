@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: acceptance_2139_redraft_b_seek is its own cargo test target of deep-canvas-media; the hash test plays 10 minutes of audio from 0", "timed": [], "slow": ["seek.rs"] }
