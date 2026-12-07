@@ -150,7 +150,7 @@ fn window_size(b: [i32; 4]) -> Option<[u32; 2]> {
     let w = i64::from(b[2]) - i64::from(b[0]) + 1;
     let h = i64::from(b[3]) - i64::from(b[1]) + 1;
     (w > 0 && h > 0 && w <= i64::from(u32::MAX) && h <= i64::from(u32::MAX))
-        .then(|| [w as u32, h as u32])
+        .then_some([w as u32, h as u32])
 }
 
 fn compression_name(c: u8) -> String {

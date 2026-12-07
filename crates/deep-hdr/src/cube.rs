@@ -86,13 +86,11 @@ pub fn cube(faces: [&[u8]; 6], limits: &Limits) -> Result<Image, Value> {
             let (x1, y1) = ((x0 + 1).min(n - 1), (y0 + 1).min(n - 1));
             let (tx, ty) = ((fx - f64::from(x0)) as f32, (fy - f64::from(y0)) as f32);
             let at = |x: u32, y: u32| f.rgb[(y * n + x) as usize];
-            let mut c = [0f32; 3];
-            for k in 0..3 {
+            rgb.push(std::array::from_fn(|k| {
                 let top = at(x0, y0)[k] * (1.0 - tx) + at(x1, y0)[k] * tx;
                 let bottom = at(x0, y1)[k] * (1.0 - tx) + at(x1, y1)[k] * tx;
-                c[k] = top * (1.0 - ty) + bottom * ty;
-            }
-            rgb.push(c);
+                top * (1.0 - ty) + bottom * ty
+            }));
         }
     }
     Ok(Image {

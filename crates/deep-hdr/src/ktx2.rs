@@ -105,14 +105,16 @@ fn halves(format: u32, size: [u64; 2], data: &[u8]) -> Vec<[u16; 4]> {
     let [w, h] = size.map(|n| n as usize);
     if format == RGBA16F {
         return data
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .map(|p| std::array::from_fn(|i| u16::from_le_bytes([p[i * 2], p[i * 2 + 1]])))
             .collect();
     }
     let mut out = vec![[0, 0, 0, 0x3C00]; w * h];
     let blocks_wide = w.div_ceil(4);
-    for (b, block) in data.chunks_exact(16).enumerate() {
-        let texels = bc6h::block(block.try_into().unwrap_or(&[0; 16]), format == BC6H_SFLOAT);
+    for (b, block) in data.as_chunks::<16>().0.iter().enumerate() {
+        let texels = bc6h::block(block, format == BC6H_SFLOAT);
         let (bx, by) = ((b % blocks_wide) * 4, (b / blocks_wide) * 4);
         for (i, t) in texels.iter().enumerate() {
             let (x, y) = (bx + i % 4, by + i / 4);

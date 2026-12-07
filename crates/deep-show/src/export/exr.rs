@@ -262,7 +262,7 @@ fn held(path: &Path, frame: &Layers) -> Result<(), (&'static str, String)> {
             .channel_data
             .list
             .iter()
-            .find(|c| c.name.eq(*name))
+            .find(|c| c.name.eq(name))
             .map(|c| &c.sample_data)
             .ok_or_else(|| (*layer_name, format!("the file has no channel {name}")))?;
         let differs =
