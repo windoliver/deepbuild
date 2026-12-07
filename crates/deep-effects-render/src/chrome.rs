@@ -22,6 +22,7 @@ pub struct Graph {
     /// The shipped graph's id.
     pub label: String,
     pub checked: Checked,
+    pub wgsl: String,
     pub msl: String,
     pub vertex: String,
     pub fragment: String,
@@ -202,6 +203,7 @@ fn graph(graph: &Value) -> Result<Graph, String> {
     )
     .validate(&module)
     .map_err(|e| e.emit_to_string(&compiled.wgsl))?;
+    let wgsl = compiled.wgsl;
     let checked = compiled.checked;
     let bind = |buffer: Option<u8>, texture: Option<u8>, sampler: Option<u8>| {
         naga::back::msl::BindTarget {
@@ -254,6 +256,7 @@ fn graph(graph: &Value) -> Result<Graph, String> {
         label: checked.op.id.clone(),
         vertex: name(naga::ShaderStage::Vertex)?,
         fragment: name(naga::ShaderStage::Fragment)?,
+        wgsl,
         msl,
         checked,
     })

@@ -1,0 +1,40 @@
+{
+  "lint/canvas/accepted.json": [
+    {
+      "find": [
+        "  \"crates/deep-text/src/fonts.rs\": ["
+      ],
+      "wrong": [
+        "  \"crates/deep-text/src/cache.rs\": [",
+        "    {",
+        "      \"finding\": \"a static item\",",
+        "      \"count\": 2,",
+        "      \"why\": \"SCOPE, the thread's scope under #856's planted cache per document. deep-show sets it on each call when its scenario plants run_per_document.\"",
+        "    }",
+        "  ],",
+        "  \"crates/deep-text/src/fonts.rs\": ["
+      ]
+    },
+    {
+      "find": [
+        "      \"why\": \"provide is exported for the web player alone (#172), as fonts.rs has it.\"",
+        "    }",
+        "  ]",
+        "}"
+      ],
+      "wrong": [
+        "      \"why\": \"provide is exported for the web player alone (#172), as fonts.rs has it.\"",
+        "    }",
+        "  ],",
+        "  \"crates/deep-text/src/vertical.rs\": [",
+        "    {",
+        "      \"finding\": \"a static item\",",
+        "      \"count\": 1,",
+        "      \"why\": \"PLANTED, #1215's planted vertical shaper, which deep-marks-render sets for one line and resets.\"",
+        "    }",
+        "  ]",
+        "}"
+      ]
+    }
+  ]
+}

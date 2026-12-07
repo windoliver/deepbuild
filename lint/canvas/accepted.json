@@ -41,6 +41,20 @@
       "why": "CARRIED, carried paths by content key, at most 512: a memo of a pure function. CLOCK and MAPPED, the clock a binary that times its frames hands in and the tally of points and milliseconds it takes: a timing reading, which no frame draws and no check reads."
     }
   ],
+  "crates/deep-canvas-motion/src/program.rs": [
+    {
+      "finding": "a static item",
+      "count": 1,
+      "why": "COMPILED, the count of program compiles in the process, which #4868's acceptance test reads through compiled() to show a frame compiles its document once; no frame draws it and no check reads it. The owner accepted it on 2026-12-06: \"Accept them\"."
+    }
+  ],
+  "crates/deep-canvas-scene3d/src/scene/scattered.rs": [
+    {
+      "finding": "a static item",
+      "count": 2,
+      "why": "LAST_COMPILED, the thread's last compiled program and the document it compiled (#4868): a memo of a pure function, reused only when the whole document compares equal, so evaluate_any and placed_at on one frame compile it once. The owner accepted it on 2026-12-06: \"Accept them\"."
+    }
+  ],
   "crates/deep-canvas-vector/src/formula.rs": [
     {
       "finding": "a static item",

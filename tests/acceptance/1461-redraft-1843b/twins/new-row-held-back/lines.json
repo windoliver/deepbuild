@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/list.rs": [
+    {
+      "find": ["        let next = if (self.left_at.is_empty()"],
+      "wrong": ["        let next = if (false && self.left_at.is_empty()"]
+    },
+    {
+      "find": ["            if held.contains(item.id()) {"],
+      "wrong": ["            if held.contains(item.id()) || !self.drawn.is_empty() {"]
+    }
+  ]
+}

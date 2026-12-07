@@ -541,7 +541,18 @@ impl RecordReader {
             .to_string();
         let mut seeded = false;
         if start != self.view.start {
-            let inbox = client.call("inbox.read", json!({}))?;
+            let mut inbox = client.call("inbox.read", json!({}))?;
+            while let Some(next) = open_asks_left(&inbox) {
+                let page = client.call("inbox.read", json!({ "page": next }))?;
+                for key in ["asks", "rows"] {
+                    if let (Some(held), Some(more)) =
+                        (inbox[key].as_array_mut(), page[key].as_array())
+                    {
+                        held.extend(more.iter().cloned());
+                    }
+                }
+                inbox["next"] = page["next"].clone();
+            }
             // A hub that builds the list's rows (#1463) gives the open asks' rows with the read: the views draw them
             // until the record before the read is folded, so Needs you never waits on the history (#2026).
             let rows = inbox["rows"].as_array().filter(|_| self.folds);
@@ -720,9 +731,9 @@ pub struct Shown {
     touched: Option<HashSet<String>>,
 }
 
-struct Live(gpui_kit::Entity<Shown>);
+struct Live(deep_shell::ui::Entity<Shown>);
 
-impl gpui_kit::Global for Live {}
+impl deep_shell::ui::Global for Live {}
 
 /// The app's start ID, `log_pos` and bound values' revision, as the reader holds them now, and whether it has folded
 /// the record before its reads (#2026), which moves no `log_pos`.
@@ -740,8 +751,7 @@ pub fn folded() -> bool {
     })
 }
 
-fn live(cx: &mut gpui_kit::App) -> gpui_kit::Entity<Shown> {
-    use gpui_kit::AppContext as _;
+fn live(cx: &mut deep_shell::ui::App) -> deep_shell::ui::Entity<Shown> {
     if let Some(live) = cx.try_global::<Live>() {
         return live.0.clone();
     }
@@ -759,15 +769,15 @@ fn unobserved() -> bool {
 }
 
 /// A view observes the record: it draws again whenever [`sync`] finds the record or the bound values moved.
-pub fn observe<V: 'static>(cx: &mut gpui_kit::Context<V>) {
+pub fn observe<V: 'static>(cx: &mut deep_shell::ui::Context<V>) {
     on_move(cx, |_, cx| cx.notify());
 }
 
 /// Runs `moved` whenever [`sync`] finds the record or the bound values moved, so a view can compare what it would
 /// draw with what it drew before it draws again (#2117).
 pub fn on_move<V: 'static>(
-    cx: &mut gpui_kit::Context<V>,
-    mut moved: impl FnMut(&mut V, &mut gpui_kit::Context<V>) + 'static,
+    cx: &mut deep_shell::ui::Context<V>,
+    mut moved: impl FnMut(&mut V, &mut deep_shell::ui::Context<V>) + 'static,
 ) {
     if unobserved() {
         return;
@@ -778,7 +788,7 @@ pub fn on_move<V: 'static>(
 }
 
 /// Tells the views where the record and the bound values stand: those that observe them draw again if either moved.
-pub fn sync(cx: &mut gpui_kit::App) {
+pub fn sync(cx: &mut deep_shell::ui::App) {
     if unobserved() {
         return;
     }
@@ -804,7 +814,7 @@ pub fn sync(cx: &mut gpui_kit::App) {
 
 /// Whether the record's newest move could change what `session` shows: no, when only other sessions' events moved it
 /// (#1482), so a session's page draws again for its own session's events and for nothing else's.
-pub fn moved_for(session: &str, cx: &gpui_kit::App) -> bool {
+pub fn moved_for(session: &str, cx: &deep_shell::ui::App) -> bool {
     cx.try_global::<Live>().is_none_or(|live| {
         let touched = &live.0.read(cx).touched;
         touched
@@ -814,14 +824,14 @@ pub fn moved_for(session: &str, cx: &gpui_kit::App) -> bool {
 }
 
 /// Tells the views something they draw beside the record moved, such as what the app can reach (#994).
-pub fn notify_views(cx: &mut gpui_kit::App) {
+pub fn notify_views(cx: &mut deep_shell::ui::App) {
     if !unobserved() {
         live(cx).update(cx, |_, cx| cx.notify());
     }
 }
 
 /// Delivers one event to a record held in memory, as the hub's stream would, and tells the views (a replica's feed).
-pub fn deliver(event: Value, cx: &mut gpui_kit::App) {
+pub fn deliver(event: Value, cx: &mut deep_shell::ui::App) {
     feed(event);
     sync(cx);
 }
@@ -965,6 +975,17 @@ pub fn call(method: &str, params: Value) -> Option<Value> {
         Some(Source::Hub(reader)) => reader.client.as_mut()?.call(method, params).ok(),
         _ => None,
     })
+}
+
+fn open_asks_left(inbox: &Value) -> Option<String> {
+    let last_open = inbox["asks"]
+        .as_array()
+        .and_then(|asks| asks.last())
+        .is_some_and(|ask| ask["closed_at"].is_null());
+    inbox["next"]
+        .as_str()
+        .filter(|_| last_open)
+        .map(str::to_owned)
 }
 
 /// A row's page was open a second while you were present (#1461): the hub marks it read in every reader, off the main
