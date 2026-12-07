@@ -403,7 +403,7 @@ impl Render for RowView {
                         .read(cx)
                         .row_views
                         .values()
-                        .map(Entity::entity_id)
+                        .map(|(view, _)| view.entity_id())
                         .collect();
                     for view in views {
                         cx.notify(view);
