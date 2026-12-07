@@ -3884,6 +3884,22 @@
         }
       }
     },
+    "tests/acceptance/4759/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../../../../crates/deep-canvas",
+          "why": "Issue #4759: the acceptance probe builds a fed instancer's baked columns through the canvas core's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../../../../crates/deep-canvas-scene3d",
+          "why": "Issue #4759: the acceptance probe evaluates the fed scene frame after frame through scene3d's public entry and counts what each frame allocates, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #4759: the probe reads its scene and prints what it counted as JSON, with the canvas core's own serde_json and features; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2700/probe/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {

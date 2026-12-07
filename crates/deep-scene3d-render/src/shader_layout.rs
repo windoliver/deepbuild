@@ -69,6 +69,7 @@ const SCENE: &[&str] = &[
     "grid.wgsl",
     "shafts.wgsl",
     "volumes.wgsl",
+    "data_volume.wgsl",
     "oklab.wgsl",
     "reflect_probes.wgsl",
     "ao_shade.wgsl",
