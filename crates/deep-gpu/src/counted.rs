@@ -662,8 +662,13 @@ mod tests {
             let sent = device.queue.submit([]);
             let _ = crate::wait::poll(&device.device, "test");
             let _ = crate::wait::poll_until(&device.device, sent, "test");
+            let _ = crate::wait::forever(&device.device);
         };
-        assert_eq!(waits(&twice), (2, 0), "poll and poll_until each count");
+        assert_eq!(
+            waits(&twice),
+            (3, 0),
+            "poll, poll_until and forever each count"
+        );
         let on_ui = std::thread::scope(|s| {
             std::thread::Builder::new()
                 .name("main".into())
@@ -672,6 +677,6 @@ mod tests {
                 .join()
                 .expect("the UI thread's waits")
         });
-        assert_eq!(on_ui, (2, 2), "the UI thread's waits are counted apart");
+        assert_eq!(on_ui, (3, 3), "the UI thread's waits are counted apart");
     }
 }
