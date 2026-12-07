@@ -11,9 +11,9 @@
 
 use std::{cell::Cell, cell::RefCell, collections::HashMap, sync::Arc, time::Duration};
 
-use gpui_kit::base::dock::{register_panel, Panel, PanelEvent};
-use gpui_kit::base::ObservedElement;
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::dock::{register_panel, Panel, PanelEvent};
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use serde_json::{json, Value};
 
@@ -437,7 +437,7 @@ impl Render for RowView {
 /// A session's page's title while you rename it (#2018): the field holds the name, and Return saves it.
 struct Renaming {
     session: String,
-    input: Entity<gpui_kit::base::input::InputState>,
+    input: Entity<deep_shell::ui::input::InputState>,
     _entered: Subscription,
 }
 
@@ -539,7 +539,7 @@ impl Shipped {
     /// Puts the caret in `session`'s page's title, in a field holding its name (#2018): Return saves what it holds as
     /// the name you gave it, through the hub, and the field going out of focus leaves the name as it was.
     fn start_rename(&mut self, session: String, window: &mut Window, cx: &mut Context<Self>) {
-        use gpui_kit::base::input::{InputEvent, InputState};
+        use deep_shell::ui::input::{InputEvent, InputState};
         let name =
             crate::record::with_view(|view| view.table().title(&session)).unwrap_or_default();
         let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
@@ -2655,7 +2655,7 @@ impl Render for Shipped {
                             .aria_label(named)
                             .aria_value(input.read(cx).value())
                             .h(sizes().title.line + sizes().space(2))
-                            .child(gpui_kit::base::input::Input::new(&input)),
+                            .child(deep_shell::ui::input::Input::new(&input)),
                         None => title("session-title", shown.clone())
                             .aria_label(named)
                             .when(fourth, |title| title.text_size(px(17.))), // size-literal-exception: #1458's planted wrong program, in an env-plants build only; review 2027-04-30

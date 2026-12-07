@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-drive with env-plants and plain into this checkout's target/ with cargo, and starts a deep-drive replica for each shipped page, each pointer position's page and the plant, as #1592's folder does", "slow": ["fallback.test.ts"] }
