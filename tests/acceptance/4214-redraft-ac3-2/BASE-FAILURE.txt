@@ -1,0 +1,125 @@
+Base commit: c228d141b (origin/main, "Merge pull request #4886"). No implementation of #4214.
+Date: 2026-12-05, darwin-arm64 (Mac17,10, 64 GB), Node v26.14.0.
+Base: the base's debug deep-show (CARGO_PROFILE_DEV_DEBUG=0), given as DEEP_BIN_DIR, built at c228d141b outside this worktree.
+Twin: the same base with twins/keeps-every-call-it-takes/lines.json laid over crates/deep-show/src/canvas_side.rs (its one
+edit matched at exactly one line) and, for this run only and not committed, a count surface: each answer line carries
+`played` as the README defines it, the docs of the kept calls a fresh hub played (oldest first) then the line's own call,
+and [] on a world line. Built under scripts/lease with its own CARGO_TARGET_DIR (17 min 47 s) and given as DEEP_BIN_DIR.
+The base has no `played` field, so on it the count test fails at the first line; the twin's build shows the base's own
+count through that surface: 51 at the first read after the idle session's end at show 50, 3,201 at show 3,200.
+Each file was run once with the test as committed. Lines are the run's own; home folders are written ~ and temporary
+folders <tmp>. An earlier run of each judged the footprint at the reading instead of the peak (base: +19.8 MiB, twin:
++80.5 MiB, both FAIL); the test was changed to the peak before the runs below (README: The surfaces read).
+
+== ac3-shows.test.mjs on the base
+Command: DEEP_BIN_DIR=<the base's debug build> node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs
+23:11  up 8 days, 7 mins, 15 users, load averages: 15.30 18.33 17.62
+Sat Dec  5 23:11:32 PST 2026
+kern.memorystatus_vm_pressure_level: 2
+kern.memorystatus_level: 43
+✖ AC3 #4214.b9df09dd over 3,200 shows of four six-item documents, no line of deep-show canvas plays more calls than the core holds documents plus one (144694.776458ms)
+✖ AC3 #4214.b9df09dd after 3,200 shows of four six-item documents, the footprint of deep-show canvas is within 16 MiB of its footprint after 50 (0.573958ms)
+ℹ after 50: {"after_line":57,"footprint":{"bytes":59589328,"peak":64160464},"resident_bytes":126074880,"machine":{"load":[13.3,16.7,17.1],"pressure_level":2,"free_percent":46}}
+ℹ after 3200: {"after_line":3213,"footprint":{"bytes":81396528,"peak":193282864},"resident_bytes":240451584,"machine":{"load":[14.8,16.4,16.9],"pressure_level":2,"free_percent":45}}
+ℹ peak growth 129122400 B (123.1 MiB) against 16777216 B; footprint now 59589328 B then 81396528 B; load 13.3 then 14.8; pressure level 2 then 2
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 144809.466459
+
+✖ failing tests:
+
+test at tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:11:1
+✖ AC3 #4214.b9df09dd over 3,200 shows of four six-item documents, no line of deep-show canvas plays more calls than the core holds documents plus one (144694.776458ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: line 1 (the world: four sessions, four documents on one panel) carries no `played` array of document IDs or null: it carries nothing
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-abe5ca6180961f964/tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:15:12)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:24:1
+✖ AC3 #4214.b9df09dd after 3,200 shows of four six-item documents, the footprint of deep-show canvas is within 16 MiB of its footprint after 50 (0.573958ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: the footprint of deep-show canvas reached 184.3 MiB by 3200 shows, 123.1 MiB over the 61.2 MiB it reached by 50, past the 16 MiB allowed (its footprint at the reading: 77.6 MiB against 56.8 MiB; load 14.8 16.4 16.9, pressure level 2, 45% free)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-abe5ca6180961f964/tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:34:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit 1, 244 s with the wait for the grant
+23:15  up 8 days, 11 mins, 15 users, load averages: 14.82 16.43 16.93
+kern.memorystatus_vm_pressure_level: 2
+kern.memorystatus_level: 45
+
+== ac3-shows.test.mjs on the twin keeps-every-call-it-takes
+Command: DEEP_BIN_DIR=<the base's debug build with the twin keeps-every-call-it-takes and a scratch count surface laid over canvas_side.rs> node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs
+23:11  up 8 days, 7 mins, 15 users, load averages: 15.30 18.33 17.62
+Sat Dec  5 23:11:34 PST 2026
+kern.memorystatus_vm_pressure_level: 2
+kern.memorystatus_level: 43
+✖ AC3 #4214.b9df09dd over 3,200 shows of four six-item documents, no line of deep-show canvas plays more calls than the core holds documents plus one (141019.523708ms)
+ℹ 3213 lines in 2.4 min; the most a line played: 3201, at line 3212 (the first read after the idle session ended (show 3200))
+✖ AC3 #4214.b9df09dd after 3,200 shows of four six-item documents, the footprint of deep-show canvas is within 16 MiB of its footprint after 50 (0.611417ms)
+ℹ after 50: {"after_line":57,"footprint":{"bytes":61260496,"peak":65389264},"resident_bytes":127385600,"machine":{"load":[14.8,16.4,16.9],"pressure_level":2,"free_percent":46}}
+ℹ after 3200: {"after_line":3213,"footprint":{"bytes":173802360,"peak":266945376},"resident_bytes":229228544,"machine":{"load":[19.2,17.2,17.1],"pressure_level":2,"free_percent":37}}
+ℹ peak growth 201556112 B (192.2 MiB) against 16777216 B; footprint now 61260496 B then 173802360 B; load 14.8 then 19.2; pressure level 2 then 2
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 141137.5595
+
+✖ failing tests:
+
+test at tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:11:1
+✖ AC3 #4214.b9df09dd over 3,200 shows of four six-item documents, no line of deep-show canvas plays more calls than the core holds documents plus one (141019.523708ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: line 56 (the first read after the idle session ended (show 50)) plays 51 calls, more than the 4 documents the core holds plus one (5); the most any line plays is 3201, at line 3212 (the first read after the idle session ended (show 3200))
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-abe5ca6180961f964/tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:21:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:24:1
+✖ AC3 #4214.b9df09dd after 3,200 shows of four six-item documents, the footprint of deep-show canvas is within 16 MiB of its footprint after 50 (0.611417ms)
+  AssertionError [ERR_ASSERTION]: AC3 #4214.b9df09dd: the footprint of deep-show canvas reached 254.6 MiB by 3200 shows, 192.2 MiB over the 62.4 MiB it reached by 50, past the 16 MiB allowed (its footprint at the reading: 165.8 MiB against 58.4 MiB; load 19.2 17.2 17.1, pressure level 2, 37% free)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-4214-00339d/agent-abe5ca6180961f964/tests/acceptance/4214-redraft-ac3-2/ac3-shows.test.mjs:34:10)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: false,
+    expected: true,
+    operator: '==',
+    diff: 'simple'
+  }
+exit 1, 383 s with the wait for the grant
+23:17  up 8 days, 13 mins, 15 users, load averages: 19.18 17.16 17.14
+kern.memorystatus_vm_pressure_level: 2
+kern.memorystatus_level: 37

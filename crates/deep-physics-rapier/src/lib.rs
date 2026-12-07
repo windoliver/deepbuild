@@ -121,6 +121,7 @@ pub enum Twin {
     /// sensors left on the engine's default pair filter, which skips kinematic–static pairs.
     FrictionAverage,
     RestitutionMin,
+    BounceHalvedAt60,
     NoJointLimits,
     QueryIgnoresGroups,
     GravityOff2,
@@ -573,7 +574,13 @@ impl Rapier {
             } else {
                 m.friction as f32
             })
-            .restitution(m.restitution as f32)
+            .restitution(
+                if self.twin == Twin::BounceHalvedAt60 && w.step_rate == 60.0 {
+                    m.restitution as f32 / 2.0
+                } else {
+                    m.restitution as f32
+                },
+            )
             .friction_combine_rule(combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
                 _ => w.friction_rule,

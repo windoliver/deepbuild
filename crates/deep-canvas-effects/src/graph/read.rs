@@ -480,11 +480,22 @@ pub fn read(v: &Value) -> Result<Operator, Vec<Issue>> {
         })
         .unwrap_or_default();
     let responses = read_responses(o, kind, &inputs, &id, &mut issues);
+    let offset_max = o
+        .get("offset_max")
+        .map(|v| v.as_f64().filter(|m| m.is_finite() && *m >= 0.0));
+    if offset_max == Some(None) {
+        issues.push(Issue::at_path(
+            "operator_type",
+            "offset_max",
+            "offset_max is a length in m, 0 or more",
+        ));
+    }
     if !issues.is_empty() {
         return Err(issues);
     }
     Ok(Operator {
         responses,
+        offset_max: offset_max.flatten(),
         id,
         kind,
         about,

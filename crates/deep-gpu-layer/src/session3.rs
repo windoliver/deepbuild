@@ -21,13 +21,16 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 6] = [
+pub(crate) const PLANTED: [&str; 9] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
     "probe_key_omits_lights",
     "probe_capture_ignores_far",
     "probe_parallax_none",
+    crate::particles::light_fn::BY_MAX,
+    "cull_ignores_offset_max",
+    "ids_without_offset",
 ];
 
 pub use deep_scene3d_render::status::lock;
@@ -52,10 +55,17 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
+        motion: match p {
+            Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
+            Some(Planted::VelocityTarget8bit) => deep_scene3d_render::motion::Planted::EightBit,
+            _ => deep_scene3d_render::motion::Planted::None,
+        },
         instances_skip_normal: p == Some(Planted::InstancesSkipNormalTarget),
         exposure_after_tone_map: p == Some(Planted::ExposureAfterToneMap),
         absolute_positions: p == Some(Planted::AbsoluteF32WorldPositions),
         sample_grad_implicit: p == Some(Planted::SampleGradImplicit),
+        cull_ignores_offset_max: p == Some(Planted::Named(PLANTED[7])),
+        ids_without_offset: p == Some(Planted::Named(PLANTED[8])),
         backdrop_after_see_through: p == Some(Planted::BackdropAfterSeeThrough),
         encodes_twice: p == Some(Planted::EncodesTwice),
         skips_encode: p == Some(Planted::SkipsEncode),
@@ -550,6 +560,25 @@ pub fn kept_items(app: &mut App) -> Vec<(String, Vec<String>)> {
     })
 }
 
+pub fn motion_targets(app: &mut App) -> Vec<(&'static str, [u32; 2], Option<u64>)> {
+    app.worker.run(|state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref().map_or(Vec::new(), |r| {
+            r.motion_rows()
+                .into_iter()
+                .map(|(name, t)| {
+                    let size = [t.width(), t.height()];
+                    (name, size, deep_gpu::memory::texture(&device, t))
+                })
+                .collect()
+        })
+    })
+}
+
 /// Each tiled light's texels as the frame just drawn read them, by light ID (#2034).
 pub fn map_texels(app: &mut App) -> Vec<(String, Vec<u8>)> {
     app.worker.run(|state| {
@@ -887,7 +916,8 @@ pub fn draw_on(
     on.worker
         .run(move |state| -> Result<Drawn, String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
-            let same = |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
+            let same =
+                |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
             {

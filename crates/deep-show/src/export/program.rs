@@ -52,7 +52,7 @@ pub(crate) struct Planted {
 #[cfg(target_os = "macos")]
 pub(crate) struct Slots {
     gpu: std::sync::Arc<deep_gpu::device::Device>,
-    slots: Vec<deep_gpu::surface::Slot>,
+    slots: Vec<deep_gpu::export_slot::Slot>,
     free: Vec<usize>,
     /// #231: how many frames each slot is out for (a held frame is its slot again), and the
     /// slot last handed over.
@@ -70,7 +70,7 @@ impl Slots {
         size: [u16; 2],
         n: usize,
     ) -> Result<Slots, Value> {
-        let made = (0..n).map(|_| deep_gpu::surface::Slot::new(&gpu, size.map(u32::from)));
+        let made = (0..n).map(|_| deep_gpu::export_slot::Slot::new(&gpu, size.map(u32::from)));
         let slots = made
             .collect::<Result<Vec<_>, _>>()
             .map_err(|why| json!({"code": "gpu_unavailable", "why": why}))?;

@@ -553,10 +553,7 @@ fn written_vectors(
             .pointer("/write_on/progress")
             .and_then(Value::as_f64)
             .unwrap_or(1.0);
-        let (Some(src), Some(map)) = (
-            params.pointer("/outline/svg").and_then(Value::as_str),
-            params.as_object(),
-        ) else {
+        let Some(map) = params.as_object() else {
             continue;
         };
         let classes: Vec<String> = params["parts"]
@@ -566,10 +563,14 @@ fn written_vectors(
             .filter_map(Value::as_str)
             .map(str::to_string)
             .collect();
-        let (Ok(svg), Ok(colors)) = (
-            svg::import(src.as_bytes(), &classes, svg::Twin::Honest),
-            lower::colors(id, map),
-        ) else {
+        let svg = match params.get("formula") {
+            Some(f) => deep_canvas_vector::formula::import(f).ok(),
+            None => params
+                .pointer("/outline/svg")
+                .and_then(Value::as_str)
+                .and_then(|src| svg::import(src.as_bytes(), &classes, svg::Twin::Honest).ok()),
+        };
+        let (Some(svg), Ok(colors)) = (svg, lower::colors(id, map)) else {
             continue;
         };
         // In the item's own units: marks2d placed its outline at the mark's offset.

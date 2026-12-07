@@ -5,7 +5,7 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::chrome;
 use crate::copy;

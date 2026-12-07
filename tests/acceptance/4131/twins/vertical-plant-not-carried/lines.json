@@ -1,0 +1,19 @@
+{
+  "crates/deep-canvas-marks/src/scene/text_reads.rs": [
+    {
+      "find": [
+        "    pub(super) fn planted(mut self, planted: Planted) -> TextSpec {",
+        "        if let (Planted::Vertical(p), deep_text::Flow::Vertical(c)) = (planted, &mut self.flow) {",
+        "            c.planted = p;",
+        "        }",
+        "        self",
+        "    }"
+      ],
+      "wrong": [
+        "    pub(super) fn planted(self, _planted: Planted) -> TextSpec {",
+        "        self",
+        "    }"
+      ]
+    }
+  ]
+}
