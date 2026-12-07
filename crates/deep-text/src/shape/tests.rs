@@ -2,7 +2,6 @@ use std::cell::Cell;
 use std::fmt::Write;
 
 use super::{one_line, Align, Shaped, Shaper, Spec};
-use crate::cache;
 use crate::vertical::Flow;
 
 thread_local! {
@@ -121,7 +120,7 @@ fn every_spec_shapes_as_the_full_path_shapes_it() {
             .map(|_| seeded.pick(PIECES))
             .collect::<Vec<_>>()
             .join(" ");
-        let spec = Spec {
+        let mut spec = Spec {
             text: &text,
             family: seeded.pick(FAMILIES),
             fallback: seeded.pick(FALLBACKS),
@@ -139,15 +138,14 @@ fn every_spec_shapes_as_the_full_path_shapes_it() {
             gap: seeded.pick(&[0., 0., 4.]),
             indent: seeded.pick(&[0., 0., 6.]),
             flow: Flow::Horizontal,
+            scope: 1,
         };
         alone += usize::from(one_line(&spec, &text));
-        cache::scope(1);
         let fast = shaper.shape(&spec);
         FULL_PATH.with(|full| full.set(true));
-        cache::scope(2);
+        spec.scope = 2;
         let full = shaper.shape(&spec);
         FULL_PATH.with(|full| full.set(false));
-        cache::scope(0);
         assert_eq!(exact(&fast), exact(&full), "case {case}: {spec:?}");
     }
     assert!(

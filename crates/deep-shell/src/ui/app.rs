@@ -1060,6 +1060,20 @@ impl DerefMut for AsyncWindowContext {
     }
 }
 
+impl Window {
+    pub fn spawn<AsyncFn, R>(&self, cx: &App, f: AsyncFn) -> Task<R>
+    where
+        AsyncFn: AsyncFnOnce(&mut AsyncWindowContext) -> R + 'static,
+        R: 'static,
+    {
+        let mut async_cx = AsyncWindowContext {
+            app: cx.to_async(),
+            window: self.window_handle(),
+        };
+        cx.foreground.spawn(async move { f(&mut async_cx).await })
+    }
+}
+
 impl AsyncWindowContext {
     pub fn window_handle(&self) -> super::window::AnyWindowHandle {
         self.window

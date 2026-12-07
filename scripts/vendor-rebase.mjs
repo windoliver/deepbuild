@@ -20,8 +20,6 @@ const MARK = /DeepBuild patch \(windoliver\/deepbuild#(\d+)\)/g;
 const FROM_GIT = {
   // #2359: the held dependents are unreleased; compare with their exact upstream source, not a registry release.
   llrt_crypto: { repo: 'awslabs/llrt', folder: 'modules/llrt_crypto' },
-  'mitex-spec': { repo: 'mitex-rs/mitex', folder: 'crates/mitex-spec' },
-  'mitex-spec-gen': { repo: 'mitex-rs/mitex', folder: 'crates/mitex-spec-gen' },
 };
 
 const say = (line) => console.log(line);

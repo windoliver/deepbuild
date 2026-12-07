@@ -1352,7 +1352,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "wasm-encoder",
- "wasmparser 0.258.3",
+ "wasmparser",
 ]
 
 [[package]]
@@ -1405,6 +1405,7 @@ dependencies = [
  "deep-canvas",
  "deep-canvas-marks",
  "deep-fonts",
+ "deep-math-layout",
  "roxmltree 0.21.1",
  "serde_json",
 ]
@@ -1669,7 +1670,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "wasm-encoder",
- "wasmparser 0.258.3",
+ "wasmparser",
  "wasmtime",
  "wat",
  "web-time",
@@ -1701,6 +1702,7 @@ dependencies = [
  "deep-canvas-motion",
  "deep-images",
  "deep-marks-vello",
+ "deep-pixels",
  "deep-text",
  "serde_json",
  "vello_cpu",
@@ -1745,6 +1747,14 @@ dependencies = [
  "deep-fonts",
  "serde_json",
  "vello_cpu",
+]
+
+[[package]]
+name = "deep-math-layout"
+version = "0.0.0"
+dependencies = [
+ "read-fonts 0.47.0",
+ "unicode-math-class",
 ]
 
 [[package]]
@@ -1937,7 +1947,7 @@ dependencies = [
  "sha2 0.10.9",
  "wasm-bindgen",
  "wasmi",
- "wasmparser 0.258.3",
+ "wasmparser",
  "wasmtime",
  "wat",
  "web-time",
@@ -5431,9 +5441,9 @@ dependencies = [
 
 [[package]]
 name = "smol_str"
-version = "0.3.7"
+version = "0.3.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eeb7109d23f319619d4cc0de5464613c8b7b1a09db2774a58101459cf6be2f10"
+checksum = "4aaa7368fcf4852a4c2dd92df0cace6a71f2091ca0a23391ce7f3a31833f1523"
 dependencies = [
  "borsh",
  "serde_core",
@@ -5939,6 +5949,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "unicode-math-class"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d246cf599d5fae3c8d56e04b20eb519adb89a8af8d0b0fbcded369aa3647d65"
+
+[[package]]
 name = "unicode-normalization"
 version = "0.1.26"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6164,20 +6180,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f64765e43c000fae008a48db8b288e175e237fc9ce20a26586836878c1bee89f"
 dependencies = [
  "leb128fmt",
- "wasmparser 0.258.3",
+ "wasmparser",
 ]
 
 [[package]]
 name = "wasmi"
 version = "1.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2300d0f78cba12f14e29e8dd157ea64050c0a688179aefdb2050105805594a0c"
 dependencies = [
  "spin",
  "wasmi_collections",
  "wasmi_core",
  "wasmi_ir",
- "wasmparser 0.239.0",
+ "wasmparser",
 ]
 
 [[package]]
@@ -6209,16 +6223,6 @@ dependencies = [
 
 [[package]]
 name = "wasmparser"
-version = "0.239.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8c9d90bb93e764f6beabf1d02028c70a2156a6583e63ac4218dd07ef733368b0"
-dependencies = [
- "bitflags",
- "indexmap",
-]
-
-[[package]]
-name = "wasmparser"
 version = "0.258.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fe9269dd817e0e7021bf534ccd9761bc2d64778b6708e41228b8439d75eaa0b1"
@@ -6238,7 +6242,7 @@ checksum = "14a457ba8670a3db3d357c1aeac3ed4fe378a76054a221789f0df0ea507e292b"
 dependencies = [
  "anyhow",
  "termcolor",
- "wasmparser 0.258.3",
+ "wasmparser",
 ]
 
 [[package]]
@@ -6267,7 +6271,7 @@ dependencies = [
  "serde_derive",
  "smallvec",
  "target-lexicon",
- "wasmparser 0.258.3",
+ "wasmparser",
  "wasmtime-environ",
  "wasmtime-internal-core",
  "wasmtime-internal-cranelift",
@@ -6304,7 +6308,7 @@ dependencies = [
  "smallvec",
  "target-lexicon",
  "wasm-encoder",
- "wasmparser 0.258.3",
+ "wasmparser",
  "wasmprinter",
  "wasmtime-internal-component-util",
  "wasmtime-internal-core",
@@ -6346,7 +6350,7 @@ dependencies = [
  "smallvec",
  "target-lexicon",
  "thiserror 2.0.21",
- "wasmparser 0.258.3",
+ "wasmparser",
  "wasmtime-environ",
  "wasmtime-internal-core",
  "wasmtime-internal-unwinder",
@@ -7619,14 +7623,5 @@ dependencies = [
 ]
 
 [[patch.unused]]
-name = "citationberg"
-version = "0.7.0"
-source = "git+https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2f237d25e1dfdedac3f3d1494c496c52d"
-
-[[patch.unused]]
-name = "mitex-spec"
-version = "0.2.7"
-
-[[patch.unused]]
-name = "mitex-spec-gen"
-version = "0.2.7"
+name = "fontdb"
+version = "0.23.0"

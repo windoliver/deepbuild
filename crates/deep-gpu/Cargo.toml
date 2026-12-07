@@ -78,3 +78,12 @@ path = "../../tests/acceptance/4427/accounting.rs"
 [[test]]
 name = "acceptance_4820_kept"
 path = "../../tests/acceptance/4820/kept.rs"
+
+# Issue #3930: the acceptance tests, written blind in tests/acceptance/3930.
+[[test]]
+name = "acceptance_3930_latch"
+path = "../../tests/acceptance/3930/latch.rs"
+
+[[test]]
+name = "acceptance_3930_retiring"
+path = "../../tests/acceptance/3930/retiring.rs"

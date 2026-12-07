@@ -107,8 +107,7 @@ pub enum Why {
     Input(String, String),
 }
 
-/// The check's planted wrong programs (canvas primitives: Determinism class; the issue's
-/// criteria name each one), all off in every real build.
+/// The check's planted wrong programs, each named by its issue's criteria, all off in real builds.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CheckOptions {
     /// Takes the declared class instead of the computed one.
@@ -133,6 +132,7 @@ pub struct CheckOptions {
     pub skips_bound: bool,
     pub unit_float_textures: bool,
     pub mul_two_corners: bool,
+    pub skips_integer_steps: bool,
     pub source: crate::source::Plants,
     pub table: Option<&'static crate::table::Override>,
 }

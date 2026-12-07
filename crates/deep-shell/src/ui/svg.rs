@@ -280,3 +280,21 @@ fn draw_children(
 fn alpha(opacity: f32) -> u8 {
     (opacity.clamp(0., 1.) * 255.).round() as u8
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_svg_draws_its_shapes_and_none_of_its_text() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="20" height="40"/><text x="30" y="34" font-family="sans-serif" font-size="36">WW</text></svg>"#;
+        let image = rasterize(svg, [80, 40], super::super::color::black(), 0.).unwrap();
+        let (width, height) = (image.size(0).width.0, image.size(0).height.0);
+        let bgra = image.as_bytes(0).unwrap();
+        let inked = |from: i32, to: i32| {
+            (0..height).any(|y| (from..to).any(|x| bgra[((y * width + x) * 4 + 3) as usize] > 0))
+        };
+        assert!(inked(0, width / 4), "the rect draws");
+        assert!(!inked(width * 3 / 8, width), "the text draws nothing");
+    }
+}

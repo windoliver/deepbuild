@@ -110,3 +110,7 @@ path = "../../tests/acceptance/1414/frame_loop.rs"
 [[test]]
 name = "acceptance_4820_shipped"
 path = "../../tests/acceptance/4820/shipped.rs"
+
+[[test]]
+name = "acceptance_4868_warmed"
+path = "../../tests/acceptance/4868/warmed.rs"

@@ -64,8 +64,7 @@ impl Renderer {
                     );
                     rebuilt = true;
                     built = true;
-                } else if self.env.cube.as_ref().map(|c| c.key) != Some(key)
-                    || (partial && behind)
+                } else if self.env.cube.as_ref().map(|c| c.key) != Some(key) || (partial && behind)
                 {
                     let source = match (&e.from, &sky.atmosphere, video) {
                         (deep_canvas_scene3d::sky::Source::Sky, Some(a), None) => {

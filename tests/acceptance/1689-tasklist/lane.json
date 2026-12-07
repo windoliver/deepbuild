@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each test starts a real hub (deep hub run), which needs deep-hook built under target/, binds the OTLP port and the socket under its own home, and holds each Stop hook for its claim lane up to the stop hold", "slow": ["ac2-tasklist.test.mjs"] }

@@ -20,6 +20,7 @@ pub enum Plant {
     Full,
     /// A rollback keeps the checkpoints the items' own rings took at the steps it replaced.
     KeepsReplaced,
+    KeepsMapEntry,
 }
 
 impl Plant {
@@ -28,6 +29,7 @@ impl Plant {
             "net_ring_keeps_after" => Plant::PagesAsLeft,
             "net_ring_full_copies" => Plant::Full,
             "net_keeps_replaced_checkpoint" => Plant::KeepsReplaced,
+            "net_keeps_replaced_map_entry" => Plant::KeepsMapEntry,
             _ => return None,
         })
     }
@@ -49,7 +51,15 @@ struct Held {
     /// The pages the steps up to the next match step wrote, as they were before them (or, in
     /// the full ring, the whole memory then).
     pages: Vec<(u32, Vec<u8>)>,
+    paged: Option<PagedAt>,
+    map: Vec<(u32, Option<crate::pages::Entry>)>,
 }
+
+type PagedAt = (
+    Vec<(u32, u32)>,
+    BTreeSet<u32>,
+    VecDeque<crate::pages::Move>,
+);
 
 /// Every item at one match step.
 struct Snap {
@@ -76,6 +86,9 @@ impl Ring {
         let shadows = w.lives.iter_mut().map(|l| l.memory().to_vec()).collect();
         for l in &mut w.lives {
             l.rdirty.clear();
+            if let Some(st) = l.paged.as_mut() {
+                st.before.clear();
+            }
         }
         Ring {
             size: size.max(1),
@@ -97,6 +110,9 @@ impl Ring {
         let Some(snap) = self.snaps.back_mut() else {
             for l in &mut w.lives {
                 l.rdirty.clear();
+                if let Some(st) = l.paged.as_mut() {
+                    st.before.clear();
+                }
             }
             return;
         };
@@ -107,6 +123,9 @@ impl Ring {
             let whole = |p: &u32| (*p as u64 + 1) * PAGE <= memory.len() as u64;
             let page = |m: &[u8], p: u32| m[p as usize * PAGE as usize..][..PAGE as usize].to_vec();
             let held = &mut snap.items[i];
+            if let Some(st) = l.paged.as_mut() {
+                held.map.extend(std::mem::take(&mut st.before));
+            }
             if self.plant == Plant::Full {
                 held.pages = (0..(memory.len() as u64 / PAGE) as u32)
                     .map(|p| (p, page(shadow, p)))
@@ -148,6 +167,11 @@ impl Ring {
                 pending: l.pending.clone(),
                 mirrors: l.mirrors.clone(),
                 pages: Vec::new(),
+                paged: l
+                    .paged
+                    .as_ref()
+                    .map(|st| (st.slots.clone(), st.dirty.clone(), st.queue.clone())),
+                map: Vec::new(),
             })
             .collect();
         self.snaps.retain(|s| s.step < step);
@@ -159,6 +183,17 @@ impl Ring {
         });
         while self.snaps.len() > self.size {
             self.snaps.pop_front();
+        }
+        self.pin(w);
+    }
+
+    fn pin(&self, w: &mut World) {
+        for (i, l) in w.lives.iter_mut().enumerate() {
+            if let Some(st) = l.paged.as_mut() {
+                st.pinned = (self.snaps.iter())
+                    .flat_map(|s| s.items[i].map.iter().filter_map(|(_, e)| e.map(|e| e.hash)))
+                    .collect();
+            }
         }
     }
 
@@ -196,6 +231,13 @@ impl Ring {
                 }
             }
         }
+        let undone: Vec<Vec<(u32, Option<crate::pages::Entry>)>> = (0..w.lives.len())
+            .map(|i| {
+                (self.snaps.iter().skip(at).rev())
+                    .flat_map(|s| s.items[i].map.iter().copied())
+                    .collect()
+            })
+            .collect();
         let snap = self.snaps.drain(at..).next().expect("the snap");
         w.seen = snap.seen;
         w.published = snap.published;
@@ -216,6 +258,10 @@ impl Ring {
             l.cursor = held.cursor;
             l.pending = held.pending;
             l.mirrors = held.mirrors;
+            if let (Some(st), Some(at)) = (l.paged.as_mut(), held.paged) {
+                let keeps = self.plant == Plant::KeepsMapEntry;
+                st.undo(if keeps { &[] } else { &undone[i] }, at);
+            }
             l.late = false;
             l.rdirty.clear();
             // The item's own ring keeps no checkpoint a replaced step took: the next one it

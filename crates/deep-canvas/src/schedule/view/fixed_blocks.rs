@@ -54,7 +54,7 @@ impl View<'_> {
             return Err(OpError::new("blocks_rows", self.path()));
         }
         let mut joined = ranges;
-        if self.planted == Some(SUMS_IN_FINISH_ORDER) && threads > 1 {
+        if self.planted() == Some(SUMS_IN_FINISH_ORDER) && threads > 1 {
             joined.reverse();
         }
         Ok(FixedBlocks {
