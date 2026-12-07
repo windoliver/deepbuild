@@ -4,7 +4,7 @@
 
 use std::cell::{Cell, RefCell};
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::chrome::{self, sizes, Typed as _};
 

@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use gpui_kit::App;
+use deep_shell::ui::App;
 
 static OPENED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 

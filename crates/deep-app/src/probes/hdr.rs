@@ -2,12 +2,11 @@
 //! its HDR surface beneath GPUI's layer, one report line, then quit. In an hdr-fixture build only.
 
 use deep_app::init;
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 pub fn run(path: Option<String>) {
     let path = path.expect("usage: deep-app --hdr <scenario.json>");
     application().run(move |cx| {
-        gpui_kit::init(cx);
         init(cx);
         deep_app::hdr_fixture::run(&path, cx);
     });

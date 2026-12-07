@@ -33,7 +33,9 @@ impl Measured<'_> {
         if let (Some(_), Some(w)) = (shown, params.get("widest").and_then(Value::as_str)) {
             spec.text = w.to_string();
         }
-        Some(deep_text_gpui::shape(&crate::status::label_of(&spec)?))
+        Some(deep_shell::ui::label::shape(&crate::status::label_of(
+            &spec,
+        )?))
     }
 }
 

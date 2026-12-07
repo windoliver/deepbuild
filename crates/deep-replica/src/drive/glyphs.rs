@@ -9,54 +9,33 @@
 //! presents nothing (a headless frame has nowhere to go) and draws pixels only when a screenshot asks for them.
 
 use std::{
-    borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
     sync::{Arc, Mutex},
 };
 
-use gpui_kit::GpuiImage as RgbaImage;
-use gpui_kit::*;
+use deep_shell::ui::glyph_tiles::{self, GlyphKey, GlyphTile};
+use deep_shell::ui::{Bounds, Paint, ScaledPixels, Window};
 
-type GlyphKey = (FontId, GlyphId);
-/// A row of glyphs: the clip they're drawn under and their baseline, in whole device pixels.
 type Row = ([i32; 4], i32);
-/// A glyph on a row: its pen's x, its key and the sprite it drew.
 type Placed = (f32, GlyphKey, Sprite);
 
-/// The fewest glyphs that say which line a cut-off row starts: fewer could start anything.
 const MIN_CUT: usize = 4;
 
 #[derive(Default)]
 struct Seen {
-    /// The platform's text system, which says where in its tile each glyph's raster starts.
-    text: Option<Arc<dyn PlatformTextSystem>>,
-    /// Each glyph tile the atlas handed out, by texture and tile: the glyph, its raster's offset from the pen, and the
-    /// size in points it was rasterized at (#1458).
-    tiles: HashMap<(AtlasTextureId, u32), (GlyphKey, [f32; 2], f32)>,
-    /// The family each font was asked for by (#1458), and its weight (#1461).
-    families: HashMap<FontId, String>,
-    weights: HashMap<FontId, f32>,
-    /// Every line shaped so far, by its glyphs but its whitespace's, with the text it spells.
+    tiles: HashMap<[u32; 3], GlyphTile>,
     lines: HashMap<Vec<GlyphKey>, String>,
-    /// The same lines by their glyphs in no order (#1808): a mark painted where the glyph it sits on starts may sort
-    /// either side of it, which a right-to-left line's marks do.
     bags: HashMap<Vec<GlyphKey>, String>,
-    /// The glyphs shaped for whitespace, which some fonts paint as a speck and others not at all.
     blank: HashSet<GlyphKey>,
-    /// Each SVG tile the atlas handed out, by texture and tile: the path GPUI keyed it by, and the size it was drawn at
-    /// in device pixels (#1592).
-    svgs: HashMap<(AtlasTextureId, u32), (String, [i64; 2])>,
-    /// The last frame's glyph sprites: the tile, the bounds and the clip, in device pixels.
+    svgs: HashMap<u64, (String, [i64; 2])>,
     sprites: Vec<Sprite>,
-    /// The next frame the renderer is handed is for its glyphs only: no pixels are drawn.
-    scene_only: bool,
-    /// The scale the window draws at, when it isn't the 2x GPUI's test window sizes its images for.
+    drawn_svgs: Vec<Drawn>,
     scale: Option<f32>,
 }
 
 #[derive(Clone, Copy)]
 struct Sprite {
-    tile: (AtlasTextureId, u32),
+    tile: [u32; 3],
     bounds: Bounds<ScaledPixels>,
     clip: Bounds<ScaledPixels>,
 }
@@ -97,12 +76,17 @@ impl Glyphs {
     pub fn runs(&self) -> Vec<Run> {
         let seen = self.0.lock().expect("glyphs");
         let mut rows: BTreeMap<Row, Vec<Placed>> = BTreeMap::new();
-        let mut sizes: HashMap<(AtlasTextureId, u32), f32> = HashMap::new();
+        let mut sizes: HashMap<[u32; 3], f32> = HashMap::new();
         for sprite in &seen.sprites {
-            let Some((key, offset, size)) = seen
+            let Some(GlyphTile {
+                glyph: key,
+                offset,
+                size,
+                ..
+            }) = seen
                 .tiles
                 .get(&sprite.tile)
-                .filter(|(key, ..)| !seen.blank.contains(key))
+                .filter(|tile| !seen.blank.contains(&tile.glyph))
             else {
                 continue;
             };
@@ -176,10 +160,11 @@ impl Glyphs {
                 if !text.is_empty() {
                     let mut drawn = run(text, &glyphs[at..end]);
                     drawn.cut = cut.is_some();
-                    let (key, sprite) = glyphs[at];
+                    let (_, sprite) = glyphs[at];
+                    let tile = seen.tiles.get(&sprite.tile);
                     drawn.size = sizes.get(&sprite.tile).copied().unwrap_or_default();
-                    drawn.face = seen.families.get(&key.0).cloned().unwrap_or_default();
-                    drawn.weight = seen.weights.get(&key.0).copied().unwrap_or_default();
+                    drawn.face = tile.map(|t| t.family.clone()).unwrap_or_default();
+                    drawn.weight = tile.map_or(0., |t| t.weight);
                     runs.push(drawn);
                 }
                 at = end;
@@ -189,15 +174,43 @@ impl Glyphs {
         runs
     }
 
-    /// The SVGs the last frame drew (#1592), in the order they were painted.
     pub fn svgs(&self) -> Vec<Drawn> {
-        let seen = self.0.lock().expect("glyphs");
-        let whole = |v: f32| v.round() as i64;
-        seen.sprites
+        self.0.lock().expect("glyphs").drawn_svgs.clone()
+    }
+
+    pub fn keep_scene(&self, window: &Window) {
+        let new = glyph_tiles::take_glyph_tiles();
+        let scale = window.scale_factor();
+        let mut seen = self.0.lock().expect("glyphs");
+        seen.tiles.extend(new.tiles);
+        seen.blank.extend(new.blank);
+        seen.svgs.extend(new.svgs);
+        for (keys, text) in new.lines {
+            seen.bags.insert(bag(keys.clone()), text.clone());
+            seen.lines.insert(keys, text);
+        }
+        seen.sprites = window
+            .scene()
             .iter()
-            .filter_map(|sprite| {
-                let (path, size) = seen.svgs.get(&sprite.tile)?;
-                let b = sprite.bounds;
+            .filter_map(|p| match p.paint {
+                Paint::Glyph { page, uv, .. } => Some(Sprite {
+                    tile: glyph_tiles::tile_at(page, uv),
+                    bounds: p.bounds.scale(scale),
+                    clip: p.clip.scale(scale),
+                }),
+                _ => None,
+            })
+            .collect();
+        let whole = |v: f32| v.round() as i64;
+        let drawn_svgs = window
+            .scene()
+            .iter()
+            .filter_map(|p| {
+                let Paint::Image { image, .. } = &p.paint else {
+                    return None;
+                };
+                let (path, size) = seen.svgs.get(&image.id)?;
+                let (b, clip) = (p.bounds.scale(scale), p.clip.scale(scale));
                 Some(Drawn {
                     path: path.clone(),
                     size: *size,
@@ -207,54 +220,26 @@ impl Glyphs {
                         whole(b.size.width.0),
                         whole(b.size.height.0),
                     ],
-                    visible: b.intersects(&sprite.clip),
+                    visible: b.intersects(&clip),
                 })
             })
-            .collect()
+            .collect();
+        seen.drawn_svgs = drawn_svgs;
     }
 
-    /// Keeps the glyphs of the frame `window` last drew. A headless window never presents, so the frame is asked for
-    /// as an image the renderer doesn't draw.
-    pub fn keep_scene(&self, window: &Window) {
-        self.0.lock().expect("glyphs").scene_only = true;
-        let _ = window.render_to_image();
-        self.0.lock().expect("glyphs").scene_only = false;
-    }
-
-    /// Sizes the images the renderer draws for a window drawing at `scale`.
     pub fn draw_at(&self, scale: f32) {
         self.0.lock().expect("glyphs").scale = Some(scale);
     }
 
-    pub fn text_system(&self, inner: Arc<dyn PlatformTextSystem>) -> Arc<dyn PlatformTextSystem> {
-        self.0.lock().expect("glyphs").text = Some(inner.clone());
-        Arc::new(TextSystem {
-            inner,
-            seen: self.clone(),
-        })
-    }
-
-    pub fn renderer(
-        &self,
-        inner: Box<dyn PlatformHeadlessRenderer>,
-    ) -> Box<dyn PlatformHeadlessRenderer> {
-        // GPUI hands a window its atlas as an `Arc`, and the renderer's own isn't `Send` either.
-        #[allow(clippy::arc_with_non_send_sync)]
-        let atlas: Arc<dyn PlatformAtlas> = Arc::new(Atlas {
-            inner: inner.sprite_atlas(),
-            seen: self.clone(),
-        });
-        Box::new(Renderer {
-            inner,
-            atlas,
-            seen: self.clone(),
-        })
+    pub fn watch() -> Glyphs {
+        glyph_tiles::watch_glyph_tiles(true);
+        Glyphs::default()
     }
 }
 
 /// Glyphs in no order: sorted by font and glyph.
 fn bag(mut keys: Vec<GlyphKey>) -> Vec<GlyphKey> {
-    keys.sort_by_key(|(font, glyph)| (font.0, glyph.0));
+    keys.sort();
     keys
 }
 
@@ -318,206 +303,4 @@ fn started(
         .map(|(line, text)| (line.len(), text))
         .min()
         .map(|(_, text)| text.clone())
-}
-
-struct TextSystem {
-    inner: Arc<dyn PlatformTextSystem>,
-    seen: Glyphs,
-}
-
-impl PlatformTextSystem for TextSystem {
-    fn add_fonts(&self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
-        self.inner.add_fonts(fonts)
-    }
-    fn set_missing_glyph_sink(&self, sink: Option<Arc<dyn MissingGlyphSink>>) {
-        self.inner.set_missing_glyph_sink(sink)
-    }
-    fn all_font_names(&self) -> Vec<String> {
-        self.inner.all_font_names()
-    }
-    fn font_id(&self, descriptor: &Font) -> Result<FontId> {
-        let id = self.inner.font_id(descriptor)?;
-        let mut seen = self.seen.0.lock().expect("glyphs");
-        seen.families
-            .entry(id)
-            .or_insert_with(|| descriptor.family.to_string());
-        // Fonts asked for at weights the face doesn't have share one face: it draws at the lightest asked of it.
-        let weight = seen.weights.entry(id).or_insert(descriptor.weight.0);
-        *weight = weight.min(descriptor.weight.0);
-        Ok(id)
-    }
-    fn prewarm_fonts(&self, font_ids: &[FontId]) {
-        self.inner.prewarm_fonts(font_ids)
-    }
-    fn font_metrics(&self, font_id: FontId) -> FontMetrics {
-        self.inner.font_metrics(font_id)
-    }
-    fn typographic_bounds(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Bounds<f32>> {
-        self.inner.typographic_bounds(font_id, glyph_id)
-    }
-    fn advance(&self, font_id: FontId, glyph_id: GlyphId) -> Result<Size<f32>> {
-        self.inner.advance(font_id, glyph_id)
-    }
-    fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
-        self.inner.glyph_for_char(font_id, ch)
-    }
-    fn glyph_raster_bounds(&self, params: &RenderGlyphParams) -> Result<Bounds<DevicePixels>> {
-        self.inner.glyph_raster_bounds(params)
-    }
-    fn rasterize_glyph(
-        &self,
-        params: &RenderGlyphParams,
-        raster_bounds: Bounds<DevicePixels>,
-    ) -> Result<(Size<DevicePixels>, Vec<u8>)> {
-        self.inner.rasterize_glyph(params, raster_bounds)
-    }
-    fn layout_line(&self, text: &str, font_size: Pixels, runs: &[FontRun]) -> LineLayout {
-        let layout = self.inner.layout_line(text, font_size, runs);
-        let mut seen = self.seen.0.lock().expect("glyphs");
-        let mut painted = Vec::new();
-        for run in &layout.runs {
-            for glyph in &run.glyphs {
-                if text[glyph.index..].starts_with(char::is_whitespace) {
-                    seen.blank.insert((run.font_id, glyph.id));
-                } else {
-                    painted.push((f32::from(glyph.position.x), (run.font_id, glyph.id)));
-                }
-            }
-        }
-        // A line is matched by its glyphs as they're painted, left to right, which a right-to-left line's runs and glyphs
-        // aren't stored in; its text stays as it's stored (#1808).
-        painted.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let painted: Vec<GlyphKey> = painted.into_iter().map(|(_, key)| key).collect();
-        if !painted.is_empty() {
-            seen.bags.insert(bag(painted.clone()), text.to_owned());
-            seen.lines.insert(painted, text.to_owned());
-        }
-        drop(seen);
-        layout
-    }
-    fn recommended_rendering_mode(&self, font_id: FontId, font_size: Pixels) -> TextRenderingMode {
-        self.inner.recommended_rendering_mode(font_id, font_size)
-    }
-    fn glyph_dilation_for_color(&self, color: Hsla) -> u8 {
-        self.inner.glyph_dilation_for_color(color)
-    }
-}
-
-struct Atlas {
-    inner: Arc<dyn PlatformAtlas>,
-    seen: Glyphs,
-}
-
-impl PlatformAtlas for Atlas {
-    fn get_or_insert_with<'a>(
-        &self,
-        key: AtlasKey,
-        build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
-    ) -> Result<Option<AtlasTile>> {
-        let params = match &key {
-            AtlasKey::Glyph(params) => Some(params.clone()),
-            _ => None,
-        };
-        // #1592: an SVG's tile, by the path it was keyed by and the size it was drawn at.
-        let svg = match &key {
-            AtlasKey::Svg(params) => Some(params.clone()),
-            _ => None,
-        };
-        let tile = self.inner.get_or_insert_with(key, build)?;
-        if let (Some(params), Some(tile)) = (svg, &tile) {
-            let smooth = |v: i32| (v as f32 / SMOOTH_SVG_SCALE_FACTOR).round() as i64;
-            self.seen.0.lock().expect("glyphs").svgs.insert(
-                (tile.texture_id, tile.tile_id.0),
-                (
-                    params.path.to_string(),
-                    [smooth(params.size.width.0), smooth(params.size.height.0)],
-                ),
-            );
-        }
-        if let (Some(params), Some(tile)) = (params, &tile) {
-            let mut seen = self.seen.0.lock().expect("glyphs");
-            let at = (tile.texture_id, tile.tile_id.0);
-            if !seen.tiles.contains_key(&at) {
-                let raster = seen
-                    .text
-                    .as_ref()
-                    .and_then(|text| text.glyph_raster_bounds(&params).ok());
-                let offset =
-                    raster.map_or([0., 0.], |b| [b.origin.x.0 as f32, b.origin.y.0 as f32]);
-                seen.tiles.insert(
-                    at,
-                    (
-                        (params.font_id, params.glyph_id),
-                        offset,
-                        f32::from(params.font_size),
-                    ),
-                );
-            }
-        }
-        Ok(tile)
-    }
-    fn remove(&self, key: &AtlasKey) {
-        self.inner.remove(key)
-    }
-}
-
-struct Renderer {
-    inner: Box<dyn PlatformHeadlessRenderer>,
-    atlas: Arc<dyn PlatformAtlas>,
-    seen: Glyphs,
-}
-
-impl Renderer {
-    fn keep(&self, scene: &Scene) {
-        let mut sprites: Vec<(DrawOrder, Sprite)> = scene
-            .monochrome_sprites
-            .iter()
-            .map(|s| (s.order, s.tile, s.bounds, s.content_mask.bounds))
-            .chain(
-                scene
-                    .subpixel_sprites
-                    .iter()
-                    .map(|s| (s.order, s.tile, s.bounds, s.content_mask.bounds)),
-            )
-            .map(|(order, tile, bounds, clip)| {
-                (
-                    order,
-                    Sprite {
-                        tile: (tile.texture_id, tile.tile_id.0),
-                        bounds,
-                        clip,
-                    },
-                )
-            })
-            .collect();
-        sprites.sort_by_key(|(order, _)| *order);
-        self.seen.0.lock().expect("glyphs").sprites = sprites.into_iter().map(|(_, s)| s).collect();
-    }
-}
-
-impl PlatformHeadlessRenderer for Renderer {
-    fn render_scene_to_image(
-        &mut self,
-        scene: &Scene,
-        size: Size<DevicePixels>,
-    ) -> Result<RgbaImage> {
-        self.keep(scene);
-        let seen = self.seen.0.lock().expect("glyphs");
-        if seen.scene_only {
-            return Ok(RgbaImage::new(1, 1));
-        }
-        let size = match seen.scale {
-            Some(scale) => size.map(|v| DevicePixels((v.0 as f32 * scale / 2.).round() as i32)),
-            None => size,
-        };
-        drop(seen);
-        self.inner.render_scene_to_image(scene, size)
-    }
-    fn render_scene(&mut self, scene: &Scene, _size: Size<DevicePixels>) -> Result<()> {
-        self.keep(scene);
-        Ok(())
-    }
-    fn sprite_atlas(&self) -> Arc<dyn PlatformAtlas> {
-        self.atlas.clone()
-    }
 }

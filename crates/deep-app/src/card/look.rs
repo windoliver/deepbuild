@@ -1,7 +1,7 @@
 //! What the card hears of its window: whether a person can see it, and each change of it that re-arms the card
 //! (`rearm_on`). A card arms, and a picture it judges is on screen, only while its window can be seen.
 
-use gpui_kit::{App, Context, MouseDownEvent, Window};
+use deep_shell::ui::{App, Context, MouseDownEvent, Window};
 
 use super::{edge, shown, Card};
 use crate::arming::Rearm;

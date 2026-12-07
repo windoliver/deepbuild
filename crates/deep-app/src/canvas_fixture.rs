@@ -41,7 +41,7 @@ struct NewFrames {
 #[cfg(target_os = "macos")]
 impl NewFrames {
     fn take_read(&mut self, drawing: usize) {
-        use gpui_apple::metal_renderer::layer_colorspace::take_frame;
+        use crate::gpu_view::take_frame;
         let Some(k) = self.reading else {
             take_frame();
             return;
@@ -95,7 +95,7 @@ pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
         };
         n.shown = Some(frame);
         n.reading = Some(k);
-        gpui_apple::metal_renderer::layer_colorspace::read_next_frame();
+        deep_shell::ui::layer_colorspace::read_next_frame();
     });
 }
 
@@ -294,8 +294,8 @@ mod live {
     use std::sync::atomic::Ordering;
     use std::time::Instant;
 
-    use gpui_apple::metal_renderer::layer_colorspace;
-    use gpui_kit::*;
+    use deep_shell::ui::layer_colorspace;
+    use deep_shell::ui::*;
     use objc2::msg_send;
     use objc2_app_kit::{NSView, NSWindowOcclusionState};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -590,7 +590,7 @@ mod live {
             let mut frame = json!({"frame": k - 1, "at_ms": at, "cpu_ms": now.1 - cpu, "pictures": painted,
                                    "held": held, "slots": slots, "readback_buffers": readbacks, "reasons": reasons});
             let window_file = run.out.join(format!("window-{}.png", k - 1));
-            let drawable = captured.then(layer_colorspace::take_frame).flatten();
+            let drawable = captured.then(crate::gpu_view::take_frame).flatten();
             run.capturing = captured && drawable.is_none();
             if drawable.is_some_and(|image| image.save(&window_file).is_ok()) {
                 frame["capture"] = json!(window_file.display().to_string());

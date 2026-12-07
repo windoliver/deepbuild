@@ -11,7 +11,7 @@
 
 use std::{cell::RefCell, collections::HashMap, sync::Arc};
 
-use gpui_kit::RenderImage;
+use deep_shell::ui::RenderImage;
 use serde_json::{json, Value};
 
 use crate::arming::ARM_AFTER;
@@ -288,5 +288,5 @@ fn decode(sha256: &str) -> Option<Arc<RenderImage>> {
     for p in rgba.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    Some(Arc::new(RenderImage::new([image::gpui::frame(rgba)])))
+    Some(Arc::new(RenderImage::new([image::shell::frame(rgba)])))
 }
