@@ -974,9 +974,8 @@ impl Replica {
         // Time passes for the question card as the app's tick passes it, so it arms once its interval ran (#1459).
         let now = self.now + self.clock.t * 1000 / FLICKS;
         self.watch_hub(now);
-        self.hub_copy.passes(now);
         // What the replica's copy of the hub recorded reaches the app's reader as the hub's stream would (#1462).
-        for mut event in self.hub_copy.take_pending() {
+        for mut event in self.hub_copy.take_pending(now) {
             let log_pos = deep_app::record::with_view(|view| view.log_pos).unwrap_or(0) + 1;
             event["log_pos"] = json!(log_pos);
             event["ts"] = json!(now);
@@ -2020,6 +2019,7 @@ fn add_text(node: &mut Node, text: String, bounds: [i64; 4]) {
             name: Some(text),
             value: None,
             id: None,
+            ax_index: None,
             bounds,
             children: Vec::new(),
         }),

@@ -46,7 +46,7 @@ use deep_shell::ui::test::TestWindowExt;
 use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
-use crate::status::{self, label_of, occupied, Prim};
+use crate::status::{self, label_of, occupied};
 use crate::{palette_of, refused, Request, Step, Theme, View};
 
 /// Frames a writer layer stays the same before it is cached (Invalidation and damage).
@@ -935,7 +935,9 @@ fn oklab_ramp(from: Rgb, to: Rgb, at: [f64; 2], width: f64) -> Arc<RenderImage> 
 }
 
 mod picture;
+mod status_drawn;
 pub(crate) use picture::*;
+use status_drawn::status_draws;
 
 impl Renderer {
     pub fn new() -> Self {
@@ -2702,48 +2704,6 @@ pub struct Clock {
     arms_only_on_readings: bool,
 }
 
-/// The status marks, their labels and the legend as GPUI draws, appended to `list` over
-/// everything drawn, and their text snapshot (see [`status::layout`]).
-fn status_draws(
-    status: &[StatusMark],
-    occupied: &[[f64; 4]],
-    palette: &scene::Palette,
-    size: [f64; 2],
-    zoom: f64,
-    list: &mut Vec<Placed>,
-) -> Value {
-    let (prims, snapshot) = status::layout(status, occupied, palette, size, zoom);
-    for prim in prims {
-        list.push((
-            match prim {
-                Prim::Fill {
-                    rect: b,
-                    radius,
-                    color,
-                } => Draw::Quad(fill_quad(rect(b), hsla(color)).corner_radii(px(radius as f32))),
-                Prim::Ring {
-                    rect: b,
-                    radius,
-                    width,
-                    color,
-                } => Draw::Quad(ring_quad(b, radius, width, color)),
-                Prim::Text {
-                    label,
-                    origin,
-                    color,
-                } => Draw::Text {
-                    label,
-                    origin: point(px(origin[0] as f32), px(origin[1] as f32)),
-                    color: hsla(color),
-                    runs: Vec::new(),
-                },
-            },
-            None,
-        ));
-    }
-    snapshot
-}
-
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.
 fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
     Mesh {
@@ -2754,18 +2714,6 @@ fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
             .collect(),
         indices: mesh.indices.clone(),
     }
-}
-
-/// A ring `width` px wide inside `b`, in `color`, with outer corner radius `r`.
-fn ring_quad(b: [f64; 4], r: f64, width: f64, color: Rgb) -> PaintQuad {
-    quad(
-        rect(b),
-        px(r as f32),
-        transparent_black(),
-        px(width as f32),
-        hsla(color),
-        BorderStyle::Solid,
-    )
 }
 
 pub fn mesh_path(mesh: &Mesh, offset: [f32; 2]) -> Option<Path<Pixels>> {

@@ -148,7 +148,7 @@ impl HubCopy {
         lock(&self.asks).insert(handle, (session, deadline));
     }
 
-    pub fn passes(&self, now: u64) {
+    fn passes(&self, now: u64) {
         *lock(&self.now) = now;
         let mut holds = lock(&self.holds);
         let due: Vec<String> = holds
@@ -251,7 +251,8 @@ impl HubCopy {
     }
 
     /// The events recorded since last taken, for the replica to deliver.
-    pub fn take_pending(&self) -> Vec<Value> {
+    pub fn take_pending(&self, now: u64) -> Vec<Value> {
+        self.passes(now);
         std::mem::take(&mut *lock(&self.pending))
     }
 
