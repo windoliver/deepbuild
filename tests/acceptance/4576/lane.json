@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: wait_free.rs blocks 200 ms on a busy ring twice a test and counts the waiting thread's wakeups and heap allocations under a global allocator; oit.rs and steady.rs read the noop device's counts and run through cargo as the README says; tla.test.mjs runs TLC on Java", "slow": [] }
