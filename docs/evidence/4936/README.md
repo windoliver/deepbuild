@@ -30,3 +30,5 @@ PR #4941 (#4382, merge `974eb6fc0`) replaced gpui with deep-shell, and gpui left
 | main `d80cb4477` | 1 | 0 | 1 | ~36 |
 
 The two pre-fix failures read `deep-gpu run exited 0 (SIGSEGV)`, which is the issue's message, and each wrote a crash report with the stacks above. A second set of 5 runs on main was `INCONCLUSIVE`: no test grant came within 30 minutes, twice, and the hour for testing ran out. With the race's code gone from main's binary, the one pass rests on the table above, not on run count.
+
+This branch was then merged with main at `1f9f06af0`. That main adds PR #5074, which joins deep-shell's completions thread when its renderer drops (a different exit race, in deep-shell). The test was not run again at `1f9f06af0`.
