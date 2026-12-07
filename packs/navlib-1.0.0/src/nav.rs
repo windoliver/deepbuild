@@ -74,6 +74,7 @@ const WALL: u32 = 3;
 struct Graph {
     mesh: bool,
     v2: bool,
+    sorted: bool,
     radius: f64,
     climb: f64,
     cell: f64,
@@ -94,6 +95,7 @@ fn header(at: u32, table: u32) -> Graph {
     Graph {
         mesh,
         v2,
+        sorted: false,
         radius: decimal(lf32(at + 12)),
         climb: decimal(lf32(at + 20)),
         cell: decimal(lf32(at + 28)),
@@ -349,6 +351,26 @@ fn cells_from(g: &Graph, x: i32, z: i32) -> u32 {
 }
 
 #[inline(always)]
+fn in_order(g: &Graph) -> bool {
+    if g.mesh || g.n == 0 {
+        return false;
+    }
+    let end = g.nodes + g.n * g.node_size;
+    let (mut x, mut z) = (li(g.nodes + 4), li(g.nodes + 8));
+    let mut p = g.nodes + g.node_size;
+    while p < end {
+        let (nx, nz) = (li(p + 4), li(p + 8));
+        if nz < z || (nz == z && nx < x) {
+            return false;
+        }
+        x = nx;
+        z = nz;
+        p += g.node_size;
+    }
+    true
+}
+
+#[inline(always)]
 fn under_better(g: &Graph, i: u32, p: [f64; 3], best: &mut (i32, f64, f64)) {
     let up = abs(p[1] - floor(g, i));
     if up > g.climb {
@@ -367,7 +389,7 @@ fn under_better(g: &Graph, i: u32, p: [f64; 3], best: &mut (i32, f64, f64)) {
 #[inline(always)]
 fn node_under(g: &Graph, p: [f64; 3]) -> i32 {
     let mut best = (-1, 0.0, 0.0);
-    if g.mesh {
+    if !g.sorted {
         let mut i = 0;
         while i < g.n {
             under_better(g, i, p, &mut best);
@@ -416,6 +438,7 @@ const S_GOAL: u32 = 16;
 const S_HEAP: u32 = 20;
 const S_QUERY: u32 = 24;
 const S_ASKED: u32 = 28;
+const S_SORTED: u32 = 96;
 const S_ARRAYS: u32 = 128;
 
 const IDLE: i32 = 0;
@@ -456,7 +479,9 @@ fn open(s: u32, at: u32) -> (Graph, Arrays) {
     let n = l32(at + 64);
     let a = arrays(s, n);
     if l32(s + S_GRAPH) == at && l32(s + S_N) == n && l32(s + S_M) == l32(at + 68) {
-        return (graph(at, a.table), a);
+        let mut g = graph(at, a.table);
+        g.sorted = l32(s + S_SORTED) != 0;
+        return (g, a);
     }
     let mut g = graph(at, 0);
     if g.mesh {
@@ -485,6 +510,8 @@ fn open(s: u32, at: u32) -> (Graph, Arrays) {
         s32(a.first + 4 * i, g.m);
         i += 1;
     }
+    g.sorted = in_order(&g);
+    s32(s + S_SORTED, g.sorted as u32);
     s32(s + S_GRAPH, at);
     s32(s + S_N, n);
     s32(s + S_M, g.m);
@@ -947,16 +974,17 @@ struct Ask {
 #[inline(always)]
 fn open_cell(k: &Ask, x: i32, z: i32, y: f64) -> i32 {
     let g = &k.g;
-    let mut i = cells_from(g, x, z);
+    let mut i = if g.sorted { cells_from(g, x, z) } else { 0 };
     let mut best = (-1i32, 0.0);
     while i < g.n {
         let (cx, cz) = cell_of(g, i);
-        if cx != x || cz != z {
+        if cx == x && cz == z {
+            let up = abs(floor(g, i) - y);
+            if !blocked(k.overlay, i) && up <= g.climb && (best.0 < 0 || up < best.1) {
+                best = (i as i32, up);
+            }
+        } else if g.sorted {
             break;
-        }
-        let up = abs(floor(g, i) - y);
-        if !blocked(k.overlay, i) && up <= g.climb && (best.0 < 0 || up < best.1) {
-            best = (i as i32, up);
         }
         i += 1;
     }
@@ -1343,8 +1371,10 @@ fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
 
 #[no_mangle]
 pub unsafe extern "C" fn funnel(graph_at: u32, q: u32, count: u32, out: u32, cap: u32) -> i32 {
+    let mut g = graph(graph_at, 0);
+    g.sorted = in_order(&g);
     let k = Ask {
-        g: graph(graph_at, 0),
+        g,
         route: l32(q + Q_ROUTE),
         count,
         overlay: l32(q + Q_OVERLAY),

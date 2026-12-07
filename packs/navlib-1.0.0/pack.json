@@ -75,31 +75,31 @@
         "e530fb13fcc7e4487039ae9b7ed842a5182f5e4644130e466456a10cf9d9530a"
       ],
       "planted": [
-        "d48b893cbfd4e6e52eda25d8d365b360149f970f24cfb65d1592244f0bf72d2b",
-        "78ff62e5fd2d46b31a9c04cdfa5d25473e1033518768d1456bfc8ade9dc9483f",
-        "609ad27319987a9a39839c579570624f1f39e99ba98e1c2fa01d04b79887b261",
-        "e46e3b4baef4fcfdd784605b331010df0c5afeef0ee2640b36e41b2e3e523cf1",
-        "0a5088ec4bedc0301c7ab90d476117cd6fcd909ab61ae79dc5aaf44f0d477f74",
-        "da14d40fd5dc70fc36f55cb1ef55efc6967d7a41b5f0b728598f6dddd8bd45fd",
-        "416017a175e1e5c4a3231f923025613ba67123e593581c9f78a38df06b34e8b2",
-        "2125df51e75fcd695574dabd47c9c06c0034131e4cd7ceb0ed75e271005d42b5"
+        "79abbb853a394d7eecd5d6a4966b5d91b70f55fbe99f71e8b7f9f7b30fef25f7",
+        "7901b45d6e74a31b8b1804fb81ac48a35df838d82951f972719ddea80da687d4",
+        "331548e3e8af531160cdb4ee8d8868dd2ca490ff7b8a9339dbab647457611517",
+        "0cf36558112dd0eed10d8eaa7059ad3bea11dd8ebc2a54a07063176c166389fb",
+        "b626644c04bd5cfcd6c95be53c772bb1b538812345ae2cb8a4b8f434f5ada241",
+        "c18b1a7d52051b26d5a5b8f47e4ca8f059eec0ebb06703b2098d5ff9177f01fb",
+        "15fca16b6229a47084a358f6d9c875419312bedc5915b94dc0b545a6a74eee2d",
+        "ebee6faaa4732ee82c72f821083fcea3772228bb3d457a54f171b12c1aad6675"
       ],
       "plants": {
-        "nav_heuristic_1_5": "d48b893cbfd4e6e52eda25d8d365b360149f970f24cfb65d1592244f0bf72d2b",
-        "nav_funnel_skips_corner": "78ff62e5fd2d46b31a9c04cdfa5d25473e1033518768d1456bfc8ade9dc9483f",
-        "nav_follow_never_slows": "609ad27319987a9a39839c579570624f1f39e99ba98e1c2fa01d04b79887b261",
-        "nav_ignores_budget": "e46e3b4baef4fcfdd784605b331010df0c5afeef0ee2640b36e41b2e3e523cf1",
-        "nav_follow_never_reports": "0a5088ec4bedc0301c7ab90d476117cd6fcd909ab61ae79dc5aaf44f0d477f74",
-        "nav_follow_to_next_waypoint": "da14d40fd5dc70fc36f55cb1ef55efc6967d7a41b5f0b728598f6dddd8bd45fd",
-        "nav_follow_waits_for_arrival": "416017a175e1e5c4a3231f923025613ba67123e593581c9f78a38df06b34e8b2",
-        "nav_clamp_end_only": "2125df51e75fcd695574dabd47c9c06c0034131e4cd7ceb0ed75e271005d42b5"
+        "nav_heuristic_1_5": "79abbb853a394d7eecd5d6a4966b5d91b70f55fbe99f71e8b7f9f7b30fef25f7",
+        "nav_funnel_skips_corner": "7901b45d6e74a31b8b1804fb81ac48a35df838d82951f972719ddea80da687d4",
+        "nav_follow_never_slows": "331548e3e8af531160cdb4ee8d8868dd2ca490ff7b8a9339dbab647457611517",
+        "nav_ignores_budget": "0cf36558112dd0eed10d8eaa7059ad3bea11dd8ebc2a54a07063176c166389fb",
+        "nav_follow_never_reports": "b626644c04bd5cfcd6c95be53c772bb1b538812345ae2cb8a4b8f434f5ada241",
+        "nav_follow_to_next_waypoint": "c18b1a7d52051b26d5a5b8f47e4ca8f059eec0ebb06703b2098d5ff9177f01fb",
+        "nav_follow_waits_for_arrival": "15fca16b6229a47084a358f6d9c875419312bedc5915b94dc0b545a6a74eee2d",
+        "nav_clamp_end_only": "ebee6faaa4732ee82c72f821083fcea3772228bb3d457a54f171b12c1aad6675"
       },
       "digest": "e8b56af0a3c6ff0fa498206362dc3c25d34f16fb9aaf552af3d83189a0d4e6d4"
     }
   },
   "libs": {
     "nav.astar@1.0.0": {
-      "asset": "281bbde1ca7ebf415d37f5c258c0a87227bd979270ea1ba75773750731637441",
+      "asset": "af3504608a9b947933cf9ccd5c52e1373de5824afcb7952fede6fe1655f19507",
       "exports": [
         "path",
         "funnel",
@@ -107,7 +107,7 @@
         "clamp"
       ],
       "fixtures": [
-        "46f37a2031ea2b07f6cd2aebe04d59799cf393ee2f585d0cd5c7a00974cb699e"
+        "9d329d0722fd75a964958743c384f3ec1636729acc74f65d0206d2c17574e79b"
       ],
       "implements": [
         "nav.lib@1"
@@ -117,48 +117,48 @@
   "assets": [
     {
       "path": "objects/nav_astar.wasm",
-      "sha256": "281bbde1ca7ebf415d37f5c258c0a87227bd979270ea1ba75773750731637441",
-      "size": 99840
+      "sha256": "af3504608a9b947933cf9ccd5c52e1373de5824afcb7952fede6fe1655f19507",
+      "size": 107871
     },
     {
       "path": "objects/nav_heuristic_1_5.wasm",
-      "sha256": "d48b893cbfd4e6e52eda25d8d365b360149f970f24cfb65d1592244f0bf72d2b",
-      "size": 99860
+      "sha256": "79abbb853a394d7eecd5d6a4966b5d91b70f55fbe99f71e8b7f9f7b30fef25f7",
+      "size": 107891
     },
     {
       "path": "objects/nav_funnel_skips_corner.wasm",
-      "sha256": "78ff62e5fd2d46b31a9c04cdfa5d25473e1033518768d1456bfc8ade9dc9483f",
-      "size": 20123
+      "sha256": "7901b45d6e74a31b8b1804fb81ac48a35df838d82951f972719ddea80da687d4",
+      "size": 26330
     },
     {
       "path": "objects/nav_follow_never_slows.wasm",
-      "sha256": "609ad27319987a9a39839c579570624f1f39e99ba98e1c2fa01d04b79887b261",
-      "size": 99808
+      "sha256": "331548e3e8af531160cdb4ee8d8868dd2ca490ff7b8a9339dbab647457611517",
+      "size": 107839
     },
     {
       "path": "objects/nav_ignores_budget.wasm",
-      "sha256": "e46e3b4baef4fcfdd784605b331010df0c5afeef0ee2640b36e41b2e3e523cf1",
-      "size": 99786
+      "sha256": "0cf36558112dd0eed10d8eaa7059ad3bea11dd8ebc2a54a07063176c166389fb",
+      "size": 107814
     },
     {
       "path": "objects/nav_follow_never_reports.wasm",
-      "sha256": "0a5088ec4bedc0301c7ab90d476117cd6fcd909ab61ae79dc5aaf44f0d477f74",
-      "size": 99410
+      "sha256": "b626644c04bd5cfcd6c95be53c772bb1b538812345ae2cb8a4b8f434f5ada241",
+      "size": 107441
     },
     {
       "path": "objects/nav_follow_to_next_waypoint.wasm",
-      "sha256": "da14d40fd5dc70fc36f55cb1ef55efc6967d7a41b5f0b728598f6dddd8bd45fd",
-      "size": 99492
+      "sha256": "c18b1a7d52051b26d5a5b8f47e4ca8f059eec0ebb06703b2098d5ff9177f01fb",
+      "size": 107523
     },
     {
       "path": "objects/nav_follow_waits_for_arrival.wasm",
-      "sha256": "416017a175e1e5c4a3231f923025613ba67123e593581c9f78a38df06b34e8b2",
-      "size": 99451
+      "sha256": "15fca16b6229a47084a358f6d9c875419312bedc5915b94dc0b545a6a74eee2d",
+      "size": 107482
     },
     {
       "path": "objects/nav_clamp_end_only.wasm",
-      "sha256": "2125df51e75fcd695574dabd47c9c06c0034131e4cd7ceb0ed75e271005d42b5",
-      "size": 101023
+      "sha256": "ebee6faaa4732ee82c72f821083fcea3772228bb3d457a54f171b12c1aad6675",
+      "size": 109054
     },
     {
       "path": "data/maze.navg",
@@ -242,7 +242,7 @@
     },
     {
       "path": "fixtures/clamp_own.json",
-      "sha256": "46f37a2031ea2b07f6cd2aebe04d59799cf393ee2f585d0cd5c7a00974cb699e",
+      "sha256": "9d329d0722fd75a964958743c384f3ec1636729acc74f65d0206d2c17574e79b",
       "size": 1042
     }
   ]
