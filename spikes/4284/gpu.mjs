@@ -13,6 +13,8 @@ const SLIDE_STEP = 17440;
 const LAUNCH_STEP = 3771236;
 const SLIDE_START = 2666667;
 const UNITS = 64e6;
+const HELD_AT = 1e9;
+const HELD_SPEED = 1e8;
 const DT = 1 / 120;
 
 const step = (op, args = {}) => ({ op, args });
@@ -49,7 +51,7 @@ function moves(fixture, kind) {
   };
   if (fixture !== 'bounce') return { ...flight, ny: step('add@1', { a: 'y1', b: 0 }), nvy: step('add@1', { a: 'vy1', b: 0 }) };
   const back = int
-    ? { up: step('neg@1', { x: 'vy1' }), up9: step('mul@1', { a: 'up', b: 9 }), kept: step('div@1', { a: 'up9', b: 10 }) }
+    ? { up9: step('mul@1', { a: 'vy1', b: -9 }), kept: step('div@1', { a: 'up9', b: 10 }) }
     : { up: step('neg@1', { x: 'vy1' }), kept: step('mul@1', { a: 'up', b: 0.9 }) };
   return {
     ...flight, ...back,
@@ -58,12 +60,22 @@ function moves(fixture, kind) {
   };
 }
 
+function reads(kind) {
+  const read = (i) => step('read@1', { buf: 'prev', i });
+  if (kind !== 'integer') return { x: read('i0'), y: read('i1'), vx: read('i2'), vy: read('i3') };
+  const kept = (v, bound) => step('clamp@1', { x: v, lo: -bound, hi: bound });
+  return {
+    rx: read('i0'), ry: read('i1'), rvx: read('i2'), rvy: read('i3'),
+    x: kept('rx', HELD_AT), y: kept('ry', HELD_AT), vx: kept('rvx', HELD_SPEED), vy: kept('rvy', HELD_SPEED),
+  };
+}
+
 export function operator(fixture, kind, copies) {
   const type = kind === 'integer' ? 'i32' : 'f32';
   const id = `${fixture}_${kind}`;
   const steps = {
     e: step('element@1'), i0: step('mul@1', { a: 'e', b: 4 }), i1: step('add@1', { a: 'i0', b: 1 }), i2: step('add@1', { a: 'i0', b: 2 }), i3: step('add@1', { a: 'i0', b: 3 }),
-    x: step('read@1', { buf: 'prev', i: 'i0' }), y: step('read@1', { buf: 'prev', i: 'i1' }), vx: step('read@1', { buf: 'prev', i: 'i2' }), vy: step('read@1', { buf: 'prev', i: 'i3' }),
+    ...reads(kind),
     first: step('eq@1', { a: 'k', b: 0 }),
     ...starts(fixture, kind), ...moves(fixture, kind),
     ox: step('select@1', { f: 'nx1', t: 'sx', cond: 'first' }), oy: step('select@1', { f: 'ny', t: 'sy', cond: 'first' }),

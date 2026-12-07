@@ -17,11 +17,11 @@ use std::cell::Cell;
 use std::sync::OnceLock;
 
 use deep_canvas_marks::look::{self, Look, Rgba as Rgba8};
-use gpui_kit::base::{TextStyleToken, Theme, ThemeAppearance};
-use gpui_kit::{
+use deep_shell::ui::{
     px, App, FontFeatures, FontWeight, Hsla, Pixels, Rgba, SharedString, Styled, Window,
     WindowAppearance,
 };
+use deep_shell::ui::{TextStyleToken, Theme, ThemeAppearance};
 
 /// One appearance's chrome roles.
 #[derive(Clone, Copy, Debug)]

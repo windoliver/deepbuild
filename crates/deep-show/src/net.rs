@@ -794,9 +794,7 @@ impl Hub<'_> {
                 Planted::GuessesFromSeed
                 | Planted::RevealsOtherBits
                 | Planted::WithholdsBits
-                | Planted::BridgeAtNextStep => {
-                    Some(2)
-                }
+                | Planted::BridgeAtNextStep => Some(2),
                 _ => None,
             },
             shows: m.renders.iter().map(|(p, t)| (*p, flicks(*t))).collect(),
@@ -836,28 +834,30 @@ impl Hub<'_> {
         let media = self.match_media(&m.doc);
         let saves = m.saves_dir.clone();
         let dirs = m.saves_dirs.clone();
-        let make = &mut |p: u8| {
-            let mut l = Logic::planted(piece.clone(), &track, true, logic)?;
-            // #276: the newest whole profile record in the copy's own folder, brought to step 0.
-            l.brings = dirs
-                .get(&p)
-                .and_then(|d| deep_logic::profile::brought(&piece, d));
-            l.rounds = rounds;
-            if first_bits {
-                l.draws_wrong(deep_logic::draws::Wrong::FirstBits);
-            }
-            l.plant_ring(ring);
-            l.worlds(&doc)?;
-            l.name_items(&doc, &items);
-            l.range = deep_play::net::Range::of(&form, ty.clone(), lax);
-            if let Some(dir) = &saves {
-                l.saves_in(dir.join(p.to_string()), planted == Planted::SavesPredicted);
-            }
-            if planted == Planted::KeepsReplacedRows {
-                l.keeps_replaced_rows();
-            }
-            Ok(crate::voiced::Voiced::new(l, media.clone(), planted).with_ports(outs(s.cfg.step())))
-        };
+        let make =
+            &mut |p: u8| {
+                let mut l = Logic::planted(piece.clone(), &track, true, logic)?;
+                // #276: the newest whole profile record in the copy's own folder, brought to step 0.
+                l.brings = dirs
+                    .get(&p)
+                    .and_then(|d| deep_logic::profile::brought(&piece, d));
+                l.rounds = rounds;
+                if first_bits {
+                    l.draws_wrong(deep_logic::draws::Wrong::FirstBits);
+                }
+                l.plant_ring(ring);
+                l.worlds(&doc)?;
+                l.name_items(&doc, &items);
+                l.range = deep_play::net::Range::of(&form, ty.clone(), lax);
+                if let Some(dir) = &saves {
+                    l.saves_in(dir.join(p.to_string()), planted == Planted::SavesPredicted);
+                }
+                if planted == Planted::KeepsReplacedRows {
+                    l.keeps_replaced_rows();
+                }
+                Ok(crate::voiced::Voiced::new(l, media.clone(), planted)
+                    .with_ports(outs(s.cfg.step())))
+            };
         let run = match m.check.as_deref() {
             None => deep_net::play::play(&s.cfg, &s.card, &ask, make).map(|p| (p, None)),
             Some("net.rollback") => {

@@ -1,65 +1,51 @@
 //! #1431: the app's footprint, read beside the gauges for what it owns (technical design: Numbers version 0 has to hold,
 //! "The app's footprint"): its physical footprint, its heap, each long-lived cache's gauge and `unaccounted`, the rest
-//! no one names, with the GPU device's own report beside them. GPUI's renderer counts what it holds on the device itself
-//! (vendor/gpui-pre-apple's `held`), and each reading mirrors those counts into the app's gauges first.
+//! no one names, with the GPU device's own report beside them. The shell's renderer counts what it holds on the device
+//! itself (`deep_shell::ui::held`), and each reading mirrors those counts into the app's gauges first.
 
 use std::sync::Mutex;
 use std::time::Instant;
 
-#[cfg(target_os = "macos")]
 use deep_canvas::gauge::{Gauge, Place};
 use deep_gpu::footprint::{self, Minutes, Readers};
-use gpui_kit::Window;
+use deep_shell::ui::Window;
 use serde_json::{json, Value};
 
-/// GPUI's glyph atlas: its pages, their tiles counted in entries, at the bounds its holder declares.
-#[cfg(target_os = "macos")]
+/// The shell's glyph atlas: one texture array of glyph and label pages.
 static GLYPHS: Gauge = Gauge::new(
-    "MetalAtlasTextures::monochrome_textures", // copy-exception: a gauge's key, read in the footprint record, never drawn
+    "Renderer::glyph_atlas", // copy-exception: a gauge's key, read in the footprint record, never drawn
     Place::Device,
-    65_536,
+    16,
     256_000_000,
 );
-/// GPUI's sprite atlas, the images the app retains until it drops them: its pages, their tiles in entries.
-#[cfg(target_os = "macos")]
-static SPRITES: Gauge = Gauge::new(
-    "MetalAtlasTextures::polychrome_textures", // copy-exception: a gauge's key, read in the footprint record, never drawn
+/// The images the shell's renderers keep uploaded until the app drops them.
+static IMAGES: Gauge = Gauge::new(
+    "Renderer::images", // copy-exception: a gauge's key, read in the footprint record, never drawn
     Place::Device,
     16_384,
     512_000_000,
 );
-/// GPUI's path targets, one window's size each.
-#[cfg(target_os = "macos")]
-static TARGETS: Gauge = Gauge::new(
-    "MetalRenderer::path_intermediate_texture", // copy-exception: a gauge's key, read in the footprint record, never drawn
+/// Each window's retained frame, one window's size each.
+static FRAMES: Gauge = Gauge::new(
+    "Native::retained", // copy-exception: a gauge's key, read in the footprint record, never drawn
     Place::Device,
     16,
     512_000_000,
 );
-/// GPUI's instance buffers, in its pool and in flight.
-#[cfg(target_os = "macos")]
-static INSTANCES: Gauge = Gauge::new(
-    "InstanceBufferPool::buffers", // copy-exception: a gauge's key, read in the footprint record, never drawn
-    Place::Device,
-    64,
-    512_000_000,
-);
-/// Each window's drawables, the surfaces it presents through: at most three a window.
-#[cfg(target_os = "macos")]
-static DRAWABLES: Gauge = Gauge::new("CAMetalLayer::drawables", Place::Device, 48, 1_024_000_000);
+/// Each window's drawables, the surface textures it presents through.
+static DRAWABLES: Gauge = Gauge::new("Native::drawables", Place::Device, 48, 1_024_000_000);
 
-/// Mirrors GPUI's own counts of what its renderer holds on the device into the app's gauges.
+/// Mirrors the shell's own counts of what its renderer holds on the device into the app's gauges.
 pub fn mirror() {
-    #[cfg(target_os = "macos")]
-    for (gauge, (entries, bytes)) in [&GLYPHS, &SPRITES, &TARGETS, &INSTANCES, &DRAWABLES]
+    for (gauge, (entries, bytes)) in [&GLYPHS, &IMAGES, &FRAMES, &DRAWABLES]
         .into_iter()
-        .zip(gpui_apple::held::held())
+        .zip(deep_shell::ui::held::held())
     {
         gauge.set(entries, bytes);
     }
 }
 
-/// The process's reading through `readers`, GPUI's holders mirrored first.
+/// The process's reading through `readers`, the shell's holders mirrored first.
 pub fn reading(readers: Readers) -> Value {
     mirror();
     footprint::read(readers).json()

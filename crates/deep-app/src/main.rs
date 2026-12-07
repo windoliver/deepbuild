@@ -56,7 +56,7 @@ use deep_fonts as _;
 use std::{path::PathBuf, time::Instant};
 
 use deep_app::{commands::Palette, init, menu_bar_line, mount_panel, show::CanvasPanel, views};
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 // The probes that stay (#1457): each a flag the suites run as `target/debug/deep-app --flag`, in a file of its own.
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -229,11 +229,10 @@ fn main() {
     #[cfg(target_os = "macos")]
     if let Mode::ColorCheck { planted } = &mode {
         if planted.as_deref() == Some("gpui_layer_untagged") {
-            gpui_apple::metal_renderer::layer_colorspace::plant_untagged();
+            deep_shell::ui::layer_colorspace::plant_untagged();
         }
         let wgpu_untagged = planted.as_deref() == Some("wgpu_default_colorspace");
         application().run(move |cx| {
-            gpui_kit::init(cx);
             color_check::run(wgpu_untagged, cx);
         });
         return;
@@ -266,7 +265,6 @@ fn main() {
         }
     });
     app.run(move |cx| {
-        gpui_kit::init(cx);
         init(cx);
         menu_bar::set_dock_icon();
         cx.on_system_notification_response(|response, cx| {
@@ -388,13 +386,6 @@ fn main() {
         if opens {
             load_installed(window, palette, cx);
         }
-        // An assistive client asks the window what is focused; gpui's view knows, so the window asks it (#1462).
-        #[cfg(target_os = "macos")]
-        // SAFETY: gpui registered its window class when it opened the window above, and this executable is never
-        // unloaded, so the method added to the class stays valid.
-        unsafe {
-            accesskit_macos::add_focus_forwarder_to_window_class("GPUIWindow") // copy-exception: a window class's name
-        };
         cx.activate(true);
     });
 }
@@ -508,7 +499,7 @@ mod notifications {
         record::{self, HubWatch, RecordReader},
         single::Held,
     };
-    use gpui_kit::{App, AsyncApp, SystemNotification};
+    use deep_shell::ui::{App, AsyncApp, SystemNotification};
 
     const TICK: Duration = record::TICK;
 

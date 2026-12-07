@@ -27,10 +27,12 @@ mod draws;
 mod feel;
 mod lag;
 pub(crate) mod limits;
+mod planted;
 mod profile;
 mod rollback;
 mod room;
 mod seats;
+pub use planted::Planted;
 pub use seats::{Seat, NET_SEATS, SEAT};
 
 pub use feel::{percentile, Positions};
@@ -170,131 +172,6 @@ pub struct Defect {
     pub field: String,
     pub at: Option<u32>,
     pub change: Change,
-}
-
-/// A wrong copy, reachable only through a host's planted names.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Planted {
-    #[default]
-    None,
-    /// Runs a step when it is due, whether or not it holds every player's message for it.
-    RunsStepEarly,
-    /// Its frames carry each message once.
-    ResendsNothing,
-    /// #550: it stamps a peer's entries with its own viewer's player number.
-    StampsOwnPlayer,
-    /// #550: a trap in a step doesn't end its match while every full-state hash agrees.
-    PlaysOnPastTrap,
-    /// #550: its locator compares step hashes alone.
-    LocatesByStepHashes,
-    /// #550: its locator compares state alone, never the track hashes or the entries.
-    LocatesStateOnly,
-    /// #550: its full-state hash rounds every float to 1e-6 first (the stepper's).
-    HashRoundsFloats,
-    /// #551: it applies a late entry at the step it arrived at instead of rolling back.
-    AppliesLateAtArrival,
-    /// #551: it records each prediction as an entry on its track.
-    RecordsPredicted,
-    PredictsRelease,
-    /// #551: a frame's late entries roll it back to the step of the last one it read.
-    RewindsToLastRead,
-    /// #551: it never holds its clock, whatever its lead.
-    IgnoresLeadRule,
-    /// #280: its frames resend from its newest step instead of the lowest one unconfirmed.
-    ResendsFromNewest,
-    /// #280's planted meters: a stall counted as the held message's whole delay, a rollback's
-    /// depth counted from the step the late message arrived on, and an item's move from the frame
-    /// before instead of its jump across the rollback.
-    MetersWholeDelay,
-    MetersDepthFromArrival,
-    MetersFrameToFrame,
-    MetersWallClock,
-    /// #280: net.budget's report from one match step's cost without its checkpoints.
-    ReportsFromStep,
-    /// #276: it reads each peer's profile record at step 0 as its own store holds its own viewer's.
-    ProfileFromOwnStore,
-    /// #277: it stamps a leave at the step it noticed the close, with no exchange.
-    StampsLeaveWhenNoticed,
-    /// #277: it stamps a leave after the last message it holds itself, skipping the exchange.
-    SkipsLeaveExchange,
-    /// #277: catching up, it applies each missed message at the step it runs when it arrives.
-    CatchesUpInArrivalOrder,
-    /// #277: back from an absence, it jumps to the confirmed step without running the steps.
-    JumpsToConfirmed,
-    /// #552: its messages carry its copy's `match.me`.
-    SendsMatchMe,
-    /// #552: it guesses each roll from the document's seed and the step before the action is
-    /// confirmed.
-    GuessesFromSeed,
-    /// #552: its bits differ from its commitment.
-    RevealsOtherBits,
-    /// #552: it never sends its bits.
-    WithholdsBits,
-    /// #552: its logic takes a draw from the bits that reached it first (the stepper's).
-    DrawsFromFirstBits,
-    /// #553: a rollback keeps the occurrence rows of the steps it replaces, beside the rows the
-    /// corrected run makes (the stepper's).
-    KeepsReplacedRows,
-    /// #553: the media module keeps a checkpoint of its voices and its write head at each match
-    /// step and restores it on a rollback, rendering the replaced steps' samples again.
-    MediaRestoresCheckpoint,
-    /// #553: the full-state hash also covers the media module's state.
-    HashCoversMedia,
-    /// #553: a save, an ended slot or a carry record is written when its step runs, confirmed or
-    /// not.
-    SavesPredicted,
-    /// #278: the first player's copy starts the match on the third join, with no click on Start.
-    StartsOnThirdJoin,
-    /// #278: it ends the match as finished on a step it ran on a prediction.
-    FinishesOnPredicted,
-    SendsLag,
-    SendsEntriesTogether,
-    BridgeAtNextStep,
-}
-
-impl Planted {
-    pub fn named(name: &str) -> Option<Planted> {
-        Some(match name {
-            "net_runs_step_early" => Planted::RunsStepEarly,
-            "net_resends_nothing" => Planted::ResendsNothing,
-            "net_stamps_own_player" => Planted::StampsOwnPlayer,
-            "net_plays_on_past_trap" => Planted::PlaysOnPastTrap,
-            "net_locates_by_step_hashes" => Planted::LocatesByStepHashes,
-            "net_locates_by_state_alone" => Planted::LocatesStateOnly,
-            "net_hash_rounds_floats" => Planted::HashRoundsFloats,
-            "net_applies_at_arrival" => Planted::AppliesLateAtArrival,
-            "net_records_predicted" => Planted::RecordsPredicted,
-            "net_predicts_release" => Planted::PredictsRelease,
-            "net_rewinds_to_last_read" => Planted::RewindsToLastRead,
-            "net_ignores_lead_rule" => Planted::IgnoresLeadRule,
-            "net_resends_from_newest" => Planted::ResendsFromNewest,
-            "net_feel_stall_whole_delay" => Planted::MetersWholeDelay,
-            "net_feel_depth_from_arrival" => Planted::MetersDepthFromArrival,
-            "net_feel_correction_frame_to_frame" => Planted::MetersFrameToFrame,
-            "net_feel_wall_clock" => Planted::MetersWallClock,
-            "net_budget_window_without_checkpoints" => Planted::ReportsFromStep,
-            "net_profile_from_own_store" => Planted::ProfileFromOwnStore,
-            "net_leave_at_notice" => Planted::StampsLeaveWhenNoticed,
-            "net_skips_last_exchange" => Planted::SkipsLeaveExchange,
-            "net_catch_up_in_arrival_order" => Planted::CatchesUpInArrivalOrder,
-            "web_catch_up_jumps" => Planted::JumpsToConfirmed,
-            "net_sends_match_me" => Planted::SendsMatchMe,
-            "net_guesses_from_seed" => Planted::GuessesFromSeed,
-            "net_reveals_other_bits" => Planted::RevealsOtherBits,
-            "net_withholds_bits" => Planted::WithholdsBits,
-            "draws_from_first_bits" => Planted::DrawsFromFirstBits,
-            "net_keeps_replaced_rows" => Planted::KeepsReplacedRows,
-            "media_restores_checkpoint" => Planted::MediaRestoresCheckpoint,
-            "net_hash_covers_media" => Planted::HashCoversMedia,
-            "net_saves_predicted" => Planted::SavesPredicted,
-            "net_starts_on_third_join" => Planted::StartsOnThirdJoin,
-            "net_finishes_on_predicted_step" => Planted::FinishesOnPredicted,
-            "net_sends_lag" => Planted::SendsLag,
-            "net_sends_entries_together" => Planted::SendsEntriesTogether,
-            "net_bridge_at_next_step" => Planted::BridgeAtNextStep,
-            _ => return None,
-        })
-    }
 }
 
 /// How a match ended.
@@ -900,7 +777,12 @@ impl<S: Stepper> Copy<S> {
         if control != kind::READING || player == self.me || self.cfg.readings_from == Some(player) {
             return Ok(());
         }
-        let named = self.cfg.readings_from.map_or("no player's copy".to_string(), |n| format!("player {n}'s copy"));
+        let named = self
+            .cfg
+            .readings_from
+            .map_or("no player's copy".to_string(), |n| {
+                format!("player {n}'s copy")
+            });
         Err(json!({"code": "reading_refused", "player": player,
                    "what": format!("player {player}'s copy sent a reading; readings in this piece come from {named}")}))
     }
@@ -914,8 +796,9 @@ impl<S: Stepper> Copy<S> {
             return made;
         }
         let me = self.me as usize - 1;
-        let (now, later): (Vec<Scoped>, Vec<Scoped>) =
-            made.into_iter().partition(|(control, _, _)| control == kind::BRIDGE);
+        let (now, later): (Vec<Scoped>, Vec<Scoped>) = made
+            .into_iter()
+            .partition(|(control, _, _)| control == kind::BRIDGE);
         if let Some(m) = self.held[me].get_mut(&k).filter(|_| !now.is_empty()) {
             m.entries.extend(now.into_iter().map(|(c, v, _)| (c, v)));
             self.mine.insert(k, m.encode());

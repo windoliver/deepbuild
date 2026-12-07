@@ -365,10 +365,18 @@ impl Hub<'_> {
 
     pub(crate) fn plugin_port(&self, name: &str, decl: &Decl) -> Result<&PluginPort, Value> {
         let Some(plugin) = self.ports.plugins.get(&decl.plugin) else {
-            return Err(refusal("plugin_missing", name, json!({"plugin": decl.plugin})));
+            return Err(refusal(
+                "plugin_missing",
+                name,
+                json!({"plugin": decl.plugin}),
+            ));
         };
         let Some(theirs) = plugin.ports.get(name) else {
-            return Err(refusal("plugin_port_missing", name, json!({"plugin": decl.plugin})));
+            return Err(refusal(
+                "plugin_port_missing",
+                name,
+                json!({"plugin": decl.plugin}),
+            ));
         };
         for (asked, listed) in [
             (&theirs.entries, &decl.out),
