@@ -212,9 +212,16 @@ class DeepPlayer extends HTMLElement {
   #sources = [];
   // #1217: the measure's drawing over the canvas, and where a press that may be its click went down.
   #measured = null;
+  #lockUnadjusted() {
+    this.#unadjusted = false;
+    const plain = () => Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+    const asked = this.#canvas.requestPointerLock({ unadjustedMovement: true });
+    if (asked && typeof asked.then === 'function') asked.then(() => { this.#unadjusted = true; }, plain);
+  }
   #down = null;
   #pressed = null;
   #lock = null;
+  #unadjusted = false;
   #sound = null;
   #heard = null;
 
@@ -232,14 +239,14 @@ class DeepPlayer extends HTMLElement {
       this.#down = e.button === 0 && this.measure ? [e.clientX, e.clientY] : null;
       this.#pressed = [e.clientX, e.clientY];
       const look = e.button === 0 && !this.measure ? this.#player?.look_control?.() : null;
-      if (look && typeof this.#canvas.requestPointerLock === 'function') Promise.resolve(this.#canvas.requestPointerLock()).catch(() => {});
+      if (look && typeof this.#canvas.requestPointerLock === 'function') this.#lockUnadjusted();
     });
     document.addEventListener('pointerlockchange', () => {
       this.#lock = document.pointerLockElement === this.#canvas ? { control: this.#player?.look_control?.() ?? null } : null;
     });
     document.addEventListener('mousemove', (e) => {
       if (!this.#lock || document.pointerLockElement !== this.#canvas) return;
-      this.#player.look(e.movementX, e.movementY);
+      this.#player.look(e.movementX, e.movementY, this.#unadjusted);
     });
     this.#canvas.addEventListener('pointermove', (e) => { if (this.#pressed && e.buttons && Math.hypot(e.clientX - this.#pressed[0], e.clientY - this.#pressed[1]) >= 3) this.#unfollow(); });
     this.#canvas.addEventListener('pointerup', () => { this.#pressed = null; });
