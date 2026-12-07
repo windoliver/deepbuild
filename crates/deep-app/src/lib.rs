@@ -193,9 +193,13 @@ pub fn menu_bar_line() -> String {
                 reach.notice().unwrap_or_default()
             )
         }
-        None if plain::planted("count-gives-way-to-notice") && reach.notice().is_some() => {
-            reach.notice().unwrap_or_default().to_owned()
-        }
+        None if plain::planted("count-gives-way-to-notice") && reach.notice().is_some() => reach
+            .notice()
+            .unwrap_or_default()
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_owned(),
         None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
         None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
         // #2026's planted menu bar counts sessions, not asks.
