@@ -1,5 +1,6 @@
 use std::io::Read;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::{Duration, Instant};
 
 use deep_canvas_marks::data::{self, BoundRows, Decimate};
@@ -33,21 +34,27 @@ fn child_passes_within_deadline_and_memory_cap(child: &str) -> Result<Duration, 
         .spawn()
         .expect("the child test binary starts");
     let mut stderr = run.stderr.take().expect("the child's stderr");
-    let said = std::thread::spawn(move || {
+    let (closed, closes) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
         let mut s = String::new();
         let _ = stderr.read_to_string(&mut s);
-        s
+        let _ = closed.send(s);
     });
     let began = Instant::now();
     loop {
-        if let Some(status) = run.try_wait().expect("the child can be waited on") {
-            let said = said.join().unwrap_or_default();
-            let tail: String = said.lines().rev().take(12).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
-            return if status.success() {
-                Ok(began.elapsed())
-            } else {
-                Err(format!("the child ended {status} after {:?}:\n{tail}", began.elapsed()))
-            };
+        match closes.recv_timeout(Duration::from_millis(20)) {
+            Ok(said) => {
+                let status = run.wait().expect("the child can be waited on");
+                let lines: Vec<&str> = said.lines().collect();
+                let tail = lines[lines.len().saturating_sub(12)..].join("\n");
+                return if status.success() {
+                    Ok(began.elapsed())
+                } else {
+                    Err(format!("the child ended {status} after {:?}:\n{tail}", began.elapsed()))
+                };
+            }
+            Err(RecvTimeoutError::Disconnected) => panic!("the child's stderr reader ended without its text"),
+            Err(RecvTimeoutError::Timeout) => {}
         }
         let resident = resident_bytes(run.id()).unwrap_or(0);
         let stop = if began.elapsed() > DEADLINE {
@@ -62,7 +69,6 @@ fn child_passes_within_deadline_and_memory_cap(child: &str) -> Result<Duration, 
             let _ = run.wait();
             return Err(format!("the child was stopped: {why}"));
         }
-        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
