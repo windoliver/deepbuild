@@ -125,11 +125,15 @@ fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<V
             flux,
             planted == Some(BY_MAX),
         );
-        let readings = sampled(doc, &f.checked)
-            .into_iter()
-            .map(|t| lf::reading(&f.checked, id, Shape::of(&l), how, t, &images))
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|e| json!({"code": "light_function.invalid", "light": id, "path": path(id), "what": e}))?;
+        let mut readings = Vec::new();
+        let mut took = Vec::new();
+        for t in sampled(doc, &f.checked) {
+            let started = std::time::Instant::now();
+            let reading = lf::reading(&f.checked, id, Shape::of(&l), how, t, &images)
+                .map_err(|e| json!({"code": "light_function.invalid", "light": id, "path": path(id), "what": e}))?;
+            took.push(started.elapsed().as_secs_f64() * 1e3);
+            readings.push(reading);
+        }
         let spread = lf::spread(&readings);
         if spread > STABLE {
             return Err(
@@ -138,7 +142,8 @@ fn check(doc: &Value, assets: Assets<'_>, planted: Option<&str>) -> Result<Vec<V
         }
         let samples: Vec<Value> = readings
             .iter()
-            .map(|r| json!({"t": r.t, "mean": r.mean, "ms": r.ms}))
+            .zip(&took)
+            .map(|(r, ms)| json!({"t": r.t, "mean": r.mean, "ms": ms}))
             .collect();
         rows.push(json!({
             "light": id,
