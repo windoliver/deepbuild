@@ -1,0 +1,72 @@
+{
+ "renders": [
+  {
+   "case": "before_default",
+   "final_png_sha256": "fe62acb5bd4c2036cb5d5044815edee9e2b7b4b2866a25e264b10d5df0d0aa04"
+  },
+  {
+   "case": "before_stage_b",
+   "final_png_sha256": "fe62acb5bd4c2036cb5d5044815edee9e2b7b4b2866a25e264b10d5df0d0aa04"
+  },
+  {
+   "case": "before_stage_c",
+   "final_png_sha256": "fe62acb5bd4c2036cb5d5044815edee9e2b7b4b2866a25e264b10d5df0d0aa04"
+  },
+  {
+   "case": "before_press_down",
+   "final_png_sha256": "fe62acb5bd4c2036cb5d5044815edee9e2b7b4b2866a25e264b10d5df0d0aa04"
+  },
+  {
+   "case": "after_default",
+   "final_png_sha256": "fe62acb5bd4c2036cb5d5044815edee9e2b7b4b2866a25e264b10d5df0d0aa04"
+  },
+  {
+   "case": "after_stage_b",
+   "final_png_sha256": "e9fe9c67952dc2ae2747134d9a893b62422d466ab4a989300384349a1c7a578b"
+  },
+  {
+   "case": "after_stage_c",
+   "final_png_sha256": "0146f48bd9fd78b930a4c6fd03d719ebe04f5b1fa9012d5961d0d0986f252d31"
+  },
+  {
+   "case": "after_press_down",
+   "final_png_sha256": "03a3cc4d23125368ea22d12268676a0a3f3399b52c6ad4d6d5b27c81266adb51"
+  }
+ ],
+ "warm_pass": {
+  "before": {
+   "warmed_documents": 1,
+   "cases": {
+    "default": {
+     "in_warm_set": true
+    },
+    "stage_b": {
+     "in_warm_set": true
+    },
+    "stage_c": {
+     "in_warm_set": true
+    },
+    "press_down": {
+     "in_warm_set": true
+    }
+   }
+  },
+  "after": {
+   "warmed_documents": 6,
+   "cases": {
+    "default": {
+     "in_warm_set": true
+    },
+    "stage_b": {
+     "in_warm_set": true
+    },
+    "stage_c": {
+     "in_warm_set": true
+    },
+    "press_down": {
+     "in_warm_set": true
+    }
+   }
+  }
+ }
+}

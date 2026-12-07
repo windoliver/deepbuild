@@ -481,7 +481,12 @@ impl<S: Stepper> Host<S> {
             return refuse(CLIENT_STATE, json!({"field": field}));
         }
         let mut stamped = Vec::new();
-        for i in m.get("inputs").and_then(Value::as_array).into_iter().flatten() {
+        for i in m
+            .get("inputs")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
             let step = i.get("step").and_then(Value::as_i64);
             let field = only(i, &["step", "entries"]).or(step.is_none().then(|| "step".into()));
             if let Some(field) = field {
@@ -643,7 +648,14 @@ impl<S: Stepper> Host<S> {
                 seat.sent.pop_front();
             }
             let frame: Rc<[u8]> = delta::frame(header, &players, &payload).into();
-            out.push((c, Out::Snapshot { header, players: players.clone(), frame }));
+            out.push((
+                c,
+                Out::Snapshot {
+                    header,
+                    players: players.clone(),
+                    frame,
+                },
+            ));
         }
         out
     }

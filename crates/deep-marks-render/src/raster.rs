@@ -95,14 +95,14 @@ pub(crate) struct Anim {
 
 /// The host a text's layout asks for shaped strings and a counter's other strings.
 struct Host<'a> {
-    label: &'a deep_text_gpui::Label,
+    label: &'a deep_shell::ui::label::Label,
     anim: &'a Anim,
     id: &'a str,
 }
 
 impl deep_canvas_marks::animator::Host for Host<'_> {
     fn shape(&mut self, text: &str) -> Arc<deep_text::Shaped> {
-        deep_text_gpui::shape(&deep_text_gpui::Label {
+        deep_shell::ui::label::shape(&deep_shell::ui::label::Label {
             text: text.to_string(),
             ..self.label.clone()
         })
@@ -264,7 +264,10 @@ pub(crate) struct Painter<'a, C> {
 
 /// The planted run: each span the runs cut the text into shaped on its own, the pieces set side
 /// by side, so nothing kerns across a span's edge.
-fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_text::Shaped {
+fn shaped_apart(
+    label: &deep_shell::ui::label::Label,
+    runs: &[scene::TextRun],
+) -> deep_text::Shaped {
     let text = label.text.as_str();
     let starts = deep_text::unicode::grapheme_starts(text);
     let mut cuts: Vec<usize> = runs
@@ -281,7 +284,7 @@ fn shaped_apart(label: &deep_text_gpui::Label, runs: &[scene::TextRun]) -> deep_
         ..deep_text::Shaped::default()
     };
     for pair in cuts.windows(2) {
-        let piece = deep_text_gpui::shape(&deep_text_gpui::Label {
+        let piece = deep_shell::ui::label::shape(&deep_shell::ui::label::Label {
             text: text[byte(pair[0])..byte(pair[1])].to_string(),
             spans: Vec::new(),
             ..label.clone()
@@ -357,8 +360,8 @@ impl<C: Glyphs> Painter<'_, C> {
         Ok(())
     }
 
-    fn text(&mut self, label: &deep_text_gpui::Label, origin: [f64; 2], color: Rgb) {
-        let shaped = deep_text_gpui::shape(label);
+    fn text(&mut self, label: &deep_shell::ui::label::Label, origin: [f64; 2], color: Rgb) {
+        let shaped = deep_shell::ui::label::shape(label);
         self.glyphs(&shaped, origin, (None, color), (&[], None));
     }
 
@@ -636,7 +639,7 @@ impl<C: Glyphs> Painter<'_, C> {
                 let shaped = if self.spans_apart && !runs.is_empty() {
                     std::sync::Arc::new(shaped_apart(&label, runs))
                 } else {
-                    deep_text_gpui::shape(&label)
+                    deep_shell::ui::label::shape(&label)
                 };
                 let anim = self.anim.clone();
                 let params = anim
@@ -947,7 +950,7 @@ pub(crate) fn preshape(req: &Request) {
                 if req.snaps_weight {
                     label.weight = deep_text::fonts::static_weight(label.family, label.weight);
                 }
-                deep_text_gpui::shape(&label);
+                deep_shell::ui::label::shape(&label);
             }
         }
     }

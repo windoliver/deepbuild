@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; every file builds a Rust tool on deep-effects-render with cargo, tens of minutes cold, and runs the mip chain on Metal", "slow": ["ac1-border.test.ts", "ac2-constant.test.ts", "ac3-impulse.test.ts", "ac4-pow2.test.ts", "ac5-parity.test.ts"] }

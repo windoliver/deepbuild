@@ -1,7 +1,7 @@
 {
   "crates/deep-net/src/card.rs": 20,
   "crates/deep-net/src/checks.rs": 46,
-  "crates/deep-net/src/copy.rs": 240,
+  "crates/deep-net/src/copy.rs": 203,
   "crates/deep-net/src/copy/draws.rs": 8,
   "crates/deep-net/src/copy/feel.rs": 29,
   "crates/deep-net/src/copy/profile.rs": 8,

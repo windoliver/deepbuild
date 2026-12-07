@@ -11,9 +11,9 @@
 
 use std::{cell::Cell, cell::RefCell, collections::HashMap, sync::Arc, time::Duration};
 
-use gpui_kit::base::dock::{register_panel, Panel, PanelEvent};
-use gpui_kit::base::ObservedElement;
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::dock::{register_panel, Panel, PanelEvent};
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use serde_json::{json, Value};
 
@@ -437,7 +437,7 @@ impl Render for RowView {
 /// A session's page's title while you rename it (#2018): the field holds the name, and Return saves it.
 struct Renaming {
     session: String,
-    input: Entity<gpui_kit::base::input::InputState>,
+    input: Entity<deep_shell::ui::input::InputState>,
     _entered: Subscription,
 }
 
@@ -539,7 +539,7 @@ impl Shipped {
     /// Puts the caret in `session`'s page's title, in a field holding its name (#2018): Return saves what it holds as
     /// the name you gave it, through the hub, and the field going out of focus leaves the name as it was.
     fn start_rename(&mut self, session: String, window: &mut Window, cx: &mut Context<Self>) {
-        use gpui_kit::base::input::{InputEvent, InputState};
+        use deep_shell::ui::input::{InputEvent, InputState};
         let name =
             crate::record::with_view(|view| view.table().title(&session)).unwrap_or_default();
         let input = cx.new(|cx| InputState::new(window, cx).default_value(name));
@@ -2655,7 +2655,7 @@ impl Render for Shipped {
                             .aria_label(named)
                             .aria_value(input.read(cx).value())
                             .h(sizes().title.line + sizes().space(2))
-                            .child(gpui_kit::base::input::Input::new(&input)),
+                            .child(deep_shell::ui::input::Input::new(&input)),
                         None => title("session-title", shown.clone())
                             .aria_label(named)
                             .when(fourth, |title| title.text_size(px(17.))), // size-literal-exception: #1458's planted wrong program, in an env-plants build only; review 2027-04-30
@@ -2974,7 +2974,7 @@ pub(crate) fn words_box() -> Option<Entity<crate::words::WordsBox>> {
 
 /// The window's root (#1461): the list and the page, ⌘K over them once views give it entries (#366).
 pub struct Shell {
-    pub dock: Entity<Regions>,
+    pub regions: Entity<Regions>,
     commands: Option<Entity<crate::commands::Palette>>,
     focus_handle: FocusHandle,
     /// Whether the shell draws the window's title bar, as the app's does.
@@ -3022,8 +3022,8 @@ pub fn show_page_region(page: bool, cx: &mut App) {
 impl Shell {
     pub fn new(layout: &Layout, window: &mut Window, cx: &mut Context<Self>) -> Self {
         chrome::follow(window, cx);
-        let dock = cx.new(|cx| Regions::new(layout, window, cx));
-        crate::open::set_shell(&dock, window.window_handle(), cx);
+        let regions = cx.new(|cx| Regions::new(layout, window, cx));
+        crate::open::set_shell(&regions, window.window_handle(), cx);
         // A view that replaces Needs you fills the list's first section (#1461).
         let replaced = (layout.needs_you != NEEDS_YOU)
             .then(|| regions::build(&layout.needs_you, window, cx))
@@ -3049,7 +3049,7 @@ impl Shell {
         let root = ShellRoot(cx.entity().downgrade());
         cx.set_global(root);
         Self {
-            dock,
+            regions,
             commands: None,
             focus_handle: cx.focus_handle(),
             title_bar: false,
@@ -3115,7 +3115,7 @@ impl Shell {
     fn fit_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let wide = window.viewport_size().width;
         let fitted = chrome::list_width(self.list_width, wide);
-        self.dock
+        self.regions
             .update(cx, |regions, cx| regions.set_list_width(fitted, cx));
     }
 }
@@ -3161,7 +3161,7 @@ impl Render for Shell {
             .then(|| LIST_KEYS.with(|keys| keys.borrow().as_ref().map(|(_, list)| list.clone())))
             .flatten()
             .and_then(|list| list.upgrade());
-        let edge = self.dock.read(cx).list_width();
+        let edge = self.regions.read(cx).list_width();
         div()
             .size_full()
             .relative()
@@ -3209,7 +3209,7 @@ impl Render for Shell {
                     .relative()
                     .map(|region| match list {
                         Some(list) => region.child(list),
-                        None => region.child(self.dock.clone()),
+                        None => region.child(self.regions.clone()),
                     })
                     // The list's edge takes a drag to resize the list, and a double-click sets it back.
                     .children(edge.map(|edge| {
