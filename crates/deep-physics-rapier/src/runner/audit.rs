@@ -6,10 +6,7 @@
 //! more than `soft.through.max` soft-body parts through what they met (#3258), which no contact
 //! depth shows. Each failure names its step, the IDs and a fix. A world's energy is each dynamic
 //! body's and each free particle's kinetic energy plus its height's above the lowest it reached in
-//! the run, so a still world has none and a swinging one its swing's. #4236: bodies written into
-//! each other fail as `penetration` at step 0, or at the step an input activates one, with the move
-//! that clears it (`deep_canvas_physics::overlap`); such a pair's later contact fails nothing again,
-//! and the steps it takes to part are left out of the energy rule.
+//! the run, so a still world has none and a swinging one its swing's.
 
 use super::*;
 use deep_canvas_physics::backend::{Backend, State};
@@ -21,17 +18,13 @@ use rapier3d::prelude::ColliderHandle;
 mod work;
 mod written;
 
-/// m: how far a written pair's depth may move in a step once it has settled (#4236).
 const SETTLED: f64 = 1e-6;
 
 /// The default fault kinds.
 const FAULTS: [&str; 4] = ["nan", "capacity", "speed_cap", "penetration"];
 
-/// One step's readings: each subject's energy (its kinetic plus its potential, `-m g·p`) and the
-/// most it can hold and still be still (#4236: its weight times the solver's allowed linear error,
-/// the geometric slop of a contact), the
-/// deepest contact with its pair but those written into each other (#4236), each of whose depth
-/// it reads in `parting`, and the most stretched soft edge with its two particles.
+/// One step's readings: each subject's energy (its kinetic plus its potential, `-m g·p`), the
+/// deepest contact with its pair, and the most stretched soft edge with its two particles.
 struct Reading {
     energy: Vec<(String, f64, f64, f64)>,
     deepest: Option<(f64, String, String)>,
@@ -182,10 +175,6 @@ impl Run {
         }
         let mut coming: Vec<&str> = starts.iter().map(|p| p.joint.as_str()).collect();
         let mut settling = Vec::new();
-        // #4236: the pairs written into each other, at step 0 or as an input activates a body,
-        // each with its last depth while it parts: the solver corrects all of a depth, so a pair
-        // has parted once it no longer touches or its depth has settled, moving no more than
-        // SETTLED in a step.
         let mut written: Vec<(String, String)> = Vec::new();
         let mut parts: Vec<Option<f64>> = Vec::new();
         for o in b.written(&w, max_depth, None) {
@@ -285,9 +274,7 @@ impl Run {
             }
             readings.push(r);
         }
-        // Each subject's energy above the least potential it had in the run; a subject whose own
-        // never passes what it can hold and still be still is left out (#4236), so a body written
-        // resting as the solver holds it, whose energy is the solver's jitter, adds none.
+        // Each subject's energy above the least potential it had in the run.
         let mut low: BTreeMap<&str, f64> = BTreeMap::new();
         for r in &readings {
             for (id, _, pe, _) in &r.energy {

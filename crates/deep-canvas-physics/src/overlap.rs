@@ -1,35 +1,21 @@
-//! #4236: bodies the document writes into each other. Before its first step, physics.audit reads
-//! every pair of shape uses the world's collision groups let collide, as the world is written; a
-//! pair deeper than `penetration.max` fails as `penetration` at step 0, naming both bodies and the
-//! depth, with a fix that moves one of the two out along the contact's normal by the depth: the
-//! dynamic one of a dynamic and a static body, else the later in canonical order. The fix is a
-//! patch only for a body no joint holds and no channel places; for any other it is text. Every
-//! bake's issues carry the same reading as the warning `physics.overlap`.
-
 use serde_json::{json, Value};
 
 use crate::doc::{BodyKind, World};
 
 pub const OVERLAP: &str = "physics.overlap";
 
-/// m: the depth past which the lint names a pair, physics.audit's default `penetration.max`.
 pub const MAX: f64 = 0.01;
 
-/// Two bodies written `depth` m into each other, `a` before `b` in canonical order, and the move
-/// that clears it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Written {
     pub a: String,
     pub b: String,
     pub depth: f64,
-    /// The body the fix moves, and its move, m.
     pub mover: String,
     pub by: [f64; 3],
     pub patch: Result<Vec<Value>, String>,
 }
 
-/// Whether the document leaves bodies `a` and `b` out of each other's contacts: a joint joins them
-/// with `collide_connected` off.
 pub fn joined(w: &World, a: &str, b: &str) -> bool {
     w.joints.values().any(|j| {
         let (x, y) = (j.a.body.as_deref(), j.b.body.as_deref());
@@ -37,8 +23,6 @@ pub fn joined(w: &World, a: &str, b: &str) -> bool {
     })
 }
 
-/// The pair `a`, `b` read `depth` m deep, `normal` the contact's unit normal pointing from `a`
-/// toward `b`.
 pub fn written(w: &World, a: &str, b: &str, depth: f64, normal: [f64; 3]) -> Written {
     let (a, b, normal) = if a <= b {
         (a, b, normal)
@@ -154,9 +138,6 @@ mod tests {
         [0, 1, 2].map(|i| to[i].as_f64().unwrap() - from[i])
     }
 
-    /// Whatever the depth and the normal, the patch moves the mover out by the depth along the
-    /// normal, away from the other body: the dynamic one of a dynamic and a static body, whichever
-    /// is named first, else the later.
     #[test]
     fn the_patch_moves_the_mover_out_by_the_depth_along_the_normal() {
         let normals = [
@@ -195,7 +176,6 @@ mod tests {
         }
     }
 
-    /// A body a joint holds gets its fix as text that names the joint.
     #[test]
     fn a_held_body_gets_text_naming_its_joint() {
         let w = world(

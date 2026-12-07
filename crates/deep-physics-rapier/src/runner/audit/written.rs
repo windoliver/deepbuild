@@ -1,9 +1,3 @@
-//! #4236: the pairs of bodies the document writes into each other, read as the world stands before
-//! a step: every two shape uses of two bodies whose collision groups let them collide, neither a
-//! sensor, one dynamic, that no joint with `collide_connected` off joins; with the contact's depth
-//! and its normal from the earlier body toward the later. A character's capsule is left out, which
-//! its controller keeps out by its `offset`.
-
 use std::collections::BTreeMap;
 
 use deep_canvas_physics::doc::{BodyKind, World};
@@ -14,8 +8,6 @@ use rapier3d::prelude::ColliderHandle;
 use crate::Rapier;
 
 impl Rapier {
-    /// The pairs written deeper than `max` m, in canonical order; with `only`, those of that body
-    /// alone, which counts while the world's steps leave it out (an `activate` input's).
     pub(crate) fn written(&self, w: &World, max: f64, only: Option<&str>) -> Vec<Written> {
         let counted = |id: &str| {
             w.bodies
@@ -88,7 +80,6 @@ impl Rapier {
 }
 
 impl Rapier {
-    /// The world's written overlaps as `physics.overlap` warnings, at the audit's default depth.
     pub(crate) fn overlaps(&self, w: &World) -> Vec<serde_json::Value> {
         self.written(w, overlap::MAX, None)
             .iter()

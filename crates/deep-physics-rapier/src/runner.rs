@@ -363,7 +363,6 @@ struct Trace {
     /// #191: the lint physics.fast_body over the run.
     fast: deep_canvas_physics::fast::FastBodies,
     limits: Vec<Value>,
-    /// #4236: the bodies the world writes into each other, as `physics.overlap` warnings.
     overlaps: Vec<Value>,
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
