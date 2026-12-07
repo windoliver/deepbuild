@@ -1,13 +1,13 @@
-# 0083: A render target wider than 8 bytes a pixel states its reason
+# 0086: A render target wider than 8 bytes a pixel states its reason
 
 Status: accepted (#4819).
 
 ## The check
 
 - **`scripts/wide-target-lint.mjs` lists every target wider than 8 bytes a pixel in the render crates.** It reads the Rust of each `crates/deep-*-render` crate and finds each use of `Rgba32Float`, `Rgba32Uint` or `Rgba32Sint`, the formats of 16 bytes a pixel, in code. Strings and comments don't count. A use that only reads a format (a match arm's pattern before `=>` or `|`, or a side of `==` or `!=`) makes no target and isn't listed.
-- **A reason is a comment beside the format that names what a half float would get wrong.** The comment can be on the format's line or in the unbroken run of comment and attribute lines just above it. It must name the half float (`half float`, `16-bit`, `f16`) or the exactness the width keeps (`exact`). `ACC` in `groups.rs` and `FINISHED` in `status.rs` already said so in their doc comments. A comment that only says what the target holds, such as "linear, f32 RGBA", is no reason.
+- **A reason is a comment beside the format that names what a half float would get wrong.** The comment can be on the format's line or in the unbroken run of comment and attribute lines just above it. It must name the half float (`half float`, `16-bit`, `f16`) or the exactness the width keeps (`exact`). `ACC` in `groups.rs` and `FINISHED` in `status.rs` already said so in their doc comments. A comment that only says what the target holds, such as "linear, f32 RGBA", is no reason. The check reads only those words, not whether the error the comment states is right; that stays for review, and every `LIST` line prints the reason so a reviewer reads them all in one place.
 - **A new reason is written as `// wide-target: <reason>`.** The comment ratchet doesn't count that marker in a render crate's Rust (0001), so a reason costs no comment ceiling.
-- **The check runs in the lint lane.** It prints one `LIST` line for each target with its reason and one `FAIL` line, naming the file and line, for each with none. It exits 1 on a FAIL. `--root <dir>` checks another checkout.
+- **The check runs in the lint lane.** It prints one `LIST` line for each target with its reason and one `FAIL` line, naming the file and line, for each with none. It exits 1 on a FAIL. `--root <dir>` checks another checkout, and one with no `crates/` prints BLOCKED and exits 2.
 
 ## The targets (#4819)
 

@@ -3,7 +3,8 @@ import { join, relative, sep } from 'node:path';
 import { stripRust } from './rust-source.mjs';
 import { lintRoot } from './lint-root.mjs';
 
-const { root, some } = lintRoot('wide-target', 'wide-target-lint');
+const { root, needs, some } = lintRoot('wide-target', 'wide-target-lint');
+needs('crates');
 
 const WIDE = /\b(?:Rgba32Float|Rgba32Uint|Rgba32Sint)\b/g;
 const PATTERN_AFTER = /^\s*(?:=>|\|)/;
