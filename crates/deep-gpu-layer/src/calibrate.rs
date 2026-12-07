@@ -17,6 +17,7 @@ use deep_effects_render::compile::{compile_planted, Compiled};
 use deep_effects_render::reference;
 use deep_effects_render::runner::{Frame, Runner, LINEAR};
 use deep_gpu::device::Device;
+use deep_gpu::stamps::Stamps;
 use serde_json::{json, Value};
 
 use crate::effects::operator_plants;
@@ -443,31 +444,15 @@ fn tex_key(kind: Tex) -> u8 {
 
 /// A run's timestamps: two per stage per frame.
 struct Clock {
-    query: wgpu::QuerySet,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
+    stamps: Stamps,
     count: u32,
 }
 
 impl Clock {
     fn new(d: &deep_gpu::counted::Wgpu, stages: u32, frames: u32) -> Clock {
         let count = stages * 2 * frames;
-        let buffer = |usage| {
-            d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("calibrate times"),
-                size: u64::from(count) * 8,
-                usage,
-                mapped_at_creation: false,
-            })
-        };
         Clock {
-            query: d.create_query_set(&wgpu::QuerySetDescriptor {
-                label: Some("calibrate"),
-                ty: wgpu::QueryType::Timestamp,
-                count,
-            }),
-            resolve: buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC),
-            read: buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST),
+            stamps: Stamps::new(d, "calibrate", count),
             count,
         }
     }
@@ -489,7 +474,7 @@ impl Clock {
                         view,
                         &r.groups,
                         Some(wgpu::RenderPassTimestampWrites {
-                            query_set: &self.query,
+                            query_set: &self.stamps.set,
                             beginning_of_pass_write_index: begin,
                             end_of_pass_write_index: end,
                         }),
@@ -499,7 +484,7 @@ impl Clock {
                         r.runner.compiled.checked.op.elements,
                         &r.groups,
                         Some(wgpu::ComputePassTimestampWrites {
-                            query_set: &self.query,
+                            query_set: &self.stamps.set,
                             beginning_of_pass_write_index: begin,
                             end_of_pass_write_index: end,
                         }),
@@ -508,35 +493,11 @@ impl Clock {
             }
             device.queue.submit([enc.finish()]);
         }
-        let _ = deep_gpu::wait::poll(d, "calibrate::run");
-        // Resolved in a submission of their own once the passes have completed (timing.rs: on
-        // Apple GPUs an end-of-pass sample resolved with its pass can land after the resolve).
-        let mut enc = d.create_command_encoder(&Default::default());
-        enc.resolve_query_set(&self.query, 0..self.count, &self.resolve, 0);
-        enc.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, u64::from(self.count) * 8);
-        device.queue.submit([enc.finish()]);
-        let _ = deep_gpu::wait::poll(d, "calibrate::run");
-        let slice = self.read.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = deep_gpu::wait::poll(d, "calibrate::run");
-        let frames = {
-            let data = slice.get_mapped_range().ok()?;
-            let t: Vec<u64> = data
-                .as_chunks::<8>()
-                .0
-                .iter()
-                .map(|b| u64::from_le_bytes(*b))
-                .collect();
-            t.chunks(2 * stages.len())
-                .map(|f| {
-                    f.chunks(2)
-                        .map(|p| (p[1] > p[0] && p[0] > 0).then(|| p[1] - p[0]))
-                        .sum::<Option<u64>>()
-                })
-                .collect::<Option<Vec<u64>>>()
-        };
-        self.read.unmap();
-        frames
+        let spans = (self.stamps).spans(d, &device.queue, self.count / 2, "calibrate::run")?;
+        spans
+            .chunks(stages.len())
+            .map(|f| f.iter().map(|p| p.map(|[b, e]| e - b)).sum::<Option<u64>>())
+            .collect()
     }
 }
 

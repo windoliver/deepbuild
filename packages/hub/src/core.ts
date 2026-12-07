@@ -1024,7 +1024,7 @@ export class Core {
     await this.judging.judgedAcrossRestart();
     await this.runs.recover();
     await this.control.retain();
-    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle()); this.every('doctor', 60_000, () => this.control.doctorTick());
+    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle()); this.every('doctor', 60_000, () => this.control.doctorTick()); void this.run('doctor', () => this.control.doctorTick());
     // Each staged copy is let go at its set time (#347): at start, then once an hour.
     await this.staging.prune().catch(() => undefined);
     this.every('staging', HOUR, () => this.staging.prune());
@@ -1196,7 +1196,7 @@ export class Core {
     const found = unrunnable(this.root.dir);
     const before = this.cantRun.join(' ');
     this.cantRun = [...new Set(found.flatMap((u) => RUN_BY[u.agent]))].sort();
-    if (this.cantRun.join(' ') !== before) this.flags.reachSoon();
+    if (this.cantRun.join(' ') !== before) { this.flags.reachSoon(); this.control.doctorStale(); }
     this.askingSoon();
     for (const [owner, agents] of Object.entries(RUN_BY)) {
       const problem = found.filter((u) => u.agent === owner).map(describe).join('; ');
@@ -2503,7 +2503,7 @@ export class Core {
     for (const timer of this.timers) clearInterval(timer);
     this.probed();
     this.beats.stop();
-    this.flags.close();
+    this.flags.close(); this.control.doctorClose();
     this.siblings.stop();
     this.work?.close();
     // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.

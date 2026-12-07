@@ -1,248 +1,38 @@
 use std::any::{Any, TypeId};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
-use std::marker::PhantomData;
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
-
-use deep_text::{Shaped, PAGE, PHASES};
 
 use crate::bands::Band;
 
-use super::app::{App, AppContext, Context, Entity, EntityId};
-use super::color::{transparent_black, Fill, Hsla};
-use super::element::{AnyElement, AnyView, ElementId, GlobalElementId, IntoElement, Render};
-use super::events::{
-    Capslock, ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent,
-    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput,
-};
-use super::geometry::{px, size, Bounds, Corners, Edges, Pixels, Point, Size};
-use super::keys::{Action, KeyContext, Keystroke, Matched, Modifiers};
+use super::app::{App, Entity, EntityId};
+use super::element::{AnyElement, AnyView, ElementId, GlobalElementId, IntoElement};
+use super::events::{Capslock, ClickEvent, DispatchPhase, MouseButton, MouseDownEvent};
+use super::geometry::{px, size, Bounds, Pixels, Point, Size};
+use super::keys::{KeyContext, Keystroke, Modifiers};
 use super::layout::{AvailableSpace, LayoutEngine, LayoutId, Measure};
-use super::path::Path;
-use super::scene::{damage, DamageKeys, Paint, Primitive, RenderImage};
+use super::scene::{damage, DamageKeys, Primitive};
 use super::style::{CursorStyle, Style, TextStyle};
 use super::text_system::{TextSystem, WindowTextSystem};
 
 mod chrome;
+mod dispatch;
+mod focus;
+mod handle;
+mod in_place;
+mod options;
+mod paint;
+mod reuse;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct WindowId(pub(crate) u64);
-
-impl WindowId {
-    pub fn as_u64(self) -> u64 {
-        self.0
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct AnyWindowHandle {
-    id: WindowId,
-}
-
-impl AnyWindowHandle {
-    pub(crate) fn from_id(id: WindowId) -> AnyWindowHandle {
-        AnyWindowHandle { id }
-    }
-
-    pub fn window_id(&self) -> WindowId {
-        self.id
-    }
-
-    pub fn update<C: AppContext, R>(
-        &self,
-        cx: &mut C,
-        f: impl FnOnce(AnyView, &mut Window, &mut App) -> R,
-    ) -> Result<R, WindowError> {
-        cx.update_app(|cx| {
-            cx.update_window(self.id, |window, cx| {
-                let root = window.root.clone().expect("a window has a root view");
-                f(root, window, cx)
-            })
-        })
-        .ok_or_else(WindowError::closed)
-    }
-}
-
-pub struct WindowHandle<V> {
-    id: WindowId,
-    kind: PhantomData<fn() -> V>,
-}
-
-impl<V> Clone for WindowHandle<V> {
-    fn clone(&self) -> Self {
-        *self
-    }
-}
-
-impl<V> Copy for WindowHandle<V> {}
-
-impl<V: 'static> WindowHandle<V> {
-    pub fn window_id(&self) -> WindowId {
-        self.id
-    }
-
-    pub fn update<C: AppContext, R>(
-        &self,
-        cx: &mut C,
-        f: impl FnOnce(&mut V, &mut Window, &mut Context<V>) -> R,
-    ) -> Result<R, WindowError> {
-        cx.update_app(|cx| {
-            cx.update_window(self.id, |window, cx| {
-                let root = window
-                    .root
-                    .clone()
-                    .and_then(|root| root.downcast::<V>().ok())
-                    .expect("the window's root view has the handle's type");
-                root.update(cx, |view, cx| f(view, window, cx))
-            })
-        })
-        .ok_or_else(WindowError::closed)
-    }
-
-    pub fn entity<C: AppContext>(&self, cx: &C) -> Result<Entity<V>, WindowError> {
-        cx.read_app(|cx| {
-            cx.windows
-                .get(&self.id)
-                .and_then(Option::as_ref)
-                .and_then(|window| window.root.clone())
-                .and_then(|root| root.downcast::<V>().ok())
-        })
-        .ok_or_else(WindowError::closed)
-    }
-}
-
-impl<V> From<WindowHandle<V>> for AnyWindowHandle {
-    fn from(h: WindowHandle<V>) -> AnyWindowHandle {
-        AnyWindowHandle { id: h.id }
-    }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct FocusId(u64);
-
-#[derive(Default)]
-pub(crate) struct FocusCounts {
-    counts: Mutex<HashMap<FocusId, usize>>,
-}
-
-pub struct FocusHandle {
-    pub id: FocusId,
-    counts: Arc<FocusCounts>,
-    pub tab_index: isize,
-    pub tab_stop: bool,
-}
-
-impl Clone for FocusHandle {
-    fn clone(&self) -> Self {
-        *self
-            .counts
-            .counts
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .entry(self.id)
-            .or_default() += 1;
-        FocusHandle {
-            id: self.id,
-            counts: self.counts.clone(),
-            tab_index: self.tab_index,
-            tab_stop: self.tab_stop,
-        }
-    }
-}
-
-impl Drop for FocusHandle {
-    fn drop(&mut self) {
-        let mut counts = self.counts.counts.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(n) = counts.get_mut(&self.id) {
-            *n -= 1;
-            if *n == 0 {
-                counts.remove(&self.id);
-            }
-        }
-    }
-}
-
-impl PartialEq for FocusHandle {
-    fn eq(&self, o: &Self) -> bool {
-        self.id == o.id
-    }
-}
-
-impl Eq for FocusHandle {}
-
-impl std::fmt::Debug for FocusHandle {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "FocusHandle({})", self.id.0)
-    }
-}
-
-static NEXT_FOCUS: AtomicU64 = AtomicU64::new(1);
-
-impl FocusHandle {
-    pub(crate) fn for_id(id: FocusId, counts: &Arc<FocusCounts>) -> Option<FocusHandle> {
-        let mut held = counts.counts.lock().unwrap_or_else(|e| e.into_inner());
-        let n = held.get_mut(&id)?;
-        *n += 1;
-        Some(FocusHandle {
-            id,
-            counts: counts.clone(),
-            tab_index: 0,
-            tab_stop: false,
-        })
-    }
-
-    pub(crate) fn new(counts: &Arc<FocusCounts>) -> FocusHandle {
-        let id = FocusId(NEXT_FOCUS.fetch_add(1, Ordering::Relaxed));
-        counts
-            .counts
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(id, 1);
-        FocusHandle {
-            id,
-            counts: counts.clone(),
-            tab_index: 0,
-            tab_stop: false,
-        }
-    }
-
-    pub fn tab_index(mut self, index: isize) -> Self {
-        self.tab_index = index;
-        self
-    }
-
-    pub fn tab_stop(mut self, stop: bool) -> Self {
-        self.tab_stop = stop;
-        self
-    }
-
-    pub fn focus(&self, window: &mut Window, cx: &mut App) {
-        window.focus(self, cx);
-    }
-
-    pub fn is_focused(&self, window: &Window) -> bool {
-        window.focus == Some(self.id)
-    }
-
-    pub fn contains_focused(&self, window: &Window, _: &App) -> bool {
-        window.focus_path().contains(&self.id)
-    }
-
-    pub fn within_focused(&self, window: &Window, _: &App) -> bool {
-        match window.focus {
-            Some(focused) => window.focus_path_of(self.id).contains(&focused),
-            None => false,
-        }
-    }
-}
-
-pub trait Focusable: 'static {
-    fn focus_handle(&self, cx: &App) -> FocusHandle;
-}
+pub(crate) use dispatch::ClickProbe;
+pub(crate) use focus::FocusCounts;
+pub use focus::{FocusHandle, FocusId, Focusable};
+pub use handle::{open_window, AnyWindowHandle, WindowError, WindowHandle, WindowId};
+pub use options::{DisplayId, TitlebarOptions, WindowBounds, WindowKind, WindowOptions};
+pub use paint::{fill, outline, quad, BorderStyle, PaintQuad};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct HitboxId(u64);
@@ -262,6 +52,7 @@ pub struct Hitbox {
     pub content_mask: ContentMask,
     pub behavior: HitboxBehavior,
     pub element: Option<GlobalElementId>,
+    pub band: Band,
 }
 
 impl Hitbox {
@@ -277,91 +68,6 @@ impl Hitbox {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ContentMask {
     pub bounds: Bounds<Pixels>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PaintQuad {
-    pub bounds: Bounds<Pixels>,
-    pub corner_radii: Corners<Pixels>,
-    pub background: Fill,
-    pub border_widths: Edges<Pixels>,
-    pub border_color: Hsla,
-}
-
-impl PaintQuad {
-    pub fn corner_radii(mut self, r: impl Into<Corners<Pixels>>) -> Self {
-        self.corner_radii = r.into();
-        self
-    }
-
-    pub fn border_widths(mut self, w: impl Into<Edges<Pixels>>) -> Self {
-        self.border_widths = w.into();
-        self
-    }
-
-    pub fn border_color(mut self, c: impl Into<Hsla>) -> Self {
-        self.border_color = c.into();
-        self
-    }
-
-    pub fn background(mut self, c: impl Into<Fill>) -> Self {
-        self.background = c.into();
-        self
-    }
-}
-
-impl From<Pixels> for Corners<Pixels> {
-    fn from(v: Pixels) -> Self {
-        Corners::all(v)
-    }
-}
-
-impl From<Pixels> for Edges<Pixels> {
-    fn from(v: Pixels) -> Self {
-        Edges::all(v)
-    }
-}
-
-pub fn fill(bounds: Bounds<Pixels>, background: impl Into<Fill>) -> PaintQuad {
-    PaintQuad {
-        bounds,
-        background: background.into(),
-        ..PaintQuad::default()
-    }
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum BorderStyle {
-    #[default]
-    Solid,
-}
-
-pub fn quad(
-    bounds: Bounds<Pixels>,
-    corner_radii: impl Into<Corners<Pixels>>,
-    background: impl Into<Fill>,
-    border_widths: impl Into<Edges<Pixels>>,
-    border_color: impl Into<Hsla>,
-    _: BorderStyle,
-) -> PaintQuad {
-    PaintQuad {
-        bounds,
-        corner_radii: corner_radii.into(),
-        background: background.into(),
-        border_widths: border_widths.into(),
-        border_color: border_color.into(),
-    }
-}
-
-pub fn outline(bounds: Bounds<Pixels>, color: impl Into<Hsla>, style: BorderStyle) -> PaintQuad {
-    quad(
-        bounds,
-        px(0.),
-        transparent_black(),
-        px(1.),
-        color.into(),
-        style,
-    )
 }
 
 #[derive(Default)]
@@ -393,6 +99,7 @@ pub struct AccessNode {
     pub parent: Option<usize>,
     pub synthetic: Option<Rc<super::a11y::Synthetic>>,
     pub path: Option<GlobalElementId>,
+    pub band: Band,
 }
 
 type MouseListener = dyn Fn(&dyn Any, DispatchPhase, &mut Window, &mut App);
@@ -424,11 +131,32 @@ struct OpenView {
     bounds: Bounds<Pixels>,
     hitboxes: Range<usize>,
     paint: Option<Ranges>,
+    placed: Option<Placed>,
+}
+
+#[derive(Clone, Default)]
+struct Stacks {
+    offsets: Vec<Point<Pixels>>,
+    masks: Vec<ContentMask>,
+    opacities: Vec<f32>,
+    bands: Vec<Band>,
+    text_styles: Vec<TextStyle>,
+    id_stack: Vec<ElementId>,
+}
+
+struct Placed {
+    view: AnyView,
+    view_stack: Vec<EntityId>,
+    prepaint: Stacks,
+    paint: Stacks,
+    dispatch_parent: Cell<Option<usize>>,
+    access_parent: Cell<Option<usize>>,
 }
 
 #[derive(Clone)]
 struct ViewEntry {
     bounds: Bounds<Pixels>,
+    placed: Option<Rc<Placed>>,
     ranges: Ranges,
     parent: Option<EntityId>,
     accessed: HashSet<EntityId>,
@@ -492,135 +220,6 @@ pub struct DrawnFrame {
     pub views_rendered: Vec<EntityId>,
 }
 
-fn pen(at: f32) -> (i32, u8) {
-    let steps = (at * f32::from(PHASES)).round() as i32;
-    let whole = steps.div_euclid(i32::from(PHASES));
-    (whole, (steps - whole * i32::from(PHASES)) as u8)
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum WindowBounds {
-    Windowed(Bounds<Pixels>),
-    Maximized(Bounds<Pixels>),
-    Fullscreen(Bounds<Pixels>),
-}
-
-impl Default for WindowBounds {
-    fn default() -> Self {
-        WindowBounds::Windowed(Bounds::default())
-    }
-}
-
-impl WindowBounds {
-    pub fn get_bounds(&self) -> Bounds<Pixels> {
-        match self {
-            WindowBounds::Windowed(b)
-            | WindowBounds::Maximized(b)
-            | WindowBounds::Fullscreen(b) => *b,
-        }
-    }
-
-    pub fn centered(display_id: Option<DisplayId>, size: Size<Pixels>, cx: &App) -> WindowBounds {
-        WindowBounds::Windowed(Bounds::centered(display_id, size, cx))
-    }
-}
-
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TitlebarOptions {
-    pub title: Option<super::element::SharedString>,
-    pub appears_transparent: bool,
-    pub traffic_light_position: Option<Point<Pixels>>,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum WindowKind {
-    #[default]
-    Normal,
-    PopUp,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct DisplayId(pub(crate) u64);
-
-impl DisplayId {
-    pub fn new(id: u64) -> DisplayId {
-        DisplayId(id)
-    }
-}
-
-impl From<u64> for DisplayId {
-    fn from(id: u64) -> DisplayId {
-        DisplayId(id)
-    }
-}
-
-impl From<DisplayId> for u64 {
-    fn from(id: DisplayId) -> u64 {
-        id.0
-    }
-}
-
-#[derive(Clone, Debug)]
-pub struct WindowOptions {
-    pub window_bounds: Option<WindowBounds>,
-    pub titlebar: Option<TitlebarOptions>,
-    pub focus: bool,
-    pub show: bool,
-    pub kind: WindowKind,
-    pub app_owns_titlebar_drag: bool,
-    pub display_id: Option<DisplayId>,
-    pub window_min_size: Option<Size<Pixels>>,
-    pub inactive_frame_interval: Option<Duration>,
-}
-
-impl Default for WindowOptions {
-    fn default() -> Self {
-        WindowOptions {
-            window_bounds: None,
-            titlebar: Some(TitlebarOptions::default()),
-            focus: true,
-            show: true,
-            kind: WindowKind::Normal,
-            app_owns_titlebar_drag: false,
-            display_id: None,
-            window_min_size: None,
-            inactive_frame_interval: Some(super::pacing::INACTIVE_FRAME_INTERVAL),
-        }
-    }
-}
-
-#[derive(Debug)]
-pub struct WindowError(pub String);
-
-impl std::fmt::Display for WindowError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl std::error::Error for WindowError {}
-
-impl WindowError {
-    fn closed() -> WindowError {
-        WindowError("the window is closed".into())
-    }
-}
-
-pub fn open_window<V: Render>(
-    options: WindowOptions,
-    cx: &mut App,
-    build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-) -> Result<(AnyWindowHandle, Entity<V>), WindowError> {
-    let mut built = None;
-    let handle = cx.open_window(options, |window, cx| {
-        let view = build(window, cx);
-        built = Some(view.clone());
-        view
-    })?;
-    let view = built.ok_or_else(|| WindowError("the window built no view".into()))?;
-    Ok((handle.into(), view))
-}
-
 pub struct Window {
     id: WindowId,
     pub(crate) options: WindowOptions,
@@ -661,6 +260,7 @@ pub struct Window {
     next: Frame,
     reusable: HashSet<EntityId>,
     dirty_views: HashSet<EntityId>,
+    touched: HashSet<EntityId>,
     pub(crate) requests: std::cell::RefCell<Vec<super::requests::WindowRequest>>,
     pub(crate) removed: bool,
     pub(crate) should_close: Option<super::requests::ShouldClose>,
@@ -756,6 +356,7 @@ impl Window {
             next: Frame::default(),
             reusable: HashSet::new(),
             dirty_views: HashSet::new(),
+            touched: HashSet::new(),
             requests: Default::default(),
             removed: false,
             should_close: None,
@@ -964,7 +565,10 @@ impl Window {
         let view = self.view_stack.last().copied();
         self.animating = true;
         self.on_next_frame(move |window, _| match view {
-            Some(view) => window.mark_view_dirty(view),
+            Some(view) => {
+                super::test::frame_counts::note_notified(view);
+                window.mark_view_dirty(view);
+            }
             None => window.refresh(),
         });
     }
@@ -1025,6 +629,7 @@ impl Window {
     }
 
     fn mark_view_dirty(&mut self, view: EntityId) {
+        self.touched.insert(view);
         let mut at = Some(view);
         while let Some(view) = at {
             if !self.dirty_views.insert(view) {
@@ -1043,6 +648,10 @@ impl Window {
         }
         self.animating = false;
         let root = self.root.clone()?;
+        if let Some(targets) = self.placed_targets() {
+            return self.draw_in_place(&targets, cx);
+        }
+        self.touched.clear();
         let refreshing = std::mem::take(&mut self.refreshing);
         super::test::frame_counts::begin_frame(self.id, refreshing);
         self.drawing = true;
@@ -1106,6 +715,10 @@ impl Window {
             self.paint_tooltip(request, cx);
             self.bands.pop();
         }
+        self.finish_frame(cx)
+    }
+
+    fn finish_frame(&mut self, cx: &mut App) -> Option<DrawnFrame> {
         let damage = damage(
             &self.rendered.scene,
             &self.next.scene,
@@ -1247,17 +860,53 @@ impl Window {
         }
     }
 
-    pub(crate) fn begin_view_prepaint(&mut self, id: EntityId, bounds: Bounds<Pixels>) {
+    pub(crate) fn begin_view_prepaint(
+        &mut self,
+        id: EntityId,
+        bounds: Bounds<Pixels>,
+        view: Option<AnyView>,
+    ) {
         self.rendered_this_frame.push(id);
         let start = self.next.hitboxes.len();
+        let placed = view.map(|view| Placed {
+            view,
+            view_stack: self.view_stack.clone(),
+            prepaint: self.stacks(),
+            paint: Stacks::default(),
+            dispatch_parent: Cell::new(None),
+            access_parent: Cell::new(None),
+        });
         self.open_views.insert(
             id,
             OpenView {
                 bounds,
                 hitboxes: start..start,
                 paint: None,
+                placed,
             },
         );
+    }
+
+    fn stacks(&self) -> Stacks {
+        Stacks {
+            offsets: self.offsets.clone(),
+            masks: self.masks.clone(),
+            opacities: self.opacities.clone(),
+            bands: self.bands.clone(),
+            text_styles: self.text_styles.clone(),
+            id_stack: self.id_stack.clone(),
+        }
+    }
+
+    fn swap_stacks(&mut self, stacks: Stacks) -> Stacks {
+        Stacks {
+            offsets: std::mem::replace(&mut self.offsets, stacks.offsets),
+            masks: std::mem::replace(&mut self.masks, stacks.masks),
+            opacities: std::mem::replace(&mut self.opacities, stacks.opacities),
+            bands: std::mem::replace(&mut self.bands, stacks.bands),
+            text_styles: std::mem::replace(&mut self.text_styles, stacks.text_styles),
+            id_stack: std::mem::replace(&mut self.id_stack, stacks.id_stack),
+        }
     }
 
     pub(crate) fn end_view_prepaint(&mut self, id: EntityId) {
@@ -1269,8 +918,22 @@ impl Window {
 
     pub(crate) fn begin_view_paint(&mut self, id: EntityId) {
         let start = self.mark();
+        let stacks = self
+            .open_views
+            .get(&id)
+            .is_some_and(|open| open.placed.is_some())
+            .then(|| self.stacks());
+        let (dispatch, access) = (
+            self.dispatch_stack.last().copied(),
+            self.access_stack.last().copied(),
+        );
         if let Some(open) = self.open_views.get_mut(&id) {
             open.paint = Some(start);
+            if let (Some(placed), Some(stacks)) = (&mut open.placed, stacks) {
+                placed.paint = stacks;
+                placed.dispatch_parent.set(dispatch);
+                placed.access_parent.set(access);
+            }
         }
     }
 
@@ -1295,132 +958,13 @@ impl Window {
             id,
             ViewEntry {
                 bounds: open.bounds,
+                placed: open.placed.map(Rc::new),
                 ranges,
                 parent,
                 accessed,
                 states,
             },
         );
-    }
-
-    pub(crate) fn reuse_view(&mut self, id: EntityId, bounds: Bounds<Pixels>) -> bool {
-        if !self.reusable.contains(&id) {
-            return false;
-        }
-        let Some(entry) = self.rendered.views.get(&id).cloned() else {
-            return false;
-        };
-        if entry.bounds != bounds {
-            return false;
-        }
-        let mut moved: Vec<(EntityId, ViewEntry)> = self
-            .rendered
-            .views
-            .iter()
-            .filter(|(v, _)| self.nested_in(**v, id))
-            .map(|(v, e)| (*v, e.clone()))
-            .collect();
-        let mut root = entry;
-        root.parent = self.view_stack.last().copied();
-        moved.push((id, root));
-        let old = root_hitboxes(&moved, id);
-        let base = self.next.hitboxes.len();
-        self.next
-            .hitboxes
-            .extend_from_slice(&self.rendered.hitboxes[old.clone()]);
-        for (_, e) in &mut moved {
-            let r = &e.ranges.hitboxes;
-            e.ranges.hitboxes = r.start - old.start + base..r.end - old.start + base;
-            for key in &e.states {
-                if let Some(state) = self.rendered.states.remove(key) {
-                    self.next.states.insert(key.clone(), state);
-                }
-            }
-        }
-        self.reused.insert(
-            id,
-            moved
-                .iter()
-                .find(|(v, _)| *v == id)
-                .map(|(_, e)| e.ranges.clone())
-                .unwrap_or_default(),
-        );
-        self.next.views.extend(moved);
-        true
-    }
-
-    pub(crate) fn reuse_view_paint(&mut self, id: EntityId) {
-        let Some(old) = self.reused.remove(&id) else {
-            return;
-        };
-        let start = self.mark();
-        let (prev, next) = (&self.rendered, &mut self.next);
-        next.scene.extend_from_slice(&prev.scene[old.scene.clone()]);
-        next.mouse.extend_from_slice(&prev.mouse[old.mouse.clone()]);
-        next.cursors
-            .extend_from_slice(&prev.cursors[old.cursors.clone()]);
-        let dispatch_parent = self.dispatch_stack.last().copied();
-        for node in &prev.dispatch[old.dispatch.clone()] {
-            let mut node = node.clone();
-            node.parent = match node.parent {
-                Some(p) if old.dispatch.contains(&p) => {
-                    Some(p - old.dispatch.start + start.dispatch.start)
-                }
-                _ => dispatch_parent,
-            };
-            next.dispatch.push(node);
-        }
-        let plain = super::test::frame_counts::reuses_plainly();
-        let access_parent = self.access_stack.last().copied();
-        let kept = if plain {
-            &prev.access[..0]
-        } else {
-            &prev.access[old.access.clone()]
-        };
-        for node in kept {
-            let mut node = node.clone();
-            node.parent = match node.parent {
-                Some(p) if old.access.contains(&p) => {
-                    Some(p - old.access.start + start.access.start)
-                }
-                _ => access_parent,
-            };
-            next.access.push(node);
-        }
-        let inside: Vec<EntityId> = self
-            .next
-            .views
-            .keys()
-            .filter(|v| **v == id || self.nested_in_next(**v, id))
-            .copied()
-            .collect();
-        let debug: Vec<(String, DebugEntry)> = self
-            .rendered
-            .debug
-            .iter()
-            .filter(|(_, (_, view, _))| view.is_some_and(|v| inside.contains(&v)))
-            .map(|(selector, entry)| (selector.clone(), entry.clone()))
-            .collect();
-        self.next.debug.extend(debug);
-        for v in inside {
-            if let Some(e) = self.next.views.get_mut(&v) {
-                shift_paint(&mut e.ranges, &old, &start);
-                if plain {
-                    e.ranges.access = start.access.clone();
-                }
-            }
-        }
-    }
-
-    fn nested_in_next(&self, view: EntityId, ancestor: EntityId) -> bool {
-        let mut at = self.next.views.get(&view).and_then(|e| e.parent);
-        while let Some(v) = at {
-            if v == ancestor {
-                return true;
-            }
-            at = self.next.views.get(&v).and_then(|e| e.parent);
-        }
-        false
     }
 
     fn nested_in(&self, view: EntityId, ancestor: EntityId) -> bool {
@@ -1486,6 +1030,13 @@ impl Window {
 
     pub fn element_offset(&self) -> Point<Pixels> {
         self.offsets.last().copied().unwrap_or_default()
+    }
+
+    pub(crate) fn with_band<R>(&mut self, band: Band, f: impl FnOnce(&mut Self) -> R) -> R {
+        self.bands.push(band);
+        let out = f(self);
+        self.bands.pop();
+        out
     }
 
     pub(crate) fn defer_draw(&mut self, child: AnyElement, origin: Point<Pixels>, priority: usize) {
@@ -1623,198 +1174,6 @@ impl Window {
         }
     }
 
-    fn faded(&self, color: Hsla) -> Hsla {
-        color.opacity(self.opacities.last().copied().unwrap_or(1.))
-    }
-
-    fn push(&mut self, bounds: Bounds<Pixels>, paint: Paint) {
-        let clip = self.content_mask().bounds;
-        if !bounds.intersects(&clip) {
-            return;
-        }
-        let band = self.bands.last().copied().unwrap_or(Band::Canvas);
-        self.next.scene.push(Primitive {
-            band,
-            bounds,
-            clip,
-            paint,
-        });
-    }
-
-    pub fn paint_quad(&mut self, quad: PaintQuad) {
-        let (background, gradient) = match quad.background {
-            Fill::Color(c) => (self.faded(c), None),
-            Fill::LinearGradient { angle, stops } => (
-                self.faded(stops[0].color),
-                Some(super::scene::Gradient {
-                    angle,
-                    to: self.faded(stops[1].color),
-                    from_percentage: stops[0].percentage,
-                    to_percentage: stops[1].percentage,
-                }),
-            ),
-        };
-        let border_color = self.faded(quad.border_color);
-        let unfilled = background.a == 0. && gradient.is_none_or(|g| g.to.a == 0.);
-        if unfilled && (border_color.a == 0. || quad.border_widths == Edges::all(px(0.))) {
-            return;
-        }
-        self.push(
-            quad.bounds,
-            Paint::Quad {
-                background,
-                gradient,
-                border_color,
-                border: quad.border_widths,
-                radii: quad.corner_radii,
-            },
-        );
-    }
-
-    pub fn paint_shadows(
-        &mut self,
-        bounds: Bounds<Pixels>,
-        radii: Corners<Pixels>,
-        shadows: &[super::style::BoxShadow],
-    ) {
-        for s in shadows {
-            let color = self.faded(s.color);
-            let b = Bounds::new(bounds.origin + s.offset, bounds.size).dilate(s.spread_radius);
-            self.push(
-                b.dilate(s.blur_radius),
-                Paint::Shadow {
-                    color,
-                    blur: s.blur_radius,
-                    radii,
-                },
-            );
-        }
-    }
-
-    pub fn paint_image(
-        &mut self,
-        bounds: Bounds<Pixels>,
-        image_bounds: Bounds<Pixels>,
-        corner_radii: Corners<Pixels>,
-        data: Arc<RenderImage>,
-        frame_index: usize,
-        grayscale: bool,
-    ) -> anyhow::Result<()> {
-        anyhow::ensure!(
-            frame_index < data.frame_count(),
-            "the image has no frame {frame_index}"
-        );
-        let visible = bounds.intersect(&image_bounds);
-        if visible.size.width <= px(0.) || visible.size.height <= px(0.) {
-            return Ok(());
-        }
-        let mask = (visible != image_bounds).then_some(ContentMask { bounds: visible });
-        self.with_content_mask(mask, |window| {
-            window.push(
-                image_bounds,
-                Paint::Image {
-                    image: data,
-                    frame: frame_index,
-                    radii: corner_radii,
-                    grayscale,
-                },
-            )
-        });
-        Ok(())
-    }
-
-    pub fn paint_path(&mut self, path: Path<Pixels>, color: impl Into<Hsla>) {
-        let triangles = path.triangles;
-        if triangles.len() < 3 {
-            return;
-        }
-        let color = self.faded(color.into());
-        let (mut lo, mut hi) = (triangles[0], triangles[0]);
-        for p in &triangles {
-            lo = Point {
-                x: lo.x.min(p.x),
-                y: lo.y.min(p.y),
-            };
-            hi = Point {
-                x: hi.x.max(p.x),
-                y: hi.y.max(p.y),
-            };
-        }
-        self.push(
-            Bounds::from_corners(lo, hi),
-            Paint::Path {
-                color,
-                triangles: triangles.into(),
-            },
-        );
-    }
-
-    pub fn paint_surface(&mut self, bounds: Bounds<Pixels>, shown: &deep_gpu::surface::Shown) {
-        self.push(
-            bounds,
-            Paint::Surface {
-                id: shown.id(),
-                view: shown.view().clone(),
-            },
-        );
-    }
-
-    pub fn paint_clear(&mut self, bounds: Bounds<Pixels>) {
-        self.push(bounds, Paint::Clear);
-    }
-
-    pub fn paint_glyph(&mut self, bounds: Bounds<Pixels>, page: u32, uv: [f32; 4], color: Hsla) {
-        let color = self.faded(color);
-        if color.a > 0. {
-            self.push(bounds, Paint::Glyph { color, page, uv });
-        }
-    }
-
-    pub fn paint_text(&mut self, shaped: &Shaped, origin: Point<Pixels>, color: Hsla) {
-        let color = self.faded(color);
-        if color.a == 0. {
-            return;
-        }
-        let scale = self.scale;
-        let page = PAGE as f32;
-        let mut glyphs = std::mem::take(&mut self.glyphs);
-        for glyph in &shaped.glyphs {
-            let (x, phase_x) = pen((origin.x.0 + glyph.x) * scale);
-            let (y, phase_y) = pen((origin.y.0 + glyph.y) * scale);
-            let placed = self.text.atlas.glyph_at(
-                &glyph.font,
-                glyph.id,
-                &glyph.coords,
-                glyph.size * scale,
-                [phase_x, phase_y],
-                glyph.skew,
-            );
-            match placed {
-                Some(p) => glyphs.push((
-                    Bounds::new(
-                        Point {
-                            x: px((x + p.left) as f32 / scale),
-                            y: px((y + p.top) as f32 / scale),
-                        },
-                        size(px(p.w as f32 / scale), px(p.h as f32 / scale)),
-                    ),
-                    p.page,
-                    [
-                        p.x as f32 / page,
-                        p.y as f32 / page,
-                        p.w as f32 / page,
-                        p.h as f32 / page,
-                    ],
-                )),
-                None => self.text.glyphs_left_out += 1,
-            }
-        }
-        for (bounds, page, uv) in glyphs.drain(..) {
-            self.push(bounds, Paint::Glyph { color, page, uv });
-        }
-        self.glyphs = glyphs;
-    }
-
     pub fn insert_hitbox(&mut self, bounds: Bounds<Pixels>, behavior: HitboxBehavior) -> Hitbox {
         let id = HitboxId(self.next_hitbox);
         self.next_hitbox += 1;
@@ -1824,6 +1183,7 @@ impl Window {
             content_mask: self.content_mask(),
             behavior,
             element: (!self.id_stack.is_empty()).then(|| self.global_id()),
+            band: self.bands.last().copied().unwrap_or_default(),
         };
         self.next.hitboxes.push(hitbox.clone());
         hitbox
@@ -1833,118 +1193,15 @@ impl Window {
         self.next.cursors.push((hitbox.id, style));
     }
 
-    pub fn on_mouse_event<E: 'static>(
-        &mut self,
-        handler: impl Fn(&E, DispatchPhase, &mut Window, &mut App) + 'static,
-    ) {
-        self.next
-            .mouse
-            .push(Rc::new(move |event, phase, window, cx| {
-                if let Some(event) = event.downcast_ref::<E>() {
-                    handler(event, phase, window, cx);
-                }
-            }));
-    }
-
-    pub fn with_dispatch_node<R>(
-        &mut self,
-        context: Option<KeyContext>,
-        focus: Option<FocusId>,
-        f: impl FnOnce(&mut Window) -> R,
-    ) -> R {
-        let parent = self.dispatch_stack.last().copied();
-        let index = self.next.dispatch.len();
-        self.next.dispatch.push(DispatchNode {
-            parent,
-            context,
-            focus,
-            ..DispatchNode::default()
-        });
-        self.dispatch_stack.push(index);
-        let out = f(self);
-        self.dispatch_stack.pop();
-        out
-    }
-
-    pub(crate) fn set_tab_stop(&mut self, index: isize) {
-        if let Some(&node) = self.dispatch_stack.last() {
-            self.next.dispatch[node].tab = Some(index);
-        }
-    }
-
-    fn tab_order(&self) -> Vec<FocusId> {
-        let mut stops: Vec<(isize, FocusId)> = self
-            .rendered
-            .dispatch
-            .iter()
-            .filter_map(|n| Some((n.tab?, n.focus?)))
-            .collect();
-        stops.sort_by_key(|(index, _)| *index);
-        stops.into_iter().map(|(_, focus)| focus).collect()
-    }
-
-    fn focus_step(&mut self, forward: bool, cx: &mut App) {
-        let order = self.tab_order();
-        if order.is_empty() {
-            return;
-        }
-        let at = self.focus.and_then(|f| order.iter().position(|o| *o == f));
-        let next = match (at, forward) {
-            (None, true) => 0,
-            (None, false) => order.len() - 1,
-            (Some(at), true) => (at + 1) % order.len(),
-            (Some(at), false) => (at + order.len() - 1) % order.len(),
-        };
-        if let Some(handle) = FocusHandle::for_id(order[next], &self.focus_counts) {
-            self.focus(&handle, cx);
-        }
-    }
-
-    pub fn focus_next(&mut self, cx: &mut App) {
-        self.focus_step(true, cx);
-    }
-
-    pub fn focus_prev(&mut self, cx: &mut App) {
-        self.focus_step(false, cx);
-    }
-
     pub fn redraw_in_frame(&mut self, view: EntityId) {
         self.dirty_views.insert(view);
-    }
-
-    pub fn on_key_event<E: 'static>(
-        &mut self,
-        handler: impl Fn(&E, DispatchPhase, &mut Window, &mut App) + 'static,
-    ) {
-        let Some(&node) = self.dispatch_stack.last() else {
-            return;
-        };
-        self.next.dispatch[node]
-            .key_listeners
-            .push(Rc::new(move |event, phase, window, cx| {
-                if let Some(event) = event.downcast_ref::<E>() {
-                    handler(event, phase, window, cx);
-                }
-            }));
-    }
-
-    pub fn on_action(
-        &mut self,
-        kind: TypeId,
-        handler: impl Fn(&dyn Any, DispatchPhase, &mut Window, &mut App) + 'static,
-    ) {
-        let Some(&node) = self.dispatch_stack.last() else {
-            return;
-        };
-        self.next.dispatch[node]
-            .action_listeners
-            .push((kind, Rc::new(handler)));
     }
 
     pub fn with_access_node<R>(&mut self, node: AccessNode, f: impl FnOnce(&mut Window) -> R) -> R {
         let index = self.next.access.len();
         self.next.access.push(AccessNode {
             parent: self.access_stack.last().copied(),
+            band: self.bands.last().copied().unwrap_or_default(),
             ..node
         });
         self.access_stack.push(index);
@@ -2007,169 +1264,6 @@ impl Window {
         })
     }
 
-    pub fn focus_handle(&self) -> FocusHandle {
-        FocusHandle::new(&self.focus_counts)
-    }
-
-    pub fn focus_id(&mut self, id: FocusId) {
-        if self.focus != Some(id) {
-            self.focus = Some(id);
-            self.pending_keys.clear();
-            self.refresh();
-        }
-    }
-
-    pub fn focus(&mut self, handle: &FocusHandle, _: &mut App) {
-        if self.focus != Some(handle.id) {
-            self.focus = Some(handle.id);
-            self.pending_keys.clear();
-            self.refresh();
-        }
-    }
-
-    pub fn blur(&mut self, _: &mut App) {
-        self.pending_keys.clear();
-        if self.focus.take().is_some() {
-            self.refresh();
-        }
-    }
-
-    pub fn focused(&self, _: &App) -> Option<FocusHandle> {
-        self.focus
-            .and_then(|id| FocusHandle::for_id(id, &self.focus_counts))
-    }
-
-    pub fn focused_id(&self) -> Option<FocusId> {
-        self.focus
-    }
-
-    fn node_of(&self, focus: FocusId) -> Option<usize> {
-        self.rendered
-            .dispatch
-            .iter()
-            .rposition(|n| n.focus == Some(focus))
-    }
-
-    fn path_from(&self, node: Option<usize>) -> Vec<usize> {
-        let mut path = Vec::new();
-        let mut at = node;
-        while let Some(n) = at {
-            path.push(n);
-            at = self.rendered.dispatch[n].parent;
-        }
-        path.reverse();
-        path
-    }
-
-    fn focus_path(&self) -> Vec<FocusId> {
-        match self.focus.and_then(|f| self.node_of(f)) {
-            Some(node) => self
-                .path_from(Some(node))
-                .into_iter()
-                .filter_map(|n| self.rendered.dispatch[n].focus)
-                .collect(),
-            None => Vec::new(),
-        }
-    }
-
-    fn focus_path_of(&self, focus: FocusId) -> Vec<FocusId> {
-        let Some(start) = self.node_of(focus) else {
-            return Vec::new();
-        };
-        let mut below = Vec::new();
-        for (index, node) in self.rendered.dispatch.iter().enumerate() {
-            let mut at = Some(index);
-            while let Some(n) = at {
-                if n == start {
-                    below.extend(node.focus);
-                    break;
-                }
-                at = self.rendered.dispatch[n].parent;
-            }
-        }
-        below
-    }
-
-    fn dispatch_path(&self) -> Vec<usize> {
-        let focused = self.focus.and_then(|f| self.node_of(f));
-        if focused.is_some() {
-            return self.path_from(focused);
-        }
-        if self.rendered.dispatch.is_empty() {
-            Vec::new()
-        } else {
-            vec![0]
-        }
-    }
-
-    pub fn context_stack(&self) -> Vec<KeyContext> {
-        self.dispatch_path()
-            .into_iter()
-            .filter_map(|n| self.rendered.dispatch[n].context.clone())
-            .collect()
-    }
-
-    pub fn prevent_default(&mut self) {
-        self.default_prevented = true;
-    }
-
-    pub fn default_prevented(&self) -> bool {
-        self.default_prevented
-    }
-
-    pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> bool {
-        self.default_prevented = false;
-        cx.propagate = true;
-        if let Some(position) = event.mouse_position() {
-            self.mouse_position = position;
-        }
-        match &event {
-            PlatformInput::MouseDown(e) => {
-                self.modifiers = e.modifiers;
-                self.pressed = Some(e.button);
-            }
-            PlatformInput::MouseUp(e) => {
-                self.modifiers = e.modifiers;
-                self.pressed = None;
-            }
-            PlatformInput::MouseMove(e) => {
-                self.modifiers = e.modifiers;
-                self.pointer_inside = true;
-            }
-            PlatformInput::MouseExited(_) => self.pointer_inside = false,
-            PlatformInput::ScrollWheel(e) => self.modifiers = e.modifiers,
-            PlatformInput::ModifiersChanged(e) => {
-                self.modifiers = e.modifiers;
-                self.capslock = e.capslock;
-            }
-            PlatformInput::KeyDown(e) => self.modifiers = e.keystroke.modifiers,
-            _ => {}
-        }
-        if event.mouse_position().is_some() {
-            self.update_hit_test();
-        }
-        match &event {
-            PlatformInput::KeyDown(e) => self.dispatch_key_down(e, cx),
-            PlatformInput::KeyUp(e) => self.dispatch_key(e, cx),
-            PlatformInput::ModifiersChanged(e) => self.dispatch_key(e, cx),
-            _ => {
-                if let PlatformInput::MouseDown(down) = &event {
-                    self.mouse_down = Some(down.clone());
-                }
-                if let Some(e) = event.mouse_event() {
-                    self.dispatch_mouse(e, cx);
-                }
-                if let PlatformInput::MouseUp(up) = &event {
-                    self.finish_click(up, cx);
-                }
-            }
-        }
-        if self.has_changes() || cx.notified.get(&self.id).is_some_and(|n| !n.is_empty()) {
-            self.input_rate.record(std::time::Instant::now());
-        }
-        !cx.propagate || self.default_prevented
-    }
-
     pub(crate) fn frame_interval(&self, display: Duration) -> Duration {
         super::pacing::frame_interval(
             display,
@@ -2178,212 +1272,7 @@ impl Window {
             self.options.inactive_frame_interval,
         )
     }
-
-    fn dispatch_mouse(&mut self, event: &dyn Any, cx: &mut App) {
-        let listeners = self.rendered.mouse.clone();
-        for l in &listeners {
-            l(event, DispatchPhase::Capture, self, cx);
-            if !cx.propagate {
-                return;
-            }
-        }
-        for l in listeners.iter().rev() {
-            l(event, DispatchPhase::Bubble, self, cx);
-            if !cx.propagate {
-                return;
-            }
-        }
-    }
-
-    fn finish_click(&mut self, up: &MouseUpEvent, cx: &mut App) {
-        let Some(down) = self.mouse_down.take() else {
-            return;
-        };
-        if !cx.propagate {
-            return;
-        }
-        let click = ClickEvent::Mouse(super::events::MouseClickEvent {
-            down,
-            up: up.clone(),
-        });
-        self.pending_click = Some(click);
-        let event = ClickProbe;
-        self.dispatch_mouse(&event, cx);
-        self.pending_click = None;
-    }
-
-    pub(crate) fn pending_click(&self) -> Option<&ClickEvent> {
-        self.pending_click.as_ref()
-    }
-
-    fn dispatch_key(&mut self, event: &dyn Any, cx: &mut App) {
-        let path = self.dispatch_path();
-        for &n in &path {
-            for l in self.rendered.dispatch[n].key_listeners.clone() {
-                l(event, DispatchPhase::Capture, self, cx);
-                if !cx.propagate {
-                    return;
-                }
-            }
-        }
-        for &n in path.iter().rev() {
-            for l in self.rendered.dispatch[n].key_listeners.clone() {
-                l(event, DispatchPhase::Bubble, self, cx);
-                if !cx.propagate {
-                    return;
-                }
-            }
-        }
-    }
-
-    fn dispatch_key_down(&mut self, event: &KeyDownEvent, cx: &mut App) {
-        let stack = self.context_stack();
-        cx.propagate = true;
-        super::requests::intercept(
-            &super::requests::KeystrokeEvent {
-                keystroke: event.keystroke.clone(),
-                context_stack: stack.clone(),
-            },
-            self,
-            cx,
-        );
-        if !cx.propagate {
-            return;
-        }
-        let mut typed = self.pending_keys.clone();
-        typed.push(event.keystroke.clone());
-        let matched = cx.keymap.borrow().match_keystrokes(&typed, &stack);
-        match matched {
-            Matched::Pending => {
-                self.pending_keys = typed;
-                return;
-            }
-            Matched::Action(action) => {
-                self.pending_keys.clear();
-                if self.dispatch_action_on_path(action.as_ref(), cx) {
-                    return;
-                }
-                cx.propagate = true;
-            }
-            Matched::Unbound => self.pending_keys.clear(),
-        }
-        self.dispatch_key(event, cx);
-        let m = &event.keystroke.modifiers;
-        let plain = !(m.platform || m.control || m.alt || m.function);
-        if cx.propagate && plain && event.keystroke.key == "tab" {
-            self.focus_step(!m.shift, cx);
-        }
-    }
-
-    pub fn dispatch_action(&mut self, action: Box<dyn Action>, cx: &mut App) {
-        cx.propagate = true;
-        self.dispatch_action_on_path(action.as_ref(), cx);
-    }
-
-    fn dispatch_action_on_path(&mut self, action: &dyn Action, cx: &mut App) -> bool {
-        let kind = action.as_any().type_id();
-        let path = self.dispatch_path();
-        let any = action.as_any();
-        for &n in &path {
-            for (k, l) in self.rendered.dispatch[n].action_listeners.clone() {
-                if k == kind {
-                    l(any, DispatchPhase::Capture, self, cx);
-                    if !cx.propagate {
-                        return true;
-                    }
-                }
-            }
-        }
-        for &n in path.iter().rev() {
-            for (k, l) in self.rendered.dispatch[n].action_listeners.clone() {
-                if k == kind {
-                    cx.propagate = false;
-                    l(any, DispatchPhase::Bubble, self, cx);
-                    if !cx.propagate {
-                        return true;
-                    }
-                }
-            }
-        }
-        cx.dispatch_global_action(action)
-    }
-
-    pub fn is_action_available(&self, action: &dyn Action, cx: &App) -> bool {
-        let kind = action.as_any().type_id();
-        self.dispatch_path().into_iter().any(|n| {
-            self.rendered.dispatch[n]
-                .action_listeners
-                .iter()
-                .any(|(k, _)| *k == kind)
-        }) || cx.global_actions.contains_key(&kind)
-    }
-
-    pub fn simulate_mouse_move(&mut self, position: Point<Pixels>, cx: &mut App) {
-        self.dispatch_event(
-            MouseMoveEvent {
-                position,
-                pressed_button: self.pressed,
-                modifiers: self.modifiers,
-            }
-            .into(),
-            cx,
-        );
-    }
-
-    pub fn simulate_click(&mut self, position: Point<Pixels>, modifiers: Modifiers, cx: &mut App) {
-        self.dispatch_event(
-            MouseDownEvent {
-                button: MouseButton::Left,
-                position,
-                modifiers,
-                click_count: 1,
-                first_mouse: false,
-            }
-            .into(),
-            cx,
-        );
-        self.dispatch_event(
-            MouseUpEvent {
-                button: MouseButton::Left,
-                position,
-                modifiers,
-                click_count: 1,
-            }
-            .into(),
-            cx,
-        );
-    }
-
-    pub fn simulate_keystrokes(&mut self, keystrokes: &str, cx: &mut App) {
-        for key in keystrokes.split_whitespace() {
-            let keystroke = Keystroke::parse(key).expect("a keystroke parses");
-            self.dispatch_event(
-                KeyDownEvent {
-                    keystroke: keystroke.clone(),
-                    is_held: false,
-                    prefer_character_input: false,
-                }
-                .into(),
-                cx,
-            );
-            self.dispatch_event(KeyUpEvent { keystroke }.into(), cx);
-        }
-    }
-
-    pub fn simulate_modifiers(&mut self, modifiers: Modifiers, cx: &mut App) {
-        let capslock = self.capslock;
-        self.dispatch_event(
-            ModifiersChangedEvent {
-                modifiers,
-                capslock,
-            }
-            .into(),
-            cx,
-        );
-    }
 }
-
-pub(crate) struct ClickProbe;
 
 fn hit_test(hitboxes: &[Hitbox], position: Point<Pixels>) -> (Vec<HitboxId>, Vec<HitboxId>) {
     let mut hovered = Vec::new();
@@ -2401,92 +1290,24 @@ fn hit_test_into(
     hovered.clear();
     scrollable.clear();
     let mut blocked = false;
-    for hitbox in hitboxes.iter().rev() {
-        let inside =
-            hitbox.content_mask.bounds.contains(&position) && hitbox.bounds.contains(&position);
-        if !inside {
-            continue;
+    let top_first = [Band::Card, Band::Overlay, Band::Panel, Band::Canvas];
+    'bands: for band in top_first {
+        for hitbox in hitboxes.iter().rev().filter(|hitbox| hitbox.band == band) {
+            let inside =
+                hitbox.content_mask.bounds.contains(&position) && hitbox.bounds.contains(&position);
+            if !inside {
+                continue;
+            }
+            if !blocked {
+                hovered.push(hitbox.id);
+            }
+            scrollable.push(hitbox.id);
+            match hitbox.behavior {
+                HitboxBehavior::Normal => {}
+                HitboxBehavior::BlockMouseExceptScroll => blocked = true,
+                HitboxBehavior::BlockMouse => break 'bands,
+            }
         }
-        if !blocked {
-            hovered.push(hitbox.id);
-        }
-        scrollable.push(hitbox.id);
-        match hitbox.behavior {
-            HitboxBehavior::Normal => {}
-            HitboxBehavior::BlockMouseExceptScroll => blocked = true,
-            HitboxBehavior::BlockMouse => break,
-        }
-    }
-}
-
-fn root_hitboxes(views: &[(EntityId, ViewEntry)], root: EntityId) -> Range<usize> {
-    views
-        .iter()
-        .find(|(v, _)| *v == root)
-        .map(|(_, e)| e.ranges.hitboxes.clone())
-        .unwrap_or_default()
-}
-
-fn shift_paint(ranges: &mut Ranges, from: &Ranges, to: &Ranges) {
-    fn by(r: &mut Range<usize>, from: &Range<usize>, to: &Range<usize>) {
-        let start = r.start - from.start + to.start;
-        let end = r.end - from.start + to.start;
-        *r = start..end;
-    }
-    by(&mut ranges.scene, &from.scene, &to.scene);
-    by(&mut ranges.mouse, &from.mouse, &to.mouse);
-    by(&mut ranges.dispatch, &from.dispatch, &to.dispatch);
-    by(&mut ranges.cursors, &from.cursors, &to.cursors);
-    by(&mut ranges.access, &from.access, &to.access);
-}
-
-impl App {
-    pub fn open_window<V: Render>(
-        &mut self,
-        options: WindowOptions,
-        build: impl FnOnce(&mut Window, &mut App) -> Entity<V>,
-    ) -> Result<WindowHandle<V>, WindowError> {
-        let id = WindowId(self.next_window);
-        self.next_window += 1;
-        let mut window = Box::new(Window::new(
-            id,
-            &options,
-            &self.focus_counts,
-            self.text_system.clone(),
-        ));
-        window.visible |= self.dispatcher().is_test();
-        self.notified.insert(id, HashSet::new());
-        let root = build(&mut window, self);
-        window.set_root(root.into());
-        self.windows.insert(id, Some(window));
-        Ok(WindowHandle {
-            id,
-            kind: PhantomData,
-        })
-    }
-
-    pub fn draw_window(&mut self, id: WindowId) -> Option<DrawnFrame> {
-        self.update_window(id, |window, cx| window.run_next_frame(cx));
-        self.update_window(id, |window, cx| {
-            let notified = cx.take_notified(id);
-            window.invalidate(&notified);
-            cx.give_back_notified(id, notified);
-            let armed = std::mem::take(&mut window.next_frame);
-            let drawn = window.draw(cx);
-            window.next_frame.splice(0..0, armed);
-            drawn
-        })
-        .flatten()
-    }
-
-    pub fn window_needs_draw(&mut self, id: WindowId) -> bool {
-        self.update_window(id, |window, cx| {
-            let notified = cx.take_notified(id);
-            window.invalidate(&notified);
-            cx.give_back_notified(id, notified);
-            window.is_dirty()
-        })
-        .unwrap_or(false)
     }
 }
 
