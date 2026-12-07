@@ -24,7 +24,6 @@ impl Renderer {
                 let Some(item) = owner.and_then(|o| o.split('#').next()) else {
                     continue;
                 };
-                // A shape its level of detail chose is named as its item's first.
                 let names = &layer.draw_names;
                 key.0.clear();
                 key.0.push_str(item);
