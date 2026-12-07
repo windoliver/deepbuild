@@ -65,7 +65,7 @@ async function which(name: string, path: string): Promise<string | undefined> {
 }
 const facts = (agent: string): { billing?: { apiKeyVariables?: string[] }; process: { binary: string } } => readFacts(`${agent}.facts.json`);
 /** A job is reported only at this many failures in a row (#909), so one blip stays quiet. */
-const JOB_FAILURES = 3;
+export const JOB_FAILURES = 3;
 
 const hubAnswers = (socket: string): Promise<boolean> => new Promise((done) => {
   const sock = net.connect(endpoint(socket));
