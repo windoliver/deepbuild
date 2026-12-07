@@ -106,6 +106,7 @@ async function center(): Promise<Held[]> {
   if (r.code !== 0) blocked(`deep-app --notification-center exited ${String(r.code)}, so Notification Center's list can't be read: ${r.stderr.trim().slice(-300)}`);
   return r.stdout.split('\n').filter(Boolean).map((line) => JSON.parse(line) as Held);
 }
+const waiting = (text: string, options: [string, string][]): ReturnType<typeof question> => ({ ...question('taste', text, options, options[0]![0]), recommended: null });
 const isKey = (s: State, app: App): boolean => s.front === app.pid && s.frontmost && s.focusedWindow;
 const said = (s: State): string => `front pid ${s.front}, frontmost ${s.frontmost}, focused window ${s.focusedWindow}, main ${s.main}, ${s.windows.length} window(s) on screen`;
 
@@ -213,10 +214,10 @@ test(`${ID.key} In the real app, with session A's page open in the key window, a
     await openPage(home, app, tags.A!);
     await makeKey(app);
     await snapshot(proof, app, "A's page open in the key window", tags);
-    const a = await raise(agents.A!, hub, question('taste', 'Which header colour on the checkout total?', [['blue', 'Blue header'], ['green', 'Green header']], 'blue'));
+    const a = await raise(agents.A!, hub, waiting('Which header colour on the checkout total?', [['blue', 'Blue header'], ['green', 'Green header']]));
     const askA = `ask:${a.created.id}`;
     asks.push([askA, 'blue']);
-    const b = await raise(agents.B!, hub, question('taste', 'Which tone for the release notes?', [['plain', 'Plain'], ['warm', 'Warm']], 'plain'));
+    const b = await raise(agents.B!, hub, waiting('Which tone for the release notes?', [['plain', 'Plain'], ['warm', 'Warm']]));
     const askB = `ask:${b.created.id}`;
     asks.push([askB, 'plain']);
     proof.note(`asks: A ${askA}, raised first; B ${askB}, raised after it`);
@@ -251,7 +252,7 @@ test(`${ID.notKey} With the window not key, an ask from A posts one`, async () =
     await openPage(home, app, tags.A!);
     await makeNotKey(app);
     await snapshot(proof, app, "A's page open, Finder in front: the window isn't key", tags);
-    const a = await raise(agents.A!, hub, question('taste', 'Which header colour on the checkout total?', [['blue', 'Blue header'], ['green', 'Green header']], 'blue'));
+    const a = await raise(agents.A!, hub, waiting('Which header colour on the checkout total?', [['blue', 'Blue header'], ['green', 'Green header']]));
     const askA = `ask:${a.created.id}`;
     asks.push([askA, 'blue']);
     proof.note(`ask: A ${askA}`);

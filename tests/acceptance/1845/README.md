@@ -18,6 +18,10 @@ surfaces only. Nothing here was read from the fix.
 - `tests/proof/883/notification-center.live.test.ts` and `tests/acceptance/667/helpers.ts`: the real hub in a temp
   home, agent stand-ins that ask through `deep_ask`, `deep inbox answer`, PID-only cleanup. Reused by import.
 - `tests/acceptance/1806/probe.swift`: how a suite reads the real window from outside through the Accessibility API.
+- `packages/hub/src/mcp-operations.ts` and `packages/hub/src/tools.ts`: a `deep_ask` taste call with a recommendation
+  goes on at once with it, provisional, and returns before the hub's record can be read for it; with `recommended: null`
+  it waits for you, its first option the default. Each test raises its asks that way (`waiting(…)`), so they are open
+  asks the notifier reads and the agent's call stays waiting until the end answers it.
 
 ## The tests
 
@@ -26,12 +30,12 @@ surfaces only. Nothing here was read from the fix.
 1. **`#1845.da1644fb`**, sessions A and B. Notification Center's list is read (before). `deep open session/<A>` opens
    A's page; `probe.swift front` brings the window forward and the test waits until it reads key: the app is the
    frontmost one (`NSWorkspace`), its Accessibility element says it is frontmost and it has a focused window. A raises
-   an ask through `deep_ask`, then B does. The test waits until Notification Center holds B's notification (at most
+   an ask through `deep_ask` with no recommendation, then B does. The test waits until Notification Center holds B's notification (at most
    30 s; A's came due first, so A's delay has passed by then), checks the window is still key and still on A's page,
    and reads the list again (after). It passes only when the list holds nothing tagged A and exactly one tagged B. A
    notification for A fails, naming A's ask, with what the list holds and what the app logged about it.
 2. **`#1845.e254a496`**, session A. Before; `deep open session/<A>`; `open -a Finder`, then the test waits until the
-   app isn't the frontmost one. A raises an ask; the test waits up to 30 s for Notification Center to hold one tagged
+   app isn't the frontmost one. A raises an ask the same way; the test waits up to 30 s for Notification Center to hold one tagged
    A, then reads after. It passes only with exactly one; none fails, naming A's ask.
 
 The verdict reads only Notification Center's list from `deep-app --notification-center`. The app's own
