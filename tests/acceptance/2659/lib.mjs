@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -73,8 +74,17 @@ export function runProbe(bin, request) {
   return JSON.parse(run.stdout.trim().split('\n').at(-1)).results;
 }
 
+export function withEvidence(scenario, run) {
+  const evidence = mkdtempSync(join(tmpdir(), 'acceptance-2659-evidence-'));
+  try {
+    return run({ ...scenario, evidence });
+  } finally {
+    rmSync(evidence, { recursive: true, force: true });
+  }
+}
+
 export function show(bin, scenario) {
-  const run = spawnSync(bin, ['run'], { cwd: REPO, input: `${JSON.stringify(scenario)}\n`, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 1_800_000, killSignal: 'SIGKILL' });
+  const run = withEvidence(scenario, (s) => spawnSync(bin, ['run'], { cwd: REPO, input: `${JSON.stringify(s)}\n`, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 1_800_000, killSignal: 'SIGKILL' }));
   if (run.error || run.status !== 0) assert.fail(`BLOCKED: deep-show run exited ${run.status ?? run.error?.message}:\n${tail(run.stderr)}`);
   const answer = JSON.parse(run.stdout.trim().split('\n').at(-1));
   if (answer.ok !== true) assert.fail(`BLOCKED: deep-show run refused the scenario: ${JSON.stringify(answer).slice(0, 1500)}`);

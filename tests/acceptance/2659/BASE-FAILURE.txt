@@ -1,6 +1,21 @@
 #2659 acceptance tests on the merge base 2787cb642 (main), 2026-12-06, Mac17,10, one-minute load 30 to 168.
 
-NOT RUN. No test in this folder ran on the base: the machine's throttle gave no grant in any wait.
+RUN ON THE BASE (2026-12-06, after every deep-show scenario got a fresh <tmp> evidence folder):
+
+  node scripts/throttle.mjs test --wait 60 -- node --test --test-reporter=spec tests/acceptance/2659/evaluations.test.mjs
+  ✖ #2659.92efd195 a frame of 2,000 animated items evaluates the motion program once (10581.091166ms)
+    AssertionError [ERR_ASSERTION]: the frame of 2000 animated items evaluated the program an uncounted number of
+    times; the motion nodes that ran: {"motion.compile":1,"motion.channels":2000,"motion.clock":1}
+    undefined !== 1
+        at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-2659-61a70c/agent-aed35a28e0e5291e2/tests/acceptance/2659/evaluations.test.mjs:21:10)
+  ℹ tests 1  pass 0  fail 1
+  The expected reason: the base reports no `evaluations`, and 2,000 motion.channels nodes and the one motion.clock
+  node ran, each evaluating the whole program (kept.rs's Evaluated::at): 2,001 evaluations.
+
+  dirty.test.mjs is not run: its #2659.c7555f79 test goes to a separate blind redraft (on the base every animated
+  item's motion.channels node reads t, so all of them run each frame).
+
+NOT RUN. No other test in this folder ran on the base: the machine's throttle gave no grant in any wait.
 
   target/debug/deep-show built at the base under scripts/lease (exit 0).
   The probe's `kinds` build (scripts/lease, cargo build --manifest-path target/acceptance-2659/probe/Cargo.toml):
