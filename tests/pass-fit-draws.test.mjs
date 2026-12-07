@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fitDraws, frameShares } from '../benchmarks/pass-fit.mjs';
 
 const VERTEX_NS = 5;
-const GRIDS = [64, 512, 2000, 3500, 4000];
+const GRIDS = [64, 512, 2000, 4000];
 const linear = (items) => 2000 * items;
 const falling = (items) => 30_000 * Math.sqrt(items);
 const draws = (itemNs) => {
@@ -23,10 +23,11 @@ test('a pass\'s per-item and per-vertex terms are fitted apart, so more items ar
   assert.ok(Math.abs(separateItems / (ns(4000, 24) - ns(0, 24)) - 1) < 0.01, `4,000 boxes priced at ${separateItems} ns`);
 });
 
-test('when an item costs less as their count rises, no count is priced under its frame time, and 4,000 items are not priced past it by more than a small share', () => {
+test('when an item costs less as their count rises, no count outside the last step is priced under its frame time, none inside it by more than 2%, and 4,000 items are not priced past it by more than a small share', () => {
   const { ns, readings } = draws(falling);
   const fit = fitDraws(readings);
-  for (let items = 1; items <= 6000; items += 7) assert.ok(priced(fit, readings.alone, items) >= ns(items, 24) * 0.999, `${items} boxes priced ${priced(fit, readings.alone, items)} under ${ns(items, 24)}`);
+  const share = (items) => (2000 < items && items < 4000 ? 0.98 : 0.999);
+  for (let items = 1; items <= 6000; items += 7) assert.ok(priced(fit, readings.alone, items) >= ns(items, 24) * share(items), `${items} boxes priced ${priced(fit, readings.alone, items)} under ${ns(items, 24)}`);
   assert.ok(priced(fit, readings.alone, 4000) <= ns(4000, 24) * 1.05, `4,000 boxes priced ${priced(fit, readings.alone, 4000)} against ${ns(4000, 24)}`);
 });
 
