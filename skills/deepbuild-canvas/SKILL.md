@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 4f0a185562b9a61e121ef6208c21481c8e1ead1d77aa1b2ff9a6eee00284ef8c; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set bcdfe11279aad7a63db1de17524c06bee9d35c6824351eab0892d14ddd85393a; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set 4f0a185562b9a61e121ef6208c21481c8e1ead1d77aa1b2ff9a6eee00284ef8c)
+## Kinds (module set bcdfe11279aad7a63db1de17524c06bee9d35c6824351eab0892d14ddd85393a)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -208,7 +208,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### data.layout@1
 
-- fn.table@1, nav.graph@1, nav.graph@2, pages@1, table.layout@1, streams@1
+- fn.table@1, nav.graph@1, nav.graph@2, nav.graph@3, pages@1, table.layout@1, streams@1
 
 ### device.class@1
 
