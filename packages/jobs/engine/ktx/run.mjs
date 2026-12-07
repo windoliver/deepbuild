@@ -14,7 +14,7 @@ async function ktx(args, files) {
   const m = await require('./ktx.cjs')({ wasmBinary: WASM, print: (t) => said.push(t), printErr: (t) => said.push(t) });
   for (const [name, bytes] of Object.entries(files)) m.FS.writeFile(name, bytes);
   let code;
-  try { code = m.callMain(args); } catch (e) { code = typeof e?.status === 'number' ? e.status : 1; }
+  try { code = m.callMain(args); m._fflush(0); } catch (e) { code = typeof e?.status === 'number' ? e.status : 1; }
   return { code, said: said.join('\n'), read: (name) => Buffer.from(m.FS.readFile(name)) };
 }
 

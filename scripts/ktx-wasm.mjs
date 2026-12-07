@@ -31,9 +31,9 @@ try {
   const text = readFileSync(lists, 'utf8');
   if (!text.includes(gate)) throw Error('KTX-Software\'s CMakeLists.txt no longer gates its tools on EMSCRIPTEN');
   writeFileSync(lists, text.replace(gate, '"NOT APPLE_LOCKED_OS;NOT ANDROID"'));
-  const link = ['-sMODULARIZE=1', '-sEXPORT_NAME=createKtx', '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=0', '-sEXPORTED_RUNTIME_METHODS=FS,callMain', '-sALLOW_MEMORY_GROWTH=1', '-sENVIRONMENT=node', '-sFORCE_FILESYSTEM=1'].join(' ');
+  const link = ['-sMODULARIZE=1', '-sEXPORT_NAME=createKtx', '-sINVOKE_RUN=0', '-sEXIT_RUNTIME=0', '-fexceptions', '-sEXPORTED_FUNCTIONS=_main,_fflush', '-sEXPORTED_RUNTIME_METHODS=FS,callMain', '-sALLOW_MEMORY_GROWTH=1', '-sENVIRONMENT=node', '-sFORCE_FILESYSTEM=1'].join(' ');
   run('emcmake', ['cmake', '-S', src, '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DKTX_FEATURE_TESTS=OFF', '-DKTX_FEATURE_DOC=OFF', '-DKTX_FEATURE_GL_UPLOAD=OFF', '-DKTX_FEATURE_ETC_UNPACK=OFF', '-DBASISU_SUPPORT_SSE=OFF', '-DBASISU_SUPPORT_OPENCL=OFF',
-    `-DCMAKE_CXX_FLAGS=-include stdlib.h -ffile-prefix-map=${work}=/ktx-wasm`, `-DCMAKE_C_FLAGS=-ffile-prefix-map=${work}=/ktx-wasm`, `-DCMAKE_EXE_LINKER_FLAGS=${link}`], work);
+    `-DCMAKE_CXX_FLAGS=-include stdlib.h -fexceptions -ffile-prefix-map=${work}=/ktx-wasm`, `-DCMAKE_C_FLAGS=-fexceptions -ffile-prefix-map=${work}=/ktx-wasm`, `-DCMAKE_EXE_LINKER_FLAGS=${link}`], work);
   run('ninja', ['-C', build, 'ktxtools'], work);
   const notice = [
     `ktx.cjs and ktx.wasm are KTX-Software's ktx command line, built to WebAssembly by scripts/ktx-wasm.mjs from ${KTX.url} at ${KTX.tag} (commit ${KTX.commit}), with its tools enabled for emscripten and ETC unpacking left out. The source of every file below is at that commit.`,
