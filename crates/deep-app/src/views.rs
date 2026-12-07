@@ -27,6 +27,7 @@ use crate::rows::{
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
 use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
+mod context_menu;
 mod decided_page;
 mod layout;
 mod read;
@@ -288,7 +289,7 @@ pub struct Shipped {
     renaming: Option<Renaming>,
     /// The list in view as last built, and each row in it as its own cached view (#1482).
     list_model: Option<ListModel>,
-    row_views: HashMap<String, Entity<RowView>>,
+    row_views: HashMap<String, (Entity<RowView>, RowDrawn)>,
     /// What the view last read from the record, what it was read at, and until when it reads the same (#1482).
     drawn_record: Option<(RecordAt, Option<u64>, std::rc::Rc<Record>)>,
 }
@@ -311,6 +312,16 @@ pub fn take_rows_built() -> u64 {
 #[cfg(feature = "fixtures")]
 pub fn view_name(entity: EntityId) -> Option<&'static str> {
     VIEW_NAMES.with(|names| names.borrow().get(&entity).copied())
+}
+
+#[cfg(feature = "fixtures")]
+pub fn row_view_ids(cx: &App) -> HashMap<EntityId, String> {
+    let sidebar = LIST_KEYS.with(|keys| keys.borrow().as_ref().and_then(|(_, s)| s.upgrade()));
+    sidebar.map_or_else(HashMap::new, |sidebar| {
+        (sidebar.read(cx).row_views.iter())
+            .map(|(id, (view, _))| (view.entity_id(), id.clone()))
+            .collect()
+    })
 }
 
 /// The record's start ID and `log_pos`, whether the reader has folded it, and the session open (#1482).
@@ -349,6 +360,7 @@ struct ListKey {
 struct InView {
     items: std::rc::Rc<Vec<crate::list::Item>>,
     pinned: usize,
+    first: usize,
     offset: Pixels,
     end: Pixels,
     top: Pixels,
@@ -372,7 +384,7 @@ impl Render for RowView {
         let actions = id.starts_with("session:") || id.starts_with("ask:");
         let sidebar = self.sidebar.clone();
         let pressed = sidebar.clone();
-        row_element(&self.drawn, chrome)
+        let button = row_element(&self.drawn, chrome)
             // #1482's planted row notifies the window's root as the pointer enters or leaves it.
             .when(crate::plain::planted("hover-notifies-root"), |row| {
                 row.on_hover(|_, window, cx| {
@@ -425,7 +437,7 @@ impl Render for RowView {
                 row.on_mouse_down(
                     MouseButton::Right,
                     move |event: &MouseDownEvent, window, cx| {
-                        open_context(id.clone(), event.position, window, cx)
+                        context_menu::open(id.clone(), event.position, window, cx)
                     },
                 )
             })
@@ -438,7 +450,14 @@ impl Render for RowView {
             })
             .on_click(move |_, window, cx| {
                 let _ = sidebar.update(cx, |this, cx| this.click_row(&id, &address, window, cx));
-            })
+            });
+        observed(ElementId::Name(format!("row:{}", self.row).into()))
+            .role(Role::Row)
+            .aria_row_index(self.drawn.place)
+            .w_full()
+            .h(self.drawn.tall)
+            .flex_none()
+            .child(button)
     }
 }
 
@@ -613,9 +632,7 @@ impl Shipped {
                 let address = row.address.clone();
                 crate::open::open(&address, window, cx).ok();
             }
-            "escape" => {
-                CONTEXT.with(|context| *context.borrow_mut() = None);
-            }
+            "escape" => context_menu::close(),
             typed if typed.chars().count() == 1 && typed.chars().all(|c| c.is_alphanumeric()) => {
                 let now = now();
                 let (words, at) = &mut self.typed;
@@ -886,6 +903,7 @@ impl Shipped {
         let view = InView {
             items: std::rc::Rc::new(items),
             pinned,
+            first: drawn.start,
             offset,
             end,
             top,
@@ -979,9 +997,10 @@ impl Shipped {
         let style = StyleRefinement::default().h(drawn.tall).flex_none();
         #[cfg(feature = "fixtures")]
         ROWS_BUILT.with(|built| built.set(built.get() + 1));
-        let view = match self.row_views.get(&row.id) {
-            Some(view) => {
-                if view.read(cx).drawn != drawn {
+        let view = match self.row_views.get_mut(&row.id) {
+            Some((view, was)) => {
+                if *was != drawn {
+                    *was = drawn.clone();
                     view.update(cx, |view, _| view.drawn = drawn);
                     window.redraw_in_frame(view.entity_id());
                 }
@@ -989,13 +1008,14 @@ impl Shipped {
             }
             None => {
                 let sidebar = cx.entity().downgrade();
+                let kept = drawn.clone();
                 let view = cx.new(|_| RowView {
                     drawn,
                     row: row.id.clone(),
                     address: row.address.clone(),
                     sidebar,
                 });
-                self.row_views.insert(row.id.clone(), view.clone());
+                self.row_views.insert(row.id.clone(), (view.clone(), kept));
                 view
             }
         };
@@ -1505,8 +1525,6 @@ thread_local! {
     static LAST_ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The ask row the pointer is over, for #1462's planted hover-only control.
     static HOVERED: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// The row a secondary click opened the actions of, and where (#1462).
-    static CONTEXT: RefCell<Option<(String, Point<Pixels>)>> = const { RefCell::new(None) };
 }
 
 /// The row the list's keyboard is on, while the list holds the keyboard.
@@ -1712,72 +1730,6 @@ pub fn next_area(window: &mut Window, cx: &mut App) {
     } else {
         focus_list(window, cx);
     }
-}
-
-/// The row's actions, opened by a secondary click on it: the Session menu's, in its order (#886).
-fn open_context(row: String, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
-    CONTEXT.with(|context| *context.borrow_mut() = Some((row.clone(), at)));
-    if let Some((keys, list)) = LIST_KEYS.with(|keys| keys.borrow().clone()) {
-        if let Some(list) = list.upgrade() {
-            list.update(cx, |list, _| list.rows.focused = Some(row));
-        }
-        crate::card::let_go();
-        window.focus(&keys, cx);
-    }
-    window.refresh();
-}
-
-/// The context menu's items: the Session menu's, and the planted menu's one more.
-fn context_items() -> Vec<&'static str> {
-    let mut items = crate::actions::session_items();
-    if cfg!(feature = "plant-context-only-action") {
-        items.push("Reveal in Finder"); // copy-exception: planted wrong program
-    }
-    items
-}
-
-/// The open context menu, drawn over the window where the click was.
-fn context_menu(window: &Window) -> Option<AnyElement> {
-    let (_, at) = CONTEXT.with(|context| context.borrow().clone())?;
-    let chrome = chrome::of(window);
-    Some(
-        observed("context-menu")
-            .role(Role::Menu)
-            .aria_label(copy::text("views.actions"))
-            .absolute()
-            .left(at.x)
-            .top(at.y)
-            .flex()
-            .flex_col()
-            .p(sizes().space(0))
-            .rounded(sizes().radius)
-            .bg(chrome.raised)
-            .border(sizes().hairline)
-            .border_color(chrome.divider)
-            .shadow_lg()
-            .occlude()
-            .on_mouse_down_out(|_, window, _| {
-                CONTEXT.with(|context| *context.borrow_mut() = None);
-                window.refresh();
-            })
-            .children(context_items().into_iter().map(|name| {
-                observed(ElementId::Name(format!("context:{name}").into()))
-                    .role(Role::MenuItem)
-                    .aria_label(crate::actions::label(name))
-                    .px(sizes().space(1))
-                    .h(sizes().space(4))
-                    .flex()
-                    .items_center()
-                    .rounded(sizes().radius)
-                    .hover(|style| style.bg(chrome.hover))
-                    .child(crate::actions::label(name))
-                    .on_click(move |_, window, cx| {
-                        CONTEXT.with(|context| *context.borrow_mut() = None);
-                        crate::actions::run(name, window, cx);
-                    })
-            }))
-            .into_any_element(),
-    )
 }
 
 /// A line of text that is one accessibility node: a label named by its text, in the body role (#1458).
@@ -2048,6 +2000,7 @@ impl Render for Shipped {
                 let view =
                     self.list_in_view(unfinished.is_some(), record.jobs.len(), now, window, cx);
                 let (items, pinned, offset) = (view.items.clone(), view.pinned, view.offset);
+                let place = |n: usize| if n < pinned { n } else { n + view.first };
                 let (end, top, room) = (view.end, view.top, view.room);
                 let job = s.space(4) + s.small.line;
                 // #1482's planted list asks for a frame each time it draws and draws the same value; its planted page
@@ -2166,6 +2119,7 @@ impl Render for Shipped {
                             };
                             let mut drawn_row =
                                 RowDrawn::of(row, selected, ring, shape, now, window);
+                            drawn_row.place = place(n);
                             if row.id.starts_with("ask:")
                                 && std::mem::replace(&mut plant_left, false)
                             {
@@ -3287,7 +3241,7 @@ impl Render for Shell {
                     .child(said)
             }))
             .children(crate::said::with(crate::notice::notices(window), cx))
-            .children(context_menu(window))
+            .children(context_menu::drawn(window))
             .children(self.commands.clone())
     }
 }

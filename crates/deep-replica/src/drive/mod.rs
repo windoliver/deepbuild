@@ -2019,6 +2019,7 @@ fn add_text(node: &mut Node, text: String, bounds: [i64; 4]) {
             name: Some(text),
             value: None,
             id: None,
+            ax_index: None,
             bounds,
             children: Vec::new(),
         }),
