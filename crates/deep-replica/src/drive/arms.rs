@@ -5,8 +5,8 @@
 
 use std::{cell::RefCell, collections::HashMap, path::PathBuf};
 
-use gpui_kit::base::ObservedElement;
-use gpui_kit::{prelude::FluentBuilder as _, test::TestSupportExt as _, *};
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::{prelude::FluentBuilder as _, test::TestSupportExt as _, *};
 
 /// The window opens with what the arm names; `wheel_notifies` and (#1489) `each_vsync` are the planted programs'.
 pub(super) fn open(
@@ -17,16 +17,17 @@ pub(super) fn open(
     cx: &mut App,
 ) -> AnyWindowHandle {
     let window = if arm == "blank" {
-        gpui_kit::open_window(options, cx, |_, cx| cx.new(|_| Blank)).map(|(window, _)| window)
+        deep_shell::ui::open_window(options, cx, |_, cx| cx.new(|_| Blank))
+            .map(|(window, _)| window)
     } else if let Some(path) = picture.filter(|_| arm == "picture") {
         // The window is the active one, as the window you look at is: GPUI animates a picture only there.
-        gpui_kit::open_window(options, cx, move |window, cx| {
+        deep_shell::ui::open_window(options, cx, move |window, cx| {
             window.activate_window();
             cx.new(|_| Picture { path, each_vsync })
         })
         .map(|(window, _)| window)
     } else {
-        gpui_kit::open_window(options, cx, move |_, cx| {
+        deep_shell::ui::open_window(options, cx, move |_, cx| {
             let uniform = cx.new(|_| Host::new(Kind::Uniform, wheel_notifies));
             let list = cx.new(|_| Host::new(Kind::List, wheel_notifies));
             name(uniform.entity_id(), "lists/uniform_list");
@@ -75,7 +76,7 @@ impl Render for Picture {
         div()
             .size_full()
             .bg(rgb(0xffffff))
-            .child(img(self.path.clone()).id("picture"))
+            .child(div().id("picture").child(img(self.path.clone())))
     }
 }
 

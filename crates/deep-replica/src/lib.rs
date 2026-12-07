@@ -12,6 +12,7 @@ pub mod chrome;
 pub mod drive;
 pub mod kit;
 mod replica;
+pub mod scene3d;
 pub mod shell;
 pub mod snapshot;
 pub mod terminal;
@@ -31,7 +32,7 @@ use deep_app::{
     events::{inbox, Fixture},
     views::AppState,
 };
-use gpui_kit::{assets::Assets, HeadlessAppContext};
+use deep_shell::ui::{HeadlessAppContext, Offscreen};
 
 /// The virtual clock's time, in ms since the epoch: every open ask's deadline comes after it.
 pub const NOW: u64 = 1_800_000_000_000;
@@ -47,18 +48,28 @@ pub const FIRST_FRAME: &str = "deep-replica: first frame drawn";
 /// The headless app: GPUI's own text system for the chrome, the kit's assets and the offscreen
 /// renderer, with the kit and the app initialized.
 pub fn headless_context() -> HeadlessAppContext {
+    headless_context_with(deep_shell::ui::platform::current_headless_renderer)
+}
+
+pub fn headless_context_with(
+    renderer: impl Fn() -> Result<Option<Offscreen>, String> + 'static,
+) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
-        gpui_kit::platform::current_platform(true).text_system(),
-        Arc::new(Assets),
-        gpui_kit::platform::current_headless_renderer,
+        deep_shell::ui::platform::current_platform(true).text_system(),
+        Arc::new(()),
+        renderer,
     );
     cx.update(|cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
         // The replica draws as a Mac with Reduce Motion off, whatever this Mac's setting, unless asked (#1436).
         cx.set_reduce_motion(false);
     });
     cx
+}
+
+pub fn picture(shot: deep_shell::ui::Screenshot) -> image::RgbaImage {
+    let (w, h) = shot.dimensions();
+    image::RgbaImage::from_raw(w, h, shot.into_raw()).expect("a capture holds its pixels")
 }
 
 pub fn repo_root() -> PathBuf {
@@ -94,6 +105,7 @@ pub const CONNECT_AFTER: &str = "connect-after";
 pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
     let (mut view, mut path, mut dark, mut bound, mut click, mut size) =
         (None, None, None, None, None, None);
+    let mut scene3d = false;
     let (mut selected, mut focused) = (None, None);
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
@@ -130,6 +142,7 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
                 size = Some(read);
             }
             "--click" if replica => click = args.next(),
+            "--scene3d" if replica => scene3d = true,
             "--appearance" if replica => match args.next().as_deref() {
                 Some("light") => dark = Some(false),
                 Some("dark") => dark = Some(true),
@@ -160,8 +173,12 @@ pub fn view_args(bin: &str, out: &str, replica: bool) -> Result<ViewArgs, i32> {
         eprintln!("{bin}: --click clicks a button on the --first-screen");
         return Err(2);
     }
+    if scene3d && view != FIRST_SCREEN {
+        eprintln!("{bin}: --scene3d draws a 3D canvas on the --first-screen");
+        return Err(2);
+    }
     deep_app::views::start_sidebar(selected, focused);
-    Ok((view, path, dark, bound, click, size))
+    Ok((view, path, dark, bound, click, size, scene3d))
 }
 
 /// What `view_args` reads: the view, where to write, the appearance, the bound values' file, the button to click and
@@ -173,6 +190,7 @@ pub type ViewArgs = (
     Option<PathBuf>,
     Option<String>,
     Option<(f32, f32)>,
+    bool,
 );
 
 /// Issue #629: every bound value drawn, `{"bound": [{surface, id, text, missing, bounds}]}`, its bounds its node's in

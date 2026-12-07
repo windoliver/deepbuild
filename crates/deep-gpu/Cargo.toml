@@ -7,9 +7,9 @@ publish = false
 rust-version = "1.95"
 
 # Issue #377: the GPU layer, for 3D and effects only. One wgpu device for the app draws offscreen
-# into a GPU surface's slots off the UI thread, with fences and a release signal; on macOS a slot
-# is an IOSurface GPUI composites in place (zero copy), and everywhere a copy through memory is the
-# fallback. Encode workers, uploads that settle over frames, the compile thread, the blank guard
+# into a GPU surface's slots off the UI thread, with fences and a release signal; a slot is a
+# texture on that device the shell samples in place in its own frame (#4382), and the copy path
+# also reads each frame back through memory. Encode workers, uploads that settle over frames, the compile thread, the blank guard
 # before image comparisons and the handoff's conformance decision live here too. The canvas core
 # is its only client: nothing in a plug-in or an agent links it.
 # The test encode pool, which finishes encodes in an order a test asks for; no shipped build has it.
@@ -44,7 +44,6 @@ libloading = "0.8"
 
 [target.'cfg(windows)'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "noop", "parking_lot", "dx12"] }
-windows = { version = "0.62", default-features = false, features = ["std", "Win32_Foundation", "Win32_Security", "Win32_Graphics_Direct3D12", "Win32_Graphics_Dxgi_Common"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "noop", "parking_lot", "metal"] }
