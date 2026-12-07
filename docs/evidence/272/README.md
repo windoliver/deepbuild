@@ -31,3 +31,19 @@ keeps `graph`, `receipt` and `shapes` for each of the four jobs.
 - nav.reach's replies on the box level: PASS when `level_bot` names the job's asset; FAIL `nav.level`, naming the
   item, the asset and the planted copy (`copy_box_moved`) it names; and, with `crate_a` moved 1 m, `nav.stale`
   naming the asset's source and the world's hash now.
+
+## Budgets against the merge base
+
+`tests/acceptance/272/ac06-budget.test.ts` on this Mac (Mac17,10, 18 cores), Dec 7, 2026. Its numbers met its own
+bound, the merge base's median times one plus the larger of 5% and the runs' spread, in both runs; it skipped only
+on its load gate, a one-minute load above 9:
+
+| Run | Load | Bake without tags or shapes, median ms (ours / base) | nav.reach without `level`, median ms (ours / base) |
+|---|---|---|---|
+| 1 | 76–87 | 5839 / 5250 (margin 84%) | 350.9 / 283.6 (margin 77%) |
+| 2 | 39–41 | 3827 / 3716 (margin 71%) | 252.0 / 252.8 (margin 7%) |
+
+CPU time, which load moves less than wall time: the same 2,000-shape bake, seven runs each, interleaved, measured
+with `/usr/bin/time -p` (user + sys), median 3.47 s ours against 3.66 s for the merge base's tool. A bake without
+tags or shapes runs the merge base's steps plus one equality test per merged cell; nav.reach without `level` adds one
+map lookup.
