@@ -313,7 +313,7 @@ impl Renderer {
             ),
         ];
         let (completions, completed) = mpsc::channel::<()>();
-        let polled = device.clone();
+        let polled = wgpu::Device::clone(device);
         let _ = std::thread::Builder::new()
             .name("deep-shell completions".into())
             .spawn(move || {
