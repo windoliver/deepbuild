@@ -526,6 +526,68 @@ impl crate::Renderer {
         }
         Some(out)
     }
+
+    pub(crate) fn key_map_key(&self, scene: &Scene, toward: [f64; 3], clip: &[f64; 16]) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for v in toward.iter().chain(clip) {
+            v.to_bits().hash(&mut h);
+        }
+        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+            (s.cast_shadow, s.cast_only, s.batch).hash(&mut h);
+            crate::local::hash_caster(s, &mut h);
+            crate::local::hash_time(s, self.planted.local, &mut h);
+        }
+        crate::cycle::hash_turns(scene, &mut h);
+        crate::local::hash_cut(scene, &mut h);
+        (scene.cutaway.as_ref()).map(|c| c.shadows_whole).hash(&mut h);
+        h.finish()
+    }
+
+    pub(crate) fn shadow_job(
+        &mut self,
+        device: &deep_gpu::device::Device,
+    ) -> Option<deep_gpu::encode::Job> {
+        self.shadow.clip?;
+        let kept = match self.shadow.drawn {
+            Some(_) if self.planted.key_shadow_keeps_stale => true,
+            drawn => drawn == Some(self.shadow.key),
+        };
+        if self.shadow.view.is_some() && kept {
+            return None;
+        }
+        self.shadow.drawn = Some(self.shadow.key);
+        let view = self.shadow_view(device);
+        let bind = self.shadow.bind.clone();
+        let (job, draws) = self.depth_job(
+            crate::SHADOW_PASS.into(),
+            view,
+            bind,
+            None,
+            Some(crate::cull::KEY_MAP),
+            None,
+        );
+        self.counts.key_shadow_draws = draws;
+        Some(job)
+    }
+
+    fn shadow_view(&mut self, device: &deep_gpu::device::Device) -> wgpu::TextureView {
+        self.shadow
+            .view
+            .get_or_insert_with(|| {
+                crate::texture2d(
+                    &device.device,
+                    crate::SHADOW_PASS,
+                    [SIZE; 2],
+                    FORMAT,
+                    wgpu::TextureUsages::RENDER_ATTACHMENT
+                        | wgpu::TextureUsages::TEXTURE_BINDING
+                        | wgpu::TextureUsages::COPY_SRC,
+                )
+                .create_view(&Default::default())
+            })
+            .clone()
+    }
 }
 
 /// Layer `z` of a square depth array `side` texels across, read back as tightly packed rows.

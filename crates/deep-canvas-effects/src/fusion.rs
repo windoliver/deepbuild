@@ -25,9 +25,8 @@ pub fn seed_param(k: usize) -> String {
     format!("fused.seed.{k}")
 }
 
-/// The step IDs that read the frame's color at their own pixel: a `load@1` at a `pixel@1` step,
-/// or a `sample@1` at a `screen_uv@1` step at lod 0. Every other read is of a core target at its
-/// own pixel, or the graph has none.
+/// The step IDs that read the frame's color at their own pixel (a `load@1` at a `pixel@1` step, a
+/// `sample@1` at a `screen_uv@1` step at lod 0); `None` if any read leaves a core target's pixel.
 fn own_pixel_reads(g: &Value) -> Option<BTreeSet<String>> {
     let steps = g["steps"].as_object()?;
     let inputs = g["inputs"].as_object()?;
@@ -131,10 +130,9 @@ pub fn prefix(k: usize) -> String {
 }
 
 /// One pass of `members` (item ID, graph), in order, each with its blend in its steps: member k's
-/// reads of the frame's color at its own pixel become member k − 1's output; every other step
-/// and input keeps its member's prefix, a param input reads `<prefix><param>`, and its item's
-/// seed, as an input or a `seed@1` step, reads the param [`seed_param`]. Its cost is the members'
-/// summed. `None` unless every adjacent pair [`joins`].
+/// reads of the frame's color at its own pixel become member k − 1's output; every other step,
+/// input and param keeps its member's prefix, its seed reads [`seed_param`]. Its cost is the
+/// members' summed. `None` unless every adjacent pair [`joins`].
 pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
     if members.len() < 2 || members.windows(2).any(|w| !joins(&w[0].1, &w[1].1)) {
         return None;

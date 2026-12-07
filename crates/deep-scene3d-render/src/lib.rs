@@ -6691,24 +6691,6 @@ impl Renderer {
     }
 
     /// The key light's shadow map, made the first time a frame draws it.
-    fn shadow_view(&mut self, device: &Device) -> wgpu::TextureView {
-        self.shadow
-            .view
-            .get_or_insert_with(|| {
-                texture2d(
-                    &device.device,
-                    SHADOW_PASS,
-                    [shadow::SIZE; 2],
-                    shadow::FORMAT,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::COPY_SRC,
-                )
-                .create_view(&Default::default())
-            })
-            .clone()
-    }
-
     /// Every caster's draw: its mesh, its instances and their range, in batch order.
     #[allow(clippy::type_complexity)]
     /// What a shadow map draws: `only`, when set, culls to those casters on the CPU (Light:
@@ -6817,47 +6799,6 @@ impl Renderer {
             }
         }
         draws
-    }
-
-    fn key_map_key(&self, scene: &Scene, toward: [f64; 3], clip: &[f64; 16]) -> u64 {
-        use std::hash::{Hash, Hasher};
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        for v in toward.iter().chain(clip) {
-            v.to_bits().hash(&mut h);
-        }
-        for s in scene.layers.iter().flat_map(|l| &l.solids) {
-            (s.cast_shadow, s.cast_only, s.batch).hash(&mut h);
-            local::hash_caster(s, &mut h);
-            local::hash_time(s, self.planted.local, &mut h);
-        }
-        cycle::hash_turns(scene, &mut h);
-        local::hash_cut(scene, &mut h);
-        (scene.cutaway.as_ref()).map(|c| c.shadows_whole).hash(&mut h);
-        h.finish()
-    }
-
-    fn shadow_job(&mut self, device: &Device) -> Option<Job> {
-        self.shadow.clip?;
-        let kept = match self.shadow.drawn {
-            Some(_) if self.planted.key_shadow_keeps_stale => true,
-            drawn => drawn == Some(self.shadow.key),
-        };
-        if self.shadow.view.is_some() && kept {
-            return None;
-        }
-        self.shadow.drawn = Some(self.shadow.key);
-        let view = self.shadow_view(device);
-        let bind = self.shadow.bind.clone();
-        let (job, draws) = self.depth_job(
-            SHADOW_PASS.into(),
-            view,
-            bind,
-            None,
-            Some(cull::KEY_MAP),
-            None,
-        );
-        self.counts.key_shadow_draws = draws;
-        Some(job)
     }
 
     /// The casters drawn depth-only into `view` under the light frame `bind` holds; with `tile`,
