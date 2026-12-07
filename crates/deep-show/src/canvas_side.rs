@@ -55,9 +55,16 @@ struct CanvasSide {
     played: i64,
     sessions_held: Map<String, Value>,
     bound: BTreeMap<String, BTreeSet<Option<String>>>,
-    shown_at: BTreeMap<String, i64>,
+    shown_at: BTreeMap<String, Shown>,
     again: BTreeSet<String>,
     reread: bool,
+}
+
+struct Shown {
+    t: i64,
+    audit: bool,
+    drawn: bool,
+    evals: Vec<Map<String, Value>>,
 }
 
 /// Answers `deep-show canvas`'s lines in order: `next` gives each line (`None` for one that isn't
@@ -212,11 +219,18 @@ impl CanvasSide {
             hub.reread();
         }
         for doc in std::mem::take(&mut self.again) {
-            let t = self.shown_at.get(&doc).copied()?;
-            if !hub.reevaluate(&doc, t) {
+            let shown = self.shown_at.get(&doc)?;
+            if !hub.reevaluate(&doc, shown) {
                 return None;
             }
             played.push(json!(doc));
+            let now = hub.now;
+            for eval in &shown.evals {
+                hub.now = eval.get("at").and_then(Value::as_i64).unwrap_or(now);
+                hub.call(&crate::call(eval)?);
+                played.push(json!(doc));
+            }
+            hub.now = now;
         }
         Some(hub)
     }
@@ -231,7 +245,12 @@ impl CanvasSide {
             }
         }
         if let Some(doc) = doc {
-            self.shown_at.remove(&doc);
+            match (self.shown_at.get_mut(&doc), call.as_object()) {
+                (Some(shown), Some(eval)) if call["call"] == "eval" => {
+                    shown.evals.push(eval.clone())
+                }
+                _ => drop(self.shown_at.remove(&doc)),
+            }
         }
         self.calls.push(call);
     }
@@ -461,7 +480,14 @@ impl CanvasSide {
         query::set_room(None);
         if let (Call::Show(show), Some(doc)) = (&parsed, &doc) {
             if show.claim.is_none() && reply["outcome"] == "presented" {
-                self.shown_at.insert(doc.clone(), show.t);
+                let has = |i: fn(&hub::Include) -> bool| show.include.iter().any(i);
+                let shown = Shown {
+                    t: show.t,
+                    audit: has(|i| matches!(i, hub::Include::Audit)),
+                    drawn: has(|i| matches!(i, hub::Include::Pixels)) && hub.doc_visible(doc),
+                    evals: Vec::new(),
+                };
+                self.shown_at.insert(doc.clone(), shown);
             }
         }
         let Some(mut drawn) = drawn else {
@@ -508,7 +534,8 @@ impl hub::Hub<'_> {
         }
     }
 
-    fn reevaluate(&mut self, doc: &str, t: i64) -> bool {
+    fn reevaluate(&mut self, doc: &str, shown: &Shown) -> bool {
+        let t = shown.t;
         if self.shared.contains_key(doc) || self.asleep.contains(doc) {
             return false;
         }
@@ -528,7 +555,16 @@ impl hub::Hub<'_> {
             return false;
         }
         self.expansions.insert(doc.to_string(), expansions);
-        self.make_current(doc, form, t);
+        match self.forms.get(doc) == Some(&form) {
+            true => self.load_frame(doc, t),
+            false => self.make_current(doc, form, t),
+        }
+        if shown.audit {
+            self.audit_of(doc, t);
+        }
+        if shown.drawn {
+            self.live_drawn(doc, t);
+        }
         true
     }
 

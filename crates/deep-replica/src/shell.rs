@@ -3,8 +3,8 @@
 use deep_app::panel_tree::{text, texts, Node};
 use deep_app::views::{Layout, Regions, Shell};
 use deep_app::{hosted::Hosted, script_panel::ScriptPanel};
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::*;
+use deep_shell::ui::test::TestWindowExt as _;
+use deep_shell::ui::*;
 
 use crate::WINDOW;
 
@@ -42,7 +42,8 @@ pub fn open_shell_with(
     cx: &mut App,
     mount: impl FnOnce(&mut Window, &mut App),
 ) -> (AnyWindowHandle, Entity<Shell>) {
-    gpui_kit::open_window(options, cx, |window, cx| {
+    deep_shell::ui::open_window(options, cx, |window, cx| {
+        window.set_scale_factor(crate::SCALE);
         mount(window, cx);
         cx.new(|cx| Shell::new(layout, window, cx))
     })
