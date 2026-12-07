@@ -164,6 +164,7 @@ impl App {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub(crate) fn menu_keystroke(keymap: &Keymap, action: &dyn Action) -> Option<Keystroke> {
     let single: Vec<_> = keymap
         .bindings_for_action(action)

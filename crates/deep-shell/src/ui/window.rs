@@ -954,6 +954,7 @@ impl Window {
         self.next_frame.push(Box::new(f));
     }
 
+    #[cfg(target_os = "macos")]
     pub(crate) fn wants_next_frame(&self) -> bool {
         !self.next_frame.is_empty()
     }
