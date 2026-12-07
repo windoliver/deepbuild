@@ -973,6 +973,12 @@ impl Focusable for Card {
 
 impl Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        banded(deep_shell::Band::Card, self.card(window, cx))
+    }
+}
+
+impl Card {
+    fn card(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn = self.controller.as_ref().map(Controller::state_name);
         // The card keeps the keyboard while it shows: focus anything else took, it takes back at its next frame, until
         // you move the keyboard off it yourself (#1462).
