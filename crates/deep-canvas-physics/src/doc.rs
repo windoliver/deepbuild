@@ -232,6 +232,7 @@ pub struct World {
     /// In kinematic mode, what sets each driven joint's coordinate (#1918).
     pub solve: Option<Solve>,
     pub balances: Vec<Balance>,
+    pub parallel_islands: bool,
 }
 
 mod balance;
@@ -300,6 +301,7 @@ const WORLD_KEYS: &[&str] = &[
     "solve",
     "soft",
     "breakables",
+    "parallel_islands",
 ];
 const RULES: &[(&str, Rule)] = &[
     ("geometric", Rule::Geometric),
@@ -553,6 +555,7 @@ impl Reader {
         let capacity = self.capacity(m);
         let most = most_contact_hz(step_rate, substeps);
         let solver = self.solver(m.get("solver").unwrap_or(&Value::Null), most);
+        let parallel_islands = self.flag(m, "parallel_islands", "", true);
         let combine = &self.obj(
             m.get("combine").unwrap_or(&Value::Null),
             "combine",
@@ -664,6 +667,7 @@ impl Reader {
             soft,
             breakables,
             solve,
+            parallel_islands,
         }
     }
 

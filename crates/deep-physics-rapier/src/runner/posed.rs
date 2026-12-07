@@ -67,7 +67,8 @@ impl Run {
                                "issues": issues,
                                "step_hashes": t.step_hashes, "outputs": record["outputs"],
                                "occurrences": record["occurrences"],
-                               "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});
+                               "occurrences_hash": record["occurrences_hash"], "ring": record["ring"],
+                               "threads": t.threads.0, "threads_used": t.threads.1, "islands": t.islands});
         super::breaking::reply(&mut reply, &t);
         if with_checkpoints || dir.is_some() {
             reply["checkpoints"] = record["checkpoints"].clone();
