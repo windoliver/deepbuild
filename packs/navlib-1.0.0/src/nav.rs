@@ -1,0 +1,1367 @@
+#![allow(clippy::missing_safety_doc, clippy::too_many_arguments)]
+
+#[inline(always)]
+fn l8(a: u32) -> u32 {
+    unsafe { *(a as usize as *const u8) as u32 }
+}
+#[inline(always)]
+fn l32(a: u32) -> u32 {
+    unsafe { (a as usize as *const u32).read_unaligned() }
+}
+#[inline(always)]
+fn s32(a: u32, v: u32) {
+    unsafe { (a as usize as *mut u32).write_unaligned(v) }
+}
+#[inline(always)]
+fn li(a: u32) -> i32 {
+    l32(a) as i32
+}
+#[inline(always)]
+fn si(a: u32, v: i32) {
+    s32(a, v as u32)
+}
+#[inline(always)]
+fn lf32(a: u32) -> f32 {
+    unsafe { (a as usize as *const f32).read_unaligned() }
+}
+#[inline(always)]
+fn lf(a: u32) -> f64 {
+    unsafe { (a as usize as *const f64).read_unaligned() }
+}
+#[inline(always)]
+fn sf(a: u32, v: f64) {
+    unsafe { (a as usize as *mut f64).write_unaligned(v) }
+}
+#[inline(always)]
+fn load3(a: u32) -> [f64; 3] {
+    [lf(a), lf(a + 8), lf(a + 16)]
+}
+#[inline(always)]
+fn store3(a: u32, v: [f64; 3]) {
+    sf(a, v[0]);
+    sf(a + 8, v[1]);
+    sf(a + 16, v[2]);
+}
+#[inline(always)]
+fn abs(x: f64) -> f64 {
+    x.abs()
+}
+#[inline(always)]
+fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let (x, y, z) = (a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    (x * x + y * y + z * z).sqrt()
+}
+
+#[inline(always)]
+fn decimal(x: f32) -> f64 {
+    let mut scale = 1.0;
+    let mut k = 0;
+    while k < 9 {
+        let m = (x as f64 * scale + 0.5).floor();
+        if (m / scale) as f32 == x {
+            return m / scale;
+        }
+        scale *= 10.0;
+        k += 1;
+    }
+    x as f64
+}
+
+const WALK: u32 = 0;
+const WALL: u32 = 3;
+
+#[derive(Clone, Copy)]
+struct Graph {
+    mesh: bool,
+    v2: bool,
+    radius: f64,
+    climb: f64,
+    cell: f64,
+    n: u32,
+    m: u32,
+    nodes: u32,
+    links: u32,
+    link_size: u32,
+    node_size: u32,
+    table: u32,
+}
+
+#[inline(always)]
+fn header(at: u32, table: u32) -> Graph {
+    let v2 = l32(at + 4) == 2;
+    let tags = if v2 { 4 + 32 * l32(at + 72) } else { 0 };
+    let mesh = l32(at + 8) == 1;
+    Graph {
+        mesh,
+        v2,
+        radius: decimal(lf32(at + 12)),
+        climb: decimal(lf32(at + 20)),
+        cell: decimal(lf32(at + 28)),
+        n: l32(at + 64),
+        m: l32(at + 68),
+        nodes: at + 72 + tags,
+        links: 0,
+        link_size: if v2 { 24 } else { 16 },
+        node_size: if v2 { 16 } else { 12 },
+        table: if mesh { table } else { 0 },
+    }
+}
+
+#[inline(always)]
+fn graph(at: u32, table: u32) -> Graph {
+    let mut g = header(at, table);
+    g.links = if !g.mesh {
+        g.nodes + g.n * g.node_size
+    } else if table != 0 && g.n > 0 {
+        let last = l32(table + 4 * (g.n - 1));
+        last + mesh_size(&g, last)
+    } else {
+        walk_to(&g, g.n)
+    };
+    g
+}
+
+#[inline(always)]
+fn mesh_size(g: &Graph, at: u32) -> u32 {
+    8 + 12 * l32(at + 4) + if g.v2 { 4 } else { 0 }
+}
+
+#[inline(always)]
+fn walk_to(g: &Graph, i: u32) -> u32 {
+    let mut p = g.nodes;
+    let mut k = 0;
+    while k < i {
+        p += mesh_size(g, p);
+        k += 1;
+    }
+    p
+}
+
+#[inline(always)]
+fn node_at(g: &Graph, i: u32) -> u32 {
+    if !g.mesh {
+        g.nodes + i * g.node_size
+    } else if g.table != 0 {
+        l32(g.table + 4 * i)
+    } else {
+        walk_to(g, i)
+    }
+}
+
+#[inline(always)]
+fn floor(g: &Graph, i: u32) -> f64 {
+    lf32(node_at(g, i)) as f64
+}
+
+#[inline(always)]
+fn cell_of(g: &Graph, i: u32) -> (i32, i32) {
+    let at = node_at(g, i);
+    (li(at + 4), li(at + 8))
+}
+
+#[inline(always)]
+fn vertex_count(g: &Graph, i: u32) -> u32 {
+    if g.mesh {
+        l32(node_at(g, i) + 4)
+    } else {
+        4
+    }
+}
+
+#[inline(always)]
+fn vertex(g: &Graph, i: u32, j: u32) -> [f64; 3] {
+    let at = node_at(g, i);
+    if g.mesh {
+        let v = at + 8 + 12 * j;
+        return [lf32(v) as f64, lf32(v + 4) as f64, lf32(v + 8) as f64];
+    }
+    let c = g.cell;
+    let (x, z) = (li(at + 4) as f64, li(at + 8) as f64);
+    let y = lf32(at) as f64;
+    match j {
+        0 => [x * c, y, z * c],
+        1 => [(x + 1.0) * c, y, z * c],
+        2 => [(x + 1.0) * c, y, (z + 1.0) * c],
+        _ => [x * c, y, (z + 1.0) * c],
+    }
+}
+
+#[inline(always)]
+fn centre(g: &Graph, i: u32) -> [f64; 3] {
+    if !g.mesh {
+        let at = node_at(g, i);
+        let c = g.cell;
+        return [
+            (li(at + 4) as f64 + 0.5) * c,
+            lf32(at) as f64,
+            (li(at + 8) as f64 + 0.5) * c,
+        ];
+    }
+    let k = vertex_count(g, i);
+    let (mut x, mut z) = (0.0, 0.0);
+    let mut j = 0;
+    while j < k {
+        let v = vertex(g, i, j);
+        x += v[0];
+        z += v[2];
+        j += 1;
+    }
+    [x / k as f64, floor(g, i), z / k as f64]
+}
+
+#[inline(always)]
+fn link_a(g: &Graph, l: u32) -> u32 {
+    l32(g.links + g.link_size * l)
+}
+#[inline(always)]
+fn link_b(g: &Graph, l: u32) -> u32 {
+    l32(g.links + g.link_size * l + 4)
+}
+#[inline(always)]
+fn link_cost(g: &Graph, l: u32) -> f64 {
+    lf32(g.links + g.link_size * l + 8) as f64
+}
+#[inline(always)]
+fn link_kind(g: &Graph, l: u32) -> u32 {
+    if g.v2 {
+        l8(g.links + g.link_size * l + 16)
+    } else {
+        WALK
+    }
+}
+
+#[inline(always)]
+fn first_link(g: &Graph, a: u32, b: u32) -> u32 {
+    let (mut lo, mut hi) = (0, g.m);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let (x, y) = (link_a(g, mid), link_b(g, mid));
+        if x < a || (x == a && y < b) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+#[inline(always)]
+fn has_link(g: &Graph, a: u32, b: u32, kind: u32) -> bool {
+    let mut l = first_link(g, a, b);
+    while l < g.m && link_a(g, l) == a && link_b(g, l) == b {
+        if link_kind(g, l) == kind {
+            return true;
+        }
+        l += 1;
+    }
+    false
+}
+
+#[inline(always)]
+fn link_between(g: &Graph, a: u32, b: u32, kinds: u32, link_overlay: u32) -> i32 {
+    let mut l = first_link(g, a, b);
+    while l < g.m && link_a(g, l) == a && link_b(g, l) == b {
+        if followed(g, l, kinds, link_overlay) {
+            return l as i32;
+        }
+        l += 1;
+    }
+    -1
+}
+
+#[inline(always)]
+fn blocked(overlay: u32, i: u32) -> bool {
+    overlay != 0 && li(overlay + 4 * i) != 0
+}
+
+#[inline(always)]
+fn followed(g: &Graph, l: u32, kinds: u32, link_overlay: u32) -> bool {
+    let kind = link_kind(g, l);
+    if kinds & (1 << kind) == 0 {
+        return false;
+    }
+    kind != WALL || (link_overlay != 0 && li(link_overlay + 4 * l) != 0)
+}
+
+#[inline(always)]
+fn inside(g: &Graph, i: u32, x: f64, z: f64) -> bool {
+    let k = vertex_count(g, i);
+    let mut odd = false;
+    let mut j = 0;
+    while j < k {
+        let a = vertex(g, i, j);
+        let b = vertex(g, i, (j + 1) % k);
+        if (a[2] > z) != (b[2] > z) && x < a[0] + (z - a[2]) * (b[0] - a[0]) / (b[2] - a[2]) {
+            odd = !odd;
+        }
+        j += 1;
+    }
+    odd
+}
+
+#[inline(always)]
+fn gap_across(g: &Graph, i: u32, p: [f64; 3]) -> f64 {
+    if inside(g, i, p[0], p[2]) {
+        return 0.0;
+    }
+    let k = vertex_count(g, i);
+    let mut best = f64::INFINITY;
+    let mut j = 0;
+    while j < k {
+        let a = vertex(g, i, j);
+        let b = vertex(g, i, (j + 1) % k);
+        let (ex, ez, px, pz) = (b[0] - a[0], b[2] - a[2], p[0] - a[0], p[2] - a[2]);
+        let ee = ex * ex + ez * ez;
+        let t = if ee == 0.0 {
+            0.0
+        } else {
+            (px * ex + pz * ez) / ee
+        };
+        let t = if t < 0.0 {
+            0.0
+        } else if t > 1.0 {
+            1.0
+        } else {
+            t
+        };
+        let d = (px - t * ex) * (px - t * ex) + (pz - t * ez) * (pz - t * ez);
+        if d < best {
+            best = d;
+        }
+        j += 1;
+    }
+    best
+}
+
+#[inline(always)]
+fn cells_from(g: &Graph, x: i32, z: i32) -> u32 {
+    let (mut lo, mut hi) = (0, g.n);
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let (cx, cz) = cell_of(g, mid);
+        if cz < z || (cz == z && cx < x) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+#[inline(always)]
+fn under_better(g: &Graph, i: u32, p: [f64; 3], best: &mut (i32, f64, f64)) {
+    let up = abs(p[1] - floor(g, i));
+    if up > g.climb {
+        return;
+    }
+    let across = gap_across(g, i, p);
+    if across > g.radius * g.radius {
+        return;
+    }
+    let (b, ba, bu) = *best;
+    if b < 0 || across < ba || (across == ba && (up < bu || (up == bu && (i as i32) < b))) {
+        *best = (i as i32, across, up);
+    }
+}
+
+#[inline(always)]
+fn node_under(g: &Graph, p: [f64; 3]) -> i32 {
+    let mut best = (-1, 0.0, 0.0);
+    if g.mesh {
+        let mut i = 0;
+        while i < g.n {
+            under_better(g, i, p, &mut best);
+            i += 1;
+        }
+        return best.0;
+    }
+    let (c, r) = (g.cell, g.radius);
+    let (x0, x1) = (
+        ((p[0] - r) / c).floor() as i32,
+        ((p[0] + r) / c).floor() as i32,
+    );
+    let (z0, z1) = (
+        ((p[2] - r) / c).floor() as i32,
+        ((p[2] + r) / c).floor() as i32,
+    );
+    let mut z = z0;
+    while z <= z1 {
+        let mut i = cells_from(g, x0, z);
+        while i < g.n {
+            let (cx, cz) = cell_of(g, i);
+            if cz != z || cx > x1 {
+                break;
+            }
+            under_better(g, i, p, &mut best);
+            i += 1;
+        }
+        z += 1;
+    }
+    best.0
+}
+
+const Q_KINDS: u32 = 48;
+const Q_OVERLAY: u32 = 52;
+const Q_LINK_OVERLAY: u32 = 56;
+const Q_ROUTE: u32 = 60;
+const Q_CAP: u32 = 64;
+const Q_ASKED: u32 = 68;
+const Q_COST: u32 = 72;
+
+const S_GRAPH: u32 = 0;
+const S_N: u32 = 4;
+const S_M: u32 = 8;
+const S_STATUS: u32 = 12;
+const S_GOAL: u32 = 16;
+const S_HEAP: u32 = 20;
+const S_QUERY: u32 = 24;
+const S_ASKED: u32 = 28;
+const S_ARRAYS: u32 = 128;
+
+const IDLE: i32 = 0;
+const PENDING: i32 = 1;
+const FOUND: i32 = 2;
+const NONE: i32 = 3;
+const OFF: i32 = 4;
+
+struct Arrays {
+    first: u32,
+    table: u32,
+    cost: u32,
+    heap: u32,
+    parent: u32,
+    pos: u32,
+}
+
+#[inline(always)]
+fn arrays(s: u32, n: u32) -> Arrays {
+    let first = s + S_ARRAYS;
+    let table = first + 4 * (n + 1);
+    let cost = (table + 4 * n + 7) & !7;
+    let heap = cost + 8 * n;
+    let parent = heap + 16 * (n + 1);
+    let pos = parent + 4 * n;
+    Arrays {
+        first,
+        table,
+        cost,
+        heap,
+        parent,
+        pos,
+    }
+}
+
+#[inline(always)]
+fn open(s: u32, at: u32) -> (Graph, Arrays) {
+    let n = l32(at + 64);
+    let a = arrays(s, n);
+    if l32(s + S_GRAPH) == at && l32(s + S_N) == n && l32(s + S_M) == l32(at + 68) {
+        return (graph(at, a.table), a);
+    }
+    let mut g = graph(at, 0);
+    if g.mesh {
+        let mut p = g.nodes;
+        let mut i = 0;
+        while i < n {
+            s32(a.table + 4 * i, p);
+            p += mesh_size(&g, p);
+            i += 1;
+        }
+        g.table = a.table;
+    }
+    let mut i = 0;
+    let mut l = 0;
+    let mut r = g.links;
+    while l < g.m {
+        let x = l32(r);
+        while i <= x {
+            s32(a.first + 4 * i, l);
+            i += 1;
+        }
+        l += 1;
+        r += g.link_size;
+    }
+    while i <= n {
+        s32(a.first + 4 * i, g.m);
+        i += 1;
+    }
+    s32(s + S_GRAPH, at);
+    s32(s + S_N, n);
+    s32(s + S_M, g.m);
+    si(s + S_STATUS, IDLE);
+    (g, a)
+}
+
+#[inline(always)]
+fn place(a: &Arrays, k: u32, key: f64, node: u32) {
+    let e = a.heap + 16 * k;
+    sf(e, key);
+    s32(e + 8, node);
+    s32(a.pos + 4 * node, k);
+}
+
+#[inline(always)]
+fn rise(a: &Arrays, mut k: u32, key: f64, node: u32) {
+    while k > 0 {
+        let up = (k - 1) / 2;
+        let e = a.heap + 16 * up;
+        let uk = lf(e);
+        if key > uk || (key == uk && node > l32(e + 8)) {
+            break;
+        }
+        place(a, k, uk, l32(e + 8));
+        k = up;
+    }
+    place(a, k, key, node);
+}
+
+#[inline(always)]
+fn pop(a: &Arrays, size: u32) -> u32 {
+    let node = l32(a.heap + 8);
+    let last = a.heap + 16 * size;
+    let (key, moved) = (lf(last), l32(last + 8));
+    sf(last, f64::INFINITY);
+    if size > 0 {
+        let mut k = 0;
+        let mut c = 1;
+        while c < size {
+            let mut e = a.heap + 16 * c;
+            let (kl, kr) = (lf(e), lf(e + 16));
+            if kr < kl || (kr == kl && l32(e + 24) < l32(e + 8)) {
+                e += 16;
+                c += 1;
+            }
+            place(a, k, lf(e), l32(e + 8));
+            k = c;
+            c = 2 * c + 1;
+        }
+        rise(a, k, key, moved);
+    }
+    node
+}
+
+#[cfg(not(nav_heuristic_1_5))]
+const WEIGHT: f64 = 1.0;
+#[cfg(nav_heuristic_1_5)]
+const WEIGHT: f64 = 1.5;
+
+#[inline(always)]
+fn begin(s: u32, q: u32, g: &Graph, a: &Arrays) -> i32 {
+    s32(s + S_QUERY, q);
+    let mut k = 0;
+    while k < Q_ASKED {
+        s32(s + S_ASKED + k, l32(q + k));
+        k += 4;
+    }
+    s32(s + S_HEAP, 0);
+    let start = node_under(g, load3(q));
+    let goal = node_under(g, load3(q + 24));
+    si(s + S_GOAL, goal);
+    if start < 0 || goal < 0 {
+        return OFF;
+    }
+    let overlay = l32(q + Q_OVERLAY);
+    if blocked(overlay, start as u32) || blocked(overlay, goal as u32) {
+        return NONE;
+    }
+    unsafe { core::ptr::write_bytes(a.pos as usize as *mut u8, 0xFF, 4 * g.n as usize) };
+    let start = start as u32;
+    sf(a.cost + 8 * start, 0.0);
+    si(a.parent + 4 * start, -1);
+    place(
+        a,
+        0,
+        distance(centre(g, start), centre(g, goal as u32)) * WEIGHT,
+        start,
+    );
+    sf(a.heap + 16, f64::INFINITY);
+    s32(s + S_HEAP, 1);
+    PENDING
+}
+
+#[inline(always)]
+fn advance(s: u32, g: &Graph, a: &Arrays, budget: u32) -> i32 {
+    let goal = l32(s + S_GOAL);
+    let aim = centre(g, goal);
+    let kinds = l32(s + S_ASKED + Q_KINDS);
+    let overlay = l32(s + S_ASKED + Q_OVERLAY);
+    let link_overlay = l32(s + S_ASKED + Q_LINK_OVERLAY);
+    let mut size = l32(s + S_HEAP);
+    let mut spent = 0;
+    loop {
+        if size == 0 {
+            s32(s + S_HEAP, 0);
+            return NONE;
+        }
+        if budget > 0 && spent >= budget {
+            s32(s + S_HEAP, size);
+            return PENDING;
+        }
+        size -= 1;
+        let node = pop(a, size);
+        si(a.pos + 4 * node, -2);
+        spent += 1;
+        if node == goal {
+            s32(s + S_HEAP, size);
+            return FOUND;
+        }
+        let here = lf(a.cost + 8 * node);
+        let mut l = l32(a.first + 4 * node);
+        let end = l32(a.first + 4 * (node + 1));
+        let mut r = g.links + g.link_size * l;
+        while l < end {
+            let b = l32(r + 4);
+            let p = li(a.pos + 4 * b);
+            let kind = if g.v2 { l8(r + 16) } else { WALK };
+            if p != -2
+                && kinds & (1 << kind) != 0
+                && (kind != WALL || (link_overlay != 0 && li(link_overlay + 4 * l) != 0))
+                && !blocked(overlay, b)
+            {
+                let c = here + lf32(r + 8) as f64;
+                if p == -1 || c < lf(a.cost + 8 * b) {
+                    sf(a.cost + 8 * b, c);
+                    si(a.parent + 4 * b, node as i32);
+                    let key = c + distance(centre(g, b), aim) * WEIGHT;
+                    if p == -1 {
+                        size += 1;
+                        sf(a.heap + 16 * size, f64::INFINITY);
+                        rise(a, size - 1, key, b);
+                    } else {
+                        rise(a, p as u32, key, b);
+                    }
+                }
+            }
+            l += 1;
+            r += g.link_size;
+        }
+    }
+}
+
+#[cfg(not(nav_ignores_budget))]
+#[inline(always)]
+fn share(budget: u32) -> u32 {
+    budget
+}
+#[cfg(nav_ignores_budget)]
+#[inline(always)]
+fn share(_: u32) -> u32 {
+    0
+}
+
+#[inline(always)]
+fn asked_again(s: u32, q: u32) -> bool {
+    if l32(s + S_QUERY) != q {
+        return false;
+    }
+    let mut k = 0;
+    while k < Q_ASKED {
+        if l32(s + S_ASKED + k) != l32(q + k) {
+            return false;
+        }
+        k += 4;
+    }
+    true
+}
+
+#[inline(always)]
+fn found(s: u32, q: u32, a: &Arrays) -> i32 {
+    let goal = l32(s + S_GOAL);
+    sf(q + Q_COST, lf(a.cost + 8 * goal));
+    let mut count = 0;
+    let mut at = goal as i32;
+    while at >= 0 {
+        count += 1;
+        at = li(a.parent + 4 * at as u32);
+    }
+    if count > l32(q + Q_CAP) {
+        return -3;
+    }
+    let route = l32(q + Q_ROUTE);
+    let mut k = count;
+    at = goal as i32;
+    while at >= 0 {
+        k -= 1;
+        s32(route + 4 * k, at as u32);
+        at = li(a.parent + 4 * at as u32);
+    }
+    count as i32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn path(s: u32, graph_at: u32, q: u32, budget: u32) -> i32 {
+    let (g, a) = open(s, graph_at);
+    let mut status = li(s + S_STATUS);
+    if status == IDLE || !asked_again(s, q) {
+        status = begin(s, q, &g, &a);
+    }
+    if status == PENDING {
+        status = advance(s, &g, &a, share(budget));
+    }
+    si(s + S_STATUS, status);
+    match status {
+        FOUND => found(s, q, &a),
+        NONE => -1,
+        OFF => -2,
+        _ => 0,
+    }
+}
+
+#[inline(always)]
+fn nearest_on(route: u32, from: u32, count: u32, p: [f64; 3]) -> (u32, f64, f64) {
+    if count == 1 {
+        return (0, 0.0, distance(p, load3(route)));
+    }
+    let mut best = (from, 0.0, f64::INFINITY);
+    let mut j = from;
+    while j + 1 < count {
+        let a = load3(route + 24 * j);
+        let b = load3(route + 24 * (j + 1));
+        let e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+        let ee = e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+        let t = if ee > 0.0 {
+            ((p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1] + (p[2] - a[2]) * e[2]) / ee
+        } else {
+            0.0
+        };
+        let t = if t < 0.0 {
+            0.0
+        } else if t > 1.0 {
+            1.0
+        } else {
+            t
+        };
+        let d = distance(p, [a[0] + t * e[0], a[1] + t * e[1], a[2] + t * e[2]]);
+        if d < best.2 {
+            best = (j, t, d);
+        }
+        j += 1;
+    }
+    best
+}
+
+#[cfg(not(nav_follow_waits_for_arrival))]
+#[inline(always)]
+fn passed(route: u32, at: u32, count: u32, p: [f64; 3]) -> bool {
+    let (j, t, _) = nearest_on(route, at - 1, count, p);
+    j > at || (j == at && t > 0.0)
+}
+#[cfg(nav_follow_waits_for_arrival)]
+#[inline(always)]
+fn passed(_: u32, _: u32, _: u32, _: [f64; 3]) -> bool {
+    false
+}
+
+#[cfg(not(any(nav_follow_never_reports, nav_follow_to_next_waypoint)))]
+#[inline(always)]
+fn off_route(route: u32, at: u32, count: u32, p: [f64; 3], radius: f64) -> bool {
+    nearest_on(route, if at > 0 { at - 1 } else { 0 }, count, p).2 > 2.0 * radius
+}
+#[cfg(nav_follow_never_reports)]
+#[inline(always)]
+fn off_route(_: u32, _: u32, _: u32, _: [f64; 3], _: f64) -> bool {
+    false
+}
+#[cfg(nav_follow_to_next_waypoint)]
+#[inline(always)]
+fn off_route(route: u32, at: u32, _: u32, p: [f64; 3], radius: f64) -> bool {
+    distance(p, load3(route + 24 * at)) > 2.0 * radius
+}
+
+#[cfg(not(nav_follow_never_slows))]
+#[inline(always)]
+fn slowed(d: f64, arrival: f64) -> f64 {
+    if d < arrival {
+        d / arrival
+    } else {
+        1.0
+    }
+}
+#[cfg(nav_follow_never_slows)]
+#[inline(always)]
+fn slowed(_: f64, _: f64) -> f64 {
+    1.0
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn follow(route: u32, count: u32, unit: u32, out: u32) -> i32 {
+    let p = load3(unit);
+    let (speed, arrival, radius) = (lf(unit + 24), lf(unit + 32), lf(unit + 40));
+    if count == 0 {
+        store3(out, [0.0; 3]);
+        si(out + 24, 0);
+        si(out + 28, 0);
+        return 0;
+    }
+    let last = count - 1;
+    let next = li(unit + 48);
+    let low = if last > 0 { 1 } else { 0 };
+    let mut at = if next < low as i32 {
+        low
+    } else if next as u32 > last {
+        last
+    } else {
+        next as u32
+    };
+    while at < last
+        && (distance(p, load3(route + 24 * at)) <= arrival || passed(route, at, count, p))
+    {
+        at += 1;
+    }
+    let w = load3(route + 24 * at);
+    let d = distance(p, w);
+    let v = if d > 0.0 {
+        let k = speed * if at == last { slowed(d, arrival) } else { 1.0 } / d;
+        [(w[0] - p[0]) * k, (w[1] - p[1]) * k, (w[2] - p[2]) * k]
+    } else {
+        [0.0; 3]
+    };
+    store3(out, v);
+    si(out + 24, at as i32);
+    si(out + 28, off_route(route, at, count, p, radius) as i32);
+    at as i32
+}
+
+#[inline(always)]
+fn clip(g: &Graph, i: u32, p: [f64; 3], e: [f64; 3]) -> (f64, f64) {
+    let k = vertex_count(g, i);
+    let mut area = 0.0;
+    let mut j = 0;
+    while j < k {
+        let a = vertex(g, i, j);
+        let b = vertex(g, i, (j + 1) % k);
+        area += a[0] * b[2] - b[0] * a[2];
+        j += 1;
+    }
+    let turn = if area < 0.0 { -1.0 } else { 1.0 };
+    let (mut lo, mut hi) = (0.0f64, 1.0f64);
+    j = 0;
+    while j < k {
+        let a = vertex(g, i, j);
+        let b = vertex(g, i, (j + 1) % k);
+        let nx = -(b[2] - a[2]) * turn;
+        let nz = (b[0] - a[0]) * turn;
+        let num = nx * (p[0] - a[0]) + nz * (p[2] - a[2]);
+        let den = nx * e[0] + nz * e[2];
+        if den == 0.0 {
+            if num < 0.0 {
+                return (1.0, 0.0);
+            }
+        } else {
+            let t = -num / den;
+            if den > 0.0 {
+                if t > lo {
+                    lo = t;
+                }
+            } else if t < hi {
+                hi = t;
+            }
+        }
+        j += 1;
+    }
+    (lo, hi)
+}
+
+#[inline(always)]
+fn walkable(g: &Graph, i: u32, y: f64) -> bool {
+    abs(floor(g, i) - y) <= g.climb
+}
+
+#[inline(always)]
+fn reach(g: &Graph, p: [f64; 3], e: [f64; 3]) -> f64 {
+    let mut far = -1.0;
+    let mut grew = true;
+    while grew && far < 1.0 {
+        grew = false;
+        let from = if far < 0.0 { 0.0 } else { far };
+        let mut i = 0;
+        while i < g.n {
+            if walkable(g, i, p[1]) {
+                let (lo, hi) = clip(g, i, p, e);
+                if lo <= hi && lo <= from && hi >= from && hi > far {
+                    far = hi;
+                    grew = true;
+                }
+            }
+            i += 1;
+        }
+    }
+    far
+}
+
+#[cfg(not(nav_clamp_end_only))]
+#[inline(always)]
+fn reached(g: &Graph, p: [f64; 3], e: [f64; 3]) -> f64 {
+    reach(g, p, e)
+}
+#[cfg(nav_clamp_end_only)]
+#[inline(always)]
+fn reached(g: &Graph, p: [f64; 3], e: [f64; 3]) -> f64 {
+    let mut i = 0;
+    while i < g.n {
+        if walkable(g, i, p[1]) && inside(g, i, p[0] + e[0], p[2] + e[2]) {
+            return 1.0;
+        }
+        i += 1;
+    }
+    reach(g, p, e)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn clamp(
+    at: u32,
+    fx: f64,
+    fy: f64,
+    fz: f64,
+    tx: f64,
+    ty: f64,
+    tz: f64,
+    out: u32,
+) -> i32 {
+    let g = graph(at, 0);
+    let p = [fx, fy, fz];
+    let e = [tx - fx, ty - fy, tz - fz];
+    let far = reached(&g, p, e);
+    if far >= 1.0 {
+        store3(out, [tx, ty, tz]);
+        return 0;
+    }
+    if far < 0.0 {
+        store3(out, p);
+        return 1;
+    }
+    store3(out, [fx + far * e[0], fy + far * e[1], fz + far * e[2]]);
+    1
+}
+
+struct Ask {
+    g: Graph,
+    route: u32,
+    count: u32,
+    overlay: u32,
+    kinds: u32,
+    link_overlay: u32,
+    to: [f64; 3],
+}
+
+#[inline(always)]
+fn open_cell(k: &Ask, x: i32, z: i32, y: f64) -> i32 {
+    let g = &k.g;
+    let mut i = cells_from(g, x, z);
+    let mut best = (-1i32, 0.0);
+    while i < g.n {
+        let (cx, cz) = cell_of(g, i);
+        if cx != x || cz != z {
+            break;
+        }
+        let up = abs(floor(g, i) - y);
+        if !blocked(k.overlay, i) && up <= g.climb && (best.0 < 0 || up < best.1) {
+            best = (i as i32, up);
+        }
+        i += 1;
+    }
+    best.0
+}
+
+#[inline(always)]
+fn joined(k: &Ask, x0: i32, z0: i32, x1: i32, z1: i32, y: f64) -> bool {
+    let (p, q) = (open_cell(k, x0, z0, y), open_cell(k, x1, z1, y));
+    p >= 0
+        && q >= 0
+        && has_link(&k.g, p as u32, q as u32, WALK)
+        && has_link(&k.g, q as u32, p as u32, WALK)
+}
+
+#[inline(always)]
+fn run(k: &Ask, x: i32, z: i32, y: f64) -> (i32, i32) {
+    let (mut x0, mut x1) = (x, x + 1);
+    while joined(k, x0 - 1, z, x0, z, y) {
+        x0 -= 1;
+    }
+    while joined(k, x1 - 1, z, x1, z, y) {
+        x1 += 1;
+    }
+    (x0, x1)
+}
+
+#[inline(always)]
+fn rows_merge(k: &Ask, x0: i32, x1: i32, z: i32, z2: i32, y: f64) -> bool {
+    if open_cell(k, x0, z2, y) < 0 || run(k, x0, z2, y) != (x0, x1) {
+        return false;
+    }
+    let mut x = x0;
+    while x < x1 {
+        if !joined(k, x, z, x, z2, y) {
+            return false;
+        }
+        x += 1;
+    }
+    true
+}
+
+#[inline(always)]
+fn rect(k: &Ask, x: i32, z: i32, y: f64) -> [i32; 4] {
+    let (x0, x1) = run(k, x, z, y);
+    let (mut z0, mut z1) = (z, z + 1);
+    while rows_merge(k, x0, x1, z0, z0 - 1, y) {
+        z0 -= 1;
+    }
+    while rows_merge(k, x0, x1, z1 - 1, z1, y) {
+        z1 += 1;
+    }
+    [x0, x1, z0, z1]
+}
+
+#[inline(always)]
+fn holds(r: [i32; 4], x: i32, z: i32) -> bool {
+    x >= r[0] && x < r[1] && z >= r[2] && z < r[3]
+}
+
+#[inline(always)]
+fn cross2(ux: f64, uz: f64, vx: f64, vz: f64) -> f64 {
+    ux * vz - uz * vx
+}
+
+type Portal = ([f64; 3], [f64; 3]);
+
+#[inline(always)]
+fn shrunk(d: (f64, f64), p: [f64; 3], q: [f64; 3], radius: f64) -> Portal {
+    let mx = (p[0] + q[0]) / 2.0;
+    let mz = (p[2] + q[2]) / 2.0;
+    let (l, r) = if cross2(d.0, d.1, p[0] - mx, p[2] - mz) > 0.0 {
+        (p, q)
+    } else {
+        (q, p)
+    };
+    let (ex, ey, ez) = (r[0] - l[0], r[1] - l[1], r[2] - l[2]);
+    let len = (ex * ex + ez * ez).sqrt();
+    if len > 2.0 * radius {
+        let t = radius / len;
+        (
+            [l[0] + ex * t, l[1] + ey * t, l[2] + ez * t],
+            [r[0] - ex * t, r[1] - ey * t, r[2] - ez * t],
+        )
+    } else {
+        let m = [
+            (l[0] + r[0]) / 2.0,
+            (l[1] + r[1]) / 2.0,
+            (l[2] + r[2]) / 2.0,
+        ];
+        (m, m)
+    }
+}
+
+#[inline(always)]
+fn mesh_portal(g: &Graph, from: u32, to: u32) -> Portal {
+    let (ka, kb) = (vertex_count(g, from), vertex_count(g, to));
+    let mut best = (0.0, [0.0; 3], [0.0; 3]);
+    let mut i = 0;
+    while i < ka {
+        let p = vertex(g, from, i);
+        let q = vertex(g, from, (i + 1) % ka);
+        let (ex, ez) = (q[0] - p[0], q[2] - p[2]);
+        let ee = ex * ex + ez * ez;
+        let mut j = 0;
+        while ee > 0.0 && j < kb {
+            let u = vertex(g, to, j);
+            let v = vertex(g, to, (j + 1) % kb);
+            let scale = ee.sqrt() * 1e-6;
+            if abs(cross2(ex, ez, u[0] - p[0], u[2] - p[2])) <= scale
+                && abs(cross2(ex, ez, v[0] - p[0], v[2] - p[2])) <= scale
+            {
+                let tu = ((u[0] - p[0]) * ex + (u[2] - p[2]) * ez) / ee;
+                let tv = ((v[0] - p[0]) * ex + (v[2] - p[2]) * ez) / ee;
+                let (lo, hi) = if tu < tv { (tu, tv) } else { (tv, tu) };
+                let (lo, hi) = (
+                    if lo < 0.0 { 0.0 } else { lo },
+                    if hi > 1.0 { 1.0 } else { hi },
+                );
+                if hi - lo > best.0 {
+                    let y = floor(g, to);
+                    best = (
+                        hi - lo,
+                        [p[0] + ex * lo, y, p[2] + ez * lo],
+                        [p[0] + ex * hi, y, p[2] + ez * hi],
+                    );
+                }
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    let (ca, cb) = (centre(g, from), centre(g, to));
+    if best.0 > 0.0 {
+        shrunk((cb[0] - ca[0], cb[2] - ca[2]), best.1, best.2, g.radius)
+    } else {
+        (cb, cb)
+    }
+}
+
+#[inline(always)]
+fn diagonal_via(k: &Ask, p: u32, q: u32, from: (i32, i32), to: (i32, i32), y: f64) -> i32 {
+    let mut t = 0;
+    while t < 2 {
+        let (x, z) = if t == 0 {
+            (to.0, from.1)
+        } else {
+            (from.0, to.1)
+        };
+        let c = open_cell(k, x, z, y);
+        if c >= 0 && has_link(&k.g, p, c as u32, WALK) && has_link(&k.g, c as u32, q, WALK) {
+            return c;
+        }
+        t += 1;
+    }
+    -1
+}
+
+#[derive(Clone, Copy)]
+struct Portals {
+    i: u32,
+    j: u32,
+    len: u32,
+    first: Portal,
+    second: Portal,
+    cur: [i32; 4],
+    ended: u32,
+}
+
+impl Portals {
+    #[inline(always)]
+    fn new(k: &Ask) -> Portals {
+        let cur = if k.g.mesh || k.count == 0 {
+            [0; 4]
+        } else {
+            let first = l32(k.route);
+            let (x, z) = cell_of(&k.g, first);
+            rect(k, x, z, floor(&k.g, first))
+        };
+        Portals {
+            i: 0,
+            j: 0,
+            len: 0,
+            first: ([0.0; 3], [0.0; 3]),
+            second: ([0.0; 3], [0.0; 3]),
+            cur,
+            ended: 0,
+        }
+    }
+
+    #[inline(always)]
+    fn put(&mut self, p: Portal) {
+        if self.len == 0 {
+            self.first = p;
+        } else {
+            self.second = p;
+        }
+        self.len += 1;
+    }
+
+    #[inline(always)]
+    fn grid_step(&mut self, k: &Ask, from: (i32, i32), to: (i32, i32), y: f64) {
+        if holds(self.cur, to.0, to.1) {
+            return;
+        }
+        let (cur, next) = (self.cur, rect(k, to.0, to.1, y));
+        let c = k.g.cell;
+        let (dx, dz) = (to.0 - from.0, to.1 - from.1);
+        let (p, q) = if dz != 0 {
+            let (o0, o1) = (
+                if cur[0] > next[0] { cur[0] } else { next[0] },
+                if cur[1] < next[1] { cur[1] } else { next[1] },
+            );
+            let (mut lo, mut hi) = (from.0, from.0 + 1);
+            while lo > o0 && joined(k, lo - 1, from.1, lo - 1, to.1, y) {
+                lo -= 1;
+            }
+            while hi < o1 && joined(k, hi, from.1, hi, to.1, y) {
+                hi += 1;
+            }
+            let line = (if dz > 0 { to.1 } else { from.1 }) as f64 * c;
+            ([lo as f64 * c, y, line], [hi as f64 * c, y, line])
+        } else {
+            let (o0, o1) = (
+                if cur[2] > next[2] { cur[2] } else { next[2] },
+                if cur[3] < next[3] { cur[3] } else { next[3] },
+            );
+            let (mut lo, mut hi) = (from.1, from.1 + 1);
+            while lo > o0 && joined(k, from.0, lo - 1, to.0, lo - 1, y) {
+                lo -= 1;
+            }
+            while hi < o1 && joined(k, from.0, hi, to.0, hi, y) {
+                hi += 1;
+            }
+            let line = (if dx > 0 { to.0 } else { from.0 }) as f64 * c;
+            ([line, y, lo as f64 * c], [line, y, hi as f64 * c])
+        };
+        self.cur = next;
+        self.put(shrunk((dx as f64, dz as f64), p, q, k.g.radius));
+    }
+
+    #[inline(always)]
+    fn fill(&mut self, k: &Ask) {
+        let g = &k.g;
+        let p = l32(k.route + 4 * self.i);
+        let q = l32(k.route + 4 * (self.i + 1));
+        let l = link_between(g, p, q, k.kinds, k.link_overlay);
+        if l < 0 || link_kind(g, l as u32) != WALK {
+            let (fp, fq) = (centre(g, p), centre(g, q));
+            self.put((fp, fp));
+            self.put((fq, fq));
+            if !g.mesh {
+                let (x, z) = cell_of(g, q);
+                self.cur = rect(k, x, z, floor(g, q));
+            }
+        } else if g.mesh {
+            self.put(mesh_portal(g, p, q));
+        } else {
+            let (cp, cq) = (cell_of(g, p), cell_of(g, q));
+            let y = floor(g, q);
+            if cp.0 != cq.0 && cp.1 != cq.1 {
+                let via = diagonal_via(k, p, q, cp, cq, y);
+                if via >= 0 {
+                    let cv = cell_of(g, via as u32);
+                    self.grid_step(k, cp, cv, floor(g, via as u32));
+                    self.grid_step(k, cv, cq, y);
+                } else {
+                    let c = g.cell;
+                    let corner = [
+                        (if cq.0 > cp.0 { cq.0 } else { cp.0 }) as f64 * c,
+                        y,
+                        (if cq.1 > cp.1 { cq.1 } else { cp.1 }) as f64 * c,
+                    ];
+                    self.put((corner, corner));
+                    self.cur = rect(k, cq.0, cq.1, y);
+                }
+            } else {
+                self.grid_step(k, cp, cq, y);
+            }
+        }
+    }
+
+    #[inline(always)]
+    fn next(&mut self, k: &Ask) -> Option<Portal> {
+        loop {
+            if self.j < self.len {
+                self.j += 1;
+                return Some(if self.j == 1 { self.first } else { self.second });
+            }
+            if self.i + 1 < k.count {
+                self.len = 0;
+                self.j = 0;
+                self.fill(k);
+                self.i += 1;
+                continue;
+            }
+            if self.ended != 0 {
+                return None;
+            }
+            self.ended = 1;
+            return Some((k.to, k.to));
+        }
+    }
+}
+
+#[inline(always)]
+fn triarea2(a: [f64; 3], b: [f64; 3], c: [f64; 3]) -> f64 {
+    let (ax, az) = (b[0] - a[0], b[2] - a[2]);
+    let (bx, bz) = (c[0] - a[0], c[2] - a[2]);
+    bx * az - ax * bz
+}
+
+#[inline(always)]
+fn same(a: [f64; 3], b: [f64; 3]) -> bool {
+    a[0] == b[0] && a[2] == b[2]
+}
+
+struct Ways {
+    at: u32,
+    count: u32,
+    cap: u32,
+    over: bool,
+}
+
+impl Ways {
+    #[inline(always)]
+    fn push(&mut self, p: [f64; 3]) {
+        if self.count > 0 && same(load3(self.at + 24 * (self.count - 1)), p) {
+            return;
+        }
+        if self.count >= self.cap {
+            self.over = true;
+            return;
+        }
+        store3(self.at + 24 * self.count, p);
+        self.count += 1;
+    }
+}
+
+#[cfg(not(nav_funnel_skips_corner))]
+#[inline(always)]
+fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
+    let mut gen = Portals::new(k);
+    let mut apex = from;
+    let (mut left, mut right) = (apex, apex);
+    let (mut at_left, mut at_right) = (gen, gen);
+    w.push(apex);
+    while let Some((l, r)) = gen.next(k) {
+        if triarea2(apex, right, r) <= 0.0 {
+            if same(apex, right) || triarea2(apex, left, r) > 0.0 {
+                right = r;
+                at_right = gen;
+            } else {
+                w.push(left);
+                apex = left;
+                right = apex;
+                gen = at_left;
+                at_right = at_left;
+                continue;
+            }
+        }
+        if triarea2(apex, left, l) >= 0.0 {
+            if same(apex, left) || triarea2(apex, right, l) < 0.0 {
+                left = l;
+                at_left = gen;
+            } else {
+                w.push(right);
+                apex = right;
+                left = apex;
+                gen = at_right;
+                at_left = at_right;
+                continue;
+            }
+        }
+    }
+    w.push(k.to);
+}
+#[cfg(nav_funnel_skips_corner)]
+#[inline(always)]
+fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
+    w.push(from);
+    w.push(k.to);
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn funnel(graph_at: u32, q: u32, count: u32, out: u32, cap: u32) -> i32 {
+    let k = Ask {
+        g: graph(graph_at, 0),
+        route: l32(q + Q_ROUTE),
+        count,
+        overlay: l32(q + Q_OVERLAY),
+        kinds: l32(q + Q_KINDS),
+        link_overlay: l32(q + Q_LINK_OVERLAY),
+        to: load3(q + 24),
+    };
+    let mut w = Ways {
+        at: out,
+        count: 0,
+        cap,
+        over: false,
+    };
+    pull(&k, load3(q), &mut w);
+    if w.over {
+        -3
+    } else {
+        w.count as i32
+    }
+}
