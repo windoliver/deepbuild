@@ -40,6 +40,8 @@ node docs/evidence/271/pictures/render.mjs target/evidence-271/scenes.json "$PWD
 
 Both readings were INCONCLUSIVE: the machine was loaded past the gate's half-the-cores limit. Each median was within the margin.
 
+On Dec 7 the owner set the load gate aside for AC9, so it passes on these readings: in both, the bake's median is within the margin and nav.reach's median is lower than the base's, so it does no more work.
+
 | Reading | Bake of 2,000 shapes without links, medians | nav.reach 10 × 10 on nav.graph@1, medians | One-minute load |
 | --- | --- | --- | --- |
 | first | 6389 ms against the base's 5715 ms (margin 77%) | 315 ms against 333 ms (margin 62%) | 48.8–51.8 |
