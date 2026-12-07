@@ -1,8 +1,7 @@
-// The Node-API addon benchmarks/thread-reader.mjs loads (#1554), whose threadInstructions() is the benchmarks' reader of
-// one thread beside process-reader.mjs's of a whole process; it reads null, never 0, where this can't be built or
-// loaded (off macOS, no cc or no Node headers beside the node that runs it). read() gives the calling thread's instructions retired so far,
-// kernel work included, from macOS's thread_selfcounts, or 0 where the call is missing or fails. The call isn't in the
-// SDK headers, so it is looked up at run time. Type 1 is THSC_CPI: instructions, then cycles.
+// The Node-API addon benchmarks/thread-reader.mjs loads (#1554). Its read() gives the calling thread's instructions
+// retired so far, kernel work included, from macOS's thread_selfcounts, or 0 where the call is missing or fails;
+// threadInstructions() reads that 0, and an addon that can't be built or loaded, as null, never a count. The call
+// isn't in the SDK headers, so it is looked up at run time. Type 1 is THSC_CPI: instructions, then cycles.
 #include <dlfcn.h>
 #include <node_api.h>
 #include <stdint.h>
