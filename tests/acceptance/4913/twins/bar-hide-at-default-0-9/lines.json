@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas-scene3d/src/bars.rs": [
+    {
+      "find": ["            number(\"hide_at\", \"\", HIDE_AT, 0.5),"],
+      "wrong": ["            number(\"hide_at\", \"\", 0.9, 0.5),"]
+    }
+  ]
+}

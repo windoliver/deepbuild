@@ -106,3 +106,41 @@ Error: Invariant WindowedScrubEqualsWhole is violated.
 ## HostMemoryAndSoakBounds.unbounded-map.cfg
 Error: Invariant BoundedSoakMaps is violated.
 456 states generated, 326 distinct states found, 146 states left on queue.
+
+# TLC on AppListAndEventFoldCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools Version 2.19.
+# Each model ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -deadlock -workers 1 -config <cfg> <tla>, from the model's folder
+
+## AppListAndEventFoldCost.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-06 21:30:25.
+Model checking completed. No error has been found.
+12807 states generated, 3504 distinct states found, 0 states left on queue.
+
+## planted/AppListAndEventFoldCostRebuild.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-06 21:30:26.
+Error: Invariant NoReverseEventScanPerRow is violated.
+/\ rowsRebuiltPerEvent = 1000
+/\ eventsScannedPerRow = 256
+4 states generated, 4 distinct states found, 2 states left on queue.
+
+# TLC on DirtyAndLayoutCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> DirtyAndLayoutCost.tla
+
+## DirtyAndLayoutCost.cfg
+Model checking completed. No error has been found.
+46351 states generated, 27613 distinct states found, 0 states left on queue.
+
+## DirtyAndLayoutCost.full-diff.cfg
+Error: Invariant DirtyDiffIsODirty is violated.
+80 states generated, 77 distinct states found, 71 states left on queue.
+
+## DirtyAndLayoutCost.fresh-tree.cfg
+Error: Invariant LayoutIsRetained is violated.
+78 states generated, 78 distinct states found, 73 states left on queue.
+
+## DirtyAndLayoutCost.clone-items.cfg
+Error: Invariant ZeroFullMapClones is violated.
+78 states generated, 78 distinct states found, 73 states left on queue.
+
+## DirtyAndLayoutCost.skip-text.cfg
+Error: Invariant RetainedMatchesFresh is violated.
+363 states generated, 322 distinct states found, 254 states left on queue.

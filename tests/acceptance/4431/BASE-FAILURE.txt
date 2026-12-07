@@ -1,0 +1,35 @@
+Base commit: 2787cb642b3f55a39f4645175727422ecc9b3b4a (origin/main, detached)
+Worktree at the base holding only these test files and the [[test]] acceptance_4431 entry in crates/deep-app/Cargo.toml.
+Machine: macOS 27.2 arm64, Mac17,10, 18 cores, rustc via /opt/homebrew/opt/rustup/bin, vitest from the main checkout's
+installed node_modules, linked for the run; CARGO_TARGET_DIR the worktree's own target/ (cold).
+
+No test in this folder ran at the base: neither run got a test grant. This file records no test result.
+
+== 1. The whole folder
+Command: node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --config <scratch config: root
+tests/acceptance/4431, tests/vitest-setup.ts, no file parallelism>
+Started 2026-12-07T01:50:40Z, one-minute load { 54.58 55.90 47.13 }; ended about 02:51Z, load then { 214.28 142.13 100.07 }.
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+[exited with code 3]
+
+== 2. model.test.ts alone (no cargo build), one more try
+Command: node scripts/throttle.mjs test --wait 15 -- node node_modules/vitest/vitest.mjs run --config <same> model.test.ts
+Started about 05:20Z; at 05:31:49Z load { 23.31 48.96 71.21 }.
+
+INCONCLUSIVE no grant: no test grant came within 15 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+[exited with code 3]
+
+== What the base holds, read without running (ls and grep at the base)
+- AC1: formal/tla-perf/AppListAndEventFoldCost.tla, .cfg and formal/tla-perf/planted/AppListAndEventFoldCostRebuild.*
+  don't exist, so model.test.ts's three tests fail on their existsSync checks (the planted one before TLC runs).
+- AC2: crates/deep-app has no list::RowDelta, list::patch, list::patched, list::take_rows_rebuilt or
+  record::take_events_scanned, so app/events.rs doesn't compile and every test in events.test.ts and budget.test.ts
+  fails on the cargo build, the planted twins included (they can't be shown failing at the base). The plants
+  list-rebuilds-every-row and rows-scan-events are named nowhere in crates/.
+- AC3: hover-redraws-every-row is named nowhere in crates/, so at the base its planted journey is the shipped one;
+  animates-unchanged exists (crates/deep-app/src/views.rs). Whether the shipped hover already holds <= 2 row views per
+  frame with 0 unchanged-pixel frames at the base is unknown: the journey didn't run.
+- AC4: no file here; not run.

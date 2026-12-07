@@ -282,3 +282,11 @@ path = "../../tests/acceptance/2135/app/later.rs"
 [[test]]
 name = "acceptance_4416_arming"
 path = "../../tests/acceptance/4416/arming.rs"
+
+# Issue #4431: a 1,000-row session and inbox list fed 1,000 hub events at 200 a second, each event's fold and list patch
+# timed and counted, written blind in tests/acceptance/4431; events.test.ts and budget.test.ts run it. It prints one
+# report, so no libtest harness.
+[[test]]
+name = "acceptance_4431"
+path = "../../tests/acceptance/4431/app/events.rs"
+harness = false

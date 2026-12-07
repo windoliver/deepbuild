@@ -495,7 +495,6 @@ fn draw(
     let cpu = began.elapsed().as_secs_f64() * 1e3;
     device.queue.submit([encoder.finish()]);
     memory::drain(device);
-    timer.resolve_after(device);
     Ok((cpu, timer.read(device)))
 }
 
@@ -685,12 +684,13 @@ fn play(
                     let mut reversed = false;
                     let mut passes = Vec::with_capacity(marks.len());
                     for (i, ((item, name), m)) in marks.into_iter().zip(&timer.marks).enumerate() {
-                        reversed |= m.ticks[1] < m.ticks[0];
+                        reversed |= m.missing();
                         intervals[i] = [
                             m.ticks[0] as f64 * period / 1e6,
                             m.ticks[1] as f64 * period / 1e6,
                         ];
-                        let own = timer.timed().then(|| intervals[i][1] - intervals[i][0]);
+                        let own = (timer.timed() && !m.missing())
+                            .then(|| intervals[i][1] - intervals[i][0]);
                         passes.push((item, name, own));
                     }
                     let covered = if alone {

@@ -1,0 +1,52 @@
+Run of tests/acceptance/1482-redraft-4382-hover at the base 8a0374cf7 ("Merge pull request #5029 ..."), worktree clean
+but for this folder.
+
+Machine: Mac17,10 (Apple M5 Max, 18 cores), macOS 27.2, one-minute load average about 5. Counts only; no timing is
+judged here.
+Built: npm ci; npm run build --workspaces (contracts, evidence and record first, which the workspace order needs);
+  CARGO_TARGET_DIR=<this worktree>/target node scripts/throttle.mjs build --wait 30 -- node packages/cli/dist/main.js
+  lease -- cargo build --locked -p deep-replica --bin deep-drive --features env-plants (3 min 01 s).
+Command: CARGO_TARGET_DIR=<this worktree>/target node scripts/throttle.mjs test --wait 30 -- node
+  node_modules/vitest/vitest.mjs run --root tests/acceptance/1482-redraft-4382-hover --no-file-parallelism
+  --testTimeout=600000 --silent=false --reporter=verbose
+
+Result: 3 passed, 1 failed, in 17.6 s.
+
+- FAIL, expected at the base: hover.test.ts "AC5 on the shipped app each pointer move repaints only the row left and the
+  row entered, and each drawn frame names the view whose notify drew it". #4382 criterion 3 doesn't hold at the base:
+  each of the 200 moves repaints 7 views (Shell, regions::Regions, deepbuild/sidebar, two RowViews, said::Region,
+  commands::Palette). This is the program the redraft is written for; the test passes once a move repaints only the
+  two rows. Its other two checks (each drawn frame names its notified view; judgeHover finds nothing) aren't reached
+  at the base, since the two-row check fails first.
+- PASS at the base: counts.test.ts "AC11 wheeling down the list and a row's title changing build rows in their frames,
+  the same rows and elements at 10,000 rows as at 1,000, and no frame builds more rows than the window shows". Each
+  wheel step draws two frames that each build 23 or 24 rows, with 23 or 24 rows shown; the counts are equal at both
+  lengths. The base already builds only the rows in view when the list is built.
+- The two twins pass at the base: TWINS-RUN.txt.
+
+Vitest output, home folders as ~:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/deepbuild-issue-4382-3c59e8/agent-ab44cea4b89fa4717/tests/acceptance/1482-redraft-4382-hover
+stdout | hover.test.ts > ... > AC5 on the shipped app each pointer move repaints only the row left and the row entered, and each drawn frame names the view whose notify drew it
+AC5 clean hover: 200 of 200 moves repaint beyond two rows; first: step 3 repainted 7 views, not the row left and the row entered: deep_app::views::Shell, deep_app::views::regions::Regions, deepbuild/sidebar, deep_app::views::RowView, deep_app::views::RowView, deep_app::said::Region, deep_app::commands::Palette; step 3 repainted deep_app::views::Shell, which is no row inside deepbuild/sidebar
+ × hover.test.ts > ... > AC5 on the shipped app each pointer move repaints only the row left and the row entered, and each drawn frame names the view whose notify drew it 7277ms
+   → each move repaints two row views inside the list and nothing else: expected [ …(5) ] to deeply equal []
+stdout | hover.test.ts > ... > AC5 a reader that only counts repainted views tells the root-notify plant apart by a count alone, naming no view, so it fails AC5's test where the judge names the root view
+AC5 the counting reader on the planted run: PASS:
+ ✓ hover.test.ts > ... > AC5 a reader that only counts repainted views tells the root-notify plant apart by a count alone, naming no view, so it fails AC5's test where the judge names the root view 4867ms
+stdout | counts.test.ts > ... > AC11 wheeling down the list and a row's title changing build rows in their frames, the same rows and elements at 10,000 rows as at 1,000, and no frame builds more rows than the window shows
+AC11 rows built at 1,000: [{"what":"wheel 1 down the list","rows":23,"elements":303},{"what":"wheel 1 down the list","rows":23,"elements":72},{"what":"wheel 2 down the list","rows":24,"elements":312},{"what":"wheel 2 down the list","rows":24,"elements":70},{"what":"wheel 3 down the list","rows":24,"elements":312},{"what":"wheel 3 down the list","rows":24,"elements":70},{"what":"wheel 4 down the list","rows":24,"elements":312},{"what":"wheel 4 down the list","rows":24,"elements":70}]; rows shown 23, 24, 24, 24, 24, 24, 24
+ ✓ counts.test.ts > ... > AC11 wheeling down the list and a row's title changing build rows in their frames, the same rows and elements at 10,000 rows as at 1,000, and no frame builds more rows than the window shows 4643ms
+stdout | counts.test.ts > ... > AC11 a planted list that builds a row out of view fails on wheeling down the list and a title changing, naming the count
+AC11 planted: wheel 1 down the list: frame 32 (step 3) built 24 rows; 23 are on screen; wheel 1 down the list: frame 33 (step 3) built 24 rows; 23 are on screen
+ ✓ counts.test.ts > ... > AC11 a planted list that builds a row out of view fails on wheeling down the list and a title changing, naming the count 460ms
+ FAIL  hover.test.ts > ... > AC5 on the shipped app each pointer move repaints only the row left and the row entered, and each drawn frame names the view whose notify drew it
+AssertionError: each move repaints two row views inside the list and nothing else: expected [ …(5) ] to deeply equal []
++   "step 3 repainted 7 views, not the row left and the row entered: deep_app::views::Shell, deep_app::views::regions::Regions, deepbuild/sidebar, deep_app::views::RowView, deep_app::views::RowView, deep_app::said::Region, deep_app::commands::Palette",
++   "step 3 repainted deep_app::views::Shell, which is no row inside deepbuild/sidebar",
++   "step 3 repainted deep_app::views::regions::Regions, which is no row inside deepbuild/sidebar",
++   "step 3 repainted deepbuild/sidebar, which is no row inside deepbuild/sidebar",
++   "step 3 repainted deep_app::said::Region, which is no row inside deepbuild/sidebar",
+ Test Files  1 failed | 1 passed (2)
+      Tests  1 failed | 3 passed (4)
+   Duration  17.63s (tests 99%, import 1%)
