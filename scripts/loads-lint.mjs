@@ -1,4 +1,4 @@
-// The loads lint (#1830): since #1555 scripts/benchmark.mjs's judgeLimit reads INCONCLUSIVE when a call gives no
+// The loads lint (#1830): from #1555 until #4609 scripts/benchmark.mjs's judgeLimit read INCONCLUSIVE when a call gave no
 // `loads`, the one-minute load at each run's start and end, so a timing suite that leaves them out reads INCONCLUSIVE on
 // every machine. Under tests/acceptance and benchmarks/ (whose judges call it too, #2870), each call of judgeLimit with an
 // object argument (by name, through a module, through a variable holding it, or inside a string of code a suite runs in a
@@ -177,7 +177,8 @@ if (findings.length) {
     undefined: (name, line) => `${name}:${line}: judgeLimit gives no loads` };
   for (const [name, line, kind, to] of findings) console.log(`FAIL loads: ${said[kind](name, line, to)}`);
   if (findings.some(([, , kind]) => kind === 'no-idle' || kind === 'lower')) console.log(`  Fix: since #4609 a run counts as loaded by its idle cores: pass idle, one reading per run in thousandths of a core, as scripts/benchmark.mjs idleMark and idleSince give them over the run; ${UNREAD}'s counts only fall, each as its suite's blind redraft (#4688) gives idle.`);
-  if (findings.some(([, , kind]) => kind !== 'no-idle' && kind !== 'lower')) console.log("  Fix: its verdict reads INCONCLUSIVE on every machine. Pass idle, one reading per run in thousandths of a core, as scripts/benchmark.mjs idleMark and idleSince give them over the run (#4609, #4854); a frozen suite takes a blind redraft that does, named in scripts/lanes.mjs redrafted (#1830).");
+  if (findings.some(([, , kind]) => kind === undefined)) console.log("  Fix: its verdict reads INCONCLUSIVE on every machine. Pass idle, one reading per run in thousandths of a core, as scripts/benchmark.mjs idleMark and idleSince give them over the run (#4609, #4854); a frozen suite takes a blind redraft that does, named in scripts/lanes.mjs redrafted (#1830).");
+  if (findings.some(([, , kind]) => kind === 'made-up')) console.log("  Fix: its verdict reads INCONCLUSIVE on every machine. Read os.loadavg()[0] at each run's start and end and give them as loadStart and loadEnd; a frozen suite takes a blind redraft that does, named in scripts/lanes.mjs redrafted (#1830).");
   process.exit(1);
 }
 console.log('PASS loads');
