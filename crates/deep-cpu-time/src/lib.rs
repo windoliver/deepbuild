@@ -45,13 +45,13 @@ pub fn thread_instructions() -> Option<u64> {
     use std::sync::OnceLock;
     type SelfCounts = unsafe extern "C" fn(i32, *mut c_void, usize) -> i32;
     extern "C" {
-        fn dlsym(handle: *mut c_void, symbol: *const u8) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, symbol: *const std::ffi::c_char) -> *mut c_void;
     }
     const RTLD_DEFAULT: isize = -2;
     const THSC_CPI: i32 = 1;
     static CALL: OnceLock<Option<SelfCounts>> = OnceLock::new();
     let call = (*CALL.get_or_init(|| {
-        let found = unsafe { dlsym(RTLD_DEFAULT as *mut c_void, b"thread_selfcounts\0".as_ptr()) };
+        let found = unsafe { dlsym(RTLD_DEFAULT as *mut c_void, c"thread_selfcounts".as_ptr()) };
         (!found.is_null()).then(|| unsafe { std::mem::transmute::<*mut c_void, SelfCounts>(found) })
     }))?;
     let mut counts = [0u64; 2];
