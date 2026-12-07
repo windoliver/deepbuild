@@ -26,6 +26,7 @@ pub mod seam;
 #[cfg(target_os = "linux")]
 pub mod software;
 pub mod spans;
+pub mod stamps;
 pub mod structural;
 pub mod surface;
 pub mod upload;

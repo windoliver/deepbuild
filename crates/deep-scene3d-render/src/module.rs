@@ -11,6 +11,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::FORMAT;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -46,9 +47,9 @@ pub fn timed(
 
 pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
     let mut t = lock(timer);
-    let mut encoder = device.device.create_command_encoder(&Default::default());
-    t.resolve_queries(&mut encoder);
-    device.queue.submit([encoder.finish()]);
+    resolve_after_passes(&device.device, &device.queue, label, |encoder| {
+        t.resolve_queries(encoder)
+    });
     t.end_frame().ok()?;
     deep_gpu::wait::poll(&device.device, label).ok()?;
     let results = t.process_finished_frame(device.queue.get_timestamp_period())?;

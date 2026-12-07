@@ -11,6 +11,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
 use deep_gpu::device::Backend;
 use deep_gpu::encode::Pool;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::status::{self, SharedStage, Stage};
@@ -977,9 +978,10 @@ pub fn draw_on(
             // The frame's GPU time, as its passes' timestamp queries measured it.
             let timing = profiler2.as_ref().map(|p| {
                 let mut p = lock(p);
-                let mut enc = device.device.create_command_encoder(&Default::default());
-                p.resolve_queries(&mut enc);
-                device.queue.submit([enc.finish()]);
+                let wait = "session3::draw_on";
+                resolve_after_passes(&device.device, &device.queue, wait, |enc| {
+                    p.resolve_queries(enc)
+                });
                 let _ = p.end_frame();
                 let _ = deep_gpu::wait::poll(&device.device, "session3::draw_on");
                 p.process_finished_frame(device.queue.get_timestamp_period())
