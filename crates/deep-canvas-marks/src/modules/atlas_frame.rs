@@ -1,0 +1,98 @@
+use std::sync::Arc;
+
+use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
+use deep_canvas::schedule::{OpError, Val, View};
+use serde_json::{Map, Value};
+
+use super::refused;
+
+pub(super) fn atlas_frame(v: &mut View<'_>) -> Result<(), OpError> {
+    let t = v.t()?;
+    let id = v.id().unwrap_or_default();
+    let doc = v.document()?;
+    let empty = Map::new();
+    let doc = doc.as_object().unwrap_or(&empty);
+    let items = doc
+        .get("items")
+        .and_then(Value::as_object)
+        .unwrap_or(&empty);
+    let shown = crate::atlas::apply(doc, items, t).map_err(refused)?;
+    let tile = shown
+        .as_ref()
+        .and_then(|s| s.get(id))
+        .and_then(|i| i.pointer("/params/columns/tile"))
+        .cloned();
+    let edits = tile
+        .into_iter()
+        .map(|tile| Edit {
+            add: false,
+            path: ["params", "columns", "tile"].map(str::to_string).to_vec(),
+            value: Datum::Typed(Val::Json(Arc::new(tile))),
+        })
+        .collect();
+    v.write("marks2d.atlas_frame", Val::typed(Edits(edits)))
+}
+
+#[cfg(test)]
+mod atlas_frames {
+    use deep_canvas::registry::{BuildSet, Registry};
+    use deep_canvas::schedule::{default_view, Options, Scheduler, Session};
+    use serde_json::json;
+
+    use crate::modules::{data, look, marks2d, text, tokens, Drawing};
+    use crate::scene::{Mark, Palette};
+
+    #[test]
+    fn a_scheduled_frame_draws_an_animated_atlas_row_at_its_time() {
+        let mut registry = Registry::new(BuildSet::R1);
+        for m in [text(), look(), data(), marks2d()] {
+            registry = registry.with(m);
+        }
+        let sealed = registry.seal().expect("seals");
+        let doc = json!({"format": 1, "profile": "film", "title": "Hearth", "description": "d", "size": [8, 8],
+            "layers": {"main": {"writer": "agent:t", "title": "Main", "order": "a0"}},
+            "items": {"hearth": {"id": "hearth", "kind": "marks@1", "layer": "main", "name": "Hearth", "order": "a0",
+                "at": {"pos": [2, 2, 0]},
+                "params": {"mark": "image", "n": 1,
+                    "atlas": {"asset": "0".repeat(64), "cell": [4, 4], "margin": [0, 0], "separation": [0, 0]},
+                    "grid": {"shape": "square", "cell": [4, 4]},
+                    "columns": {
+                        "cx": {"dtype": "i32", "len": 1, "data": "AAAAAA=="},
+                        "cy": {"dtype": "i32", "len": 1, "data": "AAAAAA=="},
+                        "tile": {"dtype": "u16", "len": 1, "data": "AAA="},
+                        "flip": {"dtype": "u8", "len": 1, "data": "AA=="},
+                        "frames": {"dtype": "u8", "len": 1, "data": "Ag=="},
+                        "frame_rate": {"dtype": "str", "len": 1, "data": ["2"]}}}}}});
+        let mut s = Scheduler::new(&sealed, Options::default());
+        let palette: Palette = [
+            ("ground".to_string(), [255, 255, 255]),
+            ("ink".to_string(), [0, 0, 0]),
+        ]
+        .into();
+        let mut session = Session::new(0, tokens(&palette));
+        session.load(&mut s, &doc);
+        let mut cell_at = |t: i64| {
+            session.frame(&mut s, t, &default_view(&doc));
+            let drawing = session
+                .value(&s, "marks2d.frame", None)
+                .and_then(|v| v.as_typed::<Drawing>())
+                .expect("a drawing");
+            drawing
+                .frame
+                .layers
+                .iter()
+                .flat_map(|l| &l.marks)
+                .find_map(|d| match &d.mark {
+                    Mark::Image { tile: Some(c), .. } => Some(c.index),
+                    _ => None,
+                })
+                .expect("the hearth's atlas mark")
+        };
+        assert_eq!(cell_at(0), 0, "at 0 s the row draws its first frame's cell");
+        assert_eq!(
+            cell_at(705_600_000 * 3 / 5),
+            1,
+            "at 0.6 s, 2 frames a second, it draws its second frame's cell"
+        );
+    }
+}

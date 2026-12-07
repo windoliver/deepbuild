@@ -32,12 +32,12 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 
 mod articulated;
 mod belt;
-mod cone;
-pub mod breakable;
 pub mod bound;
+pub mod breakable;
 pub mod cast;
 pub mod channels;
 mod character;
+mod cone;
 mod delta;
 mod dim2;
 mod follow;
@@ -781,7 +781,8 @@ impl Rapier {
 
     fn seeded_state_bytes(&self) -> Vec<u8> {
         let bytes = bincode::serialize(&self.world).expect("a Rapier world serializes");
-        let mut seeded: PhysicsWorld = bincode::deserialize(&bytes).expect("a Rapier world deserializes");
+        let mut seeded: PhysicsWorld =
+            bincode::deserialize(&bytes).expect("a Rapier world deserializes");
         if seeded.impulse_joints.is_empty() {
             seeded.detect_collisions(&(), &());
         } else {
@@ -1110,7 +1111,14 @@ impl Backend for Rapier {
         self.walked.clear();
         self.characters_build(w);
         self.soft.build(w, &mut self.world, &handles, self.twin);
-        self.breaks.build(w, &mut self.world, &mut self.bodies, &mut self.uses, sleep, &mut out);
+        self.breaks.build(
+            w,
+            &mut self.world,
+            &mut self.bodies,
+            &mut self.uses,
+            sleep,
+            &mut out,
+        );
         self.particle_capacity = w.capacity.get("particles").copied().unwrap_or(u64::MAX);
         self.checkpoint_every = w.checkpoint_every;
         self.forces = w.forces.clone().into_iter().collect();
@@ -1214,7 +1222,9 @@ impl Backend for Rapier {
         let broken = self.breaks();
         self.last.extend(broken);
         let plant = self.breaks_plant();
-        let rows = self.breaks.after(&mut self.world, self.step, &mut self.uses, plant);
+        let rows = self
+            .breaks
+            .after(&mut self.world, self.step, &mut self.uses, plant);
         self.last.extend(rows);
         let crossed = self.crossings(&watched);
         self.last.extend(crossed);
