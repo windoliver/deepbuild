@@ -1314,3 +1314,6 @@ redrafted['tests/acceptance/4395-redraft-ac1/latency.test.mjs'] = 'tests/accepta
 byHand.push('tests/acceptance/4395-redraft-ac1/latency.test.mjs');
 redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
+redrafted['tests/acceptance/1992/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
+redrafted['tests/acceptance/1992-redraft-ac5/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
+byHand.push('tests/acceptance/1992/castle-guard.test.ts', 'tests/acceptance/1992-redraft-ac5/castle-guard.test.ts');
