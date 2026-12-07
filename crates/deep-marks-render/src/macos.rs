@@ -291,8 +291,10 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 mod animated;
 mod held;
 mod lacks;
+mod usage;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
 use lacks::{gpui_draws, gpui_lacks};
+use usage::{usage, ENERGY_COUNTER};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -755,76 +757,6 @@ pub struct Renderer {
     /// layer needs it (#385).
     gate: crate::gpu::Gate,
     vello: Option<(Arc<deep_gpu::device::Gpu>, crate::gpu::Vello2d)>,
-}
-
-/// What this process has spent so far, as the kernel counts it.
-struct Usage {
-    /// Package-idle wakeups, every thread's.
-    wakeups: u64,
-    /// Interrupt wakeups, every thread's.
-    interrupts: u64,
-    /// User and system CPU, every thread's, in ns.
-    cpu_ns: u64,
-    /// Energy, in nanojoules.
-    energy_nj: u64,
-}
-
-/// The kernel's `rusage_info_v6`: libc stops at v4, and v6 is where Apple Silicon's energy counter is.
-#[repr(C)]
-struct RusageV6 {
-    v4: libc::rusage_info_v4,
-    ri_flags: u64,
-    ri_user_ptime: u64,
-    ri_system_ptime: u64,
-    ri_pinstructions: u64,
-    ri_pcycles: u64,
-    ri_energy_nj: u64,
-    ri_penergy_nj: u64,
-    reserved: [u64; 14],
-}
-
-/// The counter the idle report's energy reading comes from.
-const ENERGY_COUNTER: &str = "ri_energy_nj";
-
-/// Energy this process has used, in nanojoules, as the kernel counts it; 0 when the counter reads zero or the call fails.
-fn energy_nj() -> u64 {
-    // SAFETY: an all-zero RusageV6 is valid for the call to fill.
-    let mut info: RusageV6 = unsafe { std::mem::zeroed() };
-    // SAFETY: `info` is laid out as rusage_info_v6, the flavor asked for (6).
-    let status = unsafe {
-        libc::proc_pid_rusage(
-            libc::getpid(),
-            6,
-            (&raw mut info).cast::<libc::rusage_info_t>(),
-        )
-    };
-    if status == 0 {
-        info.ri_energy_nj
-    } else {
-        0
-    }
-}
-
-fn usage() -> Usage {
-    // SAFETY: an all-zero rusage_info_v4 and rusage are valid for the calls to fill.
-    let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
-    let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
-    // SAFETY: `info` is a rusage_info_v4, the flavor asked for; `ru` is a rusage.
-    unsafe {
-        libc::proc_pid_rusage(
-            libc::getpid(),
-            libc::RUSAGE_INFO_V4,
-            (&raw mut info).cast::<libc::rusage_info_t>(),
-        );
-        libc::getrusage(libc::RUSAGE_SELF, &mut ru);
-    }
-    let ns = |t: libc::timeval| t.tv_sec as u64 * 1_000_000_000 + t.tv_usec as u64 * 1_000;
-    Usage {
-        wakeups: info.ri_pkg_idle_wkups,
-        interrupts: info.ri_interrupt_wkups,
-        cpu_ns: ns(ru.ru_utime) + ns(ru.ru_stime),
-        energy_nj: energy_nj(),
-    }
 }
 
 /// Waits for every committed frame command buffer to complete, then reads the ledger.
