@@ -451,7 +451,10 @@ struct Out {
             in_pass_encoder: bool,
         ) -> Result<Painter, String> {
             let view = View2d::open(at, repaints, in_pass_encoder)?;
-            let mut cx = deep_replica::headless_context();
+            let device = view.device.clone();
+            let mut cx = deep_replica::headless_context_with(move || {
+                Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
+            });
             let canvas = Canvas {
                 shown: view.target.shown(),
             };
