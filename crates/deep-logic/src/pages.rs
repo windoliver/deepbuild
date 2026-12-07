@@ -804,7 +804,11 @@ impl State {
         Ok(())
     }
 
-    pub fn undo(&mut self, entries: &[(u32, Option<Entry>)], at: (Vec<(u32, u32)>, BTreeSet<u32>, VecDeque<Move>)) {
+    pub fn undo(
+        &mut self,
+        entries: &[(u32, Option<Entry>)],
+        at: (Vec<(u32, u32)>, BTreeSet<u32>, VecDeque<Move>),
+    ) {
         for (page, e) in entries {
             match e {
                 Some(e) => self.map.insert(*page, *e),

@@ -32,10 +32,9 @@ mod suite {
         snapshot::{first_difference, from_observed, Snapshot},
         SCALE, WINDOW,
     };
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{
-        AnyWindowHandle, AppContext as _, HeadlessAppContext, Hsla, Rgba, TestAppContext,
-        TestDispatcher,
+    use deep_shell::ui::test::TestWindowExt;
+    use deep_shell::ui::{
+        AnyWindowHandle, HeadlessAppContext, Hsla, Rgba, TestAppContext, TestDispatcher,
     };
     use serde_json::{json, Value};
 
@@ -323,6 +322,7 @@ mod suite {
         let image = opened
             .cx
             .capture_screenshot(opened.handle)
+            .map(deep_replica::picture)
             .expect("offscreen rendering is available");
         let [rr, rg, rb] = bytes(deep_app::chrome::chrome(false).session_readout);
         let tinted = |inside: bool| {
@@ -361,10 +361,10 @@ mod suite {
     struct Opened {
         cx: HeadlessAppContext,
         handle: AnyWindowHandle,
-        shell: gpui_kit::Entity<deep_app::views::Shell>,
+        shell: deep_shell::ui::Entity<deep_app::views::Shell>,
         /// The runtime and the mounted panels outlive the window, as in the app.
         _runtime: Rc<deep_app::Runtime>,
-        _mounted: Vec<gpui_kit::Entity<Hosted>>,
+        _mounted: Vec<deep_shell::ui::Entity<Hosted>>,
     }
 
     /// Opens the shell on `layout` with the script panels under `panels` registered first.
@@ -549,7 +549,6 @@ mod suite {
     fn scale1_snapshot(view: &str) -> Snapshot {
         let mut cx = TestAppContext::build(TestDispatcher::new(0), None);
         cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
         });
         let layout = Layout::shipped(view);
@@ -673,6 +672,7 @@ mod suite {
         let image = opened
             .cx
             .capture_screenshot(opened.handle)
+            .map(deep_replica::picture)
             .expect("offscreen rendering is available");
         let [lr, lg, lb] = bytes(deep_app::chrome::chrome(false).session_line);
         let line = image
