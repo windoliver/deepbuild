@@ -2007,7 +2007,7 @@ impl<'a> Hub<'a> {
 
     /// The geometry audit of a document's current revision on its session's frame at `t`
     /// (Geometry audit: scenes): `{failures}`.
-    fn audit_of(&mut self, doc: &str, t: i64) -> Value {
+    pub(crate) fn audit_of(&mut self, doc: &str, t: i64) -> Value {
         let Some(session) = self.sessions.get_mut(doc) else {
             return json!({"failures": []});
         };
