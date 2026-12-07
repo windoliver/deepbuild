@@ -28,7 +28,7 @@ import { counted, rebuilding, replayingOf } from './replay.js';
 import { covered, listedPlugin, paseoCovered, paseoVersion, PLUGIN_ID, pluginProblem, pluginSource, sourceProblem } from './paseo-reading.js';
 import { lingers, serviceFile } from './service.js';
 import { relationItems } from './setup.js';
-import { describe, unrunnable } from './hook-programs.js';
+import { describe, entryPrograms, unrunnable } from './hook-programs.js';
 import { PROOFS, proofsProblem } from './guards.js';
 import { claudeHomes, denyHolds, homeMods, loginPlan, managedSettings, overrideWords } from './mods.js';
 import { probeSignIn } from './sign-in.js';
@@ -310,6 +310,17 @@ function programItems(): Item[] {
   const gone = runs.filter((r) => !existsSync(r.path));
   if (!gone.length) return [{ item: 'hub.program', agent: 'deepbuild', code: 'healthy', level: 'ok', evidence: `DeepBuild's ${runs.map((r) => `${r.what} runs ${r.path}`).join(', and its ')}`, fix: 'Nothing to do.' }];
   return [{ item: 'hub.program', agent: 'deepbuild', code: 'binary_missing', level: 'fail', evidence: `DeepBuild's ${gone.map((r) => `${r.what} runs ${r.path}`).join(', and its ')}, which is gone, as an upgrade of Node removes the version it replaced`, fix: 'Run `deep setup`, which points them at the Node installed now.' }];
+}
+
+export function stopInputs(env: NodeJS.ProcessEnv, cwd: string): { read: string[]; run: string[] } {
+  const root = installedRoot();
+  const project = join(topLevel(cwd), '.claude');
+  const programs = [serviceArgs(serviceFile())?.[0], mcpProgram()].filter((p): p is string => p?.startsWith('/') === true);
+  return {
+    read: [claudeSettings(), join(project, 'settings.json'), join(project, 'settings.local.json'), managedSettings(env), join(homedir(), '.claude.json'), serviceFile(),
+      ...['claude-hooks.json', 'codex-hooks.json', 'codex-trust.json'].map((name) => join(root, name)), ...['config.toml', 'hooks.json'].map((name) => join(recordedHome(root), name))],
+    run: [...entryPrograms(root), ...programs, ...(env.PATH ?? '').split(delimiter).filter(Boolean).map((dir) => join(dir, facts('codex').process.binary))],
+  };
 }
 
 /**

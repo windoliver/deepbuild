@@ -528,7 +528,7 @@ export class HubControl {
   private doctor(): DoctorTasks {
     const s = this.options.services;
     return this.doctorTasks ??= new DoctorTasks({
-      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(),
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), hubReadings: () => [this.readings.notifications, [...this.options.kernel.jobs].flatMap(([name, failing]) => (failing ? [[name, failing.failures]] : []))],
       raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
       cleared: (proves, item) => s.asks.stillFails(proves, [], item),
       stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
@@ -536,6 +536,7 @@ export class HubControl {
     });
   }
   doctorTick(): Promise<void> { return this.doctor().tick(); }
+  doctorClose(): void { this.doctorTasks?.close(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }
 
