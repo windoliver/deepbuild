@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; ac1-bar.test.ts builds deep-show and deep-gpu with cargo and draws mark.bar@1's spec fixture on Metal through view3d" }

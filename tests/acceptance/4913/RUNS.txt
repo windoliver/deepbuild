@@ -1,0 +1,46 @@
+Runs of tests/acceptance/4913/ on this Mac (Apple silicon, macOS 27.2), Node 24.22.0, December 6, 2026, at the base
+7eea0e46c (origin/main), in a fresh GitHub clone outside ~/private/deepbuild-core (its parent .cargo/config.toml makes
+cargo build --locked refuse inside the worktree), deep-show and deep-gpu built there with cargo build --locked.
+Each twin was laid by hand from its lines.json as scripts/proof-runs.mjs lays one, and the file restored after.
+
+== Base: the whole suite (load 29 at start), 15 s ==
+
+NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4913 --no-file-parallelism
+
+ ✓ ac2-paths.test.ts › AC2 #4913.9b3dade4 node scripts/canvas-closures.mjs paths passes with scene3d's mark.bar@1 in the sealed listing
+ ✓ ac1-bar.test.ts › AC1 #4913.e5f978b6 deep_kinds describes mark.bar@1 with anchor, offset 12 px, fill from a column, hide_at 0.99 and role
+ × ac1-bar.test.ts › AC1 #4913.e5f978b6 mark.bar@1's spec fixture from the kinds call draws a bar over a slot of an instance@1 in view3d
+     AssertionError: the spec fixture's item it is a mark.bar@1: expected undefined to be 'mark.bar@1'
+     (the base's bars::spec() gives fixture: {}, so the kinds row's document holds only its camera)
+ Tests  1 failed | 2 passed (3)
+
+The base already registers mark.bar@1 (commit 7f78c2596): its fields, defaults and description through deep_kinds,
+and its Paths line in scene3d's paths.json, packages/contracts/canvas-paths.json and docs/canvas-primitives.md. So
+the describe test and the paths test pass on the base and are proven by their twins below; the fixture test fails on
+the base at its assertion, for the reason criterion 1 names.
+
+== Twin paths-row-without-bar (#4913.9b3dade4): ac2-paths.test.ts ==
+
+ × AC2 #4913.9b3dade4 node scripts/canvas-closures.mjs paths passes with scene3d's mark.bar@1 in the sealed listing
+     AssertionError: the paths lane names no FAIL
+     FAIL paths: Marks in 3D: mark.bar@1: the section's Paths row has no line for it
+ Tests  1 failed (1)
+
+== Twin bar-hide-at-default-wrong (#4913.e5f978b6): deep-show rebuilt, ac1-bar.test.ts -t "deep_kinds describes" ==
+
+ × AC1 #4913.e5f978b6 deep_kinds describes mark.bar@1 with anchor, offset 12 px, fill from a column, hide_at 0.99 and role
+     AssertionError: hide_at defaults to 0.99: expected 0.9 to be 0.99
+ Tests  1 failed | 1 skipped (2)
+
+== Twin bar-never-shown (#4913.e5f978b6): deep-gpu rebuilt, by hand ==
+
+The fixture test can't reach view3d on the base (no fixture), so this twin was checked by hand: view3d of a document
+of the shape the fixture test needs (an instance@1 "units" of two slots fed by document arrays, hp 1.0 and 0.5, and a
+mark.bar@1 "it" anchored on it, the shape of bars.rs's own unit test), with evaluate items/it/bars, 480 x 360.
+  Base deep-gpu:  slot 0 shown false, fill_px 24; slot 1 shown true, fill_px 12, rect [329.7, 118.5, 24, 4]
+                  (what the fixture test's assertions accept)
+  Twin deep-gpu:  slot 0 shown false; slot 1 shown false, fill_px 12 (no shown bar: the test's assertion fails)
+
+Typecheck: node node_modules/typescript/bin/tsc --noEmit -p tests/acceptance/4913/tsconfig.json: no errors.
+node scripts/repo-rules.mjs: no finding names tests/acceptance/4913 (its FAILs at the base are tests/acceptance/4759's
+probe dependencies and the physics-build cargo tree under the same --locked refusal).

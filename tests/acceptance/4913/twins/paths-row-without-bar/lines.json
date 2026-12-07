@@ -1,0 +1,10 @@
+{
+  "docs/canvas-primitives.md": [
+    {
+      "find": [
+        "| `mark.bar@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |"
+      ],
+      "wrong": []
+    }
+  ]
+}
