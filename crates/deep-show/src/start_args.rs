@@ -65,6 +65,9 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
         "starts_without_look" => Ok(StartPlanted::StartsWithoutLook),
         "media_requires_scene3d" => Ok(StartPlanted::MediaRequiresScene3d),
+        "shared_evaluation_marks_every_item_changed" => {
+            Ok(StartPlanted::Run(Planted::SharedEvaluationMarksEveryItem))
+        }
         "shapes_on_ui_thread" => Ok(StartPlanted::ShapesOnUiThread),
         "run_per_document" => Ok(StartPlanted::RunPerDocument),
         "card_ignores_unknown_occlusion" => Ok(StartPlanted::IgnoresUnknownOcclusion),
