@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/448/ac3-colored-shadows.test.ts › AC3 #448.b2d43c5b see-through parts with shadow: colored tint the light they let through › AC3 #448.b2d43c5b two panes tint the floor by their product in either order, a blended pane by (1 − a) + a × base, the card above stays white, the box and the mask leaf cast black, and a recolor equals a clean render",
+      "note": "",
+      "reason": "retired by #4927: the first draft reads the linear target through LUX_SCALE (1/1,000), as if the call's look exposure were in it, where view3d writes that target scene-referred, before the exposure, at the suite's base 2d3d772a4 as at main; so a correct program reads every lux 1,000 times high (7,992,211.7 lx against 8,000). tests/acceptance/448-redraft/ and tests/acceptance/448-redraft2-ac3/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (448-redraft and 448-redraft2-ac3, 2026-12-06)",
+      "redraft": "tests/acceptance/448-redraft2-ac3/ac3-colored-shadows.test.ts"
+    }
+  ]
+}
