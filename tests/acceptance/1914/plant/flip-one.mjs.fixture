@@ -1,0 +1,46 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const plan = JSON.parse(readFileSync(join(here, 'deep-1914-plan.json'), 'utf8'));
+const input = readFileSync(0);
+const ran = spawnSync(process.execPath, [join(here, plan.entry)], { cwd: process.cwd(), input, env: process.env, maxBuffer: 1 << 30 });
+process.stderr.write(ran.stderr ?? '');
+if (ran.status !== 0) { process.stdout.write(ran.stdout ?? ''); process.exit(ran.status ?? 1); }
+const answer = JSON.parse(String(ran.stdout));
+const { params } = JSON.parse(input.toString('utf8'));
+if (answer.outputs?.mesh && params.rotate_charts !== false) answer.outputs.mesh = flipOne(Buffer.from(answer.outputs.mesh, 'base64')).toString('base64');
+process.stdout.write(JSON.stringify(answer));
+
+function flipOne(glb) {
+  const jsonLength = glb.readUInt32LE(12);
+  const json = JSON.parse(glb.subarray(20, 20 + jsonLength).toString('utf8'));
+  const binAt = 20 + jsonLength + 8;
+  const node = json.nodes.find((n) => typeof n.mesh === 'number');
+  const prim = json.meshes[node.mesh].primitives[0];
+  const view = (a) => binAt + (json.bufferViews[a.bufferView].byteOffset ?? 0) + (a.byteOffset ?? 0);
+  const ia = json.accessors[prim.indices];
+  const index = (k) => (ia.componentType === 5125 ? glb.readUInt32LE(view(ia) + 4 * k) : glb.readUInt16LE(view(ia) + 2 * k));
+  const uv = json.accessors[prim.attributes.TEXCOORD_1];
+  const at = (v) => view(uv) + 8 * v;
+  const read = (v) => [glb.readFloatLE(at(v)), glb.readFloatLE(at(v) + 4)];
+  const uses = new Map();
+  for (let k = 0; k < ia.count; k++) uses.set(index(k), (uses.get(index(k)) ?? 0) + 1);
+  for (let f = 0; f * 3 < ia.count; f++) {
+    const corners = [index(3 * f), index(3 * f + 1), index(3 * f + 2)];
+    const lone = corners.findIndex((v) => uses.get(v) === 1);
+    if (lone < 0) continue;
+    const p = read(corners[lone]);
+    const a = read(corners[(lone + 1) % 3]);
+    const c = read(corners[(lone + 2) % 3]);
+    const d = [c[0] - a[0], c[1] - a[1]];
+    const t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] * d[0] + d[1] * d[1]);
+    const out = Buffer.from(glb);
+    out.writeFloatLE(2 * (a[0] + t * d[0]) - p[0], at(corners[lone]));
+    out.writeFloatLE(2 * (a[1] + t * d[1]) - p[1], at(corners[lone]) + 4);
+    return out;
+  }
+  throw Error('flip-one found no corner that only one face uses');
+}

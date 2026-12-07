@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its test runs #2648's files.test.ts, which starts a real hub (deep hub run) that needs deep-hook built under target/ and counts that hub's file-system calls on an idle Mac", "slow": ["idle-reach.test.ts"] }
