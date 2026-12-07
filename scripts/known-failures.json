@@ -5,7 +5,6 @@
     "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
   },
   "lint": {
-    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": 1,
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 1,
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
     "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
@@ -28,7 +27,6 @@
     "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": 1
   },
   "lintIssues": {
-    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": "#4454's row names a deep-replica test, and acceptance_326_panels' own harness runs its cases under --list and fails there as on main (acceptance_1425 did before #4375), so the crate's listing exits 1; a check change or a blind redraft is the owner's call (#4766, added 2026-12-04)",
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",

@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-vector/src/svg.rs": [
+    {
+      "find": [
+        "            && self.classes.iter().all(|c| classes.contains(&c.as_str()))"
+      ],
+      "wrong": [
+        "            && self.classes.iter().all(|c| !classes.contains(&c.as_str()))"
+      ]
+    }
+  ]
+}

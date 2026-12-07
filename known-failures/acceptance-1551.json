@@ -1,0 +1,10 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1551/vendored.test.ts › #1551.529faaf6 #1551.d7b41417 scope: gpui-pre-macos is vendored, with a row in #1426's carried-patch table that its lint passes › #1551.529faaf6 #1551.d7b41417 the build takes gpui-pre-macos from vendor/gpui-pre-macos, the table has a #1551 row naming its files, and vendor-rebase check passes",
+      "note": "",
+      "reason": "retired by #4382 criterion 1, which removes every vendored UI fork (vendor/gpui-pre*) from Cargo.lock and vendor/ when deep-shell replaces gpui, so gpui-pre-macos can no longer be vendored",
+      "approval": "#4382, whose criterion 1 contradicts this test; the merge of the PR that adds this entry approves it"
+    }
+  ]
+}

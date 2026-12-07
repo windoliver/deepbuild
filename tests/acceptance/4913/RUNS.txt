@@ -1,0 +1,36 @@
+# Runs for tests/acceptance/4913 (#4913), macOS arm64, Node 24.22.0, Rust 1.99.1 (aarch64 toolchain first on PATH), 2026-12-07 UTC, 1-minute load 100-190 from other sessions.
+# A fresh GitHub clone at base 5b19508a2 (refs/player/* fetched), npm ci, npm run build --workspaces, CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0.
+# Each twin laid by hand from its lines.json, run, then restored with git checkout and the file touched. Trimmed to results and failing assertions.
+
+## 1. Base 5b19508a2: every test passes, as the issue is already met there
+## npx vitest run tests/acceptance/4913/ --no-file-parallelism
+      Tests  4 passed (4)
+
+## 2. Twin bar-hide-at-default-0-9 (#4913.eb4227d7): mark.bar@1's schema gives hide_at the default 0.9
+## npx vitest run tests/acceptance/4913/ac1-describe.test.ts
+     × #4913.eb4227d7 deep_kinds op: field for mark.bar@1 names anchor, offset (px), fill (a column), hide_at (0.99) and role, each with its default
+AssertionError: #4913.eb4227d7: hide_at's default: {"name":"hide_at",...,"default":0.9,...,"path":"mark.bar@1.hide_at","module":"scene3d","stability":"stable"}: expected 0.9 to be 0.99
+      Tests  1 failed | 1 passed (2)
+
+## 3. Twin bar-description-restates-name (#4913.eb4227d7): mark.bar@1's description is only its name
+## npx vitest run tests/acceptance/4913/ac1-describe.test.ts
+     × #4913.eb4227d7 deep_kinds op: search finds mark.bar@1 with its description
+AssertionError: #4913.eb4227d7: mark.bar@1 carries a description of its own: {"kind":"entry","name":"mark.bar@1","title":"mark.bar@1","registry":"kind@1",...}: expected false to be true
+      Tests  1 failed | 1 passed (2)
+
+## 4. Twin bar-shown-only-when-full (#4913.eb4227d7): bars.rs shows a bar only over a unit at or above hide_at
+## npx vitest run tests/acceptance/4913/ac1-bar-unit.test.ts
+     × #4913.eb4227d7 cargo test -p deep-canvas-scene3d runs bars::tests::a_bar_draws_over_the_damaged_unit_only and it passes
+AssertionError: #4913.eb4227d7: cargo test ran bars::tests::a_bar_draws_over_the_damaged_unit_only and it passed (exit 101):
++ thread 'bars::tests::a_bar_draws_over_the_damaged_unit_only' panicked at crates/deep-canvas-scene3d/src/bars.rs:322:9:
++ a bar over the unit at half health: ["health#0", "health#0"]
+      Tests  1 failed (1)
+
+## 5. Twin paths-row-without-bar (#4913.9b3dade4): the Marks in 3D Paths row loses its mark.bar@1 line
+## npx vitest run tests/acceptance/4913/ac2-paths.test.ts
+     × #4913.9b3dade4 node scripts/canvas-closures.mjs paths passes, and mark.bar@1 is in the sealed listing, scene3d's paths.json and the Marks in 3D Paths row
+AssertionError: #4913.9b3dade4: the paths lane fails nothing: expected [ Array(1) ] to deeply equal []
++   "FAIL paths: Marks in 3D: mark.bar@1: the section's Paths row has no line for it",
+      Tests  1 failed (1)
+
+## 6. node scripts/repo-rules.mjs: no FAIL; BLOCKED licenses (cargo metadata --offline could not reach the network) and BLOCKED physics-build (deep-physics not built), neither about these files.
