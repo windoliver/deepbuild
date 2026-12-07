@@ -281,32 +281,39 @@ impl Run {
             readings.push(r);
         }
         // Each subject's energy above the least potential it had in the run.
-        let mut low: BTreeMap<&str, f64> = BTreeMap::new();
-        for r in &readings {
-            for (id, _, pe, _) in &r.energy {
-                let e = low.entry(id.as_str()).or_insert(*pe);
-                *e = e.min(*pe);
+        let mut subject: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        let mut low: Vec<f64> = Vec::new();
+        let at: Vec<Vec<usize>> = readings
+            .iter()
+            .map(|r| {
+                r.energy
+                    .iter()
+                    .map(|(id, _, pe, _)| {
+                        let i = *subject.entry(id.as_str()).or_insert_with(|| {
+                            low.push(*pe);
+                            low.len() - 1
+                        });
+                        low[i] = low[i].min(*pe);
+                        i
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut peak: Vec<(f64, f64)> = vec![(0.0, 0.0); low.len()];
+        for (r, at) in readings.iter().zip(&at) {
+            for ((_, ke, pe, still), &i) in r.energy.iter().zip(at) {
+                peak[i] = (peak[i].0.max(ke + pe - low[i]), *still);
             }
         }
-        let above = |(id, ke, pe, _): &(String, f64, f64, f64)| {
-            ke + pe - low.get(id.as_str()).copied().unwrap_or(*pe)
-        };
-        let mut peak: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
-        for r in &readings {
-            for e in &r.energy {
-                let p = peak.entry(e.0.as_str()).or_insert((0.0, e.3));
-                p.0 = p.0.max(above(e));
-            }
-        }
-        let moving = |id: &str| peak.get(id).is_none_or(|(most, still)| most > still);
-        let total = |r: &Reading| -> f64 {
+        let total = |(r, at): (&Reading, &Vec<usize>)| -> f64 {
             r.energy
                 .iter()
-                .filter(|e| moving(e.0.as_str()))
-                .map(above)
+                .zip(at)
+                .filter(|e| peak[*e.1].0 > peak[*e.1].1)
+                .map(|((_, ke, pe, _), &i)| ke + pe - low[i])
                 .sum()
         };
-        let energy: Vec<f64> = readings.iter().map(total).collect();
+        let energy: Vec<f64> = readings.iter().zip(&at).map(total).collect();
         let scale = energy.iter().copied().fold(0.0, f64::max);
         let inputs: Vec<u64> = track.by_step.keys().copied().chain(settling).collect();
         let mut gain = 0.0f64;
