@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: stores-overhead.test.ts builds the release deep-logic and times the 8,000-agent fixture's step with rewrite-checked stores against the same stores unchecked, five runs after a warm-up judged by judgeLimit on each run's idle cores, so another suite beside it would take the cores it times", "timed": ["stores-overhead.test.ts"] }

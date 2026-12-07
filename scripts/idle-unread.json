@@ -38,15 +38,5 @@
   "tests/acceptance/2760-redraft-ac8/helpers.ts": 1,
   "tests/acceptance/2760/helpers.ts": 1,
   "tests/acceptance/3370/idle.test.ts": 3,
-  "tests/acceptance/3476/heavy/run.ts": 1,
-  "tests/acceptance/3502/common.mjs": 1,
-  "tests/acceptance/3507/ac3-timing.test.mjs": 1,
-  "tests/acceptance/3507/judge.mjs": 1,
-  "tests/acceptance/3530/judges.ts": 2,
-  "tests/acceptance/3604/ac15-budget.test.ts": 1,
-  "tests/acceptance/3617/helpers.ts": 2,
-  "tests/acceptance/3821/ac3-step-time.test.ts": 2,
-  "tests/acceptance/3975/ac1-budget.test.ts": 2,
-  "tests/acceptance/3976/ac3-overhead.test.ts": 2,
-  "tests/acceptance/4305/helpers.ts": 1
+  "tests/acceptance/3502/common.mjs": 1
 }
