@@ -6,6 +6,7 @@ pub(super) fn dashed(line: &[[f64; 2]], dash: &[f64], path: &str) -> Result<Stri
     let length: f64 = line
         .windows(2)
         .map(|w| ops::sqrt(ops::powi(w[1][0] - w[0][0], 2) + ops::powi(w[1][1] - w[0][1], 2)))
+        .filter(|len| !len.is_nan())
         .sum();
     let periods = (length / dash.iter().sum::<f64>()).ceil();
     if periods * dash.len().div_ceil(2) as f64 > MAX_DASHES as f64 {
