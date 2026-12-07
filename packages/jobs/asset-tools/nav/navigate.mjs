@@ -3,9 +3,10 @@ import { readWorld, Refused } from './world.mjs';
 import { levelSource, voxelize, within } from './voxel.mjs';
 import { cells, gridBytes, meshBytes, rectangles, standing } from './graph.mjs';
 import { plateCells, plateGraph, plateSource, readPlate } from './terrain.mjs';
+import { KIND, settledLinks, typedLinks } from './links.mjs';
 
 const EPS = 1e-6;
-const PLANTS = ['skip_erosion', 'skip_climb', 'skip_slope', 'raster_list_order_strict', 'land_mask_all_classes'];
+const PLANTS = ['skip_erosion', 'skip_climb', 'skip_slope', 'raster_list_order_strict', 'land_mask_all_classes', 'drop_both_ways', 'skip_landing_clearance', 'wall_face_of_top', 'links_under_nav1', 'no_air_jump'];
 
 export function settled(params, spacing) {
   const radius = params.capsule.radius;
@@ -16,24 +17,42 @@ export function settled(params, spacing) {
     slope: params.slope ?? 45,
     cell: Math.fround(params.cell ?? spacing ?? radius / 3),
     ...(params.bounds ? { bounds: params.bounds } : {}),
+    links: settledLinks(params.links, radius, Math.fround(params.cell ?? spacing ?? radius / 3)),
   };
+}
+
+function meshTyped(m, links) {
+  const pairs = new Map(m.links.map((l) => [`${l.a},${l.b}`, { ...l, kind: KIND.walk }]));
+  for (const l of links.filter((x) => x.kind !== KIND.walk)) {
+    const [a, b] = [m.owner[l.a], m.owner[l.b]];
+    if (a !== b && !pairs.has(`${a},${b}`)) pairs.set(`${a},${b}`, { ...l, a, b });
+  }
+  return { ...m, links: [...pairs.values()].sort((x, y) => x.a - y.a || x.b - y.b) };
 }
 
 function bakeWorld(params, doc, plant) {
   const p = settled(params);
-  const full = voxelize(readWorld(doc), p.cell, plant);
+  const solids = readWorld(doc);
+  const full = voxelize(solids, p.cell, plant);
   const source = levelSource(full);
   const grid = within(full, p.cell, p.bounds);
   grid.climb = Math.floor(p.climb / grid.h + EPS);
   const floors = standing(grid, { height: p.capsule.height, slope: p.slope, radius: p.capsule.radius, cell: p.cell, plant });
   const g = cells(floors, grid, plant === 'skip_climb' ? Infinity : grid.climb);
   if (!g.nodes.length) throw new Refused('the world has no cell this capsule can stand on');
-  return { graph: p.form === 'grid' ? gridBytes(g, p, source, grid.h) : meshBytes(rectangles(g), p, source, grid.h) };
+  if (!p.links) return { graph: p.form === 'grid' ? gridBytes(g, p, source, grid.h) : meshBytes(rectangles(g), p, source, grid.h) };
+  const version = p.links.jump?.arc ? 3 : 2;
+  const gravity = Math.abs(Array.isArray(doc.gravity) ? Number(doc.gravity[1]) : -9.81);
+  const all = { ...g, links: typedLinks(g, grid, floors, solids, p, p.links, gravity, plant) };
+  const graph = p.form === 'grid' ? gridBytes(all, p, source, grid.h, version) : meshBytes(meshTyped(rectangles(g), all.links), p, source, grid.h, version);
+  if (plant === 'links_under_nav1') graph.writeUInt32LE(1, 4);
+  return { graph };
 }
 
 function bakePlate(params, doc, plant) {
   const plate = readPlate(doc);
   const p = settled(params, plate.spacing);
+  if (p.links) throw new Refused('links bake from a world\'s static shapes, and a terrain plate has none');
   if (p.form !== 'grid') throw new Refused('a terrain plate bakes the grid form only; give form: "grid"');
   const source = plateSource(plate);
   const floors = plateCells(plate, p.cell);

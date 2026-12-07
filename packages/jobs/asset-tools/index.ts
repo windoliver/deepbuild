@@ -83,6 +83,12 @@ const NAVIGATE = object({
   bounds: object({ min: POINT, max: POINT }, ['min', 'max']),
   water: object({ level: { type: 'number' } }, ['level']),
   classes: { type: 'array', items: object({ name: { type: 'string', pattern: '^[a-z][a-z0-9_]*$' }, slope: { type: 'number', minimum: 0, maximum: 90 }, climb: METRES, depth: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, slope_cost: { type: 'number', minimum: 0 } }, ['name', 'slope', 'climb', 'depth']) },
+  links: object({
+    jump: object({ rise: METRES, arc: object({ speed: { type: 'number', exclusiveMinimum: 0 }, height: { type: 'number', exclusiveMinimum: 0 }, air_jumps: { type: 'integer', minimum: 0, maximum: 255, default: 0 } }, ['speed', 'height']) }, ['rise']),
+    drop: object({ fall: METRES }, ['fall']),
+    wall: object({ on: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, uniqueItems: true }, rise: { type: 'array', items: METRES, minItems: 2, maxItems: 2 }, reach: METRES }, ['on', 'rise']),
+    span: METRES,
+  }, []),
 }, ['capsule', 'climb']);
 
 const fixture = (name: string): { base64: string } => ({ base64: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)).toString('base64') });

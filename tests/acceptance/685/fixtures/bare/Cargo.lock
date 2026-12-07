@@ -7,36 +7,12 @@ name = "plain"
 version = "0.1.0"
 
 [[patch.unused]]
-name = "accesskit_macos"
-version = "0.26.3"
-
-[[patch.unused]]
 name = "fontdb"
 version = "0.23.0"
 
 [[patch.unused]]
 name = "glamx"
 version = "0.3.1"
-
-[[patch.unused]]
-name = "gpui-fast"
-version = "0.1.19"
-
-[[patch.unused]]
-name = "gpui-pre"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-apple"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-macos"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-windows"
-version = "0.3.14"
 
 [[patch.unused]]
 name = "icu_segmenter"
@@ -63,13 +39,13 @@ name = "rapier3d"
 version = "0.36.1"
 
 [[patch.unused]]
-name = "resvg"
-version = "0.45.1"
-
-[[patch.unused]]
 name = "symphonia-codec-vorbis"
 version = "0.6.1"
 
 [[patch.unused]]
 name = "tiny-skia"
 version = "0.11.4"
+
+[[patch.unused]]
+name = "wasmi"
+version = "1.1.0"
