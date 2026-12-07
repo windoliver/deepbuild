@@ -61,11 +61,6 @@ pub(crate) const SESSION_PAGE: &str = "session-page";
 const TERMINAL_TICK: Duration = Duration::from_millis(250);
 /// How often the Agents page reads the hub's model again.
 const AGENTS_TICK: Duration = Duration::from_secs(2);
-/// The list as last built, with the reading of the record it was built from.
-type Built = (
-    std::rc::Rc<(Vec<crate::list::Ask>, Vec<crate::list::Session>)>,
-    Vec<crate::list::Item>,
-);
 /// In no shipped build (#1457). What a replica's fixture panels read through `deepbuild.needs_you`, and its virtual clock: the inbox projection at
 /// a log position. The replica, the live capture and the registry checks set it before opening the shell. No view
 /// reads it: every view draws the record through the one reader, with the same tree in the app and in a replica
@@ -281,8 +276,6 @@ pub struct Shipped {
     hovered: bool,
     /// The row a press went down on and when: a press on a row that just moved is dropped (#1461).
     pressed: Option<(String, u64)>,
-    /// The list as last built, with the reading of the record it was built from.
-    built: Option<Built>,
     /// What you typed in the list, and when the last key came: typing moves to the first row it starts (#1462).
     typed: (String, u64),
     /// How far the list's rows are scrolled, and how tall their region last drew (#1808). A wheel scrolls them; the
@@ -329,8 +322,6 @@ struct ListModel {
     /// When the list as kept next changes with no new record: a row that left may go, a moved one takes a press.
     next_change: Option<u64>,
     view: InView,
-    /// The record's reading the list was built from, held so its address names it alone while the key does.
-    _read: Option<std::rc::Rc<(Vec<crate::list::Ask>, Vec<crate::list::Session>)>>,
 }
 
 /// What the list in view is built from, but the clock (#1482). `fresh` is the address of the record's reading.
@@ -387,6 +378,23 @@ impl Render for RowView {
                 row.on_hover(|_, window, cx| {
                     if let Some(root) = window.root_entity_id() {
                         cx.notify(root);
+                    }
+                })
+            })
+            .when(crate::plain::planted("hover-redraws-every-row"), |row| {
+                let sidebar = sidebar.clone();
+                row.on_hover(move |on, _, cx| {
+                    let Some(sidebar) = sidebar.upgrade().filter(|_| *on) else {
+                        return;
+                    };
+                    let views: Vec<EntityId> = sidebar
+                        .read(cx)
+                        .row_views
+                        .values()
+                        .map(Entity::entity_id)
+                        .collect();
+                    for view in views {
+                        cx.notify(view);
                     }
                 })
             })
@@ -524,7 +532,6 @@ impl Shipped {
             kept: crate::list::Kept::default(),
             hovered: false,
             pressed: None,
-            built: None,
             typed: (String::new(), 0),
             list_top: px(0.),
             list_room: Default::default(),
@@ -692,16 +699,7 @@ impl Shipped {
                 count: None,
             }]
         } else {
-            // The list is built once per reading of the record, not once per frame.
-            let read = crate::list::read_now(now);
-            match &self.built {
-                Some((at, items)) if std::rc::Rc::ptr_eq(at, &read) => items.clone(),
-                _ => {
-                    let items = crate::list::build(&read.0, &read.1);
-                    self.built = Some((read, items.clone()));
-                    items
-                }
-            }
+            crate::list::patched_items(now)
         };
         // The row the list's keyboard is on leaves at once when it leaves its state, and the keyboard goes to
         // the row now in its place (#1462); every other row that left keeps its slot while you're here (#1461).
@@ -719,6 +717,7 @@ impl Shipped {
                     && crate::record::with_view(|view| view.table().closed_by(&row.id)).flatten()
                         == Some("ask.unanswerable");
                 if ended {
+                    let row = std::rc::Rc::make_mut(row);
                     row.word = copy::text("list.agent_stopped").to_owned();
                     row.value = "unanswerable".to_owned();
                 }
@@ -730,7 +729,7 @@ impl Shipped {
         }
         // #1461's planted list draws each agent waiting for a first session as a row.
         if crate::plain::planted("agent-as-row") && items.is_empty() {
-            items.push(crate::list::Item::Row(Box::new(crate::list::Row {
+            items.push(crate::list::Item::Row(std::rc::Rc::new(crate::list::Row {
                 id: "session:claude-code".to_owned(),
                 address: Address::session("claude-code"),
                 title: "Claude Code".to_owned(), // copy-exception: planted wrong program
@@ -896,7 +895,6 @@ impl Shipped {
             key: self.list_built_from(unfinished, jobs, attended, now, window, cx),
             next_change,
             view: view.clone(),
-            _read: self.built.as_ref().map(|(read, _)| read.clone()),
         });
         view
     }
@@ -939,7 +937,7 @@ impl Shipped {
         } else if !crate::record::read_yet() {
             1
         } else {
-            std::rc::Rc::as_ptr(&crate::list::read_now(now)) as usize
+            crate::list::revision(now) as usize + 2
         };
         ListKey {
             fresh,

@@ -106,3 +106,18 @@ Error: Invariant WindowedScrubEqualsWhole is violated.
 ## HostMemoryAndSoakBounds.unbounded-map.cfg
 Error: Invariant BoundedSoakMaps is violated.
 456 states generated, 326 distinct states found, 146 states left on queue.
+
+# TLC on AppListAndEventFoldCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools Version 2.19.
+# Each model ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -deadlock -workers 1 -config <cfg> <tla>, from the model's folder
+
+## AppListAndEventFoldCost.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-06 21:30:25.
+Model checking completed. No error has been found.
+12807 states generated, 3504 distinct states found, 0 states left on queue.
+
+## planted/AppListAndEventFoldCostRebuild.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-06 21:30:26.
+Error: Invariant NoReverseEventScanPerRow is violated.
+/\ rowsRebuiltPerEvent = 1000
+/\ eventsScannedPerRow = 256
+4 states generated, 4 distinct states found, 2 states left on queue.
