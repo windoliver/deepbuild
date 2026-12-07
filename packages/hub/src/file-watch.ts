@@ -20,6 +20,8 @@ const folderStamp = (folder: string): string | null => {
   }
 };
 interface Folder { stamp: string; names: Map<string, string | null> }
+const polled = new Set<() => void>();
+let pollTimer: NodeJS.Timeout | undefined;
 const nearest = (path: string): string => (dirname(path) !== path && entryStamp(dirname(path)) === null ? nearest(dirname(path)) : path);
 
 /**
@@ -33,7 +35,7 @@ const nearest = (path: string): string => (dirname(path) !== path && entryStamp(
 export class FileWatch {
   private readonly files = new Map<string, FSWatcher>();
   private readonly folders = new Map<string, Folder>();
-  private polling: NodeJS.Timeout | undefined;
+  private readonly poll = (): void => this.readFolders();
   constructor(private readonly changed: () => void) {}
 
   /**
@@ -111,10 +113,12 @@ export class FileWatch {
     }
   }
   private pollWhileWatching(): void {
-    if (this.folders.size && !this.polling) (this.polling = setInterval(() => this.readFolders(), FOLDER_POLL_MS)).unref();
-    else if (!this.folders.size && this.polling) {
-      clearInterval(this.polling);
-      this.polling = undefined;
+    if (this.folders.size) polled.add(this.poll);
+    else polled.delete(this.poll);
+    if (polled.size && !pollTimer) (pollTimer = setInterval(() => { for (const poll of [...polled]) poll(); }, FOLDER_POLL_MS)).unref();
+    else if (!polled.size && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = undefined;
     }
   }
   private readFolders(): void {

@@ -6,7 +6,7 @@ import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { doctor as telemetryDoctor } from '@deepbuild/otlp';
 import { claudeSettings } from './claude-settings.js';
-import { doctorItems, serviceArgs, stopInputs, type Item } from './doctor.js';
+import { doctorItems, serviceArgs, stopInputs, stopItems, type Item } from './doctor.js';
 import { FileWatch } from './file-watch.js';
 import { RECORD_FLOOR, recordRoom, sized, sizeOf } from './disk.js';
 import { installedRoot, lastingNode, real } from './paths.js';
@@ -50,7 +50,7 @@ interface DoctorPort {
   fixed(data: Obj): Promise<void>;
   raw(sql: string, params?: readonly (string | number | bigint | null)[]): Promise<unknown[]>;
   loginPath(): string;
-  hubReadings(): unknown;
+  notifications(): unknown;
 }
 
 const low = (root: string): boolean | null => { try { return recordRoom(root) < RECORD_FLOOR; } catch { return null; } };
@@ -107,13 +107,13 @@ export class DoctorTasks {
       const open = await this.open();
       const asks = (await this.d.raw(`SELECT COUNT(*) AS n FROM asks WHERE status IN ('open', 'later')`)) as { n: number }[];
       const others = Number(asks[0]?.n ?? 0) - (open.has('app.notifications') ? 1 : 0);
-      const readings = JSON.stringify([low(this.d.root), this.d.hubReadings(), others]);
+      const readings = JSON.stringify([low(this.d.root), this.d.notifications(), others]);
       if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && !open.size && readings === this.lastReadings)) return;
       this.stopInputsChanged = false;
       this.lastReadings = readings;
       const inputs = stopInputs(process.env, process.cwd());
       this.stopInputsWatched = this.stopInputsWatch.set(inputs.read, inputs.run);
-      const items = await this.read();
+      const items = await stopItems(process.env, process.cwd(), this.d.notifications());
       const raised = new Set(open.keys());
       for (const i of items) if (this.stops(i, others) && !raised.has(i.item)) { raised.add(i.item); await this.raiseFor(i); }
       for (const [item, task] of open) if (!items.some((i) => i.item === item && this.stops(i, others))) await this.d.cleared(String(task.data.proves), item);

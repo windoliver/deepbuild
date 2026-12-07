@@ -83,7 +83,6 @@ import { ghToken, type Obj, isObj, counting } from "./hub-shared.js";
 import type { Delivery } from '@deepbuild/asks';
 import type { IntakeService } from './intake-port.js';
 import { compactWhenIdle } from './compaction.js';
-import { JOB_FAILURES } from './doctor.js';
 import { DoctorTasks } from './doctor-tasks.js';
 import { ExtensionStages } from './extension-stage.js';
 
@@ -529,7 +528,7 @@ export class HubControl {
   private doctor(): DoctorTasks {
     const s = this.options.services;
     return this.doctorTasks ??= new DoctorTasks({
-      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), hubReadings: () => [this.readings.notifications, [...this.options.kernel.jobs].filter(([, failing]) => (failing?.failures ?? 0) >= JOB_FAILURES).map(([name]) => name)],
+      root: s.root.dir, plant: this.options.settings.plant, now: s.now, raw: s.raw, loginPath: () => s.agents.loginPath(), notifications: () => this.readings.notifications,
       raise: (ask) => s.asks.raise(this.options.events.connection('core'), 'doctor.item', ask),
       cleared: (proves, item) => s.asks.stillFails(proves, [], item),
       stillFails: (proves, reasons) => s.asks.stillFails(proves, reasons),
