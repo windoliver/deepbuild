@@ -478,6 +478,11 @@ impl View {
         if crate::wait::slots_never_free() {
             return Ok(None);
         }
+        for (slot, state) in self.ui.states().into_iter().enumerate() {
+            if state == SlotState::Free && self.storage[slot].is_none() {
+                self.reallocate(slot)?;
+            }
+        }
         let Some((slot, stale)) = lock(&self.ui.ring).begin(frame) else {
             return Ok(None);
         };
