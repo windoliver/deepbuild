@@ -3896,6 +3896,22 @@
         }
       }
     },
+    "tests/acceptance/2659/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #2659: the acceptance probe compiles and evaluates motion programs through the module's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-fonts": {
+          "spec": "* path=../../../../crates/deep-fonts",
+          "why": "Issue #2659: every binary linking deep-text sets the font folder's reader (#4394); test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2659: the probe reads its documents and prints its counts as JSON, with the motion module's own serde_json features; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2700/probe-reached/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
