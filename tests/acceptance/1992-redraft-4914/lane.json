@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: castle-guard.test.ts builds deep-gpu twice, this checkout's in its target folder and the merge base's from an export seeded by a clone of that folder, and draws with the GPU at the castle's full size, so a suite beside it would race those builds and the GPU" }
