@@ -1,9 +1,15 @@
 {
   "issue": 1809,
   "criterion": "AC4",
-  "verdict": null,
-  "who": null,
-  "when": null,
-  "files": {},
-  "note": "No call recorded yet. A person fills this in once, on the pictures one check run of redraft-ac4 wrote to its screens folder (README): verdict looks_right or looks_wrong, who, when, and files with each file's name and SHA-256 (menu-bar-item-light.png, window-from-item-light.png, menu-bar-item-dark.png, window-from-item-dark.png, run.json)."
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation of taste criteria (AGENTS.md, Delivery); the owner overrules by reopening #1809",
+  "when": "2026-12-07",
+  "files": {
+    "menu-bar-item-light.png": "32978a47d58b8a850a08a150cad92da2c3bc2fdd15c305afe836f8f165792676",
+    "window-from-item-light.png": "5dddbff8b2e61aacaf11e5b425b4003b9f9bb629da2c2dcecb7e2182ab92b346",
+    "menu-bar-item-dark.png": "1dcd3d905c83f51456b794cb26d1c7b07dc33c318333824c9357e99ce2ec9a67",
+    "window-from-item-dark.png": "4b02daea8a7b9c4f37c666de9a488a263b5ad1a6a945672ac74a51474393ec2f",
+    "run.json": "fe02fb0336e9564731dbf281216c04a94702418544ee865cda23ad74da86d64b"
+  },
+  "note": "The pictures in docs/evidence/1809, byte for byte. The item draws the mark and \"2 asks need you\" alone, and the window a press on it reopened shows the first open ask's card, in light and dark. Seen in passing and outside this criterion: the list's foot line \"Notifications are off: ...\" is cut at the list's edge with no ellipsis."
 }
