@@ -14,7 +14,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -27,6 +27,10 @@ use crate::states::{closes, handle, Table};
 
 mod hub_watch;
 pub use hub_watch::HubWatch;
+mod tail;
+#[cfg(feature = "fixtures")]
+pub use tail::take_events_scanned;
+pub use tail::Tail;
 mod opening;
 mod worker;
 pub use worker::{call, call_off};
@@ -98,7 +102,7 @@ pub struct View {
     #[cfg(feature = "plant-walks-events")]
     all: Vec<Value>,
     /// The newest events applied since the reads, at most [`TAIL`], in `log_pos` order, each once.
-    pub events: VecDeque<Value>,
+    pub events: Tail,
     /// The events the notifier reads, applied since it last took them: each that opens an ask or sends a notice.
     pub unseen: Vec<Value>,
 }
@@ -388,6 +392,7 @@ impl View {
                     "queued"
                 };
                 row["status"] = json!(status);
+                self.table.touch(row["ask"].as_str().unwrap_or_default());
             }
         } else if kind == "default.undone"
             && event["writer"] == "core"
@@ -409,10 +414,10 @@ impl View {
         if crate::notify::reads(&event) {
             self.unseen.push(event.clone());
         }
-        if self.events.len() == TAIL {
-            self.events.pop_front();
+        if self.events.0.len() == TAIL {
+            self.events.0.pop_front();
         }
-        self.events.push_back(event);
+        self.events.0.push_back(event);
     }
 }
 
