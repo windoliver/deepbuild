@@ -193,7 +193,7 @@ workloads['map-deepest-level'] = () => {
 // The cost model's micro-benchmark (issue #379): every operator the shipped build seals, timed by an optimized
 // `deep-show`'s `costs` call over generated boards (issue #855: the release build, whose profile and toolchain the
 // file records, since the cost model reads no file a debug build measured), and scene3d's two passes timed by their timestamps on the device through
-// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, 512 and 4,000 boxes on a grid, and eight balls at two tessellations, whose frame GPU times fit the per-item and per-vertex terms apart, charged on scene3d.geometry. It prints the measured terms beside the declared ones
+// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, 64, 512 and 4,000 boxes on a grid, and eight balls at two tessellations, whose frame GPU times fit the per-item (the steepest step between grids) and per-vertex terms apart, charged on scene3d.geometry. It prints the measured terms beside the declared ones
 // with this machine's fingerprint; `--write` on a reference Mac makes them the build's coefficients
 // (crates/deep-canvas/costs.json). Off macOS the passes keep their declared terms.
 const COSTS = join(root, 'crates', 'deep-canvas', 'costs.json');
@@ -294,13 +294,12 @@ workloads.costs = () => {
       const [small] = sized;
       readings.scene = sized.map(({ size, times }) => ({ size, times }));
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
-      const [few, many] = [512, 4000].map((boxes) => timed({ title: `Grid ${boxes}`, budgetClass: 'export', size: [256, 256], boxes, grid: true }));
+      const grids = [64, 512, 4000].map((boxes) => ({ boxes, ...timed({ title: `Grid ${boxes}`, budgetClass: 'export', size: [256, 256], boxes, grid: true }) }));
       const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'export', size: [256, 256], boxes: 8, segments }) }));
       const at = (scene, items, vertices) => ({ items, vertices, ns: scene.times.frame });
-      const { ns_per_item, ns_per_vertex } = fitDraws({ few: at(few, 512, BOX_VERTICES), many: at(many, 4000, BOX_VERTICES), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)) });
-      for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, few, many, coarse, fine], refused)) {
+      for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, ...grids, coarse, fine], refused)) {
         const { ns_per_pass } = fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
-        terms[pass] = { ns_per_pass, ...(pass === 'scene3d.geometry' && ns_per_item >= 0.1 ? { ns_per_item } : {}), ...(pass === 'scene3d.geometry' && ns_per_vertex >= 0.01 ? { ns_per_vertex } : {}), bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
+        terms[pass] = { ns_per_pass, ...(pass === 'scene3d.geometry' ? fitDraws({ grids: grids.map((g) => at(g, g.boxes, BOX_VERTICES)), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)) }) : {}), bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
       }
       if (!passesOnly) {
         const fx = (size) => ({ size, name: `Effects ${size.join(' × ')}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });

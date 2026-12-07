@@ -23,9 +23,12 @@ export function costsFit({ costs, planted }) {
   console.log(JSON.stringify(Object.fromEntries(Object.keys(readings).map((pass) => [pass, file.terms[pass]]))));
 }
 
-export function fitDraws({ few, many, coarse, fine }) {
-  const perVertex = Math.max((fine.ns - coarse.ns) / (fine.items * (fine.vertices - coarse.vertices)), 0);
-  const added = many.items * many.vertices - few.items * few.vertices;
-  const perItem = Math.max((many.ns - few.ns - perVertex * added) / (many.items - few.items), 0);
-  return { ns_per_item: Number(perItem.toFixed(1)), ns_per_vertex: Number(perVertex.toFixed(2)) };
+export function fitDraws({ grids, coarse, fine }) {
+  const readings = [...grids, coarse, fine];
+  if (!readings.every(({ ns }) => ns > 0)) throw Error(`a draw reading has no frame GPU time: ${JSON.stringify(readings)}`);
+  const perVertex = (fine.ns - coarse.ns) / (fine.items * (fine.vertices - coarse.vertices));
+  const steps = grids.slice(1).map((many, i) => (many.ns - grids[i].ns - perVertex * (many.items * many.vertices - grids[i].items * grids[i].vertices)) / (many.items - grids[i].items));
+  const fit = { ns_per_item: Number(Math.max(...steps).toFixed(1)), ns_per_vertex: Number(perVertex.toFixed(2)) };
+  if (!(fit.ns_per_item > 0 && fit.ns_per_vertex > 0)) throw Error(`the draw fit is not positive: ${JSON.stringify({ fit, readings })}`);
+  return fit;
 }
