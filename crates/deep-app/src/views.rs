@@ -1037,11 +1037,12 @@ impl Shipped {
 
     /// Reads the Agents page's model; a changed one draws.
     fn read_agents(&mut self, cx: &mut Context<Self>) {
-        let page = crate::record::call("agents.read", json!({}));
-        if page.is_some() && page != self.agents {
-            self.agents = page;
-            cx.notify();
-        }
+        crate::record::call_off(self, "agents.read", json!({}), cx, |this, page, cx| {
+            if page.is_some() && page != this.agents {
+                this.agents = page;
+                cx.notify();
+            }
+        });
     }
 
     /// Opens the Terminal tab of `session`'s page on what the hub's canvas core holds for it.
@@ -1161,22 +1162,6 @@ impl Shipped {
             tab.outline = outline;
         }
         cx.notify();
-    }
-
-    /// Reads the open tab's grid; a new revision draws.
-    fn read_terminal(&mut self, cx: &mut Context<Self>) {
-        let Some(tab) = self.terminal.as_mut() else {
-            return;
-        };
-        let call = json!({"call": {"call": "cells", "session": tab.session, "tab": "terminal"}});
-        let screen = crate::record::call("canvas.user", call)
-            .as_ref()
-            .and_then(cells::Screen::from_reply);
-        let revision = |screen: &Option<cells::Screen>| screen.as_ref().map(|s| s.revision);
-        if revision(&screen) != revision(&tab.screen) {
-            tab.screen = screen;
-            cx.notify();
-        }
     }
 }
 

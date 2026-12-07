@@ -227,6 +227,23 @@ pub fn hold(events: &[Value], handle: &str) -> Option<Hold> {
     hold
 }
 
+pub fn kept(event: &Value) -> bool {
+    let kind = event["kind"].as_str().unwrap_or_default();
+    let family = kind.split('.').next().unwrap_or_default();
+    KEPT.contains(&family) || KEPT_SESSION.contains(&kind)
+}
+
+const KEPT: [&str; 11] = [
+    "ask", "approval", "plan", "decision", "landing", "commit", "run", "deadline", "default",
+    "doc", "task",
+];
+const KEPT_SESSION: [&str; 4] = [
+    "session.start",
+    "session.end",
+    "session.gone",
+    "session.archived",
+];
+
 /// The ask.created event of `handle`.
 pub fn find<'a>(events: &'a [Value], handle: &str) -> Option<&'a Value> {
     events
