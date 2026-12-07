@@ -39,7 +39,6 @@ type Table = Mutex<Vec<Option<Shown>>>;
 #[derive(Clone)]
 pub struct Ui {
     ring: Arc<Mutex<Ring>>,
-    /// Signalled whenever a move on this side may free a slot, which `View::wait_free` waits on.
     freed: Arc<Condvar>,
     shown: Arc<Table>,
     /// Time the shell's frame reports spent here, on the UI thread, since it was last taken.
@@ -709,7 +708,6 @@ impl View {
         Ok(())
     }
 
-    /// How many times [`View::wait_free`] woke to read the ring again since the view was made.
     pub fn wait_free_wakeups(&self) -> u64 {
         self.wait_free_wakeups
     }

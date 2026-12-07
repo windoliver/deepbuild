@@ -48,7 +48,6 @@ pub struct Reading {
     /// #231: the nanoseconds making shader modules and pipelines took: the device's compiles. A
     /// kept one is made once, so a second document's compiles take none.
     pub compile_ns: u64,
-    /// #4576: the device's polls that block until the GPU finishes work, bounded or not.
     pub blocking_polls: u64,
 }
 

@@ -3,8 +3,7 @@
 //! `oit_fs`), and one full-screen pass composites each pixel's by depth over what's behind them.
 //! A frame whose fragments pass the room draws those items sorted instead, so nothing shows a
 //! hole; the next frame has twice the room, up to the class's GPU memory, and past that the frame
-//! reports `fragments_capped`. A frame's count is copied into one of three readback buffers and
-//! read once the GPU has finished with it, without waiting on the device (#4576).
+//! reports `fragments_capped`.
 
 use std::sync::mpsc;
 
@@ -13,10 +12,8 @@ use deep_gpu::device::Device;
 /// Bytes a fragment takes: premultiplied RGBA as halves, its depth and the next node.
 pub const NODE: u64 = 16;
 
-/// Readback buffers for the frames' counts, one per frame the GPU may still hold.
 const READS: usize = 3;
 
-/// A count's map under way: its frame's order and the map's answer.
 type Mapping = (u64, mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>);
 
 deep_gpu::paired! { oit_info: "scene3d.wgsl", OitInfo;
@@ -37,7 +34,6 @@ pub struct Oit {
     pub info: wgpu::Buffer,
     staging: [wgpu::Buffer; READS],
     mapping: [Option<Mapping>; READS],
-    /// The readback buffer this frame copies its count into, none while every one is mapping.
     copied: Option<usize>,
     frames: u64,
     /// The target's width and its pixel count the heads cover.
@@ -141,15 +137,13 @@ impl Oit {
         remade
     }
 
-    /// The readback buffer this frame copies its count into, if one is free.
     pub fn staging(&self) -> Option<wgpu::Buffer> {
         self.copied.map(|i| self.staging[i].clone())
     }
 
-    /// After a frame: how many fragments the newest frame the GPU has finished wrote, whether it
-    /// ran out of room at the cap, and whether the nodes were made again (below the cap the next
-    /// frame has twice the room, or as much as it wrote), which the lights' bind group must bind
-    /// anew. It never waits on the device: a frame still on the GPU is read at a later check.
+    /// After the newest frame the GPU has finished: how many fragments it wrote, whether it ran
+    /// out of room at the cap, and whether the nodes were made again, which the lights' bind group
+    /// must bind anew. It never waits on the device; a frame still on the GPU is read later.
     pub fn check(&mut self, device: &Device) -> Option<(u64, bool, bool)> {
         if !self.active {
             return None;
