@@ -86,3 +86,11 @@ path = "../../tests/acceptance/4924/planted.rs"
 [[example]]
 name = "acceptance_3799_base_pixels"
 path = "../../tests/acceptance/3799/base_pixels.rs"
+
+[[test]]
+name = "acceptance_3799_redraft_pixels"
+path = "../../tests/acceptance/3799-redraft-5049/pixels.rs"
+
+[[example]]
+name = "acceptance_3799_redraft_base_pixels"
+path = "../../tests/acceptance/3799-redraft-5049/base_pixels.rs"
