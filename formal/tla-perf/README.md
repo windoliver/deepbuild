@@ -114,6 +114,21 @@ A TLA+ model of two memory bounds (#4579), with each behavior moving one of them
 
 `TLC-RUN.txt` holds one run of each config.
 
+# AppListAndEventFoldCost
+
+A TLA+ model of the app's list under hub events and the pointer (#4431), against `crates/deep-app/src/{list,states,views}.rs`:
+
+- `HubEvent`: a hub event moves one row, and may move it in the list's order. The table logs the row it moved (`Table::moved_since`), and `list::patch` reads again and builds again that row alone, with Needs you's heading when its count moves. `IncrementalRowPatch`: at most 2 items are built per event. `NoReverseEventScanPerRow`: no row reads the view's newest events. `DrawnIsRecord`: the list as patched is the record's.
+- `Hover`: the pointer moves from one row to another, and each row is a view of its own (#1482). `HoverRepaintsOnlyChanged`: at most the 2 rows it left and entered draw again.
+
+`planted/AppListAndEventFoldCostRebuild.tla` is the merge base's list: every event builds all 1,000 rows again, and each row may walk the 256 newest events. TLC must find `NoReverseEventScanPerRow` violated there, with a trace state holding `rowsRebuiltPerEvent = 1000` and `eventsScannedPerRow = 256`.
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -deadlock -workers 1 -config AppListAndEventFoldCost.cfg AppListAndEventFoldCost.tla
+```
+
+`TLC-RUN.txt` holds one run of each.
+
 # DirtyAndLayoutCost
 
 A TLA+ model of one frame's dirty stamping and retained auto layout on a large board (#4426): `crates/deep-canvas-marks/src/dirty.rs` (`Dirty::stamp`) and `crates/deep-canvas-marks/src/layout.rs` (`Kept::solve`). The board holds `N` = 10,000 items; the 15 it models form a tree 4 deep (item `i`'s parent is `i \div 2`). Each frame one item changes in one class: transform, geometry, shading, presence or text. The stamp marks the item and its ancestors; the frame then sets the style of each item a geometry, presence or text change was stamped on, and only those.
