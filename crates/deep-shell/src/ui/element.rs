@@ -805,24 +805,20 @@ impl Element for AnyView {
         cx: &mut App,
     ) {
         let id = self.entity_id();
-        if state.element.is_none() && window.reuse_view(id, bounds) {
-            super::test::frame_counts::note_reused(id);
-            state.reused = true;
-            return;
-        }
-        window.begin_view_prepaint(id, bounds);
-        window.enter_view(id);
         match &mut state.element {
-            Some(element) => element.prepaint(window, cx),
-            None => {
-                let mut element = (self.render)(&self.entity, window, cx);
-                element.layout_as_root(bounds.size.map(AvailableSpace::Definite), window, cx);
-                element.prepaint_at(bounds.origin, window, cx);
-                state.element = Some(element);
+            None if window.reuse_view(id, bounds) => {
+                super::test::frame_counts::note_reused(id);
+                state.reused = true;
+            }
+            None => state.element = Some(self.prepaint_placed(bounds, window, cx)),
+            Some(element) => {
+                window.begin_view_prepaint(id, bounds, None);
+                window.enter_view(id);
+                element.prepaint(window, cx);
+                window.leave_view();
+                window.end_view_prepaint(id);
             }
         }
-        window.leave_view();
-        window.end_view_prepaint(id);
     }
 
     fn paint(
@@ -841,12 +837,36 @@ impl Element for AnyView {
             return;
         }
         if let Some(element) = &mut state.element {
-            window.begin_view_paint(id);
-            window.enter_view(id);
-            element.paint(window, cx);
-            window.leave_view();
-            window.end_view_paint(id);
+            self.paint_placed(element, window, cx);
         }
+    }
+}
+
+impl AnyView {
+    pub(crate) fn prepaint_placed(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> AnyElement {
+        let id = self.entity_id();
+        window.begin_view_prepaint(id, bounds, Some(self.clone()));
+        window.enter_view(id);
+        let mut element = (self.render)(&self.entity, window, cx);
+        element.layout_as_root(bounds.size.map(AvailableSpace::Definite), window, cx);
+        element.prepaint_at(bounds.origin, window, cx);
+        window.leave_view();
+        window.end_view_prepaint(id);
+        element
+    }
+
+    pub(crate) fn paint_placed(&self, element: &mut AnyElement, window: &mut Window, cx: &mut App) {
+        let id = self.entity_id();
+        window.begin_view_paint(id);
+        window.enter_view(id);
+        element.paint(window, cx);
+        window.leave_view();
+        window.end_view_paint(id);
     }
 }
 

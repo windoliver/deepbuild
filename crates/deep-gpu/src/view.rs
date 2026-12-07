@@ -14,6 +14,7 @@ use crate::device::{Device, Gpu};
 use crate::encode::{Encode, Pool};
 use crate::render::{self, PassQuery, RenderModule, Target};
 use crate::ring::{Mark, Ring, SlotState};
+use crate::stamps::Stamps;
 use crate::surface::{allocate, Handoff, Path, Shown};
 use crate::upload::Uploads;
 
@@ -168,73 +169,31 @@ struct PendingDraw {
 }
 
 struct SlotQuery {
+    stamps: Stamps,
     set: Arc<wgpu::QuerySet>,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
     period_ns: f64,
 }
 
 impl SlotQuery {
     fn new(device: &Device, period_ns: f32) -> Self {
-        let d = &device.device;
-        let count = 2 * MAX_TIMED_PASSES;
-        let bytes = u64::from(count) * 8;
-        let set = Arc::new(d.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("deep-gpu view passes"),
-            ty: wgpu::QueryType::Timestamp,
-            count,
-        }));
-        let resolve = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("deep-gpu view pass times"),
-            size: bytes,
-            usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let read = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("deep-gpu view pass times read"),
-            size: bytes,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let stamps = Stamps::new(&device.device, "deep-gpu view passes", 2 * MAX_TIMED_PASSES);
         Self {
-            set,
-            resolve,
-            read,
+            set: Arc::new(stamps.set.clone()),
+            stamps,
             period_ns: f64::from(period_ns),
         }
     }
 
     fn resolve_duration(&self, device: &Device, passes: u32) -> Option<Duration> {
-        if passes == 0 {
-            return Some(Duration::ZERO);
-        }
-        let count = 2 * passes;
-        let bytes = u64::from(count) * 8;
-        let mut encoder = device.device.create_command_encoder(&Default::default());
-        encoder.resolve_query_set(&self.set, 0..count, &self.resolve, 0);
-        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, bytes);
-        device.queue.submit([encoder.finish()]);
-        let slice = self.read.slice(..bytes);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = crate::wait::poll(&device.device, "view::resolve_duration");
-        let mut spans: Vec<[f64; 2]> = match slice.get_mapped_range() {
-            Ok(data) => data
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .filter_map(|t| {
-                    let begin = u64::from_le_bytes(t[..8].try_into().ok()?);
-                    let end = u64::from_le_bytes(t[8..].try_into().ok()?);
-                    (end >= begin)
-                        .then_some([begin as f64 * self.period_ns, end as f64 * self.period_ns])
-                })
-                .collect(),
-            Err(_) => {
-                self.read.unmap();
-                return None;
-            }
-        };
-        self.read.unmap();
+        let wait = "view::resolve_duration";
+        let read = self
+            .stamps
+            .spans(&device.device, &device.queue, passes, wait)?;
+        let mut spans: Vec<[f64; 2]> = read
+            .into_iter()
+            .flatten()
+            .map(|ticks| ticks.map(|t| t as f64 * self.period_ns))
+            .collect();
         spans.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
         let (mut total_ns, mut reach) = (0.0f64, f64::NEG_INFINITY);
         for [a, b] in spans {

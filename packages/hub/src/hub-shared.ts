@@ -22,6 +22,7 @@ import { claudeOnPath, loginPlan } from './mods.js';
 import { ownHome } from './keychain.js';
 
 import { adapterOf } from './hookmap.js';
+import { agentWords } from './socket-adapters.js';
 import { type Piece } from './context-fit.js';
 
 import { prCommands } from './pr-commands.js';
@@ -159,6 +160,8 @@ export const placesItself = (agent: string | undefined): boolean => { const caps
 
 /** An agent one of whose processes runs many threads, as its facts' `daemon` says: a process there names no one session. */
 export const manyThreads = (agent: string | undefined): boolean => (adapterOf(agent)?.facts as Obj | undefined)?.daemon !== undefined;
+export const adapterName = (agent: string): string => (FOREIGN.has(agent) ? agent : ADAPTERS[agent] ?? agent);
+export const daemonWords = (agent: string): string | undefined => (!FOREIGN.has(agent) && manyThreads(agent) ? agentWords(agent) : undefined);
 
 /** The commands that take effect only once the OS confirms you (#19), as `you.confirm` names them. */
 /** The sign-in command each agent's facts name, by the agent's name as a task would say it (#84). */

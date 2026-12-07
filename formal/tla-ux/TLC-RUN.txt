@@ -55,3 +55,26 @@ Error: Invariant SelectIsStrictlyReadOnly is violated.
 ## FourOperatorClosure.dead-end-preferences.cfg
 Error: Invariant NoDeadEndPreferences is violated.
 25 states generated, 10 distinct states found, 8 states left on queue.
+
+# TLC on AnswerAndUndoFlow.tla, 2026-12-07 UTC, openjdk version 21.0.13.1, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup AnswerAndUndoFlow.tla
+
+## AnswerAndUndoFlow.cfg
+Model checking completed. No error has been found.
+7700 states generated, 1182 distinct states found, 0 states left on queue.
+
+## AnswerAndUndoFlow.fixed-card-height.cfg
+Error: Invariant CardAlwaysArmsOnCompactWindow is violated.
+3 states generated, 3 distinct states found, 1 states left on queue.
+
+## AnswerAndUndoFlow.card-reclaims-focus.cfg
+Error: Invariant NoFocusTugOfWar is violated.
+51 states generated, 22 distinct states found, 15 states left on queue.
+
+## AnswerAndUndoFlow.receipt-stalls.cfg
+Error: Invariant UndoWiredAndFlowAdvances is violated.
+431 states generated, 107 distinct states found, 51 states left on queue.
+
+## AnswerAndUndoFlow.undo-card-only.cfg
+Error: Invariant UndoWiredAndFlowAdvances is violated.
+100 states generated, 32 distinct states found, 18 states left on queue.

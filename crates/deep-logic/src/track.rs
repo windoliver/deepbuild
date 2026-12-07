@@ -119,7 +119,8 @@ impl Given {
             return Some(Given::Action { tag, of, values });
         }
         if let (Some(dx), Some(dy)) = (int("dx"), int("dy")) {
-            let (tag, of, values) = (2, 0, [dx, dy]);
+            let raw = v.get("raw").and_then(Value::as_bool) == Some(true);
+            let (tag, of, values) = (2, u32::from(raw), [dx, dy]);
             return Some(Given::Action { tag, of, values });
         }
         let (tag, of, values) = (5, side("trigger", ["l2", "r2"])?, [int("value")?, 0]);
@@ -161,7 +162,9 @@ impl Given {
                 let stick = ["left", "right"][*of as usize % 2];
                 json!({"stick": stick, "x": values[0], "y": values[1]})
             }
-            Given::Action { tag: 2, values, .. } => json!({"dx": values[0], "dy": values[1]}),
+            Given::Action { tag: 2, of, values } => {
+                json!({"dx": values[0], "dy": values[1], "raw": *of == 1})
+            }
             Given::Action { tag: 3, of, .. } => json!({"release": of}),
             Given::Action { tag: 4, .. } => json!({"lock_end": "esc"}),
             Given::Action { of, values, .. } => {
@@ -442,7 +445,20 @@ mod tests {
         );
         assert_eq!(words(json!({"release": 7})), [3, 7, 0, 0]);
         assert_eq!(words(json!({"lock_end": "esc"})), [4, 0, 0, 0]);
+        assert_eq!(
+            words(json!({"dx": 64, "dy": -20, "raw": true})),
+            [2, 1, 64, -20]
+        );
+        assert_eq!(
+            words(json!({"dx": 64, "dy": -20, "raw": false})),
+            [2, 0, 64, -20]
+        );
+        assert_eq!(
+            words(json!({"stick": "left", "x": 19_660, "y": -8_192})),
+            [1, 0, 19_660, -8_192]
+        );
         for written in [
+            json!({"dx": 64, "dy": -20, "raw": true}),
             json!({"release": 7}),
             json!({"lock_end": "esc"}),
             json!({"action": 3, "repeat": 2}),

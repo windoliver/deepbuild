@@ -1,6 +1,6 @@
 # UX models
 
-Two TLA+ models of the app's UX, each with its own configs. `TLC-RUN.txt` holds one run of each config of both.
+Three TLA+ models of the app's UX, each with its own configs. `TLC-RUN.txt` holds one run of each config of each.
 
 ## UniversalTypeBox
 
@@ -59,3 +59,26 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 ```
 
 `tests/acceptance/4437/model.test.ts` runs them.
+
+## AnswerAndUndoFlow
+
+A TLA+ model of answering asks on their page (#4438): the card arming in the window it's drawn in, where the keyboard is, and what happens after an answer. Three asks are open; ask 1's yes is one the hub holds before its step, so the hub can take it back, and the others are plain answers.
+
+- `CardAlwaysArmsOnCompactWindow`: a card shown for its arm interval is armed, in a window 600 pt tall as in one 960 pt tall. Its header and its options block keep their height and its body scrolls between them, so card and box fit the page (`crates/deep-app/src/card.rs`, `page_card`).
+- `NoFocusTugOfWar`: the keyboard is where you last put it (card, box or list). A frame never takes it back for the card once you moved it. Opening an ask, by you or by the page moving on after a receipt, gives its card the keyboard (#1462).
+- `UndoWiredAndFlowAdvances`: Undo on an answer the hub can take back (a held yes) opens the ask again at the hub (`ask.undo`), and an answered card's receipt keeps the page 10 s and any hold, then the next open ask opens ([0057](../../docs/adr/0057-an-answered-cards-receipt-keeps-its-page-ten-seconds.md)). Undo on a plain answer takes back only the card's receipt, as the hub refuses to reopen one.
+
+`AnswerAndUndoFlow.cfg` is the app's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `fixed-card-height` | the card keeps a fixed 560 pt least height, so a 600 pt window's page never holds it and the box | `CardAlwaysArmsOnCompactWindow` |
+| `card-reclaims-focus` | the open card takes the keyboard back on the next frame after you moved it to the box | `NoFocusTugOfWar` |
+| `receipt-stalls` | the answered card's receipt keeps the page for good while another ask is open | `UndoWiredAndFlowAdvances` |
+| `undo-card-only` | Undo takes back only the card's receipt and sends the hub nothing, even for a held yes | `UndoWiredAndFlowAdvances` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config AnswerAndUndoFlow.cfg AnswerAndUndoFlow.tla
+```
+
+`tests/acceptance/4438/model.test.ts` runs them.
