@@ -5458,6 +5458,7 @@ For: an arrow at the frame's edge toward a teammate out of view; a callout that 
 - `mark.box | mark.cylinder | mark.sphere {size: m}` (wrappers over builders)
 - `mark.text`, `mark.image` (as in 2D); `mark.mesh {sha256 (glTF), node}`
 - `mark.image {asset: sha256; alt: string; size: [w, h], px | m}` (its picture on one quad centred on the item, named by hash as Image `image@1` names one)
+- `mark.bar {anchor: instancer ID; fill: f64 column; offset: px = 12; hide_at: f32 = 0.99; role = health}` (a bar over each unit of a logic-fed instancer, filled from the column, hidden at or above hide_at unless the unit is selected; up to four stack on one instancer)
 - Common: `size_space: screen | world = screen`; `paint`; `status` (optional)
 - `fog: bool` (true for `mark.line`, `mark.point` and `mark.image`; false for `mark.text`)
 
@@ -5471,6 +5472,7 @@ For: an arrow at the frame's edge toward a teammate out of view; a callout that 
 
 | Entry | rays | final | web |
 |---|---|---|---|
+| `mark.bar@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `mark.box@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `mark.cylinder@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
 | `mark.image@1` | `refused` `path_undefined` (#475) | `refused` `path_undefined` (#178) | `same`, held by `document.determinism` |
@@ -5933,6 +5935,7 @@ The buffer is carried state (Carried state): a checkpoint each `every` steps in 
 **Fields**
 
 - `lod: {bands: [{below_px: f32, show: full | proxy | box | dot | label_only | none, params}], margin: f32 = 0.1}`
+- On a logic-fed instancer, a band `show: icon` with `below_px = 12` and `params: {image: {array, as, assets: [sha256]}, tint: {array, as, roles: [role]}, size: px = 16}`: each unit's picture by its kind column, tinted by its side column's role, chosen by the unit's projected size in the view's px
 - `open: {at_px: f32, doc: doc handle}` (optional)
 
 **Semantics:** A band is a pure function of projected size in device pixels. Within the margin of a threshold the item draws both bands, blended by an integer blend level the CPU computes from the canonical view in f64; the GPU compares it with complementary masks keyed by pixel hash and item ID (never by frame), the same in the color, depth, shadow and object-ID passes, so coverage stays whole and the discard stays exact, so a band change neither pops nor depends on how the view got there. Salience can pin a minimum band. `open` loads a deeper document by reference, off the frame loop; until it's ready the item keeps its band and shows a loading notice.
@@ -9251,6 +9254,8 @@ For: files people already have: a sprite editor's layered sheet, a tile map from
 **As built (#3570):** `from: table` runs on `table-import@1.0.0`, its fields beside `from` and its file the job's input `file`, by its hash, which the key already holds; a column comes from a header text (`from`) or a 0-based `index`. It writes the outputs `table` (CSV, its columns in the file's order) and `report` (the receipt); `packages/jobs/import/README.md` says what each form reads.
 
 **As built (#515):** `from: tilemap` runs on `tilemap-import@1.0.0`, the tile layers `layers` names or every one, each tileset image a `tileset` or `image` input that `images` maps to the map's image source, by place or by SHA-256. It writes `table` (the first layer's), `tables` (each layer's), `atlas`, `objects`, `fragment` (a whole document of one atlas tile set a layer, its `assets` holding the atlas by hash) and `report`; `import.tilemap` holds the tables to the probe and the fragment to the atlas before anything is kept. A job's output answers `{sha256, made_by: {tool, version, input}}`, `input` each input's hash. Show refuses an item whose atlas the evidence store doesn't hold with `unknown_asset` at `items/<id>/params/atlas/asset`, before the payload is a revision, so an import's atlas can't be named before its checks pass and it is kept. A qualification refusal names a CSV output's first differing row by its leading values, as `(13, 2)` of `cx, cy`. It names each fixture that differs, not only the first, and the renderer's `check` refuses an unstored atlas the same way when its line names `evidence`.
+
+**As built (#2388):** `from: tilemap` runs on `tilemap-import@1.1.0`. A cell's `tile` is its number in one tile set order, by name, then image, tile size and tile count, so the file's order changes no table or atlas. The atlas is one PNG with a band of cells for each tile size, and each set names its band by `margin`. A staggered map comes in isometric and a hexagonal one on a hex grid, every cell at the center the file draws it at. A map of no fixed size has a row for each cell its chunks give a tile, and so does a staggered map, whose empty cells have no place on the isometric grid. A layer of grid-sized tiles and tiles of one other size comes in as two sets, the other drawn over. The report lists each animated tile in `animated` and each color key in `converted`. `packages/jobs/import/README.md` says what each form reads and what is refused by name.
 
 #### Asset job: typeset
 

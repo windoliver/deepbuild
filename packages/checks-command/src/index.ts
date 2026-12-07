@@ -24,6 +24,7 @@ import { reportsIn, standingOf } from './standing.js';
 import { absent, DOES_NOTHING, DOES_NOTHING_ON_WINDOWS, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, PROGRAM_ENDINGS, scriptFilters, scriptOf, SCRIPT_SHELLS, untraced, WINDOWS, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
+export { withoutControls } from './controls.js';
 
 /** Planted twins the criteria name, selected per check; tests only. */
 type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track' | 'stops-before-reading' | 'waits-for-reader';

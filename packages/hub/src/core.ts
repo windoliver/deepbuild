@@ -113,12 +113,12 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, noWake, placesItself, originJoined, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, noWake, placesItself, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
 import { FOREIGN, LiveTranscriptReader, transcriptReaders } from '@deepbuild/adapters';
-import { AnswerDelivery } from './answer-delivery.js';
+import { AnswerDelivery, carryUnshown } from './answer-delivery.js';
 import { StopJudging } from './stop-judging.js';
 import { SessionMemory } from './session-memory.js';
 import { Transcripts } from './transcripts.js';
@@ -1907,7 +1907,7 @@ export class Core {
         if (session) { const turn = promptTurnOf(meta.agent, meta.fields); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }
         const loop = loopAt(live, this.options.plant);
         if (loop) data.loop = loop;
-        if (session && meta.agent === 'codex' && !meta.fields?.agent_id && !meta.watchOnly) await this.judging.codexStop(meta, data, live).catch(() => undefined);
+        if (session && !meta.watchOnly && stopTurnRead(meta.agent, meta.fields) === 'payload.turn_id') await this.judging.codexStop(meta, data, live).catch(() => undefined);
         // A check the agent promises for later becomes a wake-up (#120); a subagent's stop promises nothing to you.
         if (session && !meta.fields?.agent_id) await this.delivery.promised(meta).catch(() => undefined);
       }
@@ -2259,6 +2259,7 @@ export class Core {
           }
         }
         if (gone) {
+          carryUnshown(r, prompt);
           this.memory.captureRejection(meta, prompt, from);
           if (from === 'person') await this.memory.saveTyped(prompt);
           return {};
@@ -2267,9 +2268,7 @@ export class Core {
         if (held) return { block: held, message: held.split(':')[0]! };
         const status = await this.statusReply(meta, from);
         for (const [ask, handed] of [...this.delivery.handed]) if (handed.session === meta.session) await this.delivery.unwoken(meta.session, ask, prompt);
-        // A continue a waiter took is shown by the wake that carries it; any other prompt carries it instead (#85).
-        r.later.unshift(...(r.handed ?? []).filter((text) => !prompt.includes(text)));
-        delete r.handed;
+        carryUnshown(r, prompt);
         // An answer whose delivery timed out is read for first: one a turn already showed isn't sent again.
         for (const [ask, session] of [...this.delivery.unread]) {
           if (session !== meta.session) continue;

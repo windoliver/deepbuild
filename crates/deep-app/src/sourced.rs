@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::Value;
 
 use crate::chrome::{self, sizes, Typed as _};

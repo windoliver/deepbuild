@@ -1,0 +1,14 @@
+{
+  "packages/hub/src/hub-control.ts": [
+    {
+      "find": [
+        "      case 'inbox.read': return counting(() => this.options.state().statesSettled().then(() => this.options.services.log.reflecting(() => this.human.inbox(params, personOf(context.role)))));",
+        "      case 'sessions.read': return counting(() => this.options.services.log.reflecting(() => this.options.state().sessionRows(this.options.state().seenBy(context.role), params)));"
+      ],
+      "wrong": [
+        "      case 'inbox.read': { for (const until = performance.now() + 5; performance.now() < until;); return counting(() => this.options.state().statesSettled().then(() => this.options.services.log.reflecting(() => this.human.inbox(params, personOf(context.role))))); }",
+        "      case 'sessions.read': { for (const until = performance.now() + 5; performance.now() < until;); return counting(() => this.options.services.log.reflecting(() => this.options.state().sessionRows(this.options.state().seenBy(context.role), params))); }"
+      ]
+    }
+  ]
+}

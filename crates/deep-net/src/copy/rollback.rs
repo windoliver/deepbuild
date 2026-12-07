@@ -225,6 +225,7 @@ impl<S: Stepper> Copy<S> {
         }
         self.roll.trail.retain(|k, _| *k < s);
         self.hashes.retain(|h| h.step < s);
+        self.parts.retain(|k, _| *k < s);
         if self.roll.trapped.as_ref().is_some_and(|(k, _)| *k >= s) {
             self.roll.trapped = None;
         }

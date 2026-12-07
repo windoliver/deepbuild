@@ -1,6 +1,8 @@
 //! A picture a taste call judges, drawn while the window is hidden, isn't one you were shown (#3234): GPUI draws a hidden
 //! window for an assistive client that asked for its tree (vendor/gpui-pre, `unseen`).
-use gpui_kit::{point, px, size, AppContext as _, Bounds, Empty, TestAppContext, WindowVisibility};
+use deep_shell::ui::{
+    point, px, size, AppContext as _, Bounds, Empty, TestAppContext, WindowVisibility,
+};
 
 use super::{Card, Controller};
 use crate::arming::{Slot, ARM_AFTER};
@@ -53,16 +55,18 @@ fn left_after_a_draw(
     .unwrap()
 }
 
-#[gpui_kit::test]
-fn a_picture_drawn_in_a_window_you_can_see_counts_as_shown(cx: &mut TestAppContext) {
+#[test]
+fn a_picture_drawn_in_a_window_you_can_see_counts_as_shown() {
+    let cx = &mut TestAppContext::single();
     assert_eq!(
         left_after_a_draw(cx, WindowVisibility::Visible),
         Some((0, 1))
     );
 }
 
-#[gpui_kit::test]
-fn a_picture_drawn_in_a_hidden_window_does_not(cx: &mut TestAppContext) {
+#[test]
+fn a_picture_drawn_in_a_hidden_window_does_not() {
+    let cx = &mut TestAppContext::single();
     assert_eq!(
         left_after_a_draw(cx, WindowVisibility::Hidden),
         Some((1, 1))

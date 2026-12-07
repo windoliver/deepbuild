@@ -409,7 +409,7 @@ impl BboxPen {
         let [x0, y0, x1, y1] = self.bounds?;
         let int = |v: f32| {
             (v.is_finite() && v >= f32::from(i16::MIN) && v <= f32::from(i16::MAX))
-                .then(|| v as i16)
+                .then_some(v as i16)
         };
         Some(Bbox {
             x_min: int(x0)?,
