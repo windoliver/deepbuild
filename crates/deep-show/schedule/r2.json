@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "c28a7a90a05e33f9903230fbf829d83c77f2916ef1da0cc8a3c2a5ea8aa3fd56",
+  "set_digest": "011a449e962e47427f6715494f77c2c4dea4e64209ec842bb22d292914468069",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -180,7 +180,7 @@
       }
     },
     "motion@1": {
-      "digest": "54ef39845480d6cfb3d5b96f1c9f6e1efe3c3ce00a20c164a1501b77ebde86e7",
+      "digest": "d51df447285c319c59a86fb717e0f72a8c4f5f60843a29478188539bea4d39f5",
       "reference": "motion",
       "kit": [
         "fixtures",
@@ -612,12 +612,39 @@
         "per": "item"
       },
       {
-        "operator": "motion.channels",
+        "operator": "motion.clock",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "t"
+        ],
+        "writes": [
+          "motion.next"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.evaluate",
         "module": "motion",
         "version": "1.0.0",
         "reads": [
           "motion.program",
           "t",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "motion.state"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.channels",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "motion.state",
           "view(reduced_motion)",
           "self"
         ],
@@ -639,19 +666,6 @@
           "graph.bands"
         ],
         "per": "item"
-      },
-      {
-        "operator": "motion.clock",
-        "module": "motion",
-        "version": "1.0.0",
-        "reads": [
-          "motion.program",
-          "t"
-        ],
-        "writes": [
-          "motion.next"
-        ],
-        "per": "document"
       },
       {
         "operator": "motion.flip",

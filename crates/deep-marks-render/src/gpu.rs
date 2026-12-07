@@ -444,7 +444,7 @@ impl Vello2d {
     }
 
     /// #269: times each grid image's uploads and pass in the drawings from now on, or stops.
-    pub fn time_grids(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, on: bool) {
+    pub fn time_grids(&mut self, device: &deep_gpu::counted::Wgpu, queue: &wgpu::Queue, on: bool) {
         self.grids.time(device, queue, on);
     }
 
@@ -530,7 +530,7 @@ impl Vello2d {
             let fine = &mut self.fine;
             deep_gpu::alloc::outside(|| fine.render(device, queue, encoder, rec, &sources, view));
         }
-        self.grid_frame = deep_gpu::alloc::outside(|| grids.rendered(encoder));
+        self.grid_frame = deep_gpu::alloc::outside(|| grids.rendered());
         if options.plant == Plant::UploadsPerFrame {
             self.uploaded.clear();
         }

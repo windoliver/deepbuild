@@ -6,6 +6,7 @@ mod access_mac;
 mod animation;
 mod app;
 pub mod assets;
+mod banded;
 mod button;
 mod canvas;
 pub mod chrome_layers;
@@ -81,6 +82,7 @@ pub use app::{
     EntityId, EventEmitter, Global, Subscription, WeakEntity,
 };
 pub use assets::AssetSource;
+pub use banded::{banded, Banded};
 pub use button::Button;
 pub use canvas::{canvas, Canvas};
 pub use chrome_layers::{

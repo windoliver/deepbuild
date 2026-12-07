@@ -19,3 +19,11 @@ vello_cpu = { version = "0.3", default-features = false, features = ["std", "tex
 
 [dev-dependencies]
 image = { package = "deep-pixels", path = "../deep-pixels" }
+
+[[test]]
+name = "acceptance_4426_cost"
+path = "../../tests/acceptance/4426/cost.rs"
+
+[[test]]
+name = "acceptance_4426_parity"
+path = "../../tests/acceptance/4426/parity.rs"
