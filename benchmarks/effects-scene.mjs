@@ -40,7 +40,8 @@ export function effectsDoc(size) {
         size: 3, opacity: 1, color: [{ at: 0, role: 'spark-a' }, { at: 1, role: 'spark-b' }], draw: 'dot' } },
   };
   return { format: 1, id: 'bench-effects', profile: 'scene', title: 'Effects', description: 'The #380 effects bench document.', size, camera: 'cam',
-    requires: { modules: { scene3d: '^1', effects: '^1' } }, budget: { class: 'showpiece' }, transport: { span: '10s' }, layers: { main: { writer: 'agent-a', title: 'Main', order: 'a0' } }, items };
+    requires: { modules: { scene3d: '^1', effects: '^1' } }, budget: { class: 'showpiece' }, transport: { span: '10s' }, layers: { main: { writer: 'agent-a', title: 'Main', order: 'a0' } }, items,
+    channels: { slide: { target: 'items/lamp/at/pos/0', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '10s', value: 0.5, interp: 'linear' } } } } };
 }
 
 export const effectsLook = () => ({ ...JSON.parse(readFileSync(EFFECTS_LOOK, 'utf8')), bloom: { intensity: 0.3, radius: 0.85 },
