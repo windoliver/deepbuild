@@ -660,29 +660,38 @@ struct Down {
 #[derive(Clone, Copy, Debug, Default)]
 struct Axis<T> {
     written: T,
-    at: Option<i64>,
-    waiting: Option<(T, u32)>,
+    last: Option<i64>,
+    open: Option<(i64, T, u32)>,
 }
 
 impl<T: Copy + PartialEq> Axis<T> {
-    fn read(&mut self, value: T, t: i64, step: Option<i64>, serial: u32) -> bool {
-        let now = step.map(|len| t.div_euclid(len));
-        if value == self.written {
-            self.waiting = None;
-        } else if now.is_some() && now == self.at {
-            self.waiting = Some((value, serial));
-        } else {
-            (self.written, self.at, self.waiting) = (value, now, None);
-            return true;
-        }
-        false
+    fn read(&mut self, value: T, t: i64, step: Option<i64>, serial: u32) -> Option<(i64, T, u32)> {
+        let Some(len) = step else {
+            let changed = value != self.written;
+            self.written = value;
+            return changed.then_some((t, value, serial));
+        };
+        let at = step_at_or_after(t, len);
+        let at = match self.last == Some(at) {
+            true => at + len,
+            false => at,
+        };
+        self.open = Some((at, value, serial));
+        self.closed(|at| at <= t)
     }
 
     fn due(&mut self, t: i64, step: Option<i64>) -> Option<(i64, T, u32)> {
-        let (len, at) = (step?, self.at?);
-        let (value, serial) = self.waiting.filter(|_| t.div_euclid(len) > at)?;
-        (self.written, self.at, self.waiting) = (value, Some(at + 1), None);
-        Some(((at + 1) * len, value, serial))
+        step?;
+        self.closed(|at| at < t)
+    }
+
+    fn closed(&mut self, past: impl Fn(i64) -> bool) -> Option<(i64, T, u32)> {
+        let (at, value, serial) = self.open.filter(|(at, ..)| past(*at))?;
+        self.open = None;
+        self.last = Some(at);
+        let changed = value != self.written;
+        self.written = value;
+        changed.then_some((at, value, serial))
     }
 }
 
@@ -1096,9 +1105,11 @@ impl Live {
                     };
                     let pair = self.shaped(shape, raw);
                     let step = self.stick_step(spec, stick);
-                    if self.sticks[c][stick].read(pair, t, step, serial) {
+                    if let Some((at, pair, serial)) =
+                        self.sticks[c][stick].read(pair, t, step, serial)
+                    {
                         out.push(Wrote {
-                            t,
+                            t: at,
                             control: spec.id.clone(),
                             value: tilted(stick, pair),
                             serial,
@@ -1113,9 +1124,11 @@ impl Live {
                     else {
                         continue;
                     };
-                    if self.triggers[c][trigger].read(value, t, spec.step, serial) {
+                    if let Some((at, value, serial)) =
+                        self.triggers[c][trigger].read(value, t, spec.step, serial)
+                    {
                         out.push(Wrote {
-                            t,
+                            t: at,
                             control: spec.id.clone(),
                             value: pull(trigger, value),
                             serial,
@@ -1182,6 +1195,14 @@ mod tests {
         assert_eq!(live.pad(&doc, &tilt(1.0), 12 * STEP + 1, 4), []);
         assert_eq!(live.pad(&doc, &tilt(0.5), 12 * STEP + 2, 5), []);
         assert_eq!(live.due(14 * STEP), []);
+        assert_eq!(live.pad(&doc, &tilt(0.75), 14 * STEP + 1, 6), []);
+        assert_eq!(live.due(15 * STEP), []);
+        let at_its_step = live.pad(&doc, &tilt(1.0), 15 * STEP, 7);
+        assert_eq!(
+            values(&at_its_step),
+            [json!({"stick": "left", "x": 64, "y": 0})]
+        );
+        assert_eq!((at_its_step[0].t, at_its_step[0].serial), (15 * STEP, 7));
     }
 
     #[test]
