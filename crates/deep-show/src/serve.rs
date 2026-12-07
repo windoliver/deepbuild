@@ -115,7 +115,13 @@ struct Stream {
 type Master = Arc<Mutex<Arc<File>>>;
 
 /// A query's answer from the host, routed back to the call waiting on it.
-type Replies = Arc<(Mutex<VecDeque<Value>>, Condvar)>;
+#[derive(Default)]
+struct Answers {
+    queued: VecDeque<Value>,
+    gone: bool,
+}
+
+type Replies = Arc<(Mutex<Answers>, Condvar)>;
 
 struct Term {
     panel: String,
@@ -415,9 +421,13 @@ impl Serve {
                 let mut q = c.clone();
                 q.insert("q".into(), json!(name));
                 let mut reply = self.ask(&t, &Value::Object(q));
-                if let (Some(term), "cells", Some(r)) =
-                    (self.terms.get(&t), name.as_str(), reply.as_object_mut())
-                {
+                let answered = reply.get("code").is_none();
+                if let (Some(term), "cells", Some(r), true) = (
+                    self.terms.get(&t),
+                    name.as_str(),
+                    reply.as_object_mut(),
+                    answered,
+                ) {
                     // What the app draws beside the grid: your composition at the program's
                     // cursor, the box of inserted text, and where the cells are drawn.
                     let cursor = r.get("cursor").cloned().unwrap_or(Value::Null);
@@ -500,8 +510,11 @@ impl Serve {
         let (Some(points), Some(program)) = (points, c.get("program")) else {
             return bad();
         };
+        if self.terms.contains_key(&id) {
+            return json!({"code": "already_open", "terminal": id});
+        }
         let (cols, rows) = (cols as u16, rows as u16);
-        let (master, program) = match spawn_program(program, cols, rows) {
+        let (master, mut program) = match spawn_program(program, cols, rows) {
             Ok(p) => p,
             Err(e) => return e,
         };
@@ -525,7 +538,11 @@ impl Serve {
             .spawn();
         let mut host = match host {
             Ok(h) => h,
-            Err(e) => return json!({"code": "spawn_failed", "what": e.to_string()}),
+            Err(e) => {
+                let _ = program.kill();
+                let _ = program.wait();
+                return json!({"code": "spawn_failed", "what": e.to_string()});
+            }
         };
         let master: Master = Arc::new(Mutex::new(Arc::new(master)));
         let stream = Arc::new(Stream {
@@ -534,7 +551,7 @@ impl Serve {
             reading: Mutex::new(()),
         });
         let to_host = File::from(OwnedFd::from(host.stdin.take().expect("piped")));
-        let replies: Replies = Arc::new((Mutex::new(VecDeque::new()), Condvar::new()));
+        let replies: Replies = Arc::new((Mutex::new(Answers::default()), Condvar::new()));
         let program_pid = program.id();
         self.spawn_reader(Arc::clone(&master), program_pid, Arc::clone(&stream));
         self.spawn_writer(Arc::clone(&stream), to_host);
@@ -829,10 +846,13 @@ impl Serve {
                 } else {
                     let v = serde_json::from_str(&line).unwrap_or(Value::Null);
                     let (q, cv) = &*replies;
-                    q.lock().expect("replies").push_back(v);
+                    q.lock().expect("replies").queued.push_back(v);
                     cv.notify_all();
                 }
             }
+            let (q, cv) = &*replies;
+            q.lock().expect("replies").gone = true;
+            cv.notify_all();
         });
     }
 
@@ -851,13 +871,16 @@ impl Serve {
         let (lock, cv) = &*t.replies;
         let mut r = lock.lock().expect("replies");
         loop {
-            if let Some(v) = r.pop_front() {
+            if let Some(v) = r.queued.pop_front() {
                 return v;
+            }
+            if r.gone {
+                return json!({"code": "host_gone"});
             }
             let (g, timeout) = cv
                 .wait_timeout(r, Duration::from_secs(600))
                 .expect("replies");
-            if timeout.timed_out() && g.is_empty() {
+            if timeout.timed_out() && g.queued.is_empty() {
                 return json!({"code": "host_gone"});
             }
             r = g;

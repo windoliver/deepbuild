@@ -177,7 +177,7 @@ impl Hub<'_> {
     }
 
     /// Every video image item of `doc` at `t`: the `video` block (each item's source frame and
-    /// planes) and the pictures to draw, by asset; an item a channel holds hidden at `t` is left
+    /// planes) and the pictures to draw, by item; an item a channel holds hidden at `t` is left
     /// out (#1518: a cut recording's pictures of one asset take turns). `seek` marks a canonical
     /// seek, which the planted `seek_reads_proxy` reads from the asset's proxy.
     pub(crate) fn videos_at(
@@ -216,8 +216,8 @@ impl Hub<'_> {
             let Some(frame) = self.frame(&from, k, &stream) else {
                 continue;
             };
-            block.insert(id, json!({"frame": k, "planes": frame.planes}));
-            pictures.insert(sha, frame.picture);
+            block.insert(id.clone(), json!({"frame": k, "planes": frame.planes}));
+            pictures.insert(id, frame.picture);
         }
         (block, pictures)
     }

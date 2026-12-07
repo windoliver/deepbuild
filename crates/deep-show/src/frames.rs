@@ -236,6 +236,9 @@ impl<'a> Hub<'a> {
     /// The session's own frame at `t` in its current view, drawn: render-back's snapshot.
     pub fn live_drawn(&mut self, doc: &str, t: i64) -> Option<Drawn> {
         self.load_frame(doc, t);
+        if let Some(document) = self.sessions.get(doc)?.document().cloned() {
+            self.renderer.videos = self.videos_at(&document, t, true).1;
+        }
         let session = self.sessions.get_mut(doc)?;
         let view = session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
