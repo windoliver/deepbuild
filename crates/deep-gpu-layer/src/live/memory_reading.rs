@@ -1,7 +1,7 @@
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
 use deep_gpu::surface::Path;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 use super::admit;
 
@@ -14,8 +14,10 @@ fn every_pass_at(size: [u32; 2], time_gate: bool) -> Result<(), Vec<Value>> {
     ))
     .expect("the #1903 look");
     let look = crate::flat::CallLook::of(Look3::read(&look).expect("a look"), &Value::Null);
+    let mut scene = evidence["scene"].clone();
+    scene["size"] = json!(size);
     admit(
-        evidence["scene"].clone(),
+        scene,
         "agent:alpha",
         "01jb3790000000000000000000",
         Some(size),

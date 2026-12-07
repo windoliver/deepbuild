@@ -350,6 +350,7 @@ struct Played {
 }
 
 /// The check of `path` as the writer's revision, with its warm-up.
+#[allow(clippy::too_many_arguments)]
 fn checked(
     path: &PathBuf,
     args_look: &crate::flat::CallLook,
