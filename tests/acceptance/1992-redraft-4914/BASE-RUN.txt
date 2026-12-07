@@ -73,3 +73,23 @@ AssertionError: the planted fog: true on the castle's labels fails the guard's j
 
 The guard passed under this twin. The file was then restored (git checkout -- <file>; touch <file>); git status
 shows only tests/acceptance/1992-redraft-4914/.
+
+----------------------------------------------------------------------------------------------------------------
+Run 4, after the before lane reported the guard "fails on the change (Error: Test timed out in 5000ms.)": the lane
+runs vitest with no --testTimeout, so each `it` now ends `}, 1_800_000);` (the builds stay in beforeAll's own
+7,200,000 ms), and lane.json's `why` starts `shared: the GPU`. Run as the lane runs it, with no --testTimeout:
+
+  node node_modules/vitest/vitest.mjs run --root tests/acceptance/1992-redraft-4914 --no-file-parallelism castle-guard.test.ts
+
+On branch claude/issue-4914-castle-base (HEAD 1427a170a, merge base with origin/main 8a0374cf7d03), Dec 7, 2026,
+load 24 to 118, with no target/ folder at the start, so this checkout's deep-gpu and the merge base's were both built
+in this run: 2 passed, in 882 s (05:05:37 to 05:20:19).
+
+   Test Files  1 passed (1)
+        Tests  2 passed (2)
+     Duration  881.82s (tests 100%)
+
+The merge base build printed cargo's warning that `vendor/fontdb`'s patch "was not used in the crate graph" (in the
+export, <repo>/target/acceptance/1992-redraft-4914/work/src). Its marker records: sha 8a0374cf7d03, built in 375 s,
+56 workspace and vendor crates compiled in the export, 383 third-party units reused, 18 files under fonts/. The
+target/ folder was deleted after the run.

@@ -40,7 +40,7 @@ describe(`${AC5} the castle keeps the merge base's pixels, and fogged labels don
     ];
     for (const line of failures) console.log(`${AC5} ${BASE_PIXELS} (guard): ${line}`);
     none(failures, 'this checkout draws the castle with the merge base renderer\'s pixel hash, no pixel differing');
-  });
+  }, 1_800_000);
 
   it(`${AC5} ${BASE_PIXELS} a planted default of fog: true on text, drawn as the labelled castle with fog: true written on each label, fails the same judge at every sampled frame, naming its first differing pixel, and dims each label against the sky behind it`, () => {
     const base = frames('base', 'castle-labelled');
@@ -63,5 +63,5 @@ describe(`${AC5} the castle keeps the merge base's pixels, and fogged labels don
       if (!(after.contrast < before.contrast)) undimmed.push(line);
     }
     none(undimmed, 'fog: true dims each label at each sampled time (its contrast against the sky behind it falls)');
-  });
+  }, 1_800_000);
 });
