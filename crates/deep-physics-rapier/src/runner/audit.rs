@@ -246,7 +246,9 @@ impl Run {
             apart.resize(parts.len(), 0);
             for ((p, d), n) in parts.iter_mut().zip(&r.parting).zip(&mut apart) {
                 *n = if *d > 0.0 { 0 } else { *n + 1 };
-                if p.is_some_and(|last| (*d > 0.0 && (*d - last).abs() <= SETTLED) || *n > second) {
+                if p.is_some_and(|last| {
+                    (*d > 0.0 && *d <= max_depth && (*d - last).abs() <= SETTLED) || *n > second
+                }) {
                     *p = None;
                 } else if p.is_some() {
                     *p = Some(*d);
