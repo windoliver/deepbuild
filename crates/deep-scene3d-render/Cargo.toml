@@ -211,3 +211,12 @@ path = "../../tests/acceptance/3527-redraft-ac6/glb_fixture_hashes.rs"
 [[test]]
 name = "acceptance_3527_redraft_ac1b_two_node_loop"
 path = "../../tests/acceptance/3527-redraft-ac1b/two_node_loop.rs"
+
+# Issue #4429: the acceptance tests, written blind in tests/acceptance/4429 (README there).
+[[test]]
+name = "acceptance_4429_light_clip"
+path = "../../tests/acceptance/4429/light_clip.rs"
+
+[[test]]
+name = "acceptance_4429_static_orbit"
+path = "../../tests/acceptance/4429/static_orbit.rs"
