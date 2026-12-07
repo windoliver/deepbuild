@@ -1529,6 +1529,30 @@ impl Session {
                 }
                 for k in 0..next.nodes.len() {
                     let id = next.nodes[k].item.map(|i| next.items[i].id.as_str());
+                    if let Ok(path) = std::env::var("DEEP_PROBE_CARRY") {
+                        use std::io::Write as _;
+                        let found = carried.get(&(next.nodes[k].op, id));
+                        let line = match found {
+                            None => format!("op={} item={:?} carried=no\n", next.nodes[k].op, id),
+                            Some(was) => format!(
+                                "op={} item={:?} carried=yes parent_old={:?} parent_new={:?} same_writers={} held={:?} has_run={}\n",
+                                next.nodes[k].op,
+                                id,
+                                parent_of(&o, was),
+                                parent_of(&next, &next.nodes[k]),
+                                same_writers(&o, was, &next, &next.nodes[k]),
+                                was.held.is_some(),
+                                was.has_run
+                            ),
+                        };
+                        if let Ok(mut f) = std::fs::OpenOptions::new()
+                            .create(true)
+                            .append(true)
+                            .open(path)
+                        {
+                            let _ = f.write_all(line.as_bytes());
+                        }
+                    }
                     if let Some(was) = carried.get(&(next.nodes[k].op, id)) {
                         // A node whose parent read now binds to another item, or to none, as
                         // when its parent was deleted, runs again: nothing it reads changed. So
@@ -1558,6 +1582,29 @@ impl Session {
                 }
                 // What the last revision held and this one doesn't is released.
                 let kept: BTreeSet<Key> = next.nodes.iter().filter_map(|n| n.held).collect();
+                if let Ok(path) = std::env::var("DEEP_PROBE_CARRY") {
+                    use std::io::Write as _;
+                    let gone = o
+                        .nodes
+                        .iter()
+                        .filter(|n| n.held.is_some_and(|k| !kept.contains(&k)))
+                        .count();
+                    if let Ok(mut f) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(path)
+                    {
+                        let _ = f.write_all(
+                            format!(
+                                "RELOAD old={} new={} released={}\n",
+                                o.nodes.len(),
+                                next.nodes.len(),
+                                gone
+                            )
+                            .as_bytes(),
+                        );
+                    }
+                }
                 for n in &o.nodes {
                     if let Some(k) = n.held.filter(|k| !kept.contains(k)) {
                         s.release(k);
