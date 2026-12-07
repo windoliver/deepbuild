@@ -352,3 +352,18 @@ fn a_scale_that_follows_the_periods_of_a_set_with_no_rows_is_refused() {
         ("bad_scale", "items/ys/params/domain")
     );
 }
+
+#[test]
+fn a_dashed_line_whose_length_is_nan_draws_nothing_and_an_infinite_one_is_refused() {
+    let dash = [6.0, 4.0];
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [f64::NAN, 0.0]], &dash, "d"),
+        Ok(String::new())
+    );
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [f64::INFINITY, 0.0]], &dash, "d")
+            .unwrap_err()
+            .code,
+        "out_of_range"
+    );
+}
