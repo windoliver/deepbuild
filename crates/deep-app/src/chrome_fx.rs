@@ -29,7 +29,7 @@ use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 
 use deep_canvas_effects::chrome_fx as pack;
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
 /// How a layer composites: once, at `opacity`, clipped to `radii` with a soft edge `edge` wide.
@@ -335,17 +335,13 @@ fn redraws_settled() -> bool {
 
 /// Registers every shipped chrome operator with the renderer, once.
 pub fn register_operators() {
-    #[cfg(target_os = "macos")]
-    {
-        static ONCE: std::sync::Once = std::sync::Once::new();
-        ONCE.call_once(register);
-    }
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(register);
 }
 
-#[cfg(target_os = "macos")]
 fn register() {
     use deep_effects_render::chrome::{self, Input};
-    use gpui_apple::metal_renderer::chrome_layers::{
+    use deep_shell::ui::chrome_layers::{
         register_operator, ChromeGraph, ChromeInput, ChromeOperator, ChromeRun,
     };
     for name in chrome::OPERATORS
@@ -366,9 +362,7 @@ fn register() {
             .iter()
             .map(|g| ChromeGraph {
                 label: g.label.clone(),
-                msl: g.msl.clone(),
-                vertex: g.vertex.clone(),
-                fragment: g.fragment.clone(),
+                wgsl: g.wgsl.clone(),
             })
             .collect();
         let lit = deep_canvas_effects::lit::NAMES.contains(name);
@@ -720,7 +714,7 @@ fn paint_embers(window: &mut Window, cx: &App) {
                 fill(
                     Bounds {
                         origin: point(px(x as f32) - r, px(y as f32) - r),
-                        size: gpui_kit::size(r * 2., r * 2.),
+                        size: deep_shell::ui::size(r * 2., r * 2.),
                     },
                     Rgba {
                         r: color[0],

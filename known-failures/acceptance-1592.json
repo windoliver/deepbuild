@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1592/replica.test.ts › #1592 icons and status marks on the shipped pages › AC3 #1592.edcecbf6: a status mark draws with no font fallback; a planted glyph fails",
+      "note": "",
+      "reason": "retired by #1592 AC3's blind redraft for #4382: the first draft's planted mark-as-font-glyph sets each mark as a text glyph in the chrome's face and catches it only through font fallback; under deep_shell the chrome face is the bundled Inter, which carries every look glyph, so the plant draws with no fallback and the judge reports nothing. tests/acceptance/1592-redraft-ac3-4382/ judges any text in a status mark's slot and the fallback rule, and passes on the work with the same plant caught for all nine states (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's choice in its session (2026-12-06) to send the suites the GPUI removal breaks to blind redrafts, approved by the merge",
+      "redraft": "tests/acceptance/1592-redraft-ac3-4382/"
+    }
+  ]
+}

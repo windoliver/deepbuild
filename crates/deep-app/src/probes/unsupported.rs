@@ -19,7 +19,7 @@ pub mod notification_center {
 }
 
 pub mod capture_bug {
-    pub fn start(_: std::path::PathBuf, _: &mut gpui_kit::App) {
+    pub fn start(_: std::path::PathBuf, _: &mut deep_shell::ui::App) {
         eprintln!("deep-app: the bug capture runs on macOS only");
     }
 }

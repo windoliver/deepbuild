@@ -13,11 +13,11 @@
 use std::cell::RefCell;
 use std::ops::Range;
 
-use gpui_kit::base::input::Copy;
-use gpui_kit::base::{
+use deep_shell::ui::input::Copy;
+use deep_shell::ui::*;
+use deep_shell::ui::{
     TextSelection, TextSelectionHandle, TextSelectionRegistration, TextSelectionRun,
 };
-use gpui_kit::*;
 use serde_json::{json, Value};
 
 /// A surface whose selection the core holds: a session page's documents, or its terminal grid.

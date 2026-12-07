@@ -1316,3 +1316,20 @@ redrafted['tests/acceptance/4395-redraft-ac1/latency.test.mjs'] = 'tests/accepta
 byHand.push('tests/acceptance/4395-redraft-ac1/latency.test.mjs');
 redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
+
+const redrafted4382 = {
+  'tests/acceptance/2661/ac6-canvas-record.test.mjs': 'tests/acceptance/2661-ac6-redraft-4382/',
+  'tests/acceptance/1738/app/titles.rs': 'tests/acceptance/1738-redraft-4382/',
+  'tests/acceptance/2661/app/main.rs': 'tests/acceptance/2661-redraft-4382/',
+  'tests/acceptance/2660-ac5/counts.rs': 'tests/acceptance/2660-ac5-redraft-4382/',
+  'tests/acceptance/1550/probe.rs': 'tests/acceptance/1550-redraft-4382/',
+  'tests/acceptance/1550/redraft/probe.rs': 'tests/acceptance/1550-redraft-4382/',
+  'tests/acceptance/326/panels/panels.rs': 'tests/acceptance/326-panels-redraft-4382/',
+  'tests/acceptance/326/panels/redraft/panels_redraft.rs': 'tests/acceptance/326-panels-redraft-4382/',
+  'tests/acceptance/1425-redraft-4375/panels.rs': 'tests/acceptance/1425-redraft-4382/',
+  'tests/acceptance/2117/app/panel.rs': 'tests/acceptance/2117-redraft-4382/',
+  'tests/acceptance/995/redraft/panel.rs': 'tests/acceptance/995-redraft-4382/',
+  'tests/acceptance/1620-redraft-4375/planted_loader.rs': 'tests/acceptance/1620-redraft-4382/',
+};
+Object.assign(redrafted, redrafted4382);
+byHand.push('tests/acceptance/2661/ac6-canvas-record.test.mjs');
