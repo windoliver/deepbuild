@@ -1,0 +1,50 @@
+✖ on the issue base e81c9ae9e the check fails, naming each of the ten wide targets that give no reason at its file and line (241.773874ms)
+✖ the planted twin of the issue base, its twelve targets at four 16-bit floats, has none of their lines named (228.87388ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 614.320723
+
+✖ failing tests:
+
+test at tests/acceptance/4819-redraft-base/base.test.mjs:33:1
+✖ on the issue base e81c9ae9e the check fails, naming each of the ten wide targets that give no reason at its file and line (241.773874ms)
+  AssertionError [ERR_ASSERTION]: exactly one node command of the lint lane reads four-32-bit-float target formats; found []
+  
+  0 !== 1
+  
+      at findWidthCheck (file:///tmp/claude-1000/redraft4819/tests/acceptance/4819/helpers.mjs:66:10)
+      at async checkOnIssueBase (file:///tmp/claude-1000/redraft4819/tests/acceptance/4819-redraft-base/base.test.mjs:17:19)
+      at async TestContext.<anonymous> (file:///tmp/claude-1000/redraft4819/tests/acceptance/4819-redraft-base/base.test.mjs:34:29)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4819-redraft-base/base.test.mjs:41:1
+✖ the planted twin of the issue base, its twelve targets at four 16-bit floats, has none of their lines named (228.87388ms)
+  AssertionError [ERR_ASSERTION]: exactly one node command of the lint lane reads four-32-bit-float target formats; found []
+  
+  0 !== 1
+  
+      at findWidthCheck (file:///tmp/claude-1000/redraft4819/tests/acceptance/4819/helpers.mjs:66:10)
+      at async checkOnIssueBase (file:///tmp/claude-1000/redraft4819/tests/acceptance/4819-redraft-base/base.test.mjs:17:19)
+      at async TestContext.<anonymous> (file:///tmp/claude-1000/redraft4819/tests/acceptance/4819-redraft-base/base.test.mjs:42:29)
+      at async Test.run (node:internal/test_runner/test:1409:7)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: 0,
+    expected: 1,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }
