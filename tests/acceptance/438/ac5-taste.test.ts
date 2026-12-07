@@ -13,7 +13,7 @@ const SHOTS = join(REPO, 'docs', 'evidence', '438');
 const TASTE = join(SUITE, 'TASTE.json');
 const NAMES = ['lod-proxy-sizes.png', 'collection-proxy-sizes.png', 'merge-proxy.png', 'proxy-blend.apng'] as const;
 const ROCK_DISTANCES = [3, 6, 12, 24];
-const WALL_DISTANCES = [8, 14, 18, 26];
+const WALL_DISTANCES = [8, 16, 22, 30];
 
 function screenshots(): Record<string, string> {
   const out = dir();

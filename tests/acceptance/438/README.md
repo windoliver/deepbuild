@@ -51,7 +51,7 @@ is in `lane.json`.
   1.2 (3.4 m wide), the collection `wall: {members: [w1, w2, w3], lod: {below_px: 64, proxy: 'wall-merge', margin:
   0.1}}`, the camera on +Z looking at the origin, 40° field of view, 320 × 240. The sweep dollies it from 6 m to 30 m
   in 0.25 m steps (frames 0–96) and back (97–192) by a `hold` channel keyed between frames, so frame n and 192 − n show
-  one view. The wall spans about 187 px at 6 m and 37 px at 30 m. The edit lifts `w2` by 0.5 m.
+  one view. The wall spans about 249 px at 6 m and 50 px at 30 m (fov across the wider side, 320 px). The edit lifts `w2` by 0.5 m.
 - **The plates** (`PLATES`, `platesDoc`; AC3, AC5): four 0.9 m plates, each a 4 × 4 grid (32 triangles) facing +Z with
   POSITION, NORMAL, TEXCOORD_0 and COLOR_0, as `mesh.asset@1` items in the collection `plates`. `a` and `b` have equal
   positions and indices and the same colors but other UVs (`b`'s are `(1 − u, v/2)`); `c` and `d` differ only by
@@ -72,7 +72,7 @@ collapsed. Each test's name starts `AC<n> #438.<id>`.
 | AC3's twin | same | Under `--planted merge_shares_by_positions` the check fails naming `member b: TEXCOORD_0` |
 | AC4 `#438.0e774ada` | `ac4-measured-errors.test.ts` | Through the test tool `test_halves_reported_error` with `levels: auto`: the reply keeps the tool's reports in `reported_errors`, each under 0.75 of the measure; each level's `lod_errors` is within 0.85–1.35 times this suite's own two-sided distance (every full-detail vertex and four points per triangle to the level's surface, and four points per level triangle to full detail) over the largest side of the bounds. A view with the camera where the coarsest level K measures 1.3 px draws level K − 1 (and its triangles). With `auto.max_error` set to 0.75 of level 2's measure, the job refuses: `code`, `level: 2`, `measured` within 0.85–1.35 of the measure, `reported` under max_error |
 | AC4's twin | same | Under `--planted probe_copies_reported_errors` the check fails naming `rock draws level` (the item, drawing the coarse level too near) |
-| AC5 `#438.465a11ad` | `ac5-taste.test.ts` | Writes `docs/evidence/438/`: `lod-proxy-sizes.png` (the rock with a proxy band below 120 px at 3, 6, 12 and 24 m), `collection-proxy-sizes.png` (the wall at 8, 14, 18 and 26 m), `merge-proxy.png` (the plates as members and as their merge proxy) and `proxy-blend.apng` (the wall sweep's out leg at 32 fps), each from the renderer's own `final` targets, and prints their SHA-256. Then reads `TASTE.json`: none, or one on other pictures, is INCONCLUSIVE; `looks_wrong` fails; `looks_right` on exactly these passes. No other test reads a picture to judge it |
+| AC5 `#438.465a11ad` | `ac5-taste.test.ts` | Writes `docs/evidence/438/`: `lod-proxy-sizes.png` (the rock with a proxy band below 120 px at 3, 6, 12 and 24 m), `collection-proxy-sizes.png` (the wall at 8, 16, 22 and 30 m: members, members, the margin, proxy), `merge-proxy.png` (the plates as members and as their merge proxy) and `proxy-blend.apng` (the wall sweep's out leg at 32 fps), each from the renderer's own `final` targets, and prints their SHA-256. Then reads `TASTE.json`: none, or one on other pictures, is INCONCLUSIVE; `looks_wrong` fails; `looks_right` on exactly these passes. No other test reads a picture to judge it |
 
 ## Assumed surfaces
 
@@ -140,6 +140,15 @@ not be run: their plants don't exist yet; the implementer runs them and records 
   the band is set far above the plates' size so the proxy alone draws, and the test asserts that row.
 - **Projected size** (AC2) is not pinned by the design; the check only bounds it within 1.5 times below_px by a pinhole
   estimate of the wall's width.
+
+- **Projection, fixed on a fact of the base.** `pxPerMetreAt` first read `fov` across the frame's height. The base reads
+  it across the wider side (`docs/canvas-primitives.md`, Camera: "`fov: deg = 40` (across the wider side)";
+  `crates/deep-canvas-scene3d/src/scene.rs`, `posed`: `(wider / 2.0) / tan(rad(pose.fov) / 2.0)`), so at 320 × 240 it gave
+  3/4 of the base's px per m. That placed AC4's camera where the coarsest level projects 1.73 px, not 1.30, and level
+  K − 1 projects 1.13 px, so a right program would draw K − 2 and fail. It now reads `fov` across the wider side. This
+  touches AC4's camera distance and AC2's pinhole bounds; AC5's wall shots moved to 8, 16, 22 and 30 m, so the 30 m shot
+  still falls below the margin. No expected value changed. The readings that need no implementation read as before
+  (`BASE-RUN.txt`).
 
 ## Not asserted, because no criterion says so
 

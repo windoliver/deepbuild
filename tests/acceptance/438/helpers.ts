@@ -168,7 +168,7 @@ export const sun = (illuminance: number): JsonObject =>
   ({ kind: 'light.sun@1', params: { illuminance, color: [1, 1, 1], shadow: true, priority: 10 }, at: { rot: [-35, 20, 0] } });
 export const cameraOnZ = (z: number): JsonObject =>
   ({ kind: 'camera@1', params: { projection: 'perspective', position: [0, 0, z], target: [0, 0, 0], fov: FOV, near: 0.05, far: 400 } });
-export const pxPerMetreAt = (distance: number): number => (SIZE[1] / 2) / (distance * Math.tan((FOV * Math.PI) / 360));
+export const pxPerMetreAt = (distance: number): number => (Math.max(SIZE[0], SIZE[1]) / 2) / (distance * Math.tan((FOV * Math.PI) / 360));
 
 export interface Sweep { values: number[]; leg: number; last: number }
 export function sweep(out: number[]): Sweep {
