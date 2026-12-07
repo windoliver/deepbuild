@@ -1,0 +1,9 @@
+{
+ "criterion": "#1445.28fd1eed",
+ "who": "The owner's delegation through the coordinating session (AGENTS.md: a taste criterion is delegated); the agent that drafted the text makes this reading, and any person on the project overrules it by reopening #1445",
+ "when": "2026-12-07T03:30:00Z",
+ "text": {"file": "docs/technical-design.md", "section": "Pictures a game asks a model for while it plays", "sha256": "872c3ca8db1ec6d3557d4c1d1cf5a740e6e4662686eb1d8f5da679ff3f500517"},
+ "call": "reads_right",
+ "note": "Read whole against the issue's eight Scope decisions: each is one item of the section, in the issue's words, with its own Not taken, and the four options the issue names as not taken each sit under the decision they belong to. The eight rows of Decided for live pictures say the same in short, each with what reopens it. The threat rows Code in a piece and A shared piece's network, the web player's row and Logic: readings point back to the section. Past the issue's draft: the request is named by its number, since GLOSSARY.md lists ticket to avoid; a typed slot is bounded in length; and the reasons after each Not taken and the Reopens-if cells are the drafter's. The agent that makes this reading also drafted the text, so scripts/taste.mjs reads it as a reading, not a call, until a person on the project makes their own.",
+ "maker": {"agent": {"model": "claude-opus-5-5", "session": null}}
+}
