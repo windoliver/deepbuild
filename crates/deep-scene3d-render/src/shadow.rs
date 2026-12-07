@@ -39,49 +39,39 @@ fn normalize(a: [f64; 3]) -> [f64; 3] {
 /// y = `ground`; `None` when the scene has no solid.
 pub fn light_clip(scene: &Scene, toward: [f64; 3], ground: f64) -> Option<[f64; 16]> {
     let l = normalize(toward);
-    let mut points = Vec::new();
-    for layer in &scene.layers {
-        for s in &layer.solids {
-            let m = s.model;
-            for corner in 0..8 {
-                let c = [
-                    if corner & 1 == 0 { -0.5 } else { 0.5 },
-                    if corner & 2 == 0 { -0.5 } else { 0.5 },
-                    if corner & 4 == 0 { -0.5 } else { 0.5 },
-                ];
-                let p = [
-                    m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
-                    m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
-                    m[2][0] * c[0] + m[2][1] * c[1] + m[2][2] * c[2] + m[2][3],
-                ];
-                points.push(p);
-                // Where that corner's shadow lands on the ground.
-                if l[1] > 1e-6 && p[1] > ground {
-                    let k = (p[1] - ground) / l[1];
-                    points.push([p[0] - l[0] * k, ground, p[2] - l[2] * k]);
-                }
-            }
-        }
-    }
-    if points.is_empty() {
-        return None;
-    }
-    // The light's frame: z away from the light, x and y across it.
-    let z = [-l[0], -l[1], -l[2]];
-    let helper = if l[1].abs() > 0.99 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
-    };
-    let x = normalize(cross(helper, z));
-    let y = cross(z, x);
+    let [x, y, z] = light_frame(toward);
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
-    for p in &points {
-        let q = [dot(*p, x), dot(*p, y), dot(*p, z)];
+    let mut any = false;
+    let mut take = |p: [f64; 3]| {
+        let q = [dot(p, x), dot(p, y), dot(p, z)];
         for i in 0..3 {
             lo[i] = lo[i].min(q[i]);
             hi[i] = hi[i].max(q[i]);
         }
+    };
+    for s in scene.layers.iter().flat_map(|layer| &layer.solids) {
+        let m = s.model;
+        any = true;
+        for corner in 0..8 {
+            let c = [
+                if corner & 1 == 0 { -0.5 } else { 0.5 },
+                if corner & 2 == 0 { -0.5 } else { 0.5 },
+                if corner & 4 == 0 { -0.5 } else { 0.5 },
+            ];
+            let p = [
+                m[0][0] * c[0] + m[0][1] * c[1] + m[0][2] * c[2] + m[0][3],
+                m[1][0] * c[0] + m[1][1] * c[1] + m[1][2] * c[2] + m[1][3],
+                m[2][0] * c[0] + m[2][1] * c[1] + m[2][2] * c[2] + m[2][3],
+            ];
+            take(p);
+            if l[1] > 1e-6 && p[1] > ground {
+                let k = (p[1] - ground) / l[1];
+                take([p[0] - l[0] * k, ground, p[2] - l[2] * k]);
+            }
+        }
+    }
+    if !any {
+        return None;
     }
     // A margin for the filter's reach, and depth room in front of the nearest caster.
     let pad = 0.05 * (hi[0] - lo[0]).max(hi[1] - lo[1]).max(0.1);

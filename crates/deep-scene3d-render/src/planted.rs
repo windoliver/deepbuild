@@ -98,6 +98,7 @@ pub struct Planted {
     pub drops_clouds: bool,
     /// #422: a cascade's map reused while the scene's solid count holds.
     pub cascade_cache_keeps_stale: bool,
+    pub key_shadow_keeps_stale: bool,
     /// #422: the environment prefiltered one roughness mip per frame from the session's first.
     pub prefilter_over_frames: bool,
     pub prefilter_fast_always: bool,

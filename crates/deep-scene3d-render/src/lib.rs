@@ -1317,6 +1317,8 @@ struct Shadow {
     view: Option<wgpu::TextureView>,
     /// This frame's light clip matrix, column-major.
     clip: Option<[f64; 16]>,
+    key: u64,
+    drawn: Option<u64>,
 }
 
 /// One culled list as its cull last wrote it (#484): its instancer, view and batch, and the kept
@@ -2532,6 +2534,8 @@ impl Renderer {
                 mask_maps: [None, None],
                 view: None,
                 clip: None,
+                key: 0,
+                drawn: None,
             },
             camera: ([0.0; 16], [0.0; 3], 0.1),
             forward: [0.0, 0.0, -1.0],
@@ -5158,6 +5162,9 @@ impl Renderer {
             .as_ref()
             .filter(|s| s.shadow && !cascaded)
             .and_then(|s| shadow::light_clip(scene, s.toward, 0.0));
+        if let (Some(clip), Some(sun)) = (self.shadow.clip, &scene.sun) {
+            self.shadow.key = self.key_map_key(scene, sun.toward, &clip);
+        }
         let scoring = web_time::Instant::now();
         let policy = scene
             .light_cut
@@ -5183,6 +5190,7 @@ impl Renderer {
         if self.log.warming {
             self.cascaded.keys = [None; 4];
             self.locals.forget();
+            self.shadow.drawn = None;
         }
         let mut dropped = shadowed.dropped;
         dropped.sort();
@@ -6811,18 +6819,45 @@ impl Renderer {
         draws
     }
 
+    fn key_map_key(&self, scene: &Scene, toward: [f64; 3], clip: &[f64; 16]) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        for v in toward.iter().chain(clip) {
+            v.to_bits().hash(&mut h);
+        }
+        for s in scene.layers.iter().flat_map(|l| &l.solids) {
+            (s.cast_shadow, s.cast_only, s.batch).hash(&mut h);
+            local::hash_caster(s, &mut h);
+            local::hash_time(s, self.planted.local, &mut h);
+        }
+        cycle::hash_turns(scene, &mut h);
+        local::hash_cut(scene, &mut h);
+        (scene.cutaway.as_ref()).map(|c| c.shadows_whole).hash(&mut h);
+        h.finish()
+    }
+
     fn shadow_job(&mut self, device: &Device) -> Option<Job> {
         self.shadow.clip?;
+        let kept = match self.shadow.drawn {
+            Some(_) if self.planted.key_shadow_keeps_stale => true,
+            drawn => drawn == Some(self.shadow.key),
+        };
+        if self.shadow.view.is_some() && kept {
+            return None;
+        }
+        self.shadow.drawn = Some(self.shadow.key);
         let view = self.shadow_view(device);
         let bind = self.shadow.bind.clone();
-        Some(self.depth_job(
+        let (job, draws) = self.depth_job(
             SHADOW_PASS.into(),
             view,
             bind,
             None,
             Some(cull::KEY_MAP),
             None,
-        ))
+        );
+        self.counts.key_shadow_draws = draws;
+        Some(job)
     }
 
     /// The casters drawn depth-only into `view` under the light frame `bind` holds; with `tile`,
@@ -6835,7 +6870,7 @@ impl Renderer {
         only: Option<&BTreeSet<String>>,
         cull_view: Option<usize>,
         tile: Option<([u32; 3], wgpu::RenderPipeline)>,
-    ) -> Job {
+    ) -> (Job, u32) {
         // A cull's list holds no owners, so a caster set picks its elements from the instances;
         // a local map has no cull of its own and draws all it holds.
         let culled = cull_view.filter(|_| only.is_none());
@@ -6846,7 +6881,8 @@ impl Renderer {
         let pipeline = self.shadow.pipeline[local].clone();
         let mask_pipeline = self.shadow.mask[local].clone();
         let profiler = self.profiler.clone();
-        Box::new(move |encoder| {
+        let count = (draws.len() + rows.len()) as u32;
+        let job: Job = Box::new(move |encoder| {
             timed(&profiler, &label, encoder, |encoder, timestamp_writes| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(&label),
@@ -6900,7 +6936,8 @@ impl Renderer {
                     }
                 }
             });
-        })
+        });
+        (job, count)
     }
 
     /// One depth pass per stale cascade, each into its own layer (#422).
@@ -6919,7 +6956,8 @@ impl Renderer {
                     c.casters.as_ref(),
                     Some(cull::CASCADES + i),
                     None,
-                );
+                )
+                .0;
                 jobs.push((CASCADE_PASS.to_string(), job));
                 let draws = self.colored_draws(c.casters.as_ref());
                 if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
@@ -6937,7 +6975,7 @@ impl Renderer {
                 let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
                 let tile = tile.zip(self.locals.clearing());
                 let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
-                let job = self.depth_job(label, view, frame, Some(&m.casters), None, tile);
+                let job = self.depth_job(label, view, frame, Some(&m.casters), None, tile).0;
                 jobs.push((local::PASS.to_string(), job));
             }
         }
@@ -6959,6 +6997,7 @@ impl Renderer {
             _ => {
                 // A frame no post module reads the key light's map in lets go of it.
                 self.shadow.view = None;
+                self.shadow.drawn = None;
                 None
             }
         };
