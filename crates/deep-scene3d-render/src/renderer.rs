@@ -187,6 +187,7 @@ pub struct Renderer {
     pub(super) shafter: Option<Box<shafts::Pass>>,
     pub(super) shafting: bool,
     pub(super) volumer: Option<Box<volumes::Pass>>,
+    pub(super) data_volumer: Option<Box<crate::data_volume::Pass>>,
     pub(super) volumes_off: bool,
     pub(super) froxel_region: Option<([u32; 2], u32)>,
     pub(super) hidden_puffs: Vec<String>,
