@@ -152,3 +152,26 @@ A TLA+ model of one frame's dirty stamping and retained auto layout on a large b
 ```
 
 `TLC-RUN.txt` holds one run of each config.
+
+# GraphAndMotionEvalCost
+
+A TLA+ model of three costs on a large data view (#4432), each frame being one of a motion frame, a graph edit, a zoom or a pan:
+
+- Motion (`crates/deep-canvas-motion`, #2659): a frame of `N` = 10,000 animated items evaluates each item once, in one shared evaluation. `LinearMotionEval`: a frame runs at most `N` evaluations.
+- Graph layout (`crates/deep-canvas-graph/src/incremental.rs`, `Incremental`): a graph of `Nodes` = 10,000 nodes in ranks `Width` = 250 wide (3 ranks modelled). An edit adds a node to one rank, and only that rank is placed again. `IncrementalGraphLayout`: an edit moves at most 500 nodes.
+- Label placement (`crates/deep-canvas-graph/src/labels.rs`, `BucketCache`): each frame shows the placement of the view's √2 zoom bucket from a cache that holds one set of labels and of boxes they avoid, by bucket. On a miss it runs the chain from the base bucket, `|bucket| + 1` occupancy passes. A graph edit changes what labels avoid, so the view takes a new cache. `PanReusesZoomBucket`: a pan runs 0 passes. `PlacementMatchesCold`: what shows is the placement of the current labels and avoid boxes at the current bucket, the one a cold evaluation gives.
+
+`GraphAndMotionEvalCost.cfg` is the design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `per-constraint` | each item evaluates every other item's motion, as the base before #2659 did | `LinearMotionEval` |
+| `full-relayout` | an edit lays all 10,000 nodes out again | `IncrementalGraphLayout` |
+| `rechain` | every frame runs the chain from the base bucket, as the base's `labels::place` did | `PanReusesZoomBucket` |
+| `key-without-avoid` | the cache is kept across an edit, its buckets found by bucket alone, so the edit shows the placement from before it | `PlacementMatchesCold` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config GraphAndMotionEvalCost.cfg GraphAndMotionEvalCost.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.

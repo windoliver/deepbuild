@@ -144,3 +144,26 @@ Error: Invariant ZeroFullMapClones is violated.
 ## DirtyAndLayoutCost.skip-text.cfg
 Error: Invariant RetainedMatchesFresh is violated.
 363 states generated, 322 distinct states found, 254 states left on queue.
+
+# TLC on GraphAndMotionEvalCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> GraphAndMotionEvalCost.tla
+
+## GraphAndMotionEvalCost.cfg
+Model checking completed. No error has been found.
+5239 states generated, 3347 distinct states found, 0 states left on queue.
+
+## GraphAndMotionEvalCost.per-constraint.cfg
+Error: Invariant LinearMotionEval is violated.
+2 states generated, 2 distinct states found, 0 states left on queue.
+
+## GraphAndMotionEvalCost.full-relayout.cfg
+Error: Invariant IncrementalGraphLayout is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.
+
+## GraphAndMotionEvalCost.rechain.cfg
+Error: Invariant PanReusesZoomBucket is violated.
+19 states generated, 19 distinct states found, 15 states left on queue.
+
+## GraphAndMotionEvalCost.key-without-avoid.cfg
+Error: Invariant PlacementMatchesCold is violated.
+5 states generated, 5 distinct states found, 1 states left on queue.
