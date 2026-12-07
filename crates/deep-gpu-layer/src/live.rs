@@ -18,6 +18,7 @@ use deep_canvas::camera::Offsets;
 use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
 use deep_canvas::show::{stamp, Writer};
+use deep_canvas_effects::module::passes_over_budget;
 use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
@@ -770,10 +771,10 @@ pub(crate) fn admit(
     // The planted missing_lobe_turned_on (#486): the check admits a lobe output its material lacks.
     let turned_on = planted == Some(Planted::MissingLobeTurnedOn);
     // #161: a group's passes past the class's operator GPU time, named before any other refusal.
-    let over = deep_canvas_effects::module::passes_over_budget(&doc).into_iter();
+    let over = time_gate.then(|| passes_over_budget(&doc)).flatten();
     let held = (checked.issues.iter()).filter(|i| i.severity == "error");
-    let held = held.filter(|i| !(turned_on && held::missing_lobe(i.code, &i.path)));
-    let errors: Vec<Value> = over.chain(held.map(|i| i.to_json())).collect();
+    let held = held.filter(|i| held::holds(i, turned_on, time_gate, &doc));
+    let errors: Vec<Value> = over.into_iter().chain(held.map(|i| i.to_json())).collect();
     // The check's lowered copy of the document is freed off the admission path: a 10,000-item
     // document's takes milliseconds of the 50 its check before it shows has (#386).
     std::thread::spawn(move || drop(checked));

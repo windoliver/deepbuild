@@ -21,7 +21,7 @@ const readings = [[2560, 1600], [1280, 800]].map((pixels) => {
     call: 'envelope', look, writer: 'agent:alpha', store: join(dir, 'store'),
     scene: write('every-pass', { ...evidence.scene, size: pixels }),
     separate_items: { doc: write('separate-items', separateItemsDoc()), instanced: write('separate-items-instanced', instancedTwinDoc()) },
-    render: { seconds: 3, pixels }, first_frame_wait: false,
+    render: { seconds: 3, pixels }, first_frame_wait: false, memory_only: true,
   };
   const run = spawnSync(bin, ['run'], { input: `${JSON.stringify({ out: dir, calls: [call] })}\n`, encoding: 'utf8', maxBuffer: 1 << 30 });
   if (run.status !== 0) throw new Error(`deep-gpu exited ${run.status}: ${run.stderr.slice(-2000)}`);
