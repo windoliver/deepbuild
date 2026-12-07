@@ -375,7 +375,10 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
         process,
         separation: params.get("separation").cloned(),
         circuit: params.get("circuit").cloned(),
-        given: Value::Object(params.clone()).to_string(),
+        given: String::from_utf8_lossy(&deep_canvas::schedule::canonical(&Value::Object(
+            params.clone(),
+        )))
+        .into_owned(),
     })
 }
 

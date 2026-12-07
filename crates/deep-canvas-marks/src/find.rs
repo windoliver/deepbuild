@@ -342,7 +342,10 @@ fn query_op(v: &mut deep_canvas::schedule::View<'_>) -> Result<(), deep_canvas::
     let edit = Edit {
         add: false,
         path: vec!["params".into(), "transforms".into()],
-        value: Datum::Typed(Val::json(transforms)),
+        value: Datum::Typed(Val::json(
+            deep_canvas::canon::canonical_value(&transforms, &deep_canvas::canon::NoShape)
+                .unwrap_or(transforms),
+        )),
     };
     v.write("data.match", Val::typed(Edits(vec![edit])))
 }
