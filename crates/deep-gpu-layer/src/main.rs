@@ -1124,6 +1124,8 @@ impl Planted {
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
+                        .chain(deep_scene3d_render::data_volume::PLANTED)
+                        .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(deep_canvas_scene3d::icons::PLANTED)
