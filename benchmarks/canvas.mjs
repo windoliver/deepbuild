@@ -452,7 +452,7 @@ workloads.structural = () => {
     if (answer.ok !== true || answer.replies.some((r) => r.outcome !== 'accepted')) throw Error(`deep-gpu check_operator answered ${JSON.stringify(answer).slice(0, 1500)}`);
     const limits = { srt: 2, scn: 0.5, cmp: 0.5 };
     const report = { task: 'structural', limits_ms: limits, fingerprint: fingerprint(), runs: answer.replies.slice(1).map((r) =>
-      Object.fromEntries(Object.keys(limits).map((k) => [`${k}_p95_ms`, p95(r.timing.gpu_ns[k].map((ns) => ns / 1e6))]))) };
+      Object.fromEntries(Object.keys(limits).map((k) => [`${k}_p95_ms`, p95(r.timing.gpu_ns[k].map((ns) => (ns ?? Infinity) / 1e6))]))) };
     console.log(JSON.stringify(report));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -693,7 +693,7 @@ workloads['patch-settled'] = () => {
   const fingerprint = release('deep-show', 'deep-show');
   const measured = runs(() => {
     const samples = settle(BOARD_ITEMS);
-    return { p95_ms: p95(samples.map((s) => s.ms)), samples };
+    return { p95_ms: p95(samples.map((s) => s.ms ?? Infinity)), samples };
   });
   console.log(JSON.stringify({ task: 'canvas-patch-settled', fingerprint, items: BOARD_ITEMS, patches: PATCHES, runs: measured }));
 };

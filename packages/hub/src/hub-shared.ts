@@ -22,6 +22,7 @@ import { claudeOnPath, loginPlan } from './mods.js';
 import { ownHome } from './keychain.js';
 
 import { adapterOf } from './hookmap.js';
+import { agentWords } from './socket-adapters.js';
 import { type Piece } from './context-fit.js';
 
 import { prCommands } from './pr-commands.js';
@@ -148,6 +149,7 @@ export const ENDED_KEPT = 64;
 
 /** An agent whose idle session no answer can wake (caps.wakeIdle): what it is to read reaches it in a held stop or a call's reply. */
 export const noWake = (agent: string | undefined): boolean => adapterOf(agent)?.caps.wakeIdle === false;
+export const originJoined = (agent: string): boolean => { const origin = (((adapterOf(agent)?.facts as Obj | undefined)?.mapping as Obj | undefined)?.UserPromptSubmit as Obj | undefined)?.origin; return !FOREIGN.has(agent) && isObj(origin) && isObj(origin.join); };
 export const stopTurnRead = (agent: string, fields: Readonly<Record<string, unknown>> | undefined): unknown => { const turn = ((adapterOf(agent)?.facts as Obj | undefined)?.stop as Obj | undefined)?.turn; return isObj(turn) && !(typeof turn.elsewhere === 'string' && fields?.[turn.elsewhere]) ? turn.transcript : undefined; };
 
 /** An agent whose own tool calls the adapter doesn't see (caps.nativeTools): its turn shows no work but its claim (#55). */
@@ -158,6 +160,8 @@ export const placesItself = (agent: string | undefined): boolean => { const caps
 
 /** An agent one of whose processes runs many threads, as its facts' `daemon` says: a process there names no one session. */
 export const manyThreads = (agent: string | undefined): boolean => (adapterOf(agent)?.facts as Obj | undefined)?.daemon !== undefined;
+export const adapterName = (agent: string): string => (FOREIGN.has(agent) ? agent : ADAPTERS[agent] ?? agent);
+export const daemonWords = (agent: string): string | undefined => (!FOREIGN.has(agent) && manyThreads(agent) ? agentWords(agent) : undefined);
 
 /** The commands that take effect only once the OS confirms you (#19), as `you.confirm` names them. */
 /** The sign-in command each agent's facts name, by the agent's name as a task would say it (#84). */

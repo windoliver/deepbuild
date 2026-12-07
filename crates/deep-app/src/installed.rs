@@ -137,6 +137,13 @@ fn copy_of(extension: &str, name: &str) -> PathBuf {
 
 thread_local! {
     static HOSTED: std::cell::RefCell<std::collections::HashMap<PathBuf, crate::hosted::Fallback>> = Default::default();
+    static IN_COMMANDS: std::cell::RefCell<Vec<View>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+pub fn pages() -> Vec<Entry> {
+    let mut listed = shipped_pages();
+    IN_COMMANDS.with(|views| listed.extend(entries(&views.borrow())));
+    listed
 }
 
 fn copy_view(view: &Value, dir: &Path) -> Result<(), String> {
@@ -193,9 +200,8 @@ pub fn load(palette: &Entity<Palette>, window: &mut Window, cx: &mut App) {
     let republish: Rc<dyn Fn(&mut App)> = {
         let (palette, views_in_commands) = (palette.clone(), views_in_commands.clone());
         Rc::new(move |cx| {
-            let mut listed = shipped_pages();
-            listed.extend(entries(&views_in_commands.borrow()));
-            palette.update(cx, |palette, cx| palette.set_entries(listed, cx));
+            IN_COMMANDS.with(|views| views.borrow_mut().clone_from(&views_in_commands.borrow()));
+            palette.update(cx, |palette, cx| palette.set_entries(pages(), cx));
         })
     };
     for view in &listed {

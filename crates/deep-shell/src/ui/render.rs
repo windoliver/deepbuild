@@ -149,7 +149,7 @@ pub struct Renderer {
     images: HashMap<(u64, usize), (Weak<RenderImage>, wgpu::BindGroup, Held)>,
     surfaces: HashMap<u64, wgpu::BindGroup>,
     surface_pipelines: [wgpu::RenderPipeline; 2],
-    completions: mpsc::Sender<()>,
+    completions: Completions,
     _glyphs: Held,
     pub glyphs_left_out: u64,
     chrome: super::chrome_render::Passes,
@@ -157,6 +157,45 @@ pub struct Renderer {
     instance_buffer: Grown,
     vertex_buffer: Grown,
     copy_after: Option<(wgpu::Texture, wgpu::Texture)>,
+}
+
+struct Completions {
+    wake: Option<mpsc::Sender<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Completions {
+    fn start(device: &wgpu::Device) -> Completions {
+        let (wake, woken) = mpsc::channel::<()>();
+        let polled = device.clone();
+        let thread = std::thread::Builder::new()
+            .name("deep-shell completions".into())
+            .spawn(move || {
+                while woken.recv().is_ok() {
+                    let _ = deep_gpu::wait::poll(&polled, "deep-shell completions");
+                }
+            })
+            .ok();
+        Completions {
+            wake: Some(wake),
+            thread,
+        }
+    }
+
+    fn wake(&self) {
+        if let Some(wake) = &self.wake {
+            let _ = wake.send(());
+        }
+    }
+}
+
+impl Drop for Completions {
+    fn drop(&mut self) {
+        self.wake.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 impl Renderer {
@@ -316,15 +355,7 @@ impl Renderer {
                 "deep-shell ui surfaces divided",
             ),
         ];
-        let (completions, completed) = mpsc::channel::<()>();
-        let polled = device.clone();
-        let _ = std::thread::Builder::new()
-            .name("deep-shell completions".into())
-            .spawn(move || {
-                while completed.recv().is_ok() {
-                    let _ = polled.poll(wgpu::PollType::wait_indefinitely());
-                }
-            });
+        let completions = Completions::start(device);
         let path_attributes =
             wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
         let paths = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -844,7 +875,7 @@ impl Renderer {
                 gpu_surfaces::report(Event::Completed { frame, gpu_ns });
             }
         });
-        let _ = self.completions.send(());
+        self.completions.wake();
         self.scratch = scratch;
     }
 
@@ -1112,7 +1143,7 @@ impl Offscreen {
         self.renderer.queue().submit([encoder.finish()]);
         let slice = buffer.slice(..);
         slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let _ = deep_gpu::wait::poll(device, "deep-shell surface read-back");
         let Ok(data) = slice.get_mapped_range() else {
             return Vec::new();
         };

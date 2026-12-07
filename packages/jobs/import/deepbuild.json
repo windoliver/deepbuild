@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/import",
   "version": "1.0.0",
-  "digest": "d1:2367bb637600586fcdb5c166c786444405fb02d9ad081ed04115bfa2276b0c84",
+  "digest": "d1:fec543aa5de0be3ca2da9782d41d24152deb380f2bbe3b9937aa577937b7b4af",
   "checks": [
     "import.document",
     "import.colors_mapped",
@@ -28,6 +28,14 @@
     {
       "kind": "import",
       "tool": "tilemap-import@1.1.0"
+    },
+    {
+      "kind": "import",
+      "tool": "nrrd-import@1.0.0"
+    },
+    {
+      "kind": "import",
+      "tool": "vdb-convert@1.0.0"
     }
   ],
   "requires": {

@@ -449,6 +449,7 @@ pub struct Planted {
     /// changed items' part of its last result rebuilds all of it (#896's planted
     /// `marks2d.frame`).
     pub forgets_changes: bool,
+    pub items_changed_with: Option<String>,
     /// A canvas module's own wrong program by name, which its operators and keys read through
     /// [`View::planted`] (#420's builders, dirty maps and disabled modifiers).
     pub module: Option<String>,
@@ -515,24 +516,6 @@ pub struct Outside {
     /// `<source>.<column>` → its column.
     pub columns: BTreeMap<String, Column>,
     pub decoded: BTreeMap<String, Arc<dyn std::any::Any + Send + Sync>>,
-}
-
-impl Outside {
-    /// The key of everything outside the document: readings by their canonical bytes, columns by
-    /// the hash taken when each arrived.
-    fn key(&self, v: HashVersion, named: impl Fn(&str) -> bool) -> Key {
-        let mut h = Hasher::of(v, "outside");
-        for (handle, v) in self.readings.iter().filter(|(handle, _)| named(handle)) {
-            h.text(handle).bytes(&canonical(v));
-        }
-        for (name, c) in &self.columns {
-            h.text(name).bytes(&c.sha256);
-        }
-        for handle in self.decoded.keys() {
-            h.text(handle);
-        }
-        h.finish()
-    }
 }
 
 /// The process's scheduler: the sealed set, the content-key cache every session shares, the
@@ -1783,6 +1766,33 @@ impl Session {
         self.report.ran
     }
 
+    fn stamp_every_item_with(&mut self, s: &Scheduler<'_>, op: &str) {
+        let epoch = self.epoch;
+        let changed = [
+            self.t_at,
+            self.refs_at,
+            self.items_at,
+            self.look_at,
+            self.seed_at,
+            self.reading_at,
+        ]
+        .contains(&epoch)
+            || self.view_at.contains(&epoch);
+        let Some(l) = self.loaded.as_mut() else {
+            return;
+        };
+        if !changed || !l.groups.iter().any(|g| s.sealed.ops[g.op].key == op) {
+            return;
+        }
+        for item in &mut l.items {
+            item.changed_at = [epoch; CLASSES.len()];
+        }
+        let items = l.items.len() as u32;
+        self.stamps.retain(|e| e.0 != epoch);
+        self.stamps.extend((0..items).map(|i| (epoch, i)));
+        self.items_at = epoch;
+    }
+
     fn run_frame(&mut self, s: &mut Scheduler<'_>) {
         if let Some(hook) = s.look_hook {
             hook(&self.look);
@@ -1791,6 +1801,9 @@ impl Session {
         let frame = self.frames;
         let mut report = std::mem::take(&mut self.report);
         let live = self.mode;
+        if let Some(op) = s.options.planted.items_changed_with.as_deref() {
+            self.stamp_every_item_with(s, op);
+        }
         if s.options.planted.runs_every_node {
             self.mode = Mode::Clean;
         }
@@ -2425,6 +2438,9 @@ impl Session {
         // whatever it reads.
         if let Some(i) = node.item {
             h.text("item").text(&l.items[i].id);
+            if s.options.planted.items_changed_with.is_some() {
+                h.text("stamped").int(i64::from(self.items_at));
+            }
         }
         if sop.op.step.is_some() {
             // A step's state is what every step up to t left.
