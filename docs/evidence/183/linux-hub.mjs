@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const NODE = process.execPath;
@@ -41,7 +41,7 @@ mcp.stdout.setEncoding('utf8').on('data', (d) => {
   }
 });
 const request = (method, params) => new Promise((resolve) => { const n = ++id; waiting.set(n, resolve); mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`); });
-await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'linux-x64-183', version: '0' } });
+await request('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'linux-x64-hub', version: '0' } });
 mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} })}\n`);
 const job = async (args) => {
   const r = await request('tools/call', { name: 'deep_job', arguments: args });
@@ -52,7 +52,7 @@ const job = async (args) => {
 const listed = await job({ op: 'list' });
 const nav = listed.kinds.find((k) => k.kind === 'navigate');
 console.log('navigate tools:', JSON.stringify(nav?.tools?.map((t) => t.tool)));
-for (const name of ['level-grid', 'level-mesh', 'plate-faces']) {
+for (const name of readdirSync('/proof').filter((f) => f.endsWith('.params.json')).map((f) => f.slice(0, -'.params.json'.length))) {
   const params = readFileSync(`/proof/${name}.params.json`, 'utf8').trim();
   const o = await job({ op: 'run', kind: 'navigate', tool: nav.tools[0].tool, params, inputs: [{ name: 'from', path: `/proof/${name}.from.json` }] });
   console.log(name, o.status, JSON.stringify(o.outputs ?? o).slice(0, 400));

@@ -66,10 +66,19 @@ impl Run {
                 "the graph isn't base64 of a nav.graph asset's bytes".to_string(),
             ));
         };
-        let graph = match nav::graph(&bytes) {
+        let mut graph = match nav::graph(&bytes) {
             Ok(graph) => graph,
             Err(what) => return Some(refuse("graph", what)),
         };
+        if self.drops_both_ways {
+            let back: Vec<nav::Link> = graph
+                .links
+                .iter()
+                .filter(|l| nav::KINDS[l.kind] == "drop")
+                .map(|l| nav::Link { a: l.b, b: l.a, kind: l.kind })
+                .collect();
+            graph.links.extend(back);
+        }
         if graph.version == 1 {
             let now = match (&built, plate) {
                 (Some((world, _)), _) => Ok(nav::level_source(world, graph.cell)),
