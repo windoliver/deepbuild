@@ -19,6 +19,6 @@ at their own assertion, in 17.7 s.
    AssertionError: machines.test.ts's criterion test ran once and passed: [{"name":"#252.3f867a9b a stepped flock's check compares only on the machine that recorded it #252.3f867a9b on the recording machine the flock at step 1,800 passes its recording and fails a one-ulp shift; on a second machine both read INCONCLUSIVE, naming both GPUs","status":"failed","failure":"AssertionError: flock_grid checks on its own: [{\"code\":\"operator.value\", ... \"input\":\"prev\",\"reason\":\"overflow\" ...}]: expected 'refused' to be 'accepted' ... at tests/acceptance/252/helpers.ts:415:76 ..."}, ...]
    expected [ 'failed' ] to deeply equal [ 'passed' ]
 
-The full log is /Users/sophiawj/deepbuild-runs/4910-blind-base.log on the machine that ran it. It agrees with the
-base run of #252's machines suite alone (/Users/sophiawj/deepbuild-runs/4910-base-machines.log): both of its tests
+The full log is $HOME/deepbuild-runs/4910-blind-base.log on the machine that ran it. It agrees with the
+base run of #252's machines suite alone ($HOME/deepbuild-runs/4910-base-machines.log): both of its tests
 fail at helpers.ts:415, flock_grid refused, operator.value overflow.
