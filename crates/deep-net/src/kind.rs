@@ -71,7 +71,12 @@ fn register(r: &mut Registrar) {
         ranged("timeout", "s", 5.0, [0.05, 3600.0]),
         // #552: the controls whose entries take a random draw (Net: random draws after commit).
         param("draw_after", ParamType::Json("[control ID]"), "", json!([])),
-        param("readings_from", ParamType::Json("1 to 8 | none"), "", json!("none")),
+        param(
+            "readings_from",
+            ParamType::Json("1 to 8 | none"),
+            "",
+            json!("none"),
+        ),
     ];
     let net = Entry {
         family: "",
@@ -330,7 +335,9 @@ fn readings_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/params/readings_from"),
-        what: format!("a net item's readings_from is one of its players, 1 to {seats}, or none; {v} isn't"),
+        what: format!(
+            "a net item's readings_from is one of its players, 1 to {seats}, or none; {v} isn't"
+        ),
         fix_ops: None,
     }]
 }
@@ -657,14 +664,20 @@ pub fn admit(controls: &Value, control: &str, value: &Value) -> Result<(), Value
         return admit_profile(&shape["profile"], value);
     }
     if control == READING {
-        let ok = value["reading"].as_str().is_some_and(|r| r.starts_with("reading:"))
+        let ok = value["reading"]
+            .as_str()
+            .is_some_and(|r| r.starts_with("reading:"))
             && value["as_of"].is_i64()
             && (value["value"].is_number()
-                || value["value"].as_array().is_some_and(|a| a.iter().all(Value::is_number)));
+                || value["value"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().all(Value::is_number)));
         return match ok {
             true => Ok(()),
-            false => Err(json!({"code": "out_of_range", "control": control, "value": value,
-                               "what": "a reading is {reading, value, as_of}"})),
+            false => Err(
+                json!({"code": "out_of_range", "control": control, "value": value,
+                               "what": "a reading is {reading, value, as_of}"}),
+            ),
         };
     }
     if control == BRIDGE {

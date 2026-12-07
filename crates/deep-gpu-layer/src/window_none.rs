@@ -11,7 +11,7 @@ const NO_CAPTURE: &str =
 
 pub struct HeadlessAppContext;
 
-pub fn headless_context() -> HeadlessAppContext {
+pub fn headless_context(_: Arc<deep_gpu::device::Gpu>) -> HeadlessAppContext {
     HeadlessAppContext
 }
 

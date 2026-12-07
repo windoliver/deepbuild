@@ -292,7 +292,7 @@ enum Drawn {
 
 #[cfg(target_os = "macos")]
 fn ledger() -> (u64, u64, u64) {
-    let l = gpui_apple::metal_renderer::gpu_ledger::read();
+    let l = deep_shell::ui::gpu_ledger::read();
     (l.committed, l.completed, l.gpu_ns)
 }
 #[cfg(not(target_os = "macos"))]

@@ -221,7 +221,7 @@ fn size_px(camera: &Camera, u: &Unit, pixel_scale: f64) -> f64 {
 }
 
 fn by_distance_px(camera: &Camera, u: &Unit) -> f64 {
-    let focal_1920_at_40 = 960.0 / 20.0f64.to_radians().tan();
+    let focal_1920_at_40 = 960.0 / deep_canvas::ops::tan(20.0f64.to_radians());
     u.extent * focal_1920_at_40 / camera.to_view(u.pos)[2].max(1e-9)
 }
 

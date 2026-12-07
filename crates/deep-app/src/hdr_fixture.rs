@@ -14,13 +14,13 @@ use std::time::Instant;
 
 use deep_canvas_scene3d::look::Look3;
 use deep_gpu::counted::CountedView as _;
-use deep_gpu::device::{Backend, Gpu};
+use deep_gpu::device::Gpu;
 use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{HdrFrame, Module3, Shared};
-use gpui_apple::metal_renderer::{gpu_ledger, layer_colorspace};
-use gpui_kit::*;
+use deep_shell::ui::*;
+use deep_shell::ui::{gpu_ledger, layer_colorspace};
 use objc2_app_kit::NSView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
@@ -425,7 +425,7 @@ pub fn run(path: &str, cx: &mut App) {
             std::process::exit(2);
         }
     };
-    let gpu = Gpu::open(Backend::Gpu).expect("the app's GPU");
+    let gpu = deep_shell::ui::device::gpu().expect("the app's GPU");
     let hdr: Arc<Mutex<Option<Arc<HdrLayer>>>> = Arc::default();
     let (ask_tx, ask_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
@@ -687,7 +687,7 @@ fn finish_row(r: &mut Run, scale: f32) {
         v["peak"] = json!(p);
     }
     if r.sc.captures {
-        if let Some(image) = layer_colorspace::take_frame() {
+        if let Some(image) = crate::gpu_view::take_frame() {
             let divide = if r.sc.divide { row.headroom } else { 1.0 };
             let composed = compose(image, row.texels.as_deref(), row.layer_rect, scale, divide);
             let file = r.sc.out.join(format!("capture-{}.png", row.frame));
