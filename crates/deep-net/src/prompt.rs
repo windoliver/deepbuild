@@ -276,7 +276,15 @@ mod tests {
         let driven = json!({"items": {}, "drivers": {"d": {"target": "items/a/hidden_view/opacity",
             "expr": "me", "vars": {"me": "match.me"}}}});
         assert!(reads_me(&driven));
-        let p = prompt("relay.test", 2, 2, reads_me(&fog), false, None, &State::Open);
+        let p = prompt(
+            "relay.test",
+            2,
+            2,
+            reads_me(&fog),
+            false,
+            None,
+            &State::Open,
+        );
         assert_eq!(p["courtesy"], json!(COURTESY));
         assert!(p["text"]
             .as_str()
