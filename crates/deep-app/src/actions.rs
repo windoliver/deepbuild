@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::time::Duration;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -41,18 +41,20 @@ pub fn table() -> &'static [Action] {
 }
 
 /// Runs the table's action `name`: what its key, its menu item, ⌘K and a row's context menu send.
-#[derive(Clone, PartialEq, Debug, gpui::Action)]
-#[action(namespace = deepbuild, no_json)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Run {
     pub name: SharedString,
 }
 
+deep_shell::impl_action!(deepbuild, Run);
+
 /// Opens a page by its address: the View menu's items.
-#[derive(Clone, PartialEq, Debug, gpui::Action)]
-#[action(namespace = deepbuild, no_json)]
+#[derive(Clone, PartialEq, Debug)]
 pub struct Show {
     pub address: SharedString,
 }
+
+deep_shell::impl_action!(deepbuild, Show);
 
 /// Where each action's key binds: ⌘[ and ⌘] belong to a text field or a terminal while one has the keys (#1460).
 fn context(name: &str) -> Option<&'static str> {
@@ -62,25 +64,25 @@ fn context(name: &str) -> Option<&'static str> {
     }
 }
 
-pub fn host() -> gpui::OperatingSystem {
+pub fn host() -> deep_shell::ui::OperatingSystem {
     if cfg!(target_os = "macos") {
-        gpui::OperatingSystem::Mac
+        deep_shell::ui::OperatingSystem::Mac
     } else if cfg!(target_os = "windows") {
-        gpui::OperatingSystem::Windows
+        deep_shell::ui::OperatingSystem::Windows
     } else {
-        gpui::OperatingSystem::Linux
+        deep_shell::ui::OperatingSystem::Linux
     }
 }
 
 fn binding(
     key: &str,
-    action: Box<dyn gpui::Action>,
+    action: Box<dyn deep_shell::ui::Action>,
     context: Option<&str>,
     cx: &App,
 ) -> Option<KeyBinding> {
     let predicate = match context {
         Some(context) => Some(
-            gpui::KeyBindingContextPredicate::parse(context)
+            deep_shell::ui::KeyBindingContextPredicate::parse(context)
                 .ok()?
                 .into(),
         ),
@@ -332,7 +334,7 @@ pub fn menus() -> Vec<Menu> {
             let mut items: Vec<MenuItem> = names.into_iter().map(item).collect();
             match name {
                 "Edit" => {
-                    use gpui_kit::base::input::{Copy, Cut, Paste, SelectAll};
+                    use deep_shell::ui::input::{Copy, Cut, Paste, SelectAll};
                     items.extend([
                         MenuItem::separator(),
                         MenuItem::os_action(copy::text("actions.cut"), Cut, OsAction::Cut),
@@ -386,7 +388,7 @@ pub fn set_menus(cx: &mut App) {
 
 /// The key a menu item shows for `action`, in the table's form, as the macOS menu bar picks it: the first binding
 /// that applies outside any text field, else the first.
-pub fn menu_key(action: &dyn gpui::Action, cx: &App) -> Option<String> {
+pub fn menu_key(action: &dyn deep_shell::ui::Action, cx: &App) -> Option<String> {
     let keymap = cx.key_bindings();
     let keymap = keymap.borrow();
     let context = [KeyContext::new_with_defaults(cx.platform_info().os)];

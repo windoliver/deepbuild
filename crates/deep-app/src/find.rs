@@ -6,9 +6,9 @@
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
 
-use gpui_kit::base::input::{Input, InputEvent, InputState};
-use gpui_kit::base::ObservedElement;
-use gpui_kit::*;
+use deep_shell::ui::input::{Input, InputEvent, InputState};
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::*;
 
 use crate::address::Address;
 use crate::cells::Screen;
@@ -345,10 +345,17 @@ pub(crate) fn lane(key: SharedString, content: impl IntoElement) -> impl IntoEle
     }
 }
 
-#[derive(IntoElement)]
 struct Lane {
     id: ElementId,
     content: AnyElement,
+}
+
+impl IntoElement for Lane {
+    type Element = Component<Lane>;
+
+    fn into_element(self) -> Component<Lane> {
+        Component::new(self)
+    }
 }
 
 impl RenderOnce for Lane {

@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use deep_app::show::{CanvasPanel, Item, Layer, Presented, PICTURES};
-use gpui_kit::{AppContext as _, Entity, TestAppContext};
+use deep_shell::ui::{Entity, TestAppContext};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -126,8 +126,9 @@ fn note(problems: &mut Vec<String>, seen: &mut u64, problem: impl FnOnce() -> St
     }
 }
 
-#[gpui_kit::test]
-fn canvas_panel_holds_only_the_shown_revisions_pictures(cx: &mut TestAppContext) {
+#[test]
+fn canvas_panel_holds_only_the_shown_revisions_pictures() {
+    let cx = &mut TestAppContext::single();
     let evidence = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("sweep-995-evidence-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&evidence);

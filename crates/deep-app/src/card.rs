@@ -14,8 +14,8 @@
 use std::cell::RefCell;
 
 use crate::chrome::{sizes, Typed as _};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use deep_shell::ui::prelude::FluentBuilder as _;
+use deep_shell::ui::*;
 
 use crate::arming::{Client, Source};
 use crate::chrome::Chrome;
@@ -53,7 +53,7 @@ pub fn init(cx: &mut App) {
             let size = window.viewport_size();
             Bounds::centered_at(
                 point(size.width / 2., size.height / 2.),
-                gpui_kit::size(px(480.), px(240.)), // size-literal-exception: the slot of a prompt no ask placed (#327); review 2027-04-30
+                deep_shell::ui::size(px(480.), px(240.)), // size-literal-exception: the slot of a prompt no ask placed (#327); review 2027-04-30
             )
         });
         let options = options
@@ -87,7 +87,7 @@ pub fn present_question(controller: Controller, window: &mut Window, cx: &mut Ap
     let [x, y, w, h] = controller.slot().rect;
     let bounds = Bounds {
         origin: point(px(x as f32), px(y as f32)),
-        size: gpui_kit::size(px(w as f32), px(h as f32)),
+        size: deep_shell::ui::size(px(w as f32), px(h as f32)),
     };
     let question = controller.model().question.clone();
     AT.with(|at| *at.borrow_mut() = Some(bounds));

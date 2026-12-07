@@ -11,7 +11,7 @@ use deep_app::capture::{
     system_indicator, Observer, Reported, Shared, Source, BACKEND,
 };
 use deep_app::trusted_input::{capture_access, request_capture_access};
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 const TICK: Duration = Duration::from_millis(50);
