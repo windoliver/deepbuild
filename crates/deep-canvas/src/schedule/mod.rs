@@ -3043,6 +3043,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
     let mut nodes: Vec<Node> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     let mut node_of: BTreeMap<(usize, Option<usize>), usize> = BTreeMap::new();
+    let mut kept = pool::item_filters(s, &doc, &items, &op_order);
     for &o in &op_order {
         let sop = &sealed.ops[o];
         if sop.op.run.is_none() {
@@ -3056,11 +3057,10 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                 }
             }
             Per::Item => {
-                let applies = sop.op.applies;
-                let keep =
-                    |i: usize| applies.is_none_or(|f| f(&doc, &items[i].id, &items[i].value));
-                let pool = s.options.pool.as_deref().filter(|_| applies.is_some());
-                let mut list = pool::kept(pool, threads_for(s, &doc), items.len(), &keep);
+                let mut list = match sop.op.applies {
+                    Some(_) => kept.next().unwrap_or_default(),
+                    None => (0..items.len()).collect(),
+                };
                 // Items by dependency depth, order key, then ID; or by depth, then the shuffle.
                 match &mut shuffle {
                     Some(sh) => {

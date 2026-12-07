@@ -1,5 +1,10 @@
 use std::sync::Mutex;
 
+use serde_json::Value;
+
+use super::{threads_for, Item, Scheduler};
+use crate::registry::{Applies, Per};
+
 pub trait Pool: Send + Sync + std::fmt::Debug {
     fn performance_cores(&self) -> usize;
     fn run(&self, threads: usize, count: usize, job: &(dyn Fn(usize, usize) + Sync));
@@ -38,25 +43,39 @@ pub fn ordered<T: Send>(
         .collect()
 }
 
-pub(super) fn kept(
-    pool: Option<&dyn Pool>,
-    threads: usize,
-    count: usize,
-    keep: &(dyn Fn(usize) -> bool + Sync),
-) -> Vec<usize> {
+pub(super) fn item_filters(
+    s: &Scheduler<'_>,
+    doc: &Value,
+    items: &[Item],
+    op_order: &[usize],
+) -> std::vec::IntoIter<Vec<usize>> {
+    let filters: Vec<Applies> = op_order
+        .iter()
+        .map(|&o| &s.sealed.ops[o].op)
+        .filter(|op| op.run.is_some() && matches!(op.per, Per::Item))
+        .filter_map(|op| op.applies)
+        .collect();
+    let keep = |f: usize, i: usize| filters[f](doc, &items[i].id, &items[i].value);
+    let threads = threads_for(s, doc);
+    let count = items.len();
+    let pool = s.options.pool.as_deref();
     let Some(pool) = pool.filter(|_| threads > 1 && count > 1) else {
-        return (0..count).filter(|&i| keep(i)).collect();
+        let each = |f| (0..count).filter(|&i| keep(f, i)).collect();
+        return (0..filters.len()).map(each).collect::<Vec<_>>().into_iter();
     };
     let chunk = count.div_ceil(threads * 16);
-    let parts: Vec<Mutex<Vec<usize>>> = (0..count.div_ceil(chunk))
+    let chunks = count.div_ceil(chunk);
+    let parts: Vec<Mutex<Vec<usize>>> = (0..filters.len() * chunks)
         .map(|_| Mutex::new(Vec::new()))
         .collect();
-    pool.run(threads, parts.len(), &|c, _| {
-        let found = (c * chunk..count.min((c + 1) * chunk)).filter(|&i| keep(i));
-        *parts[c].lock().unwrap_or_else(|e| e.into_inner()) = found.collect();
+    pool.run(threads, parts.len(), &|j, _| {
+        let (f, c) = (j / chunks, j % chunks);
+        let found = (c * chunk..count.min((c + 1) * chunk)).filter(|&i| keep(f, i));
+        *parts[j].lock().unwrap_or_else(|e| e.into_inner()) = found.collect();
     });
-    parts
+    let mut parts = parts
         .into_iter()
-        .flat_map(|p| p.into_inner().unwrap_or_else(|e| e.into_inner()))
-        .collect()
+        .map(|p| p.into_inner().unwrap_or_else(|e| e.into_inner()));
+    let each = |_| parts.by_ref().take(chunks).flatten().collect();
+    (0..filters.len()).map(each).collect::<Vec<_>>().into_iter()
 }
