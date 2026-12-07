@@ -254,6 +254,10 @@ name = "icu_segmenter"
 version = "2.3.0"
 
 [[patch.unused]]
+name = "mikktspace"
+version = "0.3.0"
+
+[[patch.unused]]
 name = "nalgebra"
 version = "0.35.0"
 
