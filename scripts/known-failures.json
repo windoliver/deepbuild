@@ -5,10 +5,6 @@
     "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
   },
   "lint": {
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": 1,
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": 1,
-    "clippy: tests/acceptance/4398/seek.rs this operation has no effect": 1,
-    "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": 1,
     "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": 1,
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 1,
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
@@ -26,13 +22,12 @@
     "waits: tests/acceptance/4375/trust.test.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
     "waits: tests/acceptance/4478-redraft-4375/panel.test.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 3,
     "loads: tests/acceptance/1491-redraft-4375/timed.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
-    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1
+    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
+    "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": 2,
+    "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2,
+    "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": 1
   },
   "lintIssues": {
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
-    "clippy: tests/acceptance/4398/seek.rs this operation has no effect": "#4398's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
-    "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": "#4416's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
     "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": "#4454's row names a deep-replica test, and acceptance_326_panels' own harness runs its cases under --list and fails there as on main (acceptance_1425 did before #4375), so the crate's listing exits 1; a check change or a blind redraft is the owner's call (#4766, added 2026-12-04)",
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
@@ -50,7 +45,10 @@
     "waits: tests/acceptance/4375/trust.test.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/4478-redraft-4375/panel.test.ts: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "loads: tests/acceptance/1491-redraft-4375/timed.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
-    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)"
+    "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
+    "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": "#331 AC8 redraft b, a blind suite that gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for them, a check change that awaits the owner (#4854, added 2026-12-05)",
+    "clippy: tests/acceptance/4240/inertia.rs mismatched types": "#4240's redrafted blind original, which no agent edits; it no longer compiles since #4355 and awaits the owner's call (#4859, added 2026-12-05)",
+    "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": "#4372's blind suite, which gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for loads, and the owner's call is open (#4854, added 2026-12-05)"
   },
   "timing": [],
   "skips": [
@@ -453,6 +451,34 @@
       "reason": "retired by #4375, which retires deep-panel-host and its .exe: the program list this test names holds deep-panel-host.exe, which no build lays out now. tests/proof/1355/redraft-4375/ is its blind redraft, which runs only on the Windows reference machine and has not run yet.",
       "approval": "#4375, the owner's choice of blind redrafts for every suite the retirement breaks (2026-12-04)",
       "redraft": "tests/proof/1355/redraft-4375/"
+    },
+    {
+      "id": "tests/acceptance/4808/ac2-box-shadow.test.ts › AC2 #4808.d42fc7bf a box on the grazing-lit ground still casts its shadow there › AC2 #4808.d42fc7bf the planted twin loop_shadow_one, every light's shadow taken as 1, fails this check naming the light the shadow keeps",
+      "note": "",
+      "reason": "retired by a blind redraft: the first draft's twin loop_shadow_one (#485's) sets the shadow to 1 only in the light loop that serves a material operator, and a plain material@1 takes the key sun's cascade shadow in the other loop, which never reads that bit, so under it the box's shadow still falls and the twin can't fail; tests/acceptance/4808-redraft-ac2/ is AC2's test with the twin sun_shadow_dropped_at_grazing, which reaches both loops. The first draft's AC2 test itself still runs and passes.",
+      "approval": "none in words: proposed in PR for #4808 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/4808-redraft-ac2/"
+    },
+    {
+      "id": "tests/acceptance/478/ac7-motion.test.ts › AC7 #478.e62ef25c fog in the motion fixture moves without jumps › AC7 #478.e62ef25c at 512 seeded pixels lit by fog alone no frame differs from the mean of its neighbours by more than 2 code values, and a planted lookup of the nearest cell fails naming the worst pixel and its frame",
+      "note": "",
+      "reason": "retired by a blind redraft: in the first draft's motion fixture the shadowed spot's beam ends at the floor and the fog-lit pixels are dim (codes 16 to 50), so a nearest-cell read of the design's 64 slices over 100 m steps by about half a slice of lit beam, 4 code values, which is exactly the 2-code-value line, and the planted froxel_nearest_cell can't fail it; tests/acceptance/478-redraft-ac7/ is AC7's test over a brighter fixture of the same shape, where the twin steps past the line. The first draft's check itself passes (worst 1 code value).",
+      "approval": "none in words: proposed in PR for #478 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/478-redraft-ac7/"
+    },
+    {
+      "id": "tests/acceptance/487/ac3-vertex-offset.test.ts › AC3 #487.291d31a7 the vertex offset grows bounds and picks, and checks read the shape without it › AC3 #487.291d31a7 a blade whose base is 0.25 m outside the frustum and whose tip sways in draws, 0.5 m draws clamped at 0.3 m with operator.offset_clamped, no offset_max is refused at check, the geometry audit finds no interpenetration where a tip sways into a wall, and a culling that ignores offset_max fails naming the element",
+      "note": "",
+      "reason": "retired by #487's blind redraft: the first draft reads the clamp at 0.95 m up a blade whose box has two rows of vertices, where a per-vertex offset interpolates linearly between the base and the clamped tip, so it reads 0.285 m on a right program. tests/acceptance/487-redraft-ac3/ reads the clamp at the tip (0.3 m within 0.01 m) and passes on the work; its twin cull_ignores_offset_max fails it. It still runs and reads as LISTED.",
+      "approval": "#487, the owner's yes in its session (2026-12-05) to retire the first-draft AC3 bounds test for its redraft",
+      "redraft": "tests/acceptance/487-redraft-ac3/"
+    },
+    {
+      "id": "tests/acceptance/479/ac4-openvdb.test.ts › AC4 #479.12633b46 an OpenVDB float grid converts to a dense grid over its active bounds › AC4 #479.12633b46 a density sphere of radius 16 voxels converts to within 1% of 4⁄3·π·16³ voxels above 0.5, centred at the transform's world position within half a voxel, and a planted convert ignoring the transform fails naming the grid",
+      "note": "",
+      "reason": "retired by a blind redraft: the first draft's fixture writer puts a UniformScaleTranslateMap as two Vec3d (translation, scale), where OpenVDB's ScaleTranslateMap::read reads six (translation, scale, voxel size, inverse scale, inverse scale squared, inverse twice scale), so every later byte is read four Vec3d early and no conforming reader finds the grid's tree; tests/acceptance/479-redraft-ac4/ is AC4's test over a fixture written with the full map. With the four missing Vec3d inserted, the first draft's own sphere converts to 17,071 voxels against 17,157 and a centre of exactly (12, 3, -7).",
+      "approval": "none in words: proposed in PR for #479 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/479-redraft-ac4/"
     }
   ]
 }

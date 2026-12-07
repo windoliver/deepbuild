@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-show with the full set and the #544 assembler with cargo, copies deep-show out of target/ and plays two-copy matches in process over the test relay", "slow": ["ac4-page-map.test.ts"] }

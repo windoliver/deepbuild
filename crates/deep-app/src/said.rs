@@ -12,7 +12,7 @@
 
 use std::collections::VecDeque;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::Value;
 
 use crate::address::{Address, Place};
@@ -525,7 +525,7 @@ impl Render for Region {
             .flex()
             .flex_col()
             .children(rows);
-        Polite(region).into_any_element()
+        region.aria_live("polite").into_any_element()
     }
 }
 
@@ -540,67 +540,6 @@ pub(crate) fn with(beside: impl IntoElement, cx: &mut App) -> [AnyElement; 2] {
         }
     };
     [beside.into_any_element(), view.into_any_element()]
-}
-
-/// An element as it is, and a polite live region to an assistive client: GPUI's elements have no such mark.
-struct Polite<E>(E);
-
-impl<E: Element> Element for Polite<E> {
-    type RequestLayoutState = E::RequestLayoutState;
-    type PrepaintState = E::PrepaintState;
-
-    fn id(&self) -> Option<ElementId> {
-        self.0.id()
-    }
-
-    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
-        self.0.source_location()
-    }
-
-    fn request_layout(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector: Option<&InspectorElementId>,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> (LayoutId, Self::RequestLayoutState) {
-        self.0.request_layout(id, inspector, window, cx)
-    }
-
-    fn prepaint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        layout: &mut Self::RequestLayoutState,
-        window: &mut Window,
-        cx: &mut App,
-    ) -> Self::PrepaintState {
-        self.0.prepaint(id, inspector, bounds, layout, window, cx)
-    }
-
-    fn paint(
-        &mut self,
-        id: Option<&GlobalElementId>,
-        inspector: Option<&InspectorElementId>,
-        bounds: Bounds<Pixels>,
-        layout: &mut Self::RequestLayoutState,
-        prepaint: &mut Self::PrepaintState,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
-        self.0
-            .paint(id, inspector, bounds, layout, prepaint, window, cx)
-    }
-
-    fn a11y_role(&self) -> Option<Role> {
-        self.0.a11y_role()
-    }
-
-    fn write_a11y_info(&self, node: &mut gpui_kit::accesskit::Node) {
-        self.0.write_a11y_info(node);
-        node.set_live(gpui_kit::accesskit::Live::Polite);
-    }
 }
 
 #[cfg(test)]

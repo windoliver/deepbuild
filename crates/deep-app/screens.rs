@@ -16,20 +16,19 @@ mod screens {
     use std::{path::Path, sync::Arc};
 
     use deep_app::Spike;
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::{
-        assets::Assets, px, size, AnyWindowHandle, AppContext as _, Bounds, ElementId,
-        HeadlessAppContext, Point, WindowBounds, WindowOptions,
+    use deep_shell::ui::test::TestWindowExt;
+    use deep_shell::ui::{
+        px, size, AnyWindowHandle, Bounds, ElementId, HeadlessAppContext, Point, WindowBounds,
+        WindowOptions,
     };
 
     fn context() -> HeadlessAppContext {
         let mut cx = HeadlessAppContext::with_platform(
-            gpui_kit::platform::current_platform(true).text_system(),
-            Arc::new(Assets),
-            gpui_kit::platform::current_headless_renderer,
+            deep_shell::ui::platform::current_platform(true).text_system(),
+            Arc::new(()),
+            deep_shell::ui::platform::current_headless_renderer,
         );
         cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
         });
         cx
@@ -45,7 +44,7 @@ mod screens {
         });
         let (handle, _) = cx
             .update(|cx| {
-                gpui_kit::open_window(
+                deep_shell::ui::open_window(
                     WindowOptions {
                         window_bounds: Some(WindowBounds::Windowed(Bounds {
                             origin: Point::default(),
@@ -101,7 +100,10 @@ mod screens {
         if std::env::var_os("DEEP_APP_WRITE_SCREENS").is_some() {
             let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spikes/337/screens");
             std::fs::create_dir_all(&dir).unwrap();
-            image.save(dir.join(format!("{name}.png"))).unwrap();
+            image::RgbaImage::from_raw(width, height, raw.clone())
+                .unwrap()
+                .save(dir.join(format!("{name}.png")))
+                .unwrap();
         }
         raw
     }
@@ -130,8 +132,8 @@ mod screens {
                 && pixel[1].abs_diff(g as u8) <= 8
                 && pixel[2].abs_diff(b as u8) <= 8
         };
-        let rgb = |color: gpui_kit::Hsla| {
-            let c = gpui_kit::Rgba::from(color);
+        let rgb = |color: deep_shell::ui::Hsla| {
+            let c = deep_shell::ui::Rgba::from(color);
             let byte = |v: f32| (v * 255.).round() as u32;
             byte(c.r) << 16 | byte(c.g) << 8 | byte(c.b)
         };

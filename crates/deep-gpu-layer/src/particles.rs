@@ -23,6 +23,7 @@ use crate::effects::{item_pos, item_seed, Seeding};
 use crate::view3d_reply::write_named;
 use crate::{refused, App, Planted};
 
+pub(crate) mod light_fn;
 pub(crate) mod stepped;
 pub(crate) use stepped::PLANTED;
 
@@ -51,12 +52,16 @@ pub(crate) fn evaluate_sourced(
     }
     let mut scene =
         deep_canvas_scene3d::scene::evaluate_sourced(doc, t, look, labels, assets, outlines)
-            .map_err(|r| crate::touches::refusal(refused(r.code, r.path), outlines.memo))?;
+            .map_err(|r| match deep_canvas_scene3d::volume::window_refusal(&r) {
+                Some(issue) => issue,
+                None => crate::touches::refusal(refused(r.code, r.path), outlines.memo),
+            })?;
     if let Some(memo) = kept {
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
     follow_effects(&mut scene, doc)?;
     crate::emission::attach(&mut scene, doc, assets, outlines.planted)?;
+    light_fn::attach(&mut scene, doc, t, assets, outlines.planted)?;
     if doc["planted"] == shared::NORMALS_BY_SCALE {
         shared::normals_by_scale(&mut scene, doc);
     }
@@ -173,7 +178,7 @@ fn answer(app: &mut App, out: &str, call: &Value) -> Result<Value, Value> {
     if crate::flows2d::any(&doc) {
         return crate::flows2d::answer(&doc, call, app.planted);
     }
-    crate::physics::bake(&mut doc, &Value::Null, &BTreeMap::new())?;
+    crate::physics::bake(&mut doc, &Value::Null, &mut BTreeMap::new(), None)?;
     let (plants, flags, every) = plants(app.planted);
     // The rules that read the document alone refuse it before anything evaluates.
     let early: Vec<_> = rule::issues(&doc, every)

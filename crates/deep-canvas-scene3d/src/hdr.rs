@@ -1,3 +1,4 @@
+use deep_canvas::ops::{cos, powi, sin, sqrt};
 use std::f64::consts::{PI, TAU};
 
 type Vec3 = [f64; 3];
@@ -56,7 +57,7 @@ pub fn decode(bytes: &[u8]) -> Option<([u32; 2], Vec<[f32; 3]>)> {
             let f = if px[3] == 0 {
                 0.0
             } else {
-                2f32.powi(i32::from(px[3]) - 136)
+                powi(2.0, i32::from(px[3]) - 136) as f32
             };
             rgb.push([
                 f32::from(px[0]) * f,
@@ -74,12 +75,12 @@ pub fn sun(
     threshold: f64,
     rotation: f64,
 ) -> Option<(Vec3, Vec3)> {
-    let (c, s) = (rotation.to_radians().cos(), rotation.to_radians().sin());
+    let (c, s) = (cos(rotation.to_radians()), sin(rotation.to_radians()));
     let mut sum = [0.0; 3];
     let mut toward = [0.0; 3];
     for y in 0..size[1] {
         let theta = (f64::from(y) + 0.5) / f64::from(size[1]) * PI;
-        let omega = TAU / f64::from(size[0]) * PI / f64::from(size[1]) * theta.sin();
+        let omega = TAU / f64::from(size[0]) * PI / f64::from(size[1]) * sin(theta);
         for x in 0..size[0] {
             let p = rgb[(y * size[0] + x) as usize].map(f64::from);
             let lum = luminance(p);
@@ -87,11 +88,7 @@ pub fn sun(
                 continue;
             }
             let phi = ((f64::from(x) + 0.5) / f64::from(size[0]) - 0.5) * TAU;
-            let e = [
-                theta.sin() * phi.sin(),
-                theta.cos(),
-                -theta.sin() * phi.cos(),
-            ];
+            let e = [sin(theta) * sin(phi), cos(theta), -sin(theta) * cos(phi)];
             let d = [c * e[0] + s * e[2], e[1], -s * e[0] + c * e[2]];
             for k in 0..3 {
                 sum[k] += p[k] * omega;
@@ -99,7 +96,7 @@ pub fn sun(
             }
         }
     }
-    let n = (toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]).sqrt();
+    let n = sqrt(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
     (n > 0.0).then(|| (toward.map(|v| v / n), sum))
 }
 

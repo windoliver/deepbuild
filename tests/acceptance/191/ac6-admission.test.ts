@@ -1,6 +1,8 @@
 // Criterion 6: a candidate test backend that wraps Rapier and keeps Rapier's caps(), soft bodies included, is refused
 // before any fixture runs, naming soft bodies as a claimed feature with no fixture; with soft bodies taken out of its
 // caps() it runs the kit and passes; and a planted kit that runs only the fixtures it has admits the first and fails.
+// Since #1786 the kit holds soft-body fixtures, so the refusal is shown on a kit without them
+// (`--planted kit_without_soft_body_fixtures`), where soft bodies are again a claimed feature with no fixture.
 import { describe, expect, test } from 'vitest';
 import {
   AC, SOFT_CAP, TIMEOUT, backendOf, caught, kitCall, kitReport, named, none, physics, prebuild, show, strs, type KitReport,
@@ -20,11 +22,11 @@ function refusedFailures(k: KitReport): string[] {
 }
 
 describe(`${AC[6]} a candidate whose caps() claim a feature no fixture covers is refused before its kit runs`, () => {
-  test(`${AC[6]} rapier_caps, keeping Rapier's caps with soft bodies, is refused before any fixture runs, naming ${SOFT_CAP}`, () => {
+  test(`${AC[6]} rapier_caps, keeping Rapier's caps with soft bodies, is refused before any fixture runs on a kit without the soft-body fixtures, naming ${SOFT_CAP}`, () => {
     const [rapierInfo] = physics([{ call: 'backend' }], { build: 'test' });
     const rapier = backendOf(rapierInfo!, 'backend (Rapier)');
     expect(rapier.caps, `Rapier's caps claim ${SOFT_CAP}`).toContain(SOFT_CAP);
-    const [info, report] = physics([{ call: 'backend' }, kitCall()], { backend: 'rapier_caps' });
+    const [info, report] = physics([{ call: 'backend' }, kitCall()], { backend: 'rapier_caps', planted: 'kit_without_soft_body_fixtures' });
     const own = backendOf(info!, 'backend (rapier_caps)');
     expect(own.reference, 'rapier_caps is a candidate, not the reference implementation').toBe(false);
     expect([...own.caps].sort(), 'rapier_caps keeps Rapier\'s caps').toEqual([...rapier.caps].sort());

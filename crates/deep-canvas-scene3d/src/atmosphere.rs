@@ -1,4 +1,4 @@
-use deep_canvas::ops::{cos, exp, sin, sqrt};
+use deep_canvas::ops::{asin, atan2, cos, exp, sin, sqrt};
 use serde_json::Value;
 
 use crate::scene::{num, Refused};
@@ -469,7 +469,7 @@ pub fn sky_view_dir(i: usize, j: usize, azimuth: f64) -> Vec3 {
 }
 
 pub fn azimuth(d: Vec3) -> f64 {
-    d[0].atan2(-d[2])
+    atan2(d[0], -d[2])
 }
 
 pub fn sky_view(t: &Tables, height: f64, sun: Vec3, azimuth: f64) -> Vec<Vec3> {
@@ -480,8 +480,8 @@ pub fn sky_view(t: &Tables, height: f64, sun: Vec3, azimuth: f64) -> Vec<Vec3> {
 }
 
 pub fn sky_view_at(table: &[Vec3], d: Vec3, azimuth: f64) -> Vec3 {
-    let lat = d[1].clamp(-1.0, 1.0).asin() / (0.5 * core::f64::consts::PI);
-    let c = lat.signum() * lat.abs().sqrt();
+    let lat = asin(d[1].clamp(-1.0, 1.0)) / (0.5 * core::f64::consts::PI);
+    let c = lat.signum() * sqrt(lat.abs());
     let v = 0.5 * (c + 1.0);
     let turn = (self::azimuth(d) - azimuth) / (2.0 * core::f64::consts::PI) + 0.5;
     bilinear_wrapped(table, SKY_VIEW, turn - turn.floor(), v)
@@ -577,7 +577,8 @@ mod tests {
         let r = a.bottom() + 100.0;
         let direct = a.optical_depth(r, 0.5, 400).map(|v| exp(-v));
         assert!(close(t.transmittance(r, 0.5), direct, 0.02));
-        let sky = t.sky(2.0, [0.0, 1.0, 0.0], [0.0, 0.7071, 0.7071]);
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        let sky = t.sky(2.0, [0.0, 1.0, 0.0], [0.0, h, h]);
         assert!(sky[2] > sky[0] && sky[0] > 0.0, "{sky:?}");
         assert_eq!(t.key, Tables::build(&a).key);
     }

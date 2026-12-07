@@ -104,6 +104,7 @@ mod sizes;
 mod snapshot;
 mod spatial;
 mod spawn;
+mod start_args;
 mod states;
 mod stepped;
 mod steps;
@@ -152,8 +153,7 @@ use clock::{clock_ms, clock_ns};
 pub use counting::count_allocations;
 use hub::{
     flicks, Body, Call, Card, Claim, Eval, Fault as HoldFault, Hold, Include, Panel, PatchCall,
-    Planted, PressPhase, Process, RecordObject, Requirement, Scenario, Session, Show, Slot,
-    Startup, Via,
+    Planted, PressPhase, Process, RecordObject, Scenario, Session, Show, Slot, Startup, Via,
 };
 use overflow::tame_overflow;
 pub use overflow::OVERFLOW;
@@ -161,6 +161,7 @@ use required_dependencies::{
     logic_needs_physics, loop_registers_effects_audit, sandbox_needs_logic,
 };
 use shared::{Clock, CommitFault, Quota};
+use start_args::{start_args, StartPlanted};
 
 fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
@@ -1086,33 +1087,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         ),
         _ => (record_objects(input)?, Vec::new()),
     };
-    let claims = entries(input, "claims", |c| {
-        let session = c.get("session")?.as_str()?.to_string();
-        let requirements = match c.get("requirements") {
-            None => Vec::new(),
-            Some(list) => list
-                .as_array()?
-                .iter()
-                .map(|r| {
-                    let check = r.get("check")?;
-                    check.as_object()?.get("kind")?.as_str()?;
-                    Some(Requirement {
-                        id: r.get("id")?.as_str()?.to_string(),
-                        check: check.clone(),
-                    })
-                })
-                .collect::<Option<Vec<_>>>()?,
-        };
-        Some(Claim {
-            session,
-            deliverables: strings(c.get("deliverables"))?,
-            requirements,
-            brief: match c.get("brief") {
-                None => None,
-                Some(b) => Some(b.as_object().map(|_| b.clone())?),
-            },
-        })
-    })?;
+    let claims = entries(input, "claims", Claim::parse)?;
     let size_field = |k: &str| match input.get(k) {
         None => Some(None),
         Some(w) => {
@@ -1220,6 +1195,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || *p == deep_canvas_effects::particles::bursts::IGNORES_FOG
                 // #265's trail that keeps the points a copy read from predicted steps.
                 || *p == net::TRAIL_KEEPS_PREDICTED
+                || net::outside::PLANTED.contains(p)
                 // #225's in the data module's integrator; #2450's in its reading of axis titles.
                 || *p == deep_canvas_marks::vector_field::PLANTED_EULER
                 || *p == deep_canvas_marks::axes3d::TAKES_ANY_KIND
@@ -1268,6 +1244,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "board_runs_program_per_frame" => Planted::BoardRunsProgramPerFrame,
                 "figure_feeds_verdict" => Planted::FigureFeedsVerdict,
                 "reload_rebuilds_every_part" => Planted::ReloadRebuildsEveryPart,
+                "frames_reports_nodes_in_ui_ms" => Planted::FramesReportNodesInUiMs,
                 "sweep_poses_assemblies_at_rest" => Planted::SweepPosesAssembliesAtRest,
                 "pick_selects_item" => Planted::PickSelectsItem,
                 "variant_pick_writes_revision" => Planted::VariantPickWritesRevision,
@@ -2450,164 +2427,8 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     })
 }
 
-/// A wrong program reachable only through the startup argument `--planted`: #305's seal that
-/// reads every dependency as required, #387's scheduler that orders steps at one time by
-/// canvas-module name, #388's seal that lets a build without look start, #856's hub that
-/// shapes a long text on the UI thread and its shaped-run cache per document, or #140's network
-/// backends with a fault.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum StartPlanted {
-    Seal(Fault),
-    StepsByName,
-    StartsWithoutLook,
-    ShapesOnUiThread,
-    RunPerDocument,
-    /// #140: a network backend with one fault, run through the network seam's suite.
-    Network(seams::NetFault),
-    /// #140: the card that treats unknown occlusion as unobscured.
-    IgnoresUnknownOcclusion,
-    /// #200: the kit of the named registry replaced by one that admits every entry.
-    KitAdmitsAll(&'static str),
-    /// #200: a wrong `deep://registries` listing.
-    Listing(registries::Listing),
-    /// #221: marks2d's relations solved by a planted program.
-    Relations(deep_canvas_marks::relations::Planted),
-    /// #489: motion's constraint kinds solved by a planted program.
-    Constraints(deep_canvas_motion::kit::Planted),
-    /// #412: a wrong deep_kinds listing, sheet, dump, diff or gallery.
-    Kinds(kinds::Planted),
-    /// #415: a wrong first-party layout's cap or validator.
-    Layouts(deep_canvas_sandbox::layouts::Planted),
-    /// #308: the input module with a planted program, whose control@1 entry the kit refuses.
-    Input(&'static str),
-    /// #308: the test control kind test.dial, which the input module fills under
-    /// `test-control-kind`, with a planted program.
-    ControlKind(&'static str),
-    /// #501: a run's wrong program given at startup, as the scenario's `planted` would give it.
-    Run(Planted),
-    MediaRequiresScene3d,
-}
-
 #[cfg(test)]
 mod tests;
-
-/// The arguments after the command: `--planted <name>` and `--costs <path>`, each at most once,
-/// in either order; an unknown name or a stray argument is bad input.
-type StartArgs = (Option<StartPlanted>, Option<String>, Option<PathBuf>);
-
-fn start_args(args: &[String]) -> Result<StartArgs, ()> {
-    let (mut planted, mut costs, mut cache) = (None, None, None);
-    let mut rest = args.get(1..).unwrap_or_default();
-    while let [flag, value, more @ ..] = rest {
-        match flag.as_str() {
-            "--planted" if planted.is_none() => {
-                planted = Some(planted_named(value)?);
-                packs::checked::started(value);
-            }
-            "--costs" if costs.is_none() => costs = Some(value.clone()),
-            // #1901: the folder kept output lives in across processes.
-            "--cache" if cache.is_none() => cache = Some(PathBuf::from(value)),
-            "--withhold" => scene3d::degradations::withhold(value)?,
-            _ => return Err(()),
-        }
-        rest = more;
-    }
-    if !rest.is_empty() {
-        return Err(());
-    }
-    Ok((planted, costs, cache))
-}
-
-/// The planted twin a startup argument names.
-fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
-    match twin {
-        "treats_every_dependency_required" => {
-            Ok(StartPlanted::Seal(Fault::EveryDependencyRequired))
-        }
-        "admits_frame_json" => Ok(StartPlanted::Seal(Fault::AdmitsFrameJson)),
-        "digest_hashes_private" => Ok(StartPlanted::Seal(Fault::DigestHashesPrivate)),
-        "digest_covers_pins" => Ok(StartPlanted::Seal(Fault::DigestCoversPins)),
-        "digest_covers_version" => Ok(StartPlanted::Seal(Fault::DigestCoversVersion)),
-        "runtime_digest_omits_physics" => Ok(StartPlanted::Seal(Fault::RuntimeOmitsPhysics)),
-        "runtime_digest_hashes_only_shapes" => Ok(StartPlanted::Seal(Fault::RuntimeOnlyShapes)),
-        "orders_steps_by_name" => Ok(StartPlanted::StepsByName),
-        "starts_without_look" => Ok(StartPlanted::StartsWithoutLook),
-        "media_requires_scene3d" => Ok(StartPlanted::MediaRequiresScene3d),
-        "shapes_on_ui_thread" => Ok(StartPlanted::ShapesOnUiThread),
-        "run_per_document" => Ok(StartPlanted::RunPerDocument),
-        "card_ignores_unknown_occlusion" => Ok(StartPlanted::IgnoresUnknownOcclusion),
-        "hashes_every_entry" => Ok(StartPlanted::Seal(Fault::HashesEveryEntry)),
-        "takes_foreign_entry" => Ok(StartPlanted::Seal(Fault::TakesForeignEntry)),
-        "relation_iterates_to_convergence" => Ok(StartPlanted::Relations(
-            deep_canvas_marks::relations::Planted::Iterates,
-        )),
-        "relation_reads_previous_place" => Ok(StartPlanted::Relations(
-            deep_canvas_marks::relations::Planted::PreviousPlace,
-        )),
-        "constraint_iterates_to_convergence" => Ok(StartPlanted::Constraints(
-            deep_canvas_motion::kit::Planted::Iterates,
-        )),
-        "constraint_reads_previous_output" => Ok(StartPlanted::Constraints(
-            deep_canvas_motion::kit::Planted::PreviousFrame,
-        )),
-        t if input::plant(t).is_some() => Ok(StartPlanted::Input(input::plant(t).unwrap_or(""))),
-        "control_kind_recompute"
-        | "control_kind_reads_modifiers"
-        | "control_kind_no_keyboard"
-        | "control_kind_agent_input" => Ok(StartPlanted::ControlKind(Box::leak(
-            twin.trim_start_matches("control_kind_")
-                .to_string()
-                .into_boxed_str(),
-        ))),
-        "registries_without_slots" => Ok(StartPlanted::Listing(registries::Listing::WithoutSlots)),
-        "slot_fill_as_entry" => Ok(StartPlanted::Listing(registries::Listing::FillAsEntry)),
-        "validator_without_close" => Ok(StartPlanted::Seal(Fault::NoCloseNames)),
-        "close_by_spelling" => Ok(StartPlanted::Seal(Fault::CloseBySpelling)),
-        "census_accepts" => Ok(StartPlanted::Seal(Fault::CensusAccepted)),
-        "census_skipped" => Ok(StartPlanted::Seal(Fault::CensusSkipped)),
-        "census_pack_first" => Ok(StartPlanted::Seal(Fault::CensusPackFirst)),
-        "refusal_bad_value_only" => Ok(StartPlanted::Seal(Fault::RefusalBadValueOnly)),
-        "pages_capped_at_64mib" => Ok(StartPlanted::Layouts(
-            deep_canvas_sandbox::layouts::Planted {
-                pages_pack_cap: true,
-                ..Default::default()
-            },
-        )),
-        "nav_graph_trusts_link_count" => Ok(StartPlanted::Layouts(
-            deep_canvas_sandbox::layouts::Planted {
-                trusts_link_count: true,
-                ..Default::default()
-            },
-        )),
-        _ if kinds::Planted::named(twin).is_some() => {
-            Ok(StartPlanted::Kinds(kinds::Planted::named(twin).ok_or(())?))
-        }
-        _ if twin.starts_with("kit_admits_all:") => {
-            let name = twin.trim_start_matches("kit_admits_all:");
-            Ok(StartPlanted::KitAdmitsAll(Box::leak(
-                name.to_string().into_boxed_str(),
-            )))
-        }
-        _ if joins::planted(twin).is_some() => {
-            joins::planted(twin).map(StartPlanted::Run).ok_or(())
-        }
-        _ if steps::planted(twin).is_some() => {
-            steps::planted(twin).map(StartPlanted::Run).ok_or(())
-        }
-        _ if export_planted(twin).is_some() => {
-            export_planted(twin).map(StartPlanted::Run).ok_or(())
-        }
-        "fingerprint_without_sources" => Ok(StartPlanted::Run(Planted::FingerprintWithoutSources)),
-        "patch_fix_path_without_id" => Ok(StartPlanted::Run(Planted::PatchFixPathWithoutId)),
-        "patch_fix_envelope_without_reason" => {
-            Ok(StartPlanted::Run(Planted::PatchFixEnvelopeWithoutReason))
-        }
-        "key_hashes_raw_bytes" => Ok(StartPlanted::Run(Planted::KeyHashesRawBytes)),
-        _ => seams::NetFault::named(twin)
-            .map(StartPlanted::Network)
-            .ok_or(()),
-    }
-}
 
 use export::planted as export_planted;
 

@@ -483,7 +483,7 @@ fn text_anchor(
                 } if item == id => Some((spec, origin)),
                 _ => None,
             })?;
-    let shaped = deep_text_gpui::shape(&crate::status::label_of(spec)?);
+    let shaped = deep_shell::ui::label::shape(&crate::status::label_of(spec)?);
     let params = items.get(id)?.get("params")?.as_object()?;
     let b = deep_canvas_marks::lines::anchor_box(params, &shaped, part)?;
     Some([origin[0] + b[0], origin[1] + b[1], b[2], b[3]])

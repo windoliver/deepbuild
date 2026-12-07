@@ -100,3 +100,20 @@ fn the_bounds_a_centre_of_mass_is_held_to_are_the_built_shapes() {
         }
     }
 }
+
+#[test]
+fn a_backend_tearing_at_half_the_declared_strain_fails_the_tear_fixture() {
+    let run = crate::runner::Run::new(Some("tear_at_half_strain")).expect("the planted name");
+    let reply: Value = serde_json::from_str(&run.line(r#"{"call":"behavior_kit"}"#)).unwrap();
+    let row = reply["results"]
+        .as_array()
+        .and_then(|rows| rows.iter().find(|r| r["fixture"] == "tear"))
+        .cloned()
+        .unwrap_or_else(|| panic!("no tear row: {reply}"));
+    assert_eq!(row["result"], "fail", "{row}");
+    let what = row["what"].as_str().unwrap_or_default();
+    assert!(
+        what.contains("past 1.25 × its rest length by step"),
+        "{row}"
+    );
+}

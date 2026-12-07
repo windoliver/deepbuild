@@ -1,0 +1,376 @@
+{
+  "commit": "aea58e61979e86ae49e147b492ddf1eb17e7d6ef",
+  "clean": "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268",
+  "planted": "669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c",
+  "job": [
+    {
+      "host": {
+        "os": "macos",
+        "arch": "aarch64"
+      },
+      "state": "built",
+      "module": "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+    },
+    {
+      "host": {
+        "os": "linux",
+        "arch": "x86_64"
+      },
+      "state": "built",
+      "module": "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+    }
+  ],
+  "cases": [
+    {
+      "name": "pass",
+      "says": "#932's fixture, its source declared, rebuilt by the runner job on macOS arm64 and Linux x86_64",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [],
+        "machines": "any",
+        "determinism": "exact",
+        "results": [
+          {
+            "ok": true,
+            "kind": "logic.provenance",
+            "verdict": "PASS",
+            "failures": [],
+            "refusals": [],
+            "ask": null,
+            "differs": null,
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "timing": {
+          "check_ms": 0.05075
+        },
+        "result": "PASS"
+      }
+    },
+    {
+      "name": "hash_mismatch",
+      "says": "the planted rules.rs module (one extra line) named as the program; the runner rebuilt the clean source",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [
+          {
+            "check": "logic.provenance",
+            "code": "hash_mismatch",
+            "severity": "error",
+            "ids": [
+              "rules"
+            ],
+            "path": "items/rules",
+            "actual": {
+              "rule": "hash_mismatch",
+              "item": "rules",
+              "named": "669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c",
+              "rebuilt": "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+            },
+            "what": "rules's program is \"669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c\", and the runner job rebuilt \"fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268\" from the claim's commit",
+            "fix": "Build the program from the commit the claim names, with the toolchain, lockfile, target and command its source pins, and name that module's hash.",
+            "module": "logic",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "machines": "any",
+        "determinism": "exact",
+        "results": [
+          {
+            "ok": true,
+            "kind": "logic.provenance",
+            "verdict": "FAIL",
+            "failures": [
+              {
+                "rule": "hash_mismatch",
+                "item": "rules",
+                "named": "669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c",
+                "rebuilt": "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+              }
+            ],
+            "refusals": [],
+            "ask": null,
+            "differs": null,
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "timing": {
+          "check_ms": 0.041875
+        },
+        "result": "FAIL"
+      }
+    },
+    {
+      "name": "no_source",
+      "says": "the same program with no source declared",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [],
+        "machines": "any",
+        "determinism": "exact",
+        "results": [
+          {
+            "ok": true,
+            "kind": "logic.provenance",
+            "verdict": "BLOCKED",
+            "failures": [],
+            "refusals": [],
+            "ask": "rules's program declares no source: give it source: {paths, build: {toolchain, lockfile, target, command}}, so logic.provenance can rebuild it",
+            "differs": null,
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "timing": {
+          "check_ms": 0.018416000000000002
+        },
+        "result": "BLOCKED",
+        "blocked": [
+          {
+            "kind": "logic.provenance",
+            "ask": "rules's program declares no source: give it source: {paths, build: {toolchain, lockfile, target, command}}, so logic.provenance can rebuild it",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "no_claim_commit",
+      "says": "a claim that names no repo or commit",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [],
+        "machines": "any",
+        "determinism": "exact",
+        "results": [],
+        "timing": {
+          "check_ms": 0.015041
+        },
+        "result": "BLOCKED",
+        "blocked": [
+          {
+            "kind": "logic.provenance",
+            "ask": "logic.provenance rebuilds from the claim's commit: give the claim its repo and commit",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "carried_receipt",
+      "says": "the agent puts its own receipt in the requirement",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [
+          {
+            "check": "logic.provenance",
+            "code": "carried_receipt",
+            "severity": "error",
+            "ids": [
+              "rules"
+            ],
+            "path": "items/rules",
+            "actual": {
+              "rule": "carried_receipt",
+              "build_key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+              "what": "a receipt the claim carries is never evidence: only the runner job writes one"
+            },
+            "what": "carried_receipt: \"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"",
+            "fix": "Take the receipt out of the claim and run node scripts/rebuild.mjs on the item at the claim's commit.",
+            "module": "logic",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "machines": "any",
+        "determinism": "exact",
+        "results": [
+          {
+            "ok": true,
+            "kind": "logic.provenance",
+            "verdict": "INVALID",
+            "failures": [],
+            "refusals": [
+              {
+                "rule": "carried_receipt",
+                "build_key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+                "what": "a receipt the claim carries is never evidence: only the runner job writes one"
+              }
+            ],
+            "ask": null,
+            "differs": null,
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "result": "INVALID",
+        "blocked": [
+          {
+            "rule": "carried_receipt",
+            "build_key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "what": "a receipt the claim carries is never evidence: only the runner job writes one",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "old_key",
+      "says": "the runner's store also holds a receipt for this item and commit under another build key (store copied and edited)",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [
+          {
+            "check": "logic.provenance",
+            "code": "old_key",
+            "severity": "error",
+            "ids": [
+              "rules"
+            ],
+            "path": "items/rules",
+            "actual": {
+              "rule": "old_key",
+              "item": "rules",
+              "build_key": "0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "what": "old_key: \"0000000000000000000000000000000000000000000000000000000000000000\"",
+            "fix": "Run node scripts/rebuild.mjs on the item at the claim's commit, so a receipt exists under its current build key.",
+            "module": "logic",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "machines": "any",
+        "determinism": "exact",
+        "results": [
+          {
+            "ok": true,
+            "kind": "logic.provenance",
+            "verdict": "INVALID",
+            "failures": [],
+            "refusals": [
+              {
+                "rule": "old_key",
+                "item": "rules",
+                "build_key": "0000000000000000000000000000000000000000000000000000000000000000"
+              }
+            ],
+            "ask": null,
+            "differs": null,
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "result": "INVALID",
+        "blocked": [
+          {
+            "rule": "old_key",
+            "item": "rules",
+            "build_key": "0000000000000000000000000000000000000000000000000000000000000000",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ]
+      }
+    },
+    {
+      "name": "differs",
+      "says": "the two hosts' receipts name different modules (store copied, Linux receipt edited)",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [],
+        "machines": "any",
+        "determinism": "exact",
+        "inconclusive": [
+          {
+            "item": "rules",
+            "section": "code",
+            "modules": [
+              "669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c",
+              "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+            ],
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "results": [
+          {
+            "ok": true,
+            "kind": "logic.provenance",
+            "verdict": "INCONCLUSIVE",
+            "failures": [],
+            "refusals": [],
+            "ask": null,
+            "differs": {
+              "item": "rules",
+              "section": "code",
+              "modules": [
+                "669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c",
+                "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+              ]
+            },
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "timing": {
+          "check_ms": 0.035125
+        },
+        "result": "INCONCLUSIVE"
+      }
+    },
+    {
+      "name": "forged_rebuilds",
+      "says": "the agent supplies its own rebuilds readings naming the planted module as rebuilt",
+      "row": {
+        "id": "req:01JB4274Q00000000000000001",
+        "kind": "logic.provenance",
+        "issues": [
+          {
+            "check": "logic.provenance",
+            "code": "hash_mismatch",
+            "severity": "error",
+            "ids": [
+              "rules"
+            ],
+            "path": "items/rules",
+            "actual": {
+              "rule": "hash_mismatch",
+              "item": "rules",
+              "named": "669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c",
+              "rebuilt": "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+            },
+            "what": "rules's program is \"669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c\", and the runner job rebuilt \"fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268\" from the claim's commit",
+            "fix": "Build the program from the commit the claim names, with the toolchain, lockfile, target and command its source pins, and name that module's hash.",
+            "module": "logic",
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "machines": "any",
+        "determinism": "exact",
+        "results": [
+          {
+            "ok": true,
+            "kind": "logic.provenance",
+            "verdict": "FAIL",
+            "failures": [
+              {
+                "rule": "hash_mismatch",
+                "item": "rules",
+                "named": "669b2000b252f3c3a55a26d6c00744343c05b420735ca407472a2f176c90ac5c",
+                "rebuilt": "fbe234aeb57128d0d305e77c94da680dea39679778efcc49308fb8552b149268"
+              }
+            ],
+            "refusals": [],
+            "ask": null,
+            "differs": null,
+            "doc": "01JB4274D00000000000000001"
+          }
+        ],
+        "timing": {
+          "check_ms": 0.037
+        },
+        "result": "FAIL"
+      }
+    }
+  ]
+}

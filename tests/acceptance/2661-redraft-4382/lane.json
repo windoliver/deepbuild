@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the process's HOME and the stand-in hub's sockets under /tmp/da2661-*, as tests/acceptance/2661/, whose alone status this copies; its one Rust binary builds deep-app's test target and counts every allocation its test thread makes", "timed": [], "slow": [] }

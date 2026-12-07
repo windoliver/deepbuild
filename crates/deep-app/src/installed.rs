@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::address::Address;

@@ -24,7 +24,8 @@ pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
 use crate::memo::Memo;
-use crate::{light, look::Look3, slots::place, trail::frame_interval};
+use crate::sway_shear::{rest_of, shear_of, swaying_shape};
+use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -124,107 +125,6 @@ pub struct Solid {
     pub row: u32,
     /// Where its mesh's GPU sway is in time (#2016), with one.
     pub sway: Option<Swaying>,
-}
-
-/// A swaying mesh's shape for the solid `id` (#2016): each swaying solid draws its own copy,
-/// which the GPU moves by its place, the same shape at every t.
-fn swaying_shape(mesh: u64, id: &str) -> u64 {
-    let mut h = deep_canvas::schedule::Hasher::new("scene3d.sway");
-    h.text(&format!("{mesh}#{id}"));
-    let key = h.finish().0;
-    u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ])
-}
-
-/// #2017: a swaying solid's rest mesh and its shape, where its sway's weights are each vertex's
-/// height (0 at its lowest point, 1 at its highest), so the sway is a shear of its place; none
-/// for weights read from an attribute or a part.
-fn rest_of(s: &Solid, h: u64) -> Option<(Arc<crate::geom::Mesh>, u64)> {
-    let mesh = s.mesh.as_ref()?;
-    let sway = mesh.sway.as_ref()?;
-    let [lo, hi] = mesh.bounds();
-    let span = hi[1] - lo[1];
-    let height = |p: &Vec3| (p[1] - lo[1]) / span;
-    let linear = span > 0.0
-        && sway.weights.len() == mesh.positions.len()
-        && (mesh.positions.iter().zip(&sway.weights)).all(|(p, w)| (height(p) - w).abs() <= 1e-9);
-    linear.then(|| {
-        let rest = crate::geom::Mesh {
-            sway: None,
-            ..(**mesh).clone()
-        };
-        (Arc::new(rest), swaying_shape(h, "#rest"))
-    })
-}
-
-/// #2017: the shear that folds a height-weighted sway (#2016) into a solid placed by `model` at
-/// its time: each point moves along the wind by amount × its height share × the lean at the
-/// place, as the GPU sway moves each vertex, which for weights by height is p + s (p.y − lo) ÷
-/// span, s the lean's move in the mesh's own space. It applies before `model`.
-fn shear_of(
-    model: &Affine3,
-    sway: &crate::stack::Sway,
-    rest: &crate::geom::Mesh,
-    at: Swaying,
-) -> Affine3 {
-    let [lo, hi] = rest.bounds();
-    let span = hi[1] - lo[1];
-    let (dx, dz) = (cos(rad(sway.direction)), sin(rad(sway.direction)));
-    let lean = sway_lean(sway, [model[0][3], model[2][3]], [dx, dz], at);
-    let world = [dx * sway.amount * lean, 0.0, dz * sway.amount * lean];
-    let inv = crate::cut::inverse(model);
-    let s = [0, 1, 2].map(|r| (0..3).map(|c| inv[r][c] * world[c]).sum::<f64>());
-    // The shear's matrix: identity plus s times the height share's gradient (0, 1 ÷ span, 0),
-    // its move s × (−lo ÷ span).
-    let shear: Affine3 = [0, 1, 2].map(|r| {
-        let mut row = [0.0; 4];
-        row[r] = 1.0;
-        row[1] += s[r] / span;
-        row[3] = -s[r] * lo[1] / span;
-        row
-    });
-    shear
-}
-
-/// The sway's lean at world place `place` (x, z) and its time (sway.wgsl's `lean`, in f64): a
-/// slow sway at hz phased by the modifier, and gusts of B-spline noise over the place less the
-/// wind's travel, seeded by the document.
-fn sway_lean(sway: &crate::stack::Sway, place: [f64; 2], d: [f64; 2], at: Swaying) -> f64 {
-    let (lo, hi) = (at.seed as u32, (at.seed >> 32) as u32);
-    let lattice = |x: i32, z: i32| -> f64 {
-        let mut h = (x as u32).wrapping_mul(0x8da6_b343) ^ (z as u32).wrapping_mul(0xd816_3841);
-        h ^= lo.wrapping_mul(0xcb1a_b31f) ^ hi.wrapping_mul(0x9e37_79b9);
-        h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
-        h = (h ^ (h >> 15)).wrapping_mul(0x846c_a68b);
-        h ^= h >> 16;
-        f64::from(h >> 8) / 8_388_607.5 - 1.0
-    };
-    let spline = |f: f64| {
-        let g = 1.0 - f;
-        [
-            g * g * g,
-            3.0 * f * f * f - 6.0 * f * f + 4.0,
-            -3.0 * f * f * f + 3.0 * f * f + 3.0 * f + 1.0,
-            f * f * f,
-        ]
-        .map(|w| w / 6.0)
-    };
-    let t = at.t;
-    let q = [0, 1].map(|k| (place[k] - d[k] * sway.speed * t) / sway.scale);
-    let c = q.map(f64::floor);
-    let (wx, wz) = (spline(q[0] - c[0]), spline(q[1] - c[1]));
-    let (ix, iz) = (c[0] as i32 - 1, c[1] as i32 - 1);
-    let gust: f64 = (0..4)
-        .map(|a| {
-            wz[a]
-                * (0..4)
-                    .map(|b| wx[b] * lattice(ix + b as i32, iz + a as i32))
-                    .sum::<f64>()
-        })
-        .sum();
-    let slow = sin(std::f64::consts::TAU * (sway.hz * t).fract() + sway.phase);
-    ((1.0 - sway.strength) * slow + sway.strength * gust).clamp(-1.0, 1.0)
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -429,22 +329,7 @@ pub struct Label {
     pub fog: bool,
 }
 
-/// A picture on one quad (#1992; Marks in 3D), placed and turned as a label is.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Image {
-    pub id: String,
-    /// Its picture's SHA-256: the host makes its texels ready, as a material's maps (the
-    /// scene's `texels`).
-    pub asset: String,
-    pub pos: Vec3,
-    /// Its width and height, in m with `world`, else in px.
-    pub size: [f64; 2],
-    pub world: bool,
-    pub facing: Facing,
-    /// The item's own axes, for `facing: fixed`.
-    pub axes: [Vec3; 2],
-    pub fog: bool,
-}
+pub use crate::image::Image;
 
 /// A 3D writer layer's marks, each family in item order.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -488,20 +373,6 @@ pub struct Puff {
     pub shade: f64,
     /// Inside this distance of the camera it fades out, in m.
     pub near_fade: f64,
-}
-
-impl Layer3 {
-    /// Every item it draws, in its families' order.
-    pub fn items(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        out.extend(self.solids.iter().map(|s| s.id.clone()));
-        out.extend(self.lines.iter().map(|s| s.id.clone()));
-        out.extend(self.points.iter().map(|s| s.id.clone()));
-        out.extend(self.labels.iter().map(|s| s.id.clone()));
-        out.extend(self.images.iter().map(|s| s.id.clone()));
-        out.extend(self.puffs.iter().map(|s| s.id.clone()));
-        out
-    }
 }
 
 /// A 2D shape in an overlay's frame, in px from the frame's origin.
@@ -923,6 +794,7 @@ pub struct Scene {
     /// Its light probes (#427; Light probe `light.probe@1`), each with its own capture or bake,
     /// in item order. They draw nothing in the look.
     pub probes: Vec<crate::probe::Probe>,
+    pub media: crate::volume::Media,
     pub grids: Vec<(std::sync::Arc<crate::bake::Ready>, f32)>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
@@ -942,6 +814,8 @@ pub struct Scene {
     /// #506: its layers before their levels of detail were resolved, which a nested view
     /// resolves at its own camera; `None` while they are unresolved.
     pub sources: Option<Arc<Vec<Layer3>>>,
+    pub spare: Spare,
+    pub units: crate::icons::Units,
 }
 
 impl Scene {
@@ -1305,6 +1179,9 @@ fn rotation_of(m: &Affine3) -> [Vec3; 3] {
 
 mod rest;
 pub use rest::*;
+mod layer_items;
+mod spare;
+pub use spare::Spare;
 
 /// A solid's color: its paint's role, or the look's `muted` when it names none.
 /// A linear RGB value: three (or four, alpha last) finite numbers at least 0.
@@ -1732,8 +1609,8 @@ fn evaluate_one(
     let mut layers = Vec::new();
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
-    let mut bounds: Vec<Vec3> = Vec::new();
-    let mut placed: Vec<Placed> = Vec::new();
+    let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
+    let (mut bounds, mut placed) = fed_kept.lend();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -1772,11 +1649,12 @@ fn evaluate_one(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
-    let mut instancers: Vec<(usize, String)> = Vec::new();
+    let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
     let mut dof: Option<crate::dof::Spec> = None;
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
+    let mut volume_items: Vec<crate::volume::Volume> = Vec::new();
     let timeline = probes::timeline(program);
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
@@ -2363,6 +2241,7 @@ fn evaluate_one(
                 "camera@1" | "sky@1" | "material@1" | "group@1" => {}
                 // #424: an instancer's elements, placed once its prototypes are read.
                 "instance@1" => instancers.push((layers.len(), id.clone())),
+                crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
                 // other effect kind.
                 "effect@1" if params.get("kind").and_then(Value::as_str) == Some("dof") => {
@@ -2402,6 +2281,10 @@ fn evaluate_one(
                     )?);
                 }
                 "cutaway@1" => {}
+                crate::volume::KIND => {
+                    let at = (world(&items, id), assets, outlines.planted);
+                    volume_items.push(crate::volume::parse(id, params, &path, look, seconds, at)?);
+                }
                 // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {
                     let pos = origin(&world(&items, id));
@@ -2432,7 +2315,7 @@ fn evaluate_one(
                 layer.solids.truncate(before);
             }
         }
-        if !layer.items().is_empty() || instancers.iter().any(|(l, _)| *l == layers.len()) {
+        if !layer.draws_nothing() || instancers.iter().any(|(l, _)| *l == layers.len()) {
             layers.push(layer);
         }
     }
@@ -2496,7 +2379,13 @@ fn evaluate_one(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
-        let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
+        let sink = (
+            &mut batches,
+            &mut layers[*l],
+            &mut placed,
+            &mut units,
+            &mut fed_kept,
+        );
         let fed_at = (&at, &of[..], &from[..], assets);
         if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
             continue;
@@ -2587,11 +2476,16 @@ fn evaluate_one(
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
-    layers.retain(|l| !l.items().is_empty());
+    layers.retain(|l| !l.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
+        let mut last = None;
         for s in &l.solids {
             let owner = s.id.split('#').next().unwrap_or(&s.id);
+            if last == Some((owner, s.shape)) {
+                continue;
+            }
+            last = Some((owner, s.shape));
             let names = l.draw_names.entry((owner.to_string(), s.shape));
             names.or_insert_with(|| (owner.to_string(), material_of(owner, s.shape)));
         }
@@ -2642,6 +2536,8 @@ fn evaluate_one(
         &cam_path,
     )?;
     chunked::cull(&mut layers, &camera);
+    units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
+    crate::icons::draw(map, &mut layers, &mut units, &camera, look);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
     let optics = crate::lens::read(cam_params, &cam_path, has(cam_params, "fov"))?;
     let rate = frame_interval(map) as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
@@ -2739,6 +2635,10 @@ fn evaluate_one(
             outlines.planted,
         )?);
     }
+    let puff_ids = layers
+        .iter()
+        .flat_map(|l| l.puffs.iter().map(|p| p.id.as_str()));
+    let media = crate::volume::media(map, volume_items, puff_ids)?;
     // Puffs past the document's cap are refused, never dropped (#422).
     let cap = map
         .get("budget")
@@ -2809,6 +2709,7 @@ fn evaluate_one(
         read_foam: false,
         read_normal: false,
         probes,
+        media,
         grids: Vec::new(),
         tints: crate::tints::tints((map, outlines.logic), look, t)?,
         covers,
@@ -2818,7 +2719,10 @@ fn evaluate_one(
         projected: insets.projected,
         views: insets.views,
         sources: None,
+        spare: fed_kept.spare.clone(),
+        units,
     };
+    fed_kept.keep((bounds, placed), outlines.memo);
     if let Some(s) = &look.strokes {
         let solids = scene
             .layers

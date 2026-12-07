@@ -30,6 +30,8 @@ use crate::liveview::{Content, Drawing, Kit, Timer, View};
 use crate::others::{self, Others};
 use crate::{frame_guard, refused, App, Planted};
 
+type Measured = (Vec<Vec<Row>>, Vec<Result<Others, String>>);
+
 const FLICKS_PER_SECOND: i64 = 705_600_000;
 const RUNS: usize = 5;
 /// The reference Macs and their conditions, as scripts/benchmark.mjs lists them.
@@ -594,7 +596,7 @@ pub(crate) fn measure(
     limits: &Limits,
     labels: &mut Labels,
     planted: Option<Planted>,
-) -> Result<(Vec<Vec<Row>>, Vec<Result<Others, String>>), Value> {
+) -> Result<Measured, Value> {
     let stub = args.meter.as_ref();
     let child = args.child.as_deref().map(Child::start).transpose()?;
     let mut shared = Vec::with_capacity(RUNS);

@@ -1,0 +1,71 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/3502-redraft-4375/pin.test.mjs › AC1 #3502.46a47d8c vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos are one release at or past 0.3.13, and Cargo.lock, the manifests, gpui-kit's one upstream commit and .cargo/config.toml agree with it",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502-redraft-4375/pin.test.mjs › AC1 #3502.46a47d8c planted: a second gpui-kit commit, a forked gpui-kit and a tree left behind are each refused, naming it, while the unplanted copy passes",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/cap.test.mjs › AC5 #3502.0a92cc25 #3441's tick lists, played through the pin's own cap with no patch of ours for it: under the thermal cap 600 ticks exactly 1/60 s apart present more than 300 frames, and the counts are recorded",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/rows-planted.test.mjs › AC2 #3502.e03d1e0d each row that was removed names the upstream change that meets its removal condition, and no row is still carried whose condition the pin has met",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/trial.test.mjs › AC9 #3502.16dea0e8 the Rebase trial names the versions moved to, as the tree holds them, a result for each suite it lists, and the outcome",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/rows.test.mjs › AC1 #3502.46a47d8c every remaining row's test passes on the new pin, each row with its own outcome; a row whose test can't run reads BLOCKED, naming it, never PASS",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/rows.test.mjs › AC2 #3502.e03d1e0d each row that was removed: its test still passes without our change",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/build.test.mjs › AC1 #3502.46a47d8c the workspace builds on the new pin: cargo build --workspace --locked",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/pin.test.mjs › AC1 #3502.46a47d8c vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos are one release at or past 0.3.13, and Cargo.lock, the manifests, the toolkit's commit and .cargo/config.toml agree with it",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/pin.test.mjs › AC1 #3502.46a47d8c node scripts/vendor-rebase.mjs check passes on the new pin, with a line for every row",
+      "note": "",
+      "reason": "retired by #4382: its AC1 deletes vendor/gpui-pre, vendor/gpui-pre-apple and vendor/gpui-pre-macos and the gpui-kit dependency, and the app now runs on crates/deep-shell. This test judges that GPUI pin, its carried-patch table in vendor/gpui-pre-apple/upstream/README.md, the cap's rule inside vendor/gpui-pre or a build on that pin, so its subject no longer exists in the tree. #3502's still-board check (AC4), which guards behavior the new shell keeps, goes to its blind redraft instead. It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's call in its session (2026-12-06) to retire GPUI and its vendored forks and to close the gaps that keep the PR from closing #4382"
+    },
+    {
+      "id": "tests/acceptance/3502/still.test.mjs › AC4 #3502.e758e239 on the new pin, the still board, once settled in the app's shown window, runs 0 request-frame callbacks over 60 s",
+      "note": "",
+      "reason": "retired by #3502 AC4's blind redraft for #4382: the first draft calls requireNewPin() before any window opens, and that judges vendor/gpui-pre*, which #4382 deletes, so it throws before it reads a frame. tests/acceptance/3502-redraft-ac4-4382/still.test.mjs keeps its judge, count and twin without the pin check (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#4382, the owner's choice in its session (2026-12-06) to send the suites the GPUI removal breaks to blind redrafts, approved by the merge",
+      "redraft": "tests/acceptance/3502-redraft-ac4-4382/"
+    }
+  ]
+}

@@ -196,7 +196,8 @@ fn env_irradiance(n: vec3<f32>) -> vec3<f32> {
 
 // The sky's ambient light along `d`, from below to above.
 fn sky_at(d: vec3<f32>) -> vec3<f32> {
-    return mix(frame.sky_low.rgb, frame.sky_top.rgb, d.y * 0.5 + 0.5);
+    let k = select(d.y * 0.5 + 0.5, 0.5, colored_planted(AMBIENT_IGNORES_NORMAL));
+    return mix(frame.sky_low.rgb, frame.sky_top.rgb, k);
 }
 
 fn grid_light(in: MeshOut, n: vec3<f32>, s: Surface) -> vec3<f32> {

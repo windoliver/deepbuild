@@ -91,6 +91,7 @@ version = "0.0.0"
 dependencies = [
  "blake3",
  "libm",
+ "serde",
  "serde_json",
  "sha2",
  "unicode-normalization",
@@ -308,13 +309,16 @@ name = "accesskit_macos"
 version = "0.26.3"
 
 [[patch.unused]]
-name = "citationberg"
-version = "0.7.0"
-source = "git+https://github.com/typst/citationberg?rev=06a591e2f237d25e1dfdedac3f3d1494c496c52d#06a591e2f237d25e1dfdedac3f3d1494c496c52d"
+name = "fontdb"
+version = "0.23.0"
 
 [[patch.unused]]
 name = "glamx"
 version = "0.3.1"
+
+[[patch.unused]]
+name = "gpui-fast"
+version = "0.1.19"
 
 [[patch.unused]]
 name = "gpui-pre"
@@ -349,14 +353,6 @@ name = "parry3d"
 version = "0.31.1"
 
 [[patch.unused]]
-name = "quickjs-jit-runtime"
-version = "0.14.1"
-
-[[patch.unused]]
-name = "quickjs-jit-stdlib"
-version = "0.14.1"
-
-[[patch.unused]]
 name = "rapier2d"
 version = "0.36.1"
 
@@ -375,11 +371,3 @@ version = "0.6.1"
 [[patch.unused]]
 name = "tiny-skia"
 version = "0.11.4"
-
-[[patch.unused]]
-name = "mitex-spec"
-version = "0.2.7"
-
-[[patch.unused]]
-name = "mitex-spec-gen"
-version = "0.2.7"
