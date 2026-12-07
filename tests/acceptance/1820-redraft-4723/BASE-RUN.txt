@@ -1,0 +1,13 @@
+Base 4746e2084, JS built at that commit, target/debug/deep-show built at that commit. Run 2026-12-04 16:32:53.
+NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/1820-redraft-4723/ --testTimeout=600000 --no-file-parallelism
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  16:32:53
+   Duration  50.46s (tests 100%)
+
+Passed:
+  reuse.test.ts > two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names
+  reuse.test.ts > a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1820-redraft-4723/tsconfig.json -> 0 errors.

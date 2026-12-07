@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream; every file but ac5 and ac7 starts real hubs under /tmp/dh469-* that install plug-ins and run job tools through the supervisor, ac8 nine of them; ac4 and ac5 build deep-canvas-render and deep-gpu with cargo", "timed": [], "slow": ["ac3-reuse.test.ts", "ac5-document.test.ts", "ac8-keys.test.ts"] }

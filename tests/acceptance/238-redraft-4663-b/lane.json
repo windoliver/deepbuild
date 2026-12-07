@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: builds deep-sandbox and three deep-show feature sets with cargo in the checkout's own target (and the merge base's deep-show in its own target when the source differs), then times a 1 MB rewrite and counts the sandbox module's work", "timed": ["budgets.test.ts"], "slow": ["budgets.test.ts"] }

@@ -1,0 +1,13 @@
+{
+  "crates/deep-canvas/src/document/check.rs": [
+    {
+      "find": [
+        "    let ok = !issues.iter().any(|i| i.severity == \"error\");"
+      ],
+      "wrong": [
+        "    issues.retain(|i| i.severity != \"error\");",
+        "    let ok = !issues.iter().any(|i| i.severity == \"error\");"
+      ]
+    }
+  ]
+}

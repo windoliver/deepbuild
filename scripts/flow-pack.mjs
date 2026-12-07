@@ -177,6 +177,46 @@ const rules = [
   rule('band_width', 'typed == 0', 'Leave the width out: a band is as wide as its value times the scale.', { names: { edge: 'graph.edges[first_typed].id' } }),
 ];
 
+const ribbon = {
+  id: 'flow.flow3d', version: '1.0', title: 'Flow ribbon', license: 'Apache-2.0', author: 'DeepBuild',
+  description: 'A ribbon in 3D between two anchors, along an arc or a curve@1, value times the scale m wide: the width across a flat ribbon, the diameter of a round one; its dashes march from `from` to `to` at speed times the value. Its rules refuse a negative value and a width typed in place of a value.',
+  inputs: {
+    from: { type: 'text', default: null, about: 'where the flow leaves: an item ID, or ID#anchor' },
+    to: { type: 'text', default: null, about: 'where the flow arrives: an item ID, or ID#anchor' },
+    via: { type: 'word', default: 'auto', about: 'a curve@1 ID the ribbon follows, or auto for an arc' },
+    value: { type: 'number', default: null, about: 'the flow, in its own unit; a driver binds it' },
+    scale: { type: 'number', default: null, min: 0, about: 'm per unit of value' },
+    profile: { type: 'choice', default: 'flat', options: ['flat', 'round'], about: 'flat: value × scale across; round: value × scale in diameter' },
+    dash: { type: 'word', default: 'none', about: '{length: m, speed: m/s per unit}, or none' },
+    width: { type: 'number', default: -1, min: -1, about: 'never written: a ribbon is value × scale wide, and one with a width typed derives no ribbon' },
+  },
+  steps: {
+    ribbon: { op: 'item', kind: 'mesh.ribbon@1', parent: 'instance', when: 'width == -1', params: { from: 'from', to: 'to', via: 'via', value: 'value', scale: 'scale', profile: 'profile', dash: 'dash' } },
+  },
+  outputs: { values: { typed: '(width == -1) ? 0 : 1' } },
+};
+writeFileSync(join(OUT, 'flow3d@1.json'), json(ribbon));
+
+const kettle = (title, description, params) => ({
+  format: 1, profile: 'scene', seed: 1051, title, description, size: [640, 360], camera: 'cam',
+  transport: { span: '2s', frame_rate: [30, 1] }, requires: { modules: { scene3d: '^1', motion: '^1' } }, packs: [PACK],
+  items: Object.fromEntries(Object.entries({
+    cam: { kind: 'camera@1', params: { projection: 'perspective', position: [0, 0.9, 2.2], target: [0, 0.15, 0], fov: 40, near: 0.05, far: 50 } },
+    kettle: { kind: 'group@1', params: {}, at: { pos: [-0.6, 0.125, 0] }, anchors: { spout: { pos: [0.1, 0.1, 0], rot: [0, 0, 0] } } },
+    jar: { kind: 'group@1', params: {}, at: { pos: [0.6, 0.1, 0] }, anchors: { mouth: { pos: [0, 0.1, 0], rot: [0, 0, 0] } } },
+    pour: { kind: 'flow.flow3d@1', params: { from: 'kettle#spout', to: 'jar#mouth', value: 1500, scale: 0.00001, dash: { length: 0.05, speed: 0.0001 }, ...params } },
+  }).map(([id, item], k) => [id, { id, name: id, order: `a${k}`, ...item }])),
+});
+const ribbonExamples = [kept('examples', 'kettle', kettle('A kettle pouring into a jar', 'A 1500 W flow from the kettle\'s spout to the jar\'s mouth, 1.5 cm wide.', {}))];
+const ribbonTwins = [
+  { example: kept('twins', 'ribbon-typed', kettle('A ribbon typed 2 cm wide', 'The kettle\'s ribbon with its width typed as 2 cm beside its value.', { width: 0.02 })), expect: 'flow.ribbon_width' },
+  { example: kept('twins', 'ribbon-backward', kettle('A ribbon that flows back', 'The kettle\'s ribbon at -500 W.', { value: -500 })), expect: 'flow.forward' },
+];
+const ribbonRules = [
+  rule('ribbon_width', 'typed == 0', 'Leave the width out: a ribbon is as wide as its value times the scale.'),
+  rule('forward', 'value >= 0', 'A flow that reverses is two ribbons: give each a value of at least 0, from where it leaves to where it arrives.'),
+];
+
 const u32 = (def, range, options) => ({ type: 'u32', unit: '', default: def, range, options });
 const providers = {
   sankey: {
@@ -193,15 +233,20 @@ const providers = {
 };
 writeFileSync(join(OUT, 'pack.json'), json({
   name: 'flow', version: '1.0.0', license: 'Apache-2.0',
-  description: 'flow@1 (#915): flow diagrams. The graph.layout@1 entry sankey, a gen@1 provider that puts nodes in ranks from sources to sinks and stacks each rank; the kind flow.sankey@1, a graph whose bands are as wide as their values times the scale, with its rules flow.balance, flow.forward and flow.band_width and a planted twin per rule. Written by scripts/flow-pack.mjs from src/flow.rs.',
-  requires: { core: '>=0.0.0', modules: { graph: '>=0.0.0', sandbox: '>=0.0.0' } },
+  description: 'flow@1 (#915): flow diagrams. The graph.layout@1 entry sankey, a gen@1 provider that puts nodes in ranks from sources to sinks and stacks each rank; the kind flow.sankey@1, a graph whose bands are as wide as their values times the scale, with its rules flow.balance, flow.forward and flow.band_width and a planted twin per rule; and (#1051) the kind flow.flow3d@1, a 3D ribbon between two anchors value times the scale m wide whose dashes march from source to sink, with its rules flow.ribbon_width and flow.forward and a twin each. Written by scripts/flow-pack.mjs from src/flow.rs.',
+  requires: { core: '>=0.0.0', modules: { graph: '>=0.0.0', motion: '>=0.0.0', sandbox: '>=0.0.0', scene3d: '>=0.0.0' } },
   providers,
   entries: { 'graph.layout@1': [{ name: 'sankey', provider: 'sankey', description: 'Ranks from sources to sinks, each node as tall as its larger flow, stacked in its rank by the order of its neighbours.' }] },
-  recipes: { 'flow.sankey@1': 'sankey@1.json' },
+  recipes: { 'flow.sankey@1': 'sankey@1.json', 'flow.flow3d@1': 'flow3d@1.json' },
   kinds: {
     'flow.sankey@1': {
       minor: 0, recipe: 'flow.sankey@1', children: [], capabilities: { pickable: true, snap: false },
       rules, examples, twins, migrate: {},
+      cost: { class: 'figure', at_defaults: { cpu_ms: 0.2, gpu_ms: 0.5, items: 1 } },
+    },
+    'flow.flow3d@1': {
+      minor: 0, recipe: 'flow.flow3d@1', children: [], capabilities: { pickable: true, snap: false },
+      rules: ribbonRules, examples: ribbonExamples, twins: ribbonTwins, migrate: {},
       cost: { class: 'figure', at_defaults: { cpu_ms: 0.2, gpu_ms: 0.5, items: 1 } },
     },
   },

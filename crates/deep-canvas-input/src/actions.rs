@@ -336,7 +336,7 @@ pub fn controls(doc: &Value) -> Vec<Spec> {
         .collect()
 }
 
-fn prompt_of(item: &Value) -> Option<&str> {
+pub fn prompt_of(item: &Value) -> Option<&str> {
     let text = item
         .pointer("/params/text")
         .filter(|_| item["kind"] == "text@1")?;
@@ -1324,6 +1324,7 @@ mod tests {
                 rules: Vec::new(),
             },
             twin: None,
+            description: None,
         };
         assert_eq!(
             check(&piece(unwritten, json!({})), &[logic_arrays])[0].code,

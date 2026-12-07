@@ -136,6 +136,30 @@ pub struct Gpu {
     /// The features the device was asked for and given.
     #[cfg_attr(not(feature = "full"), allow(dead_code))]
     features: wgpu::Features,
+    raised: Raised,
+}
+
+type Raised = std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>;
+
+const RAISED_EVENT: &str = "deep-gpu-raised";
+
+fn hear_errors(device: &wgpu::Device) -> Raised {
+    let raised = Raised::default();
+    let sink = raised.clone();
+    device.on_uncaptured_error(std::sync::Arc::new(move |e: wgpu::Error| {
+        let kind = match e {
+            wgpu::Error::Validation { .. } => "validation",
+            wgpu::Error::OutOfMemory { .. } => "out_of_memory",
+            wgpu::Error::Internal { .. } => "internal",
+        };
+        let mut list = sink.lock().unwrap_or_else(|p| p.into_inner());
+        list.push((kind.into(), e.to_string()));
+        drop(list);
+        if let (Some(w), Ok(event)) = (web_sys::window(), web_sys::Event::new(RAISED_EVENT)) {
+            let _ = w.dispatch_event(&event);
+        }
+    }));
+    raised
 }
 
 /// #1217: a read back of a frame's object-ID target under way.
@@ -309,6 +333,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         features(&needs),
         info.clone(),
     );
+    let raised = hear_errors(&device);
     let adapter_name = [
         info.name.clone(),
         info.driver.clone(),
@@ -341,6 +366,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
             adapter_name
         },
         features: features(&needs),
+        raised,
     })
 }
 
@@ -360,6 +386,10 @@ impl Gpu {
 }
 
 impl Gpu {
+    pub fn take_raised(&self) -> Vec<(String, String)> {
+        std::mem::take(&mut *self.raised.lock().unwrap_or_else(|p| p.into_inner()))
+    }
+
     /// The canvas's size in pixels.
     pub fn size(&self) -> [u32; 2] {
         self.size

@@ -4,6 +4,7 @@ import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
+import { ABSENCE, ABSENCE_MARKER } from './absence-windows.mjs';
 import { SOURCE, read } from './comment-source.mjs';
 import { testPaths } from './lanes.mjs';
 import { ceilingsOf, filesAt, filesIn, placeCeilings, readText } from './split-lists.mjs';
@@ -18,6 +19,7 @@ const glob = (pattern) => new RegExp(`^${pattern.split(/(\*\*\/|\/\*\*$|\*\*|\*)
 const TESTS = testPaths.map(glob);
 const MARKERS = [
   [/^\/\/\s*deadline:\s*\S/, (path) => !path.endsWith('.wgsl') && TESTS.some((pattern) => pattern.test(path))],
+  [new RegExp(`^${ABSENCE_MARKER.source}`), (path) => path.startsWith(ABSENCE.folder)],
   [/^\/\/\/?\s*cache:\s*(?:[^,]*,\s*)*(?:entries|bytes)\s+\S/, (path) => /^crates\/.*\.rs$/.test(path)],
   [/^\/\/ copy-exception: \S|^\/\/\s*blocking call:\s*\S/, (path) => /^crates\/deep-app\/src\/.*\.rs$/.test(path)],
   [/^\/\/ size-literal-exception: \S[^;]*?(?:; review \d{4}-\d{2}-\d{2})?\s*$/, (path, trails) => trails && /^crates\/deep-app\/src\/.*\.rs$/.test(path)],

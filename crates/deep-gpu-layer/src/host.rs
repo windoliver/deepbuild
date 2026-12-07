@@ -24,9 +24,9 @@ use sha2::{Digest, Sha256};
 use crate::frames::{hex, Capture};
 use crate::session3::{self, lock};
 use crate::status;
-use crate::view3d::{
-    apply_patch, pair, picks_json, png, write_final, write_named, FLICKS_PER_SECOND,
-};
+use crate::view3d::FLICKS_PER_SECOND;
+use crate::view3d_args::{apply_patch, pair};
+use crate::view3d_reply::{picks_json, png, write_final, write_named};
 use crate::{effects, plugin, refused, App, Planted};
 
 const KINDS: [&str; 3] = ["return_card", "lod_open", "sheet_cell"];

@@ -7,6 +7,9 @@ import { forgeFetch } from '@deepbuild/github';
 type Obj = Record<string, unknown>;
 /** How long one receipt may spend on the forge in all, in ms. */
 const BUDGET_MS = 5000;
+const MERGED_READ = 30;
+const latestMerged = (merged: Obj[]): Obj[] => [...merged].sort((a, b) => Date.parse(String(b.merged_at)) - Date.parse(String(a.merged_at))).slice(0, MERGED_READ);
+const isPerson = (user: unknown, author: unknown): boolean => isObj(user) && typeof user.login === 'string' && user.login !== author && user.type !== 'Bot' && !user.login.endsWith('[bot]');
 
 type PrState = 'open' | 'checks running' | 'merged' | 'released';
 interface Pr { owner: string; repo: string; number: number }
@@ -205,32 +208,50 @@ export class Forge {
     } catch { return false; }
   }
   /**
-   * The repo's most recently closed pull requests that merged, for the readings' lifecycle numbers (#45), as far as the
+   * The repo's pull requests merged last, by merge time, for the readings' lifecycle numbers (#45), as far as the
    * budget reaches; undefined when the forge doesn't answer the list at all.
    */
-  async merged(owner: string, repo: string): Promise<{ number: number; merged_at: number; opened_at: number; issue_opened_at: number | null; reviews: { at: number; state: string }[] }[] | undefined> {
+  async merged(owner: string, repo: string): Promise<{ number: number; merged_at: number; opened_at: number; issue_opened_at: number | null; reviews: { at: number; state: string }[]; ready_at: number[] | null }[] | undefined> {
     const root = `/repos/${owner}/${repo}`;
-    let list: unknown;
-    try { list = await this.get(`${root}/pulls?state=closed&sort=updated&direction=desc&per_page=30`); } catch { return undefined; }
-    if (!Array.isArray(list)) return undefined;
+    const listed = await this.mergedLast(root);
+    if (!listed) return undefined;
     const out = [];
-    for (const p of list.filter(isObj)) {
-      if (typeof p.merged_at !== 'string' || typeof p.created_at !== 'string') continue;
+    for (const p of listed) {
       try {
-        // A review by the pull request's own author isn't anyone reviewing it.
         const author = isObj(p.user) ? p.user.login : undefined;
-        const reviews = (await this.all(`${root}/pulls/${String(p.number)}/reviews?per_page=100`)).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && !(isObj(r.user) && r.user.login === author));
+        const reviews = (await this.all(`${root}/pulls/${String(p.number)}/reviews?per_page=100`)).filter(isObj).filter((r) => typeof r.submitted_at === 'string' && isPerson(r.user, author));
         const closing = closes(typeof p.body === 'string' ? p.body : '');
-        // A closed issue that's gone leaves this one number missing, not the pull request.
         const issue = closing === undefined ? undefined : await this.get(`${root}/issues/${closing}`).catch(() => undefined);
+        const ready_at = reviews.length ? await this.readyTimes(root, Number(p.number)) : [];
         out.push({
-          number: Number(p.number), merged_at: Date.parse(p.merged_at), opened_at: Date.parse(p.created_at),
+          number: Number(p.number), merged_at: Date.parse(String(p.merged_at)), opened_at: Date.parse(String(p.created_at)),
           issue_opened_at: isObj(issue) && typeof issue.created_at === 'string' ? Date.parse(issue.created_at) : null,
-          reviews: reviews.map((r) => ({ at: Date.parse(String(r.submitted_at)), state: String(r.state) })),
+          reviews: reviews.map((r) => ({ at: Date.parse(String(r.submitted_at)), state: String(r.state) })), ready_at,
         });
       } catch { return Date.now() >= this.deadline && out.length ? out : undefined; }
     }
     return out;
+  }
+  private async mergedLast(root: string): Promise<Obj[] | undefined> {
+    const merged = new Map<unknown, Obj>();
+    const cutoff = (): number => (merged.size < MERGED_READ ? -Infinity : Date.parse(String(latestMerged([...merged.values()])[MERGED_READ - 1]!.merged_at)));
+    try {
+      for (let next: string | undefined = `${root}/pulls?state=closed&sort=updated&direction=desc&per_page=100`; next;) {
+        const page = await this.page(next);
+        if (!Array.isArray(page.body)) return undefined;
+        const pulls = page.body.filter(isObj);
+        for (const p of pulls) if (typeof p.merged_at === 'string' && typeof p.created_at === 'string') merged.set(p.number, p);
+        const oldest = Math.min(...pulls.map((p) => Date.parse(String(p.updated_at))));
+        next = oldest < cutoff() ? undefined : page.next;
+      }
+    } catch { return undefined; }
+    return latestMerged([...merged.values()]);
+  }
+  private async readyTimes(root: string, number: number): Promise<number[] | null> {
+    try {
+      return (await this.all(`${root}/issues/${number}/timeline?per_page=100`)).filter(isObj)
+        .filter((e) => e.event === 'ready_for_review' && typeof e.created_at === 'string').map((e) => Date.parse(String(e.created_at)));
+    } catch { return null; }
   }
   /**
    * The next unblocked issue in `issue`'s epic once it passed: the lowest-numbered open issue of the same epic,

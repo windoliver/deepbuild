@@ -810,7 +810,7 @@ impl Reader {
 impl Reader {
     /// `collision_group`: the one group a soft body is a member of, colliding with every group;
     /// every group when absent.
-    fn group(&mut self, s: &Map<String, Value>, p: &str, groups: &[String]) -> u32 {
+    pub(super) fn group(&mut self, s: &Map<String, Value>, p: &str, groups: &[String]) -> u32 {
         let Some(v) = s.get("collision_group") else {
             return u32::MAX;
         };

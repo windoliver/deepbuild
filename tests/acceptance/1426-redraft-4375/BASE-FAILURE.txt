@@ -1,0 +1,46 @@
+Base run, Fri Dec  4 00:05:22 PST 2026, worktree at 3a263e36f (from origin/main a5b319ce2).
+
+The real-tree test fails at the base because three rows list vendor/quickjs-jit-runtime and vendor/quickjs-jit-stdlib files, which #4375 removes. Its rows must go with the folders. The planted twin passes.
+
+✖ #1426.ed3ed529 every vendored file that carries our mark, in every tree under vendor/, has a row, and no row lists a file the tree no longer holds or a retired vendor folder (168.712083ms)
+✔ #1426.ed3ed529 planted: a marked file whose row is dropped and a row left naming a retired vendor file are each refused, naming the file, while the clean plant passes (0.179084ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 268.740958
+
+✖ failing tests:
+
+test at tests/acceptance/1426-redraft-4375/tree.test.mjs:41:1
+✖ #1426.ed3ed529 every vendored file that carries our mark, in every tree under vendor/, has a row, and no row lists a file the tree no longer holds or a retired vendor folder (168.712083ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  
+  + [
+  +   `the row "The panel's crypto module uses final RSA, with mandatory sha" lists vendor/quickjs-jit-stdlib/Cargo.toml, under a retired vendor folder`,
+  +   `the row "The panel's crypto module uses final RSA, with mandatory sha" lists vendor/quickjs-jit-stdlib/src/llrt/llrt_crypto/provider/rust/mod.rs, under a retired vendor folder`,
+  +   'the row "The panel host\'s switch: `deny_native_code`, its read-back a" lists vendor/quickjs-jit-runtime/Cargo.toml, under a retired vendor folder',
+  +   'the row "The panel host\'s switch: `deny_native_code`, its read-back a" lists vendor/quickjs-jit-runtime/src/carried.rs, under a retired vendor folder',
+  +   'the row "The panel host\'s switch: `deny_native_code`, its read-back a" lists vendor/quickjs-jit-runtime/src/lib.rs, under a retired vendor folder',
+  +   'the row "Two vendored crates build clippy-clean with marked allows: t" lists vendor/quickjs-jit-runtime/src/compiler/optimized.rs, under a retired vendor folder',
+  +   'the row "Two vendored crates build clippy-clean with marked allows: t" lists vendor/quickjs-jit-runtime/src/lib.rs, under a retired vendor folder',
+  +   'the row "Two vendored crates build clippy-clean with marked allows: t" lists vendor/quickjs-jit-runtime/src/compiler/baseline.rs, under a retired vendor folder'
+  + ]
+  - []
+  
+      at TestContext.<anonymous> (file:///private/var/folders/nc/jmp2w2vj46gg_dcwvxj_4msh0000gn/T/opencode/redraft-4375-e/tests/acceptance/1426-redraft-4375/tree.test.mjs:42:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at Test.start (node:internal/test_runner/test:1307:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:358:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ `the row "The panel's crypto module uses final RSA, with mandatory sha" lists vendor/quickjs-jit-stdlib/Cargo.toml, under a retired vendor folder`, `the row "The panel's crypto module uses final RSA, with mandatory sha" lists vendor/quickjs-jit-stdlib/src/llrt/llrt_crypto/provider/rust/mod.rs, under a retired vendor folder`, 'the row "The panel host\'s switch: `deny_native_code`, its read-back a" lists vendor/quickjs-jit-runtime/Cargo.toml, under a retired vendor folder', 'the row "The panel host\'s switch: `deny_native_code`, its read-back a" lists vendor/quickjs-jit-runtime/src/carried.rs, under a retired vendor folder', 'the row "The panel host\'s switch: `deny_native_code`, its read-back a" lists vendor/quickjs-jit-runtime/src/lib.rs, under a retired vendor folder', 'the row "Two vendored crates build clippy-clean with marked allows: t" lists vendor/quickjs-jit-runtime/src/compiler/optimized.rs, under a retired vendor folder', 'the row "Two vendored crates build clippy-clean with marked allows: t" lists vendor/quickjs-jit-runtime/src/lib.rs, under a retired vendor folder', 'the row "Two vendored crates build clippy-clean with marked allows: t" lists vendor/quickjs-jit-runtime/src/compiler/baseline.rs, under a retired vendor folder' ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }

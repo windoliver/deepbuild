@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: target/ and the cores; every file builds deep-physics in release through cargo, and ac3-key also exports and builds the merge base's deep-physics in a second checkout under target/, as #2317's suite does", "slow": ["ac3-key.test.ts"] }

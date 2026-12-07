@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use deep_canvas::gauge::{Gauge, Place};
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::Value;
 
 use super::{ResampleKey, Session};
@@ -91,9 +91,9 @@ pub(super) fn resampled(
         .0
         .iter_mut()
         .for_each(|px| px.swap(0, 2));
-    let frame = deep_pixels::RgbaImage::from_raw(to[0], to[1], out)
+    let frame = image::RgbaImage::from_raw(to[0], to[1], out)
         .ok_or_else(|| refused("asset_undecodable", &path))?;
-    let copy = Arc::new(RenderImage::new([deep_pixels::gpui::frame(frame)]));
+    let copy = Arc::new(RenderImage::new([image::shell::frame(frame)]));
     session.resamples += 1;
     RESAMPLED.add(1, picture_bytes(&copy));
     session.resampled.insert(*key, copy.clone());

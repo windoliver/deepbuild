@@ -595,6 +595,8 @@ pub struct State {
     written: usize,
     /// The pages whose entry changed since the last checkpoint the record took.
     pub recorded: BTreeSet<u32>,
+    pub before: BTreeMap<u32, Option<Entry>>,
+    pub pinned: HashSet<Hash>,
 }
 
 /// A trap a page request or the written cap raises: its kind and its fields.
@@ -623,6 +625,8 @@ impl State {
             generated: BTreeSet::new(),
             written: 0,
             recorded: BTreeSet::new(),
+            before: BTreeMap::new(),
+            pinned: HashSet::new(),
         }
     }
 
@@ -671,6 +675,8 @@ impl State {
             moves: 0,
             generated: BTreeSet::new(),
             recorded: BTreeSet::new(),
+            before: BTreeMap::new(),
+            pinned: HashSet::new(),
         }
     }
 
@@ -798,6 +804,20 @@ impl State {
         Ok(())
     }
 
+    pub fn undo(&mut self, entries: &[(u32, Option<Entry>)], at: (Vec<(u32, u32)>, BTreeSet<u32>, VecDeque<Move>)) {
+        for (page, e) in entries {
+            match e {
+                Some(e) => self.map.insert(*page, *e),
+                None => self.map.remove(page),
+            };
+        }
+        (self.slots, self.dirty, self.queue) = at;
+        self.written = self.map.values().filter(|e| e.written).count();
+        self.changed = self.map.clone();
+        self.recorded.extend(self.map.keys().copied());
+        self.before.clear();
+    }
+
     /// The map's written pages.
     pub fn written(&self) -> usize {
         self.written
@@ -805,7 +825,9 @@ impl State {
 
     /// Sets page `page`'s entry, keeping the count of written pages.
     fn set(&mut self, page: u32, e: Entry) {
-        let was = self.map.insert(page, e).is_some_and(|o| o.written);
+        let old = self.map.insert(page, e);
+        self.before.entry(page).or_insert(old);
+        let was = old.is_some_and(|o| o.written);
         self.written = self.written + usize::from(e.written) - usize::from(was);
         self.changed.insert(page, e);
         self.recorded.insert(page);

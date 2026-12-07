@@ -12,14 +12,16 @@ publish = false
 [dependencies]
 # The pinned sRGB transfer the levels average through, in linear light.
 deep-canvas = { path = "../deep-canvas" }
-# #4370: PNG and JPEG pictures decoded inside the decode caps, through the workspace's one picture facade.
-deep-pixels = { path = "../deep-pixels" }
+# #4370: PNG and JPEG pictures decoded inside the decode caps, through deep-pixels, the workspace's one picture
+# facade, keyed `image` so the code keeps image@0.25's paths (#4454).
+image = { package = "deep-pixels", path = "../deep-pixels" }
 # #1489: an animated GIF, WebP or APNG composited a frame at a time by the image crate's own
 # decoders, used directly so a frame source can move between the service's workers.
 gif = "0.14"
 image-webp = "0.2"
 png = "0.18"
-sha2 = "0.10"
+# #4454: 0.11 hashes on the CPU's SHA-256 instructions wherever it finds them, where 0.10 needs `asm`.
+sha2 = "0.11"
 # #4370: a level's block sums four lanes at a time (NEON, AVX or SSE2), the same products and sums as
 # one at a time.
 wide = { version = "1", default-features = false }

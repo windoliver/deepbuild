@@ -737,13 +737,59 @@ function gpuClients() {
   for (const line of listing.stdout.split('\n')) {
     const object = line.match(/\+-o .*<class [^,]+, id (0x[0-9a-f]+)/);
     if (object) entry = { id: object[1], ns: 0 };
-    const creator = line.match(/"IOUserClientCreator" = "pid (\d+),/);
-    if (creator && entry.id) clients.set(entry.id, Object.assign(entry, { pid: Number(creator[1]) }));
+    const creator = line.match(/"IOUserClientCreator" = "pid (\d+), ?(.*?)"?\s*$/);
+    if (creator && entry.id) clients.set(entry.id, Object.assign(entry, { pid: Number(creator[1]), command: creator[2] }));
     const usage = line.match(/"AppUsage" = \((.*)\)/);
     if (usage && entry.id) entry.ns = [...usage[1].matchAll(/"accumulatedGPUTime"=(\d+)/g)].reduce((sum, [, ns]) => sum + Number(ns), 0);
   }
   if (!clients.size) throw Error('ioreg listed no GPU client');
   return clients;
+}
+export function gpuMark() {
+  const at = performance.now();
+  try {
+    return { at, clients: gpuClients() };
+  } catch (error) {
+    return { at, unread: error.message };
+  }
+}
+export function gpuOthersSince(mark) {
+  let clients, procs;
+  try {
+    if (mark.unread) throw Error(mark.unread);
+    clients = gpuClients();
+    procs = processes({ fresh: true });
+  } catch (error) {
+    return { unread: error.message };
+  }
+  const used = new Map();
+  for (const [id, { pid, ns, command }] of clients) {
+    if (chain(procs, pid).includes(process.pid)) continue;
+    const before = mark.clients.get(id)?.ns ?? 0;
+    const at = used.get(pid) ?? { command, ns: 0 };
+    used.set(pid, { command, ns: at.ns + (ns >= before ? ns - before : ns) });
+  }
+  const seconds = [...used.values()].reduce((sum, { ns }) => sum + ns, 0) / 1e9;
+  const top = [...used.values()].filter(({ ns }) => ns > 0).sort((a, b) => b.ns - a.ns)[0];
+  return { share: seconds / ((performance.now() - mark.at) / 1000), seconds, ...top && { top: { command: top.command, seconds: top.ns / 1e9 } } };
+}
+export function gpuUngranted(from, to) {
+  let lines;
+  try {
+    lines = readFileSync(join(folder(), 'load.log'), 'utf8').split('\n');
+  } catch {
+    lines = [];
+  }
+  const taken = lines.flatMap((line) => {
+    try {
+      const entry = JSON.parse(line);
+      return Date.parse(entry.at) >= Date.parse(from) && Date.parse(entry.at) <= Date.parse(to) ? [entry] : [];
+    } catch {
+      return [];
+    }
+  });
+  const read = taken.filter((entry) => typeof entry.outside?.gpu === 'number');
+  return { seconds: seconds(read.reduce((sum, entry) => sum + Math.round(1000 * entry.outside.gpu), 0)), samples: read.length, unread: taken.length - read.length };
 }
 // The GPU clients at the last read made: a client's change is from there, so a read that wasn't made loses nothing.
 let gpuBefore = null;

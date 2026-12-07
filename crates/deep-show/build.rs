@@ -192,7 +192,7 @@ fn hex(bytes: impl AsRef<[u8]>) -> String {
 /// workspace's `.gitignore` names), and the workspace's `Cargo.lock`, each file by its path and
 /// its bytes. A rebuild from changed sources is another build; one from the same sources is the
 /// same build. Issue #3299: the script reruns when one of those files changes or goes, never for
-/// a file it doesn't read, so the typings gpui-shell writes into a panel folder rebuild nothing.
+/// a file it doesn't read, so the module a panel load writes into a panel folder rebuilds nothing.
 /// Cargo watches a folder only whole, ignored files and all, so a file added where no file it
 /// reads names it (a crate's new `build.rs`, which cargo finds by itself) reruns the script only
 /// with the next change to one it reads; until then the binary carries the digest it had.

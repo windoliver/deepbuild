@@ -14,7 +14,7 @@ use deep_canvas::schedule::core_ops::{Datum, Edit, Edits};
 use deep_canvas::schedule::{OpError, Val, View};
 use serde_json::{json, Value};
 
-use crate::eval::Validity;
+use crate::kept::{at_edits, at_into, Channeled, Clocked};
 use crate::program::Program;
 
 /// The motion module: its manifest and its one register call.
@@ -567,15 +567,16 @@ fn clock(v: &mut View<'_>) -> Result<(), OpError> {
     let Some(program) = v.typed::<Arc<Program>>("motion.program")? else {
         return Err(OpError::new("input_missing", ""));
     };
-    let mut state = program.state();
-    program.evaluate_local(t, Validity::Full, &mut state);
-    v.write("motion.next", Val::typed(state.valid_until))
+    let mut kept: Clocked = v.retained();
+    let next = kept.next.put(kept.evaluated.at(&program, t).valid_until);
+    v.retain(kept);
+    v.write("motion.next", next)
 }
 
 /// The item's own transform and fields at t, as the core's contributions.
 fn channels(v: &mut View<'_>) -> Result<(), OpError> {
     let mut t = v.t()?;
-    let id = v.id().unwrap_or_default().to_string();
+    let id = v.id().unwrap_or_default();
     let Some(program) = v.typed::<Arc<Program>>("motion.program")? else {
         return Err(OpError::new("input_missing", format!("items/{id}")));
     };
@@ -583,18 +584,19 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
     if transport.holds && v.reduced_motion()? {
         t = transport.start;
     }
-    let mut state = program.state();
-    program.evaluate_local(t, Validity::Full, &mut state);
-    let Some((mut transform, mut fields)) = program.item_values(&state, &id) else {
+    let mut kept: Channeled = v.retained();
+    let state = kept.evaluated.at(&program, t);
+    let Some((mut transform, mut fields)) = program.item_values(state, id) else {
+        v.retain(kept);
         return Ok(());
     };
     // #504: a part whose parent names an assembly rides it; the core composes item parents only.
-    if let Some(a) = program.assembly_of(&id) {
+    if let Some(a) = program.assembly_of(id) {
         crate::assembly::placed(&program.assembly_world(&state.slots, a), &mut transform);
     }
     // #493: a parallax group's offset (Frame and group: parallax).
     if let Some(plan) = program.shots.as_deref() {
-        if let Some(o) = plan.parallax(&program, &id, t, v.reduced_motion()?) {
+        if let Some(o) = plan.parallax(&program, id, t, v.reduced_motion()?) {
             transform[0] += o[0];
             transform[1] += o[1];
         }
@@ -603,7 +605,8 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
     // evaluated item as `params/data/<name>`, which the template reads before the document's.
     let template = v
         .item()?
-        .pointer("/params/template")
+        .get("params")
+        .and_then(|p| p.get("template"))
         .and_then(Value::as_str)
         .map(str::to_string);
     for name in template.iter().flat_map(|t| data_slots(t)) {
@@ -613,7 +616,7 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
             .channels
             .iter()
             .find(|c| c.target.owner == owner);
-        if let Some(x) = keyed.and_then(|c| program.channel_value(&state, &c.id)) {
+        if let Some(x) = keyed.and_then(|c| program.channel_value(state, &c.id)) {
             fields.push((vec!["params".into(), "data".into(), name], Datum::Num(x)));
         }
     }
@@ -671,9 +674,9 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
         }
     }
     // A counter on a driver of a data value shows it at t the same way.
-    let source = v
-        .item()?
-        .pointer("/params/text/counter/source")
+    let source = ["params", "text", "counter", "source"]
+        .iter()
+        .try_fold(v.item()?, |at, k| at.get(k))
         .and_then(Value::as_str);
     let driver = source.and_then(|d| program.motion.drivers.iter().find(|x| x.id == d));
     let name = driver.and_then(|d| d.target.owner.strip_prefix("data/"));
@@ -686,12 +689,9 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
             Datum::Num(state.slots[field.slot]),
         ));
     }
-    let set = |name: &str, from: usize| Edit {
-        add: false,
-        path: vec![name.to_string()],
-        value: Datum::Nums(transform[from..from + 3].to_vec()),
-    };
-    let at = Edits(vec![set("pos", 0), set("rot", 3), set("scale", 6)]);
+    let at = kept
+        .at
+        .edit(|| at_edits(&transform), |old| at_into(old, &transform));
     let edits = fields
         .into_iter()
         .map(|(path, value)| Edit {
@@ -700,8 +700,10 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
             value,
         })
         .collect();
-    v.write("motion.at", Val::typed(at))?;
-    v.write("motion.fields", Val::typed(Edits(edits)))
+    let fields = kept.fields.put(Edits(edits));
+    v.retain(kept);
+    v.write("motion.at", at)?;
+    v.write("motion.fields", fields)
 }
 
 /// The motion module's fixture: a box a clip slides, a child riding it, and a caption.
@@ -926,7 +928,7 @@ fn placed_op(v: &mut View<'_>) -> Result<(), OpError> {
 fn register_score(r: &mut Registrar) {
     // The kind is the core's (`score.music@1`), its fields this module's: the rule here checks it.
     r.rule("score.music", crate::score::rule);
-    r.pack_field("samples", |m, _| samples_field(m));
+    r.pack_field("samples", |m, _, _| samples_field(m));
     r.check(
         "sound_lock",
         "any",

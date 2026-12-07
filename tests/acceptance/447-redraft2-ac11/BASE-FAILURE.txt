@@ -1,0 +1,64 @@
+Run once at 328477c46 (the base 4746e2084 plus tests/acceptance/447/), macOS on Apple silicon with its Metal device, on a shared and loaded machine;
+most of the duration is the debug cargo build of deep-gpu under scripts/lease.
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/447-redraft2-ac11 --no-file-parallelism --testTimeout=600000
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-447-1bab21/agent-a49b762d12523d51b/tests/acceptance/447-redraft2-ac11
+
+ ❯ zenith-and-grid.test.ts (2 tests | 2 failed) 1052697ms
+   ❯ #447 criterion 11, second blind redraft: zenith transmittance and the probe grid (2)
+     × AC11 #447.376d1342 at the default atmosphere the key sun's zenith transmittance is exp(−τ) per channel within 1%, and the baked grid as shaded matches its CPU reference within 3% at 10 floor points with under 1% of the lit room's irradiance behind the wall 2479ms
+     × AC11 #447.376d1342 a planted ozone of half the width (ozone_half_width) fails the zenith transmittance check, naming the green channel alone 26ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  zenith-and-grid.test.ts > #447 criterion 11, second blind redraft: zenith transmittance and the probe grid > AC11 #447.376d1342 at the default atmosphere the key sun's zenith transmittance is exp(−τ) per channel within 1%, and the baked grid as shaded matches its CPU reference within 3% at 10 floor points with under 1% of the lit room's irradiance behind the wall
+AssertionError: light_inputs of grid was answered, not refused: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+ ❯ answered ../447/helpers.ts:176:79
+    174| export function answered(reply: JsonObject, what: string): JsonObject {
+    175|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    176|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    177|   return reply;
+    178| }
+ ❯ lightInputsOf ../447/helpers.ts:454:3
+ ❯ bake ../447/helpers.ts:464:18
+ ❯ zenith-and-grid.test.ts:47:30
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  zenith-and-grid.test.ts > #447 criterion 11, second blind redraft: zenith transmittance and the probe grid > AC11 #447.376d1342 a planted ozone of half the width (ozone_half_width) fails the zenith transmittance check, naming the green channel alone
+AssertionError: deep-gpu run --planted ozone_half_width exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+ ❯ spawnGpu ../447/helpers.ts:162:151
+    160|   const stdout = run.stdout ?? '';
+    161|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    162|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    163|   const lines = stdout.split('\n').filter((l) => l !== '').map((l) => …
+    164|   expect(lines.length, `${name}: one output line per input line`).toBe…
+ ❯ runGpu ../447/helpers.ts:168:18
+ ❯ zenith-and-grid.test.ts:87:22
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  15:39:29
+   Duration  1052.92s (tests 100%)
+

@@ -78,6 +78,7 @@ impl Hub<'_> {
                 via: s.via.clone(),
                 doc: s.doc.clone(),
                 body: Body::Patch(patch.clone()),
+                timed: false,
             };
             let reply = self.patch(&call, None, self.now);
             if reply["outcome"] != "applied" {
@@ -277,8 +278,8 @@ mod gpu {
     use deep_canvas_marks::scene::{Drawn, Fill, Mark, Rgb};
     use deep_gpu::device::{Backend, Device, Gpu};
     use deep_gpu::surface::{self, Handoff, Path, Shown, FORMAT};
-    use gpui_apple::metal_renderer::gpu_ledger;
-    use gpui_kit::*;
+    use deep_shell::ui::gpu_ledger;
+    use deep_shell::ui::*;
 
     /// One mark's instance: its rect in px, its corner radius, its sRGB color and padding to 32 B.
     const INSTANCE: u64 = 32;
@@ -387,7 +388,7 @@ struct Out {
             div().size_full().child(
                 canvas(
                     |_, _, _| {},
-                    move |bounds, _, window, _| window.paint_surface(bounds, shown.clone()),
+                    move |bounds, _, window, _| window.paint_surface(bounds, &shown),
                 )
                 .size_full(),
             )

@@ -240,13 +240,13 @@ if (import.meta.main) {
   // The hub serves deep and deep-actions; the reading server's text stands in its own file, below.
   const { 'deepbuild-reading': _reading, ...hub } = given.servers;
   writeFileSync(join(ROOT, 'packages/hub/instructions.json'), `${JSON.stringify({ ...given, servers: hub }, null, 2)}\n`);
-  // The reading server is one file a reading job is granted alone, so its text stands in it, on its marked line.
-  const reading = join(ROOT, 'packages/reading/src/tools.mts');
-  const line = `const INSTRUCTIONS = ${JSON.stringify(given.servers['deepbuild-reading'])}; // scripts/skill.mjs writes this line`;
-  writeFileSync(reading, readFileSync(reading, 'utf8').replace(/^const INSTRUCTIONS = .*$/m, () => line));
   writeFileSync(join(ROOT, 'packages/hub/annotations.json'), `${JSON.stringify(annotations(), null, 2)}\n`);
   mkdirSync(join(ROOT, 'skills/deepbuild'), { recursive: true });
   writeFileSync(join(ROOT, 'skills/deepbuild/SKILL.md'), skill);
   mkdirSync(join(ROOT, 'crates/deep-show/gallery'), { recursive: true });
   writeFileSync(join(ROOT, 'crates/deep-show/gallery', `${CRAFT_GUIDE}.md`), guide);
+  // The reading server is one file a reading job is granted alone, so its text stands in it, on its marked line.
+  const reading = join(ROOT, 'packages/reading/src/tools.mts');
+  const line = `const INSTRUCTIONS = ${JSON.stringify(given.servers['deepbuild-reading'])}; // scripts/skill.mjs writes this line`;
+  writeFileSync(reading, readFileSync(reading, 'utf8').replace(/^const INSTRUCTIONS = .*$/m, () => line));
 }

@@ -155,13 +155,10 @@ impl Screens for Canvas {
                 }
             }
         }
-        let image = deep_pixels::RgbaImage::from_raw(u32::from(px[0]), u32::from(px[1]), rgba)?;
+        let image = image::RgbaImage::from_raw(u32::from(px[0]), u32::from(px[1]), rgba)?;
         let mut png = Vec::new();
         image
-            .write_to(
-                &mut std::io::Cursor::new(&mut png),
-                deep_pixels::ImageFormat::Png,
-            )
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
             .ok()?;
         self.keep(&png)
     }

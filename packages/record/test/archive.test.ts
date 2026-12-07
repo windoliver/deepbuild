@@ -8,6 +8,7 @@ import { afterEach, expect, it } from 'vitest';
 import { openEvidenceStore } from '@deepbuild/evidence';
 import { transcriptReaders } from '@deepbuild/adapters';
 import { foldText, openRecord, openRecordReader, ulid, type Connection } from '../src/index.js';
+import { touched } from '../src/archive.js';
 
 const T0 = 1_760_013_451_000;
 const roots: string[] = [];
@@ -89,4 +90,36 @@ it('findable excludes transcript-copy evidence', async () => {
   try {
     expect(await reader.findable()).toEqual([`ev:${'1'.repeat(64)}`]);
   } finally { reader.close(); await record.close(); }
+});
+
+it('touched finds a file\'s sessions through session_files by its path, never by unpacking every tool event, and names each read, edit or write as before', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'deep-touched-'));
+  roots.push(root);
+  const record = await openRecord({ path: join(root, 'ledger.db'), now: () => T0 });
+  let n = 0;
+  const call = (session: string, kind: string, paths: string[]) => record.append({ writer: 'hook', actor: 'you', scope: 'you', session }, { v: 1, id: ulid(T0 + ++n), kind: 'tool.after', ts: T0 + n, data: { kind, paths, command: null } });
+  for (const [session, worktree] of [['t1', '/w/t1'], ['t2', '/w/t2/'], ['t3', '/w/t3']] as const) {
+    await record.append({ writer: 'hook', actor: 'you', scope: 'you', session }, { v: 1, id: ulid(T0 + ++n), kind: 'session.start', ts: T0 + n, data: { agent: 'claude-code', worktree, branch: 'main', thread: session } });
+  }
+  await call('t1', 'edit', ['/w/t1/src/a.ts']);
+  await call('t1', 'shell', ['/w/t1/src/a.ts']);
+  await call('t2', 'read', ['/w/t2/src/a.ts', '/abs/c.ts']);
+  await call('t3', 'shell', ['/w/t3/src/a.ts']);
+  await call('t3', 'write', ['/cwd/src/a.ts']);
+  await record.sync();
+  expect(await record.touched('./src/a.ts', '/cwd/')).toEqual([{ session: 't1', path: '/w/t1/src/a.ts' }, { session: 't2', path: '/w/t2/src/a.ts' }, { session: 't3', path: '/cwd/src/a.ts' }]);
+  expect(await record.touched('/abs/c.ts')).toEqual([{ session: 't2', path: '/abs/c.ts' }]);
+  await record.close();
+  const ledger = new Database(join(root, 'ledger.db'));
+  try {
+    const statements: { sql: string; params: unknown[] }[] = [];
+    const watched = { prepare: (sql: string) => ({ all: (...params: unknown[]) => { statements.push({ sql, params }); return ledger.prepare(sql).all(...params); } }) } as unknown as Database.Database;
+    touched(watched, 'src/a.ts', '/cwd');
+    touched(watched, '/abs/c.ts');
+    for (const { sql, params } of statements) {
+      const plan = (ledger.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params) as { detail: string }[]).map((p) => p.detail);
+      expect(plan.filter((d) => /^SCAN (e|events|f|session_files)\b/.test(d)), plan.join('\n')).toEqual([]);
+      expect(plan.some((d) => /^SEARCH f USING INDEX session_files_0 \(path=\?\)/.test(d)), plan.join('\n')).toBe(true);
+    }
+  } finally { ledger.close(); }
 });

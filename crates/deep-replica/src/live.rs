@@ -10,6 +10,8 @@
 //! of that frame, with the menu bar's title), after `{"ready": true, "at"}` once the reader has reached the hub. It
 //! runs until stopped.
 
+use deep_fonts as _;
+
 fn main() {
     #[cfg(target_os = "macos")]
     std::process::exit(live::run());
@@ -83,7 +85,7 @@ mod live {
         snapshot::{snake_case, Node, Snapshot},
         WINDOW,
     };
-    use gpui_kit::*;
+    use deep_shell::ui::*;
     use objc2::{msg_send, rc::Retained, runtime::AnyObject, MainThreadMarker};
     use objc2_app_kit::{NSApplication, NSView, NSWindow};
     use objc2_foundation::{NSArray, NSRect, NSString};
@@ -126,8 +128,7 @@ mod live {
             );
             std::process::exit(1);
         });
-        gpui_kit::application().run(move |cx| {
-            gpui_kit::init(cx);
+        deep_shell::ui::application().run(move |cx| {
             deep_app::init(cx);
             // A real, shown window: a hidden one gets no frames and no accessibility tree.
             let options = WindowOptions {
@@ -181,7 +182,7 @@ mod live {
                 if let Ok(mut last) = WAITING.lock() {
                     *last = waiting;
                 }
-                if (frame - FRAMES) % REACTIVATE == 0 {
+                if (frame - FRAMES).is_multiple_of(REACTIVATE) {
                     cx.activate(true);
                 }
             }
@@ -236,7 +237,7 @@ mod live {
             views::{Layout, Shell},
         };
         use deep_replica::{shell::window_options, snapshot::from_observed};
-        use gpui_kit::{base::test_support::snapshots, *};
+        use deep_shell::ui::{snapshots::snapshots, *};
         use serde_json::json;
 
         fn now() -> u64 {
@@ -323,15 +324,14 @@ mod live {
             };
             record::install(RecordReader::unopened_folded(&hub::address()));
             let (layout, view) = (Layout::shipped(view), view.to_owned());
-            gpui_kit::application().run(move |cx| {
-                gpui_kit::init(cx);
+            deep_shell::ui::application().run(move |cx| {
                 deep_app::init(cx);
                 let options = WindowOptions {
                     show: true,
                     focus: true,
                     ..window_options()
                 };
-                gpui_kit::open_window(options, cx, |window, cx| {
+                deep_shell::ui::open_window(options, cx, |window, cx| {
                     let shell = cx.new(|cx| Shell::new(&layout, window, cx));
                     cx.new(|_| Watched {
                         shell,
@@ -410,6 +410,7 @@ mod live {
     /// Asks the content view for its accessibility children, which is what an assistive client
     /// does first and what makes AccessKit's adapter request the initial tree.
     fn activate_accessibility() {
+        deep_shell::ui::activate_accessibility();
         if let Ok((_, view)) = content_view() {
             let _: Option<Retained<NSArray<AnyObject>>> =
                 unsafe { msg_send![&*view, accessibilityChildren] };
@@ -584,36 +585,34 @@ mod live {
         Ok(())
     }
 
-    /// GPUI's AccessKit tree for the last frame, as nodes without bounds, in tree order.
-    fn gpui_tree(window: &Window) -> Result<(Node, Value), String> {
-        let json = window
-            .debug_a11y_tree_json()
-            .ok_or("accessibility never activated, so GPUI built no tree")?;
-        let value: Value = serde_json::from_str(&json).map_err(|error| error.to_string())?;
-        let root = value["root"].as_str().ok_or("the tree has no root")?;
-        fn build(id: &str, nodes: &Value) -> Result<Node, String> {
+    /// The AccessKit tree the window last sent its assistive client, as nodes without bounds, in tree order.
+    fn gpui_tree(_: &Window) -> Result<Node, String> {
+        let tree = deep_shell::ui::accessibility_tree()
+            .ok_or("accessibility never activated, so the window sent no tree")?;
+        let nodes: std::collections::HashMap<u64, &deep_shell::ui::TappedNode> =
+            tree.nodes.iter().map(|node| (node.id, node)).collect();
+        fn build(
+            id: u64,
+            nodes: &std::collections::HashMap<u64, &deep_shell::ui::TappedNode>,
+        ) -> Result<Node, String> {
             let node = nodes
-                .get(id)
+                .get(&id)
                 .ok_or_else(|| format!("node {id} is missing"))?;
-            let aria = &node["aria"];
             Ok(Node {
-                role: snake_case(aria["role"].as_str().ok_or("a node without a role")?),
-                name: aria["label"].as_str().map(str::to_owned),
-                value: aria.get("value").filter(|value| !value.is_null()).cloned(),
+                role: snake_case(&node.role),
+                name: node.name.clone(),
+                value: node.value.clone().map(Value::from),
                 id: None,
                 bounds: [0; 4],
-                children: node["children"]
-                    .as_array()
-                    .map(|children| {
-                        children
-                            .iter()
-                            .map(|child| build(child.as_str().unwrap_or_default(), nodes))
-                            .collect()
-                    })
-                    .unwrap_or(Ok(Vec::new()))?,
+                children: node
+                    .children
+                    .iter()
+                    .map(|child| build(*child, nodes))
+                    .collect::<Result<_, _>>()?,
             })
         }
-        Ok((build(root, &value["nodes"])?, value["frame"].clone()))
+        let root = tree.nodes.first().ok_or("the tree has no root")?.id;
+        build(root, &nodes)
     }
 
     /// The identifier of the element AppKit reports as focused, as an assistive client reads it: none when it has
@@ -629,7 +628,7 @@ mod live {
     }
 
     fn capture(window: &Window) -> Result<Snapshot, String> {
-        let (tree, frame) = gpui_tree(window)?;
+        let tree = gpui_tree(window)?;
         let viewport = window.viewport_size();
         let scale = window.scale_factor();
         let expected = window_size();
@@ -704,10 +703,9 @@ mod live {
         let mut paired = 0;
         pair(&mut snapshot.tree, &root, &mut paired)?;
         eprintln!(
-            "deep-live: frame {} at {}x{}, {paired} nodes",
-            frame["frame_number"],
-            frame["viewport_size"]["width"],
-            frame["viewport_size"]["height"],
+            "deep-live: frame at {}x{}, {paired} nodes",
+            f32::from(viewport.width),
+            f32::from(viewport.height),
         );
         Ok(snapshot)
     }

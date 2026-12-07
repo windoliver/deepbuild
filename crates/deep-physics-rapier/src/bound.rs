@@ -162,7 +162,8 @@ pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>>
         });
         return Err(out.collect());
     };
-    let program = Program::compile(scene).map_err(|r| {
+    let follows = bodies.values().filter_map(|b| b.get("follow")?.as_str());
+    let program = Program::compile(&crate::scene::quats(scene, follows)).map_err(|r| {
         let what = format!("the scene's motion refuses it: {} at {}", r.code, r.path);
         vec![refusal(r.code, r.path, &Value::Null, what)]
     })?;

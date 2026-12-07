@@ -10,8 +10,9 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_marks::grid_image::{Drawn, Sample, MAX_ROLES};
+use vello_common::geometry::RectU16;
+use vello_common::TextureId;
 use vello_cpu::ImageSource;
-use vello_gpu::{RectU16, TextureBindings, TextureId};
 use wgpu::util::DeviceExt;
 
 const SOURCE: &str = include_str!("grid.wgsl");
@@ -89,7 +90,7 @@ pub struct Grids {
     pipelines: Option<Pipelines>,
     kept: BTreeMap<String, Kept>,
     /// The textures this drawing's grid images painted, bound when it renders.
-    pub bindings: TextureBindings,
+    pub bindings: BTreeMap<u64, wgpu::TextureView>,
     next: u64,
     /// The rows this drawing's grid images uploaded.
     rows: BTreeMap<String, Vec<usize>>,
@@ -271,7 +272,7 @@ impl Grids {
             let groups = |n: u16| u32::from(n).div_ceil(8);
             pass.dispatch_workgroups(groups(size[0]), groups(size[1]), 1);
         }
-        self.bindings.insert(kept.id, image_view);
+        self.bindings.insert(kept.id.0, image_view);
         let region = RectU16 {
             x0: 0,
             y0: 0,
@@ -284,7 +285,7 @@ impl Grids {
     /// The drawing is encoded: its bindings are let go, its times resolve on `encoder`, and what
     /// its grid images did is handed over.
     pub fn rendered(&mut self, encoder: &mut wgpu::CommandEncoder) -> GridFrame {
-        self.bindings = TextureBindings::new();
+        self.bindings.clear();
         let times = self
             .timing
             .as_mut()

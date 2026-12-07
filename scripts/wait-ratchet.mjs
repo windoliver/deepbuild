@@ -1,7 +1,6 @@
 // The wait ratchet (#1604; technical design: Repo guards), run by the lint lane. A test waits for the event it needs,
 // never for time to pass. It reads the test files (`testPaths` in scripts/lanes.mjs: JavaScript, TypeScript and Rust).
-// A finding is a fixed wait: a `sleep(…)` call (`thread::sleep`,
-// `sleep_ms` and `park_timeout` included), `Atomics.wait`, a `setTimeout` or `setInterval` timer, or a call through a
+// A finding is a fixed wait: a `sleep(…)` call (`thread::sleep`, `sleep_ms` and `park_timeout` included), `Atomics.wait`, a `setTimeout` or `setInterval` timer, or a call through a
 // name `setTimeout` is imported or promisified as; or a clock difference (`Date.now() - start`, `performance.now() -
 // start`, `process.hrtime`, Rust's `.elapsed()`, `.duration_since(…)` or `Instant::now() - start`), or a name bound to
 // one, inside an assertion's parentheses (`assert…(`, `expect(`, `ok(`). A timer or clock check that only bounds a wait,
@@ -11,14 +10,16 @@
 // the same change; it never rises above its ceiling, a ceiling never rises above the merge base's with origin/main, and
 // a file the merge base doesn't list starts at zero, so a suite drafted after this landed has none.
 // A blind suite under tests/acceptance/ is never edited once it lands (AGENTS.md, Proof; #3139). So a planted twin, a
-// file under a twins/ folder there, is out: it copies our own code at a base. A suite's own file is judged in the change
-// that adds it, from zero; once the merge base holds it, a file with no ceiling is out.
+// file under a twins/ folder there, is out: it copies our own code at a base. A suite's own file is judged in the change that adds it, from zero; once the merge base holds it, a file with no ceiling is out.
+// On the owner's rule for #1520 (relayed 2026-12-03 from a question card, then approved in their own words), a fixed wait in a
+// file under tests/acceptance/1520/ may carry `// absence: <tag> <why>` instead, for the tags scripts/absence-windows.mjs names, in a file whose test is titled with that tag: "Rule change: tests/acceptance/1520 may keep fixed waits for AC1, AC3, AC4, AC6, AC7, each marked as an absence window. Tests stay full strength; PR can close #1520."
 // One `FAIL waits: …` line per finding, or one PASS line; exit 1 on a finding, 2 when git can't list the files.
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { testPaths } from './lanes.mjs';
+import { ABSENCE, ABSENCE_MARKER, titledTags } from './absence-windows.mjs';
 import { stripRust } from './rust-source.mjs';
 import { ceilingsOf, filesAt, filesIn, readText } from './split-lists.mjs';
 
@@ -144,6 +145,13 @@ function lineComments(source, nest) {
   return out;
 }
 
+const uncommented = (text, strip) => {
+  const bare = strip(text);
+  const kept = strip(text, { keepComments: true });
+  return [...text].map((c, i) => (kept[i] !== bare[i] ? ' ' : c)).join('');
+};
+const siblings = (path) => listing.filter((other) => other !== path && other.startsWith(ABSENCE.folder) && SCRIPT.test(other) && !TWIN.test(other) && existsSync(join(root, other)));
+
 /** Each finding in one file's text: its 1-based line, column and what it is. */
 function findings(path, text) {
   const strip = path.endsWith('.rs') ? stripRust : stripScript;
@@ -151,15 +159,24 @@ function findings(path, text) {
   const code = joined.split('\n');
   let comments; // read only where a marker could count
   const used = new Set(); // lines whose marker has bounded a finding
-  const marked = (...indexes) => indexes.some((index) => {
+  let titled;
+  const absent = (line) => {
+    const tag = path.startsWith(ABSENCE.folder) && ABSENCE_MARKER.exec(line)?.[1];
+    if (!tag) return false;
+    titled ??= titledTags(uncommented(text, strip), siblings(path).map((sibling) => uncommented(readFileSync(join(root, sibling), 'utf8'), strip)));
+    return titled.has(tag);
+  };
+  const deadline = (line) => DEADLINE.test(line) || absent(line);
+  const markedBy = (is, ...indexes) => indexes.some((index) => {
     comments ??= lineComments(strip(text, { keepComments: true }), strip === stripRust).split('\n');
     let at = index;
-    if (!DEADLINE.test(comments[at])) for (at = index - 1; at >= 0 && /^\s*\/\//.test(comments[at]) && !DEADLINE.test(comments[at]); at--);
+    if (!is(comments[at])) for (at = index - 1; at >= 0 && /^\s*\/\//.test(comments[at]) && !is(comments[at]); at--);
     // A marker ending the line above marks that line's finding, not this one.
-    if (at < 0 || used.has(at) || !DEADLINE.test(comments[at]) || (at !== index && !/^\s*\/\//.test(comments[at]))) return false;
+    if (at < 0 || used.has(at) || !is(comments[at]) || (at !== index && !/^\s*\/\//.test(comments[at]))) return false;
     used.add(at);
     return true;
   });
+  const marked = (...indexes) => markedBy(deadline, ...indexes);
   const found = [];
   const add = (index, column, why) => found.push({ line: index + 1, column: column + 1, why });
 
@@ -205,7 +222,7 @@ function findings(path, text) {
   if (waits) code.forEach((line, index) => {
     const at = new Set(); // where each call's `(` is: a call through an alias named sleep matches twice
     for (const [pattern, why] of [...(alias ? [alias] : []), SLEEP, ATOMICS])
-      for (const match of line.matchAll(pattern)) if (!at.has(match.index + match[0].length)) { at.add(match.index + match[0].length); add(index, match.index, why); }
+      for (const match of line.matchAll(pattern)) if (!at.has(match.index + match[0].length)) { at.add(match.index + match[0].length); if (!markedBy(absent, index)) add(index, match.index, why); }
     for (const match of line.matchAll(TIMER[0])) if (!marked(index)) add(index, match.index, TIMER[1]);
   });
   for (const [index, from, to, start] of spans) {

@@ -52,10 +52,11 @@
 //! "frames","indicator":{"system"}},"picker","picked","recorded","frames","indicator":{"system"}}`.
 //!
 
+use deep_fonts as _;
 use std::{path::PathBuf, time::Instant};
 
 use deep_app::{commands::Palette, init, menu_bar_line, mount_panel, show::CanvasPanel, views};
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 // The probes that stay (#1457): each a flag the suites run as `target/debug/deep-app --flag`, in a file of its own.
 #[cfg(all(feature = "canvas-fixture", target_os = "macos"))]
@@ -106,8 +107,6 @@ enum Mode {
 }
 
 fn main() {
-    // The signed app has no allow-jit entitlement (#358), so no panel in it may ask for native code.
-    rquickjs_jit::deny_native_code();
     // Issue #1434: `--chrome <fixture> (--snapshot <png> | --idle <s> | --frames <n>)`, in a chrome-fixture build.
     #[cfg(all(feature = "chrome-fixture", target_os = "macos"))]
     if std::env::args().nth(1).as_deref() == Some("--chrome") {
@@ -230,11 +229,10 @@ fn main() {
     #[cfg(target_os = "macos")]
     if let Mode::ColorCheck { planted } = &mode {
         if planted.as_deref() == Some("gpui_layer_untagged") {
-            gpui_apple::metal_renderer::layer_colorspace::plant_untagged();
+            deep_shell::ui::layer_colorspace::plant_untagged();
         }
         let wgpu_untagged = planted.as_deref() == Some("wgpu_default_colorspace");
         application().run(move |cx| {
-            gpui_kit::init(cx);
             color_check::run(wgpu_untagged, cx);
         });
         return;
@@ -267,7 +265,6 @@ fn main() {
         }
     });
     app.run(move |cx| {
-        gpui_kit::init(cx);
         init(cx);
         menu_bar::set_dock_icon();
         cx.on_system_notification_response(|response, cx| {
@@ -312,10 +309,9 @@ fn main() {
             window_bounds: Some(bounds),
             display_id,
             window_min_size: Some(deep_app::frame::smallest()),
-            ..gpui_kit::component::TitleBar::window_options()
+            ..deep_app::title_bar::window_options()
         };
-        let opener = deep_app::installed::opener(runtime.clone());
-        let mounts = runtime.clone();
+        let opener = deep_app::installed::opener();
         let palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>> = Default::default();
         let made = palette.clone();
         let (window, _) = open_window(options, cx, move |window, cx| {
@@ -388,15 +384,8 @@ fn main() {
         .expect("open window");
         #[cfg(not(feature = "plant-spike-window"))]
         if opens {
-            load_installed(window, palette, mounts, cx);
+            load_installed(window, palette, cx);
         }
-        // An assistive client asks the window what is focused; gpui's view knows, so the window asks it (#1462).
-        #[cfg(target_os = "macos")]
-        // SAFETY: gpui registered its window class when it opened the window above, and this executable is never
-        // unloaded, so the method added to the class stays valid.
-        unsafe {
-            accesskit_macos::add_focus_forwarder_to_window_class("GPUIWindow") // copy-exception: a window class's name
-        };
         cx.activate(true);
     });
 }
@@ -406,7 +395,6 @@ fn main() {
 fn load_installed(
     window: AnyWindowHandle,
     palette: std::rc::Rc<std::cell::RefCell<Option<Entity<Palette>>>>,
-    runtime: std::rc::Rc<gpui_shell::ShellRuntime>,
     cx: &mut App,
 ) {
     cx.spawn(async move |cx| {
@@ -419,7 +407,7 @@ fn load_installed(
             return;
         };
         let _ = window.update(cx, |_, window, cx| {
-            deep_app::installed::load(&palette, &runtime, window, cx)
+            deep_app::installed::load(&palette, window, cx)
         });
     })
     .detach();
@@ -511,7 +499,7 @@ mod notifications {
         record::{self, HubWatch, RecordReader},
         single::Held,
     };
-    use gpui_kit::{App, AsyncApp, SystemNotification};
+    use deep_shell::ui::{App, AsyncApp, SystemNotification};
 
     const TICK: Duration = record::TICK;
 

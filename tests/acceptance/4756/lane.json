@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-physics with cargo into this checkout's target/ (ac2 with --features test-count-calls), and the 480-step bakes of a debug build run long" }

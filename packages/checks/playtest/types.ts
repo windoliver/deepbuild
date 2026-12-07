@@ -22,7 +22,7 @@ export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | Mo
  */
 export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'> };
 
-export interface Goal { name: string; when: string; each?: boolean }
+export interface Goal { name: string; when: string; hold?: Span; each?: boolean }
 export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */

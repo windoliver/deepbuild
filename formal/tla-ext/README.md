@@ -55,6 +55,33 @@ Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar
 
 `TLC-RUN.txt` holds one run of each config.
 
+# PackRegistryAndHotReload
+
+A TLA+ model of the pack store and the app's hosted panels (`Packs` in `packages/hub/src/packs.ts`; `mount_with` in `crates/deep-app/src/hosted.rs`, with `earlier` in `installed.rs` and `view.crashed` in `packages/hub/src/extension-stage.ts`), for #4478. Each behavior runs one of three parts:
+
+- `cache`: `shipped(canvas)` runs while the canvas core starts. A check that fails because the core isn't up gives `not_checked` rows. `NoPermanentPackStuckCache`: once the core is up, the store never answers from a cached result that holds `not_checked`.
+- `disk`: two writers save the same store file through a temp file and a rename, the power may be cut once, someone may edit the saved file, and the store reads it again. `PackDiskIntegrityVerified`: the store holds only a version whose digest matches, and the file is never left cut off.
+- `panel`: a hosted panel's host crashes or hangs, and is started again. `CrashCircuitBreakerProtectsCore`: the core stays live, the third crash within the window leaves the panel off or on the version before, and the version before runs only if there is one.
+
+`PackRegistryAndHotReload.cfg` is the fixed store and app. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `caches-not-checked` | the base's `this.release ??= this.ship(canvas)`: a failed check is kept | `NoPermanentPackStuckCache` |
+| `reload-unverified` | the base's constructor: a stored file is held with no digest check | `PackDiskIntegrityVerified` |
+| `shared-tmp` | the base's `${file}.tmp`: every writer uses one temp name | `PackDiskIntegrityVerified` |
+| `unsynced` | the base's `writeFileSync` then `renameSync`, with no fsync | `PackDiskIntegrityVerified` |
+| `no-breaker` | a host loop that starts a crashed host again with no count of its crashes | `CrashCircuitBreakerProtectsCore` |
+| `waits-on-ui` | a host's reply is waited for on the app's main thread | `CrashCircuitBreakerProtectsCore` |
+
+Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config PackRegistryAndHotReload.cfg PackRegistryAndHotReload.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.
+
 # SelfExtendAtomicLifecycle
 
 A TLA+ model of the extension host's installs, upgrades and replacements (`packages/extension-host/src/host.ts`, `install` and `loadNow`; `Versions` in `packages/extension-host/src/lifecycle.ts`), for #4475. Each behavior moves one of three parts:

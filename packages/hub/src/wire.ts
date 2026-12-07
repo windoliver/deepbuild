@@ -11,7 +11,7 @@ export const FEATURES: readonly string[] = [
   // Every method the app calls (#41): crates/deep-app/src/hub.rs NEEDS checks this hello against them.
   'inbox.read', 'stream.subscribe', 'events.read', 'notifications.report', 'views.shown', 'views.hidden', 'row.read', 'canvas.drawn', 'canvas.user', 'find.read',
   'device.pair', 'ask.answer', 'ask.undo', 'ask.confirm', 'ask.later', 'ask.hand_on', 'ask.card', 'views.installed', 'command.run', 'agents.read',
-  'session.pause', 'session.rename', 'signin.open', 'box.say', 'box.read', 'session.note', 'doctor.fix', 'card.used', 'memory.list', 'numbers.read',
+  'session.pause', 'session.rename', 'signin.open', 'box.say', 'box.read', 'session.note', 'doctor.fix', 'card.used', 'memory.list', 'numbers.read', 'view.crashed',
   // A hub that restarts on the token alone and asks the OS inside itself before a stop (#1865): the CLI's stop reads it.
   'hub.restart',
 ];
@@ -145,6 +145,7 @@ export interface HookMeta {
   machine?: string;
   /** Why the adapter can't read this patch's paths, so its PreToolUse is denied before it runs (#39). */
   denied?: string;
+  prUnchecked?: string;
   /** Set by the server on a PreToolUse its guard entries blocked: the entries, by name, for a PostToolUse that shows it ran anyway (#1033). */
   blockedBy?: string[];
   /** What a hook said beside its turn, for the core to append as a session.reading (#39). */

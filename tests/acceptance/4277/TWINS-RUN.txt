@@ -1,0 +1,17 @@
+# #4277's planted judges (planted.ts), run in the base run of BASE-FAILURE.txt (base 6db2698b7, same command and
+# machine). Each plays the suite's recorded fixture (in_cup 1 at steps 100 to 111 and from step 300, span 600 steps,
+# 120 steps a second, 3 runs) through the same recorded replica the check is given, judges `hold: {steps: 60}` its own
+# wrong way, and lists its runs as the check's result does. This suite's judge (`reachWrong`, helpers.ts), the one
+# every criterion's test holds the real check to, must fault it, naming both steps.
+#
+#   takes-first-true-step    #4277.43618125  reads step 100, held from step 100, in each run; faulted: "bot 0 run 0:
+#                                            its outcome is reached at step 100, and its record says cup held from
+#                                            step 100 and was reached at step 100, not reached at step 359"
+#   counts-true-steps-in-all #4277.6dcc53bf  reads step 347, held from step 100 (12 true steps at 100 to 111 and 48
+#                                            from 300), in each run; faulted, naming step 347 and step 359
+
+ ✓ ac01-hold.test.ts > AC1 #4277.43618125 a goal with a hold of 60 steps is reached at the 60th step in a row its test is true > AC1 #4277.43618125 a planted judge that takes the first true step reads 100 under the hold and fails, naming both steps
+ ✓ ac02-in-a-row.test.ts > AC2 #4277.6dcc53bf a hold counts true steps in a row, never in all > AC2 #4277.6dcc53bf a planted judge that counts true steps in all reads step 347 on the same fixture and fails
+
+The same tests' other half, the real check held to step 359 held from step 300 on the same fixture, fails on the base
+(BASE-FAILURE.txt: each run reads step 100), so on the base the check itself behaves as the first planted judge does.

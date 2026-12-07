@@ -380,6 +380,14 @@
     "decide_by": "R9"
   },
   {
+    "method": "view.crashed",
+    "since": "R6",
+    "stability": "preview",
+    "tracking": "#4478",
+    "preview_since": "R6",
+    "decide_by": "R9"
+  },
+  {
     "method": "pack.rule",
     "since": "R6",
     "stability": "preview",

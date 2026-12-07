@@ -10,6 +10,7 @@ use crate::look::Look3;
 pub(super) const CONTROLS: &str = "overlay.controls@1";
 const TEXT: &str = "overlay.text@1";
 const STACK: [f64; 2] = [12.0, 12.0];
+const CORNER: &str = "corner";
 const GAP: f64 = 4.0;
 const UNSET_SIZE: f64 = 13.0;
 const SIZES: [(&str, f64); 5] = [
@@ -257,7 +258,7 @@ pub(super) fn laid<'a>(
             };
             let lines = wrapped(paragraphs((id, params), controls, told_by)?, limit, labels);
             let block = block(lines, labels);
-            let anchored = params.get("anchor").is_some();
+            let anchored = params.get("anchor").is_some_and(|a| a != CORNER);
             let stacked = under.is_none() && !anchored;
             let fixed = match under {
                 Some(laid) => laid.map(|[x, y, _, h]| [x, y + h + GAP]),

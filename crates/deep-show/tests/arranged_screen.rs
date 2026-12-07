@@ -35,7 +35,7 @@ fn scene(lamp: Value, arranged: bool) -> Value {
 }
 
 /// The window the document leaves, and the lamp's evaluated position.
-fn screen(name: &str, document: Value) -> (deep_pixels::RgbaImage, Value) {
+fn screen(name: &str, document: Value) -> (image::RgbaImage, Value) {
     let dir =
         std::env::temp_dir().join(format!("deep-show-arranged-{name}-{}", std::process::id()));
     let out = dir.join("screen.png");
@@ -68,9 +68,7 @@ fn screen(name: &str, document: Value) -> (deep_pixels::RgbaImage, Value) {
         json!("presented"),
         "{answer}"
     );
-    let picture = deep_pixels::open(&out)
-        .expect("the window's PNG")
-        .to_rgba8();
+    let picture = image::open(&out).expect("the window's PNG").to_rgba8();
     let _ = std::fs::remove_dir_all(&dir);
     (
         picture,

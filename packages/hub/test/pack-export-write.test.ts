@@ -11,13 +11,13 @@ const body = RED(8);
 beforeAll(async () => {
   w = await scopedWorld();
   const a = { path: 'image.png', body, license: CC0, licenseText: LICENSE_TEXT.cc0 };
-  addAsset(w.srv, 'fixture/export', '1.0.0', a, 'license');
-  await installOrBlock(w, writePack(join(w.tmp, 'pack'), w.srv, 'fixture/export', '1.0.0', [{ a, tag: 'license' }]));
-  expect((await fetchAfterYes(w, 'fixture/export@1.0.0', a.path, (ask) => yes(w, ask))).value.status).toBe('fetched');
+  addAsset(w.srv, 'fixture/still', '1.0.0', a, 'license');
+  await installOrBlock(w, writePack(join(w.tmp, 'pack'), w.srv, 'fixture/still', '1.0.0', [{ a, tag: 'license' }]));
+  expect((await fetchAfterYes(w, 'fixture/still@1.0.0', a.path, (ask) => yes(w, ask))).value.status).toBe('fetched');
 }, 600_000);
 it('#1820 a pack export reports an unwritable output as one CLI error, not an uncaught stack', async () => {
   const file = join(w.tmp, 'document.json');
-  writeFileSync(file, JSON.stringify(pictureDoc('fixture/export@1.0.0', sha(body))));
+  writeFileSync(file, JSON.stringify(pictureDoc('fixture/still@1.0.0', sha(body))));
   const before = (await asks(w)).length;
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(DEEP_|XDG_|CLAUDE|CODEX|ANTHROPIC_|OPENAI_|GH_|GITHUB_|NODE_OPTIONS|NODE_EXTRA_CA_CERTS)/.test(k)));
   const result = await new Promise<{ code: number | null; err: string }>((resolve, reject) => {
@@ -31,5 +31,5 @@ it('#1820 a pack export reports an unwritable output as one CLI error, not an un
   expect(result.err).toMatch(/^deep export: .*ENOENT/m);
   expect(result.err).not.toMatch(/\n\s+at /);
   expect((await asks(w)).length).toBe(before);
-  expect(readFileSync(file, 'utf8')).toContain('fixture/export@1.0.0');
+  expect(readFileSync(file, 'utf8')).toContain('fixture/still@1.0.0');
 }, 600_000);

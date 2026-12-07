@@ -1,6 +1,8 @@
 use super::*;
 use crate::logic_mesh::{self, Bake, Held, Spec, ROLES};
 
+mod ribbon;
+
 pub(super) type At<'a> = (
     &'a Map<String, Value>,
     &'a Program,
@@ -21,6 +23,10 @@ pub(super) fn draw(
     bounds: &mut Vec<Vec3>,
     layer: &mut Layer3,
 ) -> Result<(), Refused> {
+    if item.get("kind").and_then(Value::as_str) == Some(crate::flow3d::KIND) {
+        let at = (map, program, look, outlines, t);
+        return ribbon::draw(items, at, id, item, bounds, layer);
+    }
     let path = format!("items/{id}/params");
     if logic_mesh::Skin::read(id, item).is_some() {
         return Ok(());
@@ -91,7 +97,7 @@ pub(super) fn draw(
             inset: 0.0,
             cast_shadow: casts(&holder, &material),
             receive_shadow: shadows(item, "receive_shadow"),
-            material,
+            material: material.map(std::sync::Arc::new),
             sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
             alpha: surface.alpha,
             emission: surface.emission,

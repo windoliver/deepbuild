@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 
@@ -56,18 +55,18 @@ pub fn sampled(id: &str, w: &World, form: &Value, reply: &Value) -> Map<String, 
     out
 }
 
-static FRAMES_DRAWN: Mutex<BTreeMap<String, Vec<i64>>> = Mutex::new(BTreeMap::new());
+#[derive(Default)]
+pub struct Drawn(BTreeMap<String, Vec<i64>>);
 
-fn rows_at(item: &str, rows: &Value, t: i64) -> (Vec<i64>, Vec<f64>) {
+fn rows_at(item: &str, rows: &Value, t: i64, drawn: Option<&mut Drawn>) -> (Vec<i64>, Vec<f64>) {
     let times: Vec<i64> = (rows["t"].as_array().into_iter().flatten())
         .filter_map(Value::as_i64)
         .collect();
     let values: Vec<f64> = (rows["v"].as_array().into_iter().flatten())
         .filter_map(Value::as_f64)
         .collect();
-    if crate::planted("series_samples_at_frames") {
-        let mut drawn = FRAMES_DRAWN.lock().unwrap_or_else(|e| e.into_inner());
-        let frames = drawn.entry(item.to_string()).or_default();
+    if let Some(drawn) = drawn {
+        let frames = drawn.0.entry(item.to_string()).or_default();
         if !frames.contains(&t) {
             frames.push(t);
             frames.sort_unstable();
@@ -85,27 +84,27 @@ fn rows_at(item: &str, rows: &Value, t: i64) -> (Vec<i64>, Vec<f64>) {
     (times[from..to].to_vec(), values[from..to].to_vec())
 }
 
-pub fn write(form: &mut Value, t: i64) {
-    let mut drawn = Vec::new();
+pub fn write(form: &mut Value, t: i64, mut drawn: Option<&mut Drawn>) {
+    let mut columns = Vec::new();
     for (item, source) in series(form) {
         let sampled = form.get("sampled").and_then(Value::as_object);
         let names_source = |name: &&String| name.rsplit_once('.').is_some_and(|(_, o)| o == source);
         let Some(rows) = sampled.and_then(|all| Some(&all[all.keys().find(names_source)?])) else {
             continue;
         };
-        let (times, values) = rows_at(item, rows, t);
+        let (times, values) = rows_at(item, rows, t, drawn.as_deref_mut());
         let t_bytes: Vec<u8> = times.iter().flat_map(|x| x.to_le_bytes()).collect();
         let v_bytes: Vec<u8> = (values.iter())
             .flat_map(|x| (*x as f32).to_le_bytes())
             .collect();
         let column = |dtype: &str, bytes: &[u8]| json!({"dtype": dtype, "len": times.len(), "data": deep_canvas::base64::encode(bytes)});
-        drawn.push((
+        columns.push((
             item.to_string(),
             column("i64", &t_bytes),
             column("f32", &v_bytes),
         ));
     }
-    for (item, times, values) in drawn {
+    for (item, times, values) in columns {
         if let Some(params) = form.pointer_mut(&format!("/items/{item}/params")) {
             params["t"] = times;
             params["v"] = values;

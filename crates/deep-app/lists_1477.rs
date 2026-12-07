@@ -3,7 +3,7 @@
 //! `lists_1477 arm <blank|kit|panel|list-10k|list-100k|ours>` runs one arm in a real 1,200 × 700 window, two rows
 //! (64 px) of scroll a frame, and prints one JSON line. `measure --out <file> [--arms a,b]` runs each arm in a process
 //! of its own and writes the record, which ends in its stop-or-build line. `offsets`, `remeasure` and `back` print one
-//! line each from GPUI's headless window; `sort --data <file>`, `soak` and `access` read one JSON command a line.
+//! line each from the shell's headless window; `sort --data <file>`, `soak` and `access` read one JSON command a line.
 //! An arm that can't draw in a real window (a locked screen, a hidden window) reads INCONCLUSIVE with the reason, and
 //! so does one whose window gets no frame for 10 s. No call outlives the process that started it (#2569).
 
@@ -19,9 +19,8 @@ use std::time::{Duration, Instant};
 #[path = "lists_1477/table/mod.rs"]
 mod table;
 
-use gpui_kit::component::table::{Column, DataTable, TableDelegate, TableState};
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::*;
+use deep_shell::ui::test::TestWindowExt;
+use deep_shell::ui::*;
 use serde_json::{json, Value as Json};
 use table::view::{TableView, LINE, LINE_TOP, ROW};
 use table::{Rows, Value};
@@ -308,33 +307,40 @@ impl Rows for Counted {
     }
 }
 
-/// The kit's table with a Rust delegate.
-struct KitRows {
-    cells: Vec<SharedString>,
+/// The toolkit's semantic table, its rows a uniform list drawn from Rust.
+fn kit_table(cells: Rc<Vec<SharedString>>) -> AnyElement {
+    let rows = cells.len() / COLUMNS;
+    div()
+        .id("kit-table")
+        .role(Role::Table)
+        .size_full()
+        .child(
+            uniform_list("rows", rows, move |range, _, _| {
+                range
+                    .map(|r| {
+                        div()
+                            .id(("row", r))
+                            .role(Role::Row)
+                            .aria_row_index(r)
+                            .flex()
+                            .h(px(ROW as f32))
+                            .cursor(CursorStyle::Arrow)
+                            .children((0..COLUMNS).map(|c| {
+                                div()
+                                    .id(("cell", c))
+                                    .role(Role::Cell)
+                                    .w(px(WIDTH))
+                                    .child(cells[r * COLUMNS + c].clone())
+                            }))
+                    })
+                    .collect()
+            })
+            .size_full(),
+        )
+        .into_any_element()
 }
 
-impl TableDelegate for KitRows {
-    fn columns_count(&self, _: &App) -> usize {
-        COLUMNS
-    }
-    fn rows_count(&self, _: &App) -> usize {
-        self.cells.len() / COLUMNS
-    }
-    fn column(&self, c: usize, _: &App) -> Column {
-        Column::new(format!("c{c}"), format!("c{c}")).width(px(WIDTH))
-    }
-    fn render_td(
-        &mut self,
-        r: usize,
-        c: usize,
-        _: &mut Window,
-        _: &mut Context<TableState<Self>>,
-    ) -> impl IntoElement {
-        self.cells[r * COLUMNS + c].clone()
-    }
-}
-
-/// The panel arm's script: the same rows through gpui-shell's DataTable and its `render_cell`.
+/// The panel arm's script: the same rows through a DataTable and its `render_cell`, refused at load since #4375.
 const PANEL: &str = r#"import { View, div } from "gpui-kit";
 import { DataTableState, DataTable } from "gpui-component";
 const KEYS = ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "c7"];
@@ -356,7 +362,7 @@ export default class App extends View {
 
 enum Body {
     Blank,
-    Kit(Entity<TableState<KitRows>>),
+    Kit(Rc<Vec<SharedString>>),
     Panel(AnyView),
     Ours(Entity<TableView>),
 }
@@ -404,16 +410,18 @@ impl Render for Bench {
                     ));
                 }
                 // A table arm counts only while its table draws rows: the last frame's hit test at the pointer must
-                // reach one of its rows. gpui-shell turns a panel's rows it refuses into a line of error text.
+                // reach one of its rows.
                 if r.seen_problem.is_none() && matches!(self.body, Body::Kit(_) | Body::Panel(_)) {
                     let at = point(px(WINDOW.0 / 2.), px(WINDOW.1 / 2.));
                     let row = window
-                        .hits_at(at)
+                        .access_nodes()
                         .iter()
-                        .any(|hit| format!("{:?}", hit.element).contains("\"row\""));
+                        .any(|node| node.role == Some(Role::Row) && node.bounds.contains(&at));
                     if !row {
                         r.missed = Some(match self.body {
-                            Body::Panel(_) => "the panel's table drew no rows: gpui-shell refuses its 100,000 rows of 8 columns (it caps a component's data at 10,000 array items, 4,096 nodes and 1,024 object keys, so a panel's DataTable holds at most 127 such rows) and shows the error instead".into(),
+                            Body::Panel(_) => {
+                                "the panel's table drew no row under the pointer".into()
+                            }
                             _ => "the kit's table drew no row under the pointer".into(),
                         });
                     }
@@ -468,11 +476,11 @@ impl Render for Bench {
             window.request_animation_frame();
             let at = point(px(WINDOW.0 / 2.), px(WINDOW.1 / 2.));
             let applied = run.clone();
-            // The next frame starts by applying its scroll, through GPUI's own dispatch, as a wheel would.
+            // The next frame starts by applying its scroll, through the shell's own dispatch, as a wheel would.
             window.on_next_frame(move |window, cx| {
                 applied.borrow_mut().applied = Some(Instant::now());
                 window.dispatch_event(
-                    PlatformInput::Scroll(ScrollEvent {
+                    PlatformInput::ScrollWheel(ScrollEvent {
                         position: at,
                         delta: ScrollDelta::Pixels(point(px(0.), px(-dy))),
                         modifiers: Modifiers::default(),
@@ -499,7 +507,7 @@ impl Render for Bench {
         .size_0();
         let body: AnyElement = match &self.body {
             Body::Blank => div().into_any_element(),
-            Body::Kit(t) => DataTable::new(t).into_any_element(),
+            Body::Kit(cells) => kit_table(cells.clone()),
             Body::Panel(v) => v.clone().into_any_element(),
             Body::Ours(v) => v.clone().into_any_element(),
         };
@@ -569,7 +577,6 @@ fn arm(name: &str) -> Json {
     let run2 = run.clone();
     let out2 = out.clone();
     application().run(move |cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
         cx.activate(true);
         let opts = WindowOptions {
@@ -584,13 +591,16 @@ fn arm(name: &str) -> Json {
             let ours: Rc<RefCell<Option<Entity<TableView>>>> = Default::default();
             let body = match made.borrow_mut().take().expect("made once") {
                 Made::Blank => Body::Blank,
-                Made::Kit(cells) => Body::Kit(cx.new(|cx| TableState::new(KitRows { cells }, window, cx))),
+                Made::Kit(cells) => Body::Kit(Rc::new(cells)),
                 Made::Panel(dir) => {
                     let runtime = deep_app::new_runtime().expect("the panel runtime");
-                    let loaded = runtime.load_application(&dir, "main.js").expect("the panel loads");
-                    let view = runtime.mount_application(&loaded, window, cx).expect("the panel mounts");
-                    std::mem::forget(runtime);
-                    Body::Panel(view.into())
+                    match deep_app::mount_panel_unheld(&runtime, &dir, window, cx) {
+                        Ok(view) => Body::Panel(view.into()),
+                        Err(error) => {
+                            run3.borrow_mut().missed = Some(format!("the panel's table drew no rows: {error:#}"));
+                            Body::Blank
+                        }
+                    }
                 }
                 Made::Ours(rows) => {
                     let v = cx.new(|cx| TableView::new(rows, vec![WIDTH; COLUMNS], cx));
@@ -677,12 +687,6 @@ fn arm(name: &str) -> Json {
                 cx.update(|cx| cx.quit());
                 print_and_exit(&out5, load_start);
             }
-        })
-        .detach();
-        let out6 = out2.clone();
-        cx.on_app_quit(move |_| {
-            print_and_exit(&out6, load_start);
-            async {}
         })
         .detach();
     });
@@ -849,7 +853,7 @@ fn measure(out: &str, only: Option<Vec<String>>) -> i32 {
     let decision = format!("{word}: {why}{ours}; {citation}");
     let record = json!({
         "spike": 1477,
-        "what": "Long lists and tables in a real 1,200 × 700 window, 32 px rows, 8 columns, two rows (64 px) of scroll a frame, each arm in a process of its own: an empty window (blank), gpui-kit's DataTable with a Rust delegate (kit), the same through a panel's render_cell in gpui-shell (panel), a variable-height list at 10,000 and 100,000 rows, and, when built, ours. Update is the time from the root view's render to the end of its paint; allocations and CPU are the process's over the counted frames, per frame; working set is the physical footprint.",
+        "what": "Long lists and tables in a real 1,200 × 700 window, 32 px rows, 8 columns, two rows (64 px) of scroll a frame, each arm in a process of its own: an empty window (blank), the toolkit's semantic table over a uniform list drawn from Rust (kit), a panel's DataTable through render_cell, which the in-process panel guest refuses (panel), a variable-height list at 10,000 and 100,000 rows, and, when built, ours. Update is the time from the root view's render to the end of its paint; allocations and CPU are the process's over the counted frames, per frame; working set is the physical footprint.",
         "arms": arms,
         "gpui_fast": { "issue": 1433, "record": RECORD_1433, "at": at, "reading": reading },
         "decision": decision,
@@ -888,7 +892,7 @@ fn find_fast_list(v: &Json, at: String) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Headless: GPUI's own frame path with the platform's text system, for the calls that read rows, not time.
+// Headless: the shell's own frame path with the platform's text system, for the calls that read rows, not time.
 
 struct Root {
     view: Entity<TableView>,
@@ -914,12 +918,11 @@ struct Headless {
 impl Headless {
     fn new(rows: Arc<dyn Rows>) -> Self {
         let mut cx = HeadlessAppContext::with_platform(
-            gpui_kit::platform::current_platform(true).text_system(),
+            deep_shell::ui::platform::current_platform(true).text_system(),
             Arc::new(()),
-            gpui_kit::platform::current_headless_renderer,
+            deep_shell::ui::platform::current_headless_renderer,
         );
         cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
         });
         let opts = WindowOptions {
@@ -1001,7 +1004,6 @@ impl Render for Driver {
 
 fn drive(rows: Arc<dyn Rows>, script: Script) -> i32 {
     application().run(move |cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
         cx.activate(true);
         let opts = WindowOptions {
@@ -1318,7 +1320,6 @@ fn soak() -> i32 {
 fn access() -> i32 {
     table::view::ALLOCATIONS.set(allocations).ok();
     application().run(|cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
         cx.activate(true);
         cx.bind_keys([]);

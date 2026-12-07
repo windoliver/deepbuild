@@ -21,7 +21,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<deep_pixels::RgbaImage, String> {
+pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<image::RgbaImage, String> {
     let text = std::fs::read_to_string(doc).map_err(|e| format!("doc: {e}"))?;
     let mut doc: Value = serde_json::from_str(&text).map_err(|e| format!("doc: {e}"))?;
     let drawn_in = Look3::read(look).map_err(|e| format!("look: {e}"))?;
@@ -93,6 +93,5 @@ pub fn render(doc: &Path, look: &Value, size: [u32; 2]) -> Result<deep_pixels::R
     for p in bytes.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
     }
-    deep_pixels::RgbaImage::from_raw(size[0], size[1], bytes)
-        .ok_or_else(|| "the frame's size".into())
+    image::RgbaImage::from_raw(size[0], size[1], bytes).ok_or_else(|| "the frame's size".into())
 }

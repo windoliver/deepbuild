@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-scene3d/src/flow3d.rs": [
+    {
+      "find": [
+        "    speed * carried(map, program, derived, value, t) / FLICKS_PER_SECOND as f64"
+      ],
+      "wrong": [
+        "    -speed * carried(map, program, derived, value, t) / FLICKS_PER_SECOND as f64"
+      ]
+    }
+  ]
+}

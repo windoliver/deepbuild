@@ -1,0 +1,47 @@
+#1015 AC8 (#1015.6118ebcf), blind redraft 4644a: the run at the base, trimmed.
+
+Base: 2ea0fb7750755dd4bc8cfbb3433f394daf9418b3, an exported tree with no git history.
+Machine: Mac18,1, 12 cores, Node 24.22.0; 1-minute load 8 to 20 during the runs (other sessions' builds).
+
+Setup (all succeeded):
+  npm ci --no-audit --no-fund
+  npm run build --workspaces
+  node scripts/throttle.mjs build -- cargo build --locked -p deep-hook      (Finished in 10.49s)
+  node node_modules/typescript/bin/tsc -p tests/acceptance/1015-redraft-4644a/tsconfig.json   (clean)
+
+Run:
+  node node_modules/vitest/vitest.mjs run tests/acceptance/1015-redraft-4644a/
+  Tests  3 failed (3)    Duration  7.64s (the tests took 1.9 s, 2.4 s and 0.4 s; the build slot was free this time)
+
+1. unleased.test.ts
+   × AC8 #1015.6118ebcf with the hub stopped, a matched command runs as written and its session's row reads "ran unleased"; a focused run's row doesn't
+   Passed: with the hub stopped, deep-hook let `cargo test --workspace` and `cargo test -p cart` through as written.
+   Failed at unleased.test.ts:25:
+   AssertionError: the row of the session that ran cargo test --workspace with the hub stopped reads "ran unleased":
+     {"id":"2298a60d-…","repo":"shop29dc4e18","agent":"claude-code","state":"working","why":"last seen 0s ago"}: expected false to be true
+   Why: the base has no heavy-command matching, so nothing marks the session's call as run unleased.
+
+2. budgets.test.ts, fail-open time
+   × AC8 #1015.6118ebcf fail-open time: with the hub stopped, a matched PreToolUse call is let through as written within deep-hook's fail-open time (50 ms), on the reference Mac
+   Passed: all 105 calls were let through as written.
+   Failed at budgets.test.ts:32, before the machine check and the timing judgement:
+   AssertionError: the timed calls were matched calls: the session's row reads "ran unleased":
+     {"id":"3e6e727b-…","repo":"shop7c1c4c13","agent":"claude-code","state":"working","why":"last seen 0s ago"}: expected false to be true
+   Why: no matching at the base, so the timed calls are not matched calls. The timing itself was not judged. This
+   machine is not a reference Mac and its load was above its cores, so with matching in place it would skip as
+   INCONCLUSIVE here.
+
+3. budgets.test.ts, matching overhead
+   × AC8 #1015.6118ebcf matching adds under 1 ms at p95 to a PreToolUse call, compared with deep-hook at the merge base, on the reference Mac
+   Failed at budgets.test.ts:52, before the machine check, the merge base build and the timing:
+   AssertionError: the timed call is a matched call: with the hub up, Claude Code's cargo test --workspace comes back rewritten as deep lease; deep-hook printed "": expected '(not rewritten)' to match /\bdeep lease\b/
+   Why: the base doesn't match `cargo test --workspace` and doesn't rewrite it as `deep lease`.
+   Not run at the base: the merge base build and the timing. This tree has no git history, so with matching in place
+   the test would fail BLOCKED here ("… is not a git checkout, so the merge base can't be resolved"). Off a reference
+   Mac it skips as INCONCLUSIVE before that point.
+
+An earlier run took 868 s: both tests then built deep-hook inside their own timeouts and timed out waiting for the
+machine's build slot, which other sessions' builds held. The build now runs in a beforeAll (README, Run it), and the
+run above is the one after that change and after the waits were rewritten to wait on events (the hub's
+'exit', its ready line, the status.read reply) instead of polling, and after the merge base export became the whole tree in a /tmp/dh1015r-* folder (README).
+An earlier run of this version waited 805 s in the beforeAll for the machine's build slot, held by other sessions.

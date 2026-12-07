@@ -30,6 +30,7 @@ import { covered, listedPlugin, paseoCovered, paseoVersion, pluginProblem, plugi
 import { linger, removeService, startHub } from './service.js';
 import { changes, doing, installers, key, lands, onPath, planned as plannedRows, saying, setUpLine, type Row } from './setup-steps.js';
 import { restoreShipped, restoreShippedEntries, shippedRules } from './guards.js';
+import { writeRulesBin } from './rules-bin.js';
 import { Devices } from './trusted.js';
 import { shellQuote as q } from './shell.js';
 import { isRecord as isObj } from '@deepbuild/contracts';
@@ -385,6 +386,7 @@ function installRules(root: string): number {
     // The entries' planted calls and twins go in a file of their own, which only the hub reads (#2695), written first.
     restoreShipped(root, {}, writeJson);
     writeJson(file, shipped);
+    writeRulesBin(root, `${JSON.stringify(shipped, null, 2)}\n`);
     return blocking;
   }
   let current: unknown;

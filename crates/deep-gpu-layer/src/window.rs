@@ -14,12 +14,11 @@ use std::time::Instant;
 #[cfg(any(target_os = "macos", windows))]
 use deep_gpu::ring::SlotState;
 use deep_gpu::view::Ui;
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 pub use deep_app::gpu_view::{unwatch, watch};
-#[cfg(target_os = "macos")]
-pub use deep_replica::headless_context;
-pub use gpui_kit::{HeadlessAppContext, RenderImage};
+pub use deep_shell::ui::{HeadlessAppContext, RenderImage};
+pub use image::shell::frame;
 
 /// The shell's question card in its slot.
 #[derive(Clone, Debug)]
@@ -96,10 +95,8 @@ fn page_picture(cell: u32, colors: &[[u8; 3]], size: [u32; 2]) -> Option<Arc<Ren
             bgra.extend_from_slice(&[b, g, r, 255]);
         }
     }
-    let frame = deep_pixels::RgbaImage::from_raw(size[0], size[1], bgra)?;
-    Some(Arc::new(RenderImage::new([deep_pixels::gpui::frame(
-        frame,
-    )])))
+    let frame = image::RgbaImage::from_raw(size[0], size[1], bgra)?;
+    Some(Arc::new(RenderImage::new([image::shell::frame(frame)])))
 }
 
 fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
@@ -120,19 +117,18 @@ fn paint_page(p: &mut Paint, bounds: Bounds<Pixels>, window: &mut Window) {
     }
 }
 
-#[cfg(windows)]
-pub fn headless_context() -> HeadlessAppContext {
+pub fn headless_context(gpu: Arc<deep_gpu::device::Gpu>) -> HeadlessAppContext {
     let mut cx = HeadlessAppContext::with_platform(
-        gpui_kit::platform::current_platform(true).text_system(),
-        std::sync::Arc::new(gpui_kit::assets::Assets),
-        || {
-            gpui_windows::DirectXHeadlessRenderer::new()
-                .map(|r| Some(Box::new(r) as Box<dyn PlatformHeadlessRenderer>))
+        deep_shell::ui::platform::current_platform(true).text_system(),
+        Arc::new(()),
+        move || {
+            let device = gpu.device();
+            Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
         },
     );
     cx.update(|cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
+        cx.set_reduce_motion(false);
     });
     cx
 }
@@ -353,17 +349,20 @@ impl Win {
     pub fn update<T>(
         &self,
         cx: &mut HeadlessAppContext,
-        f: impl FnOnce(&mut Window, &mut gpui_kit::App) -> T,
+        f: impl FnOnce(&mut Window, &mut deep_shell::ui::App) -> T,
     ) -> Result<T, String> {
         cx.update_window(self.handle, |_, window, cx| f(window, cx))
             .map_err(|e| format!("no window: {e}"))
     }
 
     /// The renderer's image of the whole window, RGBA.
-    pub fn capture(&self, cx: &mut HeadlessAppContext) -> Result<deep_pixels::RgbaImage, String> {
-        cx.capture_screenshot(self.handle)
-            .map(deep_pixels::gpui::from_gpui)
-            .map_err(|e| format!("no capture: {e}"))
+    pub fn capture(&self, cx: &mut HeadlessAppContext) -> Result<image::RgbaImage, String> {
+        let shot = cx
+            .capture_screenshot(self.handle)
+            .map_err(|e| format!("no capture: {e}"))?;
+        let (w, h) = shot.dimensions();
+        image::RgbaImage::from_raw(w, h, shot.into_raw())
+            .ok_or_else(|| "no capture: its size".into())
     }
 
     pub fn close(self, cx: &mut HeadlessAppContext) {

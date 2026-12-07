@@ -1,0 +1,12 @@
+{
+  "crates/deep-app/src/words.rs": [
+    {
+      "find": [
+        "            None => send_control.on_click(cx.listener(|this, _, window, cx| this.send(window, cx))),"
+      ],
+      "wrong": [
+        "            None => send_control.on_click(cx.listener(|this, _, window, cx| { this.send(window, cx); this.send(window, cx); })),"
+      ]
+    }
+  ]
+}

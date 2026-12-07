@@ -1,23 +1,19 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
+import { lintRoot } from './lint-root.mjs';
 
 const PERSON = /\byour answers?\b|\byou said\b|\bonce you say\b|\byou typed\b|\byour (?:authority|words)\b/i;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED agent lines: --root takes a folder\n  Fix: node scripts/agent-lines-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
-const files = (dir, ext) => !existsSync(dir) ? [] : readdirSync(dir).flatMap((name) => {
+const { root, needs, some } = lintRoot('agent lines', 'agent-lines-lint');
+const files = (dir, ext) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? files(path, ext) : ext.test(name) && !name.endsWith('.d.ts') ? [path] : [];
 });
 
+needs('packages/hub/src', 'crates/deep-hook/src');
 const lines = [];
-for (const path of files(join(root, 'packages/hub/src'), /\.ts$/)) {
+for (const path of some(files(join(root, 'packages/hub/src'), /\.ts$/), 'TypeScript file under packages/hub/src')) {
   const source = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true);
   const visit = (node) => {
     let text;
@@ -28,7 +24,7 @@ for (const path of files(join(root, 'packages/hub/src'), /\.ts$/)) {
   };
   visit(source);
 }
-for (const path of files(join(root, 'crates/deep-hook/src'), /\.rs$/)) {
+for (const path of some(files(join(root, 'crates/deep-hook/src'), /\.rs$/), 'Rust file under crates/deep-hook/src')) {
   readFileSync(path, 'utf8').split('\n').forEach((row, i) => {
     for (const m of row.matchAll(/"(DeepBuild (?:[^"\\]|\\.)*)"/g)) lines.push({ path, line: i + 1, text: m[1] });
   });

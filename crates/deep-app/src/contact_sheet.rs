@@ -15,8 +15,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use deep_canvas_marks::look;
-use gpui_apple::metal_renderer::layer_colorspace;
-use gpui_kit::*;
+use deep_shell::ui::layer_colorspace;
+use deep_shell::ui::*;
 use objc2_app_kit::{NSView, NSWindowOcclusionState};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
@@ -77,7 +77,7 @@ pub fn open(png: Option<PathBuf>, cx: &mut App) {
 fn shown(
     window: &mut Window,
     frames: u32,
-    done: impl FnOnce(&mut Window, Option<deep_pixels::RgbaImage>, &mut App) + 'static,
+    done: impl FnOnce(&mut Window, Option<image::RgbaImage>, &mut App) + 'static,
 ) {
     window.on_next_frame(move |window, _| {
         let visible = window_view(window)
@@ -97,9 +97,9 @@ fn shown(
 fn read_back(
     window: &mut Window,
     tries: u32,
-    done: impl FnOnce(&mut Window, Option<deep_pixels::RgbaImage>, &mut App) + 'static,
+    done: impl FnOnce(&mut Window, Option<image::RgbaImage>, &mut App) + 'static,
 ) {
-    window.on_next_frame(move |window, cx| match layer_colorspace::take_frame() {
+    window.on_next_frame(move |window, cx| match crate::gpu_view::take_frame() {
         Some(frame) => done(window, Some(frame), cx),
         None if tries < 120 => {
             window.refresh();

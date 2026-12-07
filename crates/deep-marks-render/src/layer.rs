@@ -44,7 +44,7 @@ pub fn palette_where(
 }
 
 /// The layer's marks over transparent black at `size` px, drawn by Vello CPU; straight alpha.
-pub fn vello(marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<deep_pixels::RgbaImage, Value> {
+pub fn vello(marks: &[Arc<Drawn>], size: [u32; 2]) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
     crate::raster::picture(&marks, size)
 }
@@ -56,7 +56,7 @@ pub fn premultiplied(
     size: [u32; 2],
     shift: [f64; 2],
     store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
     crate::raster::premultiplied(&marks, size, shift, store)
 }
@@ -75,12 +75,12 @@ pub struct Planted {
 /// from `store` (#2053), a folder whose files are named by their sha256.
 #[cfg(target_os = "macos")]
 pub fn gpui(
-    cx: &mut gpui_kit::HeadlessAppContext,
+    cx: &mut deep_shell::ui::HeadlessAppContext,
     marks: &[Arc<Drawn>],
     size: [u32; 2],
     planted: Planted,
     store: Option<&std::path::Path>,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let marks: Vec<&Drawn> = marks.iter().map(|m| &**m).collect();
     crate::macos::picture(cx, &marks, size, planted, store)
 }
@@ -115,13 +115,13 @@ pub fn status_marks(
 /// draws them after every writer layer of `frame` (#385's window); straight alpha.
 #[cfg(target_os = "macos")]
 pub fn status(
-    cx: &mut gpui_kit::HeadlessAppContext,
+    cx: &mut deep_shell::ui::HeadlessAppContext,
     doc: &serde_json::Map<String, Value>,
     items: &serde_json::Map<String, Value>,
     record: &deep_canvas_marks::scene::Record,
     look: &Value,
     frame: &deep_canvas_marks::scene::Frame,
-) -> Result<deep_pixels::RgbaImage, Value> {
+) -> Result<image::RgbaImage, Value> {
     let marks = status_marks(doc, items, record, look)?;
     let (look, _) = status_look(look)?;
     crate::macos::status_picture(cx, &marks, frame, palette_of(&look, Theme::Light))
@@ -342,7 +342,7 @@ pub fn edges(marks: &[Arc<Drawn>]) -> Result<Vec<[f64; 4]>, Value> {
             } => {
                 let label = label_of(spec)
                     .ok_or_else(|| refused("bad_font", &format!("items/{item}/params/font")))?;
-                for g in &deep_text_gpui::shape(&label).glyphs {
+                for g in &deep_shell::ui::label::shape(&label).glyphs {
                     let at = [origin[0] + f64::from(g.x), origin[1] + f64::from(g.y)];
                     glyph_edges(&g.font, g.id, (g.size, g.turn), at, &mut out);
                 }

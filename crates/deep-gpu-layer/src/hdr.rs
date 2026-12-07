@@ -170,10 +170,10 @@ pub fn surface_json(out: &str, hdr: Option<&[u8]>, sdr: &[u8]) -> Result<Value, 
     Ok(match hdr {
         Some(f16) => {
             json!({"format": "rgba16float", "color_space": "extended_linear_srgb", "edr": true,
-            "file": crate::view3d::write_named(out, f16, "bin")?})
+            "file": crate::view3d_reply::write_named(out, f16, "bin")?})
         }
         None => json!({"format": "bgra8unorm", "color_space": "srgb", "edr": false,
-            "file": crate::view3d::write_named(out, sdr, "bin")?}),
+            "file": crate::view3d_reply::write_named(out, sdr, "bin")?}),
     })
 }
 
@@ -198,7 +198,7 @@ fn decode(c: u8) -> f32 {
 /// f32 RGBA: GPUI's layer (`window`, 8-bit sRGB RGBA, premultiplied) over the HDR surface's
 /// layer beneath it at the view's place, or with the planted stack the HDR layer above GPUI's.
 pub fn composite(
-    window: &deep_pixels::RgbaImage,
+    window: &image::RgbaImage,
     hdr: Option<(&[u8], [u32; 2], [u32; 2])>,
     planted: Option<Planted>,
 ) -> Vec<u8> {

@@ -229,7 +229,9 @@ impl Hub<'_> {
             );
         }
         let scene = self.sourced(&form).into_owned();
-        let run = Run::new(None).ok_or_else(|| json!({"ok": false, "code": "physics_refused"}))?;
+        let run = Run::new(None)
+            .ok_or_else(|| json!({"ok": false, "code": "physics_refused"}))?
+            .planting(self.physics_planted());
         let mut worlds = Vec::new();
         for id in scene
             .get("worlds")
@@ -527,7 +529,9 @@ impl Hub<'_> {
         };
         let view = crate::frames::session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
-        crate::query::values(&self.sched, session, paths)
+        let planted = self.scenario.module_planted.as_deref();
+        let shown = &mut self.shown_before.entry(doc.to_string()).or_default().rows;
+        crate::query::values(&self.sched, session, paths, planted, shown)
     }
 }
 

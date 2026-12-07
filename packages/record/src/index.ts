@@ -10,7 +10,7 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import Database from 'better-sqlite3';
 import { isRecord as isObj, canonicalize, listSchemas, registry, sha256Hex } from '@deepbuild/contracts';
 import type { JsonValue, Registry, SchemaEntry } from '@deepbuild/contracts';
-import { scrubText } from '@deepbuild/evidence';
+import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import type { EvidenceStore, Writer as EvidenceWriter } from '@deepbuild/evidence';
 import { findMessages, foldText, holdsWords, indexTerms, queryWords, refreshIndex, spaceless, touched, type FoundMessage } from './archive.js';
 import { CHECKED, copyLines, copyParts, loadLearned, parseClaimLine, PERSONAL_READER, readEvidence, replayCheck, resolveHandle, ROLLERS, placingTranscript, YOURS, sessionTranscript, startSlice, toRollBack, dependsOn, type ClaimLine, type Entry as Resolved, type LearnedChange, type LearnedLoad, type Message, Placing, type SliceEntry, type TranscriptReader, Transcripts, type Turn } from './learned.js';
@@ -574,6 +574,7 @@ class SqliteRecord implements RecordStore {
     const field = TEXT_FIELD[kind];
     if (field && isObj(data)) {
       if (this.options.contentFree) data[field] = BLANK[field] ?? null;
+      else if (!helperBuilt()) { if (typeof data[field] === 'string' && data[field]) data[field] = UNSCRUBBED; }
       else if (typeof data[field] === 'string') {
         const scrubbed = scrubText(data[field], connection.run);
         data[field] = cut(scrubbed, CUT);
@@ -775,10 +776,12 @@ class SqliteRecord implements RecordStore {
     const fulls = this.takeFulls();
     try {
       this.commitFulls(fulls);
-      await Promise.all(this.batches(queued).map((batch) => {
-        // A batch may hold several sessions' events, so it waits as an event of no session does.
+      await Promise.all(this.batches(queued).flatMap((batch) => {
+        // A batch may hold several sessions' events, so it waits as an event of no session does; a read never waits for one held behind another commit (#2539).
         const me = this.arrive(null, () => this.resumes(batch.map((p) => p.prepared)), new Set(batch.map((p) => p.prepared.session)));
-        return this.commitPending(batch, false, me);
+        const behind = this.earlier(me) !== undefined;
+        const committed = this.commitPending(batch, false, me);
+        return behind ? [] : [committed];
       }));
     } finally {
       this.flushing--;
@@ -1337,6 +1340,18 @@ function syncFolder(dir: string): void {
 
 /** A backup made ready to put in place of the record: `put` swaps it in, `discard` drops it and leaves the record. */
 export interface PreparedRestore { generation: number; put(): void; discard(): void }
+
+export function newerSchema(path: string): number | undefined {
+  if (!existsSync(path)) return undefined;
+  const db = openReadOnly(path);
+  try {
+    const hasMeta = db.prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'meta'").get() !== undefined;
+    const schema = hasMeta ? Number((db.prepare("SELECT value FROM meta WHERE key = 'schema'").get() as { value: string } | undefined)?.value ?? SCHEMA_VERSION) : SCHEMA_VERSION;
+    return schema > SCHEMA_VERSION ? schema : undefined;
+  } finally {
+    db.close();
+  }
+}
 
 export type RestoreLoss = { kind: 'none' } | { kind: 'later'; events: number; newest?: number } | { kind: 'earlier' } | { kind: 'other'; events: number };
 type Last = { id: string; log_pos: number } | undefined;

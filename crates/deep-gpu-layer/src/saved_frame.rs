@@ -12,7 +12,7 @@ use deep_text::{Atlas, Shaper, MAX_DEVICE_SIZE, PAGE, PHASES};
 use serde_json::{json, Value};
 
 use crate::live::pair;
-use crate::view3d::{png, write_named};
+use crate::view3d_reply::{png, write_named};
 use crate::{parity, refused, App};
 
 const DRAWS: &str = "draws.json";
@@ -119,7 +119,7 @@ fn evaluate(app: &App, call: &Value) -> Result<([u32; 2], Vec<Arc<Drawn>>), Valu
     if !names_ground {
         palette.entry("ground".into()).or_insert([0, 0, 0]);
     }
-    let ty = crate::marks2d::drawn_type(app, &call["look"], doc)?;
+    let ty = crate::marks2d_call::drawn_type(app, &call["look"], doc)?;
     let frame = scene::frame_planted(
         doc,
         &items,

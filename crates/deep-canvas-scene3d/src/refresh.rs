@@ -64,7 +64,8 @@ fn solid(d: &mut Solid, s: &Solid) {
     d.id.clone_from(id);
     (d.shape, d.model, d.color, d.stroke) = (*shape, *model, *color, *stroke);
     d.mesh.clone_from(mesh);
-    (d.cast_shadow, d.receive_shadow, d.material) = (*cast_shadow, *receive_shadow, *material);
+    (d.cast_shadow, d.receive_shadow) = (*cast_shadow, *receive_shadow);
+    d.material.clone_from(material);
     (d.sort_bias, d.alpha, d.emission) = (*sort_bias, *alpha, *emission);
     d.maps.clone_from(maps);
     d.lod.clone_from(lod);
@@ -152,10 +153,15 @@ fn image(d: &mut Image, s: &Image) {
         facing,
         axes,
         fog,
+        tint,
+        offset,
+        pick,
+        mask,
     } = s;
     d.id.clone_from(id);
     d.asset.clone_from(asset);
     (d.pos, d.size, d.world, d.axes, d.fog) = (*pos, *size, *world, *axes, *fog);
+    (d.tint, d.offset, d.pick, d.mask) = (*tint, *offset, *pick, *mask);
     d.facing.clone_from(facing);
 }
 
@@ -272,14 +278,18 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
         read_foam: _,
         read_normal: _,
         probes,
+        grids,
         tints,
         covers,
         volumes,
+        media,
         stroked,
         pictures,
         projected,
         views: _,
         sources: _,
+        spare: _,
+        units: _,
     } = src;
     (dst.ground, dst.crop, dst.fragments) = (*ground, *crop, *fragments);
     same(&mut dst.sun, sun);
@@ -305,9 +315,11 @@ pub(crate) fn shared(dst: &mut Scene, src: &Scene) {
     dst.exposure = *exposure;
     dst.water.clone_from(water);
     same(&mut dst.probes, probes);
+    same(&mut dst.grids, grids);
     same(&mut dst.tints, tints);
     same(&mut dst.covers, covers);
     same(&mut dst.volumes, volumes);
+    same(&mut dst.media, media);
     same(&mut dst.stroked, stroked);
     same(&mut dst.pictures, pictures);
     same(&mut dst.projected, projected);

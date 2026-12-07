@@ -5,25 +5,21 @@
 // reader` line; exit 1 on a finding. `--root <dir>` checks the app's source under another checkout.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { lintRoot } from './lint-root.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const READER = `${SOURCE}/record.rs`;
 /** The stream and the reads: the hub methods the record reader calls, and the App API's other reads. */
 const METHODS = ['stream.subscribe', 'events.read', 'inbox.read', 'sessions.read', 'changes.read', 'evidence.read', 'numbers.read'];
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED record reader: --root takes a folder\n  Fix: node scripts/record-reader-guard.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('record reader', 'record-reader-guard');
 
 const files = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? files(path) : name.endsWith('.rs') ? [path] : [];
 });
 
+needs(SOURCE);
 const findings = [];
 for (const file of files(join(root, SOURCE))) {
   const path = relative(root, file).replaceAll('\\', '/');

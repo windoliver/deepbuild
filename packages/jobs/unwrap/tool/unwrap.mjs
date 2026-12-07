@@ -1,6 +1,8 @@
+import { writePlaced } from './glb.mjs';
 import { chartsOf, cross, dot, excludedFaces, faceNormals, length, placed, readMesh, Refused, sub } from './mesh.mjs';
 
 const PLANT = process.env.DEEP_1911_PLANT;
+const FLOAT_SLACK = 1 / 64;
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 const scale = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
 const unit = (a) => scale(a, 1 / length(a));
@@ -57,14 +59,14 @@ function flatten(chart, mesh, world, normals, params) {
   return points.map(([x, y]) => [x - box.lo[0], y - box.lo[1]]);
 }
 
-function pack(charts, padding) {
+function pack(charts, padding, margin) {
   const order = charts.map((_, i) => i).sort((a, b) => charts[b].h - charts[a].h || a - b);
   const area = charts.reduce((s, c) => s + (c.w + padding) * (c.h + padding), 0);
   const width = Math.max(Math.sqrt(area), ...charts.map((c) => c.w));
-  let x = 0, y = 0, row = 0;
+  let x = margin, y = margin, row = 0;
   for (const i of order) {
     const c = charts[i];
-    if (x > 0 && x + c.w > width) { x = 0; y += row + padding; row = 0; }
+    if (x > margin && x + c.w > width) { x = margin; y += row + padding; row = 0; }
     c.at = [x, y];
     x += c.w + padding;
     row = Math.max(row, c.h);
@@ -121,7 +123,7 @@ export function unwrap(params, bytes) {
     const world = placed(mesh, item);
     const normals = faceNormals(mesh.faces, world);
     const excluded = excludedFaces(normals);
-    const chart = chartsOf(mesh, normals, excluded, params.by_material);
+    const chart = chartsOf(mesh, normals, excluded);
     const own = [];
     chart.forEach((c, f) => {
       if (c < 0) return;
@@ -146,37 +148,35 @@ export function unwrap(params, bytes) {
     }
   }
   plant(charts, mesh);
-  pack(charts.filter((c) => !c.shared), PLANT === 'charts-touch' ? 0 : params.padding);
+  pack(charts.filter((c) => !c.shared), (PLANT === 'charts-touch' ? 0 : params.padding) + FLOAT_SLACK, params.padding / 2);
   if (PLANT === 'overlap-and-flip' && charts.length > 1) charts[1].at = charts[0].at;
   for (const c of charts) if (c.shared) c.at = c.shared.at;
-  const out = { positions: [], uv1: [], source: [], faces: [], items: mesh.items };
-  const attributes = ['normals', 'uv0', 'joints', 'weights'].filter((n) => mesh[n]);
-  for (const n of attributes) out[n] = [];
   const res = params.resolution;
-  const made = new Map();
-  const vertex = (key, i, uv) => {
-    if (!made.has(key)) {
-      made.set(key, out.source.length);
-      out.source.push(i);
-      out.positions.push(mesh.positions[i]);
-      for (const n of attributes) out[n].push(mesh[n][i]);
-      out.uv1.push(uv);
-    }
-    return made.get(key);
-  };
+  const groups = mesh.items.map(() => mesh.primitives.map(() => ({ source: [], uv1: [], faces: [] })));
   const excluded = [];
   perItem.forEach(({ item, chart, excluded: none }, k) => {
+    const made = new Map();
     mesh.faces.forEach((f, face) => {
+      const q = mesh.primitiveOfFace[face];
+      const group = groups[k][q];
+      const vertex = (key, i, uv) => {
+        if (!made.has(key)) {
+          made.set(key, group.source.length);
+          group.source.push(i - mesh.offsets[q]);
+          group.uv1.push(uv);
+        }
+        return made.get(key);
+      };
       if (none[face]) {
         if (k === 0) excluded.push(face);
         if (PLANT === 'drops-degenerate') return;
-        out.faces.push(f.map((i) => vertex(`${item.id} x ${i}`, i, [0, 0])));
+        group.faces.push(f.map((i) => vertex(`${item.id} x ${i}`, i, [0, 0])));
         return;
       }
       const c = charts[chart[face]];
       const from = c.shared ?? c;
       from.at_vertex ??= new Map(from.vertices.map((i, n) => [i, n]));
-      out.faces.push(f.map((i) => {
+      group.faces.push(f.map((i) => {
         const [x, y] = from.points[from.at_vertex.get(i)];
         return vertex(`${chart[face]} ${i}`, i, [(from.at[0] + x) / res, (from.at[1] + y) / res]);
       }));
@@ -184,12 +184,12 @@ export function unwrap(params, bytes) {
   });
   const extent = Math.max(0, ...charts.map((c) => Math.max(c.at[0] + c.w, c.at[1] + c.h)));
   const receipt = {
-    faces_in: faces, faces_out: out.faces.length, items: mesh.items.length,
+    faces_in: faces, faces_out: groups.flat().reduce((n, g) => n + g.faces.length, 0), items: mesh.items.length,
     charts: charts.map((c, chart) => ({ chart, item: c.item, faces: c.faces, density: c.density })),
     excluded: PLANT === 'drops-degenerate' ? [] : excluded,
     resolution: res, padding: params.padding, texel_density: params.texel_density, extent_px: extent,
   };
-  return { mesh: Buffer.from(`${json(out)}\n`), receipt: Buffer.from(`${json(receipt)}\n`) };
+  return { mesh: writePlaced(mesh.glb.json, mesh.items, mesh.primitives, groups), receipt: Buffer.from(`${json(receipt)}\n`) };
 }
 
 const chunks = [];

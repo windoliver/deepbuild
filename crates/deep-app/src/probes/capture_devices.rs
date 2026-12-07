@@ -6,7 +6,7 @@ use std::{path::PathBuf, time::Duration};
 use deep_app::capture::{Indicator, MAX_SECONDS};
 use deep_app::devices::{host_now, permission, Capture, Kind};
 use deep_app::trusted_input::{hid_shortcut_down, main_thread};
-use gpui_kit::*;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 const TICK: Duration = Duration::from_millis(4);

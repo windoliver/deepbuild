@@ -195,7 +195,7 @@ export async function doctorItems(env: NodeJS.ProcessEnv, options: { prompt: boo
   const file = claudeSettings();
   const settings = readJson(file);
   const record = installed(root);
-  items.push(...hookItems(env, options.cwd).filter((i) => i.agent === 'claude-code'));
+  items.push(...hookItems(env, options.cwd).filter((i) => !i.item.startsWith('codex.')));
   if (record) for (const order of hookOrders(settings, commands(record))) add('claude.hook_order', 'claude-code', 'healthy', 'ok', order, 'Nothing to do: Claude Code starts a hook\'s entries together, so none waits on another; this is the order it reads them in.');
   items.push(...relationItems());
   items.push(...deprecatedItems(root));
@@ -331,7 +331,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   else {
     // The planted wrong program takes setup's record as the installation and never reads your settings file.
     const missing = plant() === 'doctor-misses-hooks' ? [] : Object.entries(record.hooks).filter(([event, groups]) => groups.some((g) => (g.hooks as Obj[]).some((h) => !present(event, String(h.command))))).map(([event]) => event);
-    const gone = cantRun.filter((u) => u.agent === 'claude-code');
+    const gone = cantRun.filter((u) => u.file === file);
     if (missing.length) add('claude.hooks', 'claude-code', 'hooks_missing', 'fail', `DeepBuild's ${missing.join(', ')} hook entr${missing.length === 1 ? 'y is' : 'ies are'} missing from ${file}, so those hooks don't reach the hub`, 'Run `deep setup`, which writes them back beside yours.');
     else if (gone.length) for (const u of gone) add('claude.hooks', 'claude-code', 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     else add('claude.hooks', 'claude-code', 'healthy', 'ok', `DeepBuild's entries for ${Object.keys(record.hooks).join(', ')} are in ${file}`, 'Nothing to do.');
@@ -341,7 +341,7 @@ export function hookItems(env: NodeJS.ProcessEnv, cwd: string): Item[] {
   if (hooksDisabled(root)) add('codex.hooks_enabled', agent, 'hooks_disabled', 'fail', `${join(recordedHome(root), 'config.toml')} has hooks = false under [features], so DeepBuild's hooks won't run there; setup never flips your setting`, 'Take hooks = false out of [features] if you want DeepBuild to hear Codex sessions.');
   if (installedCodex(root)) {
     const changed = modified(root);
-    const gone = unrunnable(root).filter((u) => u.agent === 'codex');
+    const gone = unrunnable(root).filter((u) => u.file === join(recordedHome(root), 'hooks.json'));
     for (const text of changed) add('codex.hooks', agent, 'hooks_modified', 'fail', text, `Put the entry back as ${root}/codex-hooks.json has it, then approve it once in /hooks if Codex asks.`);
     for (const u of changed.length ? [] : gone) add('codex.hooks', agent, 'hook_program_missing', 'fail', `${describe(u)}, so those hooks can't run`, 'Run `deep setup`, which builds deep-hook and points the entries at it.');
     if (!changed.length && !gone.length) add('codex.hooks', agent, 'healthy', 'ok', `DeepBuild's entries are in ${join(recordedHome(root), 'hooks.json')} as setup wrote them`, 'Nothing to do.');

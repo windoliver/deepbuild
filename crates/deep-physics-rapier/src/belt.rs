@@ -27,22 +27,41 @@ pub(crate) struct Belts {
     pub twin: Twin,
     /// The world's up, which the planted level belt flattens its direction against.
     pub up: Vector,
+    pub slip: f32,
+    pub ended: Option<Vec<(ColliderHandle, ColliderHandle, bool)>>,
 }
 
 /// `c` as a belt carrying at `speed` m/s; under the planted wrapper without the hook, `c` as it
 /// is. #2317: `anew`, `c` under the hook whatever its speed, so no pair it is in keeps its points.
-pub(crate) fn carrying(c: ColliderBuilder, speed: f64, anew: bool, twin: Twin) -> ColliderBuilder {
+pub(crate) fn carrying(
+    c: ColliderBuilder,
+    (speed, still): (f64, Option<f64>),
+    anew: bool,
+    twin: Twin,
+) -> ColliderBuilder {
     let speed = speed as f32;
     let belt = speed != 0.0 && twin != Twin::BeltWithoutHook;
-    if !belt && !anew {
+    if !belt && !anew && still.is_none() {
         return c;
     }
     let c = c.active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
-    if belt {
-        c.user_data(u128::from(speed.to_bits()))
-    } else {
-        c
+    let held = still.map_or(0, |s| u128::from((s as f32).to_bits()) << 32);
+    let carried = if belt { u128::from(speed.to_bits()) } else { 0 };
+    match held | carried {
+        0 => c,
+        data => c.user_data(data),
     }
+}
+
+fn still(co: &Collider) -> Option<f32> {
+    let s = f32::from_bits((co.user_data >> 32) as u32);
+    (s != 0.0).then_some(s)
+}
+
+pub(crate) fn held(w: &World, b: &Body) -> bool {
+    let sets = |m: &String| w.contact_materials.get(m).and_then(|c| c.friction_static);
+    let mut materials = b.shapes.iter().filter_map(|u| u.material.as_ref());
+    materials.any(|m| sets(m).is_some())
 }
 
 /// #2317: whether body `id` of `w` turns what rests on it: a kinematic body, or a dynamic one a
@@ -87,7 +106,7 @@ pub(crate) fn fitted(w: &World, id: &str, twin: Twin) -> u128 {
     let b: &Body = &w.bodies[id];
     let thin = deep_canvas_physics::small::unit_extent(w, b);
     let share = f64::from(IntegrationParameters::default().normalized_contact_recycle_distance);
-    let kept = twin == Twin::Small(Small::ReuseKept) || turns(w, id, twin);
+    let kept = twin == Twin::Small(Small::ReuseKept) || turns(w, id, twin) || held(w, b);
     match thin.filter(|_| !kept) {
         Some(t) => packed((share * t) as f32, crate::v3(b.pose.pos)),
         None => 0,
@@ -100,8 +119,7 @@ pub(crate) fn fitted(w: &World, id: &str, twin: Twin) -> u128 {
 pub(crate) fn hook(
     world: &mut PhysicsWorld,
     bodies: &[(String, RigidBodyHandle)],
-    twin: Twin,
-    up: Vector,
+    (twin, up, slip): (Twin, Vector, f32),
 ) -> Belts {
     for (_, h) in bodies {
         let rb = &world.bodies[*h];
@@ -127,7 +145,67 @@ pub(crate) fn hook(
             world.bodies[*h].user_data = packed(length, at);
         }
     }
-    Belts { twin, up }
+    Belts {
+        twin,
+        up,
+        slip,
+        ended: None,
+    }
+}
+
+fn slipping(
+    bodies: &RigidBodySet,
+    (b1, b2): (Option<RigidBodyHandle>, Option<RigidBodyHandle>),
+    contacts: &[SolverContact],
+    normal: Vector,
+) -> f32 {
+    let at = |b: Option<RigidBodyHandle>, p: Vector| {
+        b.and_then(|h| bodies.get(h))
+            .map_or(Vector::ZERO, |rb| rb.velocity_at_point(p))
+    };
+    let each = contacts.iter().map(|k| {
+        let v = at(b2, k.anchor2) - at(b1, k.anchor1);
+        (v - normal * v.dot(normal)).length()
+    });
+    each.fold(0.0, f32::max)
+}
+
+fn held_by(c1: &Collider, c2: &Collider) -> Option<f32> {
+    if still(c1).is_none() && still(c2).is_none() {
+        return None;
+    }
+    let side = |c: &Collider| still(c).unwrap_or(c.friction());
+    let rules = (c1.friction_combine_rule(), c2.friction_combine_rule());
+    Some(CoefficientCombineRule::combine(
+        side(c1),
+        side(c2),
+        rules.0,
+        rules.1,
+    ))
+}
+
+pub(crate) fn ended(
+    world: &PhysicsWorld,
+    slip: f32,
+) -> Vec<(ColliderHandle, ColliderHandle, bool)> {
+    let velocity = |c: ColliderHandle| {
+        let body = world.colliders[c]
+            .parent()
+            .and_then(|h| world.bodies.get(h));
+        body.map_or(Vector::ZERO, |b| b.linvel())
+    };
+    let pairs = world.narrow_phase.contact_pairs();
+    let hooked = pairs.filter(|p| {
+        held_by(&world.colliders[p.collider1], &world.colliders[p.collider2]).is_some()
+    });
+    let each = hooked.flat_map(|p| {
+        let v = velocity(p.collider2) - velocity(p.collider1);
+        let normals = p.manifolds().iter().map(|m| m.data.normal);
+        let slips: Vec<f32> = normals.map(|n| (v - n * v.dot(n)).length()).collect();
+        let slow = slips.iter().all(|s| *s < slip);
+        (!slips.is_empty()).then_some((p.collider1, p.collider2, slow))
+    });
+    each.collect()
 }
 
 impl PhysicsHooks for Belts {
@@ -147,9 +225,27 @@ impl PhysicsHooks for Belts {
         // The solver holds the second side's velocity past the first's to this at each contact,
         // taking its part in the contact's plane.
         let carried = surface(c.collider1) - surface(c.collider2);
+        let held = held_by(&c.colliders[c.collider1], &c.colliders[c.collider2]);
+        let slow = held.and_then(|_| {
+            let m = c.rigid()?;
+            let ends = (c.rigid_body1, c.rigid_body2);
+            let fresh = slipping(c.bodies, ends, &m.solver_contacts[..], *m.normal) < self.slip;
+            Some(match (&self.ended, self.twin) {
+                (Some(ended), _) => ended
+                    .iter()
+                    .find(|(a, b, _)| (*a, *b) == (c.collider1, c.collider2))
+                    .map_or(fresh, |e| e.2),
+                (None, Twin::SlidingHeldByStatic) => true,
+                (None, Twin::RestingHeldByKinetic) => false,
+                (None, _) => fresh,
+            })
+        });
         if let Some(m) = c.rigid_mut() {
             for p in m.solver_contacts.iter_mut() {
                 p.tangent_velocity = carried;
+            }
+            if let (Some(s), Some(true)) = (held, slow) {
+                *m.friction = s;
             }
         }
     }

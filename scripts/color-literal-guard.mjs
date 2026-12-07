@@ -18,6 +18,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lintRoot } from './lint-root.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 const PANELS = 'crates/deep-app/panels';
@@ -100,24 +101,21 @@ function role(ROLES, text) {
   return ROLES.reduce((best, r) => (d(r) < d(best) ? r : best))[0];
 }
 
-/** The files under `dir` whose names end with `ext`; none when there's no `dir`. */
-const files = (dir, ext) => (existsSync(dir) ? readdirSync(dir) : []).flatMap((name) => {
+const files = (dir, ext) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
   return statSync(path).isDirectory() ? files(path, ext) : name.endsWith(ext) ? [path] : [];
 });
 
 function main() {
-  const at = process.argv.indexOf('--root');
-  if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-    console.log('BLOCKED color literal: --root takes a folder\n  Fix: node scripts/color-literal-guard.mjs [--root <checkout>]');
-    process.exit(2);
-  }
-  const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+  const { root, needs, some } = lintRoot('color literal', 'color-literal-guard');
+  needs(SOURCE, PANELS);
+  const rust = some(files(join(root, SOURCE), '.rs'), `Rust file under ${SOURCE}`);
+  const panels = some(files(join(root, PANELS), '.js'), `.js file under ${PANELS}`);
   const ROLES = roles(root);
   const today = new Date().toISOString().slice(0, 10);
   const findings = [];
   const sizes = [];
-  for (const file of files(join(root, SOURCE), '.rs')) {
+  for (const file of rust) {
     const path = relative(root, file).replaceAll('\\', '/');
     readFileSync(file, 'utf8').split('\n').forEach((text, i) => {
       if (/^\s*\/\//.test(text)) return;
@@ -129,7 +127,7 @@ function main() {
       sizes.push(`FAIL size literal: ${path}:${i + 1}: \`${size}\` names a size${why}; ${SIZE_HOW}`);
     });
   }
-  for (const file of [...files(join(root, SOURCE), '.rs'), ...files(join(root, PANELS), '.js')]) {
+  for (const file of [...rust, ...panels]) {
     const path = relative(root, file).replaceAll('\\', '/');
     readFileSync(file, 'utf8').split('\n').forEach((text, i) => {
       if (/^\s*\/\//.test(text)) return;
@@ -145,9 +143,9 @@ function main() {
     });
   }
   for (const line of findings) console.log(line);
-  if (!findings.length) console.log(`PASS color literal: ${SOURCE} and ${PANELS} read every color from the look's roles`);
+  if (!findings.length) console.log(`PASS color literal: ${SOURCE} and ${PANELS} read every color from the look's roles, in ${rust.length + panels.length} files read`);
   for (const line of sizes) console.log(line);
-  if (!sizes.length) console.log(`PASS size literal: ${SOURCE} reads every size from the look's roles`);
+  if (!sizes.length) console.log(`PASS size literal: ${SOURCE} reads every size from the look's roles, in ${rust.length} files read`);
   process.exitCode = findings.length || sizes.length ? 1 : 0;
 }
 

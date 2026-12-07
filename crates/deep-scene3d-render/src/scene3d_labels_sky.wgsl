@@ -76,6 +76,7 @@ struct TextOut {
     // Where the fragment is in the world, and whether the sky's fog applies to it (#1992).
     @location(5) world: vec3<f32>,
     @location(6) @interpolate(flat) fog: u32,
+    @location(7) @interpolate(flat) mask: u32,
 };
 
 // A glyph whose color the label pass draws after the upscale (#1174): here it writes only the
@@ -104,6 +105,7 @@ fn text_vs(
     out.page = (flags >> 3u) & 31u;
     out.later = flags & LATER;
     out.fog = flags & FOG;
+    out.mask = flags >> 10u;
     out.world = p.xyz;
     let c = frame.clip * vec4<f32>(p.xyz, 1.0);
     if c.w <= 0.0 {
@@ -154,14 +156,18 @@ fn text_fs(in: TextOut) -> Targets {
 @fragment
 fn image_fs(in: TextOut) -> Targets {
     let t = textureSample(mark_image, atlas_sampler, in.uv);
-    if t.a <= 0.002 {
+    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask) {
         discard;
     }
-    var c = t.rgb;
+    let whole_quad_pick = in.page != 0u;
+    if t.a <= 0.002 && !whole_quad_pick {
+        discard;
+    }
+    var c = t.rgb * paint(in.color);
     if in.fog != 0u {
         c = fogged(c, in.world);
     }
-    return targets(vec4<f32>(c * t.a, t.a), select(0u, in.pick, t.a >= 0.5));
+    return targets(vec4<f32>(c * t.a, t.a), select(0u, in.pick, t.a >= 0.5 || whole_quad_pick));
 }
 
 // ---- the sky (#422): drawn first, behind everything, and what fog mixes toward
@@ -217,9 +223,61 @@ fn sky_fields(d: vec3<f32>) -> vec3<f32> {
 // What the background shows along `d` from the eye: the environment (on its ground when it has
 // one, at its blur) or the sky's own fields, at the background's own intensity, which scales
 // nothing the environment lights (#1992).
+const AIR_SKY: vec2<f32> = vec2<f32>(192.0, 104.0);
+const AIR_SLICE: vec2<f32> = vec2<f32>(32.0, 32.0);
+const AIR_SLICES: f32 = 16.0;
+
+fn air_texel(x: i32, y: i32) -> vec4<f32> {
+    return textureLoad(air, vec2<i32>(x, y), 0, 0);
+}
+
+fn air_sky(d: vec3<f32>) -> vec3<f32> {
+    let lat = asin(clamp(d.y, -1.0, 1.0)) / (0.5 * 3.14159265);
+    let v = 0.5 * (sign(lat) * sqrt(abs(lat)) + 1.0);
+    let turn = (atan2(d.x, -d.z) - env.air.x) / (2.0 * 3.14159265) + 0.5;
+    let x = fract(turn) * AIR_SKY.x - 0.5;
+    let x0 = floor(x);
+    let y = clamp(v * AIR_SKY.y - 0.5, 0.0, AIR_SKY.y - 1.0);
+    let y0 = floor(y);
+    let f = vec2<f32>(x - x0, y - y0);
+    let i0 = i32((x0 + AIR_SKY.x) % AIR_SKY.x);
+    let i1 = i32((x0 + 1.0 + AIR_SKY.x) % AIR_SKY.x);
+    let j0 = i32(y0);
+    let j1 = min(j0 + 1, i32(AIR_SKY.y) - 1);
+    let a = mix(air_texel(i0, j0).rgb, air_texel(i1, j0).rgb, f.x);
+    let b = mix(air_texel(i0, j1).rgb, air_texel(i1, j1).rgb, f.x);
+    return mix(a, b, f.y);
+}
+
+fn air_slice(k: i32, uv: vec2<f32>) -> vec4<f32> {
+    let p = clamp(uv * AIR_SLICE - 0.5, vec2<f32>(0.0), AIR_SLICE - 1.0);
+    let p0 = floor(p);
+    let f = p - p0;
+    let x0 = k * i32(AIR_SLICE.x) + i32(p0.x);
+    let x1 = k * i32(AIR_SLICE.x) + min(i32(p0.x) + 1, i32(AIR_SLICE.x) - 1);
+    let y0 = i32(AIR_SKY.y) + i32(p0.y);
+    let y1 = i32(AIR_SKY.y) + min(i32(p0.y) + 1, i32(AIR_SLICE.y) - 1);
+    let a = mix(air_texel(x0, y0), air_texel(x1, y0), f.x);
+    let b = mix(air_texel(x0, y1), air_texel(x1, y1), f.x);
+    return mix(a, b, f.y);
+}
+
+fn air_volume(uv: vec2<f32>, w: f32) -> vec4<f32> {
+    let z = clamp(w * AIR_SLICES - 0.5, 0.0, AIR_SLICES - 1.0);
+    let k = i32(floor(z));
+    let next = min(k + 1, i32(AIR_SLICES) - 1);
+    return mix(air_slice(k, uv), air_slice(next, uv), z - floor(z));
+}
+
 fn background(d: vec3<f32>) -> vec3<f32> {
     if env.bg.x < 0.5 {
         return sky_fields(d) * env.range.z;
+    }
+    if env.bg.x > 1.5 && env.sun.w <= 1.0 && dot(d, env.sun.xyz) >= env.sun.w {
+        return env.sun_color.rgb * env.range.z;
+    }
+    if env.bg.x > 1.5 && env.air.z > 0.5 {
+        return air_sky(d) * env.air_light.rgb * env.range.z;
     }
     var dir = d;
     if env.bg.w > 0.0 {
@@ -235,8 +293,9 @@ fn background(d: vec3<f32>) -> vec3<f32> {
     }
     if env.bg.y > 0.0 {
         let e = env_dir(dir);
-        let a = textureSampleLevel(env_bg, env_sampler, e, 0.0).rgb;
-        let b = textureSampleLevel(env_bg_to, env_sampler, e, 0.0).rgb;
+        let k = floor(env.bg.y * env.k.y);
+        let a = textureSampleLevel(env_cube, env_sampler, e, 2, k).rgb;
+        let b = textureSampleLevel(env_cube, env_sampler, e, 3, k).rgb;
         return select(a, mix(a, b, env.m.x), env.m.x > 0.0) * env.k.z * env.range.z;
     }
     return env_radiance(dir, 0.0) * env.k.z * env.range.z;
@@ -244,7 +303,12 @@ fn background(d: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn sky_fs(@builtin(position) pos: vec4<f32>) -> Targets {
-    return targets(vec4<f32>(drowned_far(view_ray(pos.xy)), 1.0), 0u);
+    var c = drowned_far(view_ray(pos.xy));
+    if froxels_on() {
+        let f = froxel_far(pos.xy);
+        c = c * f.a + f.rgb;
+    }
+    return targets(vec4<f32>(c, 1.0), 0u);
 }
 
 // ---- puffs (#422; Puff `puff@1`): soft cloud sprites, back to front after the solids

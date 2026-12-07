@@ -2,8 +2,8 @@
 
 use std::time::Duration;
 
-use gpui_kit::base::ObservedElement;
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::ObservedElement;
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use crate::address::Address;
 use crate::chrome::{sizes, Typed as _};
@@ -89,7 +89,7 @@ pub(crate) fn marked(
     let words = div().flex_1().min_w_0().truncate();
     // #1458's planted row draws in the canvas's face, not the chrome's.
     let words = if crate::plain::planted("row-label-canvas-face") {
-        words.font_family(deep_text_gpui::Role::Body.family())
+        words.font_family(deep_shell::ui::label::Role::Body.family())
     } else {
         words
     };
@@ -270,22 +270,20 @@ fn drawn_width(window: &Window, text: &str, weight: FontWeight) -> Pixels {
         return px(0.);
     }
     let s = sizes();
-    let run = TextRun {
-        len: text.len(),
-        font: Font {
-            weight,
-            features: FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)])),
-            ..font(s.face.clone())
-        },
-        color: Hsla::default(),
-        background_color: None,
-        underline: None,
-        strikethrough: None,
+    let style = TextStyle {
+        font_family: Some(s.face.to_string()),
+        font_size: Some(s.body.size.into()),
+        font_weight: Some(weight),
+        font_features: Some(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 1)]))),
+        ..TextStyle::default()
     };
-    window
-        .text_system()
-        .shape_line(text.to_owned().into(), s.body.size, &[run], None)
-        .width
+    let run = TextBlock {
+        text,
+        style: &style,
+        width: None,
+        rem: window.rem_size(),
+    };
+    px(window.text_system().shape(&run).width)
 }
 
 /// How far a working mark has turned at each step, in quarter turns: it turns one step for each event its session's
@@ -1057,8 +1055,8 @@ fn mark_name(ask: bool, value: &str, entry: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{
+    use deep_shell::ui::test::TestWindowExt as _;
+    use deep_shell::ui::{
         div, AppContext as _, IntoElement, ParentElement as _, Render, Styled as _, TestAppContext,
     };
 
@@ -1072,8 +1070,8 @@ mod tests {
     impl Render for ListWithTheHubDown {
         fn render(
             &mut self,
-            _: &mut gpui_kit::Window,
-            _: &mut gpui_kit::Context<Self>,
+            _: &mut deep_shell::ui::Window,
+            _: &mut deep_shell::ui::Context<Self>,
         ) -> impl IntoElement {
             let (s, now) = (sizes(), crate::views::now());
             let down = Empty::Unreachable {
@@ -1096,10 +1094,9 @@ mod tests {
         }
     }
 
-    #[gpui_kit::test]
-    fn the_hub_down_count_sits_apart_from_needs_you_and_ends_inside_the_list(
-        cx: &mut TestAppContext,
-    ) {
+    #[test]
+    fn the_hub_down_count_sits_apart_from_needs_you_and_ends_inside_the_list() {
+        let cx = &mut TestAppContext::single();
         let window = cx.add_window(|_, _| ListWithTheHubDown);
         let [row, title, count] = cx
             .update_window(window.into(), |_, window, cx| {

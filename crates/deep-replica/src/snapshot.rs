@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use gpui_kit::{base::test_support::snapshots, ElementId, Pixels, Role, Window};
+use deep_shell::ui::{snapshots::snapshots, ElementId, Pixels, Role, Window};
 use serde_json::{json, Value};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -256,7 +256,7 @@ fn describe(node: &Node, field: &str) -> String {
     }
 }
 
-/// `ListBoxOption` → `list_box_option`, as gpui-shell spells roles for scripts.
+/// `ListBoxOption` → `list_box_option`, as a panel script spells roles.
 pub fn snake_case(variant: &str) -> String {
     let mut out = String::with_capacity(variant.len() + 4);
     for (index, character) in variant.char_indices() {
@@ -557,7 +557,7 @@ mod tests {
     /// drawn around them, top to bottom, while a view of several elements, a panel, stays one group.
     #[test]
     fn a_view_of_one_element_goes_with_its_parents_other_children() {
-        let view = |n: u64| ElementId::View(gpui_kit::EntityId::from(n));
+        let view = |n: u64| ElementId::View(deep_shell::ui::EntityId::from(n));
         let at = |mut path: Vec<ElementId>, name: &'static str, y: i64| {
             path.push(ElementId::Name(name.into()));
             (path, leaf("label", name, [0, y, 10, 10]))

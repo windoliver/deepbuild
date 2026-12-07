@@ -4,6 +4,7 @@
 //! surface; `render` draws each cell of a sheet from its still through its treatment, with its
 //! cache key.
 
+use deep_fonts as _;
 use std::io::{self, BufRead, Write};
 
 use deep_canvas_sheet::{

@@ -88,7 +88,7 @@ fn picture(dir: &Path, name: &Value, of: &Value) -> Vec<u8> {
         .as_str()
         .unwrap_or_else(|| panic!("a captured frame: {of}"));
     let file = dir.join(format!("{name}.png"));
-    deep_pixels::open(&file)
+    image::open(&file)
         .expect("the frame's PNG")
         .to_rgba8()
         .into_raw()
@@ -139,8 +139,8 @@ fn a_size_written_against_the_frame_converts_at_the_documents_size_in_the_live_w
 fn a_paper_tooth_read_from_an_image_draws_in_the_live_window_as_film2d_draws_it() {
     let dir = folder("tooth-image");
     // A gray checkerboard of 8 px squares, as the look's tooth.
-    let board = deep_pixels::GrayImage::from_fn(64, 64, |x, y| {
-        deep_pixels::Luma([if (x / 8 + y / 8) % 2 == 0 { 40 } else { 230 }])
+    let board = image::GrayImage::from_fn(64, 64, |x, y| {
+        image::Luma([if (x / 8 + y / 8) % 2 == 0 { 40 } else { 230 }])
     });
     let file = dir.join("tooth.png");
     board.save(&file).expect("the tooth's image is written");

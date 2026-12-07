@@ -468,14 +468,30 @@ fn mix_loudness_issues(doc: &Value, input: &Value) -> Vec<(String, Raised)> {
         .collect()
 }
 
+fn line_of(row: &str) -> &'static str {
+    match row {
+        "r128" => "Broadcast loudness: -23 LUFS integrated within 0.2 LU, true peak at most -1 dBTP, and short-term at most -18 LUFS for a piece up to 120 s",
+        "streaming" => "Streaming loudness: -14 LUFS integrated within 1 LU, true peak at most -1 dBTP, or -2 dBTP for a master louder than -14 LUFS",
+        "podcast" => "Spoken-word loudness: -16 LUFS integrated within 1 LU and true peak at most -1 dBTP",
+        "none" => "No loudness target: the mix's readings are kept and bind no limit",
+        "netflix-en-adult" => "English subtitles: 42 characters a line on at most 2 lines, 20 a second, shown 5/6 s to 7 s, 2 frames apart, timed to cuts",
+        "netflix-zh-hans" => "Simplified Chinese subtitles: 16 characters a line on at most 2 lines, 9 a second, shown 5/6 s to 7 s, 2 frames apart, timed to cuts",
+        "netflix-ja" => "Japanese subtitles: 13 characters a line, half-width ones as half, on at most 2 lines, 4 a second, shown 0.5 s to 7 s, timed to cuts",
+        "netflix-ko" => "Korean subtitles: 16 characters a line, half-width ones as half, on at most 2 lines, 12 a second, shown 5/6 s to 7 s, timed to cuts",
+        _ => "",
+    }
+}
+
 pub fn register(r: &mut Registrar) {
     r.registry(loudness_registry());
     r.registry(caption_registry());
     for p in &delivery::PROFILES {
         r.entry(LOUDNESS, p.name, loudness_row(p), SINCE);
+        r.entry_described(line_of(p.name));
     }
     for p in &captions::PROFILES {
         r.entry(CAPTION, p.name, caption_row(p), SINCE);
+        r.entry_described(line_of(p.name));
     }
     r.check(
         MIX_LOUDNESS,

@@ -52,14 +52,21 @@ impl Run {
             vehicle: self.vehicle,
             centre: self.centre,
             declared_masses_only: self.declared_masses_only,
+            inertia_scale: self.inertia_scale,
             twin: self.twin,
+            falls: self.falls,
             test: self.test,
             kit_planted: self.kit_planted,
+            rates_quiet: self.rates_quiet,
             leave_ccd_off: self.leave_ccd_off,
             lint: self.lint,
             ccd_on_kinematic: self.ccd_on_kinematic,
             set_applies_both: self.set_applies_both,
+            rebuild_uses: self.rebuild_uses,
+            reads_twice: self.reads_twice,
             through: self.through,
+            module: self.module,
+            acceleration: self.acceleration,
             views: std::cell::RefCell::default(),
         }
     }
@@ -429,9 +436,14 @@ impl Session {
             .by_step
             .get(&self.at)
             .map_or(&[][..], Vec::as_slice);
-        self.b
-            .step(inputs, &Targets::default())
-            .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
+        motor::step(
+            &mut self.b,
+            &self.w,
+            motor::Motors::of(&self.w, self.run.falls),
+            inputs,
+            &Targets::default(),
+        )
+        .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.at += 1;
         let k = self.at;
         self.rows.insert(
@@ -517,7 +529,7 @@ fn prefix(record: &Value, w: &World, from: u64, drops_oldest: bool) -> Trace {
     // #2248: and each valued output's values after those states' steps.
     let mut values = BTreeMap::new();
     for (id, series) in record["values"].as_object().into_iter().flatten() {
-        let kept = series.as_array().into_iter().flatten().take(n);
+        let kept = series.as_array().into_iter().flatten().take(n + 1);
         let v = kept.map(|v| {
             v.as_array()
                 .into_iter()

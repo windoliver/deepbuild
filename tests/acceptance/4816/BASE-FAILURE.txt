@@ -1,0 +1,49 @@
+The suite at base a7d2b6384, run once on 2026-12-05 from 00:26:59 on this job's Mac (load average about 11 at the
+start, over 90 an hour before), with:
+
+  node node_modules/vitest/vitest.mjs run tests/acceptance/4816 --configLoader runner --no-file-parallelism
+
+Result: INCONCLUSIVE at the base. All 8 tests failed, and every one failed at the build step, not at an assertion
+about the base's behavior. Each file's beforeAll ran `sh scripts/lease cargo build --locked --bin deep-gpu --features
+test-meter`, which waited its 30 minutes (DEEP_LEASE_WAIT's default) for a throttle build grant and got none. The run
+took 5,401 s. An earlier build through the same lease, before the run, also got no grant in 30 minutes. The hour this
+job had for testing is spent, so the run wasn't repeated (AGENTS.md: Delivery).
+
+At the time of this run the helper reported only cargo's stderr, so the failure read "failed" with the lease's
+notice instead of the throttle's "no grant" line. After the run, helpers.ts was changed to read a lease with no grant
+as `BLOCKED: no build grant …`. Nothing else in the suite changed after this run.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4816-d1e789/agent-abcdc05304114bac4
+
+ ❯ tests/acceptance/4816/ac2-written-share.test.ts (3 tests | 3 failed) 1800239ms
+     × #4816.1b231bc5 forty colored columns drawn into a tenth of the frame read INCONCLUSIVE, naming 0.1 written under the declared 0.9
+     × #4816.1b231bc5 the same columns drawn over the whole frame read their result, PASS at 1 ms, with the guard passed
+     × #4816.1b231bc5 the planted counts_clear_as_written reads the tenth fixture's result and fails this criterion
+ ❯ tests/acceptance/4816/ac4-bench.test.ts (3 tests | 3 failed) 1800362ms
+     × #4816.97592023 given a scene of one color, the bench writes no term for scene3d's passes and names each refused
+     × #4816.97592023 the bench's shipped scenes pass the guard: both of scene3d's passes get measured terms and none is refused
+     × #4816.97592023 the planted writes_unguarded_terms writes the one-color scene's terms and fails this criterion
+ ❯ tests/acceptance/4816/ac1-flat-frame.test.ts (2 tests | 2 failed) 1800305ms
+     × #4816.45a7a30b a fixture whose timed frame is one color reads INCONCLUSIVE, naming the 1 color it held
+     × #4816.45a7a30b the planted judges_time_alone answers PASS on the one-color fixture and fails this criterion
+
+ Each of the 8 failures:
+ AssertionError: deep-gpu builds: cargo build --locked --bin deep-gpu --features test-meter
+ + cargo build --locked --bin deep-gpu --features test-meter failed:
+ + scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu --features test-meter` runs under the throttle's grant with no lease
+
+ Test Files  3 failed (3)
+      Tests  8 failed (8)
+   Duration  5401.39s
+
+What each test should get at the base once the build is granted. This is read from the base's code; it was not run:
+
+- ac1, one color: `frame_budget` answers `PASS` (1 ms against 10 ms on the stubbed reference Mac) with no `guard`, so
+  the test fails on "not INCONCLUSIVE" and "states no guard".
+- ac1, judges_time_alone: `--planted judges_time_alone` is no `Planted` name, so `deep-gpu run` answers bad_input and
+  exits 2; the test fails at "exited 0".
+- ac2, a tenth: `PASS` with no `guard`; fails as ac1's first does.
+- ac2, the whole frame: `PASS`, but no `guard`; fails at "the reply states the guard".
+- ac2, counts_clear_as_written: unknown planted name, exit 2.
+- ac4, all three: `costs` ignores `--passes-only` and `--scene` and spawns `cargo build --release -p deep-show`;
+  with no cargo on the test's PATH it throws, the bench exits 1, and each test fails at "exited 0".

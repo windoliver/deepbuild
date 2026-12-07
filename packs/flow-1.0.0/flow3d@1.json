@@ -1,0 +1,78 @@
+{
+  "id": "flow.flow3d",
+  "version": "1.0",
+  "title": "Flow ribbon",
+  "license": "Apache-2.0",
+  "author": "DeepBuild",
+  "description": "A ribbon in 3D between two anchors, along an arc or a curve@1, value times the scale m wide: the width across a flat ribbon, the diameter of a round one; its dashes march from `from` to `to` at speed times the value. Its rules refuse a negative value and a width typed in place of a value.",
+  "inputs": {
+    "from": {
+      "type": "text",
+      "default": null,
+      "about": "where the flow leaves: an item ID, or ID#anchor"
+    },
+    "to": {
+      "type": "text",
+      "default": null,
+      "about": "where the flow arrives: an item ID, or ID#anchor"
+    },
+    "via": {
+      "type": "word",
+      "default": "auto",
+      "about": "a curve@1 ID the ribbon follows, or auto for an arc"
+    },
+    "value": {
+      "type": "number",
+      "default": null,
+      "about": "the flow, in its own unit; a driver binds it"
+    },
+    "scale": {
+      "type": "number",
+      "default": null,
+      "min": 0,
+      "about": "m per unit of value"
+    },
+    "profile": {
+      "type": "choice",
+      "default": "flat",
+      "options": [
+        "flat",
+        "round"
+      ],
+      "about": "flat: value × scale across; round: value × scale in diameter"
+    },
+    "dash": {
+      "type": "word",
+      "default": "none",
+      "about": "{length: m, speed: m/s per unit}, or none"
+    },
+    "width": {
+      "type": "number",
+      "default": -1,
+      "min": -1,
+      "about": "never written: a ribbon is value × scale wide, and one with a width typed derives no ribbon"
+    }
+  },
+  "steps": {
+    "ribbon": {
+      "op": "item",
+      "kind": "mesh.ribbon@1",
+      "parent": "instance",
+      "when": "width == -1",
+      "params": {
+        "from": "from",
+        "to": "to",
+        "via": "via",
+        "value": "value",
+        "scale": "scale",
+        "profile": "profile",
+        "dash": "dash"
+      }
+    }
+  },
+  "outputs": {
+    "values": {
+      "typed": "(width == -1) ? 0 : 1"
+    }
+  }
+}

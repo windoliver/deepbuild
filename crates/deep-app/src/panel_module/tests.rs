@@ -177,55 +177,6 @@ fn private_fields_and_methods_named_import_read_as_plain_code() {
     );
 }
 
-#[cfg(unix)]
-#[test]
-fn the_served_module_is_never_written_through_a_link() {
-    let root = std::env::temp_dir().join(format!("deep-1847-link-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    let (dir, outside) = (root.join("panel"), root.join("outside"));
-    std::fs::create_dir_all(dir.join("@deepbuild")).unwrap();
-    std::fs::create_dir_all(&outside).unwrap();
-    std::fs::write(
-        dir.join("main.js"),
-        "import { View } from \"@deepbuild/panel\";",
-    )
-    .unwrap();
-    std::fs::write(outside.join("kept"), "kept").unwrap();
-    std::os::unix::fs::symlink(outside.join("kept"), dir.join(SERVED)).unwrap();
-    serve(&dir).unwrap();
-    assert_eq!(
-        std::fs::read_to_string(outside.join("kept")).unwrap(),
-        "kept"
-    );
-    assert!(!std::fs::symlink_metadata(dir.join(SERVED))
-        .unwrap()
-        .is_symlink());
-    assert_eq!(std::fs::read_to_string(dir.join(SERVED)).unwrap(), source());
-    std::fs::remove_file(dir.join(SERVED)).unwrap();
-    std::fs::hard_link(outside.join("kept"), dir.join(SERVED)).unwrap();
-    serve(&dir).unwrap();
-    assert_eq!(
-        std::fs::read_to_string(outside.join("kept")).unwrap(),
-        "kept"
-    );
-    assert_eq!(std::fs::read_to_string(dir.join(SERVED)).unwrap(), source());
-    std::fs::remove_dir_all(dir.join("@deepbuild")).unwrap();
-    std::os::unix::fs::symlink(&outside, dir.join("@deepbuild")).unwrap();
-    serve(&dir).unwrap();
-    assert!(!outside.join("panel.js").exists());
-    assert_eq!(std::fs::read_to_string(dir.join(SERVED)).unwrap(), source());
-    std::fs::remove_file(dir.join(SERVED)).unwrap();
-    let temporary = dir.join(format!("@deepbuild/.panel.js.{}", std::process::id()));
-    std::os::unix::fs::symlink(outside.join("kept"), &temporary).unwrap();
-    serve(&dir).unwrap();
-    assert_eq!(
-        std::fs::read_to_string(outside.join("kept")).unwrap(),
-        "kept"
-    );
-    assert_eq!(std::fs::read_to_string(dir.join(SERVED)).unwrap(), source());
-    std::fs::remove_dir_all(&root).unwrap();
-}
-
 #[test]
 fn calls_that_never_close_are_read_in_one_pass() {
     let source = ";import(".repeat(50_000);
@@ -295,6 +246,7 @@ fn templates_before_a_call_are_read_in_one_pass() {
             specifier: Ok("x".to_owned()),
             line: 1,
             names: None,
+            called: true,
         }]
     );
 }
@@ -390,7 +342,7 @@ fn a_panel_is_refused_its_files_the_check_does_not_read() {
         "import { View, div } from \"@deepbuild/panel\";\nimport \"./.deepbuild-page.js\";\n";
     let refused = write(&[
         ("main.js", page),
-        (PAGE_ENTRY, "export * from \"gpui-kit\";"),
+        (".deepbuild-page.js", "export * from \"gpui-kit\";"),
     ])
     .unwrap_err();
     assert!(refused.contains(".deepbuild-page.js:1"), "{refused}");
@@ -399,15 +351,6 @@ fn a_panel_is_refused_its_files_the_check_does_not_read() {
         write(&[
             ("main.js", "import { View } from \"@deepbuild/panel\";"),
             (SERVED, stale)
-        ]),
-        Ok(())
-    );
-    serve(&dir).unwrap();
-    assert_eq!(std::fs::read_to_string(dir.join(SERVED)).unwrap(), source());
-    assert_eq!(
-        write(&[
-            ("main.js", "import { View } from \"@deepbuild/panel\";"),
-            (SERVED, source())
         ]),
         Ok(())
     );
@@ -541,28 +484,5 @@ fn property_any_text_scans_to_code_of_the_same_shape() {
             assert_eq!(a == b'\n', b == b'\n', "{source:?}");
         }
         imports(&source);
-    }
-}
-
-#[test]
-fn the_served_module_holds_every_catalog_name_once_and_no_name_off_it() {
-    let source = source();
-    for name in catalog().offered.keys() {
-        assert_eq!(
-            source.matches(&format!(" {name},")).count()
-                + source.matches(&format!(" {name} }}")).count(),
-            1,
-            "{name} in {source}"
-        );
-    }
-    for name in catalog()
-        .not_offered
-        .keys()
-        .filter(|name| !catalog().offered.contains_key(*name))
-    {
-        assert!(
-            !source.contains(&format!(" {name},")) && !source.contains(&format!(" {name} }}")),
-            "{name} in {source}"
-        );
     }
 }

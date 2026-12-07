@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "id": "01K74FKZVK8Q2X5R7M3N9P4T6W",
+  "kind": "machine.slept",
+  "writer": "core",
+  "actor": "you",
+  "scope": "you",
+  "ts": 1760020652123,
+  "data": {
+    "from": 1760013451123,
+    "to": 1760020652123,
+    "slept_ms": 7201000
+  }
+}

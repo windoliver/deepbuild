@@ -321,9 +321,15 @@ mod tests {
     fn amplitude_at(block: &[f32], freq: f64) -> f64 {
         let left: Vec<f64> = block.chunks(2).skip(64).map(|f| f64::from(f[0])).collect();
         let w = 2.0 * ops::PI * freq / 48_000.0;
-        let (re, im) = left.iter().enumerate().fold((0.0, 0.0), |(re, im), (n, v)| {
-            (re + v * ops::cos(w * n as f64), im + v * ops::sin(w * n as f64))
-        });
+        let (re, im) = left
+            .iter()
+            .enumerate()
+            .fold((0.0, 0.0), |(re, im), (n, v)| {
+                (
+                    re + v * ops::cos(w * n as f64),
+                    im + v * ops::sin(w * n as f64),
+                )
+            });
         2.0 * ops::sqrt(re * re + im * im) / left.len() as f64
     }
 
@@ -342,8 +348,16 @@ mod tests {
     #[test]
     fn shaper_oversampled_four_times_suppresses_the_fold_back_aliases() {
         let block = driven(4);
-        assert!(amplitude_at(&block, 2_000.0) < 0.2065 / 16.0, "{}", amplitude_at(&block, 2_000.0));
-        assert!(amplitude_at(&block, 18_000.0) < 0.3946 / 10.0, "{}", amplitude_at(&block, 18_000.0));
+        assert!(
+            amplitude_at(&block, 2_000.0) < 0.2065 / 16.0,
+            "{}",
+            amplitude_at(&block, 2_000.0)
+        );
+        assert!(
+            amplitude_at(&block, 18_000.0) < 0.3946 / 10.0,
+            "{}",
+            amplitude_at(&block, 18_000.0)
+        );
     }
 
     #[test]
@@ -364,7 +378,13 @@ mod tests {
         });
         let mut block = tone(100.0, 48_000);
         s.process(&mut block);
-        let want = amplitude_at(&tone(100.0, 48_000).iter().map(|v| ops::tanh(f64::from(*v)) as f32).collect::<Vec<_>>(), 100.0);
+        let want = amplitude_at(
+            &tone(100.0, 48_000)
+                .iter()
+                .map(|v| ops::tanh(f64::from(*v)) as f32)
+                .collect::<Vec<_>>(),
+            100.0,
+        );
         let got = amplitude_at(&block, 100.0);
         assert!((20.0 * ops::log10(got / want)).abs() < 0.5);
     }

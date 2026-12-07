@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The macOS app shell on gpui-kit (issues #337, #338, #326, #327, #339, #105, #1172 and on): the window as one list and one page (#1461: the list on the left, then an ask's card, a session's page or a project's page, with the box at the foot of every page), the menu-bar count, the question card with its arming and confirmation, notifications, setup, capture, and the canvas drawn from the canvas crates. It reads the record only from the hub's socket through one record reader. People run it; deep-replica and deep-gpu-layer build on it.
+The macOS app shell on deep-shell's `ui` (issues #337, #338, #326, #327, #339, #105, #1172 and on): the window as one list and one page (#1461: the list on the left, then an ask's card, a session's page or a project's page, with the box at the foot of every page), the menu-bar count, the question card with its arming and confirmation, notifications, setup, capture, and the canvas drawn from the canvas crates. It reads the record only from the hub's socket through one record reader. People run it; deep-replica and deep-gpu-layer build on it.
 
 ## Where new code goes
 
@@ -27,5 +27,5 @@ The app: the top of the stack. It may use the canvas crates (deep-canvas-marks, 
 - `src/plain.rs`: the planted programs (#992's in `states.rs` among them) read `DEEP_HUB_PLANT` once, through `plain::planted`, and only in a build with the `env-plants` feature, which a release build refuses (#1408, #1457). The `fixtures` feature holds the replica's doors (`AppState`, `events.rs`, `bound::set`); no shipped build has it (#1457).
 - `src/chrome_fixture.rs`: #1434's `chrome@1` fixture and the wrong programs `DEEP_CHROME_PLANT` selects, in no shipped build. It builds under the `chrome-fixture` feature, which unlike `env-plants` builds in release, since the budget run times a release build.
 - `src/spike.rs`: #337's spike window, in no shipped build. It builds under the `spike` feature, through the crate's dev-dependency on itself, for the suites that keep #337's and #79's proof, and for the planted build #1172's suite opens.
-- `panels/`: JavaScript panels that are test fixtures, not app code to tidy. `claude-code/` and `codex/` were written by each agent from `docs/spikes/337/panel-brief.md` and gpui-shell's docs alone; the `338-*` ones fill #338's slots, and `338-cap20`, `338-drop-folded`, `338-hide-newest` and `338-list-superseded` are planted faults the kit must name.
+- `panels/`: JavaScript panels that are test fixtures, not app code to tidy. `claude-code/` and `codex/` were written by each agent from `docs/spikes/337/panel-brief.md` and the toolkit's docs of the time (gpui-shell, retired by #4375) alone; the `338-*` ones fill #338's slots, and `338-cap20`, `338-drop-folded`, `338-hide-newest` and `338-list-superseded` are planted faults the kit must name.
 - `fixtures/quotes.json`: a synthetic seeded random walk recorded once, not market data; #337's panels read it, under the `spike` feature only, and the tests compute their expected values from the same recording.

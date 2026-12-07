@@ -1,13 +1,12 @@
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use gpui_kit::test::TestWindowExt as _;
-use gpui_kit::{
-    div, px, size, AnyWindowHandle, AppContext as _, Bounds, Context, Entity, IntoElement,
-    ParentElement as _, Point, Render, Styled as _, TestAppContext, Window, WindowBounds,
-    WindowOptions,
+use deep_app::{hosted::Hosted, Runtime};
+use deep_shell::ui::test::TestWindowExt as _;
+use deep_shell::ui::{
+    div, px, size, AnyWindowHandle, Bounds, Context, Entity, IntoElement, ParentElement as _,
+    Point, Render, Styled as _, TestAppContext, Window, WindowBounds, WindowOptions,
 };
-use gpui_shell::{ScriptView, ShellRuntime};
 
 const FIXTURES: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -93,7 +92,7 @@ fn names_place(text: &str, file: &str, line: usize) -> bool {
         .any(|(at, _)| !text[at + place.len()..].starts_with(|next: char| next.is_ascii_digit()))
 }
 
-struct Slot(Option<Entity<ScriptView>>);
+struct Slot(Option<Entity<Hosted>>);
 
 impl Render for Slot {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -103,13 +102,12 @@ impl Render for Slot {
 
 struct Loaded {
     window: AnyWindowHandle,
-    view: Entity<ScriptView>,
-    _runtime: Rc<ShellRuntime>,
+    view: Entity<Hosted>,
+    _runtime: Rc<Runtime>,
 }
 
 fn start_app(cx: &mut TestAppContext) {
     cx.update(|cx| {
-        gpui_kit::init(cx);
         deep_app::init(cx);
     });
 }
@@ -119,7 +117,7 @@ fn load(cx: &mut TestAppContext, dir: &Path) -> Result<Loaded, String> {
         .unwrap_or_else(|error| blocked("the panel runtime didn't start", format!("{error:#}")));
     let mut mounted = Err(String::from("the window never opened"));
     let (window, _) = cx.update(|cx| {
-        gpui_kit::open_window(
+        deep_shell::ui::open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
                     origin: Point::default(),
@@ -163,10 +161,9 @@ fn refusal_failure(
     }
 }
 
-#[gpui_kit::test]
-fn planted_imports_are_refused_at_pack_check_and_at_load_naming_the_file_and_the_line(
-    cx: &mut TestAppContext,
-) {
+#[test]
+fn planted_imports_are_refused_at_pack_check_and_at_load_naming_the_file_and_the_line() {
+    let cx = &mut TestAppContext::single();
     start_app(cx);
     let mut failures = Vec::new();
     for (panel, what, file, line) in PLANTED {
@@ -196,10 +193,9 @@ fn planted_imports_are_refused_at_pack_check_and_at_load_naming_the_file_and_the
     }
 }
 
-#[gpui_kit::test]
-fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loads_unchanged(
-    cx: &mut TestAppContext,
-) {
+#[test]
+fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loads_unchanged() {
+    let cx = &mut TestAppContext::single();
     start_app(cx);
     let mut failures = Vec::new();
     let dir = planted_copy(PLAIN);
@@ -217,22 +213,15 @@ fn a_panel_importing_only_the_panel_module_and_its_own_file_by_plain_strings_loa
         }
         Ok(loaded) => {
             let view = loaded.view.clone();
-            let (build_error, tree) = cx
+            let tree = cx
                 .update_window(loaded.window, |_, window, cx| {
                     window.render_frame(cx);
-                    let view = view.read(cx);
-                    (
-                        view.build_error().map(|error| error.to_string()),
-                        view.snapshot().map(|snapshot| snapshot.debug_tree()),
-                    )
+                    view.read(cx)
+                        .tree()
+                        .map(|tree| deep_app::panel_tree::texts(tree).join("\n"))
                 })
                 .unwrap_or_else(|error| blocked("the window didn't draw", format!("{error:?}")));
-            println!("#1847 load of {PLAIN}: Ok, build error {build_error:?}, tree {tree:?}");
-            if let Some(error) = build_error {
-                failures.push(format!(
-                    "the panel {PLAIN} loads but doesn't build: {error}"
-                ));
-            }
+            println!("#1847 load of {PLAIN}: Ok, tree {tree:?}");
             match tree {
                 None => failures.push(format!("the panel {PLAIN} loads but draws no tree")),
                 Some(tree) if !tree.contains(PLAIN_WORDS) => failures.push(format!(

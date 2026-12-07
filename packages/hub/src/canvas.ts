@@ -278,7 +278,7 @@ export class Canvas {
     return ++this.arrivals;
   }
 
-  call(world: CanvasWorld, call: CanvasCall, arrived = this.arrival()): Promise<{ reply: Obj; presented?: Obj }> {
+  call(world: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall, arrived = this.arrival()): Promise<{ reply: Obj; presented?: Obj }> {
     const lane = typeof call.session === 'string' ? call.session : isObj(call.peer) ? 'you' : '';
     const revises = SHOWS.has(String(call.call)) && typeof call.doc === 'string' && (call.document !== undefined || call.patch !== undefined) ? call.doc : undefined;
     const whole = revises !== undefined && call.document !== undefined;
@@ -315,7 +315,8 @@ export class Canvas {
     this.served.clear();
   }
 
-  private async play(world: CanvasWorld, call: CanvasCall): Promise<{ reply: Obj; presented?: Obj }> {
+  private async play(read: CanvasWorld | (() => Promise<CanvasWorld>), call: CanvasCall): Promise<{ reply: Obj; presented?: Obj }> {
+    const world = typeof read === 'function' ? await read() : read;
     if (!this.core) { this.opened.clear(); this.named.clear(); }
     for (const doc of world.docs) {
       if (this.opened.has(doc)) continue;

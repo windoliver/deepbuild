@@ -77,6 +77,10 @@ struct Params {
 
 /// The six planes a clip matrix (column-major) holds, each `q` with `q · (x, y, z, 1) ≥ 0` inside:
 /// −w ≤ x ≤ w, −w ≤ y ≤ w, 0 ≤ z ≤ w.
+pub fn column_major(rows: &[[f64; 4]; 4]) -> [f64; 16] {
+    std::array::from_fn(|i| rows[i % 4][i / 4])
+}
+
 pub fn planes(clip: &[f64; 16]) -> [[f64; 4]; 6] {
     let row = |r: usize| [clip[r], clip[4 + r], clip[8 + r], clip[12 + r]];
     let (x, y, z, w) = (row(0), row(1), row(2), row(3));
@@ -1052,5 +1056,13 @@ impl Pyramid {
             pass.set_bind_group(0, bind, &[]);
             pass.dispatch_workgroups(w.div_ceil(8), h.div_ceil(8), 1);
         }
+    }
+}
+
+pub(crate) fn view_name(k: usize) -> String {
+    match k {
+        CAMERA => "view".to_string(),
+        KEY_MAP => "key".to_string(),
+        k => format!("cascade{}", k - CASCADES),
     }
 }

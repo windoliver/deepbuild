@@ -167,8 +167,10 @@ export async function findMessages(db: Db, terms: readonly (readonly string[])[]
 export function touched(db: Db, file: string, cwd?: string): { session: string; path: string }[] {
   const relative = file.replace(/^(\.\/)+/, '').replace(/\/+$/, '');
   const absolute = file.startsWith('/');
-  return db.prepare(`SELECT DISTINCT e.session_id AS session, p.value AS path FROM events e JOIN json_each(e.data, '$.paths') p JOIN sessions s ON s.id = e.session_id
-    WHERE e.kind IN ('tool.before', 'tool.after') AND json_extract(e.data, '$.kind') IN ('read', 'edit', 'write')
-    AND (${absolute ? 'p.value = ?' : "p.value = rtrim(s.worktree, '/') || '/' || ? OR p.value = ?"}) ORDER BY e.session_id, p.value`)
+  const read = `(f.kind IN ('read', 'edit', 'write') OR EXISTS (SELECT 1 FROM events e JOIN json_each(e.data, '$.paths') p WHERE e.session_id = f.session
+    AND e.kind IN ('tool.before', 'tool.after') AND json_extract(e.data, '$.kind') IN ('read', 'edit', 'write') AND p.value = f.path))`;
+  const named = `SELECT f.session, f.path FROM session_files f JOIN sessions s ON s.id = f.session WHERE f.path = ? AND ${read}`;
+  const inWorktree = `SELECT f.session, f.path FROM sessions s CROSS JOIN session_files f ON f.session = s.id AND f.path = rtrim(s.worktree, '/') || '/' || ? WHERE ${read}`;
+  return db.prepare(`${absolute ? named : `${inWorktree} UNION ${named}`} ORDER BY 1, 2`)
     .all(...(absolute ? [file] : [relative, cwd ? `${cwd.replace(/\/+$/, '')}/${relative}` : null])) as { session: string; path: string }[];
 }

@@ -9,11 +9,15 @@ function atlasFault(png, set) {
   try { image = decodePng(png); } catch (e) { return `the atlas isn't a PNG this check decodes: ${e.message}`; }
   const { cell, margin, separation } = set.params.atlas;
   const step = [cell[0] + separation[0], cell[1] + separation[1]];
-  const fits = (size, k) => (size - 2 * margin[k] + separation[k]) % step[k] === 0;
-  if (!fits(image.width, 0) || !fits(image.height, 1)) return `the atlas is ${image.width} × ${image.height} px, which isn't a grid of ${cell.join(' × ')} px cells, margin ${margin.join(', ')} and separation ${separation.join(', ')}`;
-  const cells = ((image.width - 2 * margin[0] + separation[0]) / step[0]) * ((image.height - 2 * margin[1] + separation[1]) / step[1]);
+  const columns = Math.floor((image.width - margin[0] + separation[0]) / step[0]);
+  if (columns < 1) return `the atlas is ${image.width} px wide, which holds no ${cell[0]} px column from margin ${margin[0]}`;
+  const rows = Math.floor((image.height - margin[1] + separation[1]) / step[1]);
   const tiles = Buffer.from(set.params.columns.tile.data, 'base64');
-  for (let i = 0; i < tiles.length; i += 2) if (tiles.readUInt16LE(i) >= cells) return `row ${i / 2} draws atlas cell ${tiles.readUInt16LE(i)}, past the atlas's ${cells}`;
+  const frames = set.params.columns.frames && Buffer.from(set.params.columns.frames.data, 'base64');
+  for (let i = 0; i < tiles.length; i += 2) {
+    const last = tiles.readUInt16LE(i) + (frames ? frames.readUInt8(i / 2) - 1 : 0);
+    if (last >= columns * rows) return `row ${i / 2} draws atlas cell ${last}, past the ${columns * rows} its ${cell.join(' × ')} px cells from margin ${margin.join(', ')} hold`;
+  }
   return undefined;
 }
 

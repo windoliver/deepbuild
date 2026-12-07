@@ -1,0 +1,15 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const plan = JSON.parse(readFileSync(new URL('./plan.json', import.meta.url), 'utf8'));
+const chunks = [];
+for await (const chunk of process.stdin) chunks.push(chunk);
+const request = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+const file = Array.isArray(request.inputs.file) ? request.inputs.file[0] : request.inputs.file;
+const sha = createHash('sha256').update(Buffer.from(String(file ?? ''), 'base64')).digest('hex');
+const outputs = plan[sha];
+if (!outputs) {
+  process.stderr.write(`this stub holds no answer for the file ${sha}\n`);
+  process.exit(1);
+}
+process.stdout.write(`${JSON.stringify({ outputs })}\n`);

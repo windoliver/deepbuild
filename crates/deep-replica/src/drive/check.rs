@@ -16,7 +16,7 @@ use std::{
 };
 
 use deep_app::views::{Kind, AGENTS, HOME, SESSION, WELCOME};
-use gpui_kit::ElementId;
+use deep_shell::ui::ElementId;
 use serde_json::{json, Value};
 
 use super::{
@@ -216,7 +216,7 @@ fn beside(
     let bytes = fs::read(&path).map_err(|e| trouble(format!("{path}: {e}")))?;
     let ours = render["path"].as_str().unwrap_or_default();
     let ours = fs::read(ours).map_err(|e| fail("blocked", format!("{ours}: {e}")))?;
-    let pixels = |png: &[u8]| deep_pixels::load_from_memory(png).map(|i| i.to_rgba8());
+    let pixels = |png: &[u8]| image::load_from_memory(png).map(|i| i.to_rgba8());
     let same = matches!((pixels(&bytes), pixels(&ours)), (Ok(a), Ok(b)) if a == b);
     Ok(json!({"path": path, "sha256": sha256(&bytes), "same": same}))
 }

@@ -19,6 +19,7 @@ pub struct Caps {
     pub dynamic_couplings: bool,
     /// What it does that a world can't change, each as one sentence (World and backend).
     pub declared: &'static [&'static str],
+    pub rate_misses: &'static [(&'static str, u32, &'static str)],
     /// #191: the features it claims, each of [`CLAIMS`]; the behavior kit runs a fixture only on a
     /// backend that claims every cap the fixture names, and the check refuses a world needing one
     /// it doesn't claim.
@@ -28,6 +29,7 @@ pub struct Caps {
     pub sweep: Sweep,
     /// #2308: whether it scales its own lengths by `solver.length_unit`; else that must be 1.
     pub scales_lengths: bool,
+    pub elliptical_cones: bool,
 }
 
 /// #2239: what a backend's swept collision holds, as data, by body kind as a document writes it.
@@ -69,7 +71,7 @@ impl Sweep {
 /// bodies, a character controller, (#251) a vehicle controller, (#2241) belts, a contact
 /// material's `tangent_speed`, (#2310) articulations, the joints of one tree placed from their
 /// own coordinates, and (#1931) each closed force law by name.
-pub const CLAIMS: [&str; 9] = [
+pub const CLAIMS: [&str; 11] = [
     "ccd",
     "soft_bodies",
     "character_controller",
@@ -79,6 +81,35 @@ pub const CLAIMS: [&str; 9] = [
     "inverse_square",
     "magnetic",
     "lennard_jones",
+    "breakables",
+    "swing_cones",
+];
+
+const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
+    ("bounce_min", 60, "3.5% under its answer"),
+    ("bounce_min", 240, "4.7% under its answer"),
+    ("bounce_multiply", 60, "3.8% under its answer"),
+    ("bounce_multiply", 240, "6.1% under its answer"),
+    ("ccd/bounce_min", 60, "9.7% under its answer"),
+    ("first_contact_time", 240, "1.6 steps late"),
+    ("first_contact_time", 480, "1.3 steps late"),
+    ("turntable", 60, "0.10 m off its circle"),
+    (
+        "character/sliding_50",
+        480,
+        "sliding false at its first step",
+    ),
+    ("inverse_square_orbit", 60, "1.3% off its radius"),
+    ("friction_static_rest", 60, "19.3 m of slide where it rests"),
+    (
+        "friction_static_slope_30",
+        60,
+        "6.8 m of slide where it rests",
+    ),
+    ("friction_static_launch", 60, "18.8% past its answer"),
+    ("spin_long_axis", 480, "0.17% fast"),
+    ("tear", 240, "a tear with no edge past its strain"),
+    ("tear", 480, "a tear with no edge past its strain"),
 ];
 
 /// Rapier 0.36.1 in 3D, as the design pins it.
@@ -105,7 +136,20 @@ pub const RAPIER3D: Caps = Caps {
         "An articulated joint's turning coordinates are damped at 0.1 N·m·s/rad, the engine's own, which no world field sets; a sliding one's aren't.",
         "A body an articulated joint holds moves by its joints' coordinates alone: a velocity written on it, a launch and a poke are refused, and a grab's force moves it.",
         "Two bodies keep their contact points while they have moved less than solver.length_unit ÷ 20 against each other; a pair that touches a kinematic body or a dynamic body a hinge's motor turns finds them anew at every step, and so does a dynamic body thinner than that distance in each step after it has moved a twentieth of its own thinnest extent.",
+        "A pair one of whose contact materials sets friction_static takes its static or its kinetic friction from its two bodies' slip at the step's start, against solver.slip_speed, through the contact hook, so such a pair finds its contacts anew at every step and keeps none of the points a stack of small things rests on, such as five 1 cm cubes at solver.length_unit 0.01; a kinematic body's slip is read from its last step's velocity, and a soft body's contacts take its kinetic friction alone; every other pair is solved as before.",
+        "A cylinder on its side rolls down a slope from 2% slower than a rigid one would, at 60 Hz and 1 substep, to 0.4% faster, across step rates, substeps and cylinder lengths; the cause is not known.",
+        "A ball joint's swing is held inside a circular cone, both swing axes under one limit, so its two swing angles must be equal.",
+        "A ball dropped 1 m tops its first bounce under e²h by more than the behavior kit's 3% at 60 and 240 Hz: under the min rule 3.5% under at 60 Hz and 4.7% under at 240 Hz, under the multiply rule 3.8% and 6.1% (bounce_min, bounce_multiply).",
+        "A ball with ccd on, its contacts predicted along its move, tops its first bounce under the min rule 9.7% under e²h at 60 Hz (ccd/bounce_min).",
+        "A ball's first contact_begin with the floor comes 1.6 steps after the touch at 240 Hz and 1.3 steps after it at 480 Hz, past the kit's 1 step (first_contact_time).",
+        "A box a turntable carries 1 m from its axis drifts 0.10 m outward at 60 Hz, past the kit's 0.06 m (turntable).",
+        "A character standing on a 50° slope reads sliding false at its first step at 480 Hz (character/sliding_50).",
+        "An inverse-square orbit of radius 2 m strays 1.3% from it at 60 Hz, past the kit's 1% (inverse_square_orbit).",
+        "Static friction doesn't hold a block on a 30° slope at 60 Hz: at rest it slides 19.3 m in 5 s and 6.8 m in 3 s, and launched down it it travels 18.8% past its answer (friction_static_rest, friction_static_slope_30, friction_static_launch).",
+        "A body spun about its long axis turns 0.17% fast at 480 Hz, past the kit's 0.1% (spin_long_axis).",
+        "A cloth strip pulled at 0.5 m/s tears at step 102 at 240 Hz and step 203 at 480 Hz, the time it tears at 120 Hz, while no step's end shows an edge past its strain of 1.25 × its rest length (tear).",
     ],
+    rate_misses: RAPIER3D_RATE_MISSES,
     claims: &CLAIMS,
     sweep: Sweep {
         starts: &["dynamic"],
@@ -116,6 +160,7 @@ pub const RAPIER3D: Caps = Caps {
         predicts: true,
     },
     scales_lengths: true,
+    elliptical_cones: false,
 };
 
 /// #2098: Rapier 0.36.1 in 2D, which a `dimensions: 2` world runs on, beside `RAPIER3D`.
@@ -130,6 +175,7 @@ pub const RAPIER2D: Caps = Caps {
         "A contact is a spring at solver.contact_hz, twice that against a static body, so a resting body sinks g ÷ (2π × f)² under its own weight at the frequency f of its contact, and a stack sinks by its loads.",
         "The lint physics.fast_body watches no body of a 2D world, so a fast one raises no issue.",
     ],
+    rate_misses: &[],
     claims: &[],
     sweep: Sweep {
         starts: &[],

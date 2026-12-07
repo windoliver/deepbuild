@@ -102,7 +102,7 @@ fn register(r: &mut Registrar, restore: fn(&Value) -> Value, png_reader: &str) {
     .word_list("foley.action", "foley", "action", &crate::foley::ACTIONS);
     // #204: the synth presets packs fill, read from a pack's `presets`.
     r.registry(crate::synth::registry());
-    r.pack_field("presets", |m, pool| {
+    r.pack_field("presets", |m, pool, _| {
         crate::synth::presets_field_with(m, Default::default(), pool)
     });
     crate::profiles::register(r);

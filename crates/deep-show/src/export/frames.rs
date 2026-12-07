@@ -995,7 +995,7 @@ impl Seen {
     /// through memory for a tool that takes no surface; they are whole only once the frame's
     /// hash is done too, since the GPU runs the frame's work in order.
     #[cfg(target_os = "macos")]
-    fn slotted(&mut self, slot: &deep_gpu::surface::PlanesSlot) -> Result<(), ()> {
+    fn slotted(&mut self, slot: &deep_gpu::export_slot::PlanesSlot) -> Result<(), ()> {
         let (luma, chroma) = slot.planes();
         let sent = self.planes.as_ref().ok_or(())?.into_slot(luma, chroma);
         deep_gpu::wait::poll_until(&self.gpu.device, sent, "export::slotted").map_err(|_| ())?;

@@ -1,9 +1,9 @@
 {
   "fingerprint": {
-    "model": "Mac15,7",
-    "chip": "Apple M3 Pro",
-    "memoryBytes": 38654705664,
-    "macosBuild": "25G241"
+    "model": "Mac17,10",
+    "chip": "Apple M5 Max",
+    "memoryBytes": 68719476736,
+    "macosBuild": "26B8119"
   },
   "build": {
     "profile": "release",
@@ -11,101 +11,219 @@
   },
   "terms": {
     "core.lower": {
-      "ns_per_item": 7360
+      "ns_per_item": 2570,
+      "ns_per_vertex": 2.23
+    },
+    "motion.arrange": {
+      "ns_per_item": 8139
     },
     "motion.compile": {
-      "ns_per_item": 8013
+      "ns_per_item": 2949,
+      "ns_per_vertex": 1.69
+    },
+    "scene3d.rest": {
+      "ns_per_item": 19810
+    },
+    "scene3d.scatter": {
+      "ns_per_item": 969167
+    },
+    "logic.step": {
+      "ns_per_item": 143083
     },
     "cells.grid": {
-      "ns_per_item": 8708
+      "ns_per_item": 9750
     },
     "core.fields": {
-      "ns_per_item": 195
+      "ns_per_item": 67
     },
     "core.status": {
-      "ns_per_item": 229
+      "ns_per_item": 844
     },
     "core.transform": {
-      "ns_per_item": 592
+      "ns_per_item": 228,
+      "ns_per_vertex": 0.05
+    },
+    "data.columns": {
+      "ns_per_item": 7166
+    },
+    "data.follow_stream": {
+      "ns_per_item": 13709
+    },
+    "data.vector_field": {
+      "ns_per_item": 4917
     },
     "look.palette": {
-      "ns_per_item": 260
+      "ns_per_item": 6263
+    },
+    "look.finish": {
+      "ns_per_item": 13802
+    },
+    "marks2d.warp": {
+      "ns_per_item": 3666
+    },
+    "motion.arrangelive": {
+      "ns_per_item": 375
     },
     "motion.channels": {
-      "ns_per_item": 6750
+      "ns_per_item": 12250
     },
-    "core.world": {
-      "ns_per_item": 161,
-      "ns_per_vertex": 0.1,
-      "ns_per_glyph": 0.1
+    "building.build": {
+      "ns_per_item": 28653
     },
-    "data.scale": {
-      "ns_per_item": 7250
-    },
-    "graph.layout": {
-      "ns_per_item": 10792
+    "building.shade": {
+      "ns_per_item": 7097
     },
     "motion.clock": {
-      "ns_per_item": 17
+      "ns_per_item": 7
+    },
+    "motion.flip": {
+      "ns_per_item": 2333
+    },
+    "motion.placed": {
+      "ns_per_item": 500
+    },
+    "scene3d.build": {
+      "ns_per_item": 6042
+    },
+    "scene3d.lights": {
+      "ns_per_item": 26125
+    },
+    "scene3d.mark": {
+      "ns_per_item": 6916
+    },
+    "scene3d.rebuild": {
+      "ns_per_item": 29791
+    },
+    "scene3d.restlive": {
+      "ns_per_item": 20940
+    },
+    "scene3d.rested": {
+      "ns_per_item": 1166
+    },
+    "core.world": {
+      "ns_per_item": 172
+    },
+    "scene3d.shade": {
+      "ns_per_item": 4125
+    },
+    "scene3d.stack": {
+      "ns_per_item": 30958
+    },
+    "text.copy_columns": {
+      "ns_per_item": 8750
+    },
+    "data.decimate": {
+      "ns_per_item": 6250
+    },
+    "data.scale": {
+      "ns_per_item": 9916
+    },
+    "graph.layout": {
+      "ns_per_item": 16479
     },
     "record.salience": {
-      "ns_per_item": 4083
+      "ns_per_item": 9500
     },
     "sheet.place": {
-      "ns_per_item": 6125
+      "ns_per_item": 8000
+    },
+    "text.copy": {
+      "ns_per_item": 4291
     },
     "text.counter": {
-      "ns_per_item": 2833
+      "ns_per_item": 11792
     },
     "text.shape": {
-      "ns_per_item": 14846,
-      "ns_per_glyph": 1661.45,
-      "ns_per_glyph_warm": 0.01
+      "ns_per_item": 2505,
+      "ns_per_glyph": 1530.01,
+      "ns_per_glyph_warm": 1.28
+    },
+    "marks2d.relations": {
+      "ns_per_item": 6965
+    },
+    "marks2d.place": {
+      "ns_per_item": 541
     },
     "text.animate": {
-      "ns_per_item": 3417
+      "ns_per_item": 8375
+    },
+    "vector.glyphs": {
+      "ns_per_item": 2709
+    },
+    "vector.paint": {
+      "ns_per_item": 4584
+    },
+    "marks2d.item": {
+      "ns_per_item": 5836,
+      "ns_per_vertex": 49.3
     },
     "marks2d.frame": {
-      "ns_per_item": 10711,
-      "ns_per_vertex": 112.06
+      "ns_per_item": 1580,
+      "ns_per_vertex": 175.29
     },
     "text.status": {
-      "ns_per_item": 13906
+      "ns_per_item": 21261
     },
     "scene3d.geometry": {
-      "ns_per_px": 0.0001,
-      "ns_per_vertex": 15.04,
-      "bytes_per_px": 16
-    },
-    "scene3d.object_id": {
-      "ns_per_px": 0.0001
+      "ns_per_pass": 116281,
+      "ns_per_vertex": 94.77,
+      "bytes_per_px": 16,
+      "rw_bytes_per_px": 20,
+      "us_per_mb": 5.8643,
+      "step_mb": 40.4,
+      "us_per_mb_above": 7.0982
     },
     "scene3d.output": {
-      "ns_per_px": 0.0001,
-      "bytes_per_px": 12
+      "ns_per_pass": 117299,
+      "ns_per_vertex": 86.15,
+      "bytes_per_px": 12,
+      "rw_bytes_per_px": 12,
+      "us_per_mb": 22.9795,
+      "step_mb": 82,
+      "us_per_mb_above": 25.568
+    },
+    "effects.grid": {
+      "ns_per_pass": 50255,
+      "bytes_per_px": 8,
+      "rw_bytes_per_px": 12,
+      "us_per_mb": 9.6846,
+      "step_mb": 2.2,
+      "us_per_mb_above": 11.9351
+    },
+    "effects.shadow": {
+      "ns_per_pass": 34165,
+      "bytes_per_px": 8,
+      "rw_bytes_per_px": 12,
+      "us_per_mb": 7.3273,
+      "step_mb": 12.5,
+      "us_per_mb_above": 8.3094
+    },
+    "effects.particles": {
+      "ns_per_pass": 46834,
+      "bytes_per_px": 8,
+      "rw_bytes_per_px": 12,
+      "us_per_mb": 0.0519,
+      "step_mb": 15.3,
+      "us_per_mb_above": 0.0932
+    },
+    "effects.outline": {
+      "ns_per_pass": 18739,
+      "bytes_per_px": 8,
+      "rw_bytes_per_px": 16,
+      "us_per_mb": 3.315,
+      "step_mb": 0,
+      "us_per_mb_above": 3.315
+    },
+    "effects.glow": {
+      "ns_per_pass": 173109,
+      "bytes_per_px": 11,
+      "rw_bytes_per_px": 22,
+      "us_per_mb": 4.6928,
+      "step_mb": 0,
+      "us_per_mb_above": 4.6928
     },
     "scene3d.shadow": {
       "ns_per_px": 0.05
-    },
-    "effects.grid": {
-      "ns_per_px": 0.1172,
-      "bytes_per_px": 8
-    },
-    "effects.shadow": {
-      "ns_per_px": 0.1266,
-      "bytes_per_px": 8
-    },
-    "effects.particles": {
-      "ns_per_px": 0.0001,
-      "bytes_per_px": 8
-    },
-    "effects.outline": {
-      "ns_per_px": 0.0775,
-      "bytes_per_px": 8
-    },
-    "effects.glow": {
-      "ns_per_px": 0.0001,
-      "bytes_per_px": 11
     }
   }
 }

@@ -4,7 +4,7 @@ Status: accepted (#3719, and main's size findings at fc09a09cb on `crates/deep-h
 
 ## deep-app
 
-- **The dock draws each group's displayed panel as a cached view (#1482).** `crates/deep-app/src/views/cached_panels.rs`, `CachedPanels`. A panel draws again only when it's notified or the window refreshes, so a pointer over the list draws nothing on the page beside it. The list draws each of its rows as a cached view, and GPUI draws a cached view's own cached views again whenever it draws that view, so the list itself is not cached: it draws when a row does, and reuses the rest.
+- **The dock's cached panels (#1482)** went with the dock in #4437: Select is read-only and holds no dock.
 - **When the hub is read, and when the window says it isn't answering.** `crates/deep-app/src/record/hub_watch.rs`, `HubWatch`. It holds when to read the hub, and whether it answered the last read: since when reads have failed and when to try next, and since when the window has said the hub isn't answering and since when it's been down. `tick` reads at `now` unless the hub is down and its next try isn't due; `read` says whether it answered. Until a down hub has been down `SHOW_AFTER`, it's tried again at every tick. #1461's planted watch says the hub is down at the first read that gets no answer. `down` says whether the window says the hub isn't answering, and `since` since when that hub has been down.
 - **An ask's page holds its card in the reading lane, with the box at its foot as the card's words (#1461).** `crates/deep-app/src/card/ask_page.rs`, `AskPage`; `ASK_PAGE` is the page's name in the window.
   - #1461's planted app draws the card in a replica and not in the real app.

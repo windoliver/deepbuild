@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the hub socket and the deep-hook binary; each test starts a real hub with two Claude Code stand-in sessions in worktrees of one repo, whose claims run real Vitest checks" }

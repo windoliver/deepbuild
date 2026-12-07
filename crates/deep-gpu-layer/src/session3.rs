@@ -21,6 +21,18 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
+pub(crate) const PLANTED: [&str; 9] = [
+    "shafts_ignore_shadow",
+    "shafts_offset_from_frames_drawn",
+    "probe_key_influence_only",
+    "probe_key_omits_lights",
+    "probe_capture_ignores_far",
+    "probe_parallax_none",
+    crate::particles::light_fn::BY_MAX,
+    "cull_ignores_offset_max",
+    "ids_without_offset",
+];
+
 pub use deep_scene3d_render::status::lock;
 
 pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
@@ -43,10 +55,17 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         },
         emission_thresholds_color: p == Some(Planted::EmissionThresholdsColor),
         instanced_skips_velocity: p == Some(Planted::InstancedSkipsVelocity),
+        motion: match p {
+            Some(Planted::VelocityTargetFourF32) => deep_scene3d_render::motion::Planted::FourF32,
+            Some(Planted::VelocityTarget8bit) => deep_scene3d_render::motion::Planted::EightBit,
+            _ => deep_scene3d_render::motion::Planted::None,
+        },
         instances_skip_normal: p == Some(Planted::InstancesSkipNormalTarget),
         exposure_after_tone_map: p == Some(Planted::ExposureAfterToneMap),
         absolute_positions: p == Some(Planted::AbsoluteF32WorldPositions),
         sample_grad_implicit: p == Some(Planted::SampleGradImplicit),
+        cull_ignores_offset_max: p == Some(Planted::Named(PLANTED[7])),
+        ids_without_offset: p == Some(Planted::Named(PLANTED[8])),
         backdrop_after_see_through: p == Some(Planted::BackdropAfterSeeThrough),
         encodes_twice: p == Some(Planted::EncodesTwice),
         skips_encode: p == Some(Planted::SkipsEncode),
@@ -74,6 +93,14 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             fixed_ghosts: p == Some(Planted::FlareFixedGhosts),
             ignores_occlusion: p == Some(Planted::FlareIgnoresOcclusion),
         },
+        shafts: deep_scene3d_render::shafts::Planted {
+            ignores_shadow: p == Some(Planted::Named(PLANTED[0])),
+            offset_from_frames_drawn: p == Some(Planted::Named(PLANTED[1])),
+        },
+        volumes: match p {
+            Some(Planted::Named(name)) => deep_scene3d_render::volumes::Planted::of(name),
+            _ => deep_scene3d_render::volumes::Planted::default(),
+        },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
             samples_full_frame: p == Some(Planted::MirrorSamplesFullFrame),
@@ -99,6 +126,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         drops_clouds: p == Some(Planted::DropsClouds),
         cascade_cache_keeps_stale: p == Some(Planted::CascadeCacheKeepsStale),
         prefilter_over_frames: p == Some(Planted::PrefilterOverFrames),
+        prefilter_fast_always: p == Some(Planted::Named("prefilter_fast_always")),
+        atmosphere_tables_every_frame: p == Some(Planted::Named("atmosphere_tables_every_frame")),
         video_background_prefiltered: p == Some(Planted::VideoBackgroundPrefiltered),
         add_writes_depth: p == Some(Planted::AddWritesDepth),
         add_without_depth_test: p == Some(Planted::AddWithoutDepthTest),
@@ -116,6 +145,8 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             after_status: p == Some(Planted::HiddenViewAfterStatus),
         },
         cuts_color_only: p == Some(Planted::CutsColorOnly),
+        probe_grid_no_visibility: p
+            == Some(Planted::Named(deep_canvas_scene3d::bake::NO_VISIBILITY)),
         local: deep_scene3d_render::local::Planted {
             stale: p == Some(Planted::LocalMapStale),
             ignores_t: p == Some(Planted::LocalMapIgnoresT),
@@ -126,11 +157,23 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
             no_reach: p == Some(Planted::CascadeNoPenumbraReach),
             noise_from_frame: p == Some(Planted::SoftNoiseFromFrame),
             filter_in_texels: p == Some(Planted::CascadeFilterInTexels),
+            sun_acne: p == Some(Planted::SunShadowAcne),
+            sun_dropped_grazing: p == Some(Planted::SunShadowDroppedAtGrazing),
             tile_arrival_order: p == Some(Planted::TileArrivalOrder),
             tile_keeps_fixed_caps: p == Some(Planted::TileKeepsFixedCaps),
             tile_hysteresis: p == Some(Planted::TileHysteresis),
             tile_filter_in_texels: p == Some(Planted::TileFilterInTexels),
             tile_key_without_size: p == Some(Planted::TileKeyWithoutSize),
+        },
+        colored: deep_scene3d_render::colored::Planted::of(match p {
+            Some(Planted::Named(n)) => Some(n),
+            _ => None,
+        }),
+        captures: deep_scene3d_render::captures::Planted {
+            influence_only: p == Some(Planted::Named(PLANTED[2])),
+            omits_lights: p == Some(Planted::Named(PLANTED[3])),
+            ignores_far: p == Some(Planted::Named(PLANTED[4])),
+            parallax_none: p == Some(Planted::Named(PLANTED[5])),
         },
         fill: deep_scene3d_render::fill::Planted {
             top_32: p == Some(Planted::FillTop32),
@@ -363,6 +406,7 @@ fn open_with(
                 view,
                 shared,
                 hdr: None,
+                last: None,
             });
             Ok(Opened {
                 ui,
@@ -465,14 +509,37 @@ pub fn masks(app: &mut App, key: u32, level: u32) -> Vec<(&'static str, [u32; 2]
     })
 }
 
-/// Culls the camera's lists by occlusion too, or by the frustum alone (a view's `occlusion:
-/// off`, #1637).
-pub fn set_occlusion(app: &mut App, on: bool) {
+pub fn fog_points(app: &App, at: Vec<[f64; 2]>, view: [u32; 2]) -> Result<Vec<[f32; 4]>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<[f32; 4]>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let shared = lock(&s.shared);
+            let r = shared.renderer.as_ref().ok_or("no renderer")?;
+            Ok(r.fog_points(&device, &at, view))
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn volumes_key(app: &App) -> Option<deep_scene3d_render::volumes::Key> {
+    app.worker.run(|state| {
+        let s = state.scene3d.as_ref()?;
+        let shared = lock(&s.shared);
+        shared.renderer.as_ref().map(|r| r.counts().volumes.clone())
+    })
+}
+
+/// Culls the camera's lists by occlusion too or by the frustum alone (`occlusion: off`, #1637),
+/// and draws volumes or, under a rung without effects, their fallbacks (#478).
+pub fn set_switches(app: &mut App, occlusion: bool, volumes: bool) {
     app.worker.run(move |state| {
         if let Some(s) = state.scene3d.as_ref() {
             let mut shared = lock(&s.shared);
             if shared.renderer.is_some() || shared.planted.builds_on_first_frame {
-                shared.setup(s.view.device(), move |r, _| r.set_occlusion(on));
+                shared.setup(s.view.device(), move |r, _| {
+                    r.set_occlusion(occlusion);
+                    r.set_volumes(volumes);
+                });
             }
         }
     })
@@ -493,15 +560,34 @@ pub fn kept_items(app: &mut App) -> Vec<(String, Vec<String>)> {
     })
 }
 
-/// Each tiled light's texels as the frame just drawn read them, by light ID (#2034).
-pub fn tile_texels(app: &mut App) -> Vec<(String, Vec<u8>)> {
+pub fn motion_targets(app: &mut App) -> Vec<(&'static str, [u32; 2], Option<u64>)> {
     app.worker.run(|state| {
         let Some(s) = state.scene3d.as_ref() else {
             return Vec::new();
         };
         let device = s.view.device().clone();
         let shared = lock(&s.shared);
-        (shared.renderer.as_ref()).map_or(Vec::new(), |r| r.tile_texels(&device))
+        shared.renderer.as_ref().map_or(Vec::new(), |r| {
+            r.motion_rows()
+                .into_iter()
+                .map(|(name, t)| {
+                    let size = [t.width(), t.height()];
+                    (name, size, deep_gpu::memory::texture(&device, t))
+                })
+                .collect()
+        })
+    })
+}
+
+/// Each tiled light's texels as the frame just drawn read them, by light ID (#2034).
+pub fn map_texels(app: &mut App) -> Vec<(String, Vec<u8>)> {
+    app.worker.run(|state| {
+        let Some(s) = state.scene3d.as_ref() else {
+            return Vec::new();
+        };
+        let device = s.view.device().clone();
+        let shared = lock(&s.shared);
+        (shared.renderer.as_ref()).map_or(Vec::new(), |r| r.map_texels(&device))
     })
 }
 
@@ -739,6 +825,31 @@ pub fn shadows(app: &App) -> Result<Vec<u8>, Value> {
         .map_err(|e| refused("render_failed", e))
 }
 
+pub fn probe_irradiance(app: &App, at: Vec<([f64; 3], [f64; 3])>) -> Result<Vec<[f64; 3]>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<[f64; 3]>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let mut shared = lock(&s.shared);
+            let r = shared.renderer.as_mut().ok_or("no renderer")?;
+            r.probe_irradiance(&device, &at)
+                .ok_or("no probe points read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
+pub fn shafts(app: &App) -> Result<Vec<u8>, Value> {
+    app.worker
+        .run(move |state| -> Result<Vec<u8>, String> {
+            let s = state.scene3d.as_mut().ok_or("no session")?;
+            let device = s.view.device().clone();
+            let shared = lock(&s.shared);
+            let r = shared.renderer.as_ref().ok_or("no renderer")?;
+            r.read_shafts(&device).ok_or("no shafts read back".into())
+        })
+        .map_err(|e| refused("render_failed", e))
+}
+
 /// #1634: each cluster's fill lights as the frame the session drew last walked them, read back
 /// from the cluster pass's lists: nothing on the noop lane, which runs no pass.
 pub fn clusters(app: &App) -> Vec<deep_scene3d_render::fill::Cluster> {
@@ -752,6 +863,35 @@ pub fn clusters(app: &App) -> Vec<deep_scene3d_render::fill::Cluster> {
         let device = s.view.device().clone();
         let shared = lock(&s.shared);
         (shared.renderer.as_ref()).map_or_else(Vec::new, |r| r.read_clusters(&device))
+    })
+}
+
+fn still(s: &Scene3Session, slot: usize, timed: bool, noop: bool) -> Result<Drawn, String> {
+    let mut shared = lock(&s.shared);
+    let r = shared.renderer.as_mut().ok_or("no renderer")?;
+    r.rest();
+    Ok(Drawn {
+        slot,
+        settling: false,
+        counts: r.counts().at_rest(),
+        picks: r.picks().iter().map(|(k, v)| (k.clone(), *v)).collect(),
+        bytes: (!noop).then(|| s.view.read(slot)).flatten(),
+        targets: None,
+        pre_tone: None,
+        toned: None,
+        timing: timed.then(|| (0.0, Default::default())),
+        declared: Vec::new(),
+        moved: None,
+        gpu_bytes: None,
+        depth: None,
+        backdrop: None,
+        view_depth: None,
+        reflection: None,
+        foam: None,
+        normal: None,
+        coc: None,
+        velocity: None,
+        geometry_normal: None,
     })
 }
 
@@ -776,6 +916,14 @@ pub fn draw_on(
     on.worker
         .run(move |state| -> Result<Drawn, String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
+            let same =
+                |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
+            if let Some(&(_, _, slot)) = (s.last.as_ref())
+                .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
+            {
+                return still(s, slot, profiler2.is_some(), noop);
+            }
+            s.last = None;
             let again = (scene.clone(), look.clone());
             {
                 let mut shared = lock(&s.shared);
@@ -843,7 +991,11 @@ pub fn draw_on(
                 (Some(stage), true) => lock(stage).moved(&device),
                 _ => None,
             };
-            let shared = lock(&s.shared);
+            if !drawn.settling {
+                s.last = Some((again.0.clone(), again.1.clone(), drawn.slot));
+            }
+            let mut shared = lock(&s.shared);
+            shared.next = None;
             let r = shared.renderer.as_ref().ok_or("no renderer")?;
             Ok(Drawn {
                 slot: drawn.slot,
@@ -914,7 +1066,10 @@ pub fn draw_on(
                 gpu_bytes: profiler2
                     .as_ref()
                     .and_then(|_| deep_gpu::memory::allocated(&device)),
-                timing,
+                timing: timing.map(|(gpu_ms, mut passes)| {
+                    passes.extend(r.counts().apart_ms.clone());
+                    (gpu_ms, passes)
+                }),
                 declared: r.declared_ms(),
                 moved,
             })

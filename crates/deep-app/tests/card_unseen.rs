@@ -5,16 +5,15 @@
 //! hidden window. Time passes by the app's tick.
 
 use std::path::PathBuf;
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use deep_app::arming::{Client, Source, ARM_AFTER};
 use deep_app::question::{Controller, Did, Input, Phase, Target};
 use deep_app::shown::{force_seen, Seen};
 use deep_app::{card, open, record, views};
-use gpui_kit::base::dock::DockArea;
-use gpui_kit::{
-    px, size, AnyWindowHandle, AppContext as _, Bounds, Empty, HeadlessAppContext, NoopTextSystem,
-    Point, WindowBounds, WindowOptions, WindowVisibility,
+use deep_shell::ui::{
+    px, size, AnyWindowHandle, Bounds, Empty, HeadlessAppContext, Point, WindowBounds,
+    WindowOptions, WindowVisibility,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -56,8 +55,8 @@ fn stored(bytes: &[u8]) -> String {
 /// A taste call that judges one 100 by 100 picture.
 fn judging_a_picture() -> Value {
     let mut png = std::io::Cursor::new(Vec::new());
-    deep_pixels::RgbaImage::from_pixel(100, 100, deep_pixels::Rgba([200, 40, 40, 255]))
-        .write_to(&mut png, deep_pixels::ImageFormat::Png)
+    image::RgbaImage::from_pixel(100, 100, image::Rgba([200, 40, 40, 255]))
+        .write_to(&mut png, image::ImageFormat::Png)
         .unwrap();
     let picture = json!({"sha256": stored(png.get_ref()), "size": [100, 100]});
     let manifest = stored(json!({"pictures": [picture]}).to_string().as_bytes());
@@ -90,9 +89,9 @@ impl Page {
     /// The window, on screen, with no card yet.
     fn open(ask: Value) -> Page {
         home();
-        let mut cx = HeadlessAppContext::new(Arc::new(NoopTextSystem::new()));
+        let mut cx =
+            HeadlessAppContext::new(deep_shell::ui::platform::current_platform(true).text_system());
         cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
         });
         record::install_local([ask]);
@@ -107,9 +106,6 @@ impl Page {
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             focus: false,
-            show: false,
-            // Every frame asked for is drawn, however close by the machine's own clock.
-            inactive_frame_interval: None,
             ..Default::default()
         };
         let window = cx
@@ -122,8 +118,8 @@ impl Page {
             .into();
         cx.draw_on_request();
         cx.update_window(window, |_, window, cx| {
-            let dock = cx.new(|cx| DockArea::new("deepbuild", None, window, cx));
-            open::set_shell(&dock, window.window_handle(), cx);
+            let regions = cx.new(|cx| views::Regions::new(&views::Layout::app(false), window, cx));
+            open::set_shell(&regions, window.window_handle(), cx);
         })
         .unwrap();
         Page {

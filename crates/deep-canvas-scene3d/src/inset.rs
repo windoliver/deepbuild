@@ -604,7 +604,8 @@ pub(crate) fn evaluate(
                         |_| Some(&mat),
                         look,
                         id,
-                    )?;
+                    )?
+                    .map(Arc::new);
                 }
                 window.maps = Some(window_maps(key.clone(), InsetMap::Over));
             }
@@ -615,7 +616,7 @@ pub(crate) fn evaluate(
                     .and_then(Value::as_str)
                     .filter(|c| *c != "none");
                 let keep = kept_view(ctx.doc, view);
-                window.material = picture_material(look, id)?;
+                window.material = picture_material(look, id)?.map(Arc::new);
                 let plant = ctx.planted == Some("eye_inset_centred_frustum");
                 if eye && !plant {
                     let by = match view.get("through").and_then(Value::as_str) {

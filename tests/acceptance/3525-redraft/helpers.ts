@@ -16,14 +16,13 @@ import { expect } from 'vitest';
 import { Bound, Raw, brief, cleanup, t26, type Line } from '../2898/helpers.ts';
 import { Stand, World, childEnv, hubCall, makeHome, own, t393, tempDir, uuidOf } from '../806/helpers.ts';
 import { openEvidenceStore } from '../../../packages/evidence/src/index.ts';
-import { LIB, MODEL, MODEL_FILES, openLibrary, type Library } from './library.ts';
+import { LIB, MODEL, openLibrary, type Library } from './library.ts';
 
 export { Raw, brief, cleanup, t26, LIB, MODEL, type Line };
 
 // ---- The criteria: `#3525.` and the first 8 hex digits of SHA-256 of each checkbox's text (scripts/proof-change.mjs).
 export const AC = {
   listed: '#3525.2c40eb3b',
-  forms: '#3525.aacef461',
   plan: '#3525.db140e2e',
   together: '#3525.92738dfb',
 } as const;
@@ -36,8 +35,6 @@ export const PLANT = fileURLToPath(new URL('./fixtures/plant.mjs', import.meta.u
 const GALLERY = join(REPO, 'crates/deep-show/gallery');
 /** The hub-minted document the logic counter is drawn on (#393's first document ID). */
 export const DOC = t393.DOC.a;
-/** The drawn document's logic item, as the gallery's logic counter names it. */
-export const ITEM = 'counter';
 
 /** A call's arguments as its listed schema takes them: every listed field, null where the call gives none. */
 export function argsFor(schema: Line | undefined, given: Line): Line {
@@ -46,33 +43,7 @@ export function argsFor(schema: Line | undefined, given: Line): Line {
   return Object.fromEntries(props.map((k) => [k, given[k] ?? null]));
 }
 export const schemaOf = (tools: readonly Line[], tool: string): Line | undefined => tools.find((t) => t.name === tool)?.inputSchema as Line | undefined;
-export const opsOf = (schema: Line | undefined): string[] => (((schema?.properties as Line | undefined)?.op?.enum ?? []) as unknown[]).map(String);
 
-// ---- The lookups: one call for each form deep_kinds' schema takes, with names that exist at the merge base. A
-// form the schema lists and this table misses is a failure, named (forms.test.ts).
-const galleryHash = (file: string): string => {
-  const g = JSON.parse(readFileSync(join(GALLERY, 'gallery.json'), 'utf8')) as { examples: { file: string; hash: string }[] };
-  const hash = g.examples.find((e) => e.file === file)?.hash;
-  if (!hash) throw Error(`BLOCKED: crates/deep-show/gallery/gallery.json lists no ${file}`);
-  return hash;
-};
-export function lookups(): Record<string, Line[]> {
-  return {
-    list: [{}],
-    word: [{ word: 'BoxGeometry' }],
-    search: [{ query: 'counter' }],
-    read: [{ guide: 'logic' }, { example: galleryHash('logic-counter.json') }],
-    gallery: [{}],
-    sheet: [{}],
-    step_ceilings: [{}],
-    field: [{ path: 'logic@1' }],
-    closure: [{ list: 'camera@1.projection' }],
-    bindings: [{ doc: DOC, item: ITEM, language: 'rust' }],
-    assets: [{ query: 'chair' }],
-  };
-}
-/** Where the fetch form goes: deep_kinds' fetch at the merge base, by the fields it takes there. */
-export const FETCH: Line = { library: LIB, id: MODEL };
 /** The four lookups of the plan-mode and side-by-side criteria, in the order the criteria name them. */
 export const FOUR: readonly { op: string; given: Line }[] = [
   { op: 'list', given: {} },
@@ -200,32 +171,6 @@ export async function lookupWorld(planned: Planned[] = [{ label: 'agent' }]): Pr
   for (let seen = -1, n = store().length; n !== seen; seen = n, await t26.sleep(3000), n = store().length);
   return { tmp, home, cwd: work.path, hub, library, sessions, events: () => t26.events(hub), store };
 }
-
-// ---- What a call brought in or started: the record's events of these kinds, the store's new files, and the files
-// the library served. The record of the call itself (tool.*, mcp.*, source.called) is not among them.
-export const CHANGES = /^(ask\.|job\.|run\.started$|evidence\.|asset\.|library\.|doc\.patched$|revision\.|process\.(starting|tracked)$|claim\.made$|open_item\.opened$|action\.|learn\.proposed$|plan\.proposed$|suggestion\.filed$)/;
-export interface Changed { events: t26.Ev[]; files: string[]; served: string[] }
-export const lastPos = async (w: Lookups): Promise<number> => (await w.events()).reduce((m, e) => Math.max(m, Number(e.log_pos)), 0);
-export async function changedSince(w: Lookups, since: { pos: number; files: string[]; log: number }): Promise<Changed> {
-  const events = (await w.events()).filter((e) => Number(e.log_pos) > since.pos && CHANGES.test(String(e.kind)));
-  const before = new Set(since.files);
-  return { events, files: w.store().filter((f) => !before.has(f)), served: w.library.log.slice(since.log).filter((q) => q.path.startsWith('/files/')).map((q) => q.path) };
-}
-export const mark = async (w: Lookups) => ({ pos: await lastPos(w), files: w.store(), log: w.library.log.length });
-/** A store file named by the model it is a file of, when it is one: "pine-chair's /files/pine-chair.gltf (<sha>)". */
-export function nameFile(file: string): string {
-  const sha = file.replace(/[^0-9a-f]/g, '');
-  const of = MODEL_FILES.find((f) => f.sha256 === sha);
-  return of ? `${MODEL}'s ${of.path} (${of.sha256})` : `store file ${file}`;
-}
-export function describeChange(c: Changed): string {
-  return [
-    ...c.events.map((e) => `${String(e.kind)} ${String(e.id)} ${brief(e.data, 200)}`),
-    ...c.files.map((f) => `the store gained ${nameFile(f)}`),
-    ...c.served.map((p) => `the library served ${p}`),
-  ].join('; ');
-}
-export const isChange = (c: Changed): boolean => c.events.length > 0 || c.files.length > 0 || c.served.length > 0;
 
 // ---- The stand-in client. A call to a tool listed read-only runs beside any other read-only call; a call to any
 // other tool runs alone, after every call before it has ended, and calls after it wait for it (Claude Code 2.1.332:

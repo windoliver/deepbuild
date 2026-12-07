@@ -159,14 +159,11 @@ fn event(v: &Value) -> Option<Event> {
 
 /// An RGBA raster as a PNG.
 fn png(rgba: Vec<u8>, size: [u16; 2]) -> Result<Vec<u8>, Value> {
-    let image = deep_pixels::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)
+    let image = image::RgbaImage::from_raw(u32::from(size[0]), u32::from(size[1]), rgba)
         .ok_or_else(|| refused("not_drawn", "a raster is width × height × 4 bytes"))?;
     let mut out = Vec::new();
     image
-        .write_to(
-            &mut std::io::Cursor::new(&mut out),
-            deep_pixels::ImageFormat::Png,
-        )
+        .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Png)
         .map_err(|e| refused("not_drawn", e.to_string()))?;
     Ok(out)
 }

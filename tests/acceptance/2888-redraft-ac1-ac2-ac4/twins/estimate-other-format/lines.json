@@ -1,0 +1,12 @@
+{
+  "crates/deep-scene3d-render/src/local.rs": [
+    {
+      "find": [
+        "    let texel = u64::from(FORMAT.block_copy_size(None).unwrap_or(4));"
+      ],
+      "wrong": [
+        "    let texel = if FORMAT == wgpu::TextureFormat::Depth32Float { 2 } else { 4 };"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,238 @@
+use crate::session3;
+
+pub(super) fn pick(
+    scene: &deep_canvas_scene3d::scene::Scene,
+    ids: &[u8],
+    depth: Option<&(Vec<u8>, bool)>,
+    picks: &[(String, u32)],
+    size: [u32; 2],
+    at: [f64; 2],
+    margin: i64,
+) -> Option<String> {
+    use deep_canvas_scene3d::scene::Shape2;
+    for o in scene.overlays.iter().rev() {
+        let Some([ox, oy]) = o.origin else { continue };
+        let [x, y] = [at[0] - ox, at[1] - oy];
+        let hit = o.shapes.iter().any(|s| match s {
+            Shape2::Circle { center, r, .. } => (x - center[0]).hypot(y - center[1]) <= *r,
+            Shape2::Rect { rect, .. } => {
+                (rect[0]..=rect[0] + rect[2]).contains(&x)
+                    && (rect[1]..=rect[1] + rect[3]).contains(&y)
+            }
+        });
+        if hit {
+            return Some(o.id.clone());
+        }
+    }
+    let [x, y] = [at[0].floor(), at[1].floor()];
+    if x < 0.0 || y < 0.0 || x >= f64::from(size[0]) || y >= f64::from(size[1]) {
+        return None;
+    }
+    let read = |b: &[u8], i: usize| b.get(i * 4..i * 4 + 4).map(|v| [v[0], v[1], v[2], v[3]]);
+    let mut best: Option<((f64, f64), u32)> = None;
+    let (cx, cy) = (x as i64, y as i64);
+    for py in cy - margin..=cy + margin {
+        for px in cx - margin..=cx + margin {
+            if px < 0 || py < 0 || px >= i64::from(size[0]) || py >= i64::from(size[1]) {
+                continue;
+            }
+            let i = py as usize * size[0] as usize + px as usize;
+            let Some(p) = read(ids, i).map(u32::from_le_bytes).filter(|p| *p != 0) else {
+                continue;
+            };
+            let d2 = (px as f64 + 0.5 - at[0]).powi(2) + (py as f64 + 0.5 - at[1]).powi(2);
+            let near = depth.and_then(|(d, grows)| {
+                let z = f64::from(f32::from_le_bytes(read(d, i)?));
+                Some(if *grows { z } else { -z })
+            });
+            let key = (d2, -near.unwrap_or(0.0));
+            if best.is_none_or(|(k, _)| key.0 < k.0 || (key.0 == k.0 && key.1 < k.1)) {
+                best = Some((key, p));
+            }
+        }
+    }
+    let (_, p) = best?;
+    picks
+        .iter()
+        .find(|(_, v)| *v == p)
+        .map(|(id, _)| id.clone())
+}
+
+pub(super) fn depth_hits(
+    hits: &mut [deep_canvas_scene3d::hit::Hit],
+    cam: &deep_canvas_scene3d::scene::Camera,
+    depth: Option<&[u8]>,
+    size: [u32; 2],
+    at: [f64; 2],
+) {
+    let i = at[1].floor() as usize * size[0] as usize + at[0].floor() as usize;
+    let Some(z) = depth.and_then(|d| d.get(i * 4..i * 4 + 4)) else {
+        return;
+    };
+    let p = cam.unproject(
+        at[0],
+        at[1],
+        f64::from(f32::from_le_bytes([z[0], z[1], z[2], z[3]])),
+    );
+    let o = if cam.perspective {
+        cam.eye
+    } else {
+        cam.unproject(at[0], at[1], 0.0)
+    };
+    for h in hits {
+        h.point = p;
+        h.distance = (0..3).map(|k| (p[k] - o[k]).powi(2)).sum::<f64>().sqrt();
+    }
+}
+
+pub(super) fn srgb_decode(c: u8) -> f64 {
+    deep_canvas::color::srgb_decode(f64::from(c) / 255.0)
+}
+
+pub(super) fn srgb_encode(c: f64) -> u8 {
+    (deep_canvas::color::srgb_encode(c) * 255.0)
+        .round()
+        .clamp(0.0, 255.0) as u8
+}
+
+pub(super) struct Part {
+    pub(super) bytes: Option<Vec<u8>>,
+    pub(super) linear: Option<Vec<u8>>,
+}
+
+impl Part {
+    pub(super) fn of(d: &session3::Drawn) -> Part {
+        Part {
+            bytes: d.bytes.clone(),
+            linear: d.targets.as_ref().map(|(l, _)| l.clone()),
+        }
+    }
+}
+
+pub(super) fn mean(drawn: &mut session3::Drawn, parts: &[(f64, &Part)]) {
+    if parts.len() < 2 {
+        if let Some((_, d)) = parts.first() {
+            drawn.bytes.clone_from(&d.bytes);
+            if let (Some((l, _)), Some(dl)) = (drawn.targets.as_mut(), &d.linear) {
+                l.clone_from(dl);
+            }
+        }
+        return;
+    }
+    let total: f64 = parts.iter().map(|(w, _)| w).sum();
+    if let Some((linear, _)) = drawn.targets.as_mut() {
+        let mut acc = vec![0f64; linear.len() / 4];
+        for (w, s) in parts {
+            if let Some(l) = &s.linear {
+                for (a, b) in acc.iter_mut().zip(l.as_chunks::<4>().0) {
+                    *a += w * f64::from(f32::from_le_bytes(*b));
+                }
+            }
+        }
+        *linear = acc
+            .iter()
+            .flat_map(|v| ((v / total) as f32).to_le_bytes())
+            .collect();
+    }
+    if let Some(bytes) = drawn.bytes.as_mut() {
+        let mut acc = vec![0f64; bytes.len()];
+        for (w, s) in parts {
+            if let Some(b) = &s.bytes {
+                for (i, (a, c)) in acc.iter_mut().zip(b).enumerate() {
+                    *a += w * if i % 4 == 3 {
+                        f64::from(*c)
+                    } else {
+                        srgb_decode(*c)
+                    };
+                }
+            }
+        }
+        for (i, (out, a)) in bytes.iter_mut().zip(acc).enumerate() {
+            *out = if i % 4 == 3 {
+                (a / total).round().clamp(0.0, 255.0) as u8
+            } else {
+                srgb_encode(a / total)
+            };
+        }
+    }
+}
+
+pub(super) fn dirt_target(dirt: &deep_canvas_effects::interp::Image, size: [u32; 2]) -> Vec<u8> {
+    let mut out = Vec::with_capacity((size[0] * size[1] * 16) as usize);
+    for y in 0..size[1] {
+        for x in 0..size[0] {
+            let uv = [
+                (f64::from(x) + 0.5) / f64::from(size[0]),
+                (f64::from(y) + 0.5) / f64::from(size[1]),
+            ];
+            let d = dirt.sample(uv)[0] as f32;
+            for v in [d, d, d, 1.0] {
+                out.extend_from_slice(&v.to_le_bytes());
+            }
+        }
+    }
+    out
+}
+
+pub(super) fn leaders_over(
+    overlays: &[deep_canvas_scene3d::scene::Overlay],
+    bgra: &mut [u8],
+    size: [u32; 2],
+) {
+    for l in overlays.iter().filter_map(|o| o.leader.as_ref()) {
+        let Some(p) = deep_canvas_scene3d::overlay::leader_picture(l) else {
+            continue;
+        };
+        let w = i64::from(p.size[0]);
+        for (k, s) in p.rgba.as_chunks::<4>().0.iter().enumerate() {
+            let (dx, dy) = (p.at[0] + k as i64 % w, p.at[1] + k as i64 / w);
+            let a = u32::from(s[3]);
+            if a == 0 || dx < 0 || dy < 0 || dx >= i64::from(size[0]) || dy >= i64::from(size[1]) {
+                continue;
+            }
+            let o = ((dy * i64::from(size[0]) + dx) * 4) as usize;
+            let d = &mut bgra[o..o + 4];
+            let over = |src: u8, dst: u8| {
+                ((u32::from(src) * a + u32::from(dst) * (255 - a) + 127) / 255) as u8
+            };
+            d[0] = over(s[2], d[0]);
+            d[1] = over(s[1], d[1]);
+            d[2] = over(s[0], d[2]);
+            d[3] = over(255, d[3]);
+        }
+    }
+}
+
+pub(super) const CROP_MARGIN: u32 = 48;
+
+pub(super) fn crop_share(b: [u32; 4], size: [u32; 2]) -> [f64; 4] {
+    let lo = |v: u32| f64::from(v.saturating_sub(CROP_MARGIN));
+    let hi = |v: u32| f64::from(v + 1 + CROP_MARGIN);
+    let (w, h) = (f64::from(size[0]), f64::from(size[1]));
+    [
+        (lo(b[0]) / w).min(1.0),
+        (lo(b[1]) / h).min(1.0),
+        (hi(b[2]) / w).min(1.0),
+        (hi(b[3]) / h).min(1.0),
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_view_decode_and_encode_are_the_cores_for_every_code() {
+        for c in 0..=255u8 {
+            let core = deep_canvas::color::srgb_decode(f64::from(c) / 255.0);
+            assert_eq!(
+                super::srgb_decode(c).to_bits(),
+                core.to_bits(),
+                "view3d srgb_decode at code {c}"
+            );
+            assert_eq!(
+                super::srgb_encode(core),
+                c,
+                "view3d srgb_encode at code {c}"
+            );
+        }
+    }
+}

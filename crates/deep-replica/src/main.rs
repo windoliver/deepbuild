@@ -15,16 +15,11 @@
 //! frames drawn after the click (#1556).
 
 fn main() {
-    #[cfg(target_os = "macos")]
     std::process::exit(replica::run());
-    #[cfg(not(target_os = "macos"))]
-    {
-        eprintln!("deep-replica: the replica renders pixels on macOS only");
-        std::process::exit(2);
-    }
 }
 
-#[cfg(target_os = "macos")]
+use deep_fonts as _;
+
 mod replica {
 
     use std::{
@@ -38,7 +33,7 @@ mod replica {
         shell::{open_shell_with, window_options},
         snapshot::{from_observed, Snapshot},
     };
-    use gpui_kit::{test::TestWindowExt, AppContext as _, *};
+    use deep_shell::ui::{test::TestWindowExt, *};
 
     /// The reference window, or the size `--window` gave.
     fn window_at(given: Option<(f32, f32)>) -> WindowOptions {
@@ -129,7 +124,7 @@ mod replica {
             }
             _ => {}
         }
-        let (view, out, dark, bound, click, size) =
+        let (view, out, dark, bound, click, size, scene3d) =
             match deep_replica::view_args("deep-replica", "dir", true) {
                 Ok(args) => args,
                 Err(code) => return code,
@@ -141,7 +136,17 @@ mod replica {
         let mut phases = Vec::new();
         let mut phase =
             |name: &str| phases.push(format!("{name} {}ms", started.elapsed().as_millis()));
-        let mut cx = deep_replica::headless_context();
+        let made = match scene3d {
+            true => deep_replica::scene3d::context(),
+            false => Ok(deep_replica::headless_context()),
+        };
+        let mut cx = match made {
+            Ok(cx) => cx,
+            Err(why) => {
+                eprintln!("deep-replica: the app's GPU: {why}");
+                return 1;
+            }
+        };
         phase("context and init");
         let first = view == deep_replica::FIRST_SCREEN;
         // The first screen and the rules page (#344) draw this HOME's own record and pages, never the fixture.
@@ -176,13 +181,19 @@ mod replica {
                 ..Layout::shipped("home")
             }
         } else if first {
-            Layout::app(false)
+            Layout::app(scene3d)
         } else {
             Layout::shipped(&view)
         };
         let options = window_at(size);
+        let mut canvas = None;
         let (handle, _) = cx.update(|cx| {
             open_shell_with(options, &layout, cx, |_, cx| {
+                if scene3d {
+                    let panel = deep_replica::scene3d::panel(&out, cx);
+                    canvas = Some(panel.clone());
+                    deep_app::open::place_extension(panel.into(), cx);
+                }
                 if colors {
                     deep_app::open::place_extension(
                         cx.new(|_| deep_replica::kit::TerminalColors {
@@ -214,6 +225,12 @@ mod replica {
             let _ = deep_app::record::poll(std::time::Duration::from_millis(1));
             cx.update(deep_app::record::sync);
         }
+        if let Some(panel) = &canvas {
+            if let Err(why) = deep_replica::scene3d::draw(&mut cx, handle, panel) {
+                eprintln!("deep-replica: {why}");
+                return 1;
+            }
+        }
         let snapshot = cx
             .update_window(handle, |_, window, cx| {
                 deep_app::canvas::clear_items();
@@ -225,6 +242,7 @@ mod replica {
         phase("frames");
         let image = cx
             .capture_screenshot(handle)
+            .map(deep_replica::picture)
             .expect("offscreen rendering is available");
         phase("screenshot");
 
@@ -251,6 +269,22 @@ mod replica {
             let title = deep_app::menu_bar_line();
             std::fs::write(out.join("menu-bar.txt"), format!("{title}\n"))
                 .expect("the menu bar's title is written");
+        }
+        if canvas.is_some() {
+            let read = cx.update_window(handle, |_, window, _| {
+                deep_replica::scene3d::render(window.scene(), &image, window.scale_factor())
+            });
+            match read.map_err(|e| e.0).and_then(|r| r) {
+                Ok(render) => std::fs::write(
+                    out.join("render.json"),
+                    serde_json::to_string_pretty(&render).expect("JSON"),
+                )
+                .expect("render.json is written"),
+                Err(why) => {
+                    eprintln!("deep-replica: {why}");
+                    return 1;
+                }
+            }
         }
         phase("written");
         eprintln!("deep-replica phases: {}", phases.join(", "));
@@ -309,7 +343,7 @@ mod replica {
                 pressed_button: None,
                 modifiers,
             }
-            .to_platform_input(),
+            .into(),
             MouseDownEvent {
                 button: left,
                 position,
@@ -317,14 +351,14 @@ mod replica {
                 click_count,
                 first_mouse: false,
             }
-            .to_platform_input(),
+            .into(),
             MouseUpEvent {
                 button: left,
                 position,
                 modifiers,
                 click_count,
             }
-            .to_platform_input(),
+            .into(),
         ] {
             cx.update_window(handle, |_, window, cx| {
                 window.dispatch_event(event, cx);

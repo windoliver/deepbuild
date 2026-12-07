@@ -1,4 +1,8 @@
-# UniversalTypeBox
+# UX models
+
+Two TLA+ models of the app's UX, each with its own configs. `TLC-RUN.txt` holds one run of each config of both.
+
+## UniversalTypeBox
 
 A TLA+ model of the box at the foot of every page (#4436): what your words do by the page shown, what its send control reads before the press, and what happens to your words when the card refuses the press or the hub errs.
 
@@ -27,4 +31,31 @@ A TLA+ model of the box at the foot of every page (#4436): what your words do by
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config UniversalTypeBox.cfg UniversalTypeBox.tla
 ```
 
-`TLC-RUN.txt` holds one run of each config. `tests/acceptance/4436/model.test.ts` and `tests/acceptance/4436-redraft-routes/model.test.ts` run them.
+`tests/acceptance/4436/model.test.ts` and `tests/acceptance/4436-redraft-routes/model.test.ts` run them.
+
+## FourOperatorClosure
+
+A TLA+ model of what each of a person's four operators does in the app (#4437): View, Select, Answer and Type. Each step is one of them, or a key press:
+
+- View: the window draws what it holds. Nothing is written.
+- Select: a click, a notification, a link or a ⌘K choice opens an address (an ask, a session, a project, a page, the keyboard shortcuts), drafts `run <command>` in the box for a plug-in command (`words::open_command`), or drafts the preference's words for a ⌘, entry (`words::preference`). `SelectIsStrictlyReadOnly`: a Select writes nothing, and a command runs only after its approval card is approved.
+- Answer: approving or dismissing a card. Approving the card a sent `run <command>` raised runs the command (`packages/hub/src/box.ts`).
+- Type: typing in the box and sending it. Sending `run <command>` raises that command's approval card.
+- Key: a table action, Pause (⌘.) or Later (⌘L), pressed by its key or run from ⌘K. Running a table action from ⌘K counts as pressing its key, not as Select, so it may write.
+
+`NoDeadEndPreferences`: every preference ⌘, lists leaves a draft in the box when selected. Appearance and Keys, which left nothing, are gone; only Sounds is kept.
+
+`FourOperatorClosure.cfg` is the fixed app. Each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `commandk-runs-command` | choosing a plug-in command in ⌘K runs it at once (the base's `installed::run_command`, kept behind `plant-commandk-runs-command`) | `SelectIsStrictlyReadOnly` |
+| `dead-end-preferences` | ⌘, lists Appearance and Keys, which draft nothing (the base's `words::preference_entries`, kept behind `plant-dead-end-preferences`) | `NoDeadEndPreferences` |
+
+Run it from this folder, with Java 11 or later as `JAVA` and the TLA+ tools' jar as `TLA2TOOLS`:
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 1 -config FourOperatorClosure.cfg FourOperatorClosure.tla
+```
+
+`tests/acceptance/4437/model.test.ts` runs them.

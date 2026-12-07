@@ -1,7 +1,0 @@
-{
-  "failures": {
-    "cargo -p deep-replica --test acceptance_1454_panel_redraft › the_fixture_loads_and_paints_its_words_in_the_sidebar_slot": "fails on main b6317234f: the redraft's fixture imports \"gpui-kit\", which #1425's loader refuses, so it never mounts; a blind redraft against \"@deepbuild/panel\" is #1454's (#1454, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_1454_panel_redraft › wrong_fixture_with_no_words_paints_no_ink": "fails on main b6317234f: the redraft's fixture imports \"gpui-kit\", which #1425's loader refuses, so its panel draws nothing in the slot; a blind redraft against \"@deepbuild/panel\" is #1454's (#1454, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_1454_panel_redraft › wrong_fixture_dialog_from_gpui_base_is_refused_and_never_loads": "fails on main b6317234f: the load fails on the fixture's \"gpui-kit\" import, which #1425's loader refuses, before it reaches the Dialog; a blind redraft against \"@deepbuild/panel\" is #1454's (#1454, added 2026-11-22)"
-  }
-}

@@ -58,7 +58,7 @@ fn the_reader_apart_from_the_writer_reads_each_slide_as_written() {
     let fonts = vec![FontOut {
         typeface: "Inter".into(),
         style: "regular",
-        data: eot(face.bytes()).expect("Inter is TrueType"),
+        data: eot(face.bytes().expect("Inter is in the font folder")).expect("Inter is TrueType"),
     }];
     let bytes = package(
         "Deck",
@@ -122,7 +122,7 @@ fn the_reader_apart_from_the_writer_reads_each_slide_as_written() {
         data.len()
     );
     assert!(
-        data.ends_with(face.bytes()),
+        data.ends_with(face.bytes().expect("Inter is in the font folder")),
         "the embedded font carries the face whole"
     );
     assert!(deck

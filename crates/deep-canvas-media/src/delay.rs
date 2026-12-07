@@ -74,7 +74,8 @@ impl Delay {
             for (ch, x) in frame.iter_mut().enumerate() {
                 let at = 2 * st.at + ch;
                 let w = st.line[at];
-                st.line[at] = *x + fb * w;
+                let fed = *x + fb * w;
+                st.line[at] = if fed.abs() < 1e-20 { 0.0 } else { fed };
                 *x = dry * *x + wet * w;
             }
             st.at = (st.at + 1) % (st.line.len() / 2);

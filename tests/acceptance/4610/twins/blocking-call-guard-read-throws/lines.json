@@ -1,0 +1,13 @@
+{
+  "scripts/blocking-call-guard.mjs": [
+    {
+      "find": [
+        "const { root, needs } = lintRoot('blocking call', 'blocking-call-guard');"
+      ],
+      "wrong": [
+        "const { root, needs } = lintRoot('blocking call', 'blocking-call-guard');",
+        "process.getBuiltinModule('node:fs').readdirSync(`${root}/crates/deep-app/src`);"
+      ]
+    }
+  ]
+}

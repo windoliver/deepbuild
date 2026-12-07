@@ -1,0 +1,46 @@
+The #4233 suite at base commit 74cdf84fb (main, no implementation of #4233): NOT RUN.
+
+This blind job may not run cargo or any test on this machine (no grant), so nothing below is an observed reading.
+Each test's expected base reading is read from the base's code.
+
+friction.rs (target acceptance_4233): does not compile at the base. It names Twin::SlidingHeldByStatic and
+Twin::RestingHeldByKinetic, which crates/deep-physics-rapier/src/lib.rs's enum Twin does not hold at 74cdf84fb.
+That compile error is the base reading of every test in the file. Read as if those two variants existed and did
+nothing, each test would still fail at the base for its criterion's reason:
+
+  ac1_a_box_on_a_30_degree_slope_holds_at_rest_for_5_s_and_slides_4_013_m_in_2_s_after_a_nudge          FAILED
+      doc.rs's contact-material reader refuses friction_static as unknown_field, so both kit rows read
+      "the world didn't run" with measured null.
+  ac1_the_planted_wrapper_holding_a_sliding_pair_by_the_static_value_lets_the_nudge_die_out_and_fails     FAILED
+      the row fails with no reading (measured null), so it names no reading, and null is not within 0.65 m.
+  ac1_the_planted_wrapper_holding_a_resting_pair_by_the_kinetic_value_slides_from_rest_and_fails          FAILED
+      the same: a refused world, no reading.
+  ac2_the_box_set_at_rest_holds_on_30_degrees_and_slides_9_234_m_in_3_s_on_33_degrees                    FAILED
+      both worlds refused for unknown_field friction_static.
+  ac2_each_planted_wrapper_fails_one_of_the_two_slopes                                                   FAILED
+      refused worlds, no reading.
+  ac3_a_friction_static_below_friction_is_refused_at_check_naming_the_field_and_both_values             FAILED
+      the refusal is unknown_field at contact_materials/m/friction_static, whose what lists the fields and holds
+      neither 0.4 nor 0.5; and friction 0.4 with friction_static 0.6 is refused too.
+  ac4_a_seek_to_the_step_after_the_launch_equals_playing_and_physics_determinism_passes_with_a_probe_there FAILED
+      the bake is refused (ok false), so "the launched box is baked" fails.
+  ac4_the_planted_wrapper_reading_the_slip_from_the_steps_end_state_diverges_after_the_seek_naming_the_step FAILED
+      Run::new(Some("slip_read_from_end_state")) is None at the base: the runner plants no such name.
+  ac5_five_1_cm_cubes_without_friction_static_stand_in_a_world_where_another_material_sets_it            FAILED
+      the pad's material is refused for unknown_field friction_static, so the stack doesn't run.
+  ac5_the_cubes_setting_friction_static_raise_physics_small_body_as_a_warning_naming_each_cube_and_the_field FAILED
+      the check refuses the world, so no physics.small_body issue names friction_static.
+  ac6_the_kit_holds_the_friction_static_fixtures_once_and_rapier_passes_them_natively_on_macos_arm64     FAILED
+      no kit fixture sets friction_static (0, not at least 4).
+  ac6_rapier_built_for_wasm32_passes_the_kits_friction_static_fixtures                                  FAILED
+      the same count.
+
+hashes.rs (target acceptance_4233_hashes): compiles at the base; it names nothing the issue adds.
+
+  ac3_every_kit_world_and_recorded_golden_world_without_friction_static_steps_to_the_base_hashes          FAILED
+      base-readings.json holds its seed {"seed-of-the-base-reading": ""}, so the judge reports that name as gone
+      and prints every reading after "READINGS ". The first base run fills base-readings.json from that line
+      (README.md, "Filling base-readings.json"); filled, it is expected to pass at the base.
+  ac3_the_judge_catches_slope_hold_stepped_at_another_friction                                          FAILED
+      seeded, base-readings.json holds no kit/slope_hold; filled, it is expected to pass (friction 0.61 changes
+      slope_hold's step hashes).

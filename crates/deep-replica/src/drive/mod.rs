@@ -28,6 +28,8 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
+mod png_file;
+mod record_copy;
 mod said;
 mod see;
 
@@ -47,8 +49,8 @@ use deep_app::{
     notify::{NotificationSetting, Notifier, NOTIFY_AFTER},
     views::{AppState, Kind, Layout, AGENTS, HOME, NEEDS_YOU, SESSION, WELCOME},
 };
-use deep_pixels::RgbaImage;
-use gpui_kit::{test::TestWindowExt as _, *};
+use deep_shell::ui::{test::TestWindowExt as _, *};
+use image::RgbaImage;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
@@ -60,6 +62,8 @@ use glyphs::Glyphs;
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
 pub use plant::Plant;
+use png_file::write_png;
+use record_copy::{copy_agents, copy_record};
 
 /// Flicks a second: every time a replica answers is in flicks since its launch.
 pub const FLICKS: u64 = 705_600_000;
@@ -203,7 +207,7 @@ struct Replica {
     cx: HeadlessAppContext,
     window: AnyWindowHandle,
     glyphs: Glyphs,
-    _runtime: Option<Rc<gpui_shell::ShellRuntime>>,
+    _runtime: Option<Rc<deep_app::Runtime>>,
     out: PathBuf,
     plant: Option<Plant>,
     clock: Clock,
@@ -241,7 +245,7 @@ struct Replica {
     /// whose declared transitions and springs a recording lists.
     motion: Option<motion::Recorder>,
     reduced: bool,
-    script: Option<Entity<gpui_shell::ScriptView>>,
+    script: Option<Entity<deep_app::hosted::Hosted>>,
     /// Issue #1546: in `launch.frames: "dirty"`, the frames GPUI drew on request and each step's comparison.
     dirty: Option<frames::Dirty>,
     /// Issue #1482: in that mode, what each frame asked for and drew.
@@ -556,17 +560,13 @@ impl Replica {
             session_locked: false,
         }));
 
-        let glyphs = Glyphs::default();
-        let renderer_glyphs = glyphs.clone();
+        let glyphs = Glyphs::watch();
         let mut cx = HeadlessAppContext::with_platform(
-            glyphs.text_system(gpui_kit::platform::current_platform(true).text_system()),
-            Arc::new(gpui_kit::assets::Assets),
-            move || {
-                Ok(gpui_kit::platform::current_headless_renderer()?
-                    .map(|r| renderer_glyphs.renderer(r)))
-            },
+            deep_shell::ui::platform::current_platform(true).text_system(),
+            Arc::new(()),
+            deep_shell::ui::platform::current_headless_renderer,
         );
-        type Mounted = Option<(Rc<gpui_shell::ShellRuntime>, Entity<gpui_shell::ScriptView>)>;
+        type Mounted = Option<(Rc<deep_app::Runtime>, Entity<deep_app::hosted::Hosted>)>;
         let mounted: Rc<RefCell<Result<Mounted, String>>> = Rc::new(RefCell::new(Ok(None)));
         // Issue #1462: a registered view whose panel doesn't load launches anyway, as the app does, naming it in a notice.
         let failing = view.as_ref().map(|view| view.name.clone());
@@ -601,35 +601,17 @@ impl Replica {
         });
         let reduced = args["reduced_motion"].as_bool().unwrap_or(false);
         let window = cx.update(|cx| {
-            gpui_kit::init(cx);
             deep_app::init(cx);
             cx.set_reduce_motion(reduced);
             // A panel gets the clipboard its manifest declares, as its install card would grant it; nothing else. What
             // it writes lands in the replica's own clipboard, which never reaches your Mac.
-            if let Some(manifest) = panel.as_ref().and_then(|dir| {
-                gpui_shell::plugin::PluginManifest::read(dir)
-                    .ok()
-                    .map(|m| (dir.clone(), m))
-            }) {
-                let (dir, manifest) = manifest;
-                let declared = manifest.capabilities(&dir, &dir);
-                let clipboard = gpui_shell::Capabilities::default()
-                    .clipboard_read(declared.is_clipboard_readable())
-                    .clipboard_write(declared.is_clipboard_writable());
-                gpui_shell::policy::update_default(|policy| policy.with_capabilities(clipboard));
-            }
-            let mode = if theme == "dark" {
-                gpui_kit::component::ThemeMode::Dark
-            } else {
-                gpui_kit::component::ThemeMode::Light
-            };
-            gpui_kit::component::Theme::change(mode, None, cx);
+            deep_app::hosted::grant_declared_clipboard();
             // gpui's headless window always reports light, so the chrome is told the theme instead.
             deep_app::chrome::force_dark(Some(theme == "dark"));
             let options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds {
                     origin: Point::default(),
-                    size: gpui_kit::size(px(size.0), px(size.1)),
+                    size: deep_shell::ui::size(px(size.0), px(size.1)),
                 })),
                 // The dirty mode's frames are paced by the replica's clock alone, never by the wall clock's throttle.
                 inactive_frame_interval: if dirty {
@@ -704,7 +686,7 @@ impl Replica {
                     pressed_button: None,
                     modifiers: Modifiers::default(),
                 };
-                window.dispatch_event(at.to_platform_input(), cx);
+                window.dispatch_event(at.into(), cx);
                 match panel {
                     Some(dir) => {
                         let runtime = deep_app::new_runtime();
@@ -716,8 +698,6 @@ impl Replica {
                                     area,
                                     placed_as.as_deref().unwrap_or("panel"),
                                     view.clone().into(),
-                                    window,
-                                    cx,
                                 ),
                                 (None, true) => {}
                                 (None, false) => {
@@ -781,7 +761,7 @@ impl Replica {
                                 position: at,
                                 ..Default::default()
                             }
-                            .to_platform_input();
+                            .into();
                             window.defer(cx, move |w, cx| _ = w.dispatch_event(input, cx));
                         }
                     })
@@ -851,11 +831,11 @@ impl Replica {
             shared_clock,
         };
         // #1482: an assistive client connects before the window draws, so its first frame builds the tree.
-        if accessibility && !gpui_kit::activate_accessibility() {
+        if accessibility && !deep_shell::ui::activate_accessibility() {
             return Err(fail("blocked", "the window took no accessibility adapter"));
         }
         #[cfg(feature = "env-plants")]
-        gpui_kit::frame_counts::reuse_plainly(plant == Some(Plant::ReuseDropsAccessibility));
+        deep_shell::ui::frame_counts::reuse_plainly(plant == Some(Plant::ReuseDropsAccessibility));
         replica.draw();
         replica.draw();
         if dirty {
@@ -952,7 +932,7 @@ impl Replica {
                     pressed_button: None,
                     modifiers: Modifiers::default(),
                 };
-                window.dispatch_event(at.to_platform_input(), cx);
+                window.dispatch_event(at.into(), cx);
             }
             // A frame redraws every view, so the canvas items it lists are this frame's alone.
             deep_app::canvas::clear_items();
@@ -1184,7 +1164,7 @@ impl Replica {
                             pressed_button: None,
                             modifiers,
                         }
-                        .to_platform_input(),
+                        .into(),
                     ),
                     _ => {
                         let Some(to) = xy(&act["to_point"]) else {
@@ -1231,7 +1211,9 @@ impl Replica {
                 ));
             };
             self.input_at(self.clock.t);
-            self.cx.update(|cx| cx.dispatch_action(action.as_ref()));
+            let _ = self.cx.update_window(self.window, |_, window, cx| {
+                window.dispatch_action(action, cx)
+            });
             self.tick();
             self.tick();
             return Ok(json!({"menu": path, "result": "delivered"}));
@@ -1261,7 +1243,7 @@ impl Replica {
                         pressed_button: None,
                         modifiers: Modifiers::default(),
                     }
-                    .to_platform_input(),
+                    .into(),
                 );
             }
             for _ in 0..events {
@@ -1272,7 +1254,7 @@ impl Replica {
                         delta,
                         ..Default::default()
                     }
-                    .to_platform_input(),
+                    .into(),
                 );
                 self.tick();
             }
@@ -1308,13 +1290,13 @@ impl Replica {
                 let count = if kind == "click" { 1 } else { 2 };
                 self.click(at(center), count, modifiers);
             }
-            "hover" => self.input(MouseMoveEvent { position: at(center), pressed_button: None, modifiers: Modifiers::default() }.to_platform_input()),
+            "hover" => self.input(MouseMoveEvent { position: at(center), pressed_button: None, modifiers: Modifiers::default() }.into()),
             // A secondary click (#1462): the right button down and up where the locator is.
             "context_click" => {
                 let (position, modifiers, button) = (at(center), Modifiers::default(), MouseButton::Right);
-                self.input(MouseMoveEvent { position, pressed_button: None, modifiers }.to_platform_input());
-                self.input(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }.to_platform_input());
-                self.input(MouseUpEvent { button, position, modifiers, click_count: 1 }.to_platform_input());
+                self.input(MouseMoveEvent { position, pressed_button: None, modifiers }.into());
+                self.input(MouseDownEvent { button, position, modifiers, click_count: 1, first_mouse: false }.into());
+                self.input(MouseUpEvent { button, position, modifiers, click_count: 1 }.into());
             }
             "type" => {
                 let Some(text) = act["text"].as_str() else {
@@ -1335,16 +1317,19 @@ impl Replica {
                     return Err(fail("refused", format!("{bad:?} is no keystroke")));
                 }
                 for key in keys {
-                    let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    let times = if key == "enter" && self.plant == Some(Plant::PanelKeyTwice) { 2 } else { 1 };
+                    for _ in 0..times {
+                        let _ = self.cx.update_window(self.window, |_, window, cx| window.press(&key, cx));
+                    }
                 }
             }
             "scroll" => {
                 let (dx, dy) = (act["dx"].as_f64().unwrap_or(0.) as f32, act["dy"].as_f64().unwrap_or(0.) as f32);
                 let position = at(center);
-                self.input(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() }.to_platform_input());
+                self.input(MouseMoveEvent { position, pressed_button: None, modifiers: Modifiers::default() }.into());
                 for _ in 0..SCROLL_FRAMES {
                     let delta = ScrollDelta::Pixels(point(px(-dx / SCROLL_FRAMES as f32), px(-dy / SCROLL_FRAMES as f32)));
-                    self.input(ScrollEvent { position, delta, ..Default::default() }.to_platform_input());
+                    self.input(ScrollEvent { position, delta, ..Default::default() }.into());
                     self.tick();
                 }
             }
@@ -1456,7 +1441,7 @@ impl Replica {
                 pressed_button: None,
                 modifiers,
             }
-            .to_platform_input(),
+            .into(),
         );
         for click_count in 1..=count {
             let button = MouseButton::Left;
@@ -1468,7 +1453,7 @@ impl Replica {
                     click_count,
                     first_mouse: false,
                 }
-                .to_platform_input(),
+                .into(),
             );
             self.input(
                 MouseUpEvent {
@@ -1477,7 +1462,7 @@ impl Replica {
                     modifiers,
                     click_count,
                 }
-                .to_platform_input(),
+                .into(),
             );
         }
     }
@@ -1491,7 +1476,7 @@ impl Replica {
                 modifiers,
                 capslock: Capslock::default(),
             }
-            .to_platform_input()
+            .into()
         };
         let button = MouseButton::Left;
         if modifiers != Modifiers::default() {
@@ -1503,7 +1488,7 @@ impl Replica {
                 pressed_button: None,
                 modifiers,
             }
-            .to_platform_input(),
+            .into(),
         );
         self.input(
             MouseDownEvent {
@@ -1513,7 +1498,7 @@ impl Replica {
                 click_count: 1,
                 first_mouse: false,
             }
-            .to_platform_input(),
+            .into(),
         );
         for step in 1..=STEPS {
             let k = f32::from(step) / f32::from(STEPS);
@@ -1524,7 +1509,7 @@ impl Replica {
                     pressed_button: Some(button),
                     modifiers,
                 }
-                .to_platform_input(),
+                .into(),
             );
         }
         self.input(
@@ -1534,7 +1519,7 @@ impl Replica {
                 modifiers,
                 click_count: 1,
             }
-            .to_platform_input(),
+            .into(),
         );
         if modifiers != Modifiers::default() {
             self.input(held(Modifiers::default()));
@@ -1723,7 +1708,7 @@ impl Replica {
         let mut image = self
             .cx
             .capture_screenshot(self.window)
-            .map(deep_pixels::gpui::from_gpui)
+            .map(crate::picture)
             .map_err(|e| {
                 fail(
                     "blocked",
@@ -2095,7 +2080,7 @@ fn fill(image: &mut RgbaImage, b: [i64; 4], color: [u8; 4]) {
     let (x0, y0, x1, y1) = clip(image, b);
     for y in y0..y1 {
         for x in x0..x1 {
-            image.put_pixel(x, y, deep_pixels::Rgba(color));
+            image.put_pixel(x, y, image::Rgba(color));
         }
     }
 }
@@ -2135,7 +2120,7 @@ fn with_strips(
     let (x0, y0, x1, y1) = clip(image, crop);
     let (w, h) = (x1 - x0, y1 - y0);
     let strip = if highlights.is_empty() { 0 } else { strip };
-    let mut out = RgbaImage::from_pixel(w + strip, h + strip, deep_pixels::Rgba([0, 0, 0, 0]));
+    let mut out = RgbaImage::from_pixel(w + strip, h + strip, image::Rgba([0, 0, 0, 0]));
     for y in 0..h {
         for x in 0..w {
             out.put_pixel(x, y, *image.get_pixel(x0 + x, y0 + y));
@@ -2149,98 +2134,8 @@ fn with_strips(
     out
 }
 
-fn write_png(path: &Path, image: &RgbaImage) -> Result<String, Fail> {
-    use deep_pixels::ImageEncoder as _;
-    let mut bytes = Vec::new();
-    deep_pixels::codecs::png::PngEncoder::new(&mut bytes)
-        .write_image(
-            image.as_raw(),
-            image.width(),
-            image.height(),
-            deep_pixels::ExtendedColorType::Rgba8,
-        )
-        .map_err(|e| fail("blocked", format!("PNG: {e}")))?;
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| fail("blocked", format!("{}: {e}", dir.display())))?;
-    }
-    std::fs::write(path, &bytes)
-        .map_err(|e| fail("blocked", format!("{}: {e}", path.display())))?;
-    Ok(sha256(&bytes))
-}
-
-fn copy_agents(socket: &Path, token: &str) -> Option<Value> {
-    let mut client = deep_app::hub::HubClient::connect(socket).ok()?;
-    client.hello_app(token).ok()?;
-    client.call("agents.read", json!({})).ok().map(redact)
-}
-
-/// Your record's whole log, read as the app reads it, page by page, redacted; the connection closes when this returns.
-fn copy_record(socket: &Path, token: &str) -> Result<Vec<Value>, String> {
-    const PAGE: usize = 1000;
-    let mut client = deep_app::hub::HubClient::connect(socket).map_err(|e| format!("{e:?}"))?;
-    client.hello_app(token).map_err(|e| format!("{e:?}"))?;
-    let (mut events, mut after) = (Vec::new(), 0);
-    loop {
-        let page = client
-            .call("events.read", json!({"after": after, "limit": PAGE}))
-            .map_err(|e| format!("{e:?}"))?;
-        let read = page["events"].as_array().cloned().unwrap_or_default();
-        // A page the hub's byte cap ended says `more` however few events it holds (#1576).
-        let full = read.len() == PAGE || page["more"] == true;
-        events.extend(read.into_iter().map(redact));
-        after = page["log_pos"].as_u64().unwrap_or(after);
-        if !full {
-            return Ok(events);
-        }
-    }
-}
-
 mod animated_png;
 use animated_png::*;
-
-/// A copy of your record with what reads as a secret taken out: values under secret-sounding keys, and strings
-/// shaped like keys and tokens.
-fn redact(value: Value) -> Value {
-    const KEYS: &[&str] = &[
-        "token",
-        "secret",
-        "password",
-        "credential",
-        "authorization",
-        "cookie",
-        "api_key",
-        "private_key",
-    ];
-    const SHAPES: &[&str] = &[
-        "sk-",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "xoxb-",
-        "xoxp-",
-        "AKIA",
-        "-----BEGIN",
-    ];
-    match value {
-        Value::Object(fields) => Value::Object(
-            fields
-                .into_iter()
-                .map(|(key, v)| {
-                    let lower = key.to_ascii_lowercase();
-                    if KEYS.iter().any(|k| lower.contains(k)) && !v.is_null() {
-                        (key, json!("[redacted]"))
-                    } else {
-                        (key, redact(v))
-                    }
-                })
-                .collect(),
-        ),
-        Value::Array(items) => Value::Array(items.into_iter().map(redact).collect()),
-        Value::String(s) if SHAPES.iter().any(|shape| s.contains(shape)) => json!("[redacted]"),
-        other => other,
-    }
-}
 
 #[cfg(test)]
 mod tests;

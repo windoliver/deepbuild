@@ -70,7 +70,7 @@ fn graph_of(
         let text = file
             .and_then(|p| std::fs::read_to_string(p).ok())
             .ok_or_else(|| refused("asset_missing", format!("operators/{name}/source")))?;
-        op = source::lower(&op, &text, &Default::default())
+        op = deep_effects_source::lower(&op, &text, &Default::default())
             .map_err(|i| json!({"code": "refused", "issues": i.iter().map(graph::Issue::to_json).collect::<Vec<_>>()}))?
             .op;
     }
@@ -79,13 +79,15 @@ fn graph_of(
 }
 
 fn estimate(op: &Value) -> Option<f64> {
-    check::read_and_check(op)
+    check::read_and_check_with(op, deep_effects_source::checking())
         .ok()
         .map(|c| c.estimate)
         .or_else(|| {
             let mut loose = op.clone();
             loose["cost"] = json!({"ns_per_px": 1e9});
-            check::read_and_check(&loose).ok().map(|c| c.estimate)
+            check::read_and_check_with(&loose, deep_effects_source::checking())
+                .ok()
+                .map(|c| c.estimate)
         })
 }
 
@@ -99,14 +101,14 @@ pub fn admitting(
             .get(&(id.to_string(), dir.to_path_buf()))
             .map(|r| r.table.clone())
     });
-    let now = optable::current_override();
+    let now = deep_effects_source::op_table().cloned();
     let published = matches!(&recorded, Some(t) if *t != now) && !reestimates();
     if published {
-        optable::set_override(recorded.flatten());
+        deep_effects_source::set_op_table(recorded.flatten());
     }
     let r = admit();
     if published {
-        optable::set_override(now);
+        deep_effects_source::set_op_table(now);
     }
     r
 }
@@ -117,7 +119,7 @@ fn reestimates() -> bool {
 
 pub fn assets(call: &Value) {
     let held = assets_of(call);
-    source::set_reader(Box::new(move |sha: &str| {
+    deep_effects_source::set_reader(Box::new(move |sha: &str| {
         held.get(sha).and_then(|p| std::fs::read_to_string(p).ok())
     }));
 }
@@ -126,8 +128,8 @@ pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result
     let checks = operator_plants(planted).1;
     let plants = checks.source;
     assets(call);
-    optable::set_override(call.get("op_table").and_then(Override::read));
-    let now = optable::version();
+    deep_effects_source::set_op_table(call.get("op_table").and_then(Override::read));
+    let now = optable::version(deep_effects_source::op_table());
     with(|s| {
         s.packs.clear();
         s.notices.clear();
@@ -166,7 +168,7 @@ pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result
                 }
                 let r = Record {
                     version: manifest["version"].as_str().unwrap_or_default().to_string(),
-                    table: optable::current_override(),
+                    table: deep_effects_source::op_table().cloned(),
                     graphs,
                 };
                 with(|s| s.records.insert(key, r.clone()));
@@ -261,7 +263,9 @@ pub fn expand(call: &Value, planted: Option<Planted>, doc: &mut Value) -> Result
                 .get(sha)
                 .and_then(|p| std::fs::read_to_string(p).ok())
                 .ok_or_else(|| refused("asset_missing", format!("items/{id}/params/source")))?;
-            op = source::lower(&op, &text, &plants).map_err(issues)?.op;
+            op = deep_effects_source::lower(&op, &text, &plants)
+                .map_err(issues)?
+                .op;
         }
         if op["steps"]
             .as_object()

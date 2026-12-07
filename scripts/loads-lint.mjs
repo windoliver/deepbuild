@@ -9,17 +9,12 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { redrafted } from './lanes.mjs';
+import { lintRoot } from './lint-root.mjs';
 
 const ts = createRequire(import.meta.url)('typescript');
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED loads: --root takes a folder\n  Fix: node scripts/loads-lint.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('loads', 'loads-lint');
 
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
   const path = join(dir, entry.name);
@@ -68,6 +63,7 @@ const parse = (name, text) => ts.createSourceFile(name, text, ts.ScriptTarget.La
 const lineOf = (source, position) => source.getLineAndCharacterOfPosition(position).line + 1;
 const count = (text, word) => text.split(word).length - 1;
 
+needs('tests/acceptance');
 const findings = [];
 const UNREAD = 'scripts/idle-unread.json';
 const unread = existsSync(join(root, UNREAD)) ? JSON.parse(readFileSync(join(root, UNREAD), 'utf8')) : {};
@@ -101,19 +97,13 @@ for (const path of [...files(join(root, 'tests', 'acceptance')), ...(existsSync(
   }
   if (lines.length) idleless.set(name, lines.sort((a, b) => a - b));
 }
-for (const [name, lines] of idleless) {
-  const allowed = unread[name] ?? 0;
-  if (lines.length > allowed) for (const line of lines) findings.push([name, line, 'no-idle']);
-  else if (lines.length < allowed) findings.push([name, 0, 'lower', `${allowed} to ${lines.length}`]);
-}
-for (const [name, allowed] of Object.entries(unread)) if (!idleless.has(name) && existsSync(join(root, name))) findings.push([name, 0, 'lower', `${allowed} to none`]);
 
 // #3300: a reading a suite makes up and hands to `node benchmarks/canvas.mjs judge` must give each run `loadStart` and
 // `loadEnd`, as the judge reads them since #1830, or its verdict reads INCONCLUSIVE on every machine. The suites are the
-// files under tests/acceptance that name canvas.mjs and its judge, and the files that import one of them. A made-up
-// reading is an object literal giving `runs` beside `task`, `fingerprint` or a spread, whose runs hold an object literal;
-// its runs give the loads when `loadStart` and `loadEnd` are written there or in a function or value of the same file
-// they use, or when a run spreads another value (a copy of a run read elsewhere).
+// files under tests/acceptance that name canvas.mjs and its judge, and those importing one. A made-up reading is an
+// object literal giving `runs` beside `task`, `fingerprint` or a spread, whose runs hold an object literal; they give the
+// loads (and since #4609 `idle`, past scripts/idle-unread.json) written there or in what they use of the same file, or
+// when a run itself spreads another value (a copy of a run read elsewhere; not a spread inside a run's `window`).
 const suites = files(join(root, 'tests', 'acceptance')).map((path) => ({ path, name: relative(root, path).split(sep).join('/'), text: readFileSync(path, 'utf8') }));
 const family = new Set(suites.filter(({ text }) => text.includes('canvas.mjs') && /['"`]judge['"`]/.test(text)).map(({ path }) => path));
 for (let grown = true; grown;) {
@@ -143,14 +133,14 @@ for (const { path, name, text } of suites) {
   };
   /** What the runs hold: an object literal, `loadStart`, `loadEnd`, a spread of another value; through what they use. */
   const reach = (start) => {
-    const seen = new Set(), found = { literal: false, loadStart: false, loadEnd: false, copy: false };
+    const seen = new Set(), found = { literal: false, loadStart: false, loadEnd: false, idle: false, copy: false };
     const visit = (node) => {
       if (ts.isObjectLiteralExpression(node)) {
         found.literal = true;
         for (const property of node.properties) {
-          if (ts.isSpreadAssignment(property) && !ts.isObjectLiteralExpression(bare(property.expression)) && !ts.isConditionalExpression(bare(property.expression))) found.copy = true;
+          if (ts.isSpreadAssignment(property) && !ts.isPropertyAssignment(node.parent) && !ts.isObjectLiteralExpression(bare(property.expression)) && !ts.isConditionalExpression(bare(property.expression))) found.copy = true;
           const key = named(property);
-          if (key === 'loadStart' || key === 'loadEnd') found[key] = true;
+          if (key === 'loadStart' || key === 'loadEnd' || key === 'idle') found[key] = true;
         }
       }
       if (ts.isIdentifier(node) && declared.has(node.text) && !seen.has(node.text) && !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) && !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node)) {
@@ -166,14 +156,23 @@ for (const { path, name, text } of suites) {
     const runs = node.properties.find((property) => ts.isPropertyAssignment(property) && named(property) === 'runs');
     if (!runs || !node.properties.some((property) => ts.isSpreadAssignment(property) || ['task', 'fingerprint'].includes(named(property)))) return;
     const found = reach(runs.initializer);
-    if (found.literal && !found.copy && !(found.loadStart && found.loadEnd)) findings.push([name, lineOf(source, runs.getStart(source)), 'made-up']);
+    if (!found.literal || found.copy) return;
+    const line = lineOf(source, runs.getStart(source));
+    if (!(found.loadStart && found.loadEnd)) findings.push([name, line, 'made-up']);
+    else if (!found.idle) idleless.set(name, [...(idleless.get(name) ?? []), line].sort((a, b) => a - b));
   });
 }
+for (const [name, lines] of idleless) {
+  const allowed = unread[name] ?? 0;
+  if (lines.length > allowed) for (const line of lines) findings.push([name, line, 'no-idle']);
+  else if (lines.length < allowed) findings.push([name, 0, 'lower', `${allowed} to ${lines.length}`]);
+}
+for (const [name, allowed] of Object.entries(unread)) if (!idleless.has(name) && existsSync(join(root, name))) findings.push([name, 0, 'lower', `${allowed} to none`]);
 
 if (findings.length) {
   findings.sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x - y));
   const said = { 'made-up': (name, line) => `${name}:${line}: a made-up reading handed to canvas.mjs judge gives its runs no loadStart and loadEnd`,
-    'no-idle': (name, line) => `${name}:${line}: judgeLimit gives loads but no idle`, lower: (name, line, to) => `${name}: ${UNREAD} allows calls with no idle that it no longer has; lower its count from ${to}`,
+    'no-idle': (name, line) => `${name}:${line}: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle`, lower: (name, line, to) => `${name}: ${UNREAD} allows calls with no idle that it no longer has; lower its count from ${to}`,
     undefined: (name, line) => `${name}:${line}: judgeLimit gives no loads` };
   for (const [name, line, kind, to] of findings) console.log(`FAIL loads: ${said[kind](name, line, to)}`);
   if (findings.some(([, , kind]) => kind === 'no-idle' || kind === 'lower')) console.log(`  Fix: since #4609 a run counts as loaded by its idle cores: pass idle, one reading per run in thousandths of a core, as scripts/benchmark.mjs idleMark and idleSince give them over the run; ${UNREAD}'s counts only fall, each as its suite's blind redraft (#4688) gives idle.`);

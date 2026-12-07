@@ -24,7 +24,8 @@ pub use crate::label::Labels;
 use crate::label::{AtlasPage, Glyph, WORLD_EM_PX};
 pub use crate::light::{Light, Material};
 use crate::memo::Memo;
-use crate::{light, look::Look3, trail::frame_interval};
+use crate::sway_shear::{rest_of, shear_of, swaying_shape};
+use crate::{icons::Units, light, look::Look3, slots::place, trail::frame_interval};
 
 /// Why a document can't be drawn: a closed-list code and the path it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -83,7 +84,7 @@ pub struct Solid {
     pub cast_shadow: bool,
     pub receive_shadow: bool,
     /// The `material@1` it names (#421), which shades it under the lights in place of `color`.
-    pub material: Option<Material>,
+    pub material: Option<Arc<Material>>,
     /// Object: see-through order's `sort_bias`, in m along the view axis (#421).
     pub sort_bias: f64,
     /// Its coverage (#418): its material's alpha (1 opaque, 0 or 1 under a mask) times the item's
@@ -124,107 +125,6 @@ pub struct Solid {
     pub row: u32,
     /// Where its mesh's GPU sway is in time (#2016), with one.
     pub sway: Option<Swaying>,
-}
-
-/// A swaying mesh's shape for the solid `id` (#2016): each swaying solid draws its own copy,
-/// which the GPU moves by its place, the same shape at every t.
-fn swaying_shape(mesh: u64, id: &str) -> u64 {
-    let mut h = deep_canvas::schedule::Hasher::new("scene3d.sway");
-    h.text(&format!("{mesh}#{id}"));
-    let key = h.finish().0;
-    u64::from_le_bytes([
-        key[0], key[1], key[2], key[3], key[4], key[5], key[6], key[7],
-    ])
-}
-
-/// #2017: a swaying solid's rest mesh and its shape, where its sway's weights are each vertex's
-/// height (0 at its lowest point, 1 at its highest), so the sway is a shear of its place; none
-/// for weights read from an attribute or a part.
-fn rest_of(s: &Solid, h: u64) -> Option<(Arc<crate::geom::Mesh>, u64)> {
-    let mesh = s.mesh.as_ref()?;
-    let sway = mesh.sway.as_ref()?;
-    let [lo, hi] = mesh.bounds();
-    let span = hi[1] - lo[1];
-    let height = |p: &Vec3| (p[1] - lo[1]) / span;
-    let linear = span > 0.0
-        && sway.weights.len() == mesh.positions.len()
-        && (mesh.positions.iter().zip(&sway.weights)).all(|(p, w)| (height(p) - w).abs() <= 1e-9);
-    linear.then(|| {
-        let rest = crate::geom::Mesh {
-            sway: None,
-            ..(**mesh).clone()
-        };
-        (Arc::new(rest), swaying_shape(h, "#rest"))
-    })
-}
-
-/// #2017: the shear that folds a height-weighted sway (#2016) into a solid placed by `model` at
-/// its time: each point moves along the wind by amount × its height share × the lean at the
-/// place, as the GPU sway moves each vertex, which for weights by height is p + s (p.y − lo) ÷
-/// span, s the lean's move in the mesh's own space. It applies before `model`.
-fn shear_of(
-    model: &Affine3,
-    sway: &crate::stack::Sway,
-    rest: &crate::geom::Mesh,
-    at: Swaying,
-) -> Affine3 {
-    let [lo, hi] = rest.bounds();
-    let span = hi[1] - lo[1];
-    let (dx, dz) = (cos(rad(sway.direction)), sin(rad(sway.direction)));
-    let lean = sway_lean(sway, [model[0][3], model[2][3]], [dx, dz], at);
-    let world = [dx * sway.amount * lean, 0.0, dz * sway.amount * lean];
-    let inv = crate::cut::inverse(model);
-    let s = [0, 1, 2].map(|r| (0..3).map(|c| inv[r][c] * world[c]).sum::<f64>());
-    // The shear's matrix: identity plus s times the height share's gradient (0, 1 ÷ span, 0),
-    // its move s × (−lo ÷ span).
-    let shear: Affine3 = [0, 1, 2].map(|r| {
-        let mut row = [0.0; 4];
-        row[r] = 1.0;
-        row[1] += s[r] / span;
-        row[3] = -s[r] * lo[1] / span;
-        row
-    });
-    shear
-}
-
-/// The sway's lean at world place `place` (x, z) and its time (sway.wgsl's `lean`, in f64): a
-/// slow sway at hz phased by the modifier, and gusts of B-spline noise over the place less the
-/// wind's travel, seeded by the document.
-fn sway_lean(sway: &crate::stack::Sway, place: [f64; 2], d: [f64; 2], at: Swaying) -> f64 {
-    let (lo, hi) = (at.seed as u32, (at.seed >> 32) as u32);
-    let lattice = |x: i32, z: i32| -> f64 {
-        let mut h = (x as u32).wrapping_mul(0x8da6_b343) ^ (z as u32).wrapping_mul(0xd816_3841);
-        h ^= lo.wrapping_mul(0xcb1a_b31f) ^ hi.wrapping_mul(0x9e37_79b9);
-        h = (h ^ (h >> 16)).wrapping_mul(0x7feb_352d);
-        h = (h ^ (h >> 15)).wrapping_mul(0x846c_a68b);
-        h ^= h >> 16;
-        f64::from(h >> 8) / 8_388_607.5 - 1.0
-    };
-    let spline = |f: f64| {
-        let g = 1.0 - f;
-        [
-            g * g * g,
-            3.0 * f * f * f - 6.0 * f * f + 4.0,
-            -3.0 * f * f * f + 3.0 * f * f + 3.0 * f + 1.0,
-            f * f * f,
-        ]
-        .map(|w| w / 6.0)
-    };
-    let t = at.t;
-    let q = [0, 1].map(|k| (place[k] - d[k] * sway.speed * t) / sway.scale);
-    let c = q.map(f64::floor);
-    let (wx, wz) = (spline(q[0] - c[0]), spline(q[1] - c[1]));
-    let (ix, iz) = (c[0] as i32 - 1, c[1] as i32 - 1);
-    let gust: f64 = (0..4)
-        .map(|a| {
-            wz[a]
-                * (0..4)
-                    .map(|b| wx[b] * lattice(ix + b as i32, iz + a as i32))
-                    .sum::<f64>()
-        })
-        .sum();
-    let slow = sin(std::f64::consts::TAU * (sway.hz * t).fract() + sway.phase);
-    ((1.0 - sway.strength) * slow + sway.strength * gust).clamp(-1.0, 1.0)
 }
 
 /// A swaying solid's time and noise (#2016): the document's seconds and its seed, which with its
@@ -274,26 +174,6 @@ pub struct SolidOp {
     pub t: f64,
     /// The document's seed, which with the solid's ID keys its `seed@1`.
     pub doc_seed: u64,
-}
-
-impl Solid {
-    /// Where it reaches in world space: a builder's mesh's vertices through its model, or the
-    /// unit shape's eight corners (#1162).
-    pub fn points(&self) -> Vec<Vec3> {
-        match &self.mesh {
-            Some(m) => crate::cycle::points(m, &self.model),
-            None => corners(&self.model),
-        }
-    }
-
-    /// Whether it hides what lies behind it (#457's occluded share; #1782's spans): not glass,
-    /// blended or additive, and not drawn below full coverage.
-    pub fn opaque(&self) -> bool {
-        let m = self.material.as_ref();
-        !(self.alpha < 1.0
-            || self.per_pixel
-            || m.is_some_and(|m| m.alpha_mode.see_through() || m.lobes.transmission > 0.0))
-    }
 }
 
 /// An object's outline: its silhouette drawn `width` device px wide in `color`, which a status
@@ -449,22 +329,7 @@ pub struct Label {
     pub fog: bool,
 }
 
-/// A picture on one quad (#1992; Marks in 3D), placed and turned as a label is.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Image {
-    pub id: String,
-    /// Its picture's SHA-256: the host makes its texels ready, as a material's maps (the
-    /// scene's `texels`).
-    pub asset: String,
-    pub pos: Vec3,
-    /// Its width and height, in m with `world`, else in px.
-    pub size: [f64; 2],
-    pub world: bool,
-    pub facing: Facing,
-    /// The item's own axes, for `facing: fixed`.
-    pub axes: [Vec3; 2],
-    pub fog: bool,
-}
+pub use crate::image::Image;
 
 /// A 3D writer layer's marks, each family in item order.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -508,20 +373,6 @@ pub struct Puff {
     pub shade: f64,
     /// Inside this distance of the camera it fades out, in m.
     pub near_fade: f64,
-}
-
-impl Layer3 {
-    /// Every item it draws, in its families' order.
-    pub fn items(&self) -> Vec<String> {
-        let mut out: Vec<String> = Vec::new();
-        out.extend(self.solids.iter().map(|s| s.id.clone()));
-        out.extend(self.lines.iter().map(|s| s.id.clone()));
-        out.extend(self.points.iter().map(|s| s.id.clone()));
-        out.extend(self.labels.iter().map(|s| s.id.clone()));
-        out.extend(self.images.iter().map(|s| s.id.clone()));
-        out.extend(self.puffs.iter().map(|s| s.id.clone()));
-        out
-    }
 }
 
 /// A 2D shape in an overlay's frame, in px from the frame's origin.
@@ -943,6 +794,8 @@ pub struct Scene {
     /// Its light probes (#427; Light probe `light.probe@1`), each with its own capture or bake,
     /// in item order. They draw nothing in the look.
     pub probes: Vec<crate::probe::Probe>,
+    pub media: crate::volume::Media,
+    pub grids: Vec<(std::sync::Arc<crate::bake::Ready>, f32)>,
     /// Each terrain plate's overlays at t (#537), which tint its cover's base color.
     pub tints: Vec<crate::tints::Tint>,
     pub covers: Vec<crate::cover::Cover>,
@@ -961,6 +814,8 @@ pub struct Scene {
     /// #506: its layers before their levels of detail were resolved, which a nested view
     /// resolves at its own camera; `None` while they are unresolved.
     pub sources: Option<Arc<Vec<Layer3>>>,
+    pub spare: Spare,
+    pub units: crate::icons::Units,
 }
 
 impl Scene {
@@ -993,7 +848,7 @@ impl Scene {
     pub fn plant_drops_dispersion(&mut self) {
         let solids = self.layers.iter_mut().flat_map(|l| &mut l.solids);
         for m in solids.filter_map(|s| s.material.as_mut()) {
-            m.lobes.dispersion = 0.0;
+            Arc::make_mut(m).lobes.dispersion = 0.0;
         }
     }
 }
@@ -1324,6 +1179,9 @@ fn rotation_of(m: &Affine3) -> [Vec3; 3] {
 
 mod rest;
 pub use rest::*;
+mod layer_items;
+mod spare;
+pub use spare::Spare;
 
 /// A solid's color: its paint's role, or the look's `muted` when it names none.
 /// A linear RGB value: three (or four, alpha last) finite numbers at least 0.
@@ -1608,15 +1466,42 @@ mod clamp;
 pub use clamp::{bound, view_values, Edge};
 mod leader;
 mod reach;
+mod solid;
 mod texts;
 pub(crate) use reach::{camera, Placed, Reach};
 mod scattered;
 pub use scattered::*;
+mod air;
 mod chunked;
+mod probes;
+mod puff;
 use chunked::encode8;
+use probes::probes;
+use puff::puff;
 
 /// [`evaluate`] of a document whose motion program is compiled already.
 pub(crate) fn evaluate_compiled(
+    doc: &Value,
+    program: &Program,
+    t: i64,
+    look: &Look3,
+    labels: &mut Labels,
+    assets: Option<Assets<'_>>,
+    outlines: Outlines<'_>,
+) -> Result<Scene, Refused> {
+    let mut scene = evaluate_one(doc, program, t, look, labels, assets, outlines)?;
+    let alone = Outlines {
+        memo: None,
+        clock_ms: None,
+        ..outlines
+    };
+    crate::probe::at_times(&mut scene, |at| {
+        evaluate_one(doc, program, at, look, &mut Labels::new(), assets, alone)
+    })?;
+    Ok(scene)
+}
+
+fn evaluate_one(
     doc: &Value,
     program: &Program,
     t: i64,
@@ -1724,8 +1609,8 @@ pub(crate) fn evaluate_compiled(
     let mut layers = Vec::new();
     let mut overlay_items = Vec::new();
     let mut readout_items: Vec<(String, Value)> = Vec::new();
-    let mut bounds: Vec<Vec3> = Vec::new();
-    let mut placed: Vec<Placed> = Vec::new();
+    let mut fed_kept = crate::slots::Kept::taken(outlines.memo);
+    let (mut bounds, mut placed) = fed_kept.lend();
     let mut sun = None;
     let mut painted = BTreeMap::new();
     let mut lights = Vec::new();
@@ -1764,11 +1649,13 @@ pub(crate) fn evaluate_compiled(
     let mut protos: BTreeMap<String, Vec<Solid>> = BTreeMap::new();
     // #1636: the material ID of each solid an item's `materials` split off, by item and shape.
     let mut part_materials: BTreeMap<(String, Shape), String> = BTreeMap::new();
-    let mut instancers: Vec<(usize, String)> = Vec::new();
+    let (mut instancers, mut bar_items, mut units) = (Vec::new(), Vec::new(), Units::default());
     let mut cutaway = None;
     let mut flare: Option<Arc<crate::flare::Flare>> = None;
     let mut dof: Option<crate::dof::Spec> = None;
     let mut probe_items: Vec<crate::probe::Wanted> = Vec::new();
+    let mut volume_items: Vec<crate::volume::Volume> = Vec::new();
+    let timeline = probes::timeline(program);
     // The IES tables the lights name (#446).
     let mut tables: Vec<Arc<crate::ies::Distribution>> = Vec::new();
     let mut covers = Vec::new();
@@ -1881,7 +1768,7 @@ pub(crate) fn evaluate_compiled(
                         inset: 0.0,
                         cast_shadow: casts(item, &material),
                         receive_shadow: shadows(item, "receive_shadow"),
-                        material,
+                        material: material.map(Arc::new),
                         sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
                         alpha: surface.alpha,
                         emission: surface.emission,
@@ -1901,7 +1788,7 @@ pub(crate) fn evaluate_compiled(
                     bounds.extend(l.segments.iter().flat_map(|s| [s.a, s.b]));
                     layer.lines.push(l);
                 }
-                "mesh.logic@1" => {
+                "mesh.logic@1" | crate::flow3d::KIND => {
                     let at = (map, program, look, outlines, t);
                     chunked::draw(&items, at, id, item, &mut bounds, &mut layer)?
                 }
@@ -1987,7 +1874,7 @@ pub(crate) fn evaluate_compiled(
                             inset: 0.0,
                             cast_shadow: casts(item, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
-                            material,
+                            material: material.map(Arc::new),
                             sort_bias: 0.0,
                             alpha: surface.alpha,
                             emission: surface.emission,
@@ -2111,7 +1998,7 @@ pub(crate) fn evaluate_compiled(
                             inset: 0.0,
                             cast_shadow: casts(holder, &material),
                             receive_shadow: shadows(item, "receive_shadow"),
-                            material,
+                            material: material.map(Arc::new),
                             sort_bias: num(item.get("sort_bias")).unwrap_or(0.0),
                             alpha: surface.alpha,
                             emission: surface.emission,
@@ -2242,7 +2129,7 @@ pub(crate) fn evaluate_compiled(
                                 fog(params, true),
                             )
                         }
-                        None => line(&items, id, params, look, (map, t))?,
+                        None => line(&items, id, params, look, (map, outlines.logic, t))?,
                     };
                     let under = strokes(map, id, item, &mut l, look, seconds)?;
                     bounds.extend(crate::points::ends(&l));
@@ -2319,7 +2206,13 @@ pub(crate) fn evaluate_compiled(
                     });
                 }
                 "sky@1" if sky.is_none() => {
-                    sky = Some(crate::sky::parse(id, params, look, assets)?);
+                    sky = Some(crate::sky::parse(
+                        id,
+                        params,
+                        look,
+                        assets,
+                        outlines.planted,
+                    )?);
                 }
                 k if light::KINDS.contains(&k) => {
                     let m = world(&items, id);
@@ -2348,6 +2241,7 @@ pub(crate) fn evaluate_compiled(
                 "camera@1" | "sky@1" | "material@1" | "group@1" => {}
                 // #424: an instancer's elements, placed once its prototypes are read.
                 "instance@1" => instancers.push((layers.len(), id.clone())),
+                crate::bars::KIND => bar_items.push(id.clone()),
                 // #465, #468: the first flare and the first dof are the view's; scene3d draws no
                 // other effect kind.
                 "effect@1" if params.get("kind").and_then(Value::as_str) == Some("dof") => {
@@ -2387,10 +2281,15 @@ pub(crate) fn evaluate_compiled(
                     )?);
                 }
                 "cutaway@1" => {}
+                crate::volume::KIND => {
+                    let m = world(&items, id);
+                    volume_items.push(crate::volume::parse(id, params, &m, &path, look, seconds)?);
+                }
                 // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {
                     let pos = origin(&world(&items, id));
-                    probe_items.push(crate::probe::read(id, params, pos, &path)?);
+                    let clock = (&timeline, program.motion.transport.start);
+                    probe_items.push(crate::probe::read(id, params, pos, &path, clock)?);
                 }
                 k if crate::contributed::draws(k) => crate::contributed::drawn(
                     &ask,
@@ -2416,7 +2315,7 @@ pub(crate) fn evaluate_compiled(
                 layer.solids.truncate(before);
             }
         }
-        if !layer.items().is_empty() || instancers.iter().any(|(l, _)| *l == layers.len()) {
+        if !layer.draws_nothing() || instancers.iter().any(|(l, _)| *l == layers.len()) {
             layers.push(layer);
         }
     }
@@ -2480,9 +2379,15 @@ pub(crate) fn evaluate_compiled(
             .collect();
         // #1636: the shapes this instancer's draws are named for already.
         let mut named: std::collections::BTreeSet<Shape> = std::collections::BTreeSet::new();
-        if crate::slots::fed(params) {
-            let sink = (&mut batches, &mut layers[*l], &mut bounds, &mut placed);
-            crate::slots::place(map, id, params, t, (&at, &of, &from, assets), &protos, sink)?;
+        let sink = (
+            &mut batches,
+            &mut layers[*l],
+            &mut placed,
+            &mut units,
+            &mut fed_kept,
+        );
+        let fed_at = (&at, &of[..], &from[..], assets);
+        if place((map, outlines.logic), id, params, t, fed_at, &protos, sink)? {
             continue;
         }
         // Above the line, or drawn from an instances output, the GPU culls each (prototype,
@@ -2546,7 +2451,7 @@ pub(crate) fn evaluate_compiled(
                 }
                 if gpu {
                     s.row = e.row;
-                    let key = (id.as_str(), s.shape, s.material);
+                    let key = (id.as_str(), s.shape, s.material.as_deref().copied());
                     let at = batches.iter().position(|b| *b == key);
                     s.batch = 1 + at.unwrap_or_else(|| {
                         batches.push(key);
@@ -2571,11 +2476,16 @@ pub(crate) fn evaluate_compiled(
         }
     }
     crate::cycle::turn(map, &items, t, &mut layers, outlines)?;
-    layers.retain(|l| !l.items().is_empty());
+    layers.retain(|l| !l.draws_nothing());
     // #1636: every other solid draws its own item's mesh.
     for l in &mut layers {
+        let mut last = None;
         for s in &l.solids {
             let owner = s.id.split('#').next().unwrap_or(&s.id);
+            if last == Some((owner, s.shape)) {
+                continue;
+            }
+            last = Some((owner, s.shape));
             let names = l.draw_names.entry((owner.to_string(), s.shape));
             names.or_insert_with(|| (owner.to_string(), material_of(owner, s.shape)));
         }
@@ -2626,6 +2536,8 @@ pub(crate) fn evaluate_compiled(
         &cam_path,
     )?;
     chunked::cull(&mut layers, &camera);
+    units.bars = crate::bars::read((map, outlines.logic), &bar_items, t, look)?;
+    crate::icons::draw(map, &mut layers, &mut units, &camera, look);
     // #468: the lens's optics, its exposure, and the depth of field through this camera at t.
     let optics = crate::lens::read(cam_params, &cam_path, has(cam_params, "fov"))?;
     let rate = frame_interval(map) as f64 / deep_canvas::camera::FLICKS_PER_SECOND as f64;
@@ -2723,6 +2635,10 @@ pub(crate) fn evaluate_compiled(
             outlines.planted,
         )?);
     }
+    let puff_ids = layers
+        .iter()
+        .flat_map(|l| l.puffs.iter().map(|p| p.id.as_str()));
+    let media = crate::volume::media(map, volume_items, puff_ids)?;
     // Puffs past the document's cap are refused, never dropped (#422).
     let cap = map
         .get("budget")
@@ -2732,7 +2648,7 @@ pub(crate) fn evaluate_compiled(
     if puffs > cap {
         return refused("out_of_range", "budget/puffs");
     }
-    crate::sets::compile(map, &mut lights, &mut layers)?;
+    crate::sets::compile(map, &mut lights, &mut layers, &mut probe_items)?;
     // #1634: a document holds its class's `fill_shaded` fill lights at most, and a light that
     // names no range ends where the shot's exposure cuts it.
     let class = deep_canvas::budget::of(&budget).map(|(class, _)| class);
@@ -2743,7 +2659,9 @@ pub(crate) fn evaluate_compiled(
     if outlines.planted != Some("auto_range_fixed_cut") {
         light::follow_exposure(&mut lights, exposure.unwrap_or(look.exposure));
     }
-    let probes = probes(map, probe_items, &lights, &layers, sky.as_ref())?;
+    let doc = (map, &*kept);
+    air::settle(sky.as_mut(), sun.as_mut(), &mut lights, camera.eye[1], doc)?;
+    let probes = probes(map, probe_items, (&lights, &layers), sky.as_ref(), t)?;
     // #149: a drawing look lights its marks from its own light, with no Light item.
     if let (None, true, Some(l)) = (&sun, lights.is_empty(), drawn_light(look)) {
         sun = Some(l);
@@ -2791,7 +2709,9 @@ pub(crate) fn evaluate_compiled(
         read_foam: false,
         read_normal: false,
         probes,
-        tints: crate::tints::tints(map, look, t)?,
+        media,
+        grids: Vec::new(),
+        tints: crate::tints::tints((map, outlines.logic), look, t)?,
         covers,
         volumes,
         stroked: BTreeMap::new(),
@@ -2799,7 +2719,10 @@ pub(crate) fn evaluate_compiled(
         projected: insets.projected,
         views: insets.views,
         sources: None,
+        spare: fed_kept.spare.clone(),
+        units,
     };
+    fed_kept.keep((bounds, placed), outlines.memo);
     if let Some(s) = &look.strokes {
         let solids = scene
             .layers
@@ -2876,45 +2799,6 @@ pub(crate) fn world_at(map: &Map<String, Value>, program: &Program, id: &str, t:
     world(&items, id)
 }
 
-/// The document's light probes, each captured or baked from what it sees (#427). Figures and
-/// data views refuse probes, and `budget.probes` caps each type (reflection 8, irradiance 4).
-fn probes(
-    map: &Map<String, Value>,
-    wanted: Vec<crate::probe::Wanted>,
-    lights: &[crate::light::Light],
-    layers: &[Layer3],
-    sky: Option<&crate::sky::Sky>,
-) -> Result<Vec<crate::probe::Probe>, Refused> {
-    use crate::probe::{ProbeKind, MAX_IRRADIANCE, MAX_REFLECTION};
-    let Some(first) = wanted.first() else {
-        return Ok(Vec::new());
-    };
-    if matches!(
-        map.get("profile").and_then(Value::as_str),
-        Some("figure" | "view" | "chart" | "sheet" | "cells")
-    ) {
-        return refused("out_of_range", format!("items/{}/kind", first.id));
-    }
-    for (kind, name, most) in [
-        (ProbeKind::Reflection, "reflection", MAX_REFLECTION),
-        (ProbeKind::Irradiance, "irradiance", MAX_IRRADIANCE),
-    ] {
-        let cap = map
-            .get("budget")
-            .and_then(|b| b.pointer(&format!("/probes/{name}")))
-            .and_then(Value::as_u64)
-            .map_or(most, |c| (c as usize).min(most));
-        if wanted.iter().filter(|w| w.kind == kind).count() > cap {
-            return refused("out_of_range", format!("budget/probes/{name}"));
-        }
-    }
-    let around = crate::probe::Surroundings::of(layers, sky.map(|s| s.ambient));
-    Ok(wanted
-        .into_iter()
-        .map(|w| crate::probe::capture(w, lights, &around))
-        .collect())
-}
-
 /// Whether `id` and each of its parents are visible (Item: `visible`, inherited).
 fn shown(items: &Items<'_>, id: &str) -> bool {
     let mut at = Some(id);
@@ -2963,75 +2847,6 @@ fn xy(v: Option<&Value>) -> Option<[f64; 2]> {
         return None;
     }
     Some([num(a.first())?, num(a.get(1))?])
-}
-
-/// A `puff@1` at `pos` (#422). #1974's planted `defaults_reader_falls_back_to_2`, reachable only
-/// through `deep-show kinds --defaults --planted`, takes 2 m for a radius left out where the
-/// kind's line says 1.
-fn puff(
-    id: &str,
-    params: &Value,
-    pos: Vec3,
-    path: &str,
-    planted: Option<&str>,
-) -> Result<Puff, Refused> {
-    let field = |k: &str, default: f64, ok: fn(f64) -> bool| -> Result<f64, Refused> {
-        match params.get(k) {
-            None => Ok(default),
-            Some(v) => num(Some(v)).filter(|x| ok(*x)).ok_or(Refused {
-                code: "out_of_range",
-                path: format!("{path}/{k}"),
-            }),
-        }
-    };
-    let left_out = if planted == Some("defaults_reader_falls_back_to_2") {
-        2.0
-    } else {
-        1.0
-    };
-    let radius = field("radius", left_out, |r| r > 0.0)?;
-    let light = params.get("light");
-    let on = |k: &str, yes: &str| -> Result<bool, Refused> {
-        match light.and_then(|l| l.get(k)) {
-            None => Ok(true),
-            Some(Value::String(s)) if s == yes => Ok(true),
-            Some(Value::String(s)) if s == "none" => Ok(false),
-            Some(_) => refused("out_of_range", format!("{path}/light/{k}")),
-        }
-    };
-    let lf = |k: &str, default: f64| -> Result<f64, Refused> {
-        match light.and_then(|l| l.get(k)) {
-            None => Ok(default),
-            Some(v) => num(Some(v))
-                .filter(|x| (0.0..=1.0).contains(x))
-                .ok_or(Refused {
-                    code: "out_of_range",
-                    path: format!("{path}/light/{k}"),
-                }),
-        }
-    };
-    let near_fade = match params.get("near_fade") {
-        None => radius,
-        Some(Value::String(s)) if s == "auto" => radius,
-        Some(v) => num(Some(v)).filter(|x| *x >= 0.0).ok_or(Refused {
-            code: "out_of_range",
-            path: format!("{path}/near_fade"),
-        })?,
-    };
-    Ok(Puff {
-        id: id.to_string(),
-        pos,
-        radius,
-        aspect: field("aspect", 1.6, |a| a > 0.0)?,
-        density: field("density", 0.5, |d| (0.0..=1.0).contains(&d))?,
-        bright: field("bright", 1.0, |b| b >= 0.0)?,
-        seed: params.get("seed").and_then(Value::as_u64).unwrap_or(0) as u32,
-        sun: on("sun", "key")?,
-        ambient: on("ambient", "sky")?,
-        phase: lf("phase", 0.5)?,
-        shade: lf("shade", 0.6)?,
-        near_fade,
-    })
 }
 
 /// An `overlay.frame@1`: its frame's shapes, placed at its anchor's projection plus its offset, or
@@ -3285,7 +3100,10 @@ fn is_3d_or_contributed(kind: &str) -> bool {
     // A mesh read from the store draws in 3D too, so a scene of glTF models alone is one (#1729).
     is_3d(kind)
         || crate::contributed::draws(kind)
-        || matches!(kind, "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1")
+        || matches!(
+            kind,
+            "mesh.asset@1" | "mesh.sequence@1" | "mesh.logic@1" | "mesh.ribbon@1"
+        )
 }
 
 pub fn has_3d(doc: &Value) -> bool {

@@ -160,9 +160,9 @@ function javascript() {
   writeFileSync(join(staging, 'files'), inputs.files);
   inBuilder([
     'mkdir -p /tmp/js', 'xargs -0 -a /out/files cp --parents -t /tmp/js', 'cd /tmp/js',
-    'ln -s /src/Cargo.toml /src/Cargo.lock /src/crates /src/rust-toolchain.toml .',
+    'ln -s /src/Cargo.toml /src/Cargo.lock /src/crates /src/vendor /src/.cargo /src/rust-toolchain.toml .',
     'npm ci --no-audit --no-fund', 'npm run build --workspaces',
-    'rm -f Cargo.toml Cargo.lock crates rust-toolchain.toml packages/supervisor/dist/helper',
+    'rm -f Cargo.toml Cargo.lock crates vendor .cargo rust-toolchain.toml packages/supervisor/dist/helper',
     'find . -name node_modules -prune -exec rm -rf {} +', 'tar -cf /out/js.tar .',
   ].join('\n'), [`${staging}:/out`]);
   copyFileSync(join(staging, 'js.tar'), archive);

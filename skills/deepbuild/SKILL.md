@@ -45,7 +45,7 @@ Never: Written by an agent or an extension, or a PASS resting on a model's judgm
 
 Never: Answered by an agent, or by an extension except by naming a decision, rule, budget or request of yours that the core checks.
 
-## Decision and rule
+## Decision and standing rule
 
 - deep_propose, as under Check.
 

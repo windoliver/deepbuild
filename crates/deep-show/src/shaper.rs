@@ -6,6 +6,7 @@
 //! Issue #140: it lives with the host, not in deep-text, so the canvas's text crate starts no
 //! thread and builds for wasm32 with threads off.
 
+use deep_fonts as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -88,6 +89,7 @@ pub fn shape_later(spec: &Spec<'_>) -> Pending {
             gap: spec.gap,
             indent: spec.indent,
             flow: spec.flow,
+            scope: 0,
         },
         done: done.clone(),
     };

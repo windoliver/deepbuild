@@ -27,23 +27,7 @@ pub(crate) fn program_of(sched: &Scheduler<'_>, session: &DocSession) -> Option<
     })
 }
 
-/// The plan of a 2D film with timeline shots, and the index of its document camera.
-pub(crate) fn plan_of<'a>(program: &'a Program, doc: &Value) -> Option<(&'a Plan, usize)> {
-    // #504: a stage's shots write the camera too.
-    let plan = program
-        .shots
-        .as_deref()
-        .filter(|p| !p.shots.is_empty() || p.stage.iter().any(Option::is_some))?;
-    let cam = plan.camera(doc.get("camera")?.as_str()?)?;
-    let camera = &plan.cameras[cam];
-    // #142: a perspective camera looking straight at the page, its eye on the target's normal,
-    // sees the page's plane as a flat view at its width through the target, so a 2D film's
-    // frames draw through it as through a flat one (a film recipe's 3D stage).
-    let straight = camera.own.is_some_and(|p| {
-        p.perspective() && p.position[0] == p.target[0] && p.position[1] == p.target[1]
-    });
-    (camera.flat || straight).then_some((plan, cam))
-}
+pub(crate) use deep_play::drawing::plan_of;
 
 /// One side a frame draws: its camera and the look it is finished in.
 pub(crate) struct Side {

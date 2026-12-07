@@ -1,0 +1,13 @@
+{
+  "packages/supervisor/src/procs.ts": [
+    {
+      "find": [
+        "export function processAlive(pid: number): boolean | undefined {"
+      ],
+      "wrong": [
+        "export function processAlive(pid: number): boolean | undefined {",
+        "  if (pid > 0) return process.getBuiltinModule('node:child_process').spawnSync('/bin/ps', ['-p', String(pid)], { stdio: 'ignore' }).status === 0;"
+      ]
+    }
+  ]
+}

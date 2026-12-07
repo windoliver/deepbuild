@@ -113,6 +113,7 @@ export interface ExtensionHost {
   enterProject(folder: string): Promise<{ trusted: boolean; views: ProjectView[] }>;
   /** You left it: once nobody is in it, its packs stop and their views go. */
   leaveProject(folder: string): Promise<void>;
+  distrusted(folder: string): Promise<void>;
   /** What the app shows now: the views and commands of the projects you're in. */
   projectViews(): ProjectView[];
   /** The views of the packages you installed that are loaded, as the app mounts them (#1454). */

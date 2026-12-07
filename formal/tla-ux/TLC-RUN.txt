@@ -40,3 +40,18 @@ Error: Invariant UniversalRouting is violated.
 ## UniversalTypeBox.draft-waits-for-click.cfg
 Error: Invariant DraftedProposalOpensCard is violated.
 1644 states generated, 432 distinct states found, 224 states left on queue.
+
+# TLC on FourOperatorClosure.tla, 2026-12-03 UTC, openjdk version 21.0.13.1, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup FourOperatorClosure.tla
+
+## FourOperatorClosure.cfg
+Model checking completed. No error has been found.
+13079 states generated, 441 distinct states found, 0 states left on queue.
+
+## FourOperatorClosure.commandk-runs-command.cfg
+Error: Invariant SelectIsStrictlyReadOnly is violated.
+23 states generated, 8 distinct states found, 6 states left on queue.
+
+## FourOperatorClosure.dead-end-preferences.cfg
+Error: Invariant NoDeadEndPreferences is violated.
+25 states generated, 10 distinct states found, 8 states left on queue.

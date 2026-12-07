@@ -19,6 +19,7 @@ pub enum Read {
     Velocity,
     JointCoordinate,
     JointForce,
+    MotorForce,
     ContactCount,
     Energy,
     /// A soft body's particles (#524).
@@ -30,18 +31,25 @@ pub enum Read {
     /// #2248: a body's speed, m/s, and its mass, kg, each one number an `expr` reads.
     Speed,
     Mass,
+    Acceleration,
+    AccelerationSize,
+    AngularVelocity,
+    JointVelocity,
     /// #2248: an output's `expr` over its named reads, in place of a read of its own.
     Expr,
+    ContactForce,
+    ContactFriction,
 }
 
 /// Each read's name, and whether it reads a joint rather than a body.
-pub const READS: [(&str, Read, bool); 14] = [
+pub const READS: [(&str, Read, bool); 21] = [
     ("pose", Read::Pose, false),
     ("position", Read::Position, false),
     ("angle", Read::Angle, false),
     ("velocity", Read::Velocity, false),
     ("joint_coordinate", Read::JointCoordinate, true),
     ("joint_force", Read::JointForce, true),
+    ("motor_force", Read::MotorForce, true),
     ("contact_count", Read::ContactCount, false),
     ("energy", Read::Energy, false),
     ("particle_positions", Read::ParticlePositions, false),
@@ -50,9 +58,19 @@ pub const READS: [(&str, Read, bool); 14] = [
     ("crouched", Read::Crouched, false),
     ("speed", Read::Speed, false),
     ("mass", Read::Mass, false),
+    ("acceleration", Read::Acceleration, false),
+    ("acceleration_size", Read::AccelerationSize, false),
+    ("contact_force", Read::ContactForce, false),
+    ("contact_friction", Read::ContactFriction, false),
+    ("angular_velocity", Read::AngularVelocity, false),
+    ("joint_velocity", Read::JointVelocity, true),
 ];
 
 impl Read {
+    pub fn pushes(self) -> bool {
+        matches!(self, Read::ContactForce | Read::ContactFriction)
+    }
+
     pub fn name(self) -> &'static str {
         READS.iter().find(|r| r.1 == self).map_or("", |r| r.0)
     }
@@ -62,7 +80,7 @@ impl Read {
         READS.iter().find(|r| r.0 == name).map(|r| r.1)
     }
 
-    /// Whether it reads a joint (`joint_coordinate`, `joint_force`) rather than a body.
+    /// Whether it reads a joint rather than a body.
     pub fn of_joint(self) -> bool {
         READS.iter().any(|r| r.1 == self && r.2)
     }
@@ -70,6 +88,10 @@ impl Read {
     /// #182: whether it reads a character body's own state.
     pub fn of_character(self) -> bool {
         matches!(self, Read::Grounded | Read::Sliding | Read::Crouched)
+    }
+
+    pub fn of_change(self) -> bool {
+        matches!(self, Read::Acceleration | Read::AccelerationSize)
     }
 
     /// Where a position or a velocity read starts among a body's canonical values
@@ -106,6 +128,7 @@ pub struct Output {
     /// Its `expr` over its named reads; its `read` is then [`Read::Expr`] and its `from` empty.
     pub expr: Option<Formula>,
     pub unit: Option<String>,
+    pub with: Vec<String>,
 }
 
 /// #2248: the rows a series that takes an output reads (Physics output: `sample`, `average`,
@@ -131,7 +154,7 @@ pub enum Reduce {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Formula {
     pub expr: Expr,
-    pub reads: Vec<(String, Read)>,
+    pub reads: Vec<(String, Read, Vec<String>)>,
 }
 
 impl Output {
@@ -141,9 +164,18 @@ impl Output {
     pub fn valued(&self) -> bool {
         self.sampled.is_some()
             || self.reduce.is_some()
+            || self.read.of_change()
             || matches!(
                 self.read,
-                Read::Expr | Read::Speed | Read::Mass | Read::Angle | Read::Energy
+                Read::Expr
+                    | Read::Speed
+                    | Read::Mass
+                    | Read::Angle
+                    | Read::Energy
+                    | Read::ContactForce
+                    | Read::ContactFriction
+                    | Read::AngularVelocity
+                    | Read::JointVelocity
             )
             || (self.read == Read::ContactCount && !self.from.contains('#'))
     }
@@ -203,6 +235,7 @@ const OUTPUT_KEYS: &[&str] = &[
     "reads",
     "unit",
     "crossings",
+    "with",
 ];
 
 /// Whether `id` is what `read` reads in this world: a joint, a character body or a body.
@@ -218,9 +251,31 @@ fn subject(
         bodies
             .get(id)
             .is_some_and(|b| b.kind == BodyKind::Character)
+    } else if read.of_change() {
+        bodies.get(id).is_some_and(|b| b.kind != BodyKind::Static)
     } else {
         bodies.contains_key(id)
     }
+}
+
+fn speedless_joint(
+    read: Read,
+    id: &str,
+    joints: &BTreeMap<String, Joint>,
+    planted: crate::Planted,
+) -> Option<String> {
+    let kind = joints.get(id)?.kind;
+    let moving = matches!(kind, JointKind::Hinge | JointKind::Slider);
+    let any = planted.is("joint_velocity_on_any_joint");
+    (read == Read::JointVelocity && !moving && !any)
+        .then(|| {
+            let kind = format!("{kind:?}").to_lowercase();
+            format!("{id} is a {kind} joint; joint_velocity reads a hinge's or a slider's speed along its axis")
+        })
+}
+
+fn unmoving(output: &str, from: impl std::fmt::Display, name: &str) -> String {
+    format!("{output} reads {name} from {from}, which is no dynamic, kinematic or character body of this world: a static body, a soft body and a joint have no velocity a step changes")
 }
 
 /// What `read` reads, for a refusal.
@@ -467,9 +522,10 @@ impl Reader {
         p: &str,
         bodies: &BTreeMap<String, Body>,
         joints: &BTreeMap<String, Joint>,
+        soft: &BTreeMap<String, Soft>,
         rest: Output,
     ) -> Option<Output> {
-        for k in ["from", "read", "reduce", "crossings"] {
+        for k in ["from", "read", "reduce", "crossings", "with"] {
             if let Some(x) = o.get(k) {
                 let what = format!("an output with an expr reads its named reads; it takes no {k}");
                 self.refuse("out_of_range", join(p, k), x, what);
@@ -490,14 +546,32 @@ impl Reader {
         }
         for (name, r) in reads.as_object().into_iter().flatten() {
             let np = join(&rp, name);
-            let r = &self.obj(r, &np, &["from", "read"]);
+            let r = &self.obj(r, &np, &["from", "read", "with"]);
             let word = r.get("read").and_then(Value::as_str).unwrap_or_default();
             let from = r.get("from").and_then(Value::as_str).unwrap_or_default();
             let read =
                 Read::named(word).filter(|x| !matches!(x, Read::Pose | Read::ParticlePositions));
             match read {
+                Some(read)
+                    if read.pushes()
+                        && !self.pressing(
+                            read,
+                            r.get("from").unwrap_or(&Value::Null),
+                            &join(&np, "from"),
+                            &np,
+                            bodies,
+                            soft,
+                        ) => {}
                 Some(read) if subject(read, from, bodies, joints) => {
-                    named.insert(name.clone(), (from.to_string(), read));
+                    if let Some(what) = speedless_joint(read, from, joints, self.planted) {
+                        self.refuse("out_of_range", join(&np, "from"), &r["from"], what);
+                    }
+                    let with = self.with(r, &np, read, from, bodies, soft);
+                    named.insert(name.clone(), (from.to_string(), read, with));
+                }
+                Some(read) if read.of_change() => {
+                    let what = unmoving(p, format!("{from:?}"), word);
+                    self.refuse("ref_unresolved", join(&np, "from"), &r["from"], what);
                 }
                 Some(read) => {
                     let what = format!(
@@ -563,9 +637,10 @@ impl Reader {
             reduce: None,
             expr: None,
             unit: self.text(o, "unit", p),
+            with: Vec::new(),
         };
         if o.contains_key("expr") || o.contains_key("reads") {
-            return self.formula(o, p, bodies, joints, rest);
+            return self.formula(o, p, bodies, joints, soft, rest);
         }
         let name = o.get("read").and_then(Value::as_str).unwrap_or_default();
         let read = match (Read::named(name), name) {
@@ -584,6 +659,9 @@ impl Reader {
         };
         let from = o.get("from").unwrap_or(&Value::Null);
         if read == Read::ParticlePositions || o.get("to").is_some_and(Value::is_object) {
+            if !read.pushes() {
+                self.with(o, p, read, "", bodies, soft);
+            }
             return self.particles(o, p, read, rest, soft);
         }
         if let Some(x) = o.get("reduce") {
@@ -617,6 +695,7 @@ impl Reader {
                 return None;
             }
             self.unsampled(o, p, "an output from <body>#* writes a pose a row");
+            self.with(o, p, read, "", bodies, soft);
             return Some(Output {
                 from: format!("{body}#*"),
                 read,
@@ -629,20 +708,28 @@ impl Reader {
             let (body, name) = id.split_once('#')?;
             bodies.get(body)?.vehicle.as_ref()?.wheels.get(name)
         };
+        if read.pushes() && !self.pressing(read, from, &join(p, "from"), p, bodies, soft) {
+            return None;
+        }
         let found = from.as_str().filter(|id| {
             subject(read, id, bodies, joints)
                 || (wheel(id).is_some() && matches!(read, Read::Pose | Read::ContactCount))
         });
         let Some(id) = found else {
-            let what = subject_name(read);
-            self.refuse(
-                "ref_unresolved",
-                join(p, "from"),
-                from,
-                format!("{from} is not a {what} of this world, which {name} reads"),
-            );
+            let what = match read.of_change() {
+                true => unmoving(p, from, name),
+                false => format!(
+                    "{from} is not a {} of this world, which {name} reads",
+                    subject_name(read)
+                ),
+            };
+            self.refuse("ref_unresolved", join(p, "from"), from, what);
             return None;
         };
+        if let Some(what) = speedless_joint(read, id, joints, self.planted) {
+            self.refuse("out_of_range", join(p, "from"), from, what);
+            return None;
+        }
         if read == Read::Pose || id.contains('#') {
             self.unsampled(o, p, "a pose or a wheel's reading is neither");
         }
@@ -653,9 +740,9 @@ impl Reader {
                 .as_array()
                 .map(|a| a.iter().map(Value::as_f64).collect::<Option<Vec<_>>>())
             {
-                Some(Some(levels)) if read.of_joint() => crossings = levels,
+                Some(Some(levels)) if read.of_joint() || read.pushes() => crossings = levels,
                 Some(Some(_)) => {
-                    let what = format!("{p} reads {name}; crossings watch a joint's reading, joint_coordinate or joint_force");
+                    let what = format!("{p} reads {name}; crossings watch a joint's reading, joint_coordinate, joint_velocity or joint_force, or a contact_force or contact_friction");
                     self.refuse("out_of_range", path, v, what);
                 }
                 _ => {
@@ -669,8 +756,111 @@ impl Reader {
             read,
             to,
             crossings,
+            with: self.with(o, p, read, id, bodies, soft),
             ..rest
         })
+    }
+
+    fn pressing(
+        &mut self,
+        read: Read,
+        id: &Value,
+        path: &str,
+        p: &str,
+        bodies: &BTreeMap<String, Body>,
+        soft: &BTreeMap<String, Soft>,
+    ) -> bool {
+        let name = id.as_str().unwrap_or_default();
+        let wheel = name.split_once('#').is_some_and(|(body, wheel)| {
+            let vehicle = bodies.get(body).and_then(|b| b.vehicle.as_ref());
+            vehicle.is_some_and(|v| v.wheels.contains_key(wheel))
+        });
+        let kind = if soft.contains_key(name) {
+            "a soft body"
+        } else if wheel {
+            "a vehicle body's wheel"
+        } else if bodies
+            .get(name)
+            .is_some_and(|b| b.kind == BodyKind::Character)
+        {
+            "a character body"
+        } else if bodies.contains_key(name) {
+            return true;
+        } else {
+            let what = format!(
+                "{id} is not a body of this world, which {p} reads the {} of",
+                read.name()
+            );
+            self.refuse("ref_unresolved", path.into(), id, what);
+            return false;
+        };
+        let what = format!("{name} is {kind}, whose pushes aren't the solver's contacts, so {p} can't read a {} of it", read.name());
+        self.refuse("out_of_range", path.into(), id, what);
+        false
+    }
+
+    fn with(
+        &mut self,
+        o: &Map<String, Value>,
+        p: &str,
+        read: Read,
+        from: &str,
+        bodies: &BTreeMap<String, Body>,
+        soft: &BTreeMap<String, Soft>,
+    ) -> Vec<String> {
+        let wp = join(p, "with");
+        if !read.pushes() {
+            if let Some(x) = o.get("with") {
+                let what = format!("with names what presses in a contact_force or contact_friction, which {p} doesn't read");
+                self.refuse("out_of_range", wp, x, what);
+            }
+            return Vec::new();
+        }
+        if self.flat {
+            let what = format!(
+                "{p} reads {}, which a 2D world doesn't read yet",
+                read.name()
+            );
+            let at = o.get("read").unwrap_or(&Value::Null);
+            self.refuse("physics.unsupported", join(p, "read"), at, what);
+            return Vec::new();
+        }
+        let listed = match o.get("with") {
+            Some(Value::String(id)) => vec![(wp.clone(), id.clone())],
+            Some(Value::Array(ids)) if !ids.is_empty() && ids.iter().all(Value::is_string) => ids
+                .iter()
+                .enumerate()
+                .map(|(i, id)| {
+                    (
+                        join(&wp, &i.to_string()),
+                        id.as_str().unwrap_or_default().into(),
+                    )
+                })
+                .collect(),
+            None => {
+                let what = format!("{p} reads {}, which needs with: the body ID or the list of body IDs that press on {from}", read.name());
+                self.refuse("physics.missing_field", wp, &Value::Null, what);
+                return Vec::new();
+            }
+            Some(v) => {
+                let what = format!("{wp} must be a body ID or a non-empty list of body IDs");
+                self.refuse("out_of_range", wp, v, what);
+                return Vec::new();
+            }
+        };
+        for (path, id) in &listed {
+            let at = Value::String(id.clone());
+            if id == from {
+                let what = format!(
+                    "{p} reads the {} on {from}, which its own with names",
+                    read.name()
+                );
+                self.refuse("out_of_range", path.clone(), &at, what);
+            } else {
+                self.pressing(read, &at, path, p, bodies, soft);
+            }
+        }
+        listed.into_iter().map(|(_, id)| id).collect()
     }
 
     /// An output of `particle_positions` (#524): every particle of a soft body, or with

@@ -1,0 +1,12 @@
+# NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/1820-redraft2-4723/ --testTimeout=600000 --no-file-parallelism --reporter=verbose
+# base 4746e2084 plus this folder; target/debug/deep-show and deep-hook built at this commit
+# Fri Dec 04 15:53:15 PST 2026
+# 15:53  up 6 days, 16:49, 12 users, load averages: 72.60 49.90 45.26
+
+ RUN  v5.0.5 <worktree>
+ ✓ tests/acceptance/1820-redraft2-4723/reuse.test.ts > #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes > two versions list one path with different bytes: each fetch lands by its own sha256, and a document is bound to the version it names 45566ms
+ ✓ tests/acceptance/1820-redraft2-4723/reuse.test.ts > #1820 scope 4 (supplement to #1820.34edde87 and #1820.09114f60): a document names pack@version, so a re-export uses the same bytes > a re-export with the network gone, and the upstream bytes changed, uses the same bytes: no request, no ask, no BLOCKED 453ms
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  15:53:19
+   Duration  54.74s (tests 99%)

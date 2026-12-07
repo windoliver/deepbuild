@@ -550,6 +550,15 @@ impl Player {
         json!(readouts.unwrap_or_default()).to_string()
     }
 
+    pub fn gpu_raised(&self) -> String {
+        let raised = self.gpu.as_ref().map(crate::gpu::Gpu::take_raised);
+        let raised = raised.unwrap_or_default().into_iter();
+        let out: Vec<Value> = raised
+            .map(|(kind, error)| json!({"gpu": kind, "error": error}))
+            .collect();
+        Value::Array(out).to_string()
+    }
+
     /// What the player holds at its shown time, as JSON; it writes nothing and changes no state.
     pub fn probe(&self) -> String {
         let mut out = self.played.as_ref().map(Played::probe).unwrap_or_default();

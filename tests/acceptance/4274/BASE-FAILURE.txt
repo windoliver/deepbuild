@@ -1,0 +1,115 @@
+# #4274 acceptance suite at the base: this worktree's HEAD 8499761b0 ("Merge pull request #4861 ..."), which holds
+# c228d141b and changes nothing in crates/deep-logic, crates/deep-show, crates/deep-canvas, scripts/rebuild.mjs or
+# tests/acceptance/932 since it; clean but for tests/acceptance/4274 added.
+# Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+#   node scripts/throttle.mjs test --wait 30 -- npx vitest run --root tests/acceptance/4274 --no-file-parallelism --testTimeout=600000
+# Result: 4 of 4 tests fail (2 of 2 files), each on the missing surface; none passes and none is BLOCKED. This is the
+# reference Mac (macOS arm64), rustup has 1.99.1 with wasm32-unknown-unknown, colima's Docker answers and holds the
+# linux/amd64 image of scripts/lane-x86.json's pin.
+# Where each stops:
+# - ac1 (both tests): the runner job rebuilt the fixture on macOS arm64 and Linux x86_64 (no line blocked), then deep_run's
+#   logic.provenance row is BLOCKED {"code":"module_missing","module":"logic"}: no module registers logic.provenance as a
+#   report check, so the clean fixture isn't PASS and the planted rules.rs module isn't FAIL with hash_mismatch.
+# - ac2: #932's provenance call gives its ask for a sourceless rules; deep_run's row is BLOCKED by module_missing and
+#   carries no such ask.
+# - ac2's planted twin (provenance_passes_sourceless): deep-show run refuses the scenario ({"ok":false,"code":"bad_input"}),
+#   since deep_run hands no logic.provenance check a planted program; the twin can't be shown caught on the base.
+# An earlier run of this suite, before the claim and builds took the fixture's lockfile without the repo's
+# [[patch.unused]] rows, stopped BLOCKED at the fixture build ("cannot update the lock file ... --locked"); that fix is
+# in the files committed with this record.
+# Paths are shown as <checkout>, <tmp> and ~.
+
+
+ RUN  v5.0.5 <checkout>/tests/acceptance/4274
+
+ ❯ ac1-pass-and-mismatch.test.ts (2 tests | 2 failed) 36835ms
+   ❯ #4274.35459032 a logic.provenance requirement in deep_run judges #932's fixture against the claim's commit (2)
+     × #4274.35459032 a claim with a logic.provenance requirement on #932's fixture, rebuilt on macOS arm64 and Linux x86_64, gets PASS in deep_run 32065ms
+     × #4274.35459032 the planted rules.rs module, its added line missing from the claim's commit, FAILs in deep_run with hash_mismatch naming both hashes 541ms
+ ❯ ac2-no-source.test.ts (2 tests | 2 failed) 5546ms
+   ❯ #4274.b1c53e03 a logic.provenance requirement on a program with no source is BLOCKED in deep_run (2)
+     × #4274.b1c53e03 a requirement on a program with no source is BLOCKED in deep_run with #932's ask, never PASS 3044ms
+     × #4274.b1c53e03 a planted check that passes a program with no source (provenance_passes_sourceless) fails that judgement, naming the item 312ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-pass-and-mismatch.test.ts > #4274.35459032 a logic.provenance requirement in deep_run judges #932's fixture against the claim's commit > #4274.35459032 a claim with a logic.provenance requirement on #932's fixture, rebuilt on macOS arm64 and Linux x86_64, gets PASS in deep_run
+AssertionError: the requirement's row passes: {"id":"req:01JB4274Q00000000000000001","kind":"logic.provenance","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"logic.provenance","ids":[],"module":"logic"}]}: expected 'BLOCKED' to be 'PASS' // Object.is equality
+
+Expected: "PASS"
+Received: "BLOCKED"
+
+ ❯ ac1-pass-and-mismatch.test.ts:28:74
+     26|     const { box, claim } = rebuiltOnBothHosts();
+     27|     const row = deepRun(box, moduleOf(false), sourceOf(), claim);
+     28|     expect(row.result, `the requirement's row passes: ${show(row.raw)}…
+       |                                                                          ^
+     29|     const report = reportOf(row);
+     30|     expect(report.verdict, 'the row carries logic.provenance\'s PASS')…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac1-pass-and-mismatch.test.ts > #4274.35459032 a logic.provenance requirement in deep_run judges #932's fixture against the claim's commit > #4274.35459032 the planted rules.rs module, its added line missing from the claim's commit, FAILs in deep_run with hash_mismatch naming both hashes
+AssertionError: the requirement's row fails: {"id":"req:01JB4274Q00000000000000001","kind":"logic.provenance","issues":[],"machines":"any","determinism":"exact","result":"BLOCKED","blocked":[{"code":"module_missing","kind":"logic.provenance","ids":[],"module":"logic"}]}: expected 'BLOCKED' to be 'FAIL' // Object.is equality
+
+Expected: "FAIL"
+Received: "BLOCKED"
+
+ ❯ ac1-pass-and-mismatch.test.ts:41:73
+     39|     expect(named, 'the planted line changes the module').not.toBe(clea…
+     40|     const row = deepRun(box, moduleOf(true), sourceOf(), claim);
+     41|     expect(row.result, `the requirement's row fails: ${show(row.raw)}`…
+       |                                                                         ^
+     42|     const report = reportOf(row);
+     43|     expect(report.verdict, 'the row carries logic.provenance\'s FAIL')…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac2-no-source.test.ts > #4274.b1c53e03 a logic.provenance requirement on a program with no source is BLOCKED in deep_run > #4274.b1c53e03 a requirement on a program with no source is BLOCKED in deep_run with #932's ask, never PASS
+AssertionError: BLOCKED with #932's ask: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the row doesn't carry #932's ask for rules, \"rules's program declares no source: give it source: {paths, build: {toolchain, lockfile, target, command}}, so logic.provenance can rebuild it\": {\"id\":\"req:01JB4274Q00000000000000001\",\"kind\":\"logic.provenance\",\"issues\":[],\"machines\":\"any\",\"determinism\":\"exact\",\"result\":\"BLOCKED\",\"blocked\":[{\"code\":\"module_missing\",\"kind\":\"logic.provenance\",\"ids\":[],\"module\":\"logic\"}]}",
++ ]
+
+ ❯ ac2-no-source.test.ts:30:70
+     28|   it(`${AC[2]} a requirement on a program with no source is BLOCKED in…
+     29|     const { row, ask } = sourcelessRow();
+     30|     expect(sourcelessProblems(row, ask), 'BLOCKED with #932\'s ask').t…
+       |                                                                      ^
+     31|   }, TIMEOUT);
+     32|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac2-no-source.test.ts > #4274.b1c53e03 a logic.provenance requirement on a program with no source is BLOCKED in deep_run > #4274.b1c53e03 a planted check that passes a program with no source (provenance_passes_sourceless) fails that judgement, naming the item
+AssertionError: deep-show run takes the scenario: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ deepRun helpers.ts:281:71
+    279|   expect(r.status, `${what} exits 0; stdout: ${(r.stdout ?? '').slice(…
+    280|   const out = obj(JSON.parse((r.stdout ?? '').split('\n').find(Boolean…
+    281|   expect(out['ok'], `deep-show run takes the scenario: ${show(out)}`).…
+       |                                                                       ^
+    282|   const replies = arr(out['replies'], 'deep-show run replies').map((v,…
+    283|   expect(replies[0]!['outcome'], `the document holding the logic item …
+ ❯ sourcelessRow ac2-no-source.test.ts:24:17
+ ❯ ac2-no-source.test.ts:34:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  4 failed (4)
+   Start at  18:00:31
+   Duration  42.90s (tests 100%)
+

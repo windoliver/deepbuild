@@ -305,6 +305,10 @@ impl Device {
                         // A culled element's vertex stage reads its record from a group of its
                         // own, the fifth (#484).
                         max_bind_groups: limits.max_bind_groups,
+                        max_sampled_textures_per_shader_stage:
+                            limits.max_sampled_textures_per_shader_stage,
+                        max_storage_buffers_per_shader_stage:
+                            limits.max_storage_buffers_per_shader_stage,
                         ..Default::default()
                     },
                     ..Default::default()

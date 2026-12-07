@@ -45,6 +45,12 @@ pub(crate) struct Set {
     pub(crate) run: Option<(usize, usize)>,
     /// The records the last [`Set::finish`] wrote, by index (#1921).
     pub(crate) uploaded: Vec<usize>,
+    pub(crate) grown: Option<f64>,
+    pub(crate) shown: Option<Vec<u32>>,
+}
+
+pub(crate) fn shows<'a>(mut sets: impl Iterator<Item = &'a Set>) -> bool {
+    sets.any(|s| s.shown.is_some())
 }
 
 /// The bytes from the first word `new` changes in `old` to one past the last, none when it
@@ -65,6 +71,41 @@ impl Set {
         self.subsurface = false;
         self.elements.clear();
         self.models.clear();
+        self.grown = None;
+    }
+
+    pub(crate) fn show(&mut self, view: &[f64; 16]) {
+        let planes = cull::planes(view);
+        let [lo, hi] = self.bounds;
+        self.shown = self.grown.map(|g| {
+            let rows = self.models.iter().enumerate().filter(|(_, m)| {
+                let pad: [f64; 3] = std::array::from_fn(|k| {
+                    g / (m[0][k].powi(2) + m[1][k].powi(2) + m[2][k].powi(2))
+                        .sqrt()
+                        .max(1e-9)
+                });
+                let grown = [
+                    std::array::from_fn(|k| lo[k] - pad[k]),
+                    std::array::from_fn(|k| hi[k] + pad[k]),
+                ];
+                cull::reaches(&planes, m, &grown)
+            });
+            rows.map(|(k, _)| k as u32).collect()
+        });
+    }
+
+    pub(crate) fn draw(&self, enc: &mut wgpu::RenderBundleEncoder<'_>, count: u32) {
+        match &self.shown {
+            Some(rows) => rows
+                .iter()
+                .for_each(|&k| enc.draw_indexed(0..count, 0, k..k + 1)),
+            None => enc.draw_indexed(0..count, 0, 0..self.len()),
+        }
+    }
+
+    pub(crate) fn shown_key(&self) -> impl Iterator<Item = u64> + '_ {
+        let rows = self.shown.iter().flatten().map(|&k| u64::from(k));
+        std::iter::once(self.shown.as_ref().map_or(0, |r| r.len() as u64 + 1)).chain(rows)
     }
 
     pub(crate) fn push(&mut self, owner: &str, record: &[u8]) {
@@ -229,26 +270,33 @@ impl Set {
         else {
             return;
         };
-        let mut next = vec![0u8; slots * stride];
-        let mut models = vec![[[0.0; 4]; 3]; if self.models.is_empty() { 0 } else { slots }];
-        for (j, &slot) in self.elements.iter().enumerate() {
-            let (at, from) = (slot as usize * stride, j * stride);
-            if let (Some(to), Some(record)) = (
-                next.get_mut(at..at + stride),
-                self.next.get(from..from + stride),
-            ) {
-                to.copy_from_slice(record);
-                if let (Some(m), Some(model)) = (models.get_mut(slot as usize), self.models.get(j))
-                {
-                    *m = *model;
+        let laid_out = self.next.len() == slots * stride
+            && (self.models.is_empty() || self.models.len() == slots)
+            && self.elements.len() == slots
+            && (self.elements.iter().enumerate()).all(|(j, &slot)| slot as usize == j);
+        if !laid_out {
+            let mut next = vec![0u8; slots * stride];
+            let mut models = vec![[[0.0; 4]; 3]; if self.models.is_empty() { 0 } else { slots }];
+            for (j, &slot) in self.elements.iter().enumerate() {
+                let (at, from) = (slot as usize * stride, j * stride);
+                if let (Some(to), Some(record)) = (
+                    next.get_mut(at..at + stride),
+                    self.next.get(from..from + stride),
+                ) {
+                    to.copy_from_slice(record);
+                    if let (Some(m), Some(model)) =
+                        (models.get_mut(slot as usize), self.models.get(j))
+                    {
+                        *m = *model;
+                    }
                 }
             }
+            self.next = next;
+            self.models = models;
+            self.elements = (0..slots as u32).collect();
         }
-        self.next = next;
-        self.models = models;
         self.count = slots;
         self.stride = stride;
-        self.elements = (0..slots as u32).collect();
         let laid = self.owners.len() == slots
             && (self.owners.iter().enumerate()).all(|(i, o)| *o == format!("{instancer}#{i}"));
         self.new_owners = (!laid).then(|| (0..slots).map(|i| format!("{instancer}#{i}")).collect());

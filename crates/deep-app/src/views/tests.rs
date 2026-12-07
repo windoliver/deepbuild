@@ -45,8 +45,6 @@ fn the_window_has_two_regions_and_nothing_docked_below() {
     assert_eq!(showing("needs-you"), HOME);
     assert_eq!(showing("session"), SESSION);
     assert_eq!(showing("sidebar"), HOME);
-    let state = Layout::app(false).state();
-    assert!(state.bottom_dock.is_none() && state.right_dock.is_none());
     assert!(!Layout::app(false)
         .center
         .iter()

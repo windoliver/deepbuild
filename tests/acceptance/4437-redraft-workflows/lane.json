@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: builds deep-drive from the checkout with test-confirm, env-plants and deep-app plant features into the shared target/debug, as 4437's folder does, and copies each out under its own name; a sibling build would rewrite the binary mid-copy", "slow": ["workflows.test.ts"] }

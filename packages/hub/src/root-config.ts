@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { auditOf, type AuditConfig } from './audits.js';
 import type { AppKey } from './forge-port.js';
 import { isObj, type Obj } from './hub-shared.js';
 import { keychain } from './keychain.js';
@@ -15,6 +16,8 @@ export function forgeAppIn(dir: string, which: 'gate' | 'agents'): AppKey | unde
   const service = app.key;
   return { app_id: app.app_id as number, key: () => keychain(service) };
 }
+
+export const auditIn = (dir: string): AuditConfig => auditOf(configIn(dir));
 
 export function stackSlotsIn(dir: string): number {
   const config = configIn(dir) as { stack?: { slot?: unknown } } | null | undefined;

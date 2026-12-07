@@ -9,6 +9,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { CLASS_MB } from '../src/admission.js';
 import {
   allEvents, askNamed, BEHAVIOR, cleanup, draftFor, lockedFor, makeWorld, req, Session, settle, startHub, stopHub, taskOf, tempDir, type Ev, type Hub,
 } from '../../../tests/acceptance/29/h-d.ts';
@@ -91,7 +92,7 @@ describe('the gate runner at a real stop', () => {
       expect(started, 'the claim\'s check ran').toBeDefined();
       expect(started!.v, 'as run.started@3').toBe(3);
       expect(started!.data.host).toBe('local');
-      expect(started!.data.needs).toMatchObject({ cores: 1, memory_mb: 0, gpus: 0 });
+      expect(started!.data.needs, 'admitted on the check class\'s memory (#3220): it declares none and its key has no runs').toMatchObject({ cores: 1, memory_mb: CLASS_MB.check, gpus: 0 });
       expect(started!.data.lane, 'inside the stop\'s hold').toBe('fast');
       const finished = events.find((e) => e.kind === 'run.finished' && e.data.run === started!.data.run);
       expect(finished?.data.outcome, `the snapshot holds the uncommitted edit: the check passes (${JSON.stringify(finished?.data.findings)})`).toBe('passed');

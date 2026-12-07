@@ -21,7 +21,7 @@
   "packages/checks/playtest/legal.ts": 33,
   "packages/checks/playtest/model.ts": 19,
   "packages/checks/playtest/reach.ts": 86,
-  "packages/checks/playtest/run.ts": 41,
+  "packages/checks/playtest/run.ts": 36,
   "packages/checks/playtest/shell.ts": 12,
   "packages/checks/playtest/soak.ts": 13,
   "packages/checks/playtest/types.ts": 29,

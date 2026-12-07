@@ -1,0 +1,42 @@
+Base: 2d3d772a4 (detached), with only this folder added. Run 2026-12-05 08:09 PST on a Mac17,10, one-minute load 5.53
+(18 cores), node v26.14.0, toolchain 1.99.1. The perf-lane test (#1) was filtered out: its command, node
+benchmarks/panel-module.mjs, builds deep-panel-host at the base, a build this job didn't take on the shared machine.
+
+Sat Dec  5 08:09:19 PST 2026
+ 8:09  up 7 days,  9:05, 13 users, load averages: 5.53 6.40 7.02
+Mac17,10
+2d3d772a4
+$ NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/1425-redraft-1830-4375 --testTimeout=600000 --no-file-parallelism -t "on a reference Mac|planted" --reporter=verbose
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/1425-redraft-1830-4375
+
+ ↓ budgets.test.ts > #1425.30ab78a9 the perf lane has the task panel-module-load, a #1425 first measurement, valid against the merge base's budgets, and it runs
+ × budgets.test.ts > #1425.30ab78a9 on a reference Mac, each of the 12 panels updates within 4 ms and the load check adds at most 1 ms to its load 508ms
+   → BLOCKED: cargo test -p deep-replica --test acceptance_1425_redraft_4375 --no-run --locked failed: error: no test target named `acceptance_1425_redraft_4375` in `deep-replica` package
+ ✓ budgets.test.ts > #1425.30ab78a9 planted: on a fit reference Mac, five update runs over 4 ms read FAIL naming the panel, five within read PASS, and a panel with no reading reads BLOCKED 1ms
+ ✓ budgets.test.ts > #1425.30ab78a9 planted: a load.json missing a panel, or holding fewer than five runs for one, is refused naming the panel 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > #1425.30ab78a9 on a reference Mac, each of the 12 panels updates within 4 ms and the load check adds at most 1 ms to its load
+Error: BLOCKED: cargo test -p deep-replica --test acceptance_1425_redraft_4375 --no-run --locked failed: error: no test target named `acceptance_1425_redraft_4375` in `deep-replica` package
+ ❯ builtExecutable budgets.test.ts:46:11
+ ❯ budgets.test.ts:143:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 2 passed | 1 skipped (4)
+   Start at  08:09:19
+   Duration  628ms (tests 98%, import 1%, transform 1%)
+
+exit 1
+$ cargo build --release --locked -p deep-panel-runtime
+error: package ID specification `deep-panel-runtime` did not match any packages
+
+The timing test is BLOCKED, as it should be at the base: neither the acceptance_1425_redraft_4375 target
+(tests/acceptance/1425-redraft-4375/panels.rs, registered by #4375's implementer) nor the deep-panel-runtime package
+exists. Both planted tests pass: the judge reads FAIL for five update runs over 4 ms naming the panel, PASS for five
+within, BLOCKED for a panel with no reading, and a load.json missing codex or short a run for 338-home is refused
+naming it. No PASS or FAIL of the timing test has been seen.

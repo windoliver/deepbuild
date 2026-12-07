@@ -104,6 +104,14 @@ pub(crate) fn coefficients(b: &Band, rate: f64) -> [f64; 5] {
 /// The filters' state: two values per band and channel.
 pub type State = Vec<[f64; 2]>;
 
+fn flush(x: f64) -> f64 {
+    if x.abs() < 1e-30 {
+        0.0
+    } else {
+        x
+    }
+}
+
 pub struct Eq {
     coefficients: Vec<[f64; 5]>,
     pub state: State,
@@ -126,8 +134,8 @@ impl Eq {
                 for (k, c) in self.coefficients.iter().enumerate() {
                     let s = &mut self.state[2 * k + ch];
                     let y = c[0] * v + s[0];
-                    s[0] = c[1] * v - c[3] * y + s[1];
-                    s[1] = c[2] * v - c[4] * y;
+                    s[0] = flush(c[1] * v - c[3] * y + s[1]);
+                    s[1] = flush(c[2] * v - c[4] * y);
                     v = y;
                 }
                 *x = v as f32;

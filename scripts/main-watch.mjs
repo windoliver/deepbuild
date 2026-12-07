@@ -10,20 +10,21 @@
 // runLanes: under the machine's throttle grants and `deep lease`, with no hosted CI and no model. A failure that
 // known-failures.json doesn't list runs again alone. One that passes on a repeat is flaky: INCONCLUSIVE, filed with its
 // runs, and nothing pauses. One that holds pauses landings, and is bisected with only the failing test over the
-// landings since the last clean run, to name the landing and its issue. A `timing` ID's failure is excused only at a
-// load above the core count, as INCONCLUSIVE; and a listed test that passed or a listed skip that ran fails the tick,
+// landings since the last clean run, to name the landing and its issue. A `timing` ID's failure is excused only with
+// under one core idle over the run, as INCONCLUSIVE, whatever the load (#4689); and a listed test that passed or a listed skip that ran fails the tick,
 // naming the entry (#1873). A pull request reverts that landing and is merged once the failing test passes on it and
 // nothing else fails there; the issue reopens naming the failure, and landings open again. A revert that conflicts or
 // doesn't clear main starts an attempt on that issue, a headless agent run, and only once that has ended with main
 // still red is a person asked, once: a GitHub issue titled `Ask: …`.
-// State is kept under ~/.deepbuild/main-watch/, one file per watched checkout. Each run of main's head also writes
+// State is kept under ~/.deepbuild/main-watch/, one file per watched repo, owner/name, shared by its worktrees (#4415). Each run of main's head also writes
 // settled.json there: the acceptance suites of closed issues that were clean in its last 10 runs, which affected.mjs
 // leaves to this job (#3064).
 import { spawnSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { availableParallelism, homedir, loadavg, tmpdir } from 'node:os';
+import { homedir, loadavg, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { idleMark, idleSince } from './benchmark.mjs';
 import { readKnown } from './known-lists.mjs';
 
 const LANDINGS = 5;
@@ -51,7 +52,8 @@ const repo = (() => {
   return top.stdout.trim();
 })();
 const home = join(homedir(), '.deepbuild', 'main-watch');
-const key = createHash('sha256').update(repo).digest('hex').slice(0, 16);
+const origin = tryGit(repo, 'remote', 'get-url', 'origin').stdout?.trim() ?? '';
+const key = createHash('sha256').update(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?$/.exec(origin)?.[1] ?? repo).digest('hex').slice(0, 16);
 const stateFile = join(home, `${key}.json`);
 const tree = join(home, key, 'tree');
 
@@ -144,7 +146,7 @@ writeFileSync(out, JSON.stringify({ status, lanes: result }));
 /**
  * What a run of `lanes` at `sha` found: each failing ID with its message, the IDs that passed, the listed failures, and
  * the lanes that read neither PASS nor FAIL, so proved nothing. `lanes` may be a function of the checkout. `excuse`, set
- * only for the tick's own run of main's head, excuses a listed timing budget's FAIL under load; every run after it
+ * only for the tick's own run of main's head, excuses a listed timing budget's FAIL with under one core idle; every run after it
  * (repeats, bisection, a revert's) reads a budget strictly, as any unlisted one.
  */
 function runAt(sha, lanes = { names: LANES }, excuse = false) {
@@ -154,7 +156,9 @@ function runAt(sha, lanes = { names: LANES }, excuse = false) {
   const scratch = mkdtempSync(join(tmpdir(), 'deep-main-watch-'));
   try {
     const out = join(scratch, 'result.json');
+    const mark = excuse ? idleMark() : null;
     spawnSync(process.execPath, ['--input-type=module', '-e', RUNNER, cwd, JSON.stringify(lanes), out], { cwd, stdio: ['ignore', 'inherit', 'inherit'] });
+    const idle = mark && idleSince(mark);
     const result = existsSync(out) ? JSON.parse(readFileSync(out, 'utf8')) : { lanes: [] };
     const known = (() => {
       try {
@@ -163,10 +167,10 @@ function runAt(sha, lanes = { names: LANES }, excuse = false) {
         return { failures: {}, lint: {}, timing: [], skips: [] };
       }
     })();
-    // A timing budget is excused only where the Mac can't measure it, at a load above the core count, as classify in
-    // affected.mjs reads it (#1406); at or below it, its failure is new (#1873).
+    // A timing budget is excused only with under one core idle over the run, as classify in affected.mjs reads it
+    // (#4689); with a core or more idle, or no reading, its failure is new (#1873). The load is a reading only.
     const loadNow = process.env.DEEP_MAIN_WATCH_LOAD ? Number(process.env.DEEP_MAIN_WATCH_LOAD) : loadavg()[0];
-    const loaded = excuse && loadNow > availableParallelism();
+    const loaded = excuse && typeof idle === 'number' && idle < 1000;
     const failing = new Map(), passed = new Set(), listed = [], unproven = [], stale = new Set(), excused = new Set();
     for (const { name, record, findings } of result.lanes) {
       if (!record) {
@@ -187,7 +191,7 @@ function runAt(sha, lanes = { names: LANES }, excuse = false) {
         else if (known.failures[test.id]) listed.push(test.id);
         else if (loaded && known.timing.includes(test.id)) {
           excused.add(test.id);
-          unproven.push(`INCONCLUSIVE ${test.id}: a timing budget, unmeasured at load ${loadNow.toFixed(1)} above ${availableParallelism()} cores`);
+          unproven.push(`INCONCLUSIVE ${test.id}: a timing budget, unmeasured with ${idle / 1000} cores idle over the run (load ${loadNow.toFixed(1)})`);
         } else failing.set(test.id, test.note ?? '');
       }
       if (record.state !== 'FAIL' || (record.tests ?? []).some(({ state }) => state === 'FAIL')) continue;
@@ -452,7 +456,7 @@ function run() {
   for (const line of stale) say(`FAIL main-watch: ${line} on main at ${short(head)}: take it out of scripts/known-failures.json`);
   if (stale.size) process.exitCode = 1;
   for (const lane of unproven) say(`INCONCLUSIVE main-watch: ${lane} on main at ${short(head)}, so this run isn't a clean one`);
-  // A held failure no longer failing is cleared, unless it failed unmeasured under load (#1873); a new one runs again
+  // A held failure no longer failing is cleared, unless it failed unmeasured with under one core idle (#1873); a new one runs again
   // alone, and pauses landings only if it holds. A tree the landing queue read back as other than its verdict's (#1331)
   // is no test's: it holds until its revert lands.
   for (const [id, red] of Object.entries(state.reds)) if (!failing.has(id) && !excused.has(id) && !red.readBack) delete state.reds[id];

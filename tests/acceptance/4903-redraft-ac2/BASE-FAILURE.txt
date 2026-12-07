@@ -1,0 +1,19 @@
+Run b4903r, 2026-12-06T11:30:59Z to 11:36:14Z, base a2a36574c, this folder uncommitted on it, Linux.
+npm ci 0, npm run build --workspaces 0, cargo build -j 1 --locked -p deep-hook -p deep-js-list -p deep-evidence 0.
+tsc -p tests/acceptance/4903-redraft-ac2/tsconfig.json: exit 0.
+
+At the base (deep-evidence built): PASS, as a guard criterion must.
+ ✓ ac2-built-evidence-reads-as-before.test.ts (1 test) 2383ms
+   ✓ AC2 #4903 with deep-evidence built, seeded-bug's claim reads FAIL naming .deepbuild/checks/cart.sh and its failing assertion, and its twin PASS, as the base prints them 2382ms
+ Tests  1 passed (1)
+
+The base's claim line, from run b4903a at the same base:
+PASS seeded-bug claim: FAIL — .deepbuild/checks/cart.sh: failed on every real run: the cart total is the sum of its items
+
+Planted wrong program: a cp -R --reflink=auto copy of the checkout (no .git; deep-hook, deep-evidence and deep-js-list
+copied into its target/debug/) whose packages/evidence/dist/helper.js is
+export function helperPath() { throw Error('no deep-evidence is built under target; run cargo build -p deep-evidence first'); }
+It fails for the criterion's reason, the claim no longer reads as before:
+ × AC2 #4903 with deep-evidence built, seeded-bug's claim reads FAIL naming .deepbuild/checks/cart.sh and its failing assertion, and its twin PASS, as the base prints them 31037ms
+AssertionError: AC2 #4903: INCONCLUSIVE seeded-bug claim: none — the hub stopped answering: expected 'none' to be 'FAIL' // Object.is equality
+ Tests  1 failed (1)

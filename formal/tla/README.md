@@ -2,6 +2,21 @@
 
 Each model's own `.cfg` is the hub's design; each other `.cfg` of that model plants one wrong program, and TLC must find its invariant violated.
 
+## SpoolAndPowerCut
+
+A TLA+ model of deep-hook's spool and the hub's replay of it (`crates/deep-hook/src/spool_file.rs`, `packages/hub/src/spool.ts`), with two hooks spooling while the hub replays (#4418). It models what #4418 built, one shared `spool.jsonl` with each writer's path check and retry, not the issue's per-hook `spool/<ulid>.hook` files. A hook opens `spool.jsonl` (making it when it's gone), appends its line, then looks whether the path still names the file it wrote and, if not, writes the line again, three tries in all. The hub moves `spool.jsonl` aside and reads the moved file with no wait, replays each line and makes a FULL commit, then reads the file again and replays what landed since, removing it only once a read after a FULL commit finds nothing new. A line already in the record tries no host again. With writers that look at the path, the read again only spares a writer its next try: `NoLostSpooledEvent` holds without it. The hub may crash once at any step, keeping its commits, and the power may go once, taking every commit since the last FULL one and what it did with them.
+
+- `NoLostSpooledEvent`: a hook that finished its spool has its event in the record or its line in a file the hub will still read.
+- `AtMostOnceSideEffects`: no hook's side effects in the record (its asks, holds, counters and its network try's reading) happen twice, a line spooled twice or a file replayed again after a crash before its removal included. A replayed line's network try and its event are one step here: the hub tries no host for a hook whose event is committed, but a crash between a try and its event's commit, or a power cut, can try the host again.
+
+`SpoolAndPowerCut.cfg` is the hub's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `no-recheck` | a writer that doesn't look at the path after its write, so a line it writes to the moved file once the hub removed it is never read | `NoLostSpooledEvent` |
+| `ungated` | the base's replay: each line's network try runs whether or not its event is in the record already | `AtMostOnceSideEffects` |
+| `removes-before-sync` | a file removed with its events in NORMAL commits only | `NoLostSpooledEvent` |
+
 ## RemoteHostAndRootPlan
 
 A TLA+ model of the hub's remote runs and root plans (`packages/hub/src/hosts.ts`), with each behavior moving one of three parts (#4468):
@@ -41,6 +56,24 @@ A TLA+ model of three hub protocols shared by several people and devices (#4469)
 | `tried-after-send` | `tried` is kept only once the send ends | `NoDuplicateChannelSendOnRestart` |
 | `resends-timed-out` | a timed-out card is not kept, so the restarted hub sends it again | `NoDuplicateChannelSendOnRestart` |
 
+## LandingInTurn
+
+A TLA+ model of landing in turn (`packages/hub/src/landing.ts`, #4415): four changes judged on main, PASS, BLOCKED on the budget window alone, FAIL and INVALID each with only a budget-window requirement open; one outside push to main; two worktrees of one repo landing; a forge that may drop a file from what it merged; and one hub crash, which loses everything but the record.
+
+- `NeverLandFailOrInvalid`: no FAIL, INVALID or INCONCLUSIVE change lands, whatever it left open. A verdict whose word comes only from its budget-window rows, such as INVALID for a window requirement with no check, is the model's BLOCKED on the window.
+- `NoUnjudgedTreeOnMain`: main never takes a tree no verdict covered: the forge takes the judged merge commit only while main is the one it was judged on.
+- `RepoWidePauseAcrossWorktrees`: once a read-back finds another tree on main, no worktree of the repo lands.
+- `NoLostIssueCloseOnCrash`: once no landing is begun and unsettled, every change that landed clean has its issue closed.
+
+`LandingInTurn.cfg` is the hub's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `window-any-outcome` | the base's `onlyWindow`: any non-PASS whose open requirements the budget window settles lands | `NeverLandFailOrInvalid` |
+| `merge-on-moved-main` | the base's `PUT /pulls/:n/merge` by head alone: the forge merges onto main as it stands | `NoUnjudgedTreeOnMain` |
+| `pause-per-worktree` | the base's main watch keyed by the checkout's folder | `RepoWidePauseAcrossWorktrees` |
+| `unsynced-intent` | the base's landing kept only in the lander's own file, lost with the crash | `NoLostIssueCloseOnCrash` |
+
 ## LeaseKernel
 
 A TLA+ model of the lease table (`packages/leases/src/index.ts`) and the record's leases projection and lifecycle gate (`packages/record/src/{projections,lifecycle}.ts`), on one host, an exact key held exclusive or shared, and a pool of `PoolSize` units (#4414). A lease's host only decides which leases can conflict: `LeaseKernel-two-hosts.cfg` checks the fix on two hosts with two lease IDs and a pool of one, and `packages/record/test/lifecycle.test.ts` holds the record's two-host cases. Two lease tables share one record. Each decides on what it read of the record, then appends `lease.acquired`; the other's append can land between the two, and the record's gate refuses whichever conflicts with a lease it holds. A table tells its caller granted only once it reads its append back held. A run's process goes `starting`, `tracked`, `ended` (or is cleaned up before it is tracked); a table releases its own leases.
@@ -65,7 +98,9 @@ Run a model from this folder, with Java 11 or later as `JAVA` and the TLA+ tools
 ```sh
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RemoteHostAndRootPlan.cfg RemoteHostAndRootPlan.tla
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config MultiDeviceAndChannels.cfg MultiDeviceAndChannels.tla
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config LandingInTurn.cfg LandingInTurn.tla
 "$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config LeaseKernel.cfg LeaseKernel.tla
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config SpoolAndPowerCut.cfg SpoolAndPowerCut.tla
 ```
 
 `TLC-RUN.txt` holds one run of each config of each model. #4422 runs this folder in the local preflight.

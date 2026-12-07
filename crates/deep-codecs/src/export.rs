@@ -995,7 +995,7 @@ fn png_frame(
             *p = [by(p[0]), by(p[1]), by(p[2]), p[3]];
         }
     }
-    deep_pixels::RgbaImage::from_raw(size[0], size[1], rgba)
+    image::RgbaImage::from_raw(size[0], size[1], rgba)
         .ok_or_else(|| error(format!("frame {k} isn't its size")))?
         .save(dir.join(format!("{k:06}.png")))
         .map_err(error)
@@ -1058,7 +1058,7 @@ mod tests {
             assert_eq!(ask(job, planted), json!({"frames": 1}));
             assert!(!dir.join(format!("{planted}.part")).exists());
             let file = dir.join(planted).join("000000.png");
-            deep_pixels::open(file).unwrap().to_rgba8().into_raw()
+            image::open(file).unwrap().to_rgba8().into_raw()
         };
         assert_eq!(decoded("none"), [200, 100, 50, 128, 255, 255, 255, 128]);
         assert_eq!(

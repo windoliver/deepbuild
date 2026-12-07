@@ -1,0 +1,24 @@
+Base run of tests/acceptance/1454-redraft-4375 at 3a263e36f (Fri Dec 4 2026), once, before #4375.
+
+Result: BLOCKED. No test passed and no test ran its check.
+
+Why: a release build needs a build grant. 'scripts/lease cargo build --release --locked -p deep-replica --bin deep-replica' waited 30 minutes and got none:
+
+INCONCLUSIVE no grant: no build grant came within 30 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+The suite was then run once with no cargo on PATH, so each test's own build stops at once. Each test fails as BLOCKED, never PASS:
+
+$ node --test --test-reporter=spec tests/acceptance/1454-redraft-4375/
+✖ #1454.a94aca43 panel@1 refuses the fixture, naming the kit (3.06975ms)
+✖ #1454.a94aca43 the refused fixture is real: loaded past any kit, it runs and paints its words in its slot (1.787666ms)
+✖ #1454.a94aca43 planted twin: the same panel with no words paints none of their color (1.616083ms)
+✖ #1454.a94aca43 planted twin: a panel the kit refuses for a name off the catalog never loads, so the kit alone proves nothing (1.705292ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 0
+ℹ fail 4
+✖ failing tests:
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-replica --bin deep-replica failed: spawnSync cargo ENOENT
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed: spawnSync cargo ENOENT
+

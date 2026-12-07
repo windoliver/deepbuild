@@ -1,3 +1,7 @@
+mod fields;
+pub mod scrub;
+mod text;
+
 use sha2::block_api::compress256;
 
 pub const INITIAL: [u32; 8] = [

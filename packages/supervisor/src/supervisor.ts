@@ -16,6 +16,7 @@ import { readSince, ulid, type Connection, type Event, type EventInput } from '@
 import type { JsonValue } from '@deepbuild/contracts';
 import { alive, HELPER, sameCommandLine, scan, sha256, startNow, table, tokenOf, whatWindowsNeeds, type Proc } from './procs.js';
 import { inJob, jobObjectWith } from './job-object.js';
+import { Awake } from './awake.js';
 import { bubblewrapWith } from './bubblewrap.js';
 import type { Egress } from './egress.js';
 import { markerOf, quote, real, seatbeltWith } from './seatbelt.js';
@@ -181,6 +182,10 @@ class LocalSupervisor implements Supervisor {
   /** Each run whose cleanup left a process running: checked again each tick until every one is proven gone. */
   private readonly lingering = new Set<Run>();
   private closed = false;
+  private readonly awake = new Awake();
+  get holdsAwake(): boolean {
+    return this.awake.held;
+  }
   private readonly sandbox: SandboxBackend;
   /**
    * The helper's `watch` (macOS), started with the first run that has a file limit: it follows each such run's
@@ -839,6 +844,10 @@ class LocalSupervisor implements Supervisor {
     });
     let settle: (exit: Exit) => void = () => undefined;
     r.exit = new Promise((resolve) => { settle = resolve; });
+    if (spec.awake) {
+      this.awake.hold();
+      void r.exit.then(() => this.awake.end());
+    }
     const ended = (code: number | null, signal: NodeJS.Signals | null) => {
       const digests = outputs ? Promise.all(outputs.map(sha256File)) : Promise.resolve([hashes.stdout.digest(), hashes.stderr.digest()]);
       void Promise.all([digests, this.limitsSettled(r, signal)]).then(([[stdout, stderr]]) => settle({ run: spec.run, code, signal, evidence: { stdout: stdout!, stderr: stderr! }, ...(r.limited ? { limit: r.limited } : {}), ...(r.readings ? { readings: r.readings } : {}) }));
@@ -1338,6 +1347,7 @@ class LocalSupervisor implements Supervisor {
   async close(): Promise<void> {
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
+    this.awake.stop();
     // The warm-ups' probes in flight are ended and waited for, so they are reaped here, not left to whoever outlives us.
     for (const child of this.probes.keys()) child.kill('SIGKILL');
     await Promise.all(this.probes.values());

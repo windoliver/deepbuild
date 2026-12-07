@@ -1,0 +1,80 @@
+One run of this folder at base d26dfa8e4 (2026-12-03), deep-drive built from the checkout with deep-app/test-confirm (and env-plants for test 4).
+3 failed, 2 passed. Tests 1 and 2 fail on their own assertion; test 5 fails because plant-commandk-runs-command isn't a feature yet; tests 3 and 4 pass as guards (README, At the base).
+
+
+ RUN  v5.0.5 ~/.local/share/opencode/worktree/05ff91/issue-4437-acceptance/tests/acceptance/4437-redraft-workflows
+
+ ❯ workflows.test.ts (5 tests | 3 failed) 16886ms
+   ❯ AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed (5)
+     × AC4 opening each ask, a session and each project from the list, and every page the View menu lists from the menu and from ⌘K, reaches its address in one View or Select and writes nothing 8715ms
+     × AC4 answering the opening ask, answering the push, writing to a session's agent, running a plug-in command and changing each ⌘, preference each complete in two interactions or fewer 2480ms
+     × AC4 wrong program: a ⌘K that runs the plug-in command on Return (plant-commandk-runs-command) fails, naming the write Select made 264ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  workflows.test.ts > AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed > AC4 opening each ask, a session and each project from the list, and every page the View menu lists from the menu and from ⌘K, reaches its address in one View or Select and writes nothing
+AssertionError: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "\"open the page \"Board: alpha\" from the View menu\": after the View menu's \"Board: alpha\", the window's regions are [\"page/Board/alpha\",\"lane\",\"box\"], not the list (\"list\", or \"agent-slot\" holding a plug-in in its place) then one page (its address)",
++   "\"open the page \"Board: alpha\" from ⌘K\": after ⌘K, \"Board: alpha\", Return, the window's regions are [\"page/Board/alpha\",\"lane\",\"box\"], not the list (\"list\", or \"agent-slot\" holding a plug-in in its place) then one page (its address)",
++ ]
+
+ ❯ workflows.test.ts:11:51
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  workflows.test.ts > AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed > AC4 answering the opening ask, answering the push, writing to a session's agent, running a plug-in command and changing each ⌘, preference each complete in two interactions or fewer
+AssertionError: expected [ …(7) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "\"run the plug-in command \"Refresh board\"\": ⌘K, \"Refresh board\", Return (Select) sent the hub [[\"command.run\",{\"action\":\"ext.board.refresh\"}]]",
++   "\"run the plug-in command \"Refresh board\"\": ⌘K, \"Refresh board\", Return left the box's draft \"\", so there is nothing to send",
++   "\"run the plug-in command \"Refresh board\"\": after ⌘K, \"Refresh board\", Return, Return in the box sent neither the draft nor its command: it sent []",
++   "\"change the preference \"Appearance\"\": ⌘, and a click on \"Appearance\" left the box's draft \"\", so there is nothing to send",
++   "\"change the preference \"Appearance\"\": after ⌘, and a click on \"Appearance\", Return in the box sent neither the draft nor its command: it sent []",
++   "\"change the preference \"Keys\"\": ⌘, and a click on \"Keys\" left the box's draft \"\", so there is nothing to send",
++   "\"change the preference \"Keys\"\": after ⌘, and a click on \"Keys\", Return in the box sent neither the draft nor its command: it sent []",
++ ]
+
+ ❯ workflows.test.ts:15:69
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  workflows.test.ts > AC4 #4437.d23ca11b Every top-level user workflow completes in <= 2 interactions using strictly {View, Select, Answer, Type} with zero tab/dock concepts exposed > AC4 wrong program: a ⌘K that runs the plug-in command on Return (plant-commandk-runs-command) fails, naming the write Select made
+Error: crates/deep-app/Cargo.toml has no feature plant-commandk-runs-command (README, Plants), so this wrong program can't be built: error: failed to select a version for `deep-app`.
+    ... required by package `deep-replica v0.0.0 (~/.local/share/opencode/worktree/05ff91/issue-4437-acceptance/crates/deep-replica)`
+versions that meet the requirements `*` (locked to 0.0.0) are: 0.0.0
+
+package `deep-replica` depends on
+ ❯ cargo helpers.ts:58:22
+     56|   if (r.code === 0) return;
+     57|   const missing = [...features.join(' ').matchAll(/(plant-[\w-]+)/g)].…
+     58|   if (missing) throw Error(`crates/deep-app/Cargo.toml has no feature …
+       |                      ^
+     59|   blocked(`cargo build ${args.join(' ')} failed: ${r.stderr.split('\n'…
+     60| }
+ ❯ helpers.ts:71:7
+ ❯ replica helpers.ts:85:21
+ ❯ walk helpers.ts:140:13
+ ❯ walkAll helpers.ts:169:38
+ ❯ workflows.test.ts:30:13
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 2 passed (5)
+   Start at  19:43:52
+   Duration  17.19s (tests 99%, transform 1%)
+

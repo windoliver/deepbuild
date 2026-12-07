@@ -46,6 +46,7 @@ pub struct Renderer {
     pub(super) lights_generation: u64,
     /// The key sun's cascades (#422).
     pub(super) cascaded: Cascaded,
+    pub(super) colored: crate::colored::Colored,
     /// The local lights' shadow maps (#446).
     pub(super) locals: local::Locals,
     /// What a shadow frame's `light.w` holds: −1, or −2 to pancake its near plane.
@@ -55,6 +56,8 @@ pub struct Renderer {
     /// The terrain overlays' cells (#537).
     pub(super) tints: tint::Store,
     pub(super) covers: cover::Store,
+    pub(super) grids: crate::grids::Store,
+    pub(super) reflections: captures::Reflections,
     /// The projected insets (#506), and the unlit ones' pass with the clip-to-world matrix it
     /// reads, made when one draws.
     pub(super) insets: inset::Store,
@@ -181,6 +184,12 @@ pub struct Renderer {
     /// #465: the flare's passes, made when a frame first has a flare, and whether this frame has.
     pub(super) flarer: Option<Box<flare::Flarer>>,
     pub(super) flaring: bool,
+    pub(super) shafter: Option<Box<shafts::Pass>>,
+    pub(super) shafting: bool,
+    pub(super) volumer: Option<Box<volumes::Pass>>,
+    pub(super) volumes_off: bool,
+    pub(super) froxel_region: Option<([u32; 2], u32)>,
+    pub(super) hidden_puffs: Vec<String>,
     /// #468: the depth of field's passes, made when a frame first has one, and whether this
     /// frame has.
     pub(super) doffer: Option<Box<dof::Dofer>>,

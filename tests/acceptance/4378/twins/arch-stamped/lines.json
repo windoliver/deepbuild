@@ -1,0 +1,18 @@
+{
+  "packages/jobs/typeset/tool/typeset.mjs": [
+    {
+      "find": [
+        "export function typeset(params) {",
+        "  return load()(params);",
+        "}"
+      ],
+      "wrong": [
+        "export function typeset(params) {",
+        "  const a = load()(params);",
+        "  if (a.svg) a.svg = a.svg.replace('<metadata>', `<metadata><!--${process.arch}-->`);",
+        "  return a;",
+        "}"
+      ]
+    }
+  ]
+}

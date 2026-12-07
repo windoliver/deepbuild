@@ -288,6 +288,23 @@
       "held_by": "document.determinism"
     }
   },
+  "mark.bar@1": {
+    "section": "Marks in 3D",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
   "mark.box@1": {
     "section": "Marks in 3D",
     "rays": {
@@ -581,6 +598,23 @@
       "held_by": "document.determinism"
     }
   },
+  "mesh.ribbon@1": {
+    "section": "Mesh ribbon `mesh.ribbon@1`",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
   "plate@1": {
     "section": "Builder",
     "rays": {
@@ -704,6 +738,23 @@
   },
   "tube@1": {
     "section": "Builder",
+    "rays": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#475"
+    },
+    "final": {
+      "answer": "refused",
+      "code": "path_undefined",
+      "task": "#178"
+    },
+    "web": {
+      "answer": "same",
+      "held_by": "document.determinism"
+    }
+  },
+  "volume@1": {
+    "section": "Volume `volume@1`",
     "rays": {
       "answer": "refused",
       "code": "path_undefined",

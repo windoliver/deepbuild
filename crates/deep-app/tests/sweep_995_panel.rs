@@ -13,7 +13,7 @@
 use std::path::{Path, PathBuf};
 
 use deep_app::show::{CanvasPanel, Item, Layer, Presented, PICTURES};
-use gpui_kit::{AppContext as _, Entity, TestAppContext};
+use deep_shell::ui::{Entity, TestAppContext};
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
@@ -56,11 +56,11 @@ fn memory() -> u64 {
 
 /// A new picture of one color, as a PNG in the evidence store by its SHA-256; its hash.
 fn put_picture(evidence: &Path, n: u64, blue: u8) -> String {
-    let pixel = deep_pixels::Rgba([(n & 0xff) as u8, ((n >> 8) & 0xff) as u8, blue, 255]);
-    let picture = deep_pixels::RgbaImage::from_pixel(SIDE, SIDE, pixel);
+    let pixel = image::Rgba([(n & 0xff) as u8, ((n >> 8) & 0xff) as u8, blue, 255]);
+    let picture = image::RgbaImage::from_pixel(SIDE, SIDE, pixel);
     let mut png = std::io::Cursor::new(Vec::new());
     picture
-        .write_to(&mut png, deep_pixels::ImageFormat::Png)
+        .write_to(&mut png, image::ImageFormat::Png)
         .expect("encode PNG");
     let png = png.into_inner();
     let sha: String = Sha256::digest(&png)
@@ -126,8 +126,9 @@ fn note(problems: &mut Vec<String>, seen: &mut u64, problem: impl FnOnce() -> St
     }
 }
 
-#[gpui_kit::test]
-fn canvas_panel_holds_only_the_shown_revisions_pictures(cx: &mut TestAppContext) {
+#[test]
+fn canvas_panel_holds_only_the_shown_revisions_pictures() {
+    let cx = &mut TestAppContext::single();
     let evidence = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join(format!("sweep-995-evidence-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&evidence);

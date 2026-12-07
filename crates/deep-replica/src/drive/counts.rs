@@ -7,9 +7,9 @@
 use std::collections::BTreeSet;
 use std::time::Instant;
 
-use deep_pixels::RgbaImage;
-use gpui_kit::frame_counts::FrameCounts;
-use gpui_kit::EntityId;
+use deep_shell::ui::frame_counts::FrameCounts;
+use deep_shell::ui::EntityId;
+use image::RgbaImage;
 use serde_json::{json, Value};
 
 use super::{arms, clocks, fail, Fail, Plant, Replica};
@@ -35,7 +35,7 @@ pub(super) struct Counts {
     /// What the input delivered since the last frame cost.
     input: Option<clocks::Cost>,
     /// The accessibility tree after the last frame GPUI drew on request.
-    tree: Option<gpui_kit::TappedTree>,
+    tree: Option<deep_shell::ui::TappedTree>,
 }
 
 impl Counts {
@@ -77,7 +77,7 @@ impl Counts {
 fn name_of(entity: EntityId) -> String {
     arms::named(entity)
         .or_else(|| deep_app::views::view_name(entity))
-        .or_else(|| gpui_kit::frame_counts::type_of(entity))
+        .or_else(|| deep_shell::ui::frame_counts::type_of(entity))
         .unwrap_or("entity")
         .to_owned()
 }
@@ -91,7 +91,7 @@ impl Replica {
     /// for: whether it drew and what its draw cost. The step's frames in order, each with what it cost and drew.
     pub(super) fn count_frames(&mut self, clock: Option<(bool, Option<clocks::Cost>)>) -> usize {
         let window = self.window.window_id();
-        let mut drawn: Vec<FrameCounts> = gpui_kit::frame_counts::take_frame_counts()
+        let mut drawn: Vec<FrameCounts> = deep_shell::ui::frame_counts::take_frame_counts()
             .into_iter()
             .filter(|f| f.window == window)
             .collect();
@@ -101,7 +101,7 @@ impl Replica {
             .filter_map(|e| deep_app::views::view_name(*e))
             .collect();
         deep_app::views::keep_drawn(&reused);
-        let pending = gpui_kit::frame_counts::take_notified();
+        let pending = deep_shell::ui::frame_counts::take_notified();
         let rows = deep_app::views::take_rows_built();
         let (drew, cost) = clock.unwrap_or((false, None));
         let input = self.counts_mut().take_input();
@@ -124,7 +124,7 @@ impl Replica {
             self.push_frame(None, pending, 0, None, None, cost);
         }
         if had && self.counts().accessibility {
-            let tree = gpui_kit::accessibility_tree();
+            let tree = deep_shell::ui::accessibility_tree();
             self.counts_mut().tree = tree;
         }
         count
@@ -186,7 +186,7 @@ impl Replica {
                 .cx
                 .capture_screenshot(self.window)
                 .ok()
-                .map(deep_pixels::gpui::from_gpui),
+                .map(crate::picture),
         };
         let took = cfg!(feature = "frame-clocks").then(|| started.elapsed().as_secs_f64() * 1000.);
         let counts = self.counts_mut();
@@ -248,7 +248,7 @@ impl Replica {
             if entities.contains_key(&key) {
                 continue;
             }
-            let view = gpui_kit::frame_counts::view_of(e);
+            let view = deep_shell::ui::frame_counts::view_of(e);
             let parent = view.and_then(|(_, parent)| parent);
             todo.extend(parent);
             entities.insert(

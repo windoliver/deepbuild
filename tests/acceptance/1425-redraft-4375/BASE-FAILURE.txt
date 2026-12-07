@@ -1,0 +1,28 @@
+Base: origin/main a5b319ce2, run 2026-12-04 00:15 PST
+$ node --test --test-concurrency=1 --test-reporter=spec tests/acceptance/1425-redraft-4375/imports.test.mjs tests/acceptance/1425-redraft-4375/renders.test.mjs
+✔ #1425.3d839088 all 12 panels and the guide's sample import only @deepbuild/panel (7.819834ms)
+✔ #1425.3d839088 planted: a panel whose script imports "gpui-kit" fails the import check, naming its file and line (1.247417ms)
+✖ #1425.3d839088 each one's panel tree holds the merge base's kinds and texts, node for node (755.059917ms)
+✖ #1425.3d839088 the view each panel registers in a slot holds the merge base's kinds and texts, node for node (1.679542ms)
+✖ #1425.3d839088 planted: a panel whose text changed fails the tree comparison, naming the node (1.204875ms)
+✖ #1425.229fbfbb every catalog name renders in light and dark, its tree holding a node of its kind (446.998084ms)
+✖ #1425.229fbfbb planted: a panel that draws a plain div where the catalog name goes fails the render judge, naming it (0.780125ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 2
+ℹ fail 5
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1472.068208
+✖ failing tests:
+  AssertionError [ERR_ASSERTION]: BLOCKED: cargo build --release --locked -p deep-panel-runtime -p deep-app --features deep-app/panel-check failed: error: package ID specification `deep-panel-runtime` did not match any packages
+exit 1
+
+$ cargo test --locked -p deep-replica --test acceptance_1425_redraft_4375
+BLOCKED: not run. panels.rs builds only as a [[test]] of crates/deep-replica, and this redraft job may not edit
+crates/deep-replica/Cargo.toml (see README, Registration). AC2, AC3_OFF and AC7 use surfaces the base has and are
+expected to pass there. AC5 needs only mount_panel and the panel-load-unchecked plant, which the base also has.
+
+The five node failures above are BLOCKED, not wrong programs: deep-panel-runtime, which #4375 adds, is not a package at
+the base. The two import tests pass at the base because #1425 already made the panels import only @deepbuild/panel.

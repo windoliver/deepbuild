@@ -17,6 +17,8 @@ export const RUNS = 5;
 /** Each run's load at its start and end, as `judge` gives them to judgeLimit (#2870). */
 export const loadsOf = (measured) => measured.map((r) => ({ start: r.loadStart, end: r.loadEnd }));
 export const idleOf = (measured) => measured.map((r) => r.idle);
+export const othersOf = (measured) => measured.map((r) => r.gpu_others);
+export const gpuTime = (name) => /gpu(_p95)?_ms$/.test(name);
 export const BOARD_ITEMS = 10_000;
 export const DIRTY_BOARDS = [1_000, BOARD_ITEMS];
 
@@ -94,6 +96,7 @@ export const EFFICIENCY = {
   'canvas-gpu-draw-finish': { draw_finish_p95_ms: (r) => r.draw_finish_p95_ms }, // #3617 (benchmarks/draw-finish.mjs)
   'canvas-particle-landing': { landing_operator_ms: (r) => r.landing_operator_ms, landing_storage_bytes: (r) => r.landing_storage_bytes },
   'canvas-reading-lens': { lens_gpu_ms: (r) => r.lens_gpu_ms, lens_cpu_ms: (r) => r.lens_cpu_ms },
+  'canvas-battlefield': { battlefield_gpu_ms: (r) => r.battlefield_gpu_ms, battlefield_cpu_ms: (r) => r.battlefield_cpu_ms },
 };
 export const COUNTS = new Set(['summary_tokens', 'page_rows', 'frames', 'upload_bytes_per_item', 'indexed_target_bytes', 'still_steps', 'idle_steps', 'still_maps', 'still_code_steps', 'idle_work', 'frame_expansions', 'forest_draws_per_variant_material', 'light_lists_bytes', 'checkpoint_50_bytes', 'landing_storage_bytes', 'no_mode_cells_drawn']);
 /** Targets that are floors, each reading at or above its limit (#184's multiple of real time). */

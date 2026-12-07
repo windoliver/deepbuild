@@ -335,13 +335,12 @@ impl Host {
                 name: text("name")?,
                 registry: reg.def.name.clone(),
                 origin: "pack",
-                module: String::new(),
                 pack: pack.id.text(),
                 value: e.get("value")?.clone(),
                 since: text("since")?,
                 digest: text("digest")?,
                 kit: KitResult::from_kept(&reg.def.kit, &e["kit"])?,
-                twin: None,
+                ..Default::default()
             })
         };
         let vetted = || -> Option<Vetted> {
@@ -510,13 +509,12 @@ impl Host {
                     name: name.clone(),
                     registry: reg.def.name.clone(),
                     origin: "pack",
-                    module: String::new(),
                     pack: pack.id.text(),
                     digest: entry_digest(&reg.def.name, name, &entry, &since),
                     value: entry,
                     since,
                     kit,
-                    twin: None,
+                    ..Default::default()
                 });
             }
             rows.push(json!({"name": name, "state": if admitted { "admitted" } else { "refused" }, "twins": judged}));
@@ -533,13 +531,12 @@ impl Host {
                     kit: reg.def.run_kit(&name, preset),
                     registry: reg.def.name.clone(),
                     origin: "pack",
-                    module: String::new(),
                     pack: pack.id.text(),
                     digest: entry_digest(&reg.def.name, &name, preset, &since),
                     value: preset.clone(),
                     name,
                     since,
-                    twin: None,
+                    ..Default::default()
                 });
             }
         }
@@ -764,13 +761,12 @@ impl Host {
                     kit: reg.def.run_kit(&name, &value),
                     registry: reg.def.name.clone(),
                     origin: "pack",
-                    module: String::new(),
                     pack: pack_id.clone(),
                     digest: entry_digest(&reg.def.name, &name, &value, &since),
                     value,
                     name,
                     since: since.clone(),
-                    twin: None,
+                    ..Default::default()
                 })
             })
             .collect();

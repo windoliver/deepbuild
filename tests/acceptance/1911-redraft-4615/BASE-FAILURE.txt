@@ -1,0 +1,17 @@
+Base commit: 9ed09eace. At the base packages/jobs/unwrap reads and writes its mesh as JSON (deepbuild.json and index.ts: input and output media application/json).
+Result: INCONCLUSIVE, the suite was not run at the base.
+  npm ci ran. The two builds the run needs were queued through the throttle:
+    node scripts/throttle.mjs build -- npm run build --workspaces
+    node scripts/throttle.mjs build -- cargo build --locked -p deep-hook   (this worktree's own target folder)
+  Neither got a grant in 23 minutes while other worktrees held the machine's build slots, and the job's hour was spent,
+  so both were stopped by their PIDs before they built anything. Nothing was rerun.
+Expected at the base, not observed: every test fails before any measure. The right tool's tests stop at "the planar-unwrap@1.0.0
+unwrap isn't done", with the tool refusing or failing on a .glb input it reads as JSON, and each plant test stops at "run on its own
+with the same params and mesh wrote no mesh" for the same reason.
+Checked without the run:
+  Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1911-redraft-4615/tsconfig.json exits 0.
+  A probe (run once, then deleted) wrote the fixtures as .glb and read them back: the chest's 24 faces, the fin box's 25 faces
+  (18 in primitive 0, 7 in primitive 1) with zero-area faces 1, 4, 8, 13, 17, 18, 20, 21, 23, 24, and the four placed nodes'
+  world matrices. On a hand-made planar layout of the chest at 64 px/m into 512 px with 8 px gaps, measures.ts read 12 charts,
+  no overlap, the closest two charts 8 px apart, stretch at the 99th percentile 1.5e-6 and every chart's density 64.000 px/m.
+To run: see README.md, Run them.

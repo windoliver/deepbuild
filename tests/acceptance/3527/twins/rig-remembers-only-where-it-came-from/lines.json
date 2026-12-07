@@ -1,0 +1,51 @@
+{
+  "crates/deep-canvas-scene3d/src/gltf.rs": [
+    {
+      "find": [
+        "pub fn rig(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {"
+      ],
+      "wrong": [
+        "pub fn rig(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {",
+        "    let (doc, _) = split(bytes)?;",
+        "    let nodes = doc.get(\"nodes\").and_then(Value::as_array);",
+        "    let name = |i: usize| -> String {",
+        "        nodes",
+        "            .and_then(|n| n.get(i)?.get(\"name\")?.as_str())",
+        "            .map_or_else(|| i.to_string(), str::to_string)",
+        "    };",
+        "    let roots = doc",
+        "        .pointer(&format!(\"/scenes/{scene}/nodes\"))",
+        "        .and_then(Value::as_array)",
+        "        .ok_or_else(|| \"params/node/scene\".to_string())?;",
+        "    let mut stack: Vec<(usize, Option<usize>)> = roots",
+        "        .iter()",
+        "        .filter_map(Value::as_u64)",
+        "        .map(|r| (r as usize, None))",
+        "        .collect();",
+        "    let mut out = BTreeMap::new();",
+        "    while let Some((i, from)) = stack.pop() {",
+        "        let n = nodes",
+        "            .and_then(|l| l.get(i))",
+        "            .ok_or_else(|| bad(\"a missing node\"))?;",
+        "        if out.len() > 4096 {",
+        "            return Err(bad(\"a node tree past 4,096 nodes\"));",
+        "        }",
+        "        let children = n.get(\"children\").and_then(Value::as_array);",
+        "        for c in children.into_iter().flatten().filter_map(Value::as_u64) {",
+        "            let c = c as usize;",
+        "            if c == i || Some(c) == from {",
+        "                return Err(bad(&format!(\"node_two_parents: node {c} is reached twice\")));",
+        "            }",
+        "            stack.push((c, Some(i)));",
+        "        }",
+        "        out.insert(name(i), (from.map(name), local(n, i)?));",
+        "    }",
+        "    Ok(out)",
+        "}",
+        "",
+        "#[allow(dead_code)]",
+        "fn rig_unplanted(bytes: &[u8], scene: usize) -> Result<Rig, Fault> {"
+      ]
+    }
+  ]
+}

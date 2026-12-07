@@ -8,6 +8,12 @@ use std::sync::OnceLock;
 
 use deep_gpu::layout::{Lane, Module};
 
+const HOST_ONLY: &[(&str, &str, &str)] = &[(
+    "envelope.rs",
+    "Counters",
+    "Windows' process memory counters, which K32GetProcessMemoryInfo fills for the peak working set, with no shader",
+)];
+
 /// Shader structs bound as a uniform or as storage that no host struct names: the file that
 /// declares it, the struct, and why.
 const GPU_ONLY: &[(&str, &str, &str)] = &[(
@@ -25,7 +31,7 @@ pub(crate) fn lane() -> &'static Lane {
             Module::new(&["regions.wgsl"], crate::regions::source(false)),
             Module::new(&["scene.wgsl"], include_str!("scene.wgsl")),
         ],
-        host_only: &[],
+        host_only: HOST_ONLY,
         gpu_only: GPU_ONLY,
         sums_host_sizes: false,
     })

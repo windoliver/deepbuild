@@ -5,10 +5,10 @@
 
 var<private> op_frame: OpFrame;
 
-// The operator's outputs at a fragment: this target's camera and size, and the solid's own time
+// What the operator reads at a fragment or a vertex: this target's camera and size, and the solid's own time
 // and seed, over its normal in its mesh's space, the world's, and the view's (x right, y up, z to
 // the eye), and its tangent frame `tangent`.
-fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
+fn op_geom(in: MeshOut, tangent: vec4<f32>) -> MatGeom {
     let size = frame.viewport.xy;
     op_frame = OpFrame(
         frame.clip,
@@ -21,7 +21,11 @@ fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
     let world = normalize(in.normal);
     let toward = cross(frame.right.xyz, frame.up.xyz);
     let view = vec3<f32>(dot(world, frame.right.xyz), dot(world, frame.up.xyz), dot(world, toward));
-    return op_material(MatGeom(in.pos, normalize(in.object_n), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5));
+    return MatGeom(in.pos, normalize(in.object_n), world, view, in.uv.xy, in.world, tangent, 0.0, 0.5);
+}
+
+fn run_op_with(in: MeshOut, tangent: vec4<f32>) -> MatOut {
+    return op_material(op_geom(in, tangent));
 }
 
 // The operator's outputs over the mesh's tangent, or under the planted bump_ignores_handedness
@@ -44,6 +48,25 @@ fn op_shadow_fs(in: MeshOut) {
     if (o.wrote.x & 2u) != 0u && o.base.w < ALPHA_CUTOFF {
         discard;
     }
+}
+
+@fragment
+fn op_colored_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
+    let o = run_op_with(in, in.tangent);
+    return colored_out(in, front, select(vec3<f32>(1.0), o.light_filter.rgb, (o.wrote.x & 2097152u) != 0u));
+}
+
+@fragment
+fn op_local_shadow_fs(in: MeshOut) -> @builtin(frag_depth) f32 {
+    if ((in.flags & CUT) != 0u && cut_hides(in.world))
+        || !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask.x) {
+        discard;
+    }
+    let o = run_op_with(in, in.tangent);
+    if (o.wrote.x & 2u) != 0u && o.base.w < ALPHA_CUTOFF {
+        discard;
+    }
+    return local_depth(in);
 }
 
 // The outputs whose values live in the part's lobe entry (#486): sheen, sheen roughness,
@@ -141,7 +164,12 @@ fn op_mesh(in: MeshOut, front: bool) -> Targets {
     // The texture coordinates' derivatives, while every pixel of the quad still runs (#423).
     let g = array<vec4<f32>, 2>(dpdx(in.uv), dpdy(in.uv));
     let local_n = normalize(cross(dpdx(in.local), dpdy(in.local)) + vec3<f32>(0.0, 1e-9, 0.0));
-    let m = op_overlay(in, run_op(in));
+    let o = run_op(in);
+    var m = op_overlay(in, o);
+    if colored_planted(FILTER_IN_COLOR_PASS) && (o.wrote.x & 2097152u) != 0u {
+        m.base = vec4<f32>(m.base.rgb * o.light_filter.rgb, m.base.w);
+    }
+    op_note_clamped(in);
     // With no light, no sky and no environment it takes the view's key light.
     return shade(m, front, local_n, g, true);
 }

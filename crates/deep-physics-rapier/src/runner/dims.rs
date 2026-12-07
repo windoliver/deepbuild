@@ -29,7 +29,11 @@ pub(super) fn planted(name: &str, run: &mut Run) -> bool {
     run.twin = match name {
         "world_2d_built_on_rapier3d" => Twin::FlatOnRapier3d,
         "wind_noise_from_platform_sin" => Twin::WindNoiseFromSin,
+        "flat_hit_speed_after_solve" => Twin::FlatHitAfterSolve,
+        "flat_touching_never_cleared" => Twin::FlatTouchingKept,
+        "flat_lookup_per_step" => Twin::FlatLookupPerStep,
         "inertia_ignored" => Twin::InertiaIgnored,
+        "inertia_off_diagonal_dropped" => Twin::InertiaOffDiagonalDropped,
         _ => return false,
     };
     true
@@ -145,6 +149,31 @@ mod tests {
             checked["issues"][0]["path"], "bodies/ball/shapes/0/shape",
             "{checked}"
         );
+    }
+
+    #[test]
+    fn a_check_warns_of_an_inertia_out_of_scale_with_its_shapes() {
+        let ball = |i: f64| {
+            json!({
+                "kind": "physics.world@1",
+                "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 4, "particles": 0},
+                "shapes": {"s": {"kind": "sphere", "radius": 0.1}},
+                "bodies": {"ball": {"kind": "dynamic", "shapes": [{"shape": "s"}], "mass": 1, "inertia": [i, i, i]}}
+            })
+        };
+        let ratios = |i: f64| {
+            let checked = ask(json!({"call": "check", "world": ball(i)}));
+            assert_eq!(checked["ok"], true, "{checked}");
+            checked["issues"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|x| x["code"] == "physics.inertia_scale" && x["severity"] == "warning")
+                .map(|x| (x["ratio"].as_f64().unwrap() * 10.0).round() / 10.0)
+                .collect::<Vec<f64>>()
+        };
+        assert_eq!(ratios(3.48), [870.0; 3]);
+        assert_eq!(ratios(0.004), Vec::<f64>::new());
     }
 
     #[test]

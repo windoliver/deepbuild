@@ -8,7 +8,7 @@ pub(super) fn run(
     out: &str,
 ) -> Result<Value, String> {
     let t = 1.375;
-    let module = deep_canvas_effects::source::as_written(op, src, size, t)?;
+    let module = deep_effects_source::as_written(op, src, size, t)?;
     let d = &device.device;
     let scope = deep_gpu::device::push_scope(d, wgpu::ErrorFilter::Validation);
     let shader = d.create_shader_module(wgpu::ShaderModuleDescriptor {

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the disk and the CPU: plans.test.mjs and budget.test.mjs each build a 100k-event record and start a hub on it, budget.test.mjs times its reads at 2 ms p95, and hook.test.mjs builds deep-hook three ways with cargo, starts a hub for deep guard add and times rules.bin reads at 100 us", "timed": ["budget.test.mjs", "hook.test.mjs"] }

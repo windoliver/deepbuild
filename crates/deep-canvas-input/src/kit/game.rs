@@ -103,6 +103,16 @@ fn kind(name: &str) -> Option<Kind> {
     })
 }
 
+pub fn description(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "point" => "A press on a grid cell or on a surface in 3D, read as what it hit: the cell, the point, its corners, normal, uv, face and the ray to it.",
+        "actions" => "Game actions bound to key chords, pad sticks, triggers and the pointer, each pressed, repeated while held at its rate, and released.",
+        "text" => "A field of up to 256 bytes typed from the keyboard, committed one line on Enter or many on Cmd+Enter, and put back on Escape.",
+        "scroll" => "A position along a range moved by the wheel or by arrow, page and end keys, a step or a page at a time, held between its ends.",
+        _ => return None,
+    })
+}
+
 pub fn edges(name: &str) -> Option<&'static [&'static str]> {
     kind(name).map(|kind| kind.edges)
 }

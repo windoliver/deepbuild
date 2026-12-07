@@ -154,8 +154,10 @@ pub fn from_controls(
         .filter(|(_, e)| e["control"].is_string())
         .collect();
     controls.sort_by_key(|(_, e)| (e["t"].as_i64(), e["seq"].as_i64()));
-    let held_at_the_end: Option<BTreeMap<&str, &Value>> =
-        crate::planted("derive_reads_controls_latest").then(|| {
+    let held_at_the_end: Option<BTreeMap<&str, &Value>> = document
+        .planted
+        .is("derive_reads_controls_latest")
+        .then(|| {
             let ended = controls
                 .iter()
                 .filter_map(|(_, e)| Some((e["control"].as_str()?, &e["value"])));
@@ -227,6 +229,7 @@ fn takes_phase(kind: &str, entry: &Value) -> bool {
 pub struct Document {
     pub control_defaults: Map<String, Value>,
     pub camera_axis: Option<[f64; 3]>,
+    pub planted: crate::Planted,
 }
 
 impl Document {
@@ -234,13 +237,14 @@ impl Document {
         Document {
             control_defaults: control_defaults(scene),
             camera_axis: camera_axis(scene),
+            planted: crate::Planted::default(),
         }
     }
 
     fn face_view(&self, grab: &mut Map<String, Value>) {
         let on_view = grab.get("plane").is_some_and(|p| p == "view");
         let Some(axis) = self.camera_axis else { return };
-        if on_view || crate::planted("grab_drags_on_view_plane") {
+        if on_view || self.planted.is("grab_drags_on_view_plane") {
             grab.insert("plane".into(), json!({"normal": axis}));
         }
     }

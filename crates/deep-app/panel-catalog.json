@@ -18,16 +18,6 @@
       "what": "An element drawing an SVG path or file, sized and colored like a div."
     },
     {
-      "name": "PathBuilder",
-      "from": "gpui-kit",
-      "what": "Builds a vector path: move_to, line_to, curve_to, then fill or stroke it."
-    },
-    {
-      "name": "Background",
-      "from": "gpui-kit",
-      "what": "A background beyond a plain color, such as a gradient, for .bg(…)."
-    },
-    {
       "name": "h_flex",
       "from": "gpui-base",
       "what": "A box laying its children out in a row."
@@ -104,6 +94,14 @@
     }
   ],
   "not_offered": [
+    {
+      "name": "Background",
+      "reason": "The panel guest (#4375) doesn't serve it yet. It joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."
+    },
+    {
+      "name": "PathBuilder",
+      "reason": "The panel guest (#4375) doesn't serve it yet. It joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."
+    },
     {
       "name": "Accordion",
       "reason": "No panel uses it yet. A component joins the catalog, with its props and an example that renders in light and dark, when a panel needs it."

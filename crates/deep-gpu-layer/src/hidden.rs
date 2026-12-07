@@ -4,7 +4,7 @@
 use deep_gpu::device::Backend;
 use serde_json::{json, Map, Value};
 
-use crate::view3d::write_named;
+use crate::view3d_reply::write_named;
 use crate::{session3, App};
 
 /// `frame` as the reply holds it. Under `counts`, its `draws` gain a row for each hidden-view
@@ -28,6 +28,10 @@ pub(crate) fn reported(
     if targets.contains("shadow") && app.backend != Backend::Noop {
         let texels = session3::shadows(app)?;
         frame.insert("shadow".into(), json!(write_named(out, &texels, "f32")?));
+    }
+    if targets.contains("shafts") && app.backend != Backend::Noop {
+        let texels = session3::shafts(app)?;
+        frame.insert("shafts".into(), json!(write_named(out, &texels, "f32")?));
     }
     Ok(Value::Object(frame))
 }

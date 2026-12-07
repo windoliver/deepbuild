@@ -127,44 +127,49 @@ pub fn reduce(rgba: &[u8], size: [u32; 2], k: u8) -> Level {
     let [w, h] = size.map(|s| s as usize);
     let [ow, oh] = out.map(|s| s as usize);
     let shift = u32::from(k.min(DEEPEST));
-    let lut = decoding();
+    let lut = decoding().map(f64::from);
+    let alpha: [f64; 256] = std::array::from_fn(|a| a as f64 / 255.0);
+    let block = 1usize << shift;
     let mut pixels = vec![0u8; ow * oh * 4];
     // Sums in f64: a block at a deep level holds millions of pixels.
     let mut sums = vec![f64x4::ZERO; ow];
-    let mut counts = vec![0u32; ow];
     for oy in 0..oh {
         sums.fill(f64x4::ZERO);
-        counts.fill(0);
         let rows = (oy << shift)..((oy + 1) << shift).min(h);
+        let tall = rows.len();
         for y in rows {
             let row = &rgba[y * w * 4..(y + 1) * w * 4];
-            for (x, p) in row.as_chunks::<4>().0.iter().enumerate() {
-                let a = f64::from(p[3]) / 255.0;
-                let linear = f64x4::new([
-                    f64::from(lut[usize::from(p[0])]),
-                    f64::from(lut[usize::from(p[1])]),
-                    f64::from(lut[usize::from(p[2])]),
-                    1.0,
-                ]);
-                sums[x >> shift] += linear * f64x4::splat(a);
-                counts[x >> shift] += 1;
+            for (run, sum) in row.as_chunks::<4>().0.chunks(block).zip(&mut sums) {
+                let mut s = *sum;
+                for p in run {
+                    let linear = f64x4::new([
+                        lut[usize::from(p[0])],
+                        lut[usize::from(p[1])],
+                        lut[usize::from(p[2])],
+                        1.0,
+                    ]);
+                    s += linear * f64x4::splat(alpha[usize::from(p[3])]);
+                }
+                *sum = s;
             }
         }
         let line = &mut pixels[oy * ow * 4..(oy + 1) * ow * 4];
-        for ((o, s), n) in line
+        for (ox, (o, s)) in line
             .as_chunks_mut::<4>()
             .0
             .iter_mut()
             .zip(&sums)
-            .zip(&counts)
+            .enumerate()
         {
+            let wide = ((ox + 1) << shift).min(w) - (ox << shift);
+            let n = (wide * tall) as u32;
             let s = s.to_array();
             if s[3] > 0.0 {
                 o[0] = encode((s[0] / s[3]) as f32);
                 o[1] = encode((s[1] / s[3]) as f32);
                 o[2] = encode((s[2] / s[3]) as f32);
             }
-            o[3] = (s[3] / f64::from(*n) * 255.0).round() as u8;
+            o[3] = (s[3] / f64::from(n) * 255.0).round() as u8;
         }
     }
     Level::new(out, pixels)

@@ -1,0 +1,114 @@
+Base commit 5aee25592, December 3, 2026. Command (from the checkout's root):
+NO_COLOR=1 JAVA=<java 21> TLA2TOOLS=<tla2tools.jar> node node_modules/vitest/vitest.mjs run tests/acceptance/4415 --testTimeout=600000
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4415-7b6813/agent-ade42c16b7c4b90d6
+
+ ❯ tests/acceptance/4415/only-window.test.ts (1 test | 1 failed) 122ms
+   × #4415.08253b1a a FAIL or INVALID claim whose one open requirement is a budget-window one is held, while a pending one with the same requirements still lands on the window 4ms
+ ❯ tests/acceptance/4415/model.test.ts (2 tests | 2 failed) 124ms
+   × #4415.a2982afc TLC checks formal/tla/LandingInTurn.tla with its .cfg exhaustively and finds 0 violations of NeverLandFailOrInvalid, NoUnjudgedTreeOnMain, RepoWidePauseAcrossWorktrees, NoLostIssueCloseOnCrash 4ms
+   × #4415.a2982afc each of NeverLandFailOrInvalid, NoUnjudgedTreeOnMain, RepoWidePauseAcrossWorktrees, NoLostIssueCloseOnCrash is found violated by TLC under a planted formal/tla/LandingInTurn.<twin>.cfg, so the 0 is no empty model's 1ms
+ ❯ tests/acceptance/4415/moved-main.test.ts (1 test | 1 failed) 18053ms
+   × #4415.dc9bed8e main moved by another push between judgement and merge: the lander's merge never puts an unjudged tree on main, and the change is judged again on the new main 17529ms
+ ❯ tests/acceptance/4415/crash.test.ts (2 tests | 2 failed) 68435ms
+   × #4415.c75a6e33 a hub killed right after the forge merged recovers on restart from landing.intent, reads main back equal to the judged tree and closes the issue once 18911ms
+   × #4415.c75a6e33 a hub killed right after a forge merge that lost a file reads main back on restart, names the file and pauses landings from every worktree of the repo 48057ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/4415/crash.test.ts > #4415.c75a6e33 a hub killed right after the forge merged recovers on restart from landing.intent, reads main back equal to the judged tree and closes the issue once
+AssertionError: issue #100 closes once its landing is recovered after the restart; rounds said {"landed":[],"held":[],"sent_back":[],"stopped":null} then {"landed":[],"held":[],"sent_back":[],"stopped":null}: expected 'open' to be 'closed' // Object.is equality
+
+Expected: "closed"
+Received: "open"
+
+ ❯ tests/acceptance/4415/crash.test.ts:19:214
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/acceptance/4415/crash.test.ts > #4415.c75a6e33 a hub killed right after a forge merge that lost a file reads main back on restart, names the file and pauses landings from every worktree of the repo
+AssertionError: the recovered read-back names docs/added-by-first.txt, which main lost; the round said {"landed":[{"pr":2,"issue":101,"commit":"b7ea9082e77109e4ebe3460aeb39cab5e3ba45a2"}],"held":[],"sent_back":[],"stopped":null}: expected [] to include 'docs/added-by-first.txt'
+ ❯ tests/acceptance/4415/crash.test.ts:40:141
+     38|   const recovered = await w.land();
+     39|   const stopped = recovered.json?.stopped as { files?: string[] } | nu…
+     40|   expect(stopped?.files ?? [], `the recovered read-back names ${ADDED}…
+       |                                                                                                                                             ^
+     41|   const fromOther = await landFrom(w, other);
+     42|   expect(w.forge.pulls.get(second.pr)!.merged, `deep land from a secon…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/acceptance/4415/model.test.ts > #4415.a2982afc TLC checks formal/tla/LandingInTurn.tla with its .cfg exhaustively and finds 0 violations of NeverLandFailOrInvalid, NoUnjudgedTreeOnMain, RepoWidePauseAcrossWorktrees, NoLostIssueCloseOnCrash
+AssertionError: formal/tla/LandingInTurn.tla exists: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/acceptance/4415/model.test.ts:36:62
+     34|   const spec = join(FOLDER, `${MODEL}.tla`);
+     35|   const cfg = join(FOLDER, `${MODEL}.cfg`);
+     36|   expect(existsSync(spec), `formal/tla/${MODEL}.tla exists`).toBe(true…
+       |                                                              ^
+     37|   expect(existsSync(cfg), `formal/tla/${MODEL}.cfg exists`).toBe(true);
+     38|   const text = readFileSync(spec, 'utf8');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/acceptance/4415/model.test.ts > #4415.a2982afc each of NeverLandFailOrInvalid, NoUnjudgedTreeOnMain, RepoWidePauseAcrossWorktrees, NoLostIssueCloseOnCrash is found violated by TLC under a planted formal/tla/LandingInTurn.<twin>.cfg, so the 0 is no empty model's
+AssertionError: formal/tla holds LandingInTurn.<twin>.cfg files planting the wrong programs: expected 0 to be greater than 0
+ ❯ tests/acceptance/4415/model.test.ts:53:98
+     51| it(`${AC.model} each of ${INVARIANTS.join(', ')} is found violated by …
+     52|   const twins = existsSync(FOLDER) ? readdirSync(FOLDER).filter((f) =>…
+     53|   expect(twins.length, `formal/tla holds ${MODEL}.<twin>.cfg files pla…
+       |                                                                                                  ^
+     54|   const violated = new Map<string, string>();
+     55|   for (const twin of twins) {
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/acceptance/4415/moved-main.test.ts > #4415.dc9bed8e main moved by another push between judgement and merge: the lander's merge never puts an unjudged tree on main, and the change is judged again on the new main
+AssertionError: main must hold only trees a verdict covered (or the other push 6c0683d9a5ef51753bb681ab228f9369d662271b); it holds 1d6ec03beac499b2c6f4685c89b35e2952d72244 with no verdict on their trees. Rounds: {"landed":[{"pr":1,"issue":100,"commit":"1d6ec03beac499b2c6f4685c89b35e2952d72244"}],"held":[],"sent_back":[],"stopped":{"commit":"1d6ec03beac499b2c6f4685c89b35e2952d72244","files":["docs/moved.txt"]}} then {"landed":[],"held":[],"sent_back":[],"stopped":{"commit":"1d6ec03beac499b2c6f4685c89b35e2952d72244","files":["docs/moved.txt"]}}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "1d6ec03beac499b2c6f4685c89b35e2952d72244",
++ ]
+
+ ❯ tests/acceptance/4415/moved-main.test.ts:22:235
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/acceptance/4415/only-window.test.ts > #4415.08253b1a a FAIL or INVALID claim whose one open requirement is a budget-window one is held, while a pending one with the same requirements still lands on the window
+AssertionError: a FAIL claim with only R2 (budget-window) open must be held, not landed: expected true to be false // Object.is equality
+
+- Expected
++ Received
+
+- false
++ true
+
+ ❯ tests/acceptance/4415/only-window.test.ts:10:150
+      8| it(`${AC.window} a FAIL or INVALID claim whose one open requirement is…
+      9|   for (const outcome of ['FAIL', 'INVALID'] as const) {
+     10|     expect(onlyWindow({ outcome, requirements: [PASSED, BUDGET] }), `a…
+       |                                                                                                                                                      ^
+     11|   }
+     12|   expect(onlyWindow({ outcome: 'pending' as never, requirements: [PASS…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  4 failed (4)
+      Tests  6 failed (6)
+   Start at  14:10:08
+   Duration  69.23s (tests 97%, transform 2%, import 1%)
+

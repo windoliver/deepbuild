@@ -622,10 +622,7 @@ impl UvMap {
         let (s, t) = if nn <= 1e-24 * dot(self.u, self.u) * dot(self.v, self.v) {
             (0.0, 0.0)
         } else {
-            (
-                dot(cross(d, self.v), n) / nn,
-                dot(cross(self.u, d), n) / nn,
-            )
+            (dot(cross(d, self.v), n) / nn, dot(cross(self.u, d), n) / nn)
         };
         let [a, b, c] = self.uv;
         [

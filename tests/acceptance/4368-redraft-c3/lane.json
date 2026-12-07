@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts builds deep-gpu with test-meter by cargo and times six runs of 300 frames of a 10,000-mark view on the Mac's Metal GPU, judged at 0.5 ms and against the base's vello_gpu frame p50 with the load recorded", "timed": ["budget.test.ts"] }

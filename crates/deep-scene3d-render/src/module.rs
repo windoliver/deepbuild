@@ -1,16 +1,16 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, cull, dof, fill, hdr, history, inset, local, local_tone, lock, read_texture,
-    texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS, GEOMETRY_PASS,
-    LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS, SHARPEN_PASS,
-    UPSCALE_PASS, WATER_PASS,
+    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
+    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS,
+    GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
+    SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
-use deep_gpu::render::{Determinism, Pass, RenderModule, Resolution, Target};
+use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
 use deep_gpu::surface::FORMAT;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -29,7 +29,7 @@ pub type Profiler = Arc<Mutex<wgpu_profiler::GpuProfiler>>;
 /// under `label` when one is set.
 pub fn timed(
     profiler: &Option<Profiler>,
-    label: &'static str,
+    label: &str,
     encoder: &mut wgpu::CommandEncoder,
     f: impl FnOnce(&mut wgpu::CommandEncoder, Option<wgpu::RenderPassTimestampWrites<'_>>),
 ) {
@@ -42,6 +42,27 @@ pub fn timed(
         }
         None => f(encoder, None),
     }
+}
+
+pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
+    let mut t = lock(timer);
+    let mut encoder = device.device.create_command_encoder(&Default::default());
+    t.resolve_queries(&mut encoder);
+    device.queue.submit([encoder.finish()]);
+    t.end_frame().ok()?;
+    deep_gpu::wait::poll(&device.device, label).ok()?;
+    let results = t.process_finished_frame(device.queue.get_timestamp_period())?;
+    let mut spans: Vec<(f64, f64)> = (results.iter())
+        .filter_map(|r| r.time.as_ref().map(|t| (t.start, t.end)))
+        .collect();
+    spans.sort_by(|a, b| a.1.total_cmp(&b.1));
+    let mut reached = f64::NEG_INFINITY;
+    let mut busy = 0.0;
+    for (start, end) in spans {
+        busy += (end - start.max(reached)).max(0.0);
+        reached = reached.max(end);
+    }
+    Some(busy * 1e3)
 }
 
 /// What one frame's preparation did (Render worker; Object; Dirty classes).
@@ -100,10 +121,17 @@ pub struct Counts {
     /// this frame, with the time it drew at, once per operator and time (#485:
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
+    pub offset_clamped: Vec<(String, f64)>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     /// How many environment cubes the renderer has prefiltered (#422).
     pub env_builds: u32,
+    pub env_prefilters: u32,
+    pub apart_ms: BTreeMap<String, f64>,
+    pub environment: Option<(u64, bool, bool, Option<u64>)>,
+    pub air: Option<[(u64, bool); 4]>,
+    pub volumes: crate::volumes::Key,
+    pub air_sun: Option<(String, [f64; 3], [f64; 3])>,
     /// This frame's cascade split distances along the view axis, from the near plane to the
     /// last cascade's far end (#422).
     pub cascade_splits: Vec<f64>,
@@ -124,6 +152,31 @@ pub struct Counts {
     /// #290: each item whose hidden view this frame draws, in the order they draw: one depth
     /// pass and one blended draw each.
     pub hidden_views: Vec<String>,
+}
+
+impl Counts {
+    pub fn at_rest(&self) -> Counts {
+        Counts {
+            lights_left_out: self.lights_left_out.clone(),
+            shadows_dropped: self.shadows_dropped.clone(),
+            clusters_over: self.clusters_over.clone(),
+            light_estimate: self.light_estimate,
+            operators_refused: self.operators_refused.clone(),
+            env_builds: self.env_builds,
+            environment: (self.environment).map(|(key, fast, _, hash)| (key, fast, false, hash)),
+            air: self.air.map(|tables| tables.map(|(key, _)| (key, false))),
+            air_sun: self.air_sun.clone(),
+            cascade_splits: self.cascade_splits.clone(),
+            shadow_maps: self.shadow_maps.clone(),
+            local_maps: (self.local_maps.iter())
+                .map(|m| local::Report {
+                    drawn: false,
+                    ..m.clone()
+                })
+                .collect(),
+            ..Counts::default()
+        }
+    }
 }
 
 /// What a frame hands the passes another render module adds between scene3d's geometry and its
@@ -268,6 +321,7 @@ impl RenderModule for Module3 {
             order,
             reads,
             writes,
+            keeps: Vec::new(),
             resolution: Resolution::Full,
             ns_per_px,
             determinism,
@@ -289,14 +343,18 @@ impl RenderModule for Module3 {
             Determinism::LiveOnly,
         ));
         // Or frame history's resolve, from the window into the slot (#173).
-        passes.push(pass(
-            history::RESOLVE_PASS,
-            1,
-            vec!["depth"],
-            vec!["slot"],
-            0.4,
-            Determinism::LiveOnly,
-        ));
+        passes.push(Pass {
+            writes: vec!["slot", "display depth"],
+            keeps: vec![kept("display depth")],
+            ..pass(
+                history::RESOLVE_PASS,
+                1,
+                vec!["depth"],
+                vec!["slot"],
+                0.4,
+                Determinism::LiveOnly,
+            )
+        });
         // #506: the unlit projected insets, under the outlines and labels.
         passes.push(pass(
             inset::UNLIT_PASS,
@@ -309,7 +367,7 @@ impl RenderModule for Module3 {
         passes.push(pass(
             OUTLINE_PASS,
             2,
-            vec!["depth"],
+            vec!["depth", "display depth"],
             vec!["slot"],
             0.01,
             Determinism::SameMachine,
@@ -317,7 +375,7 @@ impl RenderModule for Module3 {
         passes.push(pass(
             LABEL_PASS,
             3,
-            vec!["depth"],
+            vec!["depth", "display depth"],
             vec!["slot"],
             0.01,
             Determinism::SameMachine,
@@ -342,6 +400,7 @@ impl RenderModule for Module3 {
             order: 0,
             reads: Vec::new(),
             writes: vec!["shadow"],
+            keeps: vec![kept("shadow")],
             resolution: Resolution::Full,
             ns_per_px: 0.05,
             determinism: Determinism::SameMachine,
@@ -420,6 +479,7 @@ impl Module3 {
                 order: u32::MAX,
                 reads: Vec::new(),
                 writes: vec!["rows"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.0,
                 determinism: Determinism::SameMachine,
@@ -432,6 +492,7 @@ impl Module3 {
                 order: u32::MAX,
                 reads: vec!["rows"],
                 writes: vec!["rows"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: PYRAMID_NS_PER_PX,
                 determinism: Determinism::SameMachine,
@@ -444,6 +505,7 @@ impl Module3 {
                 order: u32::MAX,
                 reads: Vec::new(),
                 writes: vec!["light_lists"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.0,
                 determinism: Determinism::SameMachine,
@@ -455,6 +517,7 @@ impl Module3 {
                 order: 1,
                 reads: Vec::new(),
                 writes: vec!["cascades"],
+                keeps: vec![kept("cascades")],
                 resolution: Resolution::Full,
                 ns_per_px: 0.05,
                 determinism: Determinism::SameMachine,
@@ -466,6 +529,18 @@ impl Module3 {
                 order: 2,
                 reads: Vec::new(),
                 writes: vec!["local_maps"],
+                keeps: vec![kept("local_maps")],
+                resolution: Resolution::Full,
+                ns_per_px: 0.05,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: colored::PASS.into(),
+                place: "shadows",
+                order: 3,
+                reads: vec!["cascades"],
+                writes: vec!["tints"],
+                keeps: vec![kept("tints")],
                 resolution: Resolution::Full,
                 ns_per_px: 0.05,
                 determinism: Determinism::SameMachine,
@@ -478,6 +553,7 @@ impl Module3 {
                 order: 0,
                 reads: Vec::new(),
                 writes: vec!["ao"],
+                keeps: vec![kept("ao")],
                 resolution: Resolution::Full,
                 ns_per_px: 0.6,
                 determinism: Determinism::SameMachine,
@@ -486,8 +562,9 @@ impl Module3 {
                 name: GEOMETRY_PASS.into(),
                 place: "geometry",
                 order: 0,
-                reads: Vec::new(),
+                reads: vec!["cascades", "local_maps", "ao", "tints"],
                 writes: vec!["linear", "ids", "depth"],
+                keeps: vec![read_back("depth")],
                 resolution: Resolution::Full,
                 ns_per_px: 0.5,
                 determinism: Determinism::SameMachine,
@@ -499,6 +576,7 @@ impl Module3 {
                 order: 1,
                 reads: vec!["ids"],
                 writes: vec!["linear"],
+                keeps: Vec::new(),
                 resolution: Resolution::Half,
                 ns_per_px: 0.5,
                 determinism: Determinism::SameMachine,
@@ -510,6 +588,7 @@ impl Module3 {
                 order: 3,
                 reads: Vec::new(),
                 writes: Vec::new(),
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.5,
                 determinism: Determinism::SameMachine,
@@ -521,8 +600,42 @@ impl Module3 {
                 order: 2,
                 reads: vec!["linear", "depth"],
                 writes: vec!["linear", "ids", "depth"],
+                keeps: vec![read_back("depth")],
                 resolution: Resolution::Full,
                 ns_per_px: 0.3,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::shafts::SHAFTS_PASS.into(),
+                place: "geometry",
+                order: 3,
+                reads: vec!["depth", "tints"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Half,
+                ns_per_px: 0.5,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::volumes::FROXEL_PASS.into(),
+                place: "shadows",
+                order: 4,
+                reads: Vec::new(),
+                writes: Vec::new(),
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: 0.2,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::volumes::VOLUME_PASS.into(),
+                place: "geometry",
+                order: 4,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Half,
+                ns_per_px: 0.6,
                 determinism: Determinism::SameMachine,
             },
             // #468: depth of field, after geometry and before bloom, only while a frame has one.
@@ -532,6 +645,7 @@ impl Module3 {
                 order: 0,
                 reads: vec!["linear", "depth"],
                 writes: vec!["linear"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.4,
                 determinism: Determinism::SameMachine,
@@ -543,6 +657,7 @@ impl Module3 {
                 order: u32::MAX,
                 reads: vec!["depth"],
                 writes: vec!["linear"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.1,
                 determinism: Determinism::SameMachine,
@@ -555,6 +670,7 @@ impl Module3 {
                 order: 0,
                 reads: vec!["linear"],
                 writes: vec!["linear"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.15,
                 determinism: Determinism::SameMachine,
@@ -565,6 +681,7 @@ impl Module3 {
                 order: 0,
                 reads: vec!["linear"],
                 writes: vec!["slot"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.1,
                 determinism: Determinism::SameMachine,
@@ -577,6 +694,7 @@ impl Module3 {
                 order: u32::MAX,
                 reads: vec!["linear", "slot"],
                 writes: vec!["hdr surface"],
+                keeps: Vec::new(),
                 resolution: Resolution::Full,
                 ns_per_px: 0.02,
                 determinism: Determinism::LiveOnly,
@@ -626,4 +744,38 @@ pub fn draw_offscreen_texture(
     }
     device.queue.submit([encoder.finish()]);
     texture
+}
+
+pub(crate) fn read_back(target: &'static str) -> Keep {
+    Keep {
+        target,
+        outside: Some("picks, look regions and view depth read it back after the frame"),
+    }
+}
+
+pub(crate) fn kept(target: &'static str) -> Keep {
+    Keep {
+        target,
+        outside: None,
+    }
+}
+
+pub(crate) fn inner_pass(
+    name: &str,
+    order: u32,
+    reads: Vec<&'static str>,
+    writes: Vec<&'static str>,
+    keeps: Vec<Keep>,
+) -> Pass {
+    Pass {
+        name: name.into(),
+        place: "geometry",
+        order,
+        reads,
+        writes,
+        keeps,
+        resolution: Resolution::Full,
+        ns_per_px: 0.0,
+        determinism: Determinism::SameMachine,
+    }
 }

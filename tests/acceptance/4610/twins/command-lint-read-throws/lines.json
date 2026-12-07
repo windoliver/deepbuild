@@ -1,0 +1,13 @@
+{
+  "scripts/command-lint.mjs": [
+    {
+      "find": [
+        "const { root, needs } = lintRoot('commands', 'command-lint', '[--root <checkout>] [--write]');"
+      ],
+      "wrong": [
+        "const { root, needs } = lintRoot('commands', 'command-lint', '[--root <checkout>] [--write]');",
+        "process.getBuiltinModule('node:fs').readFileSync(`${root}/packages/cli/src/main.ts`);"
+      ]
+    }
+  ]
+}

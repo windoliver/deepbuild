@@ -190,6 +190,18 @@ pub fn first_party() -> Vec<Class> {
     ]
 }
 
+pub fn description(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "pen@1" => "A pen's pressure, tilt on two axes, twist and tool, read each step.",
+        "touches@1" => {
+            "Up to ten touch contacts each step, each with its id, phase, position and pressure."
+        }
+        "motion@1" => "A device's gyroscope and accelerometer, three axes each, read each step.",
+        "midi@1" => "A MIDI channel message: its port, its status byte and its two data bytes.",
+        _ => return None,
+    })
+}
+
 pub fn named(name: &str) -> Option<Class> {
     first_party().into_iter().find(|c| c.name == name)
 }

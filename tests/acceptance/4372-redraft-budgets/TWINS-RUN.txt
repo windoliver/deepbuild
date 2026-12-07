@@ -1,0 +1,23 @@
+Each planted twin run once, Dec 4 2026, under a test grant, at the base 7fd6b13eb:
+
+  node scripts/throttle.mjs test --wait 600 -- node --test --test-name-pattern "planted twin" \
+    tests/acceptance/4372-redraft-budgets/merge.test.mjs tests/acceptance/4372-redraft-budgets/game-state.test.mjs
+
+PASS  #4372.b49eb497 planted twin: answers whose timing.merge_ms counts the checks read FAIL and answers with no timing read
+      BLOCKED, where the same merges with checks apart read PASS
+        merge_ms 14, 15, 13, 16, 14 with check_ms 30 apart -> PASS
+        a planted program's merge_ms counting the checks, 44, 45, 43, 46, 44 -> FAIL
+        answers with no timing (the base's shape) -> BLOCKED
+PASS  #4372.7fb08c63 planted twin: a run that holds its fed columns as JSON reads FAIL, and a floor left unsubtracted would
+      fail a run that is under 200 MB above it
+        run peaks 380, 385, 379, 390, 382 MB over a 260 MB floor -> 120–130 MB above it -> PASS
+        the same peaks with the floor not subtracted -> FAIL
+        a run holding its fed columns as JSON, 2.8 GB more -> FAIL
+
+That the twins catch a wrong reading, checked once with two mutants of helpers.mjs in a scratch folder <tmp> (not kept), the
+test files unchanged, under a test grant:
+
+  merge-counts-checks: mergeMsOf returns timing.merge_ms + timing.check_ms
+    FAIL  #4372.b49eb497 planted twin … actual 'FAIL', expected 'PASS' (the checks-apart answers now read over 25 ms)
+  floor-unsubtracted: megabytesAboveFloor returns the run's peak alone
+    FAIL  #4372.7fb08c63 planted twin … actual 'FAIL', expected 'PASS' (the run under 200 MB above its floor now reads 380 MB)

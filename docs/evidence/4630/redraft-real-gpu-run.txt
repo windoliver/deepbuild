@@ -1,0 +1,76 @@
+#4630.e123e510 on Mac17,10: {"way":"nothing started beside it","verdict":"INCONCLUSIVE","p95_ms":[2.531499981880188,2.52887499332428,2.6182910203933716,2.275749981403351,1.4987910389900208],"gpu_others":[0.1826177437747457,0.24713954615896008,0.30076617863268373,0.23014570656316377,0.12486700787266414],"shared":[{"run":1,"gpu_others":0.1826177437747457,"command":"WindowServer"},{"run":2,"gpu_others":0.24713954615896008,"command":"WindowServer"},{"run":3,"gpu_others":0.30076617863268373,"command":"WindowServer"},{"run":4,"gpu_others":0.23014570656316377,"command":"WindowServer"},{"run":5,"gpu_others":0.12486700787266414,"command":"WindowServer"}],"unread":[],"ioreg":{"drawer":null,"busy":0.14,"outside":0.133,"outside_call":0.191,"top_outside":[{"command":"WindowServer","share":0.128},{"command":"OpenCode Helper","share":0.054},{"command":"WeChat","share":0.004},{"command":"SogouInput","share":0.003}]}}
+#4630.e123e510 on Mac17,10: {"way":"beside a process drawing a quarter of the time","verdict":"INCONCLUSIVE","p95_ms":[7.0101670026779175,6.207084000110626,5.079958021640778,5.840166985988617,6.261749982833862],"gpu_others":[0.18851868207250483,0.16111374513063703,0.1588133586680994,0.1649044335671515,0.150919389876203],"shared":[{"run":1,"gpu_others":0.18851868207250483,"command":"OpenCode Helper"},{"run":2,"gpu_others":0.16111374513063703,"command":"WindowServer"},{"run":3,"gpu_others":0.1588133586680994,"command":"OpenCode Helper"},{"run":4,"gpu_others":0.1649044335671515,"command":"OpenCode Helper"},{"run":5,"gpu_others":0.150919389876203,"command":"OpenCode Helper"}],"unread":[],"ioreg":{"drawer":0.049,"busy":0.256,"outside":0.168,"outside_call":0.21,"top_outside":[{"command":"OpenCode Helper","share":0.073},{"command":"WindowServer","share":0.068},{"command":"gpu-neighbour","share":0.067},{"command":"Claude Helper","share":0.001}]}}
+#4630.e123e510 on Mac17,10: {"way":"beside a process drawing all the time","verdict":"INCONCLUSIVE","p95_ms":[37.06320798397064,37.23337495326996,37.99133402109146,35.9911670088768,34.18816703557968],"gpu_others":[0.6347960381103859,0.7394462704926621,0.7314661881116653,0.7373789034284304,0.7079448118755604],"shared":[{"run":1,"gpu_others":0.6347960381103859,"command":"OpenCode Helper"},{"run":2,"gpu_others":0.7394462704926621,"command":"gpu-neighbour"},{"run":3,"gpu_others":0.7314661881116653,"command":"OpenCode Helper"},{"run":4,"gpu_others":0.7373789034284304,"command":"OpenCode Helper"},{"run":5,"gpu_others":0.7079448118755604,"command":"OpenCode Helper"}],"unread":[],"ioreg":{"drawer":0.129,"busy":0.94,"outside":0.61,"outside_call":0.732,"top_outside":[{"command":"OpenCode Helper","share":0.286},{"command":"gpu-neighbour","share":0.243},{"command":"WindowServer","share":0.197},{"command":"ghostty","share":0.004}]}}
+▶ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one
+  ✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (131557.286625ms)
+✖ #4630.e123e510 a reference Mac's frame-budget run beside nothing, a quarter-time drawer and an always-drawing one (131558.456ms)
+#4630.195516f0: {"way":"the always-drawing process started outside the run","verdict":"INCONCLUSIVE","p95_ms":[35.99745798110962,32.84570902585983,26.033375024795532,30.999958038330078,30.99179196357727],"gpu_others":[0.622057775958786,0.6338441676632747,0.7637472073040591,0.6587139563496186,0.6742324045537087],"shared":[{"run":1,"gpu_others":0.622057775958786,"command":"OpenCode Helper"},{"run":2,"gpu_others":0.6338441676632747,"command":"OpenCode Helper"},{"run":3,"gpu_others":0.7637472073040591,"command":"WindowServer"},{"run":4,"gpu_others":0.6587139563496186,"command":"WindowServer"},{"run":5,"gpu_others":0.6742324045537087,"command":"WindowServer"}],"unread":[],"ioreg":{"drawer":0.103,"busy":0.984,"outside":0.6,"outside_call":0.74,"top_outside":[{"command":"WindowServer","share":0.307},{"command":"OpenCode Helper","share":0.245},{"command":"gpu-neighbour","share":0.17},{"command":"ghostty","share":0.017}]}}
+▶ #4630.195516f0 gpu_others counts only processes outside the run's tree
+  ✔ #4630.195516f0 with the always-drawing process started outside the run's tree, every run's gpu_others is at least 0.5 (55225.084084ms)
+#4630.195516f0: {"way":"nothing started","verdict":"INCONCLUSIVE","p95_ms":[1.49508398771286,1.5842919945716858,1.5175830125808716,1.516124963760376,1.4984580278396606],"gpu_others":[0.12025659458952723,0.1197627734315422,0.11888568368213352,0.11274963174059759,0.11777106476683068],"shared":[{"run":1,"gpu_others":0.12025659458952723,"command":"OpenCode Helper"},{"run":2,"gpu_others":0.1197627734315422,"command":"WindowServer"},{"run":3,"gpu_others":0.11888568368213352,"command":"OpenCode Helper"},{"run":4,"gpu_others":0.11274963174059759,"command":"OpenCode Helper"},{"run":5,"gpu_others":0.11777106476683068,"command":"OpenCode Helper"}],"unread":[],"ioreg":{"drawer":null,"busy":0.203,"outside":0.115,"outside_call":0.12,"top_outside":[{"command":"OpenCode Helper","share":0.06},{"command":"WindowServer","share":0.059},{"command":"ghostty","share":0.002},{"command":"Google Chrome He","share":0}]}}
+#4630.195516f0: {"way":"the always-drawing process started as the run's child","verdict":"INCONCLUSIVE","p95_ms":[30.664624989032745,34.380833983421326,33.51966595649719,34.17704200744629,27.000041007995605],"gpu_others":[0.6071163749265586,0.5091719007100961,0.5004087287140508,0.5576454300608654,0.6536335416235627],"shared":[{"run":1,"gpu_others":0.6071163749265586,"command":"WindowServer"},{"run":2,"gpu_others":0.5091719007100961,"command":"OpenCode Helper"},{"run":3,"gpu_others":0.5004087287140508,"command":"WindowServer"},{"run":4,"gpu_others":0.5576454300608654,"command":"WindowServer"},{"run":5,"gpu_others":0.6536335416235627,"command":"WindowServer"}],"unread":[],"ioreg":{"drawer":0.157,"busy":0.937,"outside":0.482,"outside_call":0.543,"top_outside":[{"command":"WindowServer","share":0.313},{"command":"OpenCode Helper","share":0.22},{"command":"ghostty","share":0.01},{"command":"MenuBarAgent","share":0}]}}
+  ✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (103652.152875ms)
+#4630.195516f0: {"way":"nothing started under --planted reader_counts_every_process","verdict":"INCONCLUSIVE","p95_ms":[1.5306249856948853,1.5254579782485962,1.5761669874191284,1.5748330354690552,1.5877089500427246],"gpu_others":[0.15747708301910127,0.1248227931658493,0.14644961692513137,0.1347287916009213,0.13342932984979497],"shared":[{"run":1,"gpu_others":0.15747708301910127,"command":"WindowServer"},{"run":2,"gpu_others":0.1248227931658493,"command":"WindowServer"},{"run":3,"gpu_others":0.14644961692513137,"command":"WindowServer"},{"run":4,"gpu_others":0.1347287916009213,"command":"WindowServer"},{"run":5,"gpu_others":0.13342932984979497,"command":"WindowServer"}],"unread":[],"ioreg":{"drawer":null,"busy":0.235,"outside":0.125,"outside_call":0.148,"top_outside":[{"command":"WindowServer","share":0.082},{"command":"OpenCode Helper","share":0.059},{"command":"ghostty","share":0.007},{"command":"Google Chrome He","share":0}]}}
+#4630.195516f0: {"way":"the always-drawing process started as the run's child under --planted reader_counts_every_process","verdict":"INCONCLUSIVE","p95_ms":[28.938749969005585,31.058957993984222,30.001708030700684,30.991833984851837,29.75645798444748],"gpu_others":[0.6977460349422547,0.805599169966789,0.816309478778231,0.835761926599112,0.8427829219813752],"shared":[{"run":1,"gpu_others":0.6977460349422547,"command":"WindowServer"},{"run":2,"gpu_others":0.805599169966789,"command":"OpenCode Helper"},{"run":3,"gpu_others":0.816309478778231,"command":"OpenCode Helper"},{"run":4,"gpu_others":0.835761926599112,"command":"OpenCode Helper"},{"run":5,"gpu_others":0.8427829219813752,"command":"OpenCode Helper"}],"unread":[],"ioreg":{"drawer":0.066,"busy":0.965,"outside":0.526,"outside_call":0.683,"top_outside":[{"command":"OpenCode Helper","share":0.459},{"command":"WindowServer","share":0.22},{"command":"ghostty","share":0.004},{"command":"Claude Helper","share":0.001}]}}
+  ✖ #4630.195516f0 a planted reader that counts every process calls the child another's and fails this criterion (92819.94925ms)
+✖ #4630.195516f0 gpu_others counts only processes outside the run's tree (251698.190333ms)
+ℹ tests 4
+ℹ suites 2
+ℹ pass 1
+ℹ fail 3
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 870835.984125
+
+✖ failing tests:
+
+test at tests/acceptance/4630-redraft/beside.test.mjs:27:3
+✖ #4630.e123e510 the three ways' p95s and gpu_others are read, and beside the always-drawing process every run's gpu_others is at least 0.5 and the check reads INCONCLUSIVE naming its command (131557.286625ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: beside a process drawing all the time: the always-drawing process wasn't the outside process that used the most GPU over the run, as ioreg counts it: [{"command":"OpenCode Helper","share":0.286},{"command":"gpu-neighbour","share":0.243},{"command":"WindowServer","share":0.197},{"command":"ghostty","share":0.004}]; this is not a pass
+      at inconclusive (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/helpers.mjs:27:10)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/beside.test.mjs:42:51)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Promise.all (index 0)
+      at async Suite.run (node:internal/test_runner/test:1950:7)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630-redraft/tree.test.mjs:61:3
+✖ #4630.195516f0 started as a child of the run, the always-drawing process reads what the machine read with none started (103652.152875ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: the always-drawing process started as the run's child: the child used as little as 0.157 of a run's length of GPU time, as ioreg counts it, under the 0.3 a reader counting it would add above the 0.15 allowed; this is not a pass
+      at inconclusive (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/helpers.mjs:27:10)
+      at childReadsAsNoneStartedProblems (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/tree.test.mjs:36:5)
+      at async TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/tree.test.mjs:63:22)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/4630-redraft/tree.test.mjs:66:3
+✖ #4630.195516f0 a planted reader that counts every process calls the child another's and fails this criterion (92819.94925ms)
+  AssertionError [ERR_ASSERTION]: INCONCLUSIVE: the always-drawing process started as the run's child under --planted reader_counts_every_process: the child used as little as 0.066 of a run's length of GPU time, as ioreg counts it, under the 0.3 a reader counting it would add above the 0.15 allowed; this is not a pass
+      at inconclusive (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/helpers.mjs:27:10)
+      at childReadsAsNoneStartedProblems (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/tree.test.mjs:36:5)
+      at async TestContext.<anonymous> (file://~/dev/claude-worktrees/doneright/github-issue-4630-ccb839/tests/acceptance/4630-redraft/tree.test.mjs:68:22)
+      at async Test.run (node:internal/test_runner/test:1454:7)
+      at async Suite.processPendingSubtests (node:internal/test_runner/test:1019:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

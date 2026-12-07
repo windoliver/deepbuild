@@ -6,20 +6,15 @@
 // finding. `--root <dir>` checks the app's source under another checkout.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { stripRust } from './rust-source.mjs';
+import { lintRoot } from './lint-root.mjs';
 
 const SOURCE = 'crates/deep-app/src';
 /** std::process's waits: Command's output and status, and Child's wait and wait_with_output, as methods or by path. */
 const CALL = /\.\s*(output|status|wait|wait_with_output)\s*\(\s*\)|\b(?:Command|Child)\s*::\s*(output|status|wait|wait_with_output)\s*\(/g;
 const ALLOWED = /\/\/\s*blocking call:\s*\S/;
 
-const at = process.argv.indexOf('--root');
-if (at !== -1 && (!process.argv[at + 1] || process.argv[at + 1].startsWith('--'))) {
-  console.log('BLOCKED blocking call: --root takes a folder\n  Fix: node scripts/blocking-call-guard.mjs [--root <checkout>]');
-  process.exit(2);
-}
-const root = at === -1 ? fileURLToPath(new URL('../', import.meta.url)) : process.argv[at + 1];
+const { root, needs } = lintRoot('blocking call', 'blocking-call-guard');
 
 const files = (dir) => readdirSync(dir).flatMap((name) => {
   const path = join(dir, name);
@@ -34,6 +29,7 @@ function allowed(lines, index) {
   return false;
 }
 
+needs(SOURCE);
 const findings = [];
 for (const file of files(join(root, SOURCE)).sort()) {
   const path = relative(root, file).replaceAll('\\', '/');

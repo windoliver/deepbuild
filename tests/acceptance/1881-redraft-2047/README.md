@@ -53,6 +53,10 @@ the forge's log and the session's readings.
 
 ## #1881.e56f5a3e: "#85's suites pass unchanged" (`suites85.test.ts`)
 
+**Retired 2026-12-03.** The owner amended this criterion to `#1881.4dc14ece` "#85's suites pass" (#1881). Its test is
+`tests/acceptance/1881-redraft-85/`. `suites85.test.ts` and its twin `no-remote-reads-as-none` are removed; what follows
+is the record of the retired test.
+
 The criterion names its own check, so the test runs #85's suites rather than a copy, as
 `tests/acceptance/1297-redraft-2047/ac2-shadow-edge.test.ts` does for its "suites pass unchanged" criterion (the
 precedent found by `git grep -n "suites pass" -- tests/acceptance`; `tests/acceptance/1879/floor.test.ts` is another).

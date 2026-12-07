@@ -1,5 +1,5 @@
-// The gpui patches are ours to carry (#1426). `check`, run by the lint lane, compares each vendored tree with its
-// pinned release against the table in vendor/gpui-pre-apple/upstream/README.md: every changed file has a row, every
+// The upstream patches are ours to carry (#1426). `check`, run by the lint lane, compares each vendored tree with its
+// pinned release against the table in vendor/README.md: every changed file has a row, every
 // hunk the mark, every hunk and file its budget, and every row a removal condition and a test its suite lists. `diff`
 // prints what we carry. `merge <crate> <version>` three-way merges the new release onto our tree, leaves conflict
 // markers, and moves the pin only when the rows' tests pass on the result. It reads and writes its working folder.
@@ -10,22 +10,16 @@ import { homedir, tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-const TABLE = 'vendor/gpui-pre-apple/upstream/README.md';
+const TABLE = 'vendor/README.md';
 const HEADING = '## Carried patches';
 const COLUMNS = 'Behavior|Issue|Files|Test|Budget|Removal';
-const RETIRED = '## Retired on gpui-fast 0.1.19';
-const RETIRED_COLUMNS = 'Behavior|Issue|Upstream change';
-const FAST_TWIN = /^vendor\/gpui-pre(-apple|-macos)?\//;
 const HUNK_BUDGET = 8; // lines, added and removed
 const FILE_BUDGET = 40; // lines added
 const MARK = /DeepBuild patch \(windoliver\/deepbuild#(\d+)\)/g;
 // A crate pinned to a commit, not a crates.io release: the commit is the `rev` in its manifest.
 const FROM_GIT = {
-  'quickjs-jit-runtime': { repo: 'longbridge/quickjs-jit', folder: 'jit' },
   // #2359: the held dependents are unreleased; compare with their exact upstream source, not a registry release.
   llrt_crypto: { repo: 'awslabs/llrt', folder: 'modules/llrt_crypto' },
-  'mitex-spec': { repo: 'mitex-rs/mitex', folder: 'crates/mitex-spec' },
-  'mitex-spec-gen': { repo: 'mitex-rs/mitex', folder: 'crates/mitex-spec-gen' },
 };
 
 const say = (line) => console.log(line);
@@ -238,26 +232,10 @@ function judgeRow(row, fail) {
   for (const { path: file, added } of row.overFiles) fail(`${file}: ${added} added, over the budget of ${FILE_BUDGET} a file`);
 }
 
-function judgePort(row, retired, fail) {
+function judgePort(row, fail) {
   const name = `${row.issue} ${row.behavior}`;
   const carried = new Set(row.hunks.map(({ path }) => path));
   for (const file of row.files) if (!carried.has(file)) fail(`row ${name}: ${file} holds none of its marked hunks`);
-  const onPre = row.files.some((file) => FAST_TWIN.test(file));
-  const onFast = row.files.some((file) => file.startsWith('vendor/gpui-fast'));
-  const retiredAs = retired.find((entry) => entry.issue === row.issue && entry.behavior === row.behavior);
-  if (retiredAs && onFast) fail(`row ${name}: retired on gpui-fast 0.1.19, yet it lists ${row.files.find((file) => file.startsWith('vendor/gpui-fast'))}`);
-  if (onPre && !onFast && !retiredAs) {
-    fail(`row ${name}: carried on gpui-pre but on no gpui-fast 0.1.19 file; port it, or retire it under ${RETIRED} naming the upstream change`);
-  }
-}
-
-function judgeRetired(retired, rows, fail) {
-  for (const entry of retired) {
-    const name = `${entry.issue} ${entry.behavior}`;
-    if (!rows.some((row) => row.issue === entry.issue && row.behavior === entry.behavior)) fail(`retired ${name}: no carried row has that issue and behavior`);
-    if (!entry.change || /^(?:[—–-]|none:?)$/i.test(entry.change)) fail(`retired ${name}: no upstream change named that meets its removal condition`);
-    say(`RETIRED ${name}: ${entry.change}`);
-  }
 }
 
 async function check() {
@@ -288,12 +266,10 @@ async function check() {
       if (added > FILE_BUDGET) for (const row of listed) row.overFiles.push({ path, added });
     }
   }
-  const retired = (readSection(RETIRED, RETIRED_COLUMNS) ?? []).map(([behavior, issue, change]) => ({ behavior, issue, change }));
   for (const row of rows ?? []) {
     judgeRow(row, fail);
-    judgePort(row, retired, fail);
+    judgePort(row, fail);
   }
-  judgeRetired(retired, rows ?? [], fail);
   return refused ? 1 : 0;
 }
 

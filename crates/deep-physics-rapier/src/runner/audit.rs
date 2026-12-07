@@ -6,17 +6,16 @@
 //! more than `soft.through.max` soft-body parts through what they met (#3258), which no contact
 //! depth shows. Each failure names its step, the IDs and a fix. A world's energy is each dynamic
 //! body's and each free particle's kinetic energy plus its height's above the lowest it reached in
-//! the run, so a still world has none and a swinging one its swing's. `settle`, `max_speed` and
-//! `joints` come with breakables and are refused, naming the issue that brings them.
+//! the run, so a still world has none and a swinging one its swing's.
 
 use super::*;
-use deep_canvas_physics::backend::State;
+use deep_canvas_physics::backend::{Backend, State};
+use deep_canvas_physics::limits;
 use deep_canvas_physics::occurrence::Payload;
 use deep_canvas_physics::through::Through;
 use rapier3d::prelude::ColliderHandle;
 
-/// The issue that brings the audit's other expectations.
-const LATER: &str = "#132";
+mod work;
 
 /// The default fault kinds.
 const FAULTS: [&str; 4] = ["nan", "capacity", "speed_cap", "penetration"];
@@ -124,14 +123,6 @@ impl Run {
         };
         let steps = call.get("steps")?.as_u64()?;
         let expect = call.get("settings").cloned().unwrap_or_else(|| json!({}));
-        for k in ["settle", "max_speed", "joints"] {
-            if expect.get(k).is_some() {
-                let what = format!("physics.audit's {k} isn't run by this backend interface yet; {LATER} brings it");
-                return Some(
-                    json!({"ok": false, "issues": [{"check": "physics.audit", "code": "physics.unsupported", "path": format!("settings/{k}"), "what": what}]}),
-                );
-            }
-        }
         let faults: Vec<String> = match expect.get("faults").and_then(Value::as_array) {
             Some(f) => f
                 .iter()
@@ -155,7 +146,16 @@ impl Run {
             Ok(t) => t,
             Err(e) => return Some(e),
         };
+        let expects = super::expect::Expect::of(&expect, w.step_rate);
         let mut failures = Vec::new();
+        let starts = limits::past(&w, &b.joints());
+        for p in &starts {
+            failures.push(json!({"rule": "limit", "id": p.joint, "step": 0, "measured": p.coordinate, "limit": p.limit,
+                "what": p.what(), "fix": p.fix()}));
+        }
+        let mut coming: Vec<&str> = starts.iter().map(|p| p.joint.as_str()).collect();
+        let mut settling = Vec::new();
+        let mut work = work::Work::new(&w, &b.joints());
         let mut through = Through::new(&w, max_depth, self.through);
         let mut state = b.read();
         let mut readings: Vec<Reading> = vec![b.reading(&w, &state)];
@@ -163,13 +163,24 @@ impl Run {
             t.step(0, b.met(&mut state));
         }
         let (mut depth, mut stretched) = (0.0f64, 0.0f64);
+        let motors = motor::Motors::of(&w, self.falls);
         for k in 1..=steps {
             let targets = scene
                 .as_ref()
                 .map_or_else(Targets::default, |s| s.targets(k));
             let inputs = track.by_step.get(&(k - 1)).map_or(&[][..], Vec::as_slice);
-            if let Err(r) = b.step(inputs, &targets) {
+            if let Err(r) = motor::step(&mut b, &w, motors, inputs, &targets) {
                 return Some(json!({"ok": false, "issues": [issue(&r)]}));
+            }
+            if !coming.is_empty() {
+                settling.push(k - 1);
+                let joints = b.joints();
+                let at = |id: &str| joints.iter().find(|s| s.id == id)?.coordinate;
+                coming.retain(|id| {
+                    at(id)
+                        .and_then(|c| limits::outside(&w.joints[*id], c))
+                        .is_some()
+                });
             }
             for row in b.occurrences() {
                 if let (Payload::Tear { edges }, Some(t)) = (&row.payload, &mut through) {
@@ -183,7 +194,9 @@ impl Run {
                     }
                 }
             }
+            work.step(&w, &b.joints());
             let mut state = b.read();
+            expects.step(k, &w, &state, &mut failures);
             let r = b.reading(&w, &state);
             if let Some(t) = &mut through {
                 t.step(k, b.met(&mut state));
@@ -224,13 +237,20 @@ impl Run {
         let energy: Vec<f64> = readings.iter().map(total).collect();
         let scale = energy.iter().copied().fold(0.0, f64::max);
         let second = w.step_rate.round().max(1.0) as usize;
-        let inputs: Vec<u64> = track.by_step.keys().copied().collect();
+        let inputs: Vec<u64> = track.by_step.keys().copied().chain(settling).collect();
         let mut gain = 0.0f64;
         if scale > 1e-12 {
             for k in 0..energy.len().saturating_sub(second) {
                 let window = k as u64..(k + second) as u64;
                 if inputs.iter().any(|s| window.contains(s)) {
                     continue;
+                }
+                if let Some((joint, done)) = work.most(k, k + second) {
+                    let g = done / scale;
+                    gain = gain.max(g);
+                    if g > max_gain && !failures.iter().any(|f| f["rule"] == "energy") {
+                        failures.push(work::failure(&w, joint, k + second, g, max_gain));
+                    }
                 }
                 let g = (energy[k + second] - energy[k]) / scale;
                 gain = gain.max(g);
@@ -265,7 +285,7 @@ impl Run {
             "failures": failures,
             "readings": {"energy_gain": gain, "penetration": depth, "max_stretch": stretched, "through": passed, "self_through": own},
             "settings": {"faults": faults, "energy": {"max_gain": max_gain}, "penetration": {"max": max_depth},
-                       "soft": {"max_stretch": max_stretch, "through": {"max": max_through}}}}),
+                       "soft": {"max_stretch": max_stretch, "through": {"max": max_through}}, "expected": expects.settings(w.step_rate)}}),
         )
     }
 }

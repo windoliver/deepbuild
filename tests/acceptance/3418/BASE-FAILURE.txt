@@ -1,0 +1,17 @@
+# #3418 acceptance tests on the base d9aba5856, 2026-12-04T21:03:48Z
+
+node --test tests/acceptance/3418/*.test.mjs: 11 tests, 2 pass (the planted-judge twins, which need no implementation), 7 fail for their criterion's reason, 2 skip INCONCLUSIVE (no replica dump off macOS).
+The base check scripts/plain-states-check.mjs compares no two lists, so it passes the base lists and the planted plain word, and holds no says done reason.
+
+✖ AC1 a planted plain word equal to the state word stuck fails, so a repair that only renames one list passes only when the lists differ (42.819333ms)
+✖ AC1 a planted plain word that equals a state word fails, naming the word and both rows (29.778249ms)
+✖ AC1 the check fails the merge base lists, naming finished and stuck, and says done is not named (69.860782ms)
+✖ AC1 the check passes this tree, with says done kept as one idea and its reason in the check (43.016197ms)
+﹣ AC2 a change that landed and a session whose turn stopped with no claim: the dump of every string the page shows holds both words (0.115472ms) # INCONCLUSIVE: no dump of the page's strings; the replica draws on macOS only (run it there with DEEP_PLAIN_WORDS_DUMP=<file>, then set DEEP_PLAIN_WORDS_DUMP_FILE=<file>)
+✔ AC2 a change that landed and a session whose turn stopped with no claim: the merge base lists planted into the judge fail, naming both strings (15.030476ms)
+✖ AC2 a change that landed and a session whose turn stopped with no claim: the two lists give two different words (4.353151ms)
+﹣ AC3 a claim that stalled and a session blocked on you: the dump of every string the page shows holds both words (0.071184ms) # INCONCLUSIVE: no dump of the page's strings; the replica draws on macOS only (run it there with DEEP_PLAIN_WORDS_DUMP=<file>, then set DEEP_PLAIN_WORDS_DUMP_FILE=<file>)
+✔ AC3 a claim that stalled and a session blocked on you: the merge base lists planted into the judge fail, naming both strings (14.75934ms)
+✖ AC3 a claim that stalled and a session blocked on you: the two lists give two different words (3.091663ms)
+✖ AC4 the taste call is recorded in docs/evidence/3418/taste-call.json and names the words chosen (0.574416ms)
+✖ failing tests:

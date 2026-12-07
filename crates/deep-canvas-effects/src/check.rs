@@ -107,8 +107,7 @@ pub enum Why {
     Input(String, String),
 }
 
-/// The check's planted wrong programs (canvas primitives: Determinism class; the issue's
-/// criteria name each one), all off in every real build.
+/// The check's planted wrong programs, each named by its issue's criteria, all off in real builds.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CheckOptions {
     /// Takes the declared class instead of the computed one.
@@ -133,7 +132,9 @@ pub struct CheckOptions {
     pub skips_bound: bool,
     pub unit_float_textures: bool,
     pub mul_two_corners: bool,
+    pub skips_integer_steps: bool,
     pub source: crate::source::Plants,
+    pub table: Option<&'static crate::table::Override>,
 }
 
 struct Ctx<'a> {
@@ -1265,8 +1266,7 @@ impl Ctx<'_> {
             Ty::Mat(n) => f64::from(*n) * f64::from(*n),
             _ => 1.0,
         };
-        self.weight +=
-            table::costed(def, self.options.noise_weight_halved, lanes_of(out)) * f64::from(trips);
+        self.weight += table::costed(def, &self.options, lanes_of(out)) * f64::from(trips);
         self.fetches += def.fetches * trips;
         let floats = |t: &Ty| {
             matches!(

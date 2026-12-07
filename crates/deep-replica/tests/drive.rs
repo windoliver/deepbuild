@@ -114,7 +114,7 @@ fn a_replica_at_scale_1_answers_in_1x_device_pixels() {
             [&json!(800 * scale), &json!(600 * scale)],
             "{shot}"
         );
-        let image = deep_pixels::open(shot["path"].as_str().unwrap()).expect("the screenshot");
+        let image = image::open(shot["path"].as_str().unwrap()).expect("the screenshot");
         assert_eq!(
             (image.width(), image.height()),
             (800 * scale as u32, 600 * scale as u32)
@@ -186,7 +186,7 @@ fn a_replica_launched_dark_draws_its_chrome_dark() {
             json!({"from": "fixture", "panel": PANEL, "size": [800, 600], "scale": 1, "theme": theme}),
         );
         let shot = drive.call(json!({"call": "screenshot", "screenshot": {"target": "window"}}));
-        let image = deep_pixels::open(shot["path"].as_str().unwrap())
+        let image = image::open(shot["path"].as_str().unwrap())
             .expect("the screenshot")
             .to_luma8();
         let mean = image.pixels().map(|p| u64::from(p.0[0])).sum::<u64>()

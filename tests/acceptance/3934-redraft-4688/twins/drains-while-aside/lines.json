@@ -1,0 +1,8 @@
+{
+  "scripts/throttle.mjs": [
+    {
+      "find": ["  const drains = timed[0]?.aside ? [] : timed;"],
+      "wrong": ["  const drains = timed;"]
+    }
+  ]
+}

@@ -181,6 +181,7 @@ export class Runs {
 
   /** How many runs are in flight. */
   get size(): number { return this.live.size; }
+  get working(): number { return [...this.live.values()].filter((r) => !r.run.keep).length; }
   /** Resolves once the run has finished and its finish is recorded; at once for a run not in flight. */
   async ended(run: string): Promise<void> { await this.live.get(run)?.done.catch(() => undefined); }
   /** Asks every run in flight to stop. */
@@ -466,7 +467,7 @@ export class Runs {
         const hosts = ports.map(([, port]) => `127.0.0.1:${port}`);
         return this.o.host().start({
           run: run.run, argv: run.argv, cwd: run.cwd, env: { ...env, ...Object.fromEntries(ports.map(([name, port]) => [name, String(port)])) },
-          grant: hosts.length ? { ...run.grant, hosts: [...(run.grant.hosts ?? []), ...hosts] } : run.grant, output, ...(run.keep ? { keep: true } : {}),
+          grant: hosts.length ? { ...run.grant, hosts: [...(run.grant.hosts ?? []), ...hosts] } : run.grant, output, ...(run.keep ? { keep: true } : { awake: true }),
         });
       });
       ended = started.then(async (s) => {
