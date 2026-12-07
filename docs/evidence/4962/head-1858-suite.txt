@@ -1,0 +1,115 @@
+✔ #1858.177e5953 budget class "figur" is refused out_of_range naming budget/class, where class "figure" checks clean (26830.951178ms)
+✔ #1858.241448b0 a cap written as a string, frame_gpu_ms "1", is refused out_of_range naming budget/frame_gpu_ms (26788.336377ms)
+✔ #1858.241448b0 an unknown budget member, verts, is refused unknown_field naming budget/verts (55.770033ms)
+✔ #1858.6b0fa843 budget vertices, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/vertices, with a reason other than a typo's (26848.33545ms)
+✔ #1858.6b0fa843 budget items, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/items, with a reason other than a typo's (51.653298ms)
+✔ #1858.6b0fa843 budget instances, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/instances, with a reason other than a typo's (51.534353ms)
+✔ #1858.6b0fa843 budget insets, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/insets, with a reason other than a typo's (75.739218ms)
+✔ #1858.6b0fa843 budget voices, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/voices, with a reason other than a typo's (52.829601ms)
+✔ #1858.6b0fa843 budget effects_gpu_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/effects_gpu_ms, with a reason other than a typo's (102.52661ms)
+✔ #1858.6b0fa843 budget ambient_fps, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/ambient_fps, with a reason other than a typo's (69.256354ms)
+✔ #1858.6b0fa843 budget build_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/build_ms, with a reason other than a typo's (68.371458ms)
+✔ #1858.6b0fa843 budget rebuild_ms, a cap the design lists that this build doesn't count, is refused unknown_field naming budget/rebuild_ms, with a reason other than a typo's (67.111249ms)
+✔ #1858.cd209ccf an unknown transport member, spna, is refused unknown_field naming transport/spna (26791.989881ms)
+✔ #1858.cd209ccf transport reduced_motion "slw", outside hold and slow, is refused out_of_range naming transport/reduced_motion (104.553619ms)
+✔ #1858.81e727d9 seed -1 is refused naming seed by the core check in the core's own build, which holds no canvas module and so no motion module (26854.486619ms)
+✔ #1858.81e727d9 seed "x" is refused naming seed by the core check in the core's own build, which holds no canvas module and so no motion module (101.040178ms)
+✖ #1858.81e727d9 seed -1 is refused naming seed by the core check in a build that holds the motion module (190.171573ms)
+✖ #1858.81e727d9 seed "x" is refused naming seed by the core check in a build that holds the motion module (188.897396ms)
+✔ #1858.f1223a35 two documents with no seed and different IDs give different drawn-line breaks (26794.600681ms)
+✔ #1858.f1223a35 drawn marks, scene3d and the motion module read one seed for a document with no seed, hash(id), the seed the motion module reads today (78.989538ms)
+✖ #1858.6e0508d4 a graph@1 item with groups "boxes" is refused out_of_range naming items/flow/params/groups (26982.602398ms)
+✖ #1858.6e0508d4 a graph@1 item with groups "none" checks with nothing at its groups and lays out its nodes without group boxes (199.175653ms)
+✔ #1858.cadee9b2 every shipped fixture and pack example with a budget, transport or seed raises nothing at budget, transport or seed in the core check (30229.675837ms)
+ℹ tests 23
+ℹ suites 0
+ℹ pass 19
+ℹ fail 4
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 30301.273918
+
+✖ failing tests:
+
+test at tests/acceptance/1858/ac5-seed.test.mjs:12:5
+✖ #1858.81e727d9 seed -1 is refused naming seed by the core check in a build that holds the motion module (190.171573ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the probe's modules: the build does not seal: SealError { code: "entry_refused", modules: ["text"], arrays: [], operators: [], interface: None, implementations: [], registry: Some(RegistryRefusal { name: "outline.source@1", entries: [String("text")], rules: ["covers_2d_fill"], passes: [], report: {"fixture": String("OB"), "samples": Number(1000), "misses": Null} }), overrun_bytes: None, what: "`text` in `outline.source@1` fails its kit: covers_2d_fill: its fixture's 2D fill covers nothing" }
+      at probeText (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:77:30)
+      at probe (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:81:39)
+      at checkWithModules (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:84:43)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/ac5-seed.test.mjs:13:30)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac5-seed.test.mjs:12:5
+✖ #1858.81e727d9 seed "x" is refused naming seed by the core check in a build that holds the motion module (188.897396ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the probe's modules: the build does not seal: SealError { code: "entry_refused", modules: ["text"], arrays: [], operators: [], interface: None, implementations: [], registry: Some(RegistryRefusal { name: "outline.source@1", entries: [String("text")], rules: ["covers_2d_fill"], passes: [], report: {"fixture": String("OB"), "samples": Number(1000), "misses": Null} }), overrun_bytes: None, what: "`text` in `outline.source@1` fails its kit: covers_2d_fill: its fixture's 2D fill covers nothing" }
+      at probeText (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:77:30)
+      at probe (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:81:39)
+      at checkWithModules (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:84:43)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/ac5-seed.test.mjs:13:30)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:974:7) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac7-groups.test.mjs:25:1
+✖ #1858.6e0508d4 a graph@1 item with groups "boxes" is refused out_of_range naming items/flow/params/groups (26982.602398ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the probe's modules: the build does not seal: SealError { code: "entry_refused", modules: ["text"], arrays: [], operators: [], interface: None, implementations: [], registry: Some(RegistryRefusal { name: "outline.source@1", entries: [String("text")], rules: ["covers_2d_fill"], passes: [], report: {"fixture": String("OB"), "samples": Number(1000), "misses": Null} }), overrun_bytes: None, what: "`text` in `outline.source@1` fails its kit: covers_2d_fill: its fixture's 2D fill covers nothing" }
+      at probeText (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:77:30)
+      at probe (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:81:39)
+      at checkWithModules (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:84:43)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/ac7-groups.test.mjs:26:24)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.start (node:internal/test_runner/test:1262:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/1858/ac7-groups.test.mjs:33:1
+✖ #1858.6e0508d4 a graph@1 item with groups "none" checks with nothing at its groups and lays out its nodes without group boxes (199.175653ms)
+  AssertionError [ERR_ASSERTION]: BLOCKED: the probe's modules: the build does not seal: SealError { code: "entry_refused", modules: ["text"], arrays: [], operators: [], interface: None, implementations: [], registry: Some(RegistryRefusal { name: "outline.source@1", entries: [String("text")], rules: ["covers_2d_fill"], passes: [], report: {"fixture": String("OB"), "samples": Number(1000), "misses": Null} }), overrun_bytes: None, what: "`text` in `outline.source@1` fails its kit: covers_2d_fill: its fixture's 2D fill covers nothing" }
+      at probeText (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:77:30)
+      at probe (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:81:39)
+      at checkWithModules (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/helpers.mjs:84:43)
+      at TestContext.<anonymous> (file://~/deepbuild/.claude/worktrees/issue-4240-inertia-triangle-d29d96/tests/acceptance/1858/ac7-groups.test.mjs:34:18)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1402:25)
+      at Test.processPendingSubtests (node:internal/test_runner/test:974:18)
+      at Test.postRun (node:internal/test_runner/test:1542:19)
+      at Test.run (node:internal/test_runner/test:1467:12)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:387:3) {
+    generatedMessage: false,
+    code: 'ERR_ASSERTION',
+    actual: undefined,
+    expected: undefined,
+    operator: 'fail',
+    diff: 'simple'
+  }

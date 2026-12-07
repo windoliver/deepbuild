@@ -1,0 +1,10 @@
+✔ the vendored resvg, tiny-skia and nalgebra decode and convert on the one png, gif, zune-jpeg and glam (9185.189464ms)
+✔ the vendored fontdb reads each face's names, style, weight, width and collection index as upstream fontdb on ttf-parser does (52.635971ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9281.22902
