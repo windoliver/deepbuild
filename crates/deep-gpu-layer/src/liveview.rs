@@ -37,6 +37,9 @@ use deep_scene3d_render::LINEAR;
 use deep_scene3d_render::{Planted as Planted3, Renderer};
 use serde_json::Value;
 
+pub const PLANTED: [&str; 1] = [RESOLVES_IN_FRAME];
+pub const RESOLVES_IN_FRAME: &str = "resolves_in_pass_encoder";
+
 pub const SLOTS: u32 = 3;
 pub const PLACEHOLDER: &str = "surface.placeholder";
 
@@ -236,6 +239,7 @@ pub struct Timer {
     pub marks: [Mark; MAX_PASSES],
     pub n: usize,
     origin: Instant,
+    resolved_in_frame: bool,
 }
 
 impl Timer {
@@ -249,6 +253,15 @@ impl Timer {
             marks: [Mark::default(); MAX_PASSES],
             n: 0,
             origin: Instant::now(),
+            resolved_in_frame: false,
+        }
+    }
+
+    pub fn planted_resolve_in_frame(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        if let (Some((stamps, _)), true) = (&self.query, self.n > 0) {
+            let count = 2 * self.n as u32;
+            outside(|| stamps.planted_resolve_in_pass_encoder(encoder, count));
+            self.resolved_in_frame = true;
         }
     }
 
@@ -331,7 +344,11 @@ impl Timer {
             return false;
         };
         let count = 2 * self.n as u32;
-        let ticks = outside(|| stamps.read(&device.device, &device.queue, count, "liveview::read"));
+        let wait = "liveview::read";
+        let ticks = outside(|| match self.resolved_in_frame {
+            true => stamps.mapped(&device.device, count, wait),
+            false => stamps.read(&device.device, &device.queue, count, wait),
+        });
         let Some(ticks) = ticks else {
             return false;
         };

@@ -2179,6 +2179,9 @@ impl Live {
                     reused,
                 });
             }
+            if self.plants.planted == Some(Planted::Named(crate::liveview::RESOLVES_IN_FRAME)) {
+                timer.planted_resolve_in_frame(&mut encoder);
+            }
             let cpu_ms = began.elapsed().as_secs_f64() * 1e3;
             deep_gpu::alloc::outside(|| self.device.queue.submit([encoder.finish()]));
             for &s in &drew {
