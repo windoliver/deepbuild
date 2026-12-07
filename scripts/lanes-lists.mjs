@@ -1332,6 +1332,7 @@ const redrafted4382 = {
   'tests/acceptance/2117/app/panel.rs': 'tests/acceptance/2117-redraft-4382/',
   'tests/acceptance/995/redraft/panel.rs': 'tests/acceptance/995-redraft-4382/',
   'tests/acceptance/1620-redraft-4375/planted_loader.rs': 'tests/acceptance/1620-redraft-4382/',
+  'tests/acceptance/4382-redraft-4941/idle-rss.test.mjs': 'tests/acceptance/4382-redraft-c70930bc/',
 };
 Object.assign(redrafted, redrafted4382);
 byHand.push('tests/acceptance/2661/ac6-canvas-record.test.mjs');

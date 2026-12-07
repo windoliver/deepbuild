@@ -4,12 +4,11 @@ use std::rc::Rc;
 use super::super::app::App;
 use super::super::events::{
     ClickEvent, DispatchPhase, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton,
-    MouseClickEvent, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PlatformInput,
 };
 use super::super::geometry::{Pixels, Point};
 use super::super::keys::{Action, KeyContext, Keystroke, Matched, Modifiers};
-use super::super::requests::{intercept, KeystrokeEvent};
-use super::{ClickProbe, DispatchNode, FocusId, Window};
+use super::{DispatchNode, FocusId, Window};
 
 impl Window {
     pub fn on_mouse_event<E: 'static>(
@@ -45,12 +44,6 @@ impl Window {
         out
     }
 
-    pub(crate) fn set_tab_stop(&mut self, index: isize) {
-        if let Some(&node) = self.dispatch_stack.last() {
-            self.next.dispatch[node].tab = Some(index);
-        }
-    }
-
     pub fn on_key_event<E: 'static>(
         &mut self,
         handler: impl Fn(&E, DispatchPhase, &mut Window, &mut App) + 'static,
@@ -78,24 +71,6 @@ impl Window {
         self.next.dispatch[node]
             .action_listeners
             .push((kind, Rc::new(handler)));
-    }
-
-    pub(super) fn node_of(&self, focus: FocusId) -> Option<usize> {
-        self.rendered
-            .dispatch
-            .iter()
-            .rposition(|n| n.focus == Some(focus))
-    }
-
-    pub(super) fn path_from(&self, node: Option<usize>) -> Vec<usize> {
-        let mut path = Vec::new();
-        let mut at = node;
-        while let Some(n) = at {
-            path.push(n);
-            at = self.rendered.dispatch[n].parent;
-        }
-        path.reverse();
-        path
     }
 
     fn dispatch_path(&self) -> Vec<usize> {
@@ -201,7 +176,7 @@ impl Window {
         if !cx.propagate {
             return;
         }
-        let click = ClickEvent::Mouse(MouseClickEvent {
+        let click = ClickEvent::Mouse(super::super::events::MouseClickEvent {
             down,
             up: up.clone(),
         });
@@ -238,8 +213,8 @@ impl Window {
     fn dispatch_key_down(&mut self, event: &KeyDownEvent, cx: &mut App) {
         let stack = self.context_stack();
         cx.propagate = true;
-        intercept(
-            &KeystrokeEvent {
+        super::super::requests::intercept(
+            &super::super::requests::KeystrokeEvent {
                 keystroke: event.keystroke.clone(),
                 context_stack: stack.clone(),
             },
@@ -381,3 +356,5 @@ impl Window {
         );
     }
 }
+
+pub(crate) struct ClickProbe;

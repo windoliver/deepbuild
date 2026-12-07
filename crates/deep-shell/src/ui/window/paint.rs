@@ -4,31 +4,104 @@ use deep_text::{Shaped, PAGE, PHASES};
 
 use crate::bands::Band;
 
-use super::super::color::{Fill, Hsla};
+use super::super::color::{transparent_black, Fill, Hsla};
 use super::super::geometry::{px, size, Bounds, Corners, Edges, Pixels, Point};
 use super::super::path::Path;
-use super::super::scene::{Gradient, Paint, Primitive, RenderImage};
-use super::super::style::BoxShadow;
-use super::{ContentMask, PaintQuad, Window};
+use super::super::scene::{Paint, Primitive, RenderImage};
+use super::{ContentMask, Window};
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PaintQuad {
+    pub bounds: Bounds<Pixels>,
+    pub corner_radii: Corners<Pixels>,
+    pub background: Fill,
+    pub border_widths: Edges<Pixels>,
+    pub border_color: Hsla,
+}
+
+impl PaintQuad {
+    pub fn corner_radii(mut self, r: impl Into<Corners<Pixels>>) -> Self {
+        self.corner_radii = r.into();
+        self
+    }
+
+    pub fn border_widths(mut self, w: impl Into<Edges<Pixels>>) -> Self {
+        self.border_widths = w.into();
+        self
+    }
+
+    pub fn border_color(mut self, c: impl Into<Hsla>) -> Self {
+        self.border_color = c.into();
+        self
+    }
+
+    pub fn background(mut self, c: impl Into<Fill>) -> Self {
+        self.background = c.into();
+        self
+    }
+}
+
+impl From<Pixels> for Corners<Pixels> {
+    fn from(v: Pixels) -> Self {
+        Corners::all(v)
+    }
+}
+
+impl From<Pixels> for Edges<Pixels> {
+    fn from(v: Pixels) -> Self {
+        Edges::all(v)
+    }
+}
+
+pub fn fill(bounds: Bounds<Pixels>, background: impl Into<Fill>) -> PaintQuad {
+    PaintQuad {
+        bounds,
+        background: background.into(),
+        ..PaintQuad::default()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum BorderStyle {
+    #[default]
+    Solid,
+}
+
+pub fn quad(
+    bounds: Bounds<Pixels>,
+    corner_radii: impl Into<Corners<Pixels>>,
+    background: impl Into<Fill>,
+    border_widths: impl Into<Edges<Pixels>>,
+    border_color: impl Into<Hsla>,
+    _: BorderStyle,
+) -> PaintQuad {
+    PaintQuad {
+        bounds,
+        corner_radii: corner_radii.into(),
+        background: background.into(),
+        border_widths: border_widths.into(),
+        border_color: border_color.into(),
+    }
+}
+
+pub fn outline(bounds: Bounds<Pixels>, color: impl Into<Hsla>, style: BorderStyle) -> PaintQuad {
+    quad(
+        bounds,
+        px(0.),
+        transparent_black(),
+        px(1.),
+        color.into(),
+        style,
+    )
+}
+
+fn pen(at: f32) -> (i32, u8) {
+    let steps = (at * f32::from(PHASES)).round() as i32;
+    let whole = steps.div_euclid(i32::from(PHASES));
+    (whole, (steps - whole * i32::from(PHASES)) as u8)
+}
 
 impl Window {
-    pub(crate) fn element_opacity(&self) -> f32 {
-        self.opacities.last().copied().unwrap_or(1.)
-    }
-
-    pub fn with_opacity<R>(&mut self, opacity: Option<f32>, f: impl FnOnce(&mut Window) -> R) -> R {
-        match opacity {
-            Some(o) => {
-                let o = o * self.opacities.last().copied().unwrap_or(1.);
-                self.opacities.push(o);
-                let out = f(self);
-                self.opacities.pop();
-                out
-            }
-            None => f(self),
-        }
-    }
-
     fn faded(&self, color: Hsla) -> Hsla {
         color.opacity(self.opacities.last().copied().unwrap_or(1.))
     }
@@ -52,7 +125,7 @@ impl Window {
             Fill::Color(c) => (self.faded(c), None),
             Fill::LinearGradient { angle, stops } => (
                 self.faded(stops[0].color),
-                Some(Gradient {
+                Some(super::super::scene::Gradient {
                     angle,
                     to: self.faded(stops[1].color),
                     from_percentage: stops[0].percentage,
@@ -81,7 +154,7 @@ impl Window {
         &mut self,
         bounds: Bounds<Pixels>,
         radii: Corners<Pixels>,
-        shadows: &[BoxShadow],
+        shadows: &[super::super::style::BoxShadow],
     ) {
         for s in shadows {
             let color = self.faded(s.color);
@@ -220,10 +293,4 @@ impl Window {
         }
         self.glyphs = glyphs;
     }
-}
-
-fn pen(at: f32) -> (i32, u8) {
-    let steps = (at * f32::from(PHASES)).round() as i32;
-    let whole = steps.div_euclid(i32::from(PHASES));
-    (whole, (steps - whole * i32::from(PHASES)) as u8)
 }
