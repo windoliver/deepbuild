@@ -177,6 +177,8 @@ impl Run {
         let mut settling = Vec::new();
         let mut written: Vec<(String, String)> = Vec::new();
         let mut parts: Vec<Option<f64>> = Vec::new();
+        let mut apart: Vec<usize> = Vec::new();
+        let second = w.step_rate.round().max(1.0) as usize;
         for o in b.written(&w, max_depth, None) {
             failures.push(json!({"rule": "penetration", "id": o.a, "ids": [o.a, o.b], "step": 0, "measured": o.depth, "limit": max_depth,
                 "what": o.what(0, max_depth), "fix": o.fix()}));
@@ -241,8 +243,10 @@ impl Run {
             let mut state = b.read();
             expects.step(k, &w, &state, &mut failures);
             let r = b.reading(&w, &state, &written);
-            for (p, d) in parts.iter_mut().zip(&r.parting) {
-                if p.is_some_and(|last| *d <= 0.0 || (*d - last).abs() <= SETTLED) {
+            apart.resize(parts.len(), 0);
+            for ((p, d), n) in parts.iter_mut().zip(&r.parting).zip(&mut apart) {
+                *n = if *d > 0.0 { 0 } else { *n + 1 };
+                if p.is_some_and(|last| (*d > 0.0 && (*d - last).abs() <= SETTLED) || *n > second) {
                     *p = None;
                 } else if p.is_some() {
                     *p = Some(*d);
@@ -302,7 +306,6 @@ impl Run {
         };
         let energy: Vec<f64> = readings.iter().map(total).collect();
         let scale = energy.iter().copied().fold(0.0, f64::max);
-        let second = w.step_rate.round().max(1.0) as usize;
         let inputs: Vec<u64> = track.by_step.keys().copied().chain(settling).collect();
         let mut gain = 0.0f64;
         if scale > 1e-12 {
