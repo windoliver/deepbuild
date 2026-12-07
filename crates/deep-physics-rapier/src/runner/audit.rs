@@ -21,12 +21,15 @@ use rapier3d::prelude::ColliderHandle;
 mod work;
 mod written;
 
+/// m: how far a written pair's depth may move in a step once it has settled (#4236).
+const SETTLED: f64 = 1e-6;
+
 /// The default fault kinds.
 const FAULTS: [&str; 4] = ["nan", "capacity", "speed_cap", "penetration"];
 
 /// One step's readings: each subject's energy (its kinetic plus its potential, `-m g·p`) and the
 /// most it can hold and still be still (#4236: its weight times the solver's allowed linear error,
-/// the depth a contact keeps uncorrected), the
+/// the geometric slop of a contact), the
 /// deepest contact with its pair but those written into each other (#4236), each of whose depth
 /// it reads in `parting`, and the most stretched soft edge with its two particles.
 struct Reading {
@@ -180,8 +183,9 @@ impl Run {
         let mut coming: Vec<&str> = starts.iter().map(|p| p.joint.as_str()).collect();
         let mut settling = Vec::new();
         // #4236: the pairs written into each other, at step 0 or as an input activates a body,
-        // each with its last depth while it parts; a pair has parted once it is no deeper than
-        // penetration.max and its depth has stopped falling, or no longer touches.
+        // each with its last depth while it parts: the solver corrects all of a depth, so a pair
+        // has parted once it no longer touches or its depth has settled, moving no more than
+        // SETTLED in a step.
         let mut written: Vec<(String, String)> = Vec::new();
         let mut parts: Vec<Option<f64>> = Vec::new();
         for o in b.written(&w, max_depth, None) {
@@ -249,7 +253,7 @@ impl Run {
             expects.step(k, &w, &state, &mut failures);
             let r = b.reading(&w, &state, &written);
             for (p, d) in parts.iter_mut().zip(&r.parting) {
-                if p.is_some_and(|last| *d <= max_depth && (*d <= 0.0 || *d >= last)) {
+                if p.is_some_and(|last| *d <= 0.0 || (*d - last).abs() <= SETTLED) {
                     *p = None;
                 } else if p.is_some() {
                     *p = Some(*d);
