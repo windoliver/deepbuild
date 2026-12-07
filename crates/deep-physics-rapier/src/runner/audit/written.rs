@@ -56,7 +56,7 @@ impl Rapier {
                     || p.mins.z > q.maxs.z
                     || q.mins.z > p.maxs.z;
                 if apart
-                    || !(dynamic(*a) || dynamic(*b))
+                    || !(dynamic(a) || dynamic(b))
                     || !c1.collision_groups().test(c2.collision_groups())
                 {
                     continue;
