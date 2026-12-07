@@ -1,7 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const REPO = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -27,7 +28,7 @@ function tempDir(tag) {
 function baseTree() {
   const dir = join(WORK, 'trees', BASE.slice(0, 9));
   const done = `${dir}.exported`;
-  if (existsSync(done)) return dir;
+  if (existsSync(done)) return layPlayerSets(dir);
   if (spawnSync('git', ['cat-file', '-e', `${BASE}^{commit}`], { cwd: REPO, env: ENV }).status !== 0)
     throw Error(`BLOCKED: this repository holds no commit ${BASE}, so the base listing can't be built`);
   rmSync(dir, { recursive: true, force: true });
@@ -35,6 +36,25 @@ function baseTree() {
   const exported = spawnSync('sh', ['-c', 'git archive "$1" | tar -x -C "$2"', 'sh', BASE, dir], { cwd: REPO, env: ENV, encoding: 'utf8' });
   if (exported.status !== 0) throw Error(`BLOCKED: git archive ${BASE} | tar -x failed: ${exported.stderr}`);
   writeFileSync(done, `${BASE}\n`);
+  return layPlayerSets(dir);
+}
+
+const sha256Of = (bytes) => createHash('sha256').update(bytes).digest('hex');
+
+function layPlayerSets(dir) {
+  const { sets } = JSON.parse(readFileSync(join(dir, 'crates', 'deep-player', 'web', 'dist', 'sets.json'), 'utf8'));
+  for (const [set, entry] of Object.entries(sets ?? {})) {
+    for (const { path, sha256, commit } of Object.values(entry).filter((v) => typeof v?.path === 'string' && typeof v?.commit === 'string')) {
+      const file = join(dir, path);
+      if (existsSync(file) && sha256Of(readFileSync(file)) === sha256) continue;
+      const read = spawnSync('git', ['cat-file', 'blob', `${commit}:${path}`], { cwd: REPO, env: ENV, maxBuffer: 1024 * 1024 * 1024 });
+      if (read.status !== 0) throw Error(`BLOCKED: this checkout holds no ${commit}:${path} for player set ${set}; fetch it with git fetch origin refs/player/${set}:refs/player/${set}`);
+      const got = sha256Of(read.stdout);
+      if (got !== sha256) throw Error(`BLOCKED: ${commit}:${path} for player set ${set} has sha256 ${got}, and the base's sets.json names ${sha256}`);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, read.stdout);
+    }
+  }
   return dir;
 }
 

@@ -31,7 +31,10 @@ and `hotspot` from the kind passes the first criterion and fails this one, namin
 `vector@1` is the kinds listing, and its header's `interfaces` row `vector@1` carries the interface digest. The base
 listing is the dump of the base tree's own deep-show: the suite exports `c6973c2d0` with `git archive` into
 `$TMPDIR/deep-1859-redraft-4999/trees/c6973c2d0` and builds it with `CARGO_TARGET_DIR=$TMPDIR/deep-1859-redraft-4999/target`,
-kept between runs. This checkout's deep-show builds in its own target folder (`CARGO_TARGET_DIR` when set). Both are
+kept between runs. An export holds no `.git` and none of the ignored player files, so before each base build the
+suite lays every file `crates/deep-player/web/dist/sets.json` names (each set's `wasm` and `glue`) into the exported tree
+from this checkout's git (`git cat-file blob <commit>:<path>`) and checks its sha256 against `sets.json`; a commit this
+checkout lacks throws `BLOCKED` naming `git fetch origin refs/player/<set>:refs/player/<set>`. This checkout's deep-show builds in its own target folder (`CARGO_TARGET_DIR` when set). Both are
 default-feature (`full`) debug builds. A build that fails throws `BLOCKED`, and a base listing with no `vector@1`
 entry or digest fails, so nothing missing passes.
 
