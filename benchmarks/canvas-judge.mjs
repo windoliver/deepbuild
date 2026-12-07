@@ -146,9 +146,9 @@ const grouped = (n) => n.toLocaleString('en-US');
 /** What a failed target names, run by run: the frame and the nodes it ran, a reply's size, the frames drawn, the pipelines. */
 export const named = {
   settled_p95_ms: (runs) => runs.map((r, i) => {
-    const worst = r.samples.reduce((a, s) => (s.ms > a.ms ? s : a));
+    const worst = r.samples.reduce((a, s) => ((s.ms ?? Infinity) > (a.ms ?? Infinity) ? s : a));
     const ran = Object.entries(worst.ran).map(([op, n]) => `${op} ${n}`).join(', ');
-    return `run ${i + 1}: patch ${worst.patch} settled in frame ${worst.frame} after ${worst.ms.toFixed(3)} ms${costliest(worst)}, a frame that ran ${ran}`;
+    return `run ${i + 1}: patch ${worst.patch} settled in frame ${worst.frame} after ${worst.ms === null ? 'a pass with no GPU reading' : `${worst.ms.toFixed(3)} ms`}${costliest(worst)}, a frame that ran ${ran}`;
   }),
   // The operator that built the most marks for one patch on the larger board.
   cpu_growth: (runs) => runs.map((r, i) => {

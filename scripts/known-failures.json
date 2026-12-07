@@ -463,6 +463,13 @@
       "reason": "retired by #487's blind redraft: the first draft reads the clamp at 0.95 m up a blade whose box has two rows of vertices, where a per-vertex offset interpolates linearly between the base and the clamped tip, so it reads 0.285 m on a right program. tests/acceptance/487-redraft-ac3/ reads the clamp at the tip (0.3 m within 0.01 m) and passes on the work; its twin cull_ignores_offset_max fails it. It still runs and reads as LISTED.",
       "approval": "#487, the owner's yes in its session (2026-12-05) to retire the first-draft AC3 bounds test for its redraft",
       "redraft": "tests/acceptance/487-redraft-ac3/"
+    },
+    {
+      "id": "tests/acceptance/479/ac4-openvdb.test.ts › AC4 #479.12633b46 an OpenVDB float grid converts to a dense grid over its active bounds › AC4 #479.12633b46 a density sphere of radius 16 voxels converts to within 1% of 4⁄3·π·16³ voxels above 0.5, centred at the transform's world position within half a voxel, and a planted convert ignoring the transform fails naming the grid",
+      "note": "",
+      "reason": "retired by a blind redraft: the first draft's fixture writer puts a UniformScaleTranslateMap as two Vec3d (translation, scale), where OpenVDB's ScaleTranslateMap::read reads six (translation, scale, voxel size, inverse scale, inverse scale squared, inverse twice scale), so every later byte is read four Vec3d early and no conforming reader finds the grid's tree; tests/acceptance/479-redraft-ac4/ is AC4's test over a fixture written with the full map. With the four missing Vec3d inserted, the first draft's own sphere converts to 17,071 voxels against 17,157 and a centre of exactly (12, 3, -7).",
+      "approval": "none in words: proposed in PR for #479 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/479-redraft-ac4/"
     }
   ]
 }

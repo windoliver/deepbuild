@@ -43,7 +43,7 @@ vello_cpu = { version = "0.3", default-features = false, features = ["std", "tex
 # a build with this feature. A release build refuses it. Issue #1662: #124's planted session rows come through it too,
 # so a workspace build of the app carries no plant.
 [features]
-env-plants = ["deep-app/env-plants", "deep-app/plant-row"]
+env-plants = ["deep-app/env-plants", "deep-app/plant-row", "deep-shell/env-plants"]
 # Issue #1434: `deep-replica --chrome`, the chrome@1 fixture drawn headless, and its plants, in no shipped build.
 chrome-fixture = ["deep-app/chrome-fixture"]
 # Issue #184 criterion 15's planted replica: every play renders a frame at every step and keeps only those asked. In no

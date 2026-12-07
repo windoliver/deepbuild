@@ -517,24 +517,6 @@ pub struct Outside {
     pub decoded: BTreeMap<String, Arc<dyn std::any::Any + Send + Sync>>,
 }
 
-impl Outside {
-    /// The key of everything outside the document: readings by their canonical bytes, columns by
-    /// the hash taken when each arrived.
-    fn key(&self, v: HashVersion, named: impl Fn(&str) -> bool) -> Key {
-        let mut h = Hasher::of(v, "outside");
-        for (handle, v) in self.readings.iter().filter(|(handle, _)| named(handle)) {
-            h.text(handle).bytes(&canonical(v));
-        }
-        for (name, c) in &self.columns {
-            h.text(name).bytes(&c.sha256);
-        }
-        for handle in self.decoded.keys() {
-            h.text(handle);
-        }
-        h.finish()
-    }
-}
-
 /// The process's scheduler: the sealed set, the content-key cache every session shares, the
 /// tables built so far and the options.
 pub struct Scheduler<'s> {
