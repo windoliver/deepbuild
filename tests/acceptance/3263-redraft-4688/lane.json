@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.ts times grid.reach over 200 recorded floors of 32 x 32 with four needs, five runs after warm-up, each run sized past 100 ms, judged by judgeLimit on each run's idle cores with the one-minute load planted above the cores", "timed": ["budget.test.ts"] }

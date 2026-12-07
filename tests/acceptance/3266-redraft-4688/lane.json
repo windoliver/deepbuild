@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budget.test.mjs builds the release deep-show with cargo, then times timing.check_ms of a film.motion check of 64 readings over a 60 s film in five runs after a warm-up, judged by judgeLimit on each run's idle cores beside a planted one-minute load", "timed": ["budget.test.mjs"] }

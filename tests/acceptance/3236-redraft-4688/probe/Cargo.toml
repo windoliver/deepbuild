@@ -1,0 +1,21 @@
+[package]
+name = "acceptance-3236-redraft-4688-probe"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[[bin]]
+name = "acceptance-3236-redraft-4688-probe"
+path = "src/main.rs"
+
+[features]
+default = ["value"]
+value = []
+
+[dependencies]
+deep-canvas = { path = "../../../../crates/deep-canvas" }
+deep-canvas-marks = { path = "../../../../crates/deep-canvas-marks" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[workspace]

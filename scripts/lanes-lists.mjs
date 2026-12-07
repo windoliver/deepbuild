@@ -1386,3 +1386,14 @@ const redrafted4688b4 = [
 const helpers4688b4 = ['405', '405-redraft-ac4', '408', '408-redraft-ac5', '457', '463', '468', '522', '537', '538'].map((folder) => [`tests/acceptance/${folder}/helpers.ts`, `tests/acceptance/${folder.split('-')[0]}-redraft-4688/`]);
 Object.assign(redrafted, Object.fromEntries([...redrafted4688b4, ...helpers4688b4]));
 byHand.push(...redrafted4688b4.map(([path]) => path));
+const redrafted4688b9 = [
+  ['3017', 'budget.test.ts', true], ['3033', 'budgets.test.ts', true], ['3218', 'budgets.test.ts'], ['3224', 'ac7-budget.test.ts', true],
+  ['3225', 'ac7-budget.test.ts', true], ['3235', 'ac9-budget.test.ts'], ['3236', 'ac9-budgets.test.ts'],
+  ['3237', 'budget.test.ts'], ['3256', 'ac7-budget.test.mjs'], ['3258', 'ac6-budget.test.ts'], ['3263', 'ac06-budget.test.ts'],
+  ['3264', 'ac06-budget.test.ts'], ['3266', 'ac7-budget.test.ts', true], ['3443', 'ac6-goldens-and-budget.test.ts'],
+];
+for (const [n, file, helpers] of redrafted4688b9) {
+  redrafted[`tests/acceptance/${n}/${file}`] = `tests/acceptance/${n}-redraft-4688/`;
+  if (helpers) redrafted[`tests/acceptance/${n}/helpers.ts`] = `tests/acceptance/${n}-redraft-4688/`;
+  byHand.push(`tests/acceptance/${n}/${file}`);
+}
