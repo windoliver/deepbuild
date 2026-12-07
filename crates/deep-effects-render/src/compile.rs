@@ -124,7 +124,7 @@ mod tests {
     fn a_constant_pass_declared_exact_that_adds_reads_the_frame_and_stays_exact() {
         let g = json!({
             "id": "red", "kind": "pass", "origin": "composed", "about": "adds red",
-            "inputs": {}, "determinism": "exact", "resolution": "full",
+            "inputs": {}, "determinism": "exact", "resolution": "full", "cost": {"ns_per_px": 0.1},
             "steps": {"out": {"op": "const@1", "args": {"value": [0.6, 0.0, 0.0, 0.0], "type": "vec4"}}},
             "outputs": {"color": "out", "blend": "add"},
         });
