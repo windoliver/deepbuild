@@ -81,6 +81,8 @@ export function expansionsOf(reply: JsonObject, what: string): ExpansionRow[] {
   }));
 }
 
+const withoutLayer = ({ layer: _layer, ...rest }: JsonObject): JsonObject => rest;
+
 export function writtenByHand(doc: JsonObject, rows: ExpansionRow[]): JsonObject {
   const items: Record<string, JsonValue> = { ...obj(doc['items'], 'the math@1 document\'s items') };
   const channels: JsonObject = { ...(isObject(doc['channels']) ? doc['channels'] : {}) };
@@ -93,7 +95,7 @@ export function writtenByHand(doc: JsonObject, rows: ExpansionRow[]): JsonObject
     } else {
       delete items[row.instance];
     }
-    Object.assign(items, row.derived);
+    for (const [id, derived] of Object.entries(row.derived)) items[id] = withoutLayer(derived);
     Object.assign(channels, row.channels);
   }
   return {
