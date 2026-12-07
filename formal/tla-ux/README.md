@@ -1,6 +1,6 @@
 # UX models
 
-Three TLA+ models of the app's UX, each with its own configs. `TLC-RUN.txt` holds one run of each config of each.
+Four TLA+ models of the app's UX, each with its own configs. `TLC-RUN.txt` holds one run of each config of each.
 
 ## UniversalTypeBox
 
@@ -82,3 +82,26 @@ A TLA+ model of answering asks on their page (#4438): the card arming in the win
 ```
 
 `tests/acceptance/4438/model.test.ts` runs them.
+
+## ViewClarityAndQuietness
+
+A TLA+ model of what a person sees at rest and when something fails (#4439): the hub answering, still being read or down; a failed write to the hub; an untitled session; and the four operators reaching the page and its details.
+
+- `ThreeEmptiesDistinct`: an empty place reads as one of three empties (`crates/deep-app/src/empties.rs`): nothing needs you, reading, or the hub isn't answering. They differ in words and in mark, only the first is calm, and with the hub down every page says so (`rows::hub_down_line`), never the calm one.
+- `NoRawDebugOrIds`: a failed hub call reads in plain words, what happened and what happens next (`hub::why`), never the error's debug form; an untitled session's title reads as its agent's name or a plain word, never its raw ID.
+- `MaxFourTopLevelOps`: at rest the window holds the list, the page and the box, and every step is View, Select, Answer or Type. A session's details (Terminal, Changes, Checks, About and the like) open one Select away.
+
+`ViewClarityAndQuietness.cfg` is the app's design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `calm-while-hub-down` | with the hub down the page draws the calm "Nothing needs you" | `ThreeEmptiesDistinct` |
+| `debug-error-shown` | a failed hub write shows the error's debug form, such as `Io(Os { code: 32 … })` | `NoRawDebugOrIds` |
+| `untitled-shows-id` | an untitled session's title draws its raw ID | `NoRawDebugOrIds` |
+| `details-on-top` | a session's details are drawn at rest beside the list, the page and the box | `MaxFourTopLevelOps` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -config <cfg> -metadir <tmp> -workers 1 -cleanup ViewClarityAndQuietness.tla
+```
+
+`tests/acceptance/4439/model.test.ts` runs them.

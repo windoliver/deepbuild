@@ -931,6 +931,15 @@ pub(crate) fn empty_line(
         .child(div().flex_1().min_w_0().truncate().child(words))
 }
 
+pub(crate) fn hub_down_line(
+    now: u64,
+    chrome: &chrome::Chrome,
+) -> Option<ObservedElement<Stateful<Div>>> {
+    let empty = empty_now();
+    matches!(empty, crate::empties::Empty::Unreachable { .. })
+        .then(|| empty_line("page-hub-down", "", empty, now, chrome))
+}
+
 /// The empty a place is in now (#1461): the hub said down, the record not read yet, or read.
 pub(crate) fn empty_now() -> crate::empties::Empty {
     let reach = crate::notify::reach();
@@ -938,6 +947,11 @@ pub(crate) fn empty_now() -> crate::empties::Empty {
     // #1461's planted app draws not read yet as couldn't read.
     if empty == crate::empties::Empty::Reading && crate::plain::planted("empties-alike") {
         return crate::empties::Empty::Unreachable { since: None };
+    }
+    if matches!(empty, crate::empties::Empty::Unreachable { .. })
+        && crate::plain::planted("stage-calm-while-hub-down")
+    {
+        return crate::empties::Empty::Nothing;
     }
     empty
 }

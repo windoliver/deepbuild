@@ -291,7 +291,7 @@ impl Replica {
         )?;
         let hub_state = word(
             "hub",
-            &["answering", "stopped", "slow", "refusing"],
+            &["answering", "stopped", "slow", "refusing", "failing"],
             "answering",
         )?;
         // Issue #1349: the folder that stands for the app's Contents/Resources/runtime, whose bin/deep Set up runs.
@@ -1655,13 +1655,13 @@ impl Replica {
         }
     }
 
-    /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped` or `slow` (#1461); then a frame.
+    /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped`, `slow`, `refusing` or `failing`.
     fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
-        if !["answering", "stopped", "slow", "refusing"].contains(&state) {
+        if !["answering", "stopped", "slow", "refusing", "failing"].contains(&state) {
             return Err(fail(
                 "refused",
-                format!("hub.state is answering, stopped, slow or refusing, not {state:?}"),
+                format!("hub.state is answering, stopped, slow, refusing or failing, not {state:?}"),
             ));
         }
         self.hub_state = state.to_owned();
@@ -1675,7 +1675,7 @@ impl Replica {
         if self.hub_state == "slow" {
             return;
         }
-        let answering = ["answering", "refusing"].contains(&self.hub_state.as_str());
+        let answering = ["answering", "refusing", "failing"].contains(&self.hub_state.as_str());
         self.watch.tick(now, || answering);
         let reach = deep_app::notify::Reach {
             hub_down: self.watch.down(),
