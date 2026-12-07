@@ -103,6 +103,23 @@ pub fn is_check_phase(phase: &str) -> bool {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Key(pub [u8; 16]);
 
+fn probe_line(line: String) {
+    if let Ok(path) = std::env::var("DEEP_PROBE_CARRY") {
+        use std::io::Write as _;
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+        {
+            let _ = f.write_all(line.as_bytes());
+        }
+    }
+}
+
+fn probe_key(k: &Key) -> String {
+    k.0[..4].iter().map(|b| format!("{b:02x}")).collect()
+}
+
 impl Key {
     /// Lower-case hex, 32 digits.
     pub fn hex(&self) -> String {
@@ -676,6 +693,11 @@ impl<'s> Scheduler<'s> {
     }
 
     fn release(&mut self, key: Key) {
+        probe_line(format!(
+            "RELEASE key={} deferred={}\n",
+            probe_key(&key),
+            self.deferred.is_some()
+        ));
         match &mut self.deferred {
             Some(ops) => ops.push(CacheOp::Release(key)),
             None => self.cache.release_into(key, &mut self.spare),
@@ -1432,6 +1454,12 @@ impl Session {
     /// (operator, item) the last revision had, stamps the items whose content changed, and
     /// runs the check phases. Returns their issues.
     pub fn load(&mut self, s: &mut Scheduler<'_>, doc: &Value) -> Vec<OpIssue> {
+        probe_line(format!(
+            "LOAD sess={:p} gen={} had={}\n",
+            self as *const Self,
+            self.generation,
+            self.loaded.is_some()
+        ));
         self.sync_hash(s);
         let mut next = compile(s, doc, self.loaded.as_ref());
         let epoch = self.bump();
@@ -1661,6 +1689,10 @@ impl Session {
         ids: &[&str],
         reached: &[&str],
     ) -> Option<Vec<OpIssue>> {
+        probe_line(format!(
+            "REVISE sess={:p} ids={:?} reached={:?}\n",
+            self as *const Self, ids, reached
+        ));
         self.sync_hash(s);
         let v = s.options.hash;
         let items = doc.get("items")?.as_object()?;
@@ -2300,6 +2332,22 @@ impl Session {
         let mut hashed = Vec::new();
         let node = &self.loaded.as_ref().expect("loaded").nodes[n];
         let key = self.key_in(s, n, &mut hashed);
+        {
+            let l = self.loaded.as_ref().expect("loaded");
+            probe_line(format!(
+                "FATE sess={:p} gen={} op={} item={:?} live={} has_run={} same_key={} stored={} key={} cached={}\n",
+                self as *const Self,
+                self.generation,
+                s.sealed.ops[node.op].key,
+                node.item.map(|i| l.items[i].id.as_str()),
+                self.mode == Mode::Live,
+                node.has_run,
+                node.key == key,
+                probe_key(&node.key),
+                probe_key(&key),
+                s.cache.get(&key).is_some()
+            ));
+        }
         if self.mode == Mode::Live {
             if node.has_run && node.key == key {
                 return (Fate::Kept, hashed);
