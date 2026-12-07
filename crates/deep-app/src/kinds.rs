@@ -233,9 +233,9 @@ pub fn kept(event: &Value) -> bool {
     KEPT.contains(&family) || KEPT_SESSION.contains(&kind)
 }
 
-const KEPT: [&str; 11] = [
+const KEPT: [&str; 12] = [
     "ask", "approval", "plan", "decision", "landing", "commit", "run", "deadline", "default",
-    "doc", "task",
+    "doc", "task", "tool",
 ];
 const KEPT_SESSION: [&str; 4] = [
     "session.start",

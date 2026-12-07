@@ -23,7 +23,6 @@ pub(super) enum Step {
 
 enum Ask {
     Try,
-    Drop,
     Report(&'static str),
 }
 
@@ -32,6 +31,7 @@ pub(super) struct Hub {
     pub(super) kept: Rc<Vec<Value>>,
     pub(super) owed: bool,
     pub(super) up: bool,
+    pub(super) silent: bool,
     steps: Receiver<Step>,
     asks: Sender<Ask>,
     inline: Option<Box<RecordReader>>,
@@ -50,10 +50,6 @@ fn run(mut reader: RecordReader, steps: Sender<Step>, asks: Receiver<Ask>) {
             waits = false;
             match ask {
                 Ok(Ask::Try) => {}
-                Ok(Ask::Drop) => {
-                    reader.client = None;
-                    said = None;
-                }
                 Ok(Ask::Report(setting)) => reader.report(setting),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
@@ -85,6 +81,7 @@ impl Hub {
             kept: Rc::new(std::mem::take(&mut reader.kept)),
             owed: reader.owed,
             up: reader.client.is_some(),
+            silent: false,
             steps,
             asks,
             inline: None,
@@ -147,14 +144,6 @@ impl Hub {
             None => drop(self.asks.send(Ask::Report(setting))),
         }
     }
-
-    fn dropped(&mut self) {
-        self.up = false;
-        match self.inline.as_mut() {
-            Some(reader) => reader.client = None,
-            None => drop(self.asks.send(Ask::Drop)),
-        }
-    }
 }
 
 type Call = Box<dyn FnOnce(Value) -> Option<Result<Value, HubError>> + Send>;
@@ -171,13 +160,11 @@ fn route(method: &'static str, queues: bool) -> Option<Call> {
 }
 
 fn heard(reply: Result<Value, HubError>) -> Option<Value> {
-    if let Err(HubError::Io(_)) = &reply {
-        READER.with(|cell| {
-            if let Some(Source::Hub(hub)) = cell.borrow_mut().as_mut() {
-                hub.dropped();
-            }
-        });
-    }
+    READER.with(|cell| {
+        if let Some(Source::Hub(hub)) = cell.borrow_mut().as_mut() {
+            hub.silent = matches!(reply, Err(HubError::Io(_)));
+        }
+    });
     reply.ok()
 }
 

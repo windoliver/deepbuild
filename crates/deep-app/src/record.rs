@@ -79,7 +79,7 @@ pub const SHOW_FOR: u64 = 400;
 /// The record as of one start ID and one `log_pos`.
 #[derive(Clone, Debug, Default)]
 pub struct View {
-    /// The hub start ID the view was read under.
+    /// The hub's resume ID the view was read under: its start ID, from a hub that names none.
     pub start: String,
     /// The `log_pos` the view reflects.
     pub log_pos: u64,
@@ -433,6 +433,7 @@ pub struct RecordReader {
     greeted: bool,
     kept: Vec<Value>,
     out: Option<std::sync::mpsc::Sender<Step>>,
+    start: String,
 }
 
 impl RecordReader {
@@ -553,10 +554,9 @@ impl RecordReader {
         }
         client.hello_app(token.trim())?;
         self.greeted = true;
-        let start = client.hello["start"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
+        let id = |key| client.hello[key].as_str().map(str::to_owned);
+        self.start = id("start").unwrap_or_default();
+        let start = id("resume").unwrap_or_else(|| self.start.clone());
         let mut seeded = false;
         if start != self.view.start {
             let mut inbox = client.call("inbox.read", json!({}))?;
@@ -628,7 +628,7 @@ impl RecordReader {
                 "events.read",
                 json!({ "after": self.view.log_pos, "limit": PAGE }),
             )?;
-            if page["start"].as_str() != Some(self.view.start.as_str()) {
+            if page["start"].as_str() != Some(self.start.as_str()) {
                 // A new start: the reads are redone.
                 self.view.start.clear();
                 self.client = None;
@@ -894,7 +894,7 @@ pub fn read_yet() -> bool {
 /// Whether the one reader holds a connection to the hub.
 pub fn connected() -> bool {
     READER.with(|cell| match cell.borrow().as_ref() {
-        Some(Source::Hub(hub)) => hub.up,
+        Some(Source::Hub(hub)) => hub.up && !hub.silent,
         Some(Source::Local(_, _, hub)) => *hub == LocalHub::Answers,
         None => false,
     })

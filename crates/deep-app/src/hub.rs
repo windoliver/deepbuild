@@ -222,8 +222,14 @@ pub fn call_soon(method: &str, params: Value, queues: bool) -> Option<Result<Val
         Err(_) if queues => CALLS.lock().unwrap_or_else(|e| e.into_inner()),
         Err(_) => return None,
     };
-    let reply = match kept.take().map_or_else(|| HubClient::app_within(SOON), Ok) {
+    let wait = if queues {
+        Duration::from_secs(10)
+    } else {
+        SOON
+    };
+    let reply = match kept.take().map_or_else(|| HubClient::app_within(wait), Ok) {
         Ok(mut client) => {
+            client.wait = wait;
             let reply = client.call(method, params);
             if matches!(reply, Ok(_) | Err(HubError::Refused(_))) {
                 *kept = Some(client);
