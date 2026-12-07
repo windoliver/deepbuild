@@ -1,0 +1,52 @@
+#1578 at the base: commit 4989395e with this folder added, nothing else, on a reference Mac (Mac18,1), Node 24.22.0,
+2026-12-06. These are UNTIMED BASE-FAILURE readings only, taken one file at a time on a shared machine under the Mac
+line's test grant. They are never budget readings: the budgets are read in the local preflight on a quiet reference Mac.
+
+Each file was run as:
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1578 <file> --reporter=verbose
+
+with cargo on PATH; the suite's own cargo build of deep-app and deep-hook (features deep-app/env-plants,
+deep-app/test-confirm) ran inside the first file's grant.
+
+power-cut.test.ts: 1 passed, 12.2 s (vitest)
+  ✓ #1578.004257b2 passes on the base, as the criterion expects (#34's power-cut criterion still holds)
+  #1578 reading: {"what":"power cut","fromZero":1,"reads":2,"eventsRead":1,"calls":32,
+    "byMethod":{"inbox.read":1,"stream.subscribe":1,"notifications.report":1,"events.read":1,"canvas.drawn":28}}
+
+silent.test.ts: 1 failed, 46.5 s
+  × #1578.a8dc72e9
+    → with the hub not answering, the window's thread waited 25233 of 25689 sampled ms in a blocking call, so a frame
+      waited over 100 ms: the call is deep_app::record::poll::{closure#0} <- deep_app::record::poll <- deep_app::record::read
+      (25112 samples)
+  The window's words were not read (no Accessibility for the process): the stall assertion comes first and failed.
+
+card.test.ts: 1 failed, 78.7 s
+  × #1578.1873d0ea
+    → presenting a card held the window's thread 2411 ms at the 95th percentile, over 100 ms; it was in
+      deep_app::record::history::{closure#0}::{closure#0} <- deep_app::record::history::{closure#0} <- deep_app::record::history
+      (302 samples)
+  Reads from position 0 during the 20 presents: 0. At the base the reader reads the whole record from 0 once, when the
+  app starts, and keeps it; each present then copies the kept 200,000 events (record::history) on the window's thread.
+  So the base fails this criterion on paint time, naming the step and the call, not on a read from 0 at the step.
+  The press half was not reached on the base (the present half fails first).
+
+restart.test.ts: 3 failed, 56.7 s
+  × #1578.c927f390
+    → after a clean restart on 1,000,000 events the app read from position 0 1 times (events.read with after 0); its reads
+      after the restart were {"inbox.read":1,"stream.subscribe":1,"notifications.report":1,"canvas.drawn":32,"events.read":1001}
+  × #1578.dde221e3
+    → a restart's reconnect on 1,000,000 events made 1002 reads ({"inbox.read":1,"stream.subscribe":1,
+      "notifications.report":1,"canvas.drawn":32,"events.read":1001})
+  × #1578.38648fb9
+    → during the forced fold the window's thread was held off its run loop, outside drawing, in 5044 of 14505 samples
+      (34.8%), so more than 5% of its frames wait over 100 ms: it was in deep_app::record::poll::{closure#0} <-
+      deep_app::record::poll <- deep_app::record::read (4938 samples); during the forced fold the window's thread waited
+      874 ms in a blocking call, in deep_app::record::poll::{closure#0} <- deep_app::record::poll <- deep_app::record::read
+      (859 samples)
+
+The base's read counts on a clean restart's reconnect (for the PR):
+  1,000,000 events: 1 events.read from position 0, 1002 reads (1001 events.read + 1 inbox.read), 1036 calls in all.
+  1,000 events:     1 events.read from position 0, 3 reads (2 events.read + 1 inbox.read), 34 calls in all.
+
+Suite: 4 files, 6 tests, 5 failed and 1 passed; 194 s of vitest time in all, the 1,000,000-event records included.
