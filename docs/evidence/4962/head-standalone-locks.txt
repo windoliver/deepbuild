@@ -1,4 +1,4 @@
-✔ every standalone crate under tests/ has a lock cargo --locked reads as current, so a config [patch] never leaves one stale (3583.915677ms)
+✔ every standalone crate under tests/ has a lock cargo --locked reads as current, so a config [patch] never leaves one stale (3650.38412ms)
 ℹ tests 1
 ℹ suites 0
 ℹ pass 1
@@ -6,4 +6,4 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 3634.402958
+ℹ duration_ms 3694.135483
