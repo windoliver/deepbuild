@@ -12,7 +12,7 @@ const FONT: &str = "new_computer_modern_math";
 pub struct Refused {
     pub code: &'static str,
     pub path: String,
-    pub found: Value,
+    pub found: Box<Value>,
     pub what: String,
 }
 
@@ -20,7 +20,7 @@ fn refused(code: &'static str, path: &str, found: Value, what: impl Into<String>
     Refused {
         code,
         path: path.into(),
-        found,
+        found: Box::new(found),
         what: what.into(),
     }
 }

@@ -283,7 +283,7 @@ export function measureOnce(command, cwd, stream = false, timeoutMs = 300_000, f
 // Returns [current] or [current, base], each with its sample count, its instructions retired per round, in round order,
 // the one-minute load at each round's start and end, what started a child no count covers, and its CPU time at each QoS
 // class over its rounds.
-export function measure(command, cwd, base) {
+export function measure(command, cwd, base, region) {
   const sides = base ? [[command, cwd], [base.command, base.cwd]] : [[command, cwd]];
   const samples = sides.map(() => []);
   for (let round = 0; round <= 20; round++) {
@@ -292,10 +292,10 @@ export function measure(command, cwd, base) {
       const [argv, directory] = sides[side];
       const result = measureOnce(argv, directory);
       if (result.status !== 0) throw Error(`${argv[0]} exited ${result.status}: ${result.output}`);
-      if (round) samples[side].push({ ms: result.elapsedMs, peakBytes: result.peakBytes, instructions: result.instructions, load: { start: result.loadStart, end: result.loadEnd }, uncounted: result.uncounted, qos: result.qos, work: workOf(result.stdout) });
+      if (round) samples[side].push({ ms: result.elapsedMs, peakBytes: result.peakBytes, instructions: result.instructions, load: { start: result.loadStart, end: result.loadEnd }, uncounted: result.uncounted, qos: result.qos, work: workOf(result.stdout), region: region ? reported(result.stdout, region) : undefined });
     }
   }
-  return samples.map((side) => ({ ...summarize(side), samples: side.length, instructions: side.map(({ instructions }) => instructions), loads: side.map(({ load }) => load), uncounted: [...new Set(side.flatMap(({ uncounted }) => uncounted))], qos: sumQos(side.map(({ qos }) => qos)), work: workOfRuns(side.map(({ work }) => work)) }));
+  return samples.map((side) => ({ ...summarize(side), samples: side.length, instructions: side.map(({ instructions }) => instructions), loads: side.map(({ load }) => load), uncounted: [...new Set(side.flatMap(({ uncounted }) => uncounted))], qos: sumQos(side.map(({ qos }) => qos)), work: workOfRuns(side.map(({ work }) => work)), ...region && { region: side.map(({ region: count }) => count) } }));
 }
 
 // A rise in instructions retired is judged against 2%, by 10,000 sign flips decided at p under 0.01.
@@ -352,6 +352,26 @@ export function judgeInstructions(pairs, uncounted = [], seed = SEED) {
   if (pAbove < ALPHA) return { status: 'FAIL', pairs, change, seed, pAbove, pBelow, reason: `${rose}: above 2% at ${read}` };
   if (pBelow < ALPHA) return { status: 'PASS', pairs, change, seed, pAbove, pBelow };
   return { status: 'INCONCLUSIVE', pairs, change, seed, pAbove, pBelow, uncounted, reason: `${rose}, and the pairs can't tell it from 2% at p under 0.01: ${read}` };
+}
+
+const REGION_FLOOR = 0.005;
+const middleOf = (values) => {
+  const sorted = [...values].sort((a, b) => a - b), middle = sorted.length / 2;
+  return sorted.length % 2 ? sorted[Math.floor(middle)] : (sorted[middle - 1] + sorted[middle]) / 2;
+};
+export function judgeRegion(pairs, process = []) {
+  const count = (value) => Number.isSafeInteger(value) && value > 0;
+  const missing = pairs.filter((pair) => !count(pair?.current) || !count(pair?.base)).length;
+  if (!pairs.length || missing) return { status: 'INCONCLUSIVE', pairs, process, change: null, reason: `the region's thread count is missing in ${pairs.length ? `${missing} of ${pairs.length} pairs` : 'every pair: none were measured'}; a read that fails or reads 0 is missing, never a count` };
+  const change = middleOf(pairs.map(({ current, base }) => current / base - 1));
+  const said = `the region's thread instructions changed ${(change * 100).toFixed(2)}% over the merge base (median of ${pairs.length} pairs)`;
+  if (change > REGION_FLOOR) return { status: 'FAIL', pairs, process, change, reason: `${said}: above 0.5%` };
+  if (change >= -REGION_FLOOR) return { status: 'PASS', pairs, process, change };
+  const fell = middleOf(pairs.map(({ current, base }) => base - current));
+  const counted = process.length === pairs.length && process.every((pair) => count(pair?.current) && count(pair?.base));
+  const processFell = counted ? middleOf(process.map(({ current, base }) => base - current)) : null;
+  if (processFell !== null && processFell >= fell / 2) return { status: 'PASS', pairs, process, change };
+  return { status: 'INCONCLUSIVE', pairs, process, change, reason: `${said}, but the process's count ${processFell === null ? "can't be read in every round" : `fell by ${processFell} instructions (median), under half the thread's ${fell}`}: the work may have moved to another thread` };
 }
 
 // Builds unmeasured, so a checkout and its merge base are both timed warm. The check lanes run
@@ -557,6 +577,7 @@ export function validateBudgets(current, base, approved = []) {
     if (task.id !== 'preflight' && (!Array.isArray(task.command) || !task.command.length || task.command.some((part) => typeof part !== 'string' || !part))) throw Error(`${task.id}: invalid command`);
     if (!Number.isFinite(task.margin) || task.margin < 0) throw Error(`${task.id}: invalid margin`);
     if (typeof task.initialReason !== 'string' || !task.initialReason.trim()) throw Error(`${task.id}: first measurement requires a reason`);
+    if ('region' in task && (task.id === 'preflight' || typeof task.region !== 'string' || !/^\w+$/.test(task.region))) throw Error(`${task.id}: invalid region`);
     const allowed = (key) => (task.id === 'preflight' ? ['elapsedMs', 'peakBytes'].includes(key) : metrics.includes(key) || isCount(key));
     if (!task.limits || Object.entries(task.limits).some(([key, value]) => !allowed(key) || !Number.isFinite(value) || value <= 0)) throw Error(`${task.id}: invalid limits`);
   }
@@ -647,7 +668,7 @@ function refusedLowering(budget, established, now, then, runs) {
 // answers for the machine is judged on that answer (#1838).
 export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerprint, approved = []) {
   const held = established && !movedOnce(definition(budget), definition(established)) ? established : budget;
-  const [now, then = null] = measure(budget.command, cwd, established && { command: established.command, cwd: baseCwd });
+  const [now, then = null] = measure(budget.command, cwd, established && { command: established.command, cwd: baseCwd }, held.region);
   const work = then && judgeWork(budget.id, now.work, then.work, approved);
   const unlike = work?.status === 'INCONCLUSIVE';
   const once = () => {
@@ -667,6 +688,7 @@ export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerp
   const judged = then && judgeInstructions(now.instructions.map((current, round) => ({ current, base: then.instructions[round] })), [...new Set([...now.uncounted, ...then.uncounted])]);
   const apart = judged?.change != null && qosApart(now.qos, then.qos);
   const instructions = apart ? { ...judged, status: 'INCONCLUSIVE', uncounted: judged.uncounted ?? [], reason: `${apart}, so their instructions retired don't compare; the counts alone read ${judged.status}${judged.reason ? `: ${judged.reason}` : ''}` } : judged;
+  const region = then && held.region ? judgeRegion(now.region.map((current, round) => ({ current, base: then.region[round] })), now.instructions.map((current, round) => ({ current, base: then.instructions[round] }))) : null;
   let outcome, regression = null;
   try {
     // compare holds only the merge-base regression here; the limits are judged above.
@@ -674,7 +696,7 @@ export function judgeTask(budget, established, cwd, baseCwd, machineOf = fingerp
   } catch (error) {
     regression = error.message;
   }
-  return { now, then, machine, loads, idle, limits, instructions: unlike ? null : instructions, work, lowering: held === established ? refusedLowering(budget, established, now, then, runs) : null, outcome, regression };
+  return { now, then, machine, loads, idle, limits, instructions: unlike ? null : instructions, region: unlike ? null : region, work, lowering: held === established ? refusedLowering(budget, established, now, then, runs) : null, outcome, regression };
 }
 
 // A task's report is its command's last stdout line; `<bench> judge` reads it on stdin and prints its verdict.
