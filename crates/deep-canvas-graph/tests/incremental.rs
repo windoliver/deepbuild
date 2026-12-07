@@ -48,7 +48,8 @@ fn each_edit_lays_out_as_keep_does_on_the_whole_graph_and_a_broken_one_changes_n
     let mut kept = layered(&first, &layout).expect("laid out");
     let mut held = Incremental::new(first, layout).expect("laid out and routed");
     assert_eq!(held.memory(), kept);
-    let steps: [(&str, &[(&str, &str, &str)]); 5] = [
+    type Links = &'static [(&'static str, &'static str, &'static str)];
+    let steps: [(&str, Links); 5] = [
         ("n1", &[("f1", "v2x4", "n1")]),
         ("n2", &[("f2", "n2", "v3x0"), ("f3", "v1x8", "n2")]),
         ("n3", &[("f4", "v5x2", "n3")]),
