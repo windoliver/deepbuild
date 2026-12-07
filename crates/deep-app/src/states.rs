@@ -220,7 +220,7 @@ pub fn moment(at: u64, now: u64) -> String {
     }
 }
 
-pub fn clock_if_tomorrow(at: u64, now: u64) -> Option<String> {
+pub(crate) fn clock_if_tomorrow(at: u64, now: u64) -> Option<String> {
     use chrono::{Local, TimeZone as _};
     let local = |ms: u64| Local.timestamp_millis_opt(ms as i64).unwrap();
     let (at, today) = (local(at), local(now).date_naive());

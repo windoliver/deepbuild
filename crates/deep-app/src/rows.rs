@@ -336,6 +336,7 @@ pub(crate) struct RowDrawn {
     sentence: Option<(String, Option<String>)>,
     flag: Option<(String, String)>,
     time: String,
+    applies: String,
     second: Option<String>,
     pub(crate) tall: Pixels,
     /// The title as its slot draws it once the list's width is known: whole, or cut at a whole character (#1808).
@@ -508,6 +509,7 @@ impl RowDrawn {
             least.push('…');
         }
         let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
+        let applies = time.clone();
         let time = match (row.time, shape.width) {
             (Some(crate::list::Time::At(at)), Some(width)) if ask => applies_in(at, now, |time| {
                 (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
@@ -577,6 +579,7 @@ impl RowDrawn {
             sentence,
             flag: (row.flag.as_ref()).map(|flag| (flag.code.clone(), flag.text.clone())),
             time,
+            applies,
             second,
             tall,
             cut,
@@ -622,7 +625,7 @@ pub(crate) fn row_element(
         row_slot(id, "time", time.clone()).child(
             observed(ElementId::Name(time_name.into()))
                 .role(Role::Label)
-                .aria_label(time.clone())
+                .aria_label(drawn.applies.clone())
                 .child(time),
         )
     } else {
