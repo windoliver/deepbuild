@@ -217,8 +217,6 @@ pub fn menu_bar_line() -> String {
 /// The rebuilds this process's panels have taken.
 pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 
-const UNREAD: &str = "the app hasn't read the record from the hub yet";
-
 /// The inbox projection's list for Needs you, as any panel reads it: the rows oldest first, each open ask's handle and
 /// question in that order (so a view keys a row by its ask and draws its question, never the handle, #1459), which of
 /// them are folded or in Later, and the asks that left the list. It reads the one record reader, which holds the hub's
@@ -232,7 +230,7 @@ fn needs_you() -> Result<serde_json::Value, String> {
         let open: Vec<serde_json::Value> = view.panel_asks().into_iter().cloned().collect();
         (view.log_pos, view.inbox.clone(), open)
     })
-    .ok_or_else(|| UNREAD.to_owned())?;
+    .ok_or_else(|| crate::copy::text("panels.unread").to_owned())?;
     let text =
         |row: &serde_json::Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
     // Needs you's order (#1462): open asks oldest first, those put off with Later after them until they come back.
@@ -297,7 +295,7 @@ fn sidebar_sessions() -> Result<serde_json::Value, String> {
             })
             .collect()
     })
-    .ok_or_else(|| UNREAD.to_owned())
+    .ok_or_else(|| crate::copy::text("panels.unread").to_owned())
 }
 
 thread_local! {
@@ -339,7 +337,7 @@ pub fn record_for_host() -> serde_json::Value {
 fn pushed(name: &str) -> Option<Result<serde_json::Value, String>> {
     PUSHED.with(|pushed| {
         pushed.borrow().as_ref().map(|record| match &record[name] {
-            serde_json::Value::Null => Err(UNREAD.to_owned()),
+            serde_json::Value::Null => Err(crate::copy::text("panels.unread").to_owned()),
             value => Ok(value.clone()),
         })
     })
