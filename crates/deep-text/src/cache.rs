@@ -9,7 +9,7 @@
 //! document; eviction only drops the cache's own hold.
 
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
@@ -253,7 +253,7 @@ struct Entry<V> {
 
 /// Up to [`ENTRIES`] entries and [`BOUND`] bytes, by their last use.
 struct Lru<K, V> {
-    entries: HashMap<K, Entry<V>>,
+    entries: BTreeMap<K, Entry<V>>,
     /// Keys by their last use, the least recent first.
     order: BTreeMap<u64, K>,
     bytes: usize,
@@ -273,7 +273,7 @@ impl<K, V> Default for Lru<K, V> {
     }
 }
 
-impl<K: Hash + Eq + Clone, V> Lru<K, V> {
+impl<K: Ord + Clone, V> Lru<K, V> {
     /// The entry under `key`, marked used at `tick` unless `lru` is off.
     fn get(&mut self, key: &K, tick: u64, lru: bool) -> Option<Arc<V>> {
         let Some(entry) = self.entries.get_mut(key) else {
@@ -400,8 +400,6 @@ pub fn runs_of(text: &str) -> Vec<(Arc<Key>, Arc<Shaped>)> {
         .iter()
         .filter(|(k, _)| k.text() == text)
         .map(|(k, e)| (Arc::new(k.clone()), e.value.clone()))
-        .collect::<BTreeMap<_, _>>()
-        .into_iter()
         .collect()
 }
 
