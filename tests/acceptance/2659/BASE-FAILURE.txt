@@ -1,0 +1,26 @@
+#2659 acceptance tests on the merge base 2787cb642 (main), 2026-12-06, Mac17,10, one-minute load 30 to 168.
+
+NOT RUN. No test in this folder ran on the base: the machine's throttle gave no grant in any wait.
+
+  target/debug/deep-show built at the base under scripts/lease (exit 0).
+  The probe's `kinds` build (scripts/lease, cargo build --manifest-path target/acceptance-2659/probe/Cargo.toml):
+    INCONCLUSIVE no grant: no build grant came within 30 min
+    INCONCLUSIVE no grant: no build grant came within 60 min
+  A deep-show shape probe for evaluations.test.mjs and dirty.test.mjs (throttle test):
+    INCONCLUSIVE no grant: no test grant came within 60 min   (twice)
+  record-base.mjs (throttle test):
+    INCONCLUSIVE no grant: no test grant came within 60 min
+    so fixtures/documents.json and fixtures/base-hashes.json are not recorded at this commit.
+
+Expected on the base, by reading it (unproven until each runs once):
+  allocations.test.mjs  #2659.f35986aa  fails: constrain() builds constraint_slots(k)'s vectors and `after` every step,
+                                        so every kind's document but limit's (a Step::Limit, no constrain) allocates.
+  allocations.test.mjs  #2659.3e9a4976  fails: the probe's `planted` doesn't build, Planted::ConstraintBuildsVectorPerFrame
+                                        doesn't exist.
+  evaluations.test.mjs  #2659.92efd195  fails: the eval reply has no `evaluations`; the message tallies the motion nodes
+                                        that ran (2,000 motion.channels and 1 motion.clock, each evaluating the program).
+  instructions.test.mjs #2659.55048994  fails: per-item instructions of a 2,000-item frame are about 10 times a
+                                        200-item frame's (each item node evaluates the whole program).
+  dirty.test.mjs        #2659.c7555f79  first test should pass ("as today"); the planted test fails: deep-show run
+                                        refuses the unknown planted name.
+  channels.test.mjs     #2659.93e36beb  both tests fail BLOCKED until record-base.mjs has recorded the base.
