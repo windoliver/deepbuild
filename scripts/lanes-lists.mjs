@@ -800,9 +800,9 @@ timed.push('tests/acceptance/981/ac8-budget.test.ts');
 timed.push('tests/acceptance/1255/ac5-budget.test.ts');
 timed.push('tests/acceptance/1181/ac09-budget.test.ts');
 byHand.push('tests/acceptance/3502/rows.test.mjs', 'tests/acceptance/3502/build.test.mjs', 'tests/acceptance/3502/pictures.test.mjs', 'tests/acceptance/3502/withdrawals.test.mjs');
-redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4375/';
+redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4948/';
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
-redrafted['tests/acceptance/2359-redraft-3502/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4375/';
+redrafted['tests/acceptance/2359-redraft-3502/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4948/';
 byHand.push('tests/acceptance/2359-redraft-3502/dependencies.test.mjs');
 redrafted['tests/acceptance/4370/lockfile.test.mjs'] = 'tests/acceptance/4370-redraft-amended/';
 byHand.push('tests/acceptance/4370/lockfile.test.mjs');
@@ -1260,7 +1260,8 @@ redrafted['tests/acceptance/4375/removed.test.mjs'] = 'tests/acceptance/4375-red
 byHand.push('tests/acceptance/4375/removed.test.mjs');
 for (const [old, folder] of [
   ['1426/added/trees.test.mjs', '1426-redraft-4375'],
-  ['2359-redraft-4370/dependencies.test.mjs', '2359-redraft-4375'],
+  ['2359-redraft-4370/dependencies.test.mjs', '2359-redraft-4948'],
+  ['2359-redraft-4375/dependencies.test.mjs', '2359-redraft-4948'],
   ['3502/pin.test.mjs', '3502-redraft-4375'],
   ['337/spike.test.mjs', '337-redraft-4375'],
   ['338/spike.test.mjs', '338-redraft-4375'],
