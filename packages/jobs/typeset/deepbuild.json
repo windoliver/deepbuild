@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/typeset",
-  "version": "1.0.0",
-  "digest": "d1:c3f6195b4f74b2438d17c5fa175cf00e25d6dfb5855a25617039ff389f89437e",
+  "version": "2.0.0",
+  "digest": "d1:b4bc942bb6507fddda86f829296cea37c754af5a741b9a517080c13b2aa851a7",
   "checks": [
     "typeset.unknown_command",
     "typeset.parts_apart",
@@ -13,7 +13,7 @@
   "job_tools": [
     {
       "kind": "typeset",
-      "tool": "typst-mitex@1.0.0"
+      "tool": "typst-mitex@2.0.0"
     }
   ],
   "requires": {

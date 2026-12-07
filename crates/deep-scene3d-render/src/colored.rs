@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 
-use deep_canvas_scene3d::scene::Solid;
+use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::device::Device;
 
 use crate::{air, Job};
@@ -73,6 +73,27 @@ pub const BLEND: wgpu::BlendState = wgpu::BlendState {
         operation: wgpu::BlendOperation::Min,
     },
 };
+
+impl crate::Renderer {
+    pub(crate) fn colored_on(&mut self, device: &Device, scene: &Scene) -> bool {
+        let on = scene.sun.is_some()
+            && scene.cascaded()
+            && (scene.layers.iter().flat_map(|l| &l.solids)).any(colors);
+        if on
+            && self.colored.ensure_pipeline(
+                &device.device,
+                &self.scene_module,
+                &self.frame_layout,
+                &self.maps.layout,
+                self.planted.colored,
+            )
+        {
+            self.compiled += 1;
+            self.names.push(PASS);
+        }
+        on
+    }
+}
 
 pub fn colors(s: &Solid) -> bool {
     s.cast_shadow && s.material.as_ref().is_some_and(|m| m.colored)

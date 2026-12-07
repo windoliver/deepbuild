@@ -1,0 +1,59 @@
+The #4238 suite (the redraft that reads the four-rate run through the calls' `rates` field) run at base commit
+0c4a8e6a21b45e6a6a7b51286a5135dcb9a54d30 (main, no implementation of #4238), with this suite's files copied on top
+(tests/acceptance/4238 and crates/deep-physics-rapier/tests/acceptance_4238.rs only, uncommitted), on December 6, 2026,
+on the reference Mac (macOS arm64, aarch64-apple-darwin), in a fresh full clone of github.com/windoliver/deepbuild with
+its own target/, Node v24.22.0 and cargo 1.99.1 on PATH. Started 08:10:03Z at load 116.55 from outside the run; the
+two criterion 5 tests stopped at their row check, before any timing was judged. A debug build, --locked.
+
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    cargo test --locked -p deep-physics-rapier --test acceptance_4238
+
+    Finished `test` profile [unoptimized] target(s) in 8m 24s
+running 11 tests
+test result: FAILED. 0 passed; 11 failed; 0 ignored; 0 measured; 0 filtered out; finished in 654.98s
+
+Each test's result and the message it failed with:
+
+  ac1_every_fixture_has_a_row_at_60_120_240_and_480_hz_and_each_one_at_120_hz_runs_at_all_four   FAILED
+      AC1 #4238.92827523: the kit's report has no row for 576 of the fixture-and-rate pairs, the first ["free_fall at
+      60 Hz", "free_fall at 120 Hz", "free_fall at 240 Hz", "free_fall at 480 Hz", "projectile_range at 60 Hz",
+      "projectile_range at 120 Hz", "projectile_range at 240 Hz", "projectile_range at 480 Hz"]
+  ac1_every_fail_in_the_kits_report_names_its_fixture_and_its_rate   FAILED
+      AC1 #4238.92827523: the kit's report has no row for free_fall at 60 Hz
+  ac2_the_min_rule_bounce_at_60_and_240_hz_and_the_ccd_ball_at_60_hz_pass_within_3_percent_or_are_declared_with_rate_and_miss   FAILED
+      AC2 #4238.136b2157: behavior_fixtures holds no fixture ccd/bounce_min
+  ac2_a_kit_running_every_rates_world_at_120_hz_reads_four_equal_values_per_fixture_and_fails_naming_the_fixture   FAILED
+      AC2 #4238.136b2157: the runner plants no program named kit_runs_every_rate_at_120
+  ac3_the_free_falls_answer_at_each_rate_is_half_g_h2_n_n_plus_1_and_the_kits_reading_is_within_2e_5_m_of_it   FAILED
+      AC3 #4238.9ba9a93d: the kit's report has no row for free_fall at 60 Hz; a row of it reads {"backend":"rapier3d",
+      "fixture":"free_fall","measure":"distance ball moved by step 120, m","answer":4.905,"tolerance":{"relative":0.01},
+      "caps":[],"measured":4.9152326583862305,"body":"ball","result":"pass","what":"rapier3d passes free_fall: its
+      distance ball moved by step 120, m read 4.9152326583862305 against the interface's answer 4.905 within 1%"}
+  ac3_a_kit_keeping_120_hzs_free_fall_answer_at_60_hz_misses_by_10_mm_and_fails_naming_it   FAILED
+      AC3 #4238.9ba9a93d: the runner plants no program named kit_keeps_120_free_fall_answer
+  ac4_each_fixture_and_rate_the_reference_report_lists_out_of_tolerance_warns_on_a_world_at_that_rate_and_no_other   FAILED
+      AC4 #4238.325f4809: the kit's report has no row for free_fall at 60 Hz
+  ac4_a_backend_halving_every_bounce_at_60_hz_has_its_row_out_of_tolerance_and_the_warning_naming_fixture_and_rate   FAILED
+      AC4 #4238.325f4809: the runner plants no program named bounce_halved_at_60
+  ac4_a_validate_that_warns_at_no_rate_fails_on_the_halving_backends_row   FAILED
+      AC4 #4238.325f4809: the runner plants no program named validate_warns_at_no_rate
+  ac5_the_kits_run_at_four_rates_in_the_release_runner_on_macos_arm64_takes_under_4_minutes   FAILED
+      AC5 #4238.4ef9223c: the kit's report has no row for free_fall at 60 Hz; a row of it reads (the same free_fall row
+      as AC3's above, from the release deep-physics)
+  ac5_the_kits_run_at_four_rates_in_the_wasm32_build_takes_under_4_minutes   FAILED
+      AC5 #4238.4ef9223c: the kit's report has no row for free_fall at 60 Hz; a row of it reads (the same free_fall row
+      as AC3's above, from node scripts/physics-wasm32.mjs)
+
+What each result means:
+
+- Every test fails for its criterion's reason, none for a compile error or the environment. The base ignores a call's
+  `rates` field and answers the plain kit: its rows carry no `rate` (144 fixtures, 576 fixture-and-rate pairs missing),
+  free_fall's answer is ½ g t² = 4.905 m within 1%, the four-rate fixtures hold no ccd/bounce_min, and Run::new knows
+  none of the four planted names.
+- The two criterion 5 tests built the release runner and the wasm32 module and ran the call on each (both builds
+  succeeded under --locked in this clone); they stopped at the missing rows, so no time was judged.
+- Not reached on the base, waiting for an implementation: the declared-sentence branch of AC2, the equal-readings and
+  verdict checks of the planted kit, the discrete answers and 2e-5 m readings of AC3, the 10 mm miss, every
+  document.validate warning check, and both timings.
+
+No file of the suite changed after this run; this file was added after it.

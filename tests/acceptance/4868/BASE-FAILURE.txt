@@ -1,0 +1,69 @@
+#4868's acceptance tests, run once at the base a146ff74e (origin/main), on this Mac, through scripts/throttle.mjs test
+--wait 60, with CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 and the worktree's own CARGO_TARGET_DIR.
+
+== AC1: cargo test --locked --no-fail-fast -p deep-canvas-scene3d --test acceptance_4868_compiles
+The build fails: the counter the tests read doesn't exist at the base. It is the only error.
+
+error[E0432]: unresolved import `deep_canvas_motion::program::compiled`
+ --> crates/deep-canvas-scene3d/../../tests/acceptance/4868/compiles.rs:3:5
+  |
+3 | use deep_canvas_motion::program::compiled;
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^--------
+  |                                  |
+  |                                  no `compiled` in `program`
+
+error: could not compile `deep-canvas-scene3d` (test "acceptance_4868_compiles") due to 1 previous error
+
+The placement assertions ([3, 1, 0] at 0.5 s, [7, 2, 0] at 1 s) were not run at the base: a run with a stand-in
+counter was stopped unfinished past the time budget. INCONCLUSIVE until the implementation's run.
+
+== AC2: cargo test --locked --no-fail-fast -p deep-canvas-motion --test acceptance_4868_chained
+It builds (5 minutes 1 second), and the base fails the named case and the property: the driver loop range-checks a
+driver before a later driver by ID is pushed, so a slot that later driver writes reads as its unwritten base.
+
+running 3 tests
+test ac2_f1360d34_a_driver_reading_a_slot_a_later_driver_writes_is_held_to_its_range ... FAILED
+test ac2_f1360d34_the_property_finds_a_bound_that_reads_a_chained_slot_as_unwritten ... ok
+test ac2_f1360d34_every_chained_driver_compile_takes_stays_inside_its_range_and_its_bound ... FAILED
+
+---- ac2_f1360d34_a_driver_reading_a_slot_a_later_driver_writes_is_held_to_its_range stdout ----
+panicked at crates/deep-canvas-motion/../../tests/acceptance/4868/chained.rs:152:9:
+AC2 #4868.f1360d34: driver a_reads is 1.5 at 105840000 flicks, outside its range (0.0, 1.0), and compile took it: {"transport":{"span":"1s"},"items":{"a":{"id":"a","kind":"rect@1","params":{"box":[0,0,4,4]},"at":{"pos":[0,0,0]}},"b":{"id":"b","kind":"rect@1","params":{"box":[0,0,4,4]},"at":{"pos":[0,0,0]}}},"drivers":{"a_reads":{"target":"items/a/at/pos/0","expr":"x","vars":{"x":"items/a/at/pos/1"},"range":[0.0,1.0]},"b_writes":{"target":"items/a/at/pos/1","expr":"t * 10","vars":{"t":"time"}}}}
+
+---- ac2_f1360d34_every_chained_driver_compile_takes_stays_inside_its_range_and_its_bound stdout ----
+panicked at crates/deep-canvas-motion/../../tests/acceptance/4868/chained.rs:165:30:
+AC2 #4868.f1360d34: driver d2 is 1.5 at 35280000 flicks, outside its range (0.0, 1.0), and compile took it: {"transport":{"span":"1s"},"items":{"a":{"id":"a","kind":"rect@1","params":{"box":[0,0,4,4]},"at":{"pos":[0,0,0]}},"b":{"id":"b","kind":"rect@1","params":{"box":[0,0,4,4]},"at":{"pos":[0,0,0]}}},"drivers":{"d5":{"target":"items/a/at/pos/2","expr":"t * -10","vars":{"t":"time"}},"d2":{"target":"items/b/at/pos/0","expr":"x * -3 + 0","vars":{"x":"items/a/at/pos/2"},"range":[0.0,1.0]},"d0":{"target":"items/b/at/pos/1","expr":"x * -1 + 0","vars":{"x":"items/b/at/pos/0"},"range":[-30.0,30.0]}}}
+
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+== AC3: cargo test --locked --no-fail-fast -p deep-gpu-layer --test acceptance_4868_warmed
+It builds (24 minutes 2 seconds from a cold target folder), and the stages and press tests fail: the base's applied
+writes neither a stage's set nor a press's value, so the change draws the default stage with the press up. The choice
+reference passes, as does warm.rs's own unit test, which the #[path] include compiles in.
+
+running 5 tests
+test warm::tests::controls_and_variants_apply_and_reach_every_state ... ok
+test ac3_2e525ddc_every_option_a_choice_control_changes_to_is_a_warmed_document_that_shows_the_option ... ok
+test ac3_2e525ddc_a_press_control_held_down_and_let_up_is_a_warmed_document_that_shows_its_value ... FAILED
+test ac3_2e525ddc_every_stage_a_stages_control_changes_to_is_a_warmed_document_that_shows_the_stage ... FAILED
+test ac3_2e525ddc_a_stage_and_a_press_changed_together_are_a_warmed_document ... FAILED
+
+---- ac3_2e525ddc_a_press_control_held_down_and_let_up_is_a_warmed_document_that_shows_its_value stdout ----
+panicked at crates/deep-gpu-layer/../../tests/acceptance/4868/warmed.rs:50:5:
+assertion `left == right` failed: AC3 #4868.2e525ddc: the change to {"go": Number(1)} draws the ball where it sets it
+  left: [0.0, 10.0, 0.0]
+ right: [1.0, 10.0, 0.0]
+
+---- ac3_2e525ddc_every_stage_a_stages_control_changes_to_is_a_warmed_document_that_shows_the_stage stdout ----
+panicked at crates/deep-gpu-layer/../../tests/acceptance/4868/warmed.rs:50:5:
+assertion `left == right` failed: AC3 #4868.2e525ddc: the change to {"steps": String("b")} draws the ball where it sets it
+  left: [0.0, 10.0, 0.0]
+ right: [0.0, 50.0, 0.0]
+
+---- ac3_2e525ddc_a_stage_and_a_press_changed_together_are_a_warmed_document stdout ----
+panicked at crates/deep-gpu-layer/../../tests/acceptance/4868/warmed.rs:50:5:
+assertion `left == right` failed: AC3 #4868.2e525ddc: the change to {"far": String("deep"), "go": Number(1), "steps": String("c")} draws the ball where it sets it
+  left: [0.0, 10.0, -6.0]
+ right: [1.0, 70.0, -6.0]
+
+test result: FAILED. 2 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

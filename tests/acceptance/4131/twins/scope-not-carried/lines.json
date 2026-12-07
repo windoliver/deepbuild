@@ -1,0 +1,16 @@
+{
+  "crates/deep-canvas-marks/src/modules/runs.rs": [
+    {
+      "find": [
+        "pub(super) fn scoped(spec: deep_text::Spec<'_>, scope: u64) -> deep_text::Spec<'_> {",
+        "    deep_text::Spec { scope, ..spec }",
+        "}"
+      ],
+      "wrong": [
+        "pub(super) fn scoped(spec: deep_text::Spec<'_>, _scope: u64) -> deep_text::Spec<'_> {",
+        "    spec",
+        "}"
+      ]
+    }
+  ]
+}
