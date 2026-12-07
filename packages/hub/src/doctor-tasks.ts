@@ -16,6 +16,7 @@ import { refuse } from './wire.js';
 type Obj = Record<string, unknown>;
 const CLI = fileURLToPath(new URL('../../cli/dist/main.js', import.meta.url));
 const WEEK = 7 * 86_400_000;
+const MINUTE = 60_000;
 const PREFIX = 'doctor ';
 
 interface Recipe { name: string; changes: (item: Item, root: string) => Promise<string> | string }
@@ -67,6 +68,8 @@ export class DoctorTasks {
   private readonly stopInputsWatch = new FileWatch(() => { this.stopInputsChanged = true; });
   private stopInputsWatched = false;
   private lastReadings: string | undefined;
+  private readAt = -Infinity;
+  private closed = false;
   constructor(private readonly d: DoctorPort) {}
 
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -76,6 +79,7 @@ export class DoctorTasks {
   }
 
   private async read(): Promise<Item[]> {
+    this.readAt = this.d.now();
     const items = [...(await doctorItems(process.env, { prompt: false, cwd: process.cwd() })), ...(await telemetryDoctor(process.env))];
     this.items = this.d.plant === 'second-item-list' ? items.filter((i) => i.item !== 'claude.statusline') : items;
     return this.items;
@@ -103,7 +107,7 @@ export class DoctorTasks {
       const asks = (await this.d.raw(`SELECT COUNT(*) AS n FROM asks WHERE status IN ('open', 'later')`)) as { n: number }[];
       const others = Number(asks[0]?.n ?? 0) - (open.has('app.notifications') ? 1 : 0);
       const readings = JSON.stringify([low(this.d.root), this.d.hubReadings(), others]);
-      if (!this.stopInputsChanged && this.stopInputsWatched && !open.size && readings === this.lastReadings) return;
+      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && !open.size && readings === this.lastReadings)) return;
       this.stopInputsChanged = false;
       this.lastReadings = readings;
       const inputs = stopInputs(process.env, process.cwd());
@@ -143,7 +147,17 @@ export class DoctorTasks {
     return [process.execPath, ...(at ? [join(at[1]!, 'opt', at[2]!, 'bin', 'node')] : []), ...dirs.map((dir) => join(dir, 'node'))].find((p) => existsSync(p));
   }
 
+  shown(): Item[] {
+    if (!this.closed && this.d.now() - this.readAt >= MINUTE) void this.serial(() => this.read()).catch(() => undefined);
+    return this.items;
+  }
+
+  stopInputsMayHaveChanged(): void {
+    this.stopInputsChanged = true;
+  }
+
   close(): void {
+    this.closed = true;
     this.stopInputsWatch.close();
   }
 

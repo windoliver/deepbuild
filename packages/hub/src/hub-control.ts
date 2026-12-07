@@ -519,7 +519,7 @@ export class HubControl {
   async notifierGone(): Promise<void> { return this.readings.notifierGone(); }
 
   async health(role: string): Promise<Obj> {
-    const health = { ...(await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined)), doctor: this.doctor().items };
+    const health = { ...(await this.readings.health(role.startsWith('person:') ? this.options.state().seenBy(role) : undefined)), doctor: this.doctor().shown() };
     const held = this.drain.read();
     return held ? { ...health, drain: drainHealth(drainFor(held, role)) } : health;
   }
@@ -537,6 +537,7 @@ export class HubControl {
   }
   doctorTick(): Promise<void> { return this.doctor().tick(); }
   doctorClose(): void { this.doctorTasks?.close(); }
+  doctorStale(): void { this.doctorTasks?.stopInputsMayHaveChanged(); }
 
   async forgeRepos(): Promise<string[]> { return this.readings.forgeRepos(); }
 
