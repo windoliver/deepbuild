@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-physics with cargo into this checkout's target/ and copies it out, ac1 to ac5 the debug build as shipped and ac6 the release build and the merge base's release build in its own checkout and CARGO_TARGET_DIR; ac6-budgets.test.ts times audits", "timed": ["ac6-budgets.test.ts"] }
