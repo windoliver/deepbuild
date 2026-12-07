@@ -317,7 +317,7 @@ fn fixture(r: &mut deep_canvas::registry::Registrar, mut found: Value) {
     r.fixture("match", found, None).sidecar(json!({
         "checks": [{"kind": "document.validate"}],
         "oracles": ["analytic"],
-        "codes": [],
+        "codes": ["unknown_kind"],
     }));
 }
 

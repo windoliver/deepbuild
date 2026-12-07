@@ -688,7 +688,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     ribbon["items"]["ribbon"] = json!({"id": "ribbon", "kind": "mesh.ribbon@1", "name": "Ribbon", "order": "a6",
         "parent": "pour", "params": {"from": "block", "to": "drum", "value": 1, "scale": 0.05}});
     r.fixture("ribbon", ribbon, None)
-        .sidecar(json!({"codes": []}));
+        .sidecar(json!({"codes": ["unknown_kind"]}));
     // #2013: a ball told to rest on a shelf it doesn't stand over, which raises `no_support`.
     r.fixture("rest-no-support", unsupported(), None)
         .planted()

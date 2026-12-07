@@ -209,7 +209,7 @@ fn register(
     r.fixture("flows", flows, None).sidecar(json!({
         "checks": [{"kind": "document.validate"}],
         "oracles": ["analytic"],
-        "codes": [],
+        "codes": ["unknown_kind"],
     }));
     // #399: a parent's two children tie in their rank, listed out of ID order, so only a layout
     // that breaks the tie by ID places them as the reference does.

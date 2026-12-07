@@ -56,7 +56,7 @@ pub(super) fn register(r: &mut Registrar) {
         .sidecar(json!({
             "checks": [{"kind": "document.validate"}],
             "oracles": ["analytic"],
-            "codes": [],
+            "codes": ["unknown_kind"],
         }));
 }
 
