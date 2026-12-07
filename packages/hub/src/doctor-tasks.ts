@@ -104,20 +104,29 @@ export class DoctorTasks {
   tick(): Promise<void> {
     if (real(this.d.root) !== real(installedRoot())) return Promise.resolve();
     return this.serial(async () => {
-      const open = await this.open();
-      const asks = (await this.d.raw(`SELECT COUNT(*) AS n FROM asks WHERE status IN ('open', 'later')`)) as { n: number }[];
-      const others = Number(asks[0]?.n ?? 0) - (open.has('app.notifications') ? 1 : 0);
-      const readings = JSON.stringify([low(this.d.root), this.d.notifications(), others]);
-      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && !open.size && readings === this.lastReadings)) return;
+      let state = await this.state();
+      if (this.closed || (!this.stopInputsChanged && this.stopInputsWatched && !state.open.size && state.readings === this.lastReadings)) return;
       this.stopInputsChanged = false;
-      this.lastReadings = readings;
       const inputs = stopInputs(process.env, process.cwd());
       this.stopInputsWatched = this.stopInputsWatch.set(inputs.read, inputs.run);
       const items = await stopItems(process.env, process.cwd(), this.d.notifications());
-      const raised = new Set(open.keys());
-      for (const i of items) if (this.stops(i, others) && !raised.has(i.item)) { raised.add(i.item); await this.raiseFor(i); }
-      for (const [item, task] of open) if (!items.some((i) => i.item === item && this.stops(i, others))) await this.d.cleared(String(task.data.proves), item);
+      for (let pass = 0; pass < 2; pass++) {
+        const { open, others, readings } = state;
+        const raised = new Set(open.keys());
+        for (const i of items) if (this.stops(i, others) && !raised.has(i.item)) { raised.add(i.item); await this.raiseFor(i); }
+        for (const [item, task] of open) if (!items.some((i) => i.item === item && this.stops(i, others))) await this.d.cleared(String(task.data.proves), item);
+        state = await this.state();
+        this.lastReadings = state.readings;
+        if (state.readings === readings) break;
+      }
     });
+  }
+
+  private async state(): Promise<{ open: Map<string, { handle: string; data: Obj }>; others: number; readings: string }> {
+    const open = await this.open();
+    const asks = (await this.d.raw(`SELECT COUNT(*) AS n FROM asks WHERE status IN ('open', 'later')`)) as { n: number }[];
+    const others = Number(asks[0]?.n ?? 0) - (open.has('app.notifications') ? 1 : 0);
+    return { open, others, readings: JSON.stringify([low(this.d.root), this.d.notifications(), others]) };
   }
 
   private async raiseFor(i: Item): Promise<void> {
