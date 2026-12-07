@@ -101,7 +101,7 @@ impl PromptHandle {
         })
         .detach();
         let focus = view.read(cx).focus_handle(cx);
-        window.focus(&focus);
+        window.focus(&focus, cx);
         RenderablePromptHandle { view: view.into() }
     }
 }

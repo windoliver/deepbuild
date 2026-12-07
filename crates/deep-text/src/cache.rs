@@ -10,7 +10,7 @@
 
 use std::cell::Cell;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 
@@ -28,7 +28,7 @@ pub const ENTRIES: usize = 1 << 16;
 /// spans', all here.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ShapeKey {
-    text: Box<str>,
+    text: Text,
     font: u64,
     size: u32,
     /// Weight, tabular figures and line height.
@@ -47,7 +47,7 @@ impl ShapeKey {
     pub(crate) fn of(spec: &Spec<'_>, text: &str, spans: &[Span], rtl: bool) -> ShapeKey {
         let planted = planted();
         ShapeKey {
-            text: text.into(),
+            text: Text::of(text),
             font: if planted == Some(Planted::Fontless) {
                 0
             } else {
@@ -67,7 +67,40 @@ impl ShapeKey {
 
     /// The text that was shaped.
     pub fn text(&self) -> &str {
-        &self.text
+        self.text.as_str()
+    }
+}
+
+const SHORT: usize = 30;
+
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum Text {
+    Short(u8, [u8; SHORT]),
+    Long(Box<str>),
+}
+
+impl Text {
+    fn of(text: &str) -> Text {
+        if text.len() > SHORT {
+            return Text::Long(text.into());
+        }
+        let mut bytes = [0; SHORT];
+        bytes[..text.len()].copy_from_slice(text.as_bytes());
+        Text::Short(text.len() as u8, bytes)
+    }
+
+    fn as_str(&self) -> &str {
+        match self {
+            Text::Short(len, bytes) => std::str::from_utf8(&bytes[..usize::from(*len)])
+                .expect("a short text holds a whole str"),
+            Text::Long(text) => text,
+        }
+    }
+}
+
+impl std::fmt::Debug for Text {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.as_str().fmt(f)
     }
 }
 
@@ -137,7 +170,7 @@ impl Key {
 
     /// The text the run is of.
     pub fn text(&self) -> &str {
-        &self.shape.text
+        self.shape.text()
     }
 
     /// The shape key of the run's text: a one-paragraph text's run was shaped under it.
@@ -171,7 +204,7 @@ const BYTES_PER_DECORATION: usize = 24;
 fn run_bytes(key: &Key, run: &Shaped) -> usize {
     BYTES_PER_KEY
         + BYTES_PER_RUN
-        + key.shape.text.len()
+        + key.shape.text().len()
         + run.shown.len()
         + run.glyphs.len() * BYTES_PER_GLYPH
         + run.decorations.len() * BYTES_PER_DECORATION
@@ -221,9 +254,9 @@ struct Entry<V> {
 
 /// Up to [`ENTRIES`] entries and [`BOUND`] bytes, by their last use.
 struct Lru<K, V> {
-    entries: BTreeMap<Arc<K>, Entry<V>>,
+    entries: HashMap<K, Entry<V>>,
     /// Keys by their last use, the least recent first.
-    order: BTreeMap<u64, Arc<K>>,
+    order: BTreeMap<u64, K>,
     bytes: usize,
     hits: u64,
     misses: u64,
@@ -241,7 +274,7 @@ impl<K, V> Default for Lru<K, V> {
     }
 }
 
-impl<K: Ord, V> Lru<K, V> {
+impl<K: Hash + Eq + Clone, V> Lru<K, V> {
     /// The entry under `key`, marked used at `tick` unless `lru` is off.
     fn get(&mut self, key: &K, tick: u64, lru: bool) -> Option<Arc<V>> {
         let Some(entry) = self.entries.get_mut(key) else {
@@ -278,7 +311,6 @@ impl<K: Ord, V> Lru<K, V> {
                 self.bytes -= e.bytes;
             }
         }
-        let key = Arc::new(key);
         self.order.insert(tick, key.clone());
         self.entries.insert(
             key,
@@ -377,7 +409,9 @@ pub fn runs_of(text: &str) -> Vec<(Arc<Key>, Arc<Shaped>)> {
         .entries
         .iter()
         .filter(|(k, _)| k.text() == text)
-        .map(|(k, e)| (k.clone(), e.value.clone()))
+        .map(|(k, e)| (Arc::new(k.clone()), e.value.clone()))
+        .collect::<BTreeMap<_, _>>()
+        .into_iter()
         .collect()
 }
 
@@ -431,7 +465,7 @@ pub(crate) fn keep(key: ShapeKey, paragraph: Paragraph) -> Arc<Paragraph> {
     if c.off() {
         return Arc::new(paragraph);
     }
-    let bytes = paragraph.bytes(&key.text);
+    let bytes = paragraph.bytes(key.text());
     let (tick, _) = c.next();
     c.shapes.put(key, paragraph, bytes, tick)
 }

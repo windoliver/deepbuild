@@ -130,3 +130,68 @@ fn a_session_keeps_its_node_id_when_a_new_session_is_inserted_above_it() {
     let (six, _) = find(&after, "Session 6");
     assert_ne!(six, eight_before);
 }
+
+struct Terminal;
+
+impl Render for Terminal {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            div()
+                .id("terminal")
+                .role(Role::MultilineTextInput)
+                .aria_label("Terminal")
+                .size_full()
+                .a11y_synthetic_children(|builder| {
+                    let first = builder.synthetic_node_id(0);
+                    let second = builder.synthetic_node_id(1);
+                    for (id, text) in [(first, "ab\n"), (second, "cd")] {
+                        let mut run = accesskit::Node::new(Role::TextRun);
+                        run.set_value(text);
+                        builder.push_child(id, run);
+                    }
+                    let at = accesskit::TextPosition {
+                        node: second,
+                        character_index: 1,
+                    };
+                    builder
+                        .parent_node()
+                        .set_text_selection(accesskit::TextSelection {
+                            anchor: at,
+                            focus: at,
+                        });
+                }),
+        )
+    }
+}
+
+#[test]
+fn an_elements_synthetic_text_runs_are_its_children_and_its_caret_points_into_one() {
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let handle = cx
+        .open_window(WindowOptions::default(), |_, cx| cx.new(|_| Terminal))
+        .expect("a window");
+    cx.draw_window(handle.window_id());
+    let tree = cx
+        .update_window(handle.window_id(), |window, _| {
+            access_tree(window.title(), window.access_nodes(), 2.)
+        })
+        .expect("the window is open");
+
+    let (_, terminal) = find(&tree, "Terminal");
+    let runs: Vec<&str> = terminal
+        .children()
+        .iter()
+        .map(|child| {
+            tree.nodes
+                .iter()
+                .find(|(id, _)| id == child)
+                .and_then(|(_, node)| node.value())
+                .expect("each child is in the tree with its text")
+        })
+        .collect();
+    assert_eq!(runs, ["ab\n", "cd"]);
+    let caret = terminal.text_selection().expect("the caret");
+    assert_eq!(caret.focus.node, terminal.children()[1]);
+    assert_eq!(caret.focus.character_index, 1);
+}

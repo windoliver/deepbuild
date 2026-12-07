@@ -4,26 +4,40 @@
 use std::any::{Any, TypeId};
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use accesskit::Role;
 
 use super::app::App;
 use super::element::{
-    AnyElement, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement,
-    ParentElement, SharedString,
+    AnyElement, AnyView, Element, ElementId, GlobalElementId, InspectorElementId, ParentElement,
+    SharedString,
 };
 use super::events::ClickEvent;
 use super::events::{
     DispatchPhase, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, ScrollWheelEvent,
 };
+use super::executor::Task;
 use super::geometry::{px, Bounds, Corners, Edges, Pixels, Point, Size};
 use super::keys::{Action, KeyContext};
 use super::layout::LayoutId;
 use super::style::{Style, Styled};
 use super::window::{
-    AccessNode, ClickProbe, ContentMask, FocusHandle, Hitbox, HitboxBehavior, PaintQuad, Window,
+    AccessNode, ClickProbe, ContentMask, FocusHandle, Hitbox, HitboxBehavior, PaintQuad,
+    TooltipRequest, Window,
 };
+
+const DEFAULT_TOOLTIP_SHOW_DELAY: Duration = Duration::from_millis(500);
+
+type TooltipBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyView>;
+
+enum ActiveTooltip {
+    WaitingForShow { _task: Task<()> },
+    Visible(TooltipRequest),
+}
+
+type TooltipSlot = Rc<RefCell<Option<ActiveTooltip>>>;
 
 pub type StyleRefinement = Style;
 
@@ -63,11 +77,11 @@ impl ScrollHandle {
         self.0.borrow_mut().offset = clamp_offset(offset, max);
     }
 
-    pub fn max_offset(&self) -> Size<Pixels> {
+    pub fn max_offset(&self) -> Point<Pixels> {
         let s = self.0.borrow();
-        Size {
-            width: (s.content.width - s.bounds.size.width).max(px(0.)),
-            height: (s.content.height - s.bounds.size.height).max(px(0.)),
+        Point {
+            x: (s.content.width - s.bounds.size.width).max(px(0.)),
+            y: (s.content.height - s.bounds.size.height).max(px(0.)),
         }
     }
 
@@ -100,10 +114,10 @@ impl ScrollHandle {
     }
 }
 
-fn clamp_offset(offset: Point<Pixels>, max: Size<Pixels>) -> Point<Pixels> {
+fn clamp_offset(offset: Point<Pixels>, max: Point<Pixels>) -> Point<Pixels> {
     Point {
-        x: offset.x.clamp(-max.width, px(0.)),
-        y: offset.y.clamp(-max.height, px(0.)),
+        x: offset.x.clamp(-max.x, px(0.)),
+        y: offset.y.clamp(-max.y, px(0.)),
     }
 }
 
@@ -136,7 +150,12 @@ pub struct Interactivity {
     debug_selector: Option<String>,
     pub(crate) access: Option<Box<AccessNode>>,
     access_role: Option<Role>,
+    synthetic_children: Option<SyntheticChildren>,
+    tooltip_builder: Option<TooltipBuilder>,
+    tooltip_show_delay: Option<Duration>,
 }
+
+type SyntheticChildren = Box<dyn FnOnce(&mut super::a11y::A11ySubtreeBuilder)>;
 
 struct GroupHovers {
     hitboxes: Vec<(SharedString, Hitbox)>,
@@ -149,6 +168,8 @@ thread_local! {
 pub struct InteractiveState {
     hovered: bool,
     pressed: bool,
+    click_down: bool,
+    tooltip: TooltipSlot,
     scroll: ScrollHandle,
 }
 
@@ -235,13 +256,6 @@ impl ParentElement for Div {
     }
 }
 
-impl IntoElement for Div {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl InteractiveElement for Div {
     fn interactivity(&mut self) -> &mut Interactivity {
         &mut self.interactivity
@@ -253,25 +267,26 @@ impl Div {
         &self,
         id: Option<&GlobalElementId>,
         window: &mut Window,
-    ) -> (bool, bool, ScrollHandle) {
+    ) -> (bool, bool, Option<ScrollHandle>) {
         let Some(id) = id else {
-            return (
-                false,
-                false,
-                self.interactivity.scroll.clone().unwrap_or_default(),
-            );
+            return (false, false, self.interactivity.scroll.clone());
         };
         let tracked = self.interactivity.scroll.clone();
         window.with_element_state::<InteractiveState, _>(id, |state, _| {
             let mut state = state.unwrap_or_else(|| InteractiveState {
                 hovered: false,
                 pressed: false,
+                click_down: false,
+                tooltip: TooltipSlot::default(),
                 scroll: tracked.clone().unwrap_or_default(),
             });
             if let Some(tracked) = tracked {
                 state.scroll = tracked;
             }
-            ((state.hovered, state.pressed, state.scroll.clone()), state)
+            (
+                (state.hovered, state.pressed, Some(state.scroll.clone())),
+                state,
+            )
         })
     }
 
@@ -280,6 +295,8 @@ impl Div {
             let mut state = state.unwrap_or_else(|| InteractiveState {
                 hovered: false,
                 pressed: false,
+                click_down: false,
+                tooltip: TooltipSlot::default(),
                 scroll: ScrollHandle::default(),
             });
             f(&mut state);
@@ -355,6 +372,7 @@ impl Element for Div {
                 .fold(None::<Bounds<Pixels>>, |acc, b| {
                     Some(acc.map_or(b, |a| a.union(&b)))
                 });
+            let scroll = scroll.unwrap_or_default();
             let mut s = scroll.0.borrow_mut();
             s.bounds = bounds;
             s.content = content
@@ -368,12 +386,12 @@ impl Element for Div {
                 .iter()
                 .map(|c| window.layout_bounds(*c))
                 .collect();
-            let max = Size {
-                width: (s.content.width - bounds.size.width).max(px(0.)),
-                height: (s.content.height - bounds.size.height).max(px(0.)),
+            let max = Point {
+                x: (s.content.width - bounds.size.width).max(px(0.)),
+                y: (s.content.height - bounds.size.height).max(px(0.)),
             };
             if std::mem::take(&mut s.to_bottom) {
-                s.offset.y = -max.height;
+                s.offset.y = -max.y;
             }
             if let Some(index) = s.to_item.take() {
                 if let Some(child) = s.children.get(index).copied() {
@@ -420,9 +438,19 @@ impl Element for Div {
         if let Some(group) = &self.interactivity.group {
             GROUPS.with(|g| g.borrow_mut().hitboxes.retain(|(n, _)| n != group));
         }
-        let access = self.access_node(id, bounds, window);
+        let mut access = self.access_node(id, bounds, &style, window);
+        if let (Some(node), Some(write)) = (
+            access.as_mut(),
+            self.interactivity.synthetic_children.take(),
+        ) {
+            let parent = super::access::node_id(node.id.as_deref().unwrap_or_default());
+            let mut builder = super::a11y::A11ySubtreeBuilder::new(parent);
+            write(&mut builder);
+            node.synthetic = Some(Rc::new(builder.finish()));
+        }
         let paint_body = |window: &mut Window, cx: &mut App, me: &mut Div| {
             window.with_opacity(style.opacity, |window| {
+                super::painted::note(id, bounds, window.element_opacity());
                 me.paint_background(&style, bounds, window);
                 if let Some(hitbox) = &hitbox {
                     if let Some(cursor) = style.cursor {
@@ -451,7 +479,13 @@ impl Element for Div {
             if has_dispatch {
                 let context = self.interactivity.key_context.clone();
                 let focus = self.interactivity.focus_handle.as_ref().map(|f| f.id);
+                let tab = (self.interactivity.focus_handle.as_ref())
+                    .filter(|f| f.tab_stop)
+                    .map(|f| f.tab_index);
                 window.with_dispatch_node(context, focus, |window| {
+                    if let Some(index) = tab {
+                        window.set_tab_stop(index);
+                    }
                     self.register_keys(window);
                     paint_body(window, cx, self)
                 })
@@ -464,7 +498,8 @@ impl Element for Div {
             None => body(window, cx),
         }
         if let Some(selector) = &self.interactivity.debug_selector {
-            window.note_debug_bounds(selector.clone(), bounds);
+            let label = (self.interactivity.access.as_ref()).and_then(|node| node.label.clone());
+            window.note_debug_bounds(selector.clone(), bounds, label);
         }
     }
 }
@@ -474,6 +509,7 @@ impl Div {
         &self,
         id: Option<&GlobalElementId>,
         bounds: Bounds<Pixels>,
+        style: &Style,
         window: &Window,
     ) -> Option<AccessNode> {
         let role = self.interactivity.access_role?;
@@ -486,18 +522,20 @@ impl Div {
             .unwrap_or_default();
         node.role = Some(role);
         node.bounds = bounds;
+        let shown = bounds
+            .intersect(&window.content_mask().bounds)
+            .intersect(&Bounds::new(Point::default(), window.viewport_size()));
+        node.visible = style.opacity.unwrap_or(1.) > 0.
+            && shown.size.width > px(0.)
+            && shown.size.height > px(0.);
+        node.path = id.cloned();
         if let Some(f) = &self.interactivity.focus_handle {
             node.focusable = true;
             node.focused = f.is_focused(window);
             node.focus = Some(f.id);
         }
         if node.id.is_none() {
-            node.id = id.map(|g| {
-                g.0.iter()
-                    .map(ToString::to_string)
-                    .collect::<Vec<_>>()
-                    .join("/")
-            });
+            node.id = id.map(|g| window.access_id(g));
         }
         Some(node)
     }
@@ -512,7 +550,7 @@ impl Div {
             window.paint_quad(PaintQuad {
                 bounds,
                 corner_radii: radii,
-                background: bg.color(),
+                background: bg,
                 ..PaintQuad::default()
             });
         }
@@ -538,7 +576,7 @@ impl Div {
         window.paint_quad(PaintQuad {
             bounds,
             corner_radii: radii(style, rem),
-            background: super::color::transparent_black(),
+            background: super::color::transparent_black().into(),
             border_widths: widths,
             border_color: color,
         });
@@ -655,11 +693,16 @@ impl Div {
                         on_hover(&now, window, cx);
                     }
                     match view {
+                        Some(_) if super::planted("hover-invalidates-root") => window.refresh(),
                         Some(view) => cx.notify(view),
                         None => window.refresh(),
                     }
                 }
             });
+        }
+        if let Some(build) = i.tooltip_builder.clone() {
+            let delay = i.tooltip_show_delay.unwrap_or(DEFAULT_TOOLTIP_SHOW_DELAY);
+            register_tooltip(&id, hitbox, build, delay, window);
         }
         if i.active_style.is_some() || !i.click.is_empty() {
             let hb = hitbox.clone();
@@ -699,12 +742,28 @@ impl Div {
             });
         }
         if !i.click.is_empty() {
+            let hb = hitbox.clone();
+            let down_id = id.clone();
+            window.on_mouse_event::<MouseDownEvent>(move |e, p, window, _| {
+                if p == DispatchPhase::Capture {
+                    let down = e.button == MouseButton::Left && hb.is_hovered(window);
+                    Div::set_state(&down_id, window, |s| s.click_down = down);
+                }
+            });
             let (hb, listeners) = (hitbox.clone(), i.click.clone());
+            let click_id = id.clone();
             window.on_mouse_event::<ClickProbe>(move |_, p, window, cx| {
                 if p != DispatchPhase::Bubble {
                     return;
                 }
-                let Some(click) = window.click_for(&hb).cloned() else {
+                let mut down = false;
+                Div::set_state(&click_id, window, |s| {
+                    down = std::mem::take(&mut s.click_down)
+                });
+                if !down || !hb.is_hovered(window) {
+                    return;
+                }
+                let Some(click) = window.pending_click().cloned() else {
                     return;
                 };
                 for l in &listeners {
@@ -873,7 +932,7 @@ pub trait InteractiveElement: Sized {
         self
     }
 
-    fn on_scroll_wheel(
+    fn on_scroll(
         mut self,
         listener: impl Fn(&ScrollWheelEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
@@ -975,6 +1034,19 @@ pub trait StatefulInteractiveElement: InteractiveElement {
         self
     }
 
+    fn tooltip(
+        mut self,
+        build_tooltip: impl Fn(&mut Window, &mut App) -> AnyView + 'static,
+    ) -> Self {
+        self.interactivity().tooltip_builder = Some(Rc::new(build_tooltip));
+        self
+    }
+
+    fn tooltip_show_delay(mut self, delay: Duration) -> Self {
+        self.interactivity().tooltip_show_delay = Some(delay);
+        self
+    }
+
     fn overflow_scroll(mut self) -> Self {
         let s = &mut self.interactivity().base_style;
         s.overflow.x = Some(super::style::Overflow::Scroll);
@@ -1014,6 +1086,14 @@ pub trait StatefulInteractiveElement: InteractiveElement {
 
     fn role(mut self, role: Role) -> Self {
         self.interactivity().access_role = Some(role);
+        self
+    }
+
+    fn a11y_synthetic_children(
+        mut self,
+        f: impl FnOnce(&mut super::a11y::A11ySubtreeBuilder) + 'static,
+    ) -> Self {
+        self.interactivity().synthetic_children = Some(Box::new(f));
         self
     }
 
@@ -1103,13 +1183,6 @@ impl<E: ParentElement> ParentElement for Stateful<E> {
     }
 }
 
-impl<E: Element> IntoElement for Stateful<E> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl<E: Element> Element for Stateful<E> {
     type RequestLayoutState = E::RequestLayoutState;
     type PrepaintState = E::PrepaintState;
@@ -1154,4 +1227,66 @@ impl<E: Element> Element for Stateful<E> {
         self.element
             .paint(id, inspector, bounds, layout, prepaint, window, cx)
     }
+}
+
+fn register_tooltip(
+    id: &GlobalElementId,
+    hitbox: &Hitbox,
+    build: TooltipBuilder,
+    delay: Duration,
+    window: &mut Window,
+) {
+    let mut slot = TooltipSlot::default();
+    Div::set_state(id, window, |s| slot = s.tooltip.clone());
+    if let Some(ActiveTooltip::Visible(request)) = slot.borrow().as_ref() {
+        window.request_tooltip(request.clone());
+    }
+    let (hb, moved) = (hitbox.clone(), slot.clone());
+    window.on_mouse_event::<MouseMoveEvent>(move |_, phase, window, cx| {
+        let hovered = hb.is_hovered(window);
+        let waiting = match moved.borrow().as_ref() {
+            None => None,
+            Some(ActiveTooltip::WaitingForShow { .. }) => Some(false),
+            Some(ActiveTooltip::Visible(_)) => Some(true),
+        };
+        match waiting {
+            None if hovered && phase == DispatchPhase::Bubble => {
+                let weak = Rc::downgrade(&moved);
+                let handle = window.window_handle();
+                let build = build.clone();
+                let task = cx.spawn(async move |cx| {
+                    cx.background_executor().timer(delay).await;
+                    let Some(slot) = weak.upgrade() else {
+                        return;
+                    };
+                    let _ = cx.update_window(handle, |_, window, cx| {
+                        let view = build(window, cx);
+                        let mouse_position = window.mouse_position();
+                        *slot.borrow_mut() = Some(ActiveTooltip::Visible(TooltipRequest {
+                            view,
+                            mouse_position,
+                        }));
+                        window.refresh();
+                    });
+                });
+                *moved.borrow_mut() = Some(ActiveTooltip::WaitingForShow { _task: task });
+            }
+            Some(false) if !hovered => {
+                moved.borrow_mut().take();
+            }
+            Some(true) if !hovered && phase == DispatchPhase::Capture => {
+                moved.borrow_mut().take();
+                window.refresh();
+            }
+            _ => {}
+        }
+    });
+    let pressed = slot;
+    window.on_mouse_event::<MouseDownEvent>(move |_, phase, window, _| {
+        if phase == DispatchPhase::Capture
+            && matches!(pressed.borrow_mut().take(), Some(ActiveTooltip::Visible(_)))
+        {
+            window.refresh();
+        }
+    });
 }

@@ -1132,7 +1132,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         // #1484 AC1's planted shaper, for this line alone.
         let ignores_opsz =
             input.get("planted").and_then(Value::as_str) == Some("shaper_ignores_opsz");
-        deep_text_gpui::plant_ignores_opsz(ignores_opsz);
+        deep_shell::ui::label::plant_ignores_opsz(ignores_opsz);
         let font_plant = input.get("planted").and_then(Value::as_str);
         let system_fallback = font_plant == Some("font_system_fallback");
         deep_fonts::plant_system_fallback(system_fallback);
@@ -1155,7 +1155,7 @@ fn parse(command: &str, input: &Map<String, Value>) -> Option<Answer> {
         request.vectors = vectors;
         let mut answer = refused_by_check(&checked).unwrap_or_else(|| raster::answer(request));
         deep_text::vertical::plant(deep_text::vertical::Planted::default());
-        deep_text_gpui::plant_ignores_opsz(false);
+        deep_shell::ui::label::plant_ignores_opsz(false);
         deep_text::fonts::plant(deep_text::fonts::Planted::default());
         deep_fonts::plant_system_fallback(false);
         if let Some(file) = deep_text::fonts::take_refused().first() {
@@ -1444,6 +1444,8 @@ pub mod layer;
 mod live;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::mesh_path;
 mod neon;
 mod place;
 mod raster;

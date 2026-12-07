@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::address::{Address, Place};
 use crate::views::{self, Kind, Regions, Shipped, Slot};
@@ -163,7 +163,7 @@ pub fn found(handle: &str, line: &str, cx: &mut App) {
         .insert(handle.to_owned(), line.to_owned());
 }
 
-type Label = gpui_kit::base::ObservedElement<Stateful<Div>>;
+type Label = deep_shell::ui::ObservedElement<Stateful<Div>>;
 
 pub(crate) fn at_labels(
     claim: Option<Label>,
@@ -715,7 +715,7 @@ pub fn pop_out(address: Address, kind: Kind, cx: &mut App) {
         )),
         ..Default::default()
     };
-    let opened = gpui_kit::open_window(options, cx, move |window, cx| {
+    let opened = deep_shell::ui::open_window(options, cx, move |window, cx| {
         window.on_window_should_close(cx, |_, cx| {
             selection(cx).popped = None;
             cx.refresh_windows();

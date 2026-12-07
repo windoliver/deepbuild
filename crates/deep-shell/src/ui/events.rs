@@ -82,9 +82,15 @@ pub struct KeyUpEvent {
     pub keystroke: Keystroke,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Capslock {
+    pub on: bool,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ModifiersChangedEvent {
     pub modifiers: Modifiers,
+    pub capslock: Capslock,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -125,12 +131,14 @@ pub struct MouseExitEvent {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct ScrollWheelEvent {
+pub struct ScrollEvent {
     pub position: Point<Pixels>,
     pub delta: ScrollDelta,
     pub modifiers: Modifiers,
     pub touch_phase: TouchPhase,
 }
+
+pub type ScrollWheelEvent = ScrollEvent;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum FileDropEvent {
@@ -215,7 +223,7 @@ pub enum PlatformInput {
     MouseUp(MouseUpEvent),
     MouseMove(MouseMoveEvent),
     MouseExited(MouseExitEvent),
-    ScrollWheel(ScrollWheelEvent),
+    ScrollWheel(ScrollEvent),
     FileDrop(FileDropEvent),
 }
 
@@ -261,6 +269,6 @@ into_input!(
     MouseUpEvent => MouseUp,
     MouseMoveEvent => MouseMove,
     MouseExitEvent => MouseExited,
-    ScrollWheelEvent => ScrollWheel,
+    ScrollEvent => ScrollWheel,
     FileDropEvent => FileDrop
 );

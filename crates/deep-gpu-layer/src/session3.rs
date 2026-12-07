@@ -911,7 +911,8 @@ pub fn draw_on(
     on.worker
         .run(move |state| -> Result<Drawn, String> {
             let s = state.scene3d.as_mut().ok_or("no session")?;
-            let same = |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
+            let same =
+                |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
             {

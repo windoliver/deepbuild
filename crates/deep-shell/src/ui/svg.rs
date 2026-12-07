@@ -6,11 +6,12 @@ use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-use resvg::{tiny_skia, usvg};
+use tiny_skia::{FillRule, Mask, Paint, Pixmap, Transform};
+use usvg::{Group, Node};
 
 use super::app::App;
 use super::color::Hsla;
-use super::element::{Element, ElementId, GlobalElementId, InspectorElementId, IntoElement};
+use super::element::{Element, ElementId, GlobalElementId, InspectorElementId};
 use super::geometry::{Bounds, Corners, Pixels};
 use super::layout::LayoutId;
 use super::scene::{ImageFrame, RenderImage};
@@ -61,13 +62,6 @@ impl Svg {
 
     pub fn with_transformation(mut self, transformation: Transformation) -> Self {
         self.transformation = transformation;
-        self
-    }
-}
-
-impl IntoElement for Svg {
-    type Element = Self;
-    fn into_element(self) -> Self {
         self
     }
 }
@@ -130,7 +124,8 @@ impl Element for Svg {
         };
         let raster = RASTERS.with(|rasters| rasters.borrow_mut().get(key, data, color));
         if let Some(image) = raster {
-            window.paint_image(bounds, Corners::default(), image, false);
+            super::glyph_tiles::note_svg(image.id, *hash, key.size);
+            let _ = window.paint_image(bounds, bounds, Corners::default(), image, 0, false);
         }
     }
 }
@@ -184,14 +179,12 @@ fn rasterize(
     rotate: f32,
 ) -> Option<RenderImage> {
     let tree = usvg::Tree::from_data(data, &usvg::Options::default()).ok()?;
-    let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
+    let mut pixmap = Pixmap::new(width, height)?;
     let drawn = tree.size();
-    let transform = tiny_skia::Transform::from_scale(
-        width as f32 / drawn.width(),
-        height as f32 / drawn.height(),
-    )
-    .post_rotate_at(rotate.to_degrees(), width as f32 / 2., height as f32 / 2.);
-    resvg::render(&tree, transform, &mut pixmap.as_mut());
+    let transform =
+        Transform::from_scale(width as f32 / drawn.width(), height as f32 / drawn.height())
+            .post_rotate_at(rotate.to_degrees(), width as f32 / 2., height as f32 / 2.);
+    draw_group(tree.root(), transform, 1., false, &mut pixmap);
     let tint = color.to_rgb();
     let [b, g, r] = [tint.b, tint.g, tint.r].map(|c| (c.clamp(0., 1.) * 255.).round() as u8);
     let bgra = pixmap
@@ -209,4 +202,81 @@ fn rasterize(
         })
         .collect();
     Some(RenderImage::new([ImageFrame::new(width, height, bgra)]))
+}
+
+fn draw_group(
+    group: &Group,
+    transform: Transform,
+    opacity: f32,
+    colored: bool,
+    pixmap: &mut Pixmap,
+) {
+    let opacity = opacity * group.opacity().get();
+    if let Some(mask) = group.mask() {
+        let (Some(mut layer), Some(mut content)) = (
+            Pixmap::new(pixmap.width(), pixmap.height()),
+            Pixmap::new(pixmap.width(), pixmap.height()),
+        ) else {
+            return;
+        };
+        draw_children(group, transform, opacity, colored, &mut layer);
+        draw_group(mask.root(), transform, 1., true, &mut content);
+        let kind = match mask.kind() {
+            usvg::MaskType::Luminance => tiny_skia::MaskType::Luminance,
+            usvg::MaskType::Alpha => tiny_skia::MaskType::Alpha,
+        };
+        layer.apply_mask(&Mask::from_pixmap(content.as_ref(), kind));
+        pixmap.draw_pixmap(
+            0,
+            0,
+            layer.as_ref(),
+            &tiny_skia::PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
+        return;
+    }
+    draw_children(group, transform, opacity, colored, pixmap);
+}
+
+fn draw_children(
+    group: &Group,
+    transform: Transform,
+    opacity: f32,
+    colored: bool,
+    pixmap: &mut Pixmap,
+) {
+    let ink = |paint: &usvg::Paint| match paint {
+        usvg::Paint::Color(c) if colored => [c.red, c.green, c.blue],
+        _ => [0; 3],
+    };
+    for node in group.children() {
+        match node {
+            Node::Group(group) => draw_group(group, transform, opacity, colored, pixmap),
+            Node::Path(path) if path.is_visible() => {
+                let at = transform.pre_concat(path.abs_transform());
+                let mut paint = Paint::default();
+                if let Some(fill) = path.fill() {
+                    let [r, g, b] = ink(fill.paint());
+                    paint.set_color_rgba8(r, g, b, alpha(opacity * fill.opacity().get()));
+                    let rule = match fill.rule() {
+                        usvg::FillRule::NonZero => FillRule::Winding,
+                        usvg::FillRule::EvenOdd => FillRule::EvenOdd,
+                    };
+                    pixmap.fill_path(path.data(), &paint, rule, at, None::<&Mask>);
+                }
+                if let Some(stroke) = path.stroke() {
+                    let [r, g, b] = ink(stroke.paint());
+                    paint.set_color_rgba8(r, g, b, alpha(opacity * stroke.opacity().get()));
+                    pixmap.stroke_path(path.data(), &paint, &stroke.to_tiny_skia(), at, None);
+                }
+            }
+            Node::Text(text) => draw_group(text.flattened(), transform, opacity, colored, pixmap),
+            Node::Path(_) | Node::Image(_) => {}
+        }
+    }
+}
+
+fn alpha(opacity: f32) -> u8 {
+    (opacity.clamp(0., 1.) * 255.).round() as u8
 }

@@ -52,6 +52,18 @@ impl WindowObservers {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowVisibility {
+    Visible,
+    Hidden,
+}
+
+impl WindowVisibility {
+    pub fn is_visible(self) -> bool {
+        self == WindowVisibility::Visible
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum WindowAppearance {
     #[default]
@@ -62,6 +74,14 @@ pub enum WindowAppearance {
 }
 
 impl Window {
+    pub fn visibility(&self) -> WindowVisibility {
+        if self.is_visible() {
+            WindowVisibility::Visible
+        } else {
+            WindowVisibility::Hidden
+        }
+    }
+
     pub fn appearance(&self) -> WindowAppearance {
         self.appearance
     }
@@ -93,6 +113,47 @@ impl Window {
 }
 
 impl<T: 'static> Context<'_, T> {
+    pub fn observe_window_activation(
+        &self,
+        window: &mut Window,
+        mut callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
+    ) -> Subscription {
+        let view = self.weak_entity();
+        window
+            .activation_observers
+            .insert(Box::new(move |window, cx| {
+                view.update(cx, |view, cx| callback(view, window, cx))
+                    .is_ok()
+            }))
+    }
+
+    pub fn observe_window_visibility(
+        &self,
+        window: &mut Window,
+        mut callback: impl FnMut(&mut T, WindowVisibility, &mut Window, &mut Context<T>) + 'static,
+    ) -> Subscription {
+        let view = self.weak_entity();
+        window
+            .visibility_observers
+            .insert(Box::new(move |window, cx| {
+                let visibility = window.visibility();
+                view.update(cx, |view, cx| callback(view, visibility, window, cx))
+                    .is_ok()
+            }))
+    }
+
+    pub fn observe_window_display(
+        &self,
+        window: &mut Window,
+        mut callback: impl FnMut(&mut T, &mut Window, &mut Context<T>) + 'static,
+    ) -> Subscription {
+        let view = self.weak_entity();
+        window.display_observers.insert(Box::new(move |window, cx| {
+            view.update(cx, |view, cx| callback(view, window, cx))
+                .is_ok()
+        }))
+    }
+
     pub fn observe_window_bounds(
         &self,
         window: &mut Window,
@@ -101,7 +162,7 @@ impl<T: 'static> Context<'_, T> {
         let view = self.weak_entity();
         window.bounds_observers.insert(Box::new(move |window, cx| {
             view.update(cx, |view, cx| callback(view, window, cx))
-                .is_some()
+                .is_ok()
         }))
     }
 }

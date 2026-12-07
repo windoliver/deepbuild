@@ -9,13 +9,12 @@ use deep_text::unicode::grapheme_starts;
 use deep_text::Shaped;
 
 use super::app::App;
-use super::element::{
-    Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, SharedString,
-};
+use super::element::{Element, ElementId, GlobalElementId, InspectorElementId, SharedString};
 use super::geometry::{point, px, Bounds, Pixels, Point, Size};
 use super::layout::{AvailableSpace, LayoutId};
 use super::style::{Style, TextStyle};
-use super::window::{TextRun, Window};
+use super::text_system::TextBlock;
+use super::window::Window;
 
 pub struct StyledText {
     text: SharedString,
@@ -71,7 +70,7 @@ impl TextLayout {
         let laid = laid
             .as_mut()
             .expect("text is shaped after its layout is asked for");
-        let shaped = window.text.shape(&TextRun {
+        let shaped = window.text.shape(&TextBlock {
             text,
             style: &laid.style,
             width,
@@ -235,18 +234,12 @@ impl Element for StyledText {
     ) {
         let drawn = self.layout.0.borrow().as_ref().and_then(|l| {
             let lines = l.shaped.as_ref()?;
-            Some((lines.shaped.clone(), l.style.color()))
+            Some((lines.shaped.clone(), l.style.clone()))
         });
-        let Some((shaped, color)) = drawn else {
+        let Some((shaped, style)) = drawn else {
             return;
         };
-        window.paint_text(&shaped, bounds.origin, color);
-    }
-}
-
-impl IntoElement for StyledText {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
+        super::glyph_tiles::note(window, &shaped, bounds.origin, &style);
+        window.paint_text(&shaped, bounds.origin, style.color());
     }
 }

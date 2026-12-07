@@ -51,12 +51,14 @@ pub type Measure = Box<
 
 pub struct LayoutEngine {
     tree: TaffyTree<Measure>,
+    children: Vec<NodeId>,
 }
 
 impl Default for LayoutEngine {
     fn default() -> Self {
         LayoutEngine {
             tree: TaffyTree::new(),
+            children: Vec::new(),
         }
     }
 }
@@ -75,12 +77,13 @@ impl LayoutEngine {
         style: taffy::Style,
         children: impl IntoIterator<Item = LayoutId>,
     ) -> LayoutId {
-        let children: Vec<NodeId> = children.into_iter().map(|c| c.0).collect();
+        self.children.clear();
+        self.children.extend(children.into_iter().map(|c| c.0));
         LayoutId(
-            if children.is_empty() {
+            if self.children.is_empty() {
                 self.tree.new_leaf(style)
             } else {
-                self.tree.new_with_children(style, &children)
+                self.tree.new_with_children(style, &self.children)
             }
             .expect("taffy adds a node"),
         )

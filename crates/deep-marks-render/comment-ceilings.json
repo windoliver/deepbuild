@@ -21,7 +21,7 @@
   "crates/deep-marks-render/src/raster/glyphs.rs": 9,
   "crates/deep-marks-render/src/raster/path_answer.rs": 15,
   "crates/deep-marks-render/src/status.rs": 25,
-  "crates/deep-marks-render/src/video.rs": 43,
+  "crates/deep-marks-render/src/video.rs": 34,
   "crates/deep-marks-render/tests/common/mod.rs": 3,
   "crates/deep-marks-render/tests/live_unbacked.rs": 2,
   "crates/deep-marks-render/tests/marks.rs": 6,

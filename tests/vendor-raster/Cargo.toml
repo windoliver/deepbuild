@@ -8,7 +8,6 @@ publish = false
 [workspace]
 
 [dependencies]
-resvg = { path = "../../vendor/resvg" }
 tiny-skia = { path = "../../vendor/tiny-skia" }
 nalgebra = { path = "../../vendor/nalgebra", features = ["convert-glam033"] }
 glam = "0.33"

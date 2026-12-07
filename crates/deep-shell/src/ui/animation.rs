@@ -115,10 +115,3 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
         element.paint(window, cx);
     }
 }
-
-impl<E: IntoElement + 'static> IntoElement for AnimationElement<E> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}

@@ -39,9 +39,9 @@ fn a_keystroke_through_the_visual_context_runs_the_focused_views_action() {
     cx.update(|cx| cx.bind_keys([KeyBinding::new("cmd-k", Toggle, Some("Focused"))]));
     let toggled = Rc::new(Cell::new(0));
     let kept = toggled.clone();
-    let window = cx.add_window(move |window, _| {
+    let window = cx.add_window(move |window, cx| {
         let focus = window.focus_handle();
-        window.focus(&focus);
+        window.focus(&focus, cx);
         Focused {
             toggled: kept,
             focus,
@@ -68,7 +68,7 @@ fn half(name: &'static str, left: bool, clicked: Tally, scrolled: Tally) -> impl
         .w(px(100.))
         .h(px(100.))
         .on_click(move |_, _, _| bump(&clicked))
-        .on_scroll_wheel(move |_, _, _| bump(&scrolled))
+        .on_scroll(move |_, _, _| bump(&scrolled))
 }
 
 impl Render for Halves {
@@ -119,7 +119,7 @@ fn run_until_parked_runs_a_spawned_task() {
     let cx = context();
     let ran = Rc::new(Cell::new(false));
     let kept = ran.clone();
-    cx.update(|cx| cx.spawn(move |_| async move { kept.set(true) }).detach());
+    cx.update(|cx| cx.spawn(async move |_| kept.set(true)).detach());
     assert!(!ran.get(), "the task ran before the context parked");
     cx.run_until_parked();
     assert!(ran.get());
@@ -132,7 +132,7 @@ fn advance_clock_fires_a_timer_when_the_clock_reaches_it_and_not_before() {
     let kept = fired.clone();
     let timer = cx.executor().timer(Duration::from_millis(250));
     cx.update(|cx| {
-        cx.spawn(move |_| async move {
+        cx.spawn(async move |_| {
             timer.await;
             kept.set(true);
         })

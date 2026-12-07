@@ -6,28 +6,48 @@ license = "Apache-2.0"
 publish = false
 
 [dependencies]
+deep-shell-macros = { path = "../deep-shell-macros" }
 accesskit = "0.25"
 deep-fonts = { path = "../deep-fonts" }
 deep-text = { path = "../deep-text" }
+deep-canvas = { path = "../deep-canvas" }
+deep-canvas-marks = { path = "../deep-canvas-marks" }
+deep-gpu = { path = "../deep-gpu" }
 taffy = { version = "0.14", default-features = false, features = ["std", "taffy_tree", "flexbox", "block_layout", "content_size"] }
 async-task = "4.7"
+anyhow = "1"
 futures = { version = "0.3", default-features = false, features = ["std", "executor"] }
-accesskit_winit = { version = "0.34", default-features = false, features = ["rwh_06"] }
-winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+winit = { version = "=0.31.0-beta.4", default-features = false }
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl"] }
 pollster = "0.4"
-resvg = { version = "0.45.1", default-features = false }
+tiny-skia = { version = "0.11.4", default-features = false, features = ["std", "simd"] }
+usvg = { version = "0.45.1", default-features = false }
+serde_json = "1"
+
+[features]
+# Issue #4382's wrong shells a test selects with DEEP_SHELL_PLANT, read only in a build with this feature: one that
+# invalidates the root on hover, and one that paints deferred draws over the card.
+env-plants = []
 
 [target.'cfg(target_os = "macos")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["metal"] }
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSMenu", "NSMenuItem", "NSEvent", "NSResponder", "NSCell"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSArray", "NSBundle", "NSError", "NSSet", "NSURL", "NSEnumerator", "NSRunLoop", "NSObjCRuntime", "block2", "NSDictionary", "NSValue", "NSAttributedString", "NSGeometry", "NSRange", "NSObject"] }
+objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNUserNotificationCenter", "UNNotification", "UNNotificationRequest", "UNNotificationContent", "UNNotificationAction", "UNNotificationCategory", "UNNotificationResponse", "UNNotificationTrigger"] }
+block2 = "0.6"
+accesskit_consumer = "0.39"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSMenu", "NSMenuItem", "NSEvent", "NSResponder", "NSCell", "NSPasteboard", "NSAccessibility", "NSAccessibilityConstants", "NSAccessibilityElement", "NSAccessibilityProtocols", "NSColor", "NSText", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-metal = { version = "0.3", default-features = false, features = ["std", "block2", "MTLDrawable", "MTLCommandBuffer", "MTLCommandQueue", "MTLTexture", "MTLResource", "MTLAllocation", "MTLTypes", "MTLPixelFormat", "objc2-core-foundation"] }
+objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "CALayer", "CAMetalLayer", "CADisplayLink", "CAFrameRateRange", "CABase", "objc2-metal", "objc2-core-foundation"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["vulkan"] }
-winit = { version = "0.30", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
-accesskit_winit = { version = "0.34", default-features = false, features = ["accesskit_unix", "async-io"] }
+winit = { version = "=0.31.0-beta.4", default-features = false, features = ["x11", "wayland", "wayland-dlopen"] }
+accesskit_unix = "0.24"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 wgpu = { version = "30", default-features = false, features = ["dx12", "vulkan"] }
+accesskit_windows = "0.35"
+
+[dev-dependencies]
+deep-effects-render = { path = "../deep-effects-render" }

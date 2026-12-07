@@ -60,6 +60,23 @@ pub enum OperatingSystem {
     Linux,
 }
 
+impl OperatingSystem {
+    pub fn host() -> OperatingSystem {
+        if cfg!(target_os = "macos") {
+            OperatingSystem::Mac
+        } else if cfg!(target_os = "windows") {
+            OperatingSystem::Windows
+        } else {
+            OperatingSystem::Linux
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PlatformInfo {
+    pub os: OperatingSystem,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Keystroke {
     pub modifiers: Modifiers,
@@ -136,15 +153,20 @@ impl Keystroke {
         })
     }
 
-    pub fn unparse(&self) -> String {
+    pub fn unparse(&self, os: OperatingSystem) -> String {
         let mut out = String::new();
         let m = &self.modifiers;
+        let platform = match os {
+            OperatingSystem::Mac => "cmd-",
+            OperatingSystem::Windows => "win-",
+            OperatingSystem::Linux => "super-",
+        };
         for (on, name) in [
+            (m.function, "fn-"),
             (m.control, "ctrl-"),
             (m.alt, "alt-"),
-            (m.platform, "cmd-"),
+            (m.platform, platform),
             (m.shift, "shift-"),
-            (m.function, "fn-"),
         ] {
             if on {
                 out.push_str(name);
@@ -161,7 +183,7 @@ impl Keystroke {
 
 impl fmt::Display for Keystroke {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.unparse())
+        f.write_str(&self.unparse(OperatingSystem::host()))
     }
 }
 
@@ -252,6 +274,17 @@ pub struct KeyContext {
 }
 
 impl KeyContext {
+    pub fn new_with_defaults(os: OperatingSystem) -> KeyContext {
+        let mut context = KeyContext::default();
+        let name = match os {
+            OperatingSystem::Mac => "macos",
+            OperatingSystem::Linux => "linux",
+            OperatingSystem::Windows => "windows",
+        };
+        context.set("os", name);
+        context
+    }
+
     pub fn parse(source: &str) -> Result<KeyContext, InvalidKeystroke> {
         let mut context = KeyContext::default();
         for word in source.split_whitespace() {
@@ -487,18 +520,36 @@ impl KeyBinding {
     pub fn new<A: Action>(keystrokes: &str, action: A, context: Option<&str>) -> KeyBinding {
         let predicate = context
             .map(|c| KeyBindingContextPredicate::parse(c).expect("a key binding's context parses"));
-        KeyBinding::load(keystrokes, Box::new(action), predicate)
-            .expect("a key binding's keystrokes parse")
+        KeyBinding::parsed(
+            keystrokes,
+            Box::new(action),
+            predicate,
+            OperatingSystem::host(),
+        )
+        .expect("a key binding's keystrokes parse")
     }
 
     pub fn load(
         keystrokes: &str,
         action: Box<dyn Action>,
+        predicate: Option<std::rc::Rc<KeyBindingContextPredicate>>,
+        _use_key_equivalents: bool,
+        _action_input: Option<super::element::SharedString>,
+        cx: &super::app::App,
+    ) -> Result<KeyBinding, InvalidKeystroke> {
+        let predicate = predicate.map(std::rc::Rc::unwrap_or_clone);
+        KeyBinding::parsed(keystrokes, action, predicate, cx.platform_info().os)
+    }
+
+    fn parsed(
+        keystrokes: &str,
+        action: Box<dyn Action>,
         predicate: Option<KeyBindingContextPredicate>,
+        os: OperatingSystem,
     ) -> Result<KeyBinding, InvalidKeystroke> {
         let keystrokes = keystrokes
             .split_whitespace()
-            .map(Keystroke::parse)
+            .map(|k| Keystroke::parse_with_os(k, os))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(KeyBinding {
             keystrokes,
@@ -584,10 +635,12 @@ impl Keymap {
         }
     }
 
-    pub fn bindings_for_action(&self, action: &dyn Action) -> Vec<&KeyBinding> {
+    pub fn bindings_for_action<'a>(
+        &'a self,
+        action: &'a dyn Action,
+    ) -> impl 'a + DoubleEndedIterator<Item = &'a KeyBinding> {
         self.bindings
             .iter()
-            .filter(|b| b.action.partial_eq(action))
-            .collect()
+            .filter(move |b| b.action.partial_eq(action))
     }
 }

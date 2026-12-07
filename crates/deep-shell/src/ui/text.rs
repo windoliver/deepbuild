@@ -11,7 +11,8 @@ use super::element::{
 use super::geometry::{px, Bounds, Pixels, Size};
 use super::layout::{AvailableSpace, LayoutId};
 use super::style::{Style, TextStyle};
-use super::window::{TextRun, Window};
+use super::text_system::TextBlock;
+use super::window::Window;
 
 pub struct Text {
     text: SharedString,
@@ -49,7 +50,7 @@ impl Element for Text {
                     AvailableSpace::Definite(w) => Some(w),
                     _ => None,
                 });
-                let result = window.text.shape(&TextRun {
+                let result = window.text.shape(&TextBlock {
                     text: &text,
                     style: &run_style,
                     width,
@@ -94,21 +95,15 @@ impl Element for Text {
             .filter(|(width, _)| *width == Some(bounds.size.width))
             .map(|(_, s)| s.clone());
         let shaped = fits.unwrap_or_else(|| {
-            window.text.shape(&TextRun {
+            window.text.shape(&TextBlock {
                 text: &self.text,
                 style: &layout.style,
                 width: Some(bounds.size.width),
                 rem,
             })
         });
+        super::glyph_tiles::note(window, &shaped, bounds.origin, &layout.style);
         window.paint_text(&shaped, bounds.origin, layout.style.color());
-    }
-}
-
-impl IntoElement for Text {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 

@@ -123,7 +123,7 @@ impl FontWeight {
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct FontFeatures(pub Vec<(String, u32)>);
+pub struct FontFeatures(pub std::sync::Arc<Vec<(String, u32)>>);
 
 impl FontFeatures {
     pub fn tabular(&self) -> bool {
@@ -505,7 +505,15 @@ pub trait Styled: Sized {
         self.style().flex_basis = Some(Length::Auto);
         self
     }
-    fn flex_grow(mut self) -> Self {
+    fn flex_grow(mut self, grow: f32) -> Self {
+        self.style().flex_grow = Some(grow);
+        self
+    }
+    fn flex_grow_0(mut self) -> Self {
+        self.style().flex_grow = Some(0.);
+        self
+    }
+    fn flex_grow_1(mut self) -> Self {
         self.style().flex_grow = Some(1.);
         self
     }
@@ -664,6 +672,15 @@ pub trait Styled: Sized {
         self.max_h(full())
     }
 
+    fn inset(mut self, v: impl Into<Length>) -> Self {
+        let v = v.into();
+        let inset = &mut self.style().inset;
+        inset.top = Some(v);
+        inset.right = Some(v);
+        inset.bottom = Some(v);
+        inset.left = Some(v);
+        self
+    }
     fn top(mut self, v: impl Into<Length>) -> Self {
         self.style().inset.top = Some(v.into());
         self

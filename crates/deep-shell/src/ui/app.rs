@@ -7,9 +7,12 @@ use std::ops::{Deref, DerefMut};
 use std::rc::{Rc, Weak as RcWeak};
 use std::sync::{Arc, Mutex, Weak};
 
+use anyhow::Context as _;
+
+use super::element::AnyView;
 use super::executor::{BackgroundExecutor, Dispatcher, ForegroundExecutor, Task};
 use super::keys::{Action, KeyBinding, Keymap};
-use super::window::{Window, WindowId};
+use super::window::{AnyWindowHandle, Window, WindowId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct EntityId(u64);
@@ -17,6 +20,12 @@ pub struct EntityId(u64);
 impl EntityId {
     pub fn as_u64(self) -> u64 {
         self.0
+    }
+}
+
+impl From<u64> for EntityId {
+    fn from(id: u64) -> Self {
+        EntityId(id)
     }
 }
 
@@ -119,18 +128,36 @@ impl<T> WeakEntity<T> {
         &self,
         cx: &mut C,
         f: impl FnOnce(&mut T, &mut Context<T>) -> R,
-    ) -> Option<R>
+    ) -> anyhow::Result<R>
     where
         T: 'static,
     {
-        Some(self.upgrade()?.update(cx, f))
+        let entity = self.upgrade().context("entity released")?;
+        Ok(entity.update(cx, f))
     }
 
-    pub fn read_with<R>(&self, cx: &App, f: impl FnOnce(&T, &App) -> R) -> Option<R>
+    pub fn update_in<R>(
+        &self,
+        cx: &mut AsyncWindowContext,
+        f: impl FnOnce(&mut T, &mut Window, &mut Context<T>) -> R,
+    ) -> anyhow::Result<R>
     where
         T: 'static,
     {
-        Some(f(self.upgrade()?.read(cx), cx))
+        let entity = self.upgrade().context("entity released")?;
+        cx.update(|window, cx| entity.update(cx, |this, cx| f(this, window, cx)))
+    }
+
+    pub fn read_with<C: AppContext, R>(
+        &self,
+        cx: &C,
+        f: impl FnOnce(&T, &App) -> R,
+    ) -> anyhow::Result<R>
+    where
+        T: 'static,
+    {
+        let entity = self.upgrade().context("entity released")?;
+        Ok(entity.read_with(cx, f))
     }
 }
 
@@ -158,8 +185,8 @@ impl<T: 'static> Entity<T> {
             .expect("an entity is read while it is not being updated")
     }
 
-    pub fn read_with<R>(&self, cx: &App, f: impl FnOnce(&T, &App) -> R) -> R {
-        f(self.read(cx), cx)
+    pub fn read_with<C: AppContext, R>(&self, cx: &C, f: impl FnOnce(&T, &App) -> R) -> R {
+        cx.read_app(|cx| f(self.read(cx), cx))
     }
 
     pub fn update<C: AppContext, R>(
@@ -167,7 +194,10 @@ impl<T: 'static> Entity<T> {
         cx: &mut C,
         f: impl FnOnce(&mut T, &mut Context<T>) -> R,
     ) -> R {
-        let app = cx.app();
+        cx.update_app(|app| self.update_leased(app, f))
+    }
+
+    fn update_leased<R>(&self, app: &mut App, f: impl FnOnce(&mut T, &mut Context<T>) -> R) -> R {
         app.depth += 1;
         let mut lease = app
             .entities
@@ -229,18 +259,36 @@ impl AnyEntity {
 }
 
 pub trait AppContext {
-    fn app(&mut self) -> &mut App;
+    fn update_app<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R;
+
+    fn read_app<R>(&self, f: impl FnOnce(&App) -> R) -> R;
+
+    #[allow(clippy::new_ret_no_self, clippy::wrong_self_convention)]
+    fn new<T: 'static>(&mut self, build: impl FnOnce(&mut Context<T>) -> T) -> Entity<T>
+    where
+        Self: Sized,
+    {
+        self.update_app(|cx| cx.new_entity(build))
+    }
 }
 
 impl AppContext for App {
-    fn app(&mut self) -> &mut App {
-        self
+    fn update_app<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
+        f(self)
+    }
+
+    fn read_app<R>(&self, f: impl FnOnce(&App) -> R) -> R {
+        f(self)
     }
 }
 
 impl<T> AppContext for Context<'_, T> {
-    fn app(&mut self) -> &mut App {
-        self.app
+    fn update_app<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
+        f(self.app)
+    }
+
+    fn read_app<R>(&self, f: impl FnOnce(&App) -> R) -> R {
+        f(self.app)
     }
 }
 
@@ -303,20 +351,29 @@ pub struct App {
     depth: usize,
     flushing: bool,
     pub(crate) windows: HashMap<WindowId, Option<Box<Window>>>,
+    pub(crate) unseen_ids: Vec<WindowId>,
     pub(crate) next_window: u64,
-    pub(crate) keymap: Keymap,
+    pub(crate) keymap: Rc<RefCell<Keymap>>,
     pub(crate) global_actions: HashMap<TypeId, Vec<GlobalAction>>,
     pub(crate) clipboard: Option<String>,
+    pub(crate) system_clipboard: bool,
     pub(crate) quit: bool,
     pub(crate) reduce_motion: bool,
     pub(crate) opened_urls: Vec<String>,
     pub(crate) rem_size: f32,
     pub(crate) displays: Vec<std::rc::Rc<super::display::PlatformDisplay>>,
     pub(crate) prompt_builder: Option<std::rc::Rc<super::prompt::PromptBuilder>>,
+    pub(crate) focus_counts: Arc<super::window::FocusCounts>,
     pub(crate) menus: Option<Vec<super::menu::Menu>>,
+    pub(crate) interceptors: super::requests::Interceptors,
+    pub(crate) active_window: Option<WindowId>,
+    pub(crate) hide_requested: std::cell::Cell<bool>,
+    pub(crate) activate_requested: std::cell::Cell<Option<bool>>,
     pub(crate) notified: HashMap<WindowId, HashSet<EntityId>>,
     pub(crate) reads: RefCell<Vec<HashSet<EntityId>>>,
     pub(crate) propagate: bool,
+    pub(crate) text_system: Arc<super::text_system::TextSystem>,
+    asset_source: Arc<dyn super::assets::AssetSource>,
     wake: Option<Box<dyn Fn()>>,
     dispatcher: Dispatcher,
     foreground: ForegroundExecutor,
@@ -339,20 +396,31 @@ impl App {
                 depth: 0,
                 flushing: false,
                 windows: HashMap::new(),
+                unseen_ids: Vec::new(),
                 next_window: 1,
-                keymap: Keymap::default(),
+                keymap: Rc::default(),
                 global_actions: HashMap::new(),
                 clipboard: None,
+                system_clipboard: false,
                 quit: false,
                 reduce_motion: false,
                 opened_urls: Vec::new(),
                 rem_size: 16.,
                 displays: Vec::new(),
                 prompt_builder: None,
+                focus_counts: Arc::default(),
                 menus: None,
+                interceptors: Default::default(),
+                active_window: None,
+                hide_requested: Default::default(),
+                activate_requested: Default::default(),
                 notified: HashMap::new(),
                 reads: RefCell::new(Vec::new()),
                 propagate: true,
+                text_system: Arc::new(super::text_system::TextSystem::new(
+                    super::headless::bundled_fonts(),
+                )),
+                asset_source: Arc::new(()),
                 wake: None,
                 foreground: ForegroundExecutor::new(dispatcher.clone()),
                 background: BackgroundExecutor::new(dispatcher.clone()),
@@ -542,10 +610,28 @@ impl App {
                 Effect::Defer(f) => f(self),
             }
         }
+        self.draw_unseen();
         self.flushing = false;
     }
 
+    pub(crate) fn take_notified(&mut self, window: WindowId) -> HashSet<EntityId> {
+        self.notified
+            .get_mut(&window)
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn give_back_notified(&mut self, window: WindowId, mut set: HashSet<EntityId>) {
+        set.clear();
+        if let Some(slot) = self.notified.get_mut(&window) {
+            if slot.is_empty() && slot.capacity() < set.capacity() {
+                *slot = set;
+            }
+        }
+    }
+
     fn invalidate_view(&mut self, id: EntityId) {
+        super::test::frame_counts::note_notified(id);
         for set in self.notified.values_mut() {
             set.insert(id);
         }
@@ -558,6 +644,14 @@ impl App {
         if let Some(wake) = &self.wake {
             wake();
         }
+    }
+
+    pub fn asset_source(&self) -> &Arc<dyn super::assets::AssetSource> {
+        &self.asset_source
+    }
+
+    pub(crate) fn set_asset_source(&mut self, source: Arc<dyn super::assets::AssetSource>) {
+        self.asset_source = source;
     }
 
     pub fn on_wake(&mut self, wake: impl Fn() + 'static) {
@@ -582,15 +676,21 @@ impl App {
     }
 
     pub fn bind_keys(&mut self, bindings: impl IntoIterator<Item = KeyBinding>) {
-        self.keymap.add_bindings(bindings);
+        self.keymap.borrow_mut().add_bindings(bindings);
     }
 
     pub fn clear_key_bindings(&mut self) {
-        self.keymap.clear();
+        self.keymap.borrow_mut().clear();
     }
 
-    pub fn key_bindings(&self) -> &Keymap {
-        &self.keymap
+    pub fn key_bindings(&self) -> Rc<RefCell<Keymap>> {
+        self.keymap.clone()
+    }
+
+    pub fn platform_info(&self) -> super::keys::PlatformInfo {
+        super::keys::PlatformInfo {
+            os: super::keys::OperatingSystem::host(),
+        }
     }
 
     pub(crate) fn dispatch_global_action(&mut self, action: &dyn Action) -> bool {
@@ -605,6 +705,10 @@ impl App {
         handlers.extend(added);
         self.global_actions.insert(kind, handlers);
         true
+    }
+
+    pub fn focus_handle(&self) -> super::window::FocusHandle {
+        super::window::FocusHandle::new(&self.focus_counts)
     }
 
     pub fn on_action<A: Action>(&mut self, mut handler: impl FnMut(&A, &mut App) + 'static) {
@@ -659,11 +763,13 @@ impl App {
         self.globals.contains_key(&TypeId::of::<G>())
     }
 
-    pub fn spawn<T: 'static, F: Future<Output = T> + 'static>(
-        &self,
-        f: impl FnOnce(AsyncApp) -> F,
-    ) -> Task<T> {
-        self.foreground.spawn(f(self.to_async()))
+    pub fn spawn<AsyncFn, R>(&self, f: AsyncFn) -> Task<R>
+    where
+        AsyncFn: AsyncFnOnce(&mut AsyncApp) -> R + 'static,
+        R: 'static,
+    {
+        let mut cx = self.to_async();
+        self.foreground.spawn(async move { f(&mut cx).await })
     }
 
     pub fn background_spawn<T: Send + 'static>(
@@ -682,11 +788,19 @@ impl App {
     }
 
     pub fn write_to_clipboard(&mut self, item: ClipboardItem) {
+        if self.system_clipboard {
+            super::clipboard::write(&item.text);
+        }
         self.clipboard = Some(item.text);
     }
 
     pub fn read_from_clipboard(&self) -> Option<ClipboardItem> {
-        self.clipboard.clone().map(|text| ClipboardItem { text })
+        let text = if self.system_clipboard {
+            super::clipboard::read().or_else(|| self.clipboard.clone())
+        } else {
+            self.clipboard.clone()
+        };
+        text.map(|text| ClipboardItem { text })
     }
 
     pub fn quit(&mut self) {
@@ -713,10 +827,10 @@ impl App {
         self.reduce_motion = on;
     }
 
-    pub fn windows(&self) -> Vec<WindowId> {
+    pub fn windows(&self) -> Vec<AnyWindowHandle> {
         let mut ids: Vec<_> = self.windows.keys().copied().collect();
         ids.sort();
-        ids
+        ids.into_iter().map(AnyWindowHandle::from_id).collect()
     }
 
     pub fn update_window<R>(
@@ -789,6 +903,7 @@ impl<'a, T: 'static> Context<'a, T> {
 
     pub fn notify(&mut self) {
         let id = self.entity.id;
+        super::test::frame_counts::name_entity(id, std::any::type_name::<T>());
         self.app.effects.push_back(Effect::Notify(id));
     }
 
@@ -835,22 +950,76 @@ impl<'a, T: 'static> Context<'a, T> {
         })
     }
 
-    pub fn spawn<R: 'static, F: Future<Output = R> + 'static>(
-        &self,
-        f: impl FnOnce(WeakEntity<T>, AsyncApp) -> F,
-    ) -> Task<R> {
+    pub fn spawn<AsyncFn, R>(&self, f: AsyncFn) -> Task<R>
+    where
+        T: 'static,
+        AsyncFn: AsyncFnOnce(WeakEntity<T>, &mut AsyncApp) -> R + 'static,
+        R: 'static,
+    {
         let this = self.weak_entity();
-        let cx = self.app.to_async();
-        self.app.foreground.spawn(f(this, cx))
+        let mut cx = self.app.to_async();
+        self.app
+            .foreground
+            .spawn(async move { f(this, &mut cx).await })
     }
 
-    pub fn defer_in(&mut self, f: impl FnOnce(&mut T, &mut Context<T>) + 'static) {
+    pub fn defer_in(
+        &mut self,
+        window: &Window,
+        f: impl FnOnce(&mut T, &mut Window, &mut Context<T>) + 'static,
+    ) where
+        T: 'static,
+    {
         let this = self.weak_entity();
+        let id = window.window_id();
         self.app.defer(move |cx| {
-            if let Some(this) = this.upgrade() {
-                this.update(cx, f);
-            }
+            cx.update_window(id, |window, cx| {
+                this.update(cx, |this, cx| f(this, window, cx)).ok();
+            });
         });
+    }
+
+    pub fn spawn_in<AsyncFn, R>(&self, window: &Window, f: AsyncFn) -> Task<R>
+    where
+        T: 'static,
+        AsyncFn: AsyncFnOnce(WeakEntity<T>, &mut AsyncWindowContext) -> R + 'static,
+        R: 'static,
+    {
+        let this = self.weak_entity();
+        let mut cx = AsyncWindowContext {
+            app: self.app.to_async(),
+            window: window.window_handle(),
+        };
+        self.app
+            .foreground
+            .spawn(async move { f(this, &mut cx).await })
+    }
+
+    pub fn subscribe_in<Emitter: EventEmitter<Evt>, Evt: 'static>(
+        &mut self,
+        emitter: &Entity<Emitter>,
+        window: &Window,
+        mut on_event: impl FnMut(&mut T, &Entity<Emitter>, &Evt, &mut Window, &mut Context<T>) + 'static,
+    ) -> Subscription
+    where
+        T: 'static,
+    {
+        let this = self.weak_entity();
+        let id = window.window_id();
+        self.app.subscribe(emitter, move |emitter, event, cx| {
+            cx.update_window(id, |window, cx| {
+                this.update(cx, |this, cx| on_event(this, &emitter, event, window, cx))
+                    .ok();
+            });
+        })
+    }
+
+    pub fn processor<E, R>(
+        &self,
+        f: impl Fn(&mut T, E, &mut Window, &mut Context<T>) -> R + 'static,
+    ) -> impl Fn(E, &mut Window, &mut App) -> R + 'static {
+        let this = self.entity();
+        move |event, window, cx| this.update(cx, |t, cx| f(t, event, window, cx))
     }
 
     pub fn listener<E: ?Sized>(
@@ -873,11 +1042,89 @@ pub struct AsyncApp {
     foreground: ForegroundExecutor,
 }
 
+pub struct AsyncWindowContext {
+    app: AsyncApp,
+    window: super::window::AnyWindowHandle,
+}
+
+impl Deref for AsyncWindowContext {
+    type Target = AsyncApp;
+    fn deref(&self) -> &AsyncApp {
+        &self.app
+    }
+}
+
+impl DerefMut for AsyncWindowContext {
+    fn deref_mut(&mut self) -> &mut AsyncApp {
+        &mut self.app
+    }
+}
+
+impl AsyncWindowContext {
+    pub fn window_handle(&self) -> super::window::AnyWindowHandle {
+        self.window
+    }
+
+    pub fn update<R>(&mut self, f: impl FnOnce(&mut Window, &mut App) -> R) -> anyhow::Result<R> {
+        let window = self.window;
+        self.app
+            .update_window(window, |_, window, cx| f(window, cx))
+    }
+}
+
+impl AppContext for AsyncWindowContext {
+    fn update_app<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
+        self.app.update_app(f)
+    }
+
+    fn read_app<R>(&self, f: impl FnOnce(&App) -> R) -> R {
+        self.app.read_app(f)
+    }
+}
+
+impl AppContext for AsyncApp {
+    fn update_app<R>(&mut self, f: impl FnOnce(&mut App) -> R) -> R {
+        AsyncApp::update(self, f)
+    }
+
+    fn read_app<R>(&self, f: impl FnOnce(&App) -> R) -> R {
+        let app = self.app.upgrade().expect("app was released");
+        let app = app.borrow();
+        f(&app)
+    }
+}
+
 impl AsyncApp {
-    pub fn update<R>(&self, f: impl FnOnce(&mut App) -> R) -> Option<R> {
-        let app = self.app.upgrade()?;
-        let mut app = app.try_borrow_mut().ok()?;
-        Some(f(&mut app))
+    pub fn update<R>(&self, f: impl FnOnce(&mut App) -> R) -> R {
+        let app = self.app.upgrade().expect("app was released");
+        let mut app = app.borrow_mut();
+        let out = f(&mut app);
+        if app.depth == 0 {
+            app.flush();
+        }
+        out
+    }
+
+    pub fn update_window<R>(
+        &mut self,
+        window: impl Into<super::window::AnyWindowHandle>,
+        f: impl FnOnce(AnyView, &mut Window, &mut App) -> R,
+    ) -> anyhow::Result<R> {
+        let app = self.app.upgrade().context("app was released")?;
+        let mut app = app.try_borrow_mut()?;
+        let id = window.into().window_id();
+        app.update_window(id, |window, cx| {
+            let root = window.root.clone().context("window has no root view")?;
+            Ok(f(root, window, cx))
+        })
+        .context("window not found")?
+    }
+
+    pub fn background_spawn<R: Send + 'static>(
+        &self,
+        future: impl Future<Output = R> + Send + 'static,
+    ) -> Task<R> {
+        self.background.spawn(future)
     }
 
     pub fn background_executor(&self) -> &BackgroundExecutor {

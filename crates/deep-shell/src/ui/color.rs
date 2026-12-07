@@ -194,6 +194,40 @@ impl From<Rgba> for Hsla {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fill {
     Color(Hsla),
+    LinearGradient {
+        angle: f32,
+        stops: [LinearColorStop; 2],
+    },
+}
+
+impl Default for Fill {
+    fn default() -> Fill {
+        Fill::Color(Hsla::default())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct LinearColorStop {
+    pub color: Hsla,
+    pub percentage: f32,
+}
+
+pub fn linear_color_stop(color: impl Into<Hsla>, percentage: f32) -> LinearColorStop {
+    LinearColorStop {
+        color: color.into(),
+        percentage,
+    }
+}
+
+pub fn linear_gradient(
+    angle: f32,
+    from: impl Into<LinearColorStop>,
+    to: impl Into<LinearColorStop>,
+) -> Fill {
+    Fill::LinearGradient {
+        angle,
+        stops: [from.into(), to.into()],
+    }
 }
 
 impl From<Hsla> for Fill {
@@ -212,6 +246,7 @@ impl Fill {
     pub fn color(&self) -> Hsla {
         match self {
             Fill::Color(c) => *c,
+            Fill::LinearGradient { stops, .. } => stops[0].color,
         }
     }
 }

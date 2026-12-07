@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use super::app::{App, Entity};
-use super::element::{
-    Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, SharedString,
-};
+use super::element::{Element, ElementId, GlobalElementId, InspectorElementId, SharedString};
 use super::geometry::{px, Bounds, Corners, Pixels};
 use super::layout::LayoutId;
 use super::scene::RenderImage;
@@ -108,13 +106,6 @@ impl Window {
     }
 }
 
-impl IntoElement for Img {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl Styled for Img {
     fn style(&mut self) -> &mut Style {
         &mut self.style
@@ -181,6 +172,6 @@ impl Element for Img {
             bottom_right: radius(corners.bottom_right),
             bottom_left: radius(corners.bottom_left),
         };
-        window.paint_image(bounds, radii, image, false);
+        let _ = window.paint_image(bounds, bounds, radii, image, 0, false);
     }
 }

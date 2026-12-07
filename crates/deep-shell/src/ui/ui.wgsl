@@ -20,6 +20,7 @@ struct Out {
     @location(6) @interpolate(flat) radii: vec4<f32>,
     @location(7) uv: vec2<f32>,
     @location(8) @interpolate(flat) params: vec4<f32>,
+    @location(9) @interpolate(flat) to: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> screen: vec4<f32>;
@@ -31,6 +32,8 @@ const QUAD: f32 = 0.0;
 const SHADOW: f32 = 1.0;
 const GLYPH: f32 = 2.0;
 const IMAGE: f32 = 3.0;
+const GRADIENT: f32 = 4.0;
+const PI: f32 = 3.14159265358979;
 
 @vertex
 fn vs(@builtin(vertex_index) corner_index: u32, i: Instance) -> Out {
@@ -47,6 +50,7 @@ fn vs(@builtin(vertex_index) corner_index: u32, i: Instance) -> Out {
     out.radii = i.radii;
     out.uv = i.uv.xy + corner * i.uv.zw;
     out.params = i.params;
+    out.to = i.uv;
     return out;
 }
 
@@ -78,6 +82,44 @@ fn clip_coverage(p: vec2<f32>, clip: vec4<f32>) -> f32 {
 
 fn premultiplied(c: vec4<f32>) -> vec4<f32> {
     return vec4<f32>(c.rgb * c.a, c.a);
+}
+
+fn dither_offset(p: vec2<f32>) -> f32 {
+    let cell = vec2<u32>(p) & vec2<u32>(3u);
+    let z = cell.x ^ cell.y;
+    let threshold = ((z & 1u) << 3u) | ((cell.y & 1u) << 2u) | (z & 2u) | ((cell.y & 2u) >> 1u);
+    return (f32(threshold) + 0.5) * (1.0 / 8.0) - 1.0;
+}
+
+fn gradient_color(in: Out) -> vec4<f32> {
+    let origin = in.rect.xy;
+    let size = in.rect.zw;
+    let radians = (in.params.y % 360.0 - 90.0) * (PI / 180.0);
+    var direction = vec2<f32>(cos(radians), sin(radians));
+    if size.x > size.y {
+        direction.y = direction.y * size.y / size.x;
+    } else {
+        direction.x = direction.x * size.x / size.y;
+    }
+    let extent = select(size.y, size.x, abs(direction.x) > abs(direction.y));
+    let direction_length = length(direction);
+    let span = in.params.w - in.params.z;
+    let offset = 0.5 - in.params.z;
+    var gradient = vec3<f32>(0.0);
+    if direction_length != 0.0 && extent != 0.0 {
+        if span == 0.0 {
+            let step = 1e30;
+            gradient = vec3<f32>(direction / (direction_length * extent) * step, offset * step);
+        } else {
+            gradient = vec3<f32>(direction / (direction_length * extent * span), offset / span);
+        }
+    }
+    let center = origin + size * 0.5;
+    let t = clamp(dot(in.at - center, gradient.xy) + gradient.z, 0.0, 1.0);
+    var color = mix(in.color, in.to, t);
+    let dither = dither_offset(in.at);
+    color = vec4<f32>(color.rgb + dither / 255.0, color.a + dither * 1.5 / 255.0);
+    return clamp(color, vec4<f32>(0.0), vec4<f32>(1.0));
 }
 
 @fragment
@@ -120,7 +162,10 @@ fn fs(in: Out) -> @location(0) vec4<f32> {
         let inner = rounded_box(in.at, inner_origin, max(inner_size, vec2<f32>(0.0)), inner_radii);
         inside = clamp(0.5 - inner, 0.0, 1.0);
     }
-    let fill = premultiplied(in.color);
+    var fill = premultiplied(in.color);
+    if kind == GRADIENT {
+        fill = premultiplied(gradient_color(in));
+    }
     let edge = premultiplied(in.border_color);
     let c = fill * inside + edge * (1.0 - inside);
     return c * outer_edge;

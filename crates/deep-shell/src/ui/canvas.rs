@@ -2,7 +2,7 @@
 // Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0
 
 use super::app::App;
-use super::element::{Element, ElementId, GlobalElementId, InspectorElementId, IntoElement};
+use super::element::{Element, ElementId, GlobalElementId, InspectorElementId};
 use super::geometry::{Bounds, Pixels};
 use super::layout::LayoutId;
 use super::style::{Style, Styled};
@@ -26,13 +26,6 @@ pub struct Canvas<T> {
     prepaint: Option<Prepaint<T>>,
     paint: Option<Paint<T>>,
     style: Style,
-}
-
-impl<T: 'static> IntoElement for Canvas<T> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
 }
 
 impl<T: 'static> Styled for Canvas<T> {

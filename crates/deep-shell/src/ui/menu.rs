@@ -101,17 +101,72 @@ impl MenuItem {
     }
 }
 
+pub struct OwnedMenu {
+    pub name: SharedString,
+    pub items: Vec<OwnedMenuItem>,
+    pub disabled: bool,
+}
+
+pub enum OwnedMenuItem {
+    Separator,
+    Submenu(OwnedMenu),
+    Action {
+        name: String,
+        action: Box<dyn Action>,
+        os_action: Option<OsAction>,
+        checked: bool,
+        disabled: bool,
+    },
+}
+
+impl Menu {
+    pub fn owned(&self) -> OwnedMenu {
+        OwnedMenu {
+            name: self.name.clone(),
+            items: self.items.iter().map(MenuItem::owned).collect(),
+            disabled: self.disabled,
+        }
+    }
+}
+
+impl MenuItem {
+    fn owned(&self) -> OwnedMenuItem {
+        match self {
+            MenuItem::Separator => OwnedMenuItem::Separator,
+            MenuItem::Submenu(menu) => OwnedMenuItem::Submenu(menu.owned()),
+            MenuItem::Action {
+                name,
+                action,
+                os_action,
+                checked,
+                disabled,
+            } => OwnedMenuItem::Action {
+                name: name.to_string(),
+                action: action.boxed_clone(),
+                os_action: *os_action,
+                checked: *checked,
+                disabled: *disabled,
+            },
+        }
+    }
+}
+
 impl App {
     pub fn set_menus(&mut self, menus: impl IntoIterator<Item = Menu>) {
         self.menus = Some(menus.into_iter().collect());
         self.wake();
+    }
+
+    pub fn get_menus(&self) -> Option<Vec<OwnedMenu>> {
+        self.menus
+            .as_ref()
+            .map(|menus| menus.iter().map(Menu::owned).collect())
     }
 }
 
 pub(crate) fn menu_keystroke(keymap: &Keymap, action: &dyn Action) -> Option<Keystroke> {
     let single: Vec<_> = keymap
         .bindings_for_action(action)
-        .into_iter()
         .filter(|b| b.keystrokes().len() == 1)
         .collect();
     single

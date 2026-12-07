@@ -14,13 +14,11 @@ mod animation;
 mod buffer;
 pub mod codecs;
 mod dynamic;
-#[cfg(feature = "gpui")]
-pub mod gpui;
-#[cfg(feature = "shell")]
-pub mod shell;
 pub mod imageops;
 pub mod metadata;
 mod reader;
+#[cfg(feature = "shell")]
+pub mod shell;
 
 pub use animation::{AnimationDecoder, Delay, Frame, Frames};
 pub use buffer::{

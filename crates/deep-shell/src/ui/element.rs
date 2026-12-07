@@ -248,10 +248,22 @@ impl GlobalElementId {
     pub fn last(&self) -> Option<&ElementId> {
         self.0.last()
     }
+
+    pub fn ids(&self) -> &[ElementId] {
+        &self.0
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct InspectorElementId;
+
+impl<T: Element> IntoElement for T {
+    type Element = Self;
+
+    fn into_element(self) -> Self::Element {
+        self
+    }
+}
 
 pub trait IntoElement: Sized {
     type Element: Element;
@@ -263,7 +275,7 @@ pub trait IntoElement: Sized {
     }
 }
 
-pub trait Element: 'static + IntoElement {
+pub trait Element: 'static + Sized {
     type RequestLayoutState: 'static;
     type PrepaintState: 'static;
 
@@ -371,13 +383,6 @@ impl<C: RenderOnce> Element for Component<C> {
         cx: &mut App,
     ) {
         element.paint(window, cx);
-    }
-}
-
-impl<C: RenderOnce> IntoElement for Component<C> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -543,16 +548,6 @@ impl Element for AnyElement {
     }
 }
 
-impl IntoElement for AnyElement {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-    fn into_any_element(self) -> AnyElement {
-        self
-    }
-}
-
 impl<T: IntoElement> IntoElement for Option<T> {
     type Element = AnyElement;
     fn into_element(self) -> AnyElement {
@@ -565,6 +560,12 @@ impl<T: IntoElement> IntoElement for Option<T> {
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Empty;
+
+impl Render for Empty {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        Empty
+    }
+}
 
 impl Element for Empty {
     type RequestLayoutState = ();
@@ -609,13 +610,6 @@ impl Element for Empty {
         _: &mut Window,
         _: &mut App,
     ) {
-    }
-}
-
-impl IntoElement for Empty {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
     }
 }
 
@@ -714,14 +708,20 @@ fn render_view<V: Render>(
         .clone()
         .downcast::<V>()
         .expect("a view renders as its own type");
+    super::test::frame_counts::note_view(
+        entity.entity_id(),
+        std::any::type_name::<V>(),
+        window.view_parent(entity.entity_id()),
+    );
     cx.reads.borrow_mut().push(Default::default());
     let element = view.update(cx, |v, cx| v.render(window, cx).into_any_element());
     let reads = cx.reads.borrow_mut().pop().unwrap_or_default();
-    window
-        .pending_access
-        .entry(entity.entity_id())
-        .or_default()
-        .extend(reads);
+    match window.pending_access.entry(entity.entity_id()) {
+        std::collections::hash_map::Entry::Vacant(slot) => {
+            slot.insert(reads);
+        }
+        std::collections::hash_map::Entry::Occupied(mut slot) => slot.get_mut().extend(reads),
+    }
     element
 }
 
@@ -806,6 +806,7 @@ impl Element for AnyView {
     ) {
         let id = self.entity_id();
         if state.element.is_none() && window.reuse_view(id, bounds) {
+            super::test::frame_counts::note_reused(id);
             state.reused = true;
             return;
         }
@@ -849,10 +850,9 @@ impl Element for AnyView {
     }
 }
 
-impl IntoElement for AnyView {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
+impl<V: Render> Entity<V> {
+    pub fn cached(self, style: impl Into<Style>) -> AnyView {
+        AnyView::from(self).cached(style)
     }
 }
 

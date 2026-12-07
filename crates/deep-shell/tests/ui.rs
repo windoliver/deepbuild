@@ -6,7 +6,8 @@ use deep_shell::actions;
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
     bounds, div, point, px, rgb, size, AnyView, App, Bounds, Context, Dispatcher, Entity,
-    KeyBinding, Modifiers, Pixels, Style, Window, WindowBounds, WindowHandle, WindowOptions,
+    KeyBinding, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Style, Window,
+    WindowBounds, WindowHandle, WindowOptions,
 };
 
 const ROW: f32 = 28.;
@@ -309,7 +310,7 @@ fn toggles(context: &'static str, focused: bool) -> u32 {
         .open_window(WindowOptions::default(), move |window, cx| {
             let focus = window.focus_handle();
             if focused {
-                window.focus(&focus);
+                window.focus(&focus, cx);
             }
             cx.new(|_| Panel {
                 focus,
@@ -378,5 +379,133 @@ fn a_line_of_text_gives_its_box_the_width_and_height_deep_text_shapes() {
     assert!(
         word.size.height > px(12.) && word.size.height < px(30.),
         "{word:?}"
+    );
+}
+
+struct Pressable {
+    clicked: Rc<Cell<u32>>,
+}
+
+impl Render for Pressable {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let clicked = self.clicked.clone();
+        div().size_full().child(
+            div()
+                .id("pressable")
+                .size(px(100.))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.refresh())
+                .on_click(move |_, _, _| clicked.set(clicked.get() + 1)),
+        )
+    }
+}
+
+#[test]
+fn a_click_lands_when_a_frame_is_drawn_between_its_press_and_its_release() {
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let clicked = Rc::new(Cell::new(0));
+    let kept = clicked.clone();
+    let handle = window_of(cx, 200., move |cx| cx.new(|_| Pressable { clicked: kept }));
+    let id = handle.window_id();
+    cx.draw_window(id);
+    let at = point(px(50.), px(50.));
+    cx.update_window(id, |window, cx| {
+        window.dispatch_event(
+            MouseDownEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: Modifiers::none(),
+                click_count: 1,
+                first_mouse: false,
+            }
+            .into(),
+            cx,
+        )
+    });
+    assert!(cx.draw_window(id).is_some(), "the press redraws the window");
+    cx.update_window(id, |window, cx| {
+        window.dispatch_event(
+            MouseUpEvent {
+                button: MouseButton::Left,
+                position: at,
+                modifiers: Modifiers::none(),
+                click_count: 1,
+            }
+            .into(),
+            cx,
+        )
+    });
+    assert_eq!(clicked.get(), 1);
+}
+
+struct Tip;
+
+impl Render for Tip {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().w(px(40.)).h(px(20.)).bg(rgb(0x202020))
+    }
+}
+
+struct Tipped;
+
+impl Render for Tipped {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div().size_full().child(
+            div()
+                .id("tipped")
+                .size(px(100.))
+                .tooltip(|_, cx| cx.new(|_| Tip).into())
+                .tooltip_show_delay(Duration::from_millis(300)),
+        )
+    }
+}
+
+fn tip_bounds(cx: &mut App, id: deep_shell::ui::WindowId) -> Vec<Bounds<Pixels>> {
+    cx.draw_window(id);
+    cx.update_window(id, |window, _| {
+        window
+            .scene()
+            .iter()
+            .filter(|p| {
+                matches!(p.paint, deep_shell::ui::Paint::Quad { background, .. }
+                    if background == rgb(0x202020).into())
+            })
+            .map(|p| p.bounds)
+            .collect()
+    })
+    .expect("the window is open")
+}
+
+#[test]
+fn a_tooltip_shows_by_the_pointer_after_its_delay_and_goes_once_the_pointer_leaves() {
+    let dispatcher = Dispatcher::test();
+    let app = App::start(dispatcher.clone());
+    let handle = {
+        let cx = &mut *app.borrow_mut();
+        window_of(cx, 200., |cx| cx.new(|_| Tipped))
+    };
+    let id = handle.window_id();
+    let hover = |at: Point<Pixels>| {
+        let cx = &mut *app.borrow_mut();
+        cx.draw_window(id);
+        cx.update_window(id, |window, cx| window.simulate_mouse_move(at, cx));
+    };
+    hover(point(px(50.), px(50.)));
+    dispatcher.advance_clock(Duration::from_millis(200));
+    dispatcher.run_until_parked();
+    assert!(
+        tip_bounds(&mut app.borrow_mut(), id).is_empty(),
+        "shown before its delay"
+    );
+    dispatcher.advance_clock(Duration::from_millis(200));
+    dispatcher.run_until_parked();
+    assert_eq!(
+        tip_bounds(&mut app.borrow_mut(), id),
+        vec![bounds(point(px(51.), px(51.)), size(px(40.), px(20.)))]
+    );
+    hover(point(px(150.), px(150.)));
+    assert!(
+        tip_bounds(&mut app.borrow_mut(), id).is_empty(),
+        "kept after the pointer left"
     );
 }

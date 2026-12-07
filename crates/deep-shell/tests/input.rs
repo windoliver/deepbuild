@@ -85,7 +85,7 @@ fn form(
 
 fn focus<V: 'static, T: Focusable>(cx: &mut App, handle: WindowHandle<V>, field: &Entity<T>) {
     let keys = field.read(cx).focus_handle(cx);
-    cx.update_window(handle.window_id(), |window, _| window.focus(&keys));
+    cx.update_window(handle.window_id(), |window, cx| window.focus(&keys, cx));
     cx.draw_window(handle.window_id());
 }
 
@@ -225,7 +225,7 @@ fn moving_focus_away_emits_blur() {
     cx.draw_window(handle.window_id());
     focus(cx, handle, &field);
     assert_eq!(*events.borrow(), vec![InputEvent::Focus]);
-    cx.update_window(handle.window_id(), |window, _| window.blur());
+    cx.update_window(handle.window_id(), |window, cx| window.blur(cx));
     cx.draw_window(handle.window_id());
     assert_eq!(*events.borrow(), vec![InputEvent::Focus, InputEvent::Blur]);
 }

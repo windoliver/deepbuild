@@ -22,12 +22,12 @@ use deep_canvas_scene3d::scene::{Assets, Labels};
 use deep_effects_render::drawn::{frame3, Frame3, Post3};
 use deep_effects_render::frame::{Effects, Shared as Post};
 use deep_effects_render::scene::{staged, Staged};
-use deep_gpu::device::{Backend, Gpu};
+use deep_gpu::device::Gpu;
 use deep_gpu::encode::Pool;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{Module3, Shared};
-use gpui_kit::{px, size, Bounds, Pixels, Window};
+use deep_shell::ui::{px, size, Bounds, Pixels, Window};
 use serde_json::{json, Map, Value};
 
 /// Flicks a second (canvas primitives: Time and the flick).
@@ -294,7 +294,7 @@ type Opened = (
 
 /// The view on the app's device: three slots handed off zero copy, drawn by scene3d's render module.
 fn open() -> Result<Opened, String> {
-    let gpu = GPU.get_or_init(|| Gpu::open(Backend::Gpu)).clone()?;
+    let gpu = GPU.get_or_init(deep_shell::ui::device::gpu).clone()?;
     let (module, shared) = Module3::new(Default::default());
     // #1719: the post stage render-back draws its frame through.
     let fx = Arc::new(Mutex::new(Effects::new(

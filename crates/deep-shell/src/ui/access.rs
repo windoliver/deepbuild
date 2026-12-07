@@ -108,14 +108,33 @@ pub fn tree(title: &str, nodes: &[AccessNode], scale: f64) -> TreeUpdate {
     }
     let mut focus = WINDOW_NODE;
     let mut out = Vec::with_capacity(nodes.len() + 1);
+    let mut synthetic = Vec::new();
     for (index, node) in nodes.iter().enumerate() {
         let mut built = built(node, scale);
-        built.set_children(std::mem::take(&mut children[index]));
+        let mut kids = std::mem::take(&mut children[index]);
+        if let Some(extra) = &node.synthetic {
+            match &extra.parent.children {
+                Some(own) => kids.extend(own.iter().copied()),
+                None => kids.extend(extra.children.iter().map(|(id, _)| *id)),
+            }
+            synthetic.extend(extra.children.iter().cloned());
+            if let Some(selection) = extra.parent.text_selection {
+                built.set_text_selection(selection);
+            }
+            if let Some(value) = &extra.parent.value {
+                built.set_value(value.clone());
+            }
+            if let Some(live) = extra.parent.live {
+                built.set_live(live);
+            }
+        }
+        built.set_children(kids);
         if node.focused {
             focus = ids[index];
         }
         out.push((ids[index], built));
     }
+    out.extend(synthetic);
     for (index, node) in nodes.iter().enumerate() {
         if let Some(descendant) = node.active_descendant.as_deref().filter(|d| !d.is_empty()) {
             out[index].1.set_active_descendant(node_id(descendant));

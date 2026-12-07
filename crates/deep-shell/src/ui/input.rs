@@ -9,14 +9,16 @@ use deep_text::Shaped;
 use super::app::{App, ClipboardItem, Context, Entity, EventEmitter};
 use super::div::{div, InteractiveElement, StatefulInteractiveElement};
 use super::element::{
-    Component, Element, ElementId, GlobalElementId, InspectorElementId, IntoElement, ParentElement,
-    RenderOnce, SharedString,
+    Component, Element, ElementId, FluentBuilder, GlobalElementId, InspectorElementId, IntoElement,
+    ParentElement, RenderOnce, SharedString,
 };
 use super::events::{KeyDownEvent, MouseButton};
 use super::geometry::{point, px, size, Bounds, Pixels, Point};
 use super::layout::{AvailableSpace, LayoutId};
 use super::style::{Style, Styled};
-use super::window::{fill, ContentMask, FocusHandle, Focusable, TextRun, Window};
+use super::text_system::TextBlock;
+use super::theme::Theme;
+use super::window::{fill, ContentMask, FocusHandle, Focusable, Window};
 
 crate::actions!(input, [Copy, Cut, Paste, SelectAll]);
 
@@ -204,8 +206,8 @@ impl<const MULTI_LINE: bool> FieldState<MULTI_LINE> {
         self.select_everything(cx);
     }
 
-    pub fn focus(&self, window: &mut Window, _: &mut Context<Self>) {
-        window.focus(&self.focus);
+    pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus(&self.focus, cx);
     }
 
     fn select_everything(&mut self, cx: &mut Context<Self>) {
@@ -357,7 +359,7 @@ impl<const MULTI_LINE: bool> FieldState<MULTI_LINE> {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        window.focus(&self.focus);
+        window.focus(&self.focus, cx);
         let offset = self
             .drawn
             .borrow()
@@ -442,7 +444,8 @@ fn field<const MULTI_LINE: bool>(
         .role(role)
         .aria_value(this.text.clone())
         .w_full()
-        .cursor_text();
+        .cursor_text()
+        .when(!MULTI_LINE, |el| el.min_h_full().flex().items_center());
     if !this.placeholder.is_empty() {
         el = el.aria_placeholder(this.placeholder.clone());
     }
@@ -475,13 +478,6 @@ struct Field<const MULTI_LINE: bool> {
     state: Entity<FieldState<MULTI_LINE>>,
 }
 
-impl<const MULTI_LINE: bool> IntoElement for Field<MULTI_LINE> {
-    type Element = Self;
-    fn into_element(self) -> Self {
-        self
-    }
-}
-
 impl<const MULTI_LINE: bool> Element for Field<MULTI_LINE> {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -510,7 +506,7 @@ impl<const MULTI_LINE: bool> Element for Field<MULTI_LINE> {
                     _ => None,
                 });
                 let lines = if MULTI_LINE {
-                    let shaped = window.text.shape(&TextRun {
+                    let shaped = window.text.shape(&TextBlock {
                         text: &text,
                         style: &style,
                         width,
@@ -571,7 +567,7 @@ impl<const MULTI_LINE: bool> Element for Field<MULTI_LINE> {
         };
         let style = window.text_style();
         let rem = window.rem_size();
-        let shaped = window.text.shape(&TextRun {
+        let shaped = window.text.shape(&TextBlock {
             text: shown,
             style: &style,
             width: MULTI_LINE.then_some(bounds.size.width),
@@ -593,7 +589,8 @@ impl<const MULTI_LINE: bool> Element for Field<MULTI_LINE> {
         drawn.origin = bounds.origin - point(px(scroll.x), px(scroll.y));
         let origin = drawn.origin;
         let at = |x: f32, top: f32| origin + point(px(x), px(top));
-        let color = style.color();
+        let colors = Theme::global(cx).tokens.colors;
+        let color = colors.foreground;
         let mut marks = Vec::new();
         if !selection.is_empty() {
             let (from, to) = (drawn.caret(selection.start), drawn.caret(selection.end));
@@ -607,7 +604,7 @@ impl<const MULTI_LINE: bool> Element for Field<MULTI_LINE> {
                 };
                 marks.push(fill(
                     Bounds::new(at(left, top), size(px(right - left), px(line))),
-                    color.opacity(0.25),
+                    colors.accent.alpha(0.4),
                 ));
                 top += line;
             }
@@ -623,10 +620,15 @@ impl<const MULTI_LINE: bool> Element for Field<MULTI_LINE> {
             for mark in marks {
                 window.paint_quad(mark);
             }
+            super::glyph_tiles::note(window, &shaped, origin, &style);
             window.paint_text(
                 &shaped,
                 origin,
-                if empty { color.opacity(0.5) } else { color },
+                if empty {
+                    colors.muted_foreground
+                } else {
+                    color
+                },
             );
             if let Some(caret) = caret {
                 window.paint_quad(caret);
