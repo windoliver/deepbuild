@@ -19,6 +19,7 @@ pub mod module;
 pub mod motor;
 pub mod nav;
 pub mod occurrence;
+pub mod overlap;
 pub mod pairs;
 pub mod plot;
 pub mod query;

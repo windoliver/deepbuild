@@ -6,7 +6,10 @@
 //! more than `soft.through.max` soft-body parts through what they met (#3258), which no contact
 //! depth shows. Each failure names its step, the IDs and a fix. A world's energy is each dynamic
 //! body's and each free particle's kinetic energy plus its height's above the lowest it reached in
-//! the run, so a still world has none and a swinging one its swing's.
+//! the run, so a still world has none and a swinging one its swing's. #4236: bodies written into
+//! each other fail as `penetration` at step 0, or at the step an input activates one, with the move
+//! that clears it (`deep_canvas_physics::overlap`); such a pair's later contact fails nothing again,
+//! and the steps it takes to part are left out of the energy rule.
 
 use super::*;
 use deep_canvas_physics::backend::{Backend, State};
@@ -16,20 +19,23 @@ use deep_canvas_physics::through::Through;
 use rapier3d::prelude::ColliderHandle;
 
 mod work;
+mod written;
 
 /// The default fault kinds.
 const FAULTS: [&str; 4] = ["nan", "capacity", "speed_cap", "penetration"];
 
 /// One step's readings: each subject's energy (its kinetic plus its potential, `-m g·p`), the
-/// deepest contact with its pair, and the most stretched soft edge with its two particles.
+/// deepest contact with its pair but those written into each other (#4236), each of whose depth
+/// it reads in `parting`, and the most stretched soft edge with its two particles.
 struct Reading {
     energy: Vec<(String, f64, f64)>,
     deepest: Option<(f64, String, String)>,
+    parting: Vec<f64>,
     stretch: Option<(f64, String, String)>,
 }
 
 impl Rapier {
-    fn reading(&self, w: &World, state: &State) -> Reading {
+    fn reading(&self, w: &World, state: &State, written: &[(String, String)]) -> Reading {
         let g = self.world.gravity;
         let dt = self.world.integration_parameters.dt;
         let mut energy = Vec::new();
@@ -85,11 +91,22 @@ impl Rapier {
                 .unwrap_or_default()
         };
         let mut deepest: Option<(f64, String, String)> = None;
+        let mut parting = vec![0.0f64; written.len()];
         for pair in self.world.narrow_phase.contact_pairs() {
+            let at = if written.is_empty() {
+                None
+            } else {
+                let (a, b) = (name(pair.collider1), name(pair.collider2));
+                written
+                    .iter()
+                    .position(|(x, y)| (*x == a && *y == b) || (*x == b && *y == a))
+            };
             for m in pair.manifolds() {
                 for pt in &m.points {
                     let depth = f64::from(-pt.dist);
-                    if depth > 0.0 && deepest.as_ref().is_none_or(|d| depth > d.0) {
+                    if let Some(i) = at {
+                        parting[i] = parting[i].max(depth);
+                    } else if depth > 0.0 && deepest.as_ref().is_none_or(|d| depth > d.0) {
                         deepest = Some((depth, name(pair.collider1), name(pair.collider2)));
                     }
                 }
@@ -98,6 +115,7 @@ impl Rapier {
         Reading {
             energy,
             deepest,
+            parting,
             stretch,
         }
     }
@@ -155,10 +173,21 @@ impl Run {
         }
         let mut coming: Vec<&str> = starts.iter().map(|p| p.joint.as_str()).collect();
         let mut settling = Vec::new();
+        // #4236: the pairs written into each other, at step 0 or as an input activates a body,
+        // each with its last depth while it parts; a pair has parted once it is no deeper than
+        // penetration.max and its depth has stopped falling, or no longer touches.
+        let mut written: Vec<(String, String)> = Vec::new();
+        let mut parts: Vec<Option<f64>> = Vec::new();
+        for o in b.written(&w, max_depth, None) {
+            failures.push(json!({"rule": "penetration", "id": o.a, "ids": [o.a, o.b], "step": 0, "measured": o.depth, "limit": max_depth,
+                "what": o.what(0, max_depth), "fix": o.fix()}));
+            written.push((o.a, o.b));
+            parts.push(Some(o.depth));
+        }
         let mut work = work::Work::new(&w, &b.joints());
         let mut through = Through::new(&w, max_depth, self.through);
         let mut state = b.read();
-        let mut readings: Vec<Reading> = vec![b.reading(&w, &state)];
+        let mut readings: Vec<Reading> = vec![b.reading(&w, &state, &written)];
         if let Some(t) = &mut through {
             t.step(0, b.met(&mut state));
         }
@@ -169,6 +198,21 @@ impl Run {
                 .as_ref()
                 .map_or_else(Targets::default, |s| s.targets(k));
             let inputs = track.by_step.get(&(k - 1)).map_or(&[][..], Vec::as_slice);
+            for i in inputs.iter().filter(|i| i.kind == "activate") {
+                for o in b.written(&w, max_depth, Some(&i.target)) {
+                    let pair = (o.a.clone(), o.b.clone());
+                    if written.contains(&pair) {
+                        continue;
+                    }
+                    failures.push(json!({"rule": "penetration", "id": o.a, "ids": [o.a, o.b], "step": k, "measured": o.depth, "limit": max_depth,
+                        "what": o.what(k, max_depth), "fix": o.fix()}));
+                    written.push(pair);
+                    parts.push(Some(o.depth));
+                }
+            }
+            if parts.iter().any(Option::is_some) {
+                settling.push(k - 1);
+            }
             if let Err(r) = motor::step(&mut b, &w, motors, inputs, &targets) {
                 return Some(json!({"ok": false, "issues": [issue(&r)]}));
             }
@@ -197,13 +241,24 @@ impl Run {
             work.step(&w, &b.joints());
             let mut state = b.read();
             expects.step(k, &w, &state, &mut failures);
-            let r = b.reading(&w, &state);
+            let r = b.reading(&w, &state, &written);
+            for (p, d) in parts.iter_mut().zip(&r.parting) {
+                if p.is_some_and(|last| *d <= max_depth && (*d <= 0.0 || *d >= last)) {
+                    *p = None;
+                } else if p.is_some() {
+                    *p = Some(*d);
+                }
+            }
             if let Some(t) = &mut through {
                 t.step(k, b.met(&mut state));
             }
             if let Some((d, a, c)) = &r.deepest {
                 depth = depth.max(*d);
-                if *d > max_depth && !failures.iter().any(|f| f["rule"] == "penetration") {
+                let solver = |f: &Value| {
+                    f["rule"] == "penetration"
+                        && !written.iter().any(|(x, y)| f["ids"] == json!([x, y]))
+                };
+                if *d > max_depth && !failures.iter().any(solver) {
                     failures.push(json!({"rule": "penetration", "id": a, "ids": [a, c], "step": k, "measured": d, "limit": max_depth,
                         "what": format!("{a} and {c} overlap {d:.4} m at step {k}, past penetration.max {max_depth} m"),
                         "fix": "Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"}));
