@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use deep_canvas_effects::{fx, look_finish};
 use deep_gpu::device::Device;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_scene3d_render::Profiler;
 use serde_json::{json, Value};
 
@@ -292,9 +293,8 @@ pub fn run_on(
     // yet), from the newest finished profiler frame that holds each.
     let mut ms = None;
     if let Some(t) = timer.as_mut() {
-        let mut enc = device.create_command_encoder(&Default::default());
-        t.resolve_queries(&mut enc);
-        d.queue.submit([enc.finish()]);
+        let wait = "look_ops::run_on";
+        resolve_after_passes(device, &d.queue, wait, |enc| t.resolve_queries(enc));
         let _ = t.end_frame();
         let _ = deep_gpu::wait::poll(device, "look_ops::run_on");
         let period = d.queue.get_timestamp_period();

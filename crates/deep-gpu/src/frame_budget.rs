@@ -14,6 +14,7 @@ pub enum Invalid {
     Unresolved,
     Zero,
     Reversed,
+    Missing,
     DeviceLost,
 }
 
@@ -23,6 +24,7 @@ impl Invalid {
             Invalid::Unresolved => "unresolved",
             Invalid::Zero => "zero",
             Invalid::Reversed => "reversed",
+            Invalid::Missing => "missing",
             Invalid::DeviceLost => "device_lost",
         }
     }

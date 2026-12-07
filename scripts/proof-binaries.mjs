@@ -1,7 +1,7 @@
 // #1123: each run (and each proof side) owns a snapshot of its own Cargo executables, never links into target/. #2817:
 // a test that can start the copy's hub also gets copies of the hub's binaries in that copy's target/debug/.
 import { fork, spawnSync } from 'node:child_process';
-import { constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { constants, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
@@ -77,6 +77,8 @@ const TARGET_DEBUG = /(?<![\w./@-])target\/debug\/([\w-]+)(?![\w-]|\.\w)/g;
 const PLACED = '.deep-placed';
 // A test file named as a path from the checkout's root, which a test may run in a child Vitest, as #3178's meta-test
 // runs its rows (#3293): followed as an import is.
+const SUITE_FOLDER = /^tests\/acceptance\/[^/.]+(?:\/[^/.]+)*\/?$/;
+const isFolder = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
 const TEST_FILE = /^(?:tests|packages\/[^/]+\/test)\/(?:[^/]+\/)*[^/]+\.test\.(?:[cm]?[jt]s|tsx)$/;
 
 /** Selected tests' DEEP_BIN_DIR binaries, for a run in the checkout itself, which keeps its own target/. */
@@ -178,6 +180,7 @@ export function selectBinaries(cwd, patterns, hubBinaries = true, findBuilds = f
             own.push(node.text);
             names(node.text);
             if (TEST_FILE.test(node.text) && existsSync(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
+            if (full === resolve(cwd, root) && SUITE_FOLDER.test(node.text) && !`${dirname(full)}/`.startsWith(`${resolve(cwd, node.text).replace(/\/$/, '')}/`) && isFolder(resolve(cwd, node.text))) queue.push({ path: node.text, requested: null });
           }
           if (ts.isTemplateExpression(node) && node.templateSpans.length === 1 && ts.isIdentifier(node.templateSpans[0].expression)) {
             const name = node.templateSpans[0].expression.text;

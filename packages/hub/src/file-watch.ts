@@ -20,19 +20,22 @@ const folderStamp = (folder: string): string | null => {
   }
 };
 interface Folder { stamp: string; names: Map<string, string | null> }
+const polled = new Set<() => void>();
+let pollTimer: NodeJS.Timeout | undefined;
+const nearest = (path: string): string => (dirname(path) !== path && entryStamp(dirname(path)) === null ? nearest(dirname(path)) : path);
 
 /**
  * Calls `changed` when a file it watches changes. A file whose content is read and that exists is watched itself
  * (kqueue on macOS, inotify on Linux), which reports a write, a replacement or a removal at once whatever else the
  * machine is doing. A program is watched only through its folder, for being installed, replaced or removed: on macOS
  * running a program fires its own file's watch, and agents run theirs all day. So is a file that doesn't exist, for
- * being made. A folder's stat is read every second, its named entries once it changed: its FSEvents watch on macOS
- * can stay silent, and each close waits seconds on a busy fseventsd (#4877). What a job must see at once is a file.
+ * being made, through the nearest folder that exists. A folder's stat is read every second, its named entries once it
+ * changed: its FSEvents watch on macOS can stay silent, a close waits on a busy fseventsd. A job sees a file at once.
  */
 export class FileWatch {
   private readonly files = new Map<string, FSWatcher>();
   private readonly folders = new Map<string, Folder>();
-  private polling: NodeJS.Timeout | undefined;
+  private readonly poll = (): void => this.readFolders();
   constructor(private readonly changed: () => void) {}
 
   /**
@@ -52,10 +55,10 @@ export class FileWatch {
     for (const file of wanted) {
       if (this.files.has(file)) continue;
       const code = this.watchFile(file);
-      if (code === 'ENOENT') inFolder(file);
+      if (code === 'ENOENT') inFolder(nearest(file));
       else if (code) all = false;
     }
-    for (const program of run) inFolder(program);
+    for (const program of run) inFolder(nearest(program));
     for (const folder of this.folders.keys()) if (!byFolder.has(folder)) this.folders.delete(folder);
     for (const [folder, names] of byFolder) if (!this.watchFolder(folder, names)) all = false;
     this.pollWhileWatching();
@@ -110,10 +113,12 @@ export class FileWatch {
     }
   }
   private pollWhileWatching(): void {
-    if (this.folders.size && !this.polling) (this.polling = setInterval(() => this.readFolders(), FOLDER_POLL_MS)).unref();
-    else if (!this.folders.size && this.polling) {
-      clearInterval(this.polling);
-      this.polling = undefined;
+    if (this.folders.size) polled.add(this.poll);
+    else polled.delete(this.poll);
+    if (polled.size && !pollTimer) (pollTimer = setInterval(() => { for (const poll of [...polled]) poll(); }, FOLDER_POLL_MS)).unref();
+    else if (!polled.size && pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = undefined;
     }
   }
   private readFolders(): void {
