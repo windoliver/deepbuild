@@ -3,6 +3,7 @@ use std::collections::HashSet;
 use crate::bands::Band;
 
 use super::super::app::{App, EntityId};
+use super::super::element::IntoElement;
 use super::super::geometry::{px, Point};
 use super::super::layout::AvailableSpace;
 use super::super::planted;
