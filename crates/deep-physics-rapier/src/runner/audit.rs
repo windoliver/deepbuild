@@ -24,11 +24,13 @@ mod written;
 /// The default fault kinds.
 const FAULTS: [&str; 4] = ["nan", "capacity", "speed_cap", "penetration"];
 
-/// One step's readings: each subject's energy (its kinetic plus its potential, `-m g·p`), the
+/// One step's readings: each subject's energy (its kinetic plus its potential, `-m g·p`) and the
+/// most it can hold and still be still (#4236: its weight times the solver's allowed linear error,
+/// the depth a contact keeps uncorrected), the
 /// deepest contact with its pair but those written into each other (#4236), each of whose depth
 /// it reads in `parting`, and the most stretched soft edge with its two particles.
 struct Reading {
-    energy: Vec<(String, f64, f64)>,
+    energy: Vec<(String, f64, f64, f64)>,
     deepest: Option<(f64, String, String)>,
     parting: Vec<f64>,
     stretch: Option<(f64, String, String)>,
@@ -38,6 +40,9 @@ impl Rapier {
     fn reading(&self, w: &World, state: &State, written: &[(String, String)]) -> Reading {
         let g = self.world.gravity;
         let dt = self.world.integration_parameters.dt;
+        let [gx, gy, gz] = [g.x, g.y, g.z].map(f64::from);
+        let weight = (gx * gx + gy * gy + gz * gz).sqrt()
+            * f64::from(self.world.integration_parameters.allowed_linear_error());
         let mut energy = Vec::new();
         for (id, h) in &self.bodies {
             let rb = &self.world.bodies[*h];
@@ -47,6 +52,7 @@ impl Rapier {
                     id.clone(),
                     ke,
                     f64::from(rb.gravitational_potential_energy(dt, g)),
+                    f64::from(rb.mass()) * weight,
                 ));
             }
         }
@@ -67,7 +73,7 @@ impl Rapier {
                 }
                 let (p, v) = (s.positions[i], s.velocities[i]);
                 let name = format!("{}#{}", s.id, soft.addresses[i]);
-                energy.push((name, 0.5 * m * dot(v, v), -m * dot(gravity, p)));
+                energy.push((name, 0.5 * m * dot(v, v), -m * dot(gravity, p), m * weight));
             }
             for [a, b] in &soft.edges {
                 let (a, b) = (*a as usize, *b as usize);
@@ -275,18 +281,32 @@ impl Run {
             }
             readings.push(r);
         }
-        // Each subject's energy above the least potential it had in the run.
+        // Each subject's energy above the least potential it had in the run; a subject whose own
+        // never passes what it can hold and still be still is left out (#4236), so a body written
+        // resting as the solver holds it, whose energy is the solver's jitter, adds none.
         let mut low: BTreeMap<&str, f64> = BTreeMap::new();
         for r in &readings {
-            for (id, _, pe) in &r.energy {
+            for (id, _, pe, _) in &r.energy {
                 let e = low.entry(id.as_str()).or_insert(*pe);
                 *e = e.min(*pe);
             }
         }
+        let above = |(id, ke, pe, _): &(String, f64, f64, f64)| {
+            ke + pe - low.get(id.as_str()).copied().unwrap_or(*pe)
+        };
+        let mut peak: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
+        for r in &readings {
+            for e in &r.energy {
+                let p = peak.entry(e.0.as_str()).or_insert((0.0, e.3));
+                p.0 = p.0.max(above(e));
+            }
+        }
+        let moving = |id: &str| peak.get(id).is_none_or(|(most, still)| most > still);
         let total = |r: &Reading| -> f64 {
             r.energy
                 .iter()
-                .map(|(id, ke, pe)| ke + pe - low.get(id.as_str()).copied().unwrap_or(*pe))
+                .filter(|e| moving(e.0.as_str()))
+                .map(above)
                 .sum()
         };
         let energy: Vec<f64> = readings.iter().map(total).collect();
