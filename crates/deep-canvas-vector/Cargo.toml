@@ -11,6 +11,7 @@ publish = false
 [dependencies]
 deep-canvas = { path = "../deep-canvas" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
+deep-math-layout = { path = "../deep-math-layout" }
 roxmltree = { version = "0.21", default-features = false, features = ["std"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 

@@ -13,13 +13,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use deep_canvas_scene3d::look::Look3;
-use deep_gpu::device::{Backend, Gpu};
+use deep_gpu::device::Gpu;
 use deep_gpu::encode::Pool;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::{HdrFrame, Module3, Shared};
-use gpui_apple::metal_renderer::{gpu_ledger, layer_colorspace};
-use gpui_kit::*;
+use deep_shell::ui::*;
+use deep_shell::ui::{gpu_ledger, layer_colorspace};
 use objc2_app_kit::NSView;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use serde_json::{json, Value};
@@ -230,9 +231,10 @@ fn render_thread(
         }
         let gpu_ms = profiler.as_ref().map_or(0.0, |p| {
             let mut p = p.lock().unwrap_or_else(|e| e.into_inner());
-            let mut enc = device.device.create_command_encoder(&Default::default());
-            p.resolve_queries(&mut enc);
-            device.queue.submit([enc.finish()]);
+            let wait = "hdr_fixture::render_thread";
+            resolve_after_passes(&device.device, &device.queue, wait, |enc| {
+                p.resolve_queries(enc)
+            });
             let _ = p.end_frame();
             let _ = deep_gpu::wait::poll(&device.device, "hdr_fixture::render_thread");
             p.process_finished_frame(device.queue.get_timestamp_period())
@@ -424,7 +426,7 @@ pub fn run(path: &str, cx: &mut App) {
             std::process::exit(2);
         }
     };
-    let gpu = Gpu::open(Backend::Gpu).expect("the app's GPU");
+    let gpu = deep_shell::ui::device::gpu().expect("the app's GPU");
     let hdr: Arc<Mutex<Option<Arc<HdrLayer>>>> = Arc::default();
     let (ask_tx, ask_rx) = mpsc::channel();
     let (done_tx, done_rx) = mpsc::channel();
@@ -686,7 +688,7 @@ fn finish_row(r: &mut Run, scale: f32) {
         v["peak"] = json!(p);
     }
     if r.sc.captures {
-        if let Some(image) = layer_colorspace::take_frame() {
+        if let Some(image) = crate::gpu_view::take_frame() {
             let divide = if r.sc.divide { row.headroom } else { 1.0 };
             let composed = compose(image, row.texels.as_deref(), row.layer_rect, scale, divide);
             let file = r.sc.out.join(format!("capture-{}.png", row.frame));

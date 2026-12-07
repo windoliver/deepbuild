@@ -1,0 +1,29 @@
+{
+ "main": "c228d141bba76a0e2c8dde9032911b57a101fc62",
+ "reference": {
+  "model": "Mac17,10",
+  "chip": "Apple M5 Max",
+  "cores": 18,
+  "gpu": "Apple M5 Max"
+ },
+ "shapes": {
+  "cart_pole": {
+   "bodies": 2,
+   "joints": 2,
+   "fixed": 1,
+   "asleep": 0
+  },
+  "figure_30": {
+   "bodies": 30,
+   "joints": 29,
+   "fixed": 1,
+   "asleep": 0
+  },
+  "boxes_800": {
+   "bodies": 800,
+   "joints": 0,
+   "fixed": 1,
+   "asleep": 0
+  }
+ }
+}

@@ -183,3 +183,34 @@ IDs are the first 8 hex digits of SHA-256 of each criterion's text, trimmed, whi
 
 None: the Oracle page lists no upstream test for any of the four criteria (1 to 3 are held to our own play and seek
 hashes, 4 is a person's taste call).
+
+## Redraft (after the base run at 4989395ea)
+
+The base run (`npx vitest run --root tests/acceptance/252 --no-file-parallelism`) failed all 8 tests at the same
+place, before any criterion: `helpers.ts: withEstimates`, where #429's operator check refused `flock_grid` with
+`operator.value` (steps `sx` and `sy`, `mul@1`, overflow, "from the input prev, which declares no range"). An f32
+storage input that declares no range seeds the value check with the whole f32 range, so every fixture operator that
+reads carried or written f32 storage was refused the same way (`flock`, `flock_density`, `fire`, `fire_view`, `blob`,
+`blob_view`), and `blob` also at `exp@1` (`bump`), whose argument the check's intervals can't see is ≤ 0.
+
+What changed, in helpers.ts only, the way the design allows (Operator input: `{type, unit, range: [min, max], default,
+from}`; Compile, validate and cache: "the fix is a guard step"), each bound derived from the fixture's own model and
+stated beside it:
+
+- `previous` and `storage` take the input's `range`. The flock's state (`flock_grid.prev`, `flock.prev`,
+  `flock_density.cur`) declares `[-4.1, 6.3]`: x and y are rand@1 or fract@1, in [0, 1]; a heading is rand × 2π at
+  step 0, in [0, 2π], and after it atan2 (in [−π, π]) plus the noise (in [−0.3π, 0.3π]), in [−1.3π, 1.3π].
+- The fire's heat (`fire.prev`, `fire_view.heat`) declares `[0, 1.1]`: a burning floor cell is 0.75 + 0.3 × rand, at
+  most 1.05; any other cell is max(a weighted mean of heats with weights summing to 1, less a cooling ≥ 0.004, 0), so
+  by induction every heat stays in [0, 1.05].
+- The blob's state (`blob.prev`, `blob_view.state`) declares `[-150, 150]`: after step 0's dent (height 4, σ 10, at
+  rest) the membrane inside the disc is linear, v' = 0.996 (v − K h), h' = h + v', with K symmetric and its eigenvalues
+  in [0.004, 2.004]; in K's eigenbasis each mode's height stays within 1.34 and its velocity within 2.0 times its
+  initial height (computed over 30,000 steps and λ on a grid of 4,001 values; the map's quadratic invariant
+  v² − λhv + λh² bounds them by 1.42 and 2.01), so every word is at most 2.01 × ‖h0‖₂ ≈ 2.01 × 70.9 < 142.5. (In an f32
+  simulation of 4,000 steps the heights stay within 4 and the velocities within 0.33.)
+- `blob` gains one guard step, `pgc: min(pg, 0)`, before `exp@1`: pg = −(px² + py²) ÷ 200 is ≤ 0 on every cell, so the
+  guard changes no value.
+
+No test, assertion, tag, name or expected value changed. With these, all eight operators check `accepted` at the base,
+so each test now fails or passes on its own criterion.

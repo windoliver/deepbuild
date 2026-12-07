@@ -1,3 +1,4 @@
+use deep_canvas::ops;
 use serde_json::{Map, Value};
 
 use super::{join, JointKind, Reader};
@@ -9,14 +10,22 @@ pub struct Cone {
 }
 
 impl Reader {
-    pub(super) fn cone(&mut self, j: &Map<String, Value>, p: &str, kind: JointKind) -> Option<Cone> {
+    pub(super) fn cone(
+        &mut self,
+        j: &Map<String, Value>,
+        p: &str,
+        kind: JointKind,
+    ) -> Option<Cone> {
         let swing = self.pair(j, "swing", p, 0.0, 180.0);
         let twist = self.pair(j, "twist", p, -180.0, 180.0);
         if swing.is_none() && twist.is_none() {
             return None;
         }
         if kind != JointKind::Ball {
-            for key in ["swing", "twist"].into_iter().filter(|k| j.contains_key(*k)) {
+            for key in ["swing", "twist"]
+                .into_iter()
+                .filter(|k| j.contains_key(*k))
+            {
                 let what = format!("{p}/{key} limits a ball joint only");
                 self.refuse("out_of_range", join(p, key), &j[key], what);
             }
@@ -34,20 +43,31 @@ impl Reader {
         let q: Option<Vec<f64>> = v.as_array()?.iter().map(Value::as_f64).collect();
         match q {
             Some(q) if q.len() == 4 && q.iter().map(|x| x * x).sum::<f64>() > 0.0 => {
-                let n = q.iter().map(|x| x * x).sum::<f64>().sqrt();
+                let n = ops::sqrt(q.iter().map(|x| x * x).sum::<f64>());
                 Some([q[0] / n, q[1] / n, q[2] / n, q[3] / n])
             }
             _ => {
-                let what = format!("{p}/target must be a number, a channel path or a quaternion [x, y, z, w]");
+                let what = format!(
+                    "{p}/target must be a number, a channel path or a quaternion [x, y, z, w]"
+                );
                 self.refuse("out_of_range", join(p, "target"), v, what);
                 None
             }
         }
     }
 
-    fn pair(&mut self, j: &Map<String, Value>, key: &str, p: &str, lo: f64, hi: f64) -> Option<[f64; 2]> {
+    fn pair(
+        &mut self,
+        j: &Map<String, Value>,
+        key: &str,
+        p: &str,
+        lo: f64,
+        hi: f64,
+    ) -> Option<[f64; 2]> {
         let v = j.get(key)?;
-        let a: Option<Vec<f64>> = v.as_array().and_then(|a| a.iter().map(Value::as_f64).collect());
+        let a: Option<Vec<f64>> = v
+            .as_array()
+            .and_then(|a| a.iter().map(Value::as_f64).collect());
         match a {
             Some(a) if a.len() == 2 && a.iter().all(|x| *x >= lo && *x <= hi) => Some([a[0], a[1]]),
             _ => {

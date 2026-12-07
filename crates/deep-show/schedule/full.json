@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "c1ac264644e1c123faa2b05ac293dc8a469bb6da98946bae1a4fa17dc3531fc9",
+  "set_digest": "6da51d17bb7e654f821b92909b8e61312ebb26285f8c44ab92a57f386ccbe019",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -93,7 +93,7 @@
       }
     },
     "effects@1": {
-      "digest": "e8287f21f48d9b9a3a5042dd85e31e14b0ee0923b670cb12f8f4aaaac259b7fa",
+      "digest": "f44a8411f89f1c31902a72481f0951bea6eb4440cee90b8ff079ec0ae6f9884f",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -209,7 +209,7 @@
       }
     },
     "logic@1": {
-      "digest": "5f365bad578a16db3798daeb13aac34a97afa1d2175eaba01a10eb7e97c13ffa",
+      "digest": "7fae6a1e354bd4f648af50262e8d09eade4eecc05f97e0d9045946a0134d612b",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -306,7 +306,7 @@
       }
     },
     "marks2d@1": {
-      "digest": "db176045abafdb568e00f9680a63557cf72158b8e7bd47d9023491e405e1fc5c",
+      "digest": "b748193d592d7e6e716ce8ae664e97cc8c462c088e4caf52f5363d18146d610d",
       "reference": "marks2d",
       "kit": [
         "fixtures",
@@ -364,7 +364,7 @@
       }
     },
     "motion@1": {
-      "digest": "54ef39845480d6cfb3d5b96f1c9f6e1efe3c3ce00a20c164a1501b77ebde86e7",
+      "digest": "d51df447285c319c59a86fb717e0f72a8c4f5f60843a29478188539bea4d39f5",
       "reference": "motion",
       "kit": [
         "fixtures",
@@ -393,7 +393,7 @@
       }
     },
     "net@1": {
-      "digest": "963a22fc5855de981ab2594f19b3fdc661995cd4240a65fbbb128c2fcf10fa2a",
+      "digest": "867c6e89d3d4adf01c2d53360ab813c9506895e8c04daad96e1183babc1ee7be",
       "reference": "net",
       "kit": [
         "fixtures",
@@ -646,7 +646,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "fce5f50ba487ea631b7287a6971b47293f5dbcfade35033399ed7ee3bed4fae1",
+      "digest": "da3af66128b7843b6488ff25a2d31b0530b45605aef12b2647bfb613babe0edb",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -733,7 +733,7 @@
       }
     },
     "vector@1": {
-      "digest": "0de50548636508ccbcf2ee8a4efd85632b4bd29f4da366e88350cdf4b0df4f62",
+      "digest": "76852d554296525744dbc9b9a1493531227e192194f6d99f4bef61c1e9526fd3",
       "reference": "vector",
       "kit": [
         "fixtures",
@@ -994,6 +994,20 @@
         "per": "item"
       },
       {
+        "operator": "marks2d.atlas_frame",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "marks2d.atlas_frame"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "marks2d.warp",
         "module": "marks2d",
         "version": "1.0.0",
@@ -1021,12 +1035,39 @@
         "per": "item"
       },
       {
-        "operator": "motion.channels",
+        "operator": "motion.clock",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "t"
+        ],
+        "writes": [
+          "motion.next"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.evaluate",
         "module": "motion",
         "version": "1.0.0",
         "reads": [
           "motion.program",
           "t",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "motion.state"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.channels",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "motion.state",
           "view(reduced_motion)",
           "self"
         ],
@@ -1075,19 +1116,6 @@
           "graph.bands"
         ],
         "per": "item"
-      },
-      {
-        "operator": "motion.clock",
-        "module": "motion",
-        "version": "1.0.0",
-        "reads": [
-          "motion.program",
-          "t"
-        ],
-        "writes": [
-          "motion.next"
-        ],
-        "per": "document"
       },
       {
         "operator": "motion.flip",
@@ -1511,6 +1539,7 @@
       "data.match",
       "data.vector_field",
       "graph.bands",
+      "marks2d.atlas_frame",
       "marks2d.warp",
       "motion.fields",
       "motion.flip",

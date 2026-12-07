@@ -16,3 +16,14 @@ deep-marks-vello = { path = "../deep-marks-vello" }
 deep-text = { path = "../deep-text" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 vello_cpu = { version = "0.3", default-features = false, features = ["std", "text", "f32_pipeline", "u8_pipeline"] }
+
+[dev-dependencies]
+image = { package = "deep-pixels", path = "../deep-pixels" }
+
+[[test]]
+name = "acceptance_4426_cost"
+path = "../../tests/acceptance/4426/cost.rs"
+
+[[test]]
+name = "acceptance_4426_parity"
+path = "../../tests/acceptance/4426/parity.rs"

@@ -41,7 +41,7 @@ pub(crate) fn picture(
                     p.0.swap(0, 2);
                 }
                 placed.0 = Draw::Picture {
-                    image: Arc::new(RenderImage::new([image::gpui::frame(alone)])),
+                    image: Arc::new(RenderImage::new([image::shell::frame(alone)])),
                     bounds: None,
                     image_bounds: None,
                 };
@@ -94,7 +94,7 @@ fn picture_of(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(Bounds {
                         origin: Point::default(),
-                        size: gpui_kit::size(px(size[0] as f32), px(size[1] as f32)),
+                        size: deep_shell::ui::size(px(size[0] as f32), px(size[1] as f32)),
                     })),
                     focus: false,
                     show: false,
@@ -108,7 +108,9 @@ fn picture_of(
     cx.simulate_scale_factor_change(handle, 1.0);
     let capture = |cx: &mut HeadlessAppContext| {
         cx.present_frame(handle);
-        cx.capture_screenshot(handle).ok()
+        cx.capture_screenshot(handle)
+            .ok()
+            .map(deep_replica::picture)
     };
     let black = capture(cx);
     *draws.borrow_mut() = over_white;

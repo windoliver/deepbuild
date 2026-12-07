@@ -113,6 +113,8 @@ fn icon() -> Handle {
     }
 }
 
+pub fn listen(_: std::sync::mpsc::Sender<deep_app::open::Door>) {}
+
 pub fn set_dock_icon() {}
 
 pub fn show_title(title: &str) {

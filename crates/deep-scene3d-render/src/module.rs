@@ -1,16 +1,17 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock, read_texture,
-    texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS, GEOMETRY_PASS,
-    LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS, SHARPEN_PASS,
-    UPSCALE_PASS, WATER_PASS,
+    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
+    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS,
+    GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
+    SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::FORMAT;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -46,9 +47,9 @@ pub fn timed(
 
 pub(crate) fn busy_ms(device: &Device, timer: &Profiler, label: &str) -> Option<f64> {
     let mut t = lock(timer);
-    let mut encoder = device.device.create_command_encoder(&Default::default());
-    t.resolve_queries(&mut encoder);
-    device.queue.submit([encoder.finish()]);
+    resolve_after_passes(&device.device, &device.queue, label, |encoder| {
+        t.resolve_queries(encoder)
+    });
     t.end_frame().ok()?;
     deep_gpu::wait::poll(&device.device, label).ok()?;
     let results = t.process_finished_frame(device.queue.get_timestamp_period())?;
@@ -121,6 +122,7 @@ pub struct Counts {
     /// this frame, with the time it drew at, once per operator and time (#485:
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
+    pub offset_clamped: Vec<(String, f64)>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     /// How many environment cubes the renderer has prefiltered (#422).
@@ -634,6 +636,17 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Half,
+                ns_per_px: 0.6,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::data_volume::DATA_PASS.into(),
+                place: "geometry",
+                order: 5,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
                 ns_per_px: 0.6,
                 determinism: Determinism::SameMachine,
             },

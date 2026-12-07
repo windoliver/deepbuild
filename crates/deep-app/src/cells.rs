@@ -15,8 +15,8 @@ use std::ops::Range;
 use crate::chrome::sizes;
 use deep_canvas_cells::emulator::{glyphs, pieces, Cell, Terminal, G};
 use deep_canvas_cells::palette::{resolve_in, ANSI};
-use deep_text_gpui::{Label, Role};
-use gpui_kit::*;
+use deep_shell::ui::label::{Label, Role};
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::canvas::record;
@@ -228,7 +228,7 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
                 .collect();
             move |_, window, _| {
                 for t in &texts {
-                    deep_text_gpui::prepare(&label(t), window.scale_factor());
+                    deep_shell::ui::label::prepare(&label(t), window.scale_factor());
                 }
             }
         },
@@ -245,7 +245,7 @@ pub fn cells(id: &str, screen: Screen) -> Canvas<()> {
                 for (col, text) in &r.pieces {
                     let runs = piece_runs(r, *col, text);
                     let base = runs.first().map_or(Hsla::default(), |(_, c)| *c);
-                    let painted = deep_text_gpui::paint_runs(
+                    let painted = deep_shell::ui::label::paint_runs(
                         point(bounds.origin.x + grid(*col as f32, 0.).width, top),
                         &label(text),
                         base,
@@ -327,7 +327,7 @@ pub fn terminal(
         .id(SharedString::from(format!("{id}:text")))
         .key_context("Terminal")
         .track_focus(focus)
-        .role(gpui_kit::Role::MultilineTextInput)
+        .role(deep_shell::ui::Role::MultilineTextInput)
         .aria_label(crate::copy::text("cells.terminal"))
         .a11y_synthetic_children(move |builder| lines_and_caret(builder, &lines, caret, y))
         .relative()
@@ -353,12 +353,15 @@ pub fn terminal(
                         {
                             let text = text.clone();
                             move |_, window, _| {
-                                deep_text_gpui::prepare(&label(&text), window.scale_factor());
+                                deep_shell::ui::label::prepare(
+                                    &label(&text),
+                                    window.scale_factor(),
+                                );
                             }
                         },
                         move |bounds, _, window, _| {
                             let runs = [(0..text.chars().count(), color(bg))];
-                            deep_text_gpui::paint_runs(
+                            deep_shell::ui::label::paint_runs(
                                 bounds.origin,
                                 &label(&text),
                                 color(bg),
@@ -391,7 +394,7 @@ fn width(c: char) -> usize {
 /// The text area's lines as text runs, one a row, each but the last ending in its line break, and
 /// the caret `caret` characters into row `y`: on the row's line break when that is past its text.
 fn lines_and_caret(builder: &mut A11ySubtreeBuilder, lines: &[String], caret: usize, y: u16) {
-    use gpui_kit::accesskit::{Node, Role as A11y, TextPosition, TextSelection};
+    use deep_shell::ui::accesskit::{Node, Role as A11y, TextPosition, TextSelection};
     let last = lines.len().saturating_sub(1);
     let mut at = None;
     for (i, line) in lines.iter().enumerate() {

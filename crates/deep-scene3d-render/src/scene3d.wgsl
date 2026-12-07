@@ -1627,30 +1627,27 @@ fn cascade_lit(i: u32, world: vec3<f32>, n: vec3<f32>, curved: bool, px: vec2<f3
         }
         return textureSampleCompareLevel(shadow_map, shadow_cmp, t.uv, i32(i), t.z);
     }
-    // A flat face is biased toward the sun by a texel plus 1.5 texels of its slope to the light,
-    // or, in the default tent, by a texel with each tap read against the face's own plane (#4808), so the
-    // point keeps its place in the map, and a cut face beside a kept edge isn't shadowed (#424). A smooth-shaded
+    // A flat face is biased toward the sun by a texel, and every filter reads each texel against
+    // the face's own plane there (#4808, #4858), so the point keeps its place in the map, and a cut
+    // face beside a kept edge isn't shadowed (#424). A smooth-shaded
     // curved face is pushed along its normal by a texel and a half instead: its facets lie off
     // the surface its normal describes, steeper to the light than the normal says, and a bias by
     // the normal's slope draws hatched stripes across the ones that graze the sun (#1297).
-    let c = clamp(dot(n, frame.light.xyz), 0.05, 1.0);
-    let slope = min(sqrt(1.0 - c * c) / c, 4.0);
-    let toward = frame.light.xyz * (1.0 + 1.5 * slope);
-    let p = world + select(toward, n * 1.5, curved) * lights.texels[i];
+    let p = world + select(frame.light.xyz, n * 1.5, curved) * lights.texels[i];
     let t = cascade_tap(i, p);
     if !inside_map(t) {
         return 1.0;
     }
     let size = f32(textureDimensions(shadow_map).x);
-    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;
     if lights.soft.x > 1.5 {
-        return cascade_pcss(i, p, n, t, size, px);
-    }
-    if lights.soft.x > 0.5 {
-        return castano(shadow_map, t.uv, z, i32(i), size);
+        return cascade_pcss(i, p, n, t, size, px, curved);
     }
     if !curved {
-        return receiver_plane_tent(i, world + frame.light.xyz * lights.texels[i], n, size);
+        return receiver_plane_filter(i, t, n, size, lights.soft.x > 0.5);
+    }
+    let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP;
+    if lights.soft.x > 0.5 {
+        return castano(shadow_map, t.uv, z, i32(i), size);
     }
     // Four bilinear comparisons half a texel apart: a 3 × 3 texel tent.
     let texel = 0.5 / size;
@@ -1666,48 +1663,9 @@ fn dropped_at_grazing(n: vec3<f32>, lit: f32) -> f32 {
     return select(lit, 1.0, lights.grid.w > 0.5 && dot(n, frame.light.xyz) <= 0.25881905);
 }
 
-fn receiver_depth_per_texel(i: u32, n: vec3<f32>, size: f32) -> vec2<f32> {
-    let m = lights.cascades[i];
-    let t1 = normalize(cross(n, select(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, 1.0, 0.0), abs(n.x) > 0.7)));
-    let t2 = cross(n, t1);
-    let d1 = (m * vec4<f32>(t1, 0.0)).xyz;
-    let d2 = (m * vec4<f32>(t2, 0.0)).xyz;
-    let u1 = d1.xy * vec2<f32>(0.5, -0.5) * size;
-    let u2 = d2.xy * vec2<f32>(0.5, -0.5) * size;
-    let det = u1.x * u2.y - u2.x * u1.y;
-    if abs(det) < 1e-12 {
-        return vec2<f32>(0.0);
-    }
-    return vec2<f32>(d1.z * u2.y - d2.z * u1.y, u1.x * d2.z - u2.x * d1.z) / det;
-}
-
-fn tent_weight(k: i32, f: f32) -> f32 {
-    return select(select(0.5 * f, 0.5, k == 1), 0.5 * (1.0 - f), k == 0);
-}
-
-fn receiver_plane_tent(i: u32, p: vec3<f32>, n: vec3<f32>, size: f32) -> f32 {
-    let t = cascade_tap(i, p);
-    let g = receiver_depth_per_texel(i, n, size);
-    let at = t.uv * size;
-    let a = at - 1.0;
-    let b = floor(a);
-    let f = a - b;
-    let last = vec2<i32>(i32(size) - 1);
-    var lit = 0.0;
-    for (var y = 0; y < 3; y++) {
-        for (var x = 0; x < 3; x++) {
-            let k = vec2<i32>(b) + vec2<i32>(x, y);
-            let held = textureLoad(shadow_map, clamp(k, vec2<i32>(0), last), i32(i), 0);
-            let z = t.z - SUN_BIAS_STEPS * SHADOW_STEP + dot(g, vec2<f32>(k) + 0.5 - at);
-            lit += tent_weight(x, f.x) * tent_weight(y, f.y) * select(0.0, 1.0, z <= held);
-        }
-    }
-    return lit;
-}
-
 // The sun's PCSS: the blockers within what the sun's disk can reach, their mean distance above
 // the point, and a disk that distance sizes, so a shadow hardens where it touches its caster.
-fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<f32>) -> f32 {
+fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<f32>, curved: bool) -> f32 {
     let ray = -frame.light.xyz;
     let b = onb(ray);
     let texel = lights.texels[i];
@@ -1717,6 +1675,7 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
     let turn = disk_turn(px);
     let search = clamp(t.z * range * k, texel, most);
     let taps = u32(lights.soft.y);
+    let g = receiver_depth_per_texel(i, n, size);
     var sum = 0.0;
     var found = 0.0;
     for (var j = 0u; j < taps; j++) {
@@ -1724,8 +1683,9 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
         let q = cascade_tap(i, on_plane(p, b[0] * v.x + b[1] * v.y, n, ray));
         let at = clamp(vec2<i32>(q.uv * size), vec2<i32>(0), vec2<i32>(i32(size) - 1));
         let d = textureLoad(shadow_map, at, i, 0);
-        if d < q.z - SUN_BIAS_STEPS * SHADOW_STEP {
-            sum += q.z - d;
+        let z = select(t.z + dot(g, vec2<f32>(at) + 0.5 - t.uv * size), q.z, curved);
+        if d < z - SUN_BIAS_STEPS * SHADOW_STEP {
+            sum += z - d;
             found += 1.0;
         }
     }
@@ -1745,7 +1705,11 @@ fn cascade_pcss(i: u32, p: vec3<f32>, n: vec3<f32>, t: Tap, size: f32, px: vec2<
             lit += 1.0;
             continue;
         }
-        lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, q.z - SUN_BIAS_STEPS * SHADOW_STEP);
+        if curved {
+            lit += textureSampleCompareLevel(shadow_map, shadow_cmp, q.uv, q.layer, q.z - SUN_BIAS_STEPS * SHADOW_STEP);
+        } else {
+            lit += plane_bilinear(i, t, g, q.uv, size);
+        }
     }
     return lit / f32(count);
 }
@@ -1999,9 +1963,8 @@ fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
         let q = d2 / (li.dir.w * li.dir.w);
         let fade = clamp(1.0 - select(pow(q, 2.0), q, planted(P_WINDOW_SQUARED)), 0.0, 1.0);
         e = e * fade * fade / max(d2, li.color.w * li.color.w);
-        if table > 0u {
-            // A spot clips its table at its cone, whose values keep its flux inside it.
-            e = e * ies_at(table - 1u, li.dir.xyz, li.right.xyz, li.up.xyz, -l);
+        if (table & 31u) > 0u {
+            e = e * ies_at((table & 31u) - 1u, li.dir.xyz, li.right.xyz, li.up.xyz, -l);
             if li.pos.w > 1.5 && dot(-l, li.dir.xyz) < li.cone.x {
                 e = vec3<f32>(0.0);
             }
@@ -2009,6 +1972,7 @@ fn arriving(li: Light, p: vec3<f32>, table: u32) -> Arriving {
             let t = clamp((dot(-l, li.dir.xyz) - li.cone.x) / max(li.cone.y - li.cone.x, 1e-4), 0.0, 1.0);
             e = e * t * t;
         }
+        e = e * filter_at(li, table, -l);
     }
     return Arriving(l, e);
 }
@@ -2066,7 +2030,7 @@ fn to_view(d: vec3<f32>) -> vec3<f32> {
 // response returns, times that weight.
 fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, curved: bool) -> vec3<f32> {
     let li = lights.items[i];
-    let table = u32(li.up.w);
+    let table = u32(li.up.w) & 31u;
     var a: Arriving;
     if li.pos.w > 2.5 {
         // An area light as a lamp at its face's centre: Φ ÷ π along its normal (`color` holds
@@ -2074,12 +2038,12 @@ fn answer_light(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface, i: u32, cur
         let d = li.pos.xyz - in.world;
         let d2 = max(dot(d, d), 1e-8);
         a.l = d * inverseSqrt(d2);
-        a.e = li.color.rgb * 4.0 * max(dot(-a.l, li.dir.xyz), 0.0) / d2;
+        a.e = li.color.rgb * 4.0 * max(dot(-a.l, li.dir.xyz), 0.0) / d2 * filter_at(li, u32(li.up.w), -a.l);
         if table > 0u {
             a.e = a.e * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), -a.l);
         }
     } else {
-        a = arriving(li, in.world, table);
+        a = arriving(li, in.world, u32(li.up.w));
     }
     var shadow = 1.0;
     if (in.flags & NO_RECEIVE) == 0u {
@@ -2185,15 +2149,15 @@ fn direct(in: MeshOut, n: vec3<f32>, s: Surface, spread: f32, curved: bool) -> D
             continue;
         }
         var add = vec3<f32>(0.0);
-        let table = u32(li.up.w);
+        let table = u32(li.up.w) & 31u;
         if li.pos.w > 2.5 {
-            add = area_light(li, in.world, n, v, s, a2, dfg_v);
+            add = area_light(li, in.world, n, v, s, a2, dfg_v) * filter_at(li, u32(li.up.w), normalize(in.world - li.pos.xyz));
             if table > 0u {
                 let w = normalize(in.world - li.pos.xyz);
                 add = add * ies_at(table - 1u, li.dir.xyz, normalize(li.right.xyz), normalize(li.up.xyz), w);
             }
         } else {
-            let arrived = arriving(li, in.world, table);
+            let arrived = arriving(li, in.world, u32(li.up.w));
             let l = arrived.l;
             let e = arrived.e;
             let nl = dot(n, l);

@@ -288,11 +288,28 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
     let look = Look3::read(&look_json).map_err(|e| bad(&format!("look: {e}")))?;
     let status = status::status_of(&look_json)?;
     let states = status::states(call).ok_or_else(|| bad("states maps handles to states"))?;
+    let pixel_scale = match &call["pixel_scale"] {
+        Value::Null => 1,
+        v => v
+            .as_u64()
+            .filter(|s| (1..=2).contains(s))
+            .ok_or_else(|| bad("pixel_scale is 1 or 2"))? as u32,
+    };
     let size = pair(&call["size"])
         .filter(|s| s[0] > 0 && s[1] > 0)
-        .ok_or_else(|| bad("size is [w, h]"))?;
+        .ok_or_else(|| bad("size is [w, h]"))?
+        .map(|s| s * pixel_scale);
     if let Some(d) = doc.as_object_mut() {
         d.insert("size".into(), json!(size));
+        if pixel_scale > 1 {
+            d.insert("pixel_scale".into(), json!(pixel_scale));
+        }
+        if planted == Some(Planted::Named(deep_canvas_scene3d::icons::BAND_BY_DISTANCE)) {
+            d.insert(
+                "planted".into(),
+                json!(deep_canvas_scene3d::icons::BAND_BY_DISTANCE),
+            );
+        }
         if let Some(track) = call.get("track").filter(|t| !t.is_null()) {
             d.insert("track".into(), track.clone());
         }
@@ -984,7 +1001,8 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     }
     deep_canvas_effects::effect::lower(&mut args.doc);
     let evidence = call["evidence"].as_str().map(std::path::Path::new);
-    let breakables = crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
+    let breakables =
+        crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
     let operators = crate::particles::refuse(app, call, &mut args.doc)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;

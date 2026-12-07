@@ -12,7 +12,7 @@ type FixtureFile = string | { base64: string };
 interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
-  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep }>; tables?: string };
+  schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
   outputs: Record<string, { media?: string }>;
   key: string[];
   output_checks: string[];
@@ -34,6 +34,7 @@ export interface JobTool {
   tool: string; params: Schema; run: { dir: string; entry: string } | { url: string } | { core: true }; qualification: unknown; cost?: { usd: number };
   weights?: Weight[]; needs?: string[];
   outputs?: string[];
+  terms?: { identifiers: 'keep' };
 }
 /**
  * What an install holds of the job API: the kinds it registered, and its tools, each with the build it qualified as,
@@ -141,7 +142,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const fixtures = isPlain(k.qualification) && Array.isArray(k.qualification.fixtures) ? k.qualification.fixtures : [];
   // A kind whose params hold everything it reads, such as typeset (#220), declares no inputs.
   if (!isPlain(k.schema) || !isPlain(k.schema.params) || !isPlain(k.schema.inputs)) throw Error(`the job kind ${kind} declares no params schema and inputs`);
-  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean'))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many}}, many true or false`);
+  if (!Object.values(k.schema.inputs).every((i) => isPlain(i) && (i.many === undefined || typeof i.many === 'boolean') && (i.reencode === undefined || typeof i.reencode === 'boolean'))) throw Error(`the job kind ${kind}'s inputs are {name: {media, many, reencode}}, many and reencode true or false`);
   const keeps = (v: unknown): boolean => isPlain(v) && Object.values(v).every((rule) => isPlain(rule) && Object.values(rule).every((values) => Array.isArray(values) && values.every((x) => typeof x === 'string')));
   if (!Object.values(k.schema.inputs).every((i) => i.keep === undefined || keeps(i.keep))) throw Error(`the job kind ${kind}'s input keep is {map: {field: [values]}}: the members of each map it keeps`);
   if (!isPlain(k.outputs) || !Object.keys(k.outputs).length) throw Error(`the job kind ${kind} declares no outputs`);
@@ -194,6 +195,7 @@ export function toolOf(kind: string, raw: unknown, folder: string, host?: string
   }
   if (!isPlain(t.params)) throw Error(`${t.tool} declares no params schema`);
   if (t.cost !== undefined && !(isPlain(t.cost) && typeof t.cost.usd === 'number' && t.cost.usd >= 0)) throw Error(`${t.tool}'s cost is {usd}, a price per run`);
+  if (t.terms !== undefined && !(isPlain(t.terms) && t.terms.identifiers === 'keep' && Object.keys(t.terms).length === 1)) throw Error(`${t.tool}'s terms are {identifiers: "keep"}, for a tool whose provider's terms forbid altering identifiers in what it makes`);
   if (t.outputs !== undefined && !(Array.isArray(t.outputs) && t.outputs.length && t.outputs.every((o) => typeof o === 'string' && !!o))) throw Error(`${t.tool}'s outputs name the outputs of ${kind} it writes, at least one`);
   return plain(t) as unknown as JobTool;
 }

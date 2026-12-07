@@ -340,7 +340,7 @@ impl Player {
         controls.iter().find(look).map(|(id, _)| id.clone())
     }
 
-    pub fn look(&mut self, dx: f64, dy: f64) -> Result<(), JsValue> {
+    pub fn look(&mut self, dx: f64, dy: f64, raw: bool) -> Result<(), JsValue> {
         let Some(control) = self.look_control() else {
             return Ok(());
         };
@@ -350,7 +350,7 @@ impl Player {
         if let Some(p) = self.played.as_mut() {
             self.looks += 1;
             let t = p.step_at() * p.step;
-            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy)},
+            let entry = json!({"t": t, "control": control, "value": {"dx": units(dx), "dy": units(dy), "raw": raw},
                 "writer": "you", "serial": self.looks, "player": 1});
             p.written(self.sealed, vec![entry], &read).map_err(fail)?;
         }

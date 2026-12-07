@@ -42,6 +42,7 @@ const INSTALLS = ['node_modules', '.venv'];
 const sha = (text: string | Uint8Array): string => createHash('sha256').update(text).digest('hex');
 /** The digest of an empty output: what a withheld or unkept run shows in place of its own. */
 export const EMPTY = sha('');
+const CONTROL = 'deepbuild control ';
 const installed = (path: string): boolean => INSTALLS.some((d) => path === d || path.startsWith(`${d}/`));
 /** The files a run read that the key holds: those outside installed dependencies, in order. */
 export const keyPaths = (read: readonly string[]): string[] => [...new Set(read.filter((p) => !installed(p)))].sort();
@@ -49,7 +50,8 @@ export const keyPaths = (read: readonly string[]): string[] => [...new Set(read.
 /** The contents of `paths` in `dir` as one digest: each path with its bytes' digest and, but for `check`'s, its exec bit, or `-` where it's absent. */
 export async function contents(dir: string, paths: readonly string[], check: string): Promise<string> {
   const fileOf = async (p: string): Promise<string> => {
-    const [bytes, s] = await Promise.all([readFile(join(dir, p)), stat(join(dir, p))]);
+    const [read, s] = await Promise.all([readFile(join(dir, p)), stat(join(dir, p))]);
+    const bytes = read.includes(CONTROL) ? Buffer.from((await import('@deepbuild/checks-command')).withoutControls(read.toString('utf8'))) : read;
     return p === check ? sha(bytes) : `${sha(bytes)}\0${s.mode & 0o100 ? '755' : '644'}`;
   };
   const lines = await Promise.all(paths.map(async (p) => `${p}\0${await fileOf(p).catch(() => '-')}`));

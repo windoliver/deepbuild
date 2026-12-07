@@ -170,13 +170,19 @@ impl View {
                 ..
             } => {
                 let step = header.step;
-                let kind = if header.baseline() { "baseline" } else { "snapshot" };
+                let kind = if header.baseline() {
+                    "baseline"
+                } else {
+                    "snapshot"
+                };
                 let none = |v: i64| (v != server::delta::NONE).then_some(v);
                 self.received.push(json!({"type": kind, "step": step}));
-                self.wire.push(json!({"step": step, "bytes": base64::encode(&frame), "lost": lost,
+                self.wire.push(
+                    json!({"step": step, "bytes": base64::encode(&frame), "lost": lost,
                     "header": {"step": step, "base_step": none(header.base_step),
                                "acked_input_step": none(header.acked_input_step),
-                               "delta_bytes": header.delta_bytes}}));
+                               "delta_bytes": header.delta_bytes}}),
+                );
                 let now: BTreeSet<u8> = players.into_iter().collect();
                 for p in now.difference(&self.known) {
                     if Some(*p) != self.player {
@@ -226,7 +232,14 @@ impl View {
         Some(visible(&state.body()))
     }
 
-    fn predict(&mut self, ask: &PeerAsk, upto: i64, steps: i64, watch: Option<&str>, server_held: usize) {
+    fn predict(
+        &mut self,
+        ask: &PeerAsk,
+        upto: i64,
+        steps: i64,
+        watch: Option<&str>,
+        server_held: usize,
+    ) {
         let Some(client) = self.client.as_mut() else {
             return;
         };
@@ -252,7 +265,8 @@ impl View {
                 let hash = client.decoder.state().map(|st| visible(&st.body()));
                 json!({"step": s, "hash": hash})
             });
-            self.rows.push(json!({"step": at, "pos": pos, "snapshot": snapshot,
+            self.rows
+                .push(json!({"step": at, "pos": pos, "snapshot": snapshot,
                 "unacked": client.unacked(), "held": client.decoder.held(),
                 "server_held": server_held}));
         }
@@ -313,7 +327,13 @@ impl Hub<'_> {
             .iter()
             .map(|p| {
                 let link = Link::of(&p.link).unwrap_or_default();
-                (p.peer, View { link, ..View::default() })
+                (
+                    p.peer,
+                    View {
+                        link,
+                        ..View::default()
+                    },
+                )
             })
             .collect();
         let mut packets: BTreeMap<i64, Vec<(u32, Value)>> = BTreeMap::new();
@@ -460,7 +480,10 @@ impl Hub<'_> {
             .into_iter()
             .map(|(peer, mut v)| {
                 for row in &mut v.rows {
-                    let at = (v.player.unwrap_or_default(), row["step"].as_i64().unwrap_or(-1));
+                    let at = (
+                        v.player.unwrap_or_default(),
+                        row["step"].as_i64().unwrap_or(-1),
+                    );
                     row["server_pos"] = json!(server_pos.get(&at));
                 }
                 json!({"peer": peer, "player": v.player, "code": v.code, "closed_at": v.closed_at,

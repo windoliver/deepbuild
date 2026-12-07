@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: unread.test.ts runs this checkout's built packages/supervisor/dist and its Windows helper, and builds #1355's reads.rs with rustc, as tests/acceptance/4156 does", "slow": [] }

@@ -1,0 +1,15 @@
+[package]
+name = "tangent-oracle-run"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+deep-tangents = { path = "../../../../../crates/deep-tangents" }
+mikktspace-sys = "=0.1.1"
+wavefront_obj = "=11.0.0"
+
+[patch.crates-io]
+mikktspace = { path = "../../../../../vendor/mikktspace" }

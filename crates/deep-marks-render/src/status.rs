@@ -5,7 +5,7 @@
 
 use deep_canvas_marks::look;
 use deep_canvas_marks::scene::{self, Align, Mark, Rgb, Slot, StatusMark};
-use deep_text_gpui::Label;
+use deep_shell::ui::label::Label;
 use serde_json::{json, Value};
 
 /// A status mark's label: the glyph and word, in the body face at this size and weight.
@@ -76,7 +76,7 @@ fn status_label(text: String, (size, weight): (f32, u16)) -> Label {
 }
 
 fn measure(label: &Label) -> (f64, f64) {
-    let shaped = deep_text_gpui::shape(label);
+    let shaped = deep_shell::ui::label::shape(label);
     (f64::from(shaped.width.ceil()), f64::from(shaped.height))
 }
 
