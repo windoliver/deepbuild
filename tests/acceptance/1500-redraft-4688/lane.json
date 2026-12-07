@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: join-budget.test.ts builds the release deep-show with cargo and times, in deep-show's own play_frames joins, each patch's time to its first carried-on frame on a 64 MiB logic state, five runs after a warm-up judged by judgeLimit on each run's idle cores with the one-minute load pinned above the cores", "timed": ["join-budget.test.ts"] }

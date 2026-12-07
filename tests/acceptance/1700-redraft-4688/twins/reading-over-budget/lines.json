@@ -1,0 +1,13 @@
+{
+  "crates/deep-show/src/geometry/shape.rs": [
+    {
+      "find": [
+        "        let start = std::time::Instant::now();"
+      ],
+      "wrong": [
+        "        let start = std::time::Instant::now();",
+        "        std::thread::sleep(std::time::Duration::from_millis(60));"
+      ]
+    }
+  ]
+}
