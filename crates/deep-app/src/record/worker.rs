@@ -179,7 +179,8 @@ pub fn call_off<V: 'static>(
     cx: &mut gpui_kit::Context<V>,
     then: impl FnOnce(&mut V, Option<Value>, &mut gpui_kit::Context<V>) + 'static,
 ) {
-    let call = route(method, false).filter(|_| crate::hub::local().is_none());
+    let on_a_timer = matches!(method, "canvas.user" | "agents.read");
+    let call = route(method, !on_a_timer).filter(|_| crate::hub::local().is_none());
     let Some(call) = call else {
         return then(view, self::call(method, params), cx);
     };
