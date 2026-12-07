@@ -1,0 +1,1 @@
+{ "alone": true, "why": "build: seek.rs runs through cargo as the README says, as deep-canvas-media's test target acceptance_2139_redraft_c_seek; its hash test plays ten minutes of a 48 kHz mix from 0 on the crate's opt-level 3 dev build, a few seconds, and at the base the count test's seek renders the same ten minutes; no GPU and nothing timed", "timed": [], "slow": [] }

@@ -33,3 +33,7 @@ path = "../../tests/acceptance/2139-redraft-a/seek.rs"
 [[test]]
 name = "acceptance_2139_redraft_b_seek"
 path = "../../tests/acceptance/2139-redraft-b/seek.rs"
+
+[[test]]
+name = "acceptance_2139_redraft_c_seek"
+path = "../../tests/acceptance/2139-redraft-c/seek.rs"
