@@ -665,6 +665,9 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4414/lifecycle.test.ts', 'tests/acceptance/4414-redraft3-ac3/'],
   ['tests/acceptance/4414/release-and-race.test.ts', 'tests/acceptance/4414-redraft2-ac4/'],
   ['tests/acceptance/4214/ac3-bounded-core.test.mjs', 'tests/acceptance/4214-redraft-ac3/'],
+  ['tests/acceptance/1461/moves.test.ts', 'tests/acceptance/1461-redraft-1843b/'],
+  ['tests/acceptance/1461-redraft-1843a/moves.test.ts', 'tests/acceptance/1461-redraft-1843b/'],
+  ['tests/acceptance/1331/carry.test.ts', 'tests/acceptance/1331-redraft-1018a/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -798,9 +801,9 @@ timed.push('tests/acceptance/981/ac8-budget.test.ts');
 timed.push('tests/acceptance/1255/ac5-budget.test.ts');
 timed.push('tests/acceptance/1181/ac09-budget.test.ts');
 byHand.push('tests/acceptance/3502/rows.test.mjs', 'tests/acceptance/3502/build.test.mjs', 'tests/acceptance/3502/pictures.test.mjs', 'tests/acceptance/3502/withdrawals.test.mjs');
-redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4375/';
+redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4948/';
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
-redrafted['tests/acceptance/2359-redraft-3502/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4375/';
+redrafted['tests/acceptance/2359-redraft-3502/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4948/';
 byHand.push('tests/acceptance/2359-redraft-3502/dependencies.test.mjs');
 redrafted['tests/acceptance/4370/lockfile.test.mjs'] = 'tests/acceptance/4370-redraft-amended/';
 byHand.push('tests/acceptance/4370/lockfile.test.mjs');
@@ -1258,7 +1261,8 @@ redrafted['tests/acceptance/4375/removed.test.mjs'] = 'tests/acceptance/4375-red
 byHand.push('tests/acceptance/4375/removed.test.mjs');
 for (const [old, folder] of [
   ['1426/added/trees.test.mjs', '1426-redraft-4375'],
-  ['2359-redraft-4370/dependencies.test.mjs', '2359-redraft-4375'],
+  ['2359-redraft-4370/dependencies.test.mjs', '2359-redraft-4948'],
+  ['2359-redraft-4375/dependencies.test.mjs', '2359-redraft-4948'],
   ['3502/pin.test.mjs', '3502-redraft-4375'],
   ['337/spike.test.mjs', '337-redraft-4375'],
   ['338/spike.test.mjs', '338-redraft-4375'],
@@ -1316,3 +1320,20 @@ redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');
 redrafted['tests/acceptance/1578/card.test.ts'] = 'tests/acceptance/1578-redraft-card-1/';
 byHand.push('tests/acceptance/1578/card.test.ts');
+
+const redrafted4382 = {
+  'tests/acceptance/2661/ac6-canvas-record.test.mjs': 'tests/acceptance/2661-ac6-redraft-4382/',
+  'tests/acceptance/1738/app/titles.rs': 'tests/acceptance/1738-redraft-4382/',
+  'tests/acceptance/2661/app/main.rs': 'tests/acceptance/2661-redraft-4382/',
+  'tests/acceptance/2660-ac5/counts.rs': 'tests/acceptance/2660-ac5-redraft-4382/',
+  'tests/acceptance/1550/probe.rs': 'tests/acceptance/1550-redraft-4382/',
+  'tests/acceptance/1550/redraft/probe.rs': 'tests/acceptance/1550-redraft-4382/',
+  'tests/acceptance/326/panels/panels.rs': 'tests/acceptance/326-panels-redraft-4382/',
+  'tests/acceptance/326/panels/redraft/panels_redraft.rs': 'tests/acceptance/326-panels-redraft-4382/',
+  'tests/acceptance/1425-redraft-4375/panels.rs': 'tests/acceptance/1425-redraft-4382/',
+  'tests/acceptance/2117/app/panel.rs': 'tests/acceptance/2117-redraft-4382/',
+  'tests/acceptance/995/redraft/panel.rs': 'tests/acceptance/995-redraft-4382/',
+  'tests/acceptance/1620-redraft-4375/planted_loader.rs': 'tests/acceptance/1620-redraft-4382/',
+};
+Object.assign(redrafted, redrafted4382);
+byHand.push('tests/acceptance/2661/ac6-canvas-record.test.mjs');

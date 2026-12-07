@@ -4,8 +4,8 @@
 //! records what it drew for a replica's snapshot: its text, where its box is and what its paint
 //! did.
 
-pub use deep_text_gpui::{measure, Label, Shaped};
-use gpui_kit::*;
+pub use deep_shell::ui::label::{measure, Label, Shaped};
+use deep_shell::ui::*;
 use serde_json::json;
 use std::sync::Arc;
 
@@ -59,12 +59,12 @@ pub fn label(id: &str, label: Label, color: Hsla, widest: Option<&str>) -> Canva
     canvas(
         // Glyphs placed before any label is painted, so a page goes up once a frame.
         move |_, window, _| {
-            deep_text_gpui::prepare(&prepared, window.scale_factor());
-            deep_text_gpui::shape(&prepared)
+            deep_shell::ui::label::prepare(&prepared, window.scale_factor());
+            deep_shell::ui::label::shape(&prepared)
         },
         move |bounds, shaped, window, _| {
-            let painted = deep_text_gpui::paint_label(bounds.origin, &label, color, window);
-            use deep_text_gpui::Role as Font;
+            let painted = deep_shell::ui::label::paint_label(bounds.origin, &label, color, window);
+            use deep_shell::ui::label::Role as Font;
             let role = [Font::Body, Font::Mono, Font::Math]
                 .into_iter()
                 .find(|r| r.family() == label.family)

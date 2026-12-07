@@ -1,0 +1,8 @@
+{
+  "crates/deep-text/src/shape.rs": [
+    {
+      "find": ["        let whole = self.run_keyed(spec, spec.text, key.whole());"],
+      "wrong": ["        let whole = self.run(spec, spec.text);"]
+    }
+  ]
+}

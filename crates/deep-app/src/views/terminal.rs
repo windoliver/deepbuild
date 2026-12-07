@@ -1,4 +1,4 @@
-use gpui_kit::{
+use deep_shell::ui::{
     div, AnyElement, Context, InteractiveElement as _, IntoElement as _, ParentElement as _,
     Styled as _, Window,
 };
