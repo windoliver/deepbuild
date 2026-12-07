@@ -555,11 +555,11 @@ impl hub::Hub<'_> {
             return false;
         }
         self.expansions.insert(doc.to_string(), expansions);
-        if self.forms.get(doc) != Some(&form) {
-            self.make_current(doc, form, t);
+        match self.forms.get(doc) == Some(&form) {
+            true => self.load_frame(doc, t),
+            false => self.make_current(doc, form, t),
         }
         if shown.audit {
-            self.load_frame(doc, t);
             self.audit_of(doc, t);
         }
         if shown.drawn {

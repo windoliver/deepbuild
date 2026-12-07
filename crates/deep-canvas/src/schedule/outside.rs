@@ -33,19 +33,12 @@ impl Session {
 }
 
 pub(super) fn sources_of(doc: &Value) -> BTreeSet<String> {
-    let mut sources = BTreeSet::new();
-    let mut open = vec![doc];
-    while let Some(value) = open.pop() {
-        match value {
-            Value::Object(fields) => {
-                if let Some(Value::String(source)) = fields.get("source") {
-                    sources.insert(source.clone());
-                }
-                open.extend(fields.values());
-            }
-            Value::Array(values) => open.extend(values),
-            _ => {}
-        }
-    }
-    sources
+    let bindings = ["bound_values", "status_bindings"]
+        .iter()
+        .filter_map(|k| doc.get(k).and_then(Value::as_object))
+        .flat_map(|bindings| bindings.values());
+    bindings
+        .filter_map(|b| b.get("source").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect()
 }
