@@ -10,7 +10,6 @@ export const EFFECT_BYTES = { 'effects.grid': 8, 'effects.shadow': 8, 'effects.p
 export const EFFECT_RW_BYTES = { 'effects.grid': 12, 'effects.shadow': 12, 'effects.particles': 12, 'effects.outline': 16, 'effects.glow': 22 };
 
 export const FOGGED_SKY = { top: [0.85, 0.9, 1, 1], low: [0.03, 0.04, 0.08, 1], ambient_top: [0.25, 0.25, 0.25], ambient_low: [0.1, 0.1, 0.1], fog: 'background', fog_density: 0.03 };
-const CLEAR_SKY = Object.fromEntries(Object.entries(FOGGED_SKY).filter(([key]) => !key.startsWith('fog')));
 
 export const BOX_VERTICES = 24;
 export const ballVertices = (segments) => (segments + 1) * (Math.max(Math.floor(segments / 2), 2) + 1);
@@ -19,7 +18,7 @@ export function sceneDoc({ title, budgetClass, size, boxes, segments, grid }) {
   const columns = grid ? Math.ceil(Math.sqrt(boxes)) : 8;
   const orbit = { azimuth: grid ? 0 : 30, elevation: 25, distance: grid ? columns * 1.5 * 2 : 14 };
   const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: grid ? [0, 0, 0] : [0, 1, 0], orbit, fov: 40 } },
-    sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: grid ? CLEAR_SKY : FOGGED_SKY } };
+    sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: { ...FOGGED_SKY, fog_density: FOGGED_SKY.fog_density * 14 / orbit.distance } } };
   for (let i = 0; i < boxes; i++) {
     const paint = { fill: { role: 'accent' } };
     items[`box-${i}`] = { id: `box-${i}`, kind: segments ? 'ball@1' : 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
