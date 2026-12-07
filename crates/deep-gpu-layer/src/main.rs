@@ -1124,6 +1124,8 @@ impl Planted {
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
+                        .chain(deep_scene3d_render::data_volume::PLANTED)
+                        .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(deep_canvas_scene3d::icons::PLANTED)
@@ -1391,7 +1393,7 @@ fn main() {
     }
     #[cfg(target_os = "macos")]
     {
-        use gpui_apple::metal_renderer::gpu_surfaces::{plant, Planted as Patch};
+        use deep_shell::ui::gpu_surfaces::{plant, Planted as Patch};
         plant(match planted {
             Some(Planted::DividesAlpha) => Patch::DividesAlpha,
             Some(Planted::DrawsSurfacesAfterScene) => Patch::AfterScene,
@@ -1450,8 +1452,18 @@ fn main() {
     } else {
         Path::Copy
     };
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     let mut app = App {
-        cx: window::headless_context(),
+        cx: window::headless_context(gpu),
         worker,
         backend,
         planted,

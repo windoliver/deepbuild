@@ -1,10 +1,10 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock, read_texture,
-    texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS, GEOMETRY_PASS,
-    LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS, SHARPEN_PASS,
-    UPSCALE_PASS, WATER_PASS,
+    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
+    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS,
+    GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
+    SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
@@ -635,6 +635,17 @@ impl Module3 {
                 writes: vec!["linear"],
                 keeps: Vec::new(),
                 resolution: Resolution::Half,
+                ns_per_px: 0.6,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::data_volume::DATA_PASS.into(),
+                place: "geometry",
+                order: 5,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
                 ns_per_px: 0.6,
                 determinism: Determinism::SameMachine,
             },

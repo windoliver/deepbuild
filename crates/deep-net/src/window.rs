@@ -84,18 +84,21 @@ fn field_apart(
     b: Option<&Vec<(String, String, u64)>>,
 ) -> Option<(String, String)> {
     let (a, b) = (a?, b?);
-    let theirs: BTreeMap<(&str, &str), u64> =
-        b.iter().map(|(m, f, h)| ((m.as_str(), f.as_str()), *h)).collect();
-    let mine: BTreeMap<(&str, &str), u64> =
-        a.iter().map(|(m, f, h)| ((m.as_str(), f.as_str()), *h)).collect();
+    let theirs: BTreeMap<(&str, &str), u64> = b
+        .iter()
+        .map(|(m, f, h)| ((m.as_str(), f.as_str()), *h))
+        .collect();
+    let mine: BTreeMap<(&str, &str), u64> = a
+        .iter()
+        .map(|(m, f, h)| ((m.as_str(), f.as_str()), *h))
+        .collect();
     let apart: Vec<(&str, &str)> = mine
         .keys()
         .chain(theirs.keys())
         .filter(|k| mine.get(*k) != theirs.get(*k))
         .copied()
         .collect();
-    let first = (apart.iter().find(|(_, f)| f.contains(".pages.")))
-        .or_else(|| apart.first())?;
+    let first = (apart.iter().find(|(_, f)| f.contains(".pages."))).or_else(|| apart.first())?;
     Some((first.0.to_string(), first.1.to_string()))
 }
 
@@ -205,7 +208,12 @@ pub fn rollback<S: Stepper>(
         let got = left(&mut held);
         let mut fail = |copy: u8, step: Option<i64>, more: Option<Value>, what: String| {
             let mut f = json!({"schedule": name, "copy": copy, "step": step, "what": what});
-            for (k, v) in more.as_ref().and_then(Value::as_object).into_iter().flatten() {
+            for (k, v) in more
+                .as_ref()
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+            {
                 f[k] = v.clone();
             }
             failures.push(f);

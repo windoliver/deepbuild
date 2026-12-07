@@ -32,6 +32,7 @@ pub mod cull;
 #[cfg(target_arch = "wasm32")]
 mod cxx_new;
 mod cycle;
+pub mod data_volume;
 mod diag;
 pub mod dof;
 pub mod env;
@@ -153,6 +154,7 @@ const SHADER: &str = concat!(
     include_str!("grid.wgsl"),
     include_str!("shafts.wgsl"),
     include_str!("volumes.wgsl"),
+    include_str!("data_volume.wgsl"),
     include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
@@ -672,8 +674,7 @@ fn solid_record(
         0
     } else {
         NO_CAST
-    }
-        | if s.receive_shadow { 0 } else { NO_RECEIVE }
+    } | if s.receive_shadow { 0 } else { NO_RECEIVE }
         | if s.cut { CUT } else { 0 };
     let f = |v: [f64; 3], w: f64| [v[0] as f32, v[1] as f32, v[2] as f32, w as f32];
     let (mut base, mut surface, mut specular) = ([0.0; 4], [0.0; 4], [0.0; 4]);
@@ -2466,6 +2467,7 @@ impl Renderer {
             shafter: None,
             shafting: false,
             volumer: None,
+            data_volumer: None,
             volumes_off: false,
             froxel_region: None,
             hidden_puffs: Vec::new(),
@@ -2837,21 +2839,7 @@ impl Renderer {
         self.counts.cascades_drawn.clear();
         self.counts.cascade_splits.clear();
         let size = shadow::SIZE * self.shadow_scale.max(1);
-        let colored_on = scene.sun.is_some()
-            && scene.cascaded()
-            && (scene.layers.iter().flat_map(|l| &l.solids)).any(colored::colors);
-        if colored_on
-            && self.colored.ensure_pipeline(
-                &device.device,
-                &self.scene_module,
-                &self.frame_layout,
-                &self.maps.layout,
-                self.planted.colored,
-            )
-        {
-            self.compiled += 1;
-            self.names.push(colored::PASS);
-        }
+        let colored_on = self.colored_on(device, scene);
         let froxels = (scene.sky.as_ref().and_then(|s| s.froxels))
             .map(|g| air::size(Some(volumes::layout(g).0)));
         let side = froxels.map_or(size, |f| size.max(f[0]).max(f[1]));
@@ -3453,7 +3441,11 @@ impl Renderer {
         let (lit, remade) =
             (self.fill).prepare(device, scene, &order, &records, &mut self.cluster_buffer);
         [u.fill, u.fill_view] = lit;
-        let colored = if self.colored.view().is_some() { COLORED } else { 0 };
+        let colored = if self.colored.view().is_some() {
+            COLORED
+        } else {
+            0
+        };
         u.fill_view[1] = f32::from_bits(self.planted.colored.shader_bits() | colored);
         self.counts.scoring_ms += ordering.elapsed().as_secs_f64() * 1e3;
         self.counts.lists_bytes = self.fill.bytes(&self.cluster_buffer);
@@ -4321,16 +4313,6 @@ impl Renderer {
         at: &[([f64; 3], [f64; 3])],
     ) -> Option<Vec<[f64; 3]>> {
         self.grids.irradiance(device, at)
-    }
-
-    pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
-        if self.froxel_region.is_some() {
-            return self.volumer.as_ref()?.read_shafts(device);
-        }
-        self.shafter
-            .as_ref()
-            .filter(|_| self.shafting)?
-            .read(device)
     }
 
     /// The copy of the opaque scene that transmission and `backdrop` read (#431), as the last
@@ -6833,7 +6815,14 @@ impl Renderer {
         self.shadow.clip?;
         let view = self.shadow_view(device);
         let bind = self.shadow.bind.clone();
-        Some(self.depth_job(SHADOW_PASS.into(), view, bind, None, Some(cull::KEY_MAP), None))
+        Some(self.depth_job(
+            SHADOW_PASS.into(),
+            view,
+            bind,
+            None,
+            Some(cull::KEY_MAP),
+            None,
+        ))
     }
 
     /// The casters drawn depth-only into `view` under the light frame `bind` holds; with `tile`,
@@ -7315,6 +7304,7 @@ impl Renderer {
             jobs.push((shafts::SHAFTS_PASS.into(), job));
         }
         jobs.extend(self.volume_job(device));
+        jobs.extend(self.data_volume_job(device));
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (
             self.dofing,

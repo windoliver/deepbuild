@@ -1,0 +1,31 @@
+INCONCLUSIVE: the suite was not run at the base. No test grant came in two waits under the throttle, so it was never run bare.
+
+Base 2787cb642 (origin/main; merge base = HEAD), Node v24, macOS, load average 52-57.
+Command: node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 'tests/acceptance/1445/*.test.mjs'
+  INCONCLUSIVE no grant: no test grant came within 30 min
+Command: node scripts/throttle.mjs test --wait 60 -- sh <tmp>/both-runs.sh   (the base run, then the scratch change below)
+  INCONCLUSIVE no grant: no test grant came within 60 min
+
+What was read at the base without a test grant, by probe scripts importing helpers.mjs:
+- findSection() over docs/technical-design.md and docs/canvas-primitives.md finds no section that answers every
+  decision. The nearest, docs/technical-design.md:2672 "Threats from pieces, extensions, media and pages", lacks:
+  What stays (no /between steps/i); Who calls (no /\bhub\b/i, /gateway/i, /\bkeys?\b/i); What a game may send
+  (no /template/i, /closed lists?/i, /typed/i, /safety/i); Replay (no /content store/i, /seek/i); What proves it
+  (no /goals?/i, /live model/i); A safe default (no /baked/i, /fallback/i, /first release/i); Not taken
+  (no /not taken/i, /repeatable/i, /gigabytes?/i, /prompt box/i, /stream/i).
+  So every test that calls sectionOrFail fails at its first assertion: all of ac1-section, ac2-rows,
+  ac3-issues.live and ac4-taste, 9 tests.
+- "Code in a piece", "A shared piece's network", "A live piece in a browser" and Logic: readings name no model.
+- With a planted section in the design, findSection() finds it with the anchors a-game-that-asks-a-model-while-it-plays
+  and the <a id> above it; the section with its Shared play lines dropped is named
+  "Shared play (no /\bmatch(es)?\b/i, /relay/i)".
+
+Expected at the base, once a grant comes: 9 tests fail for the reason above. ac2-lanes.live.test.mjs is the one test
+that can pass at the base; its twin is twins/broken-link.
+
+The twin broken-link, laid by hand on a scratch copy of docs/*.md and scripts/ (DEEP_OPEN_ISSUES = []), with
+node scripts/design-links.mjs, a lint script, not a test:
+  without the twin: FAIL 0 links into docs/*.md land on no heading, ... 8 places where the design is behind main
+  with the twin:    FAIL 1 links into docs/*.md land on no heading, ...
+                    docs/technical-design.md:2973 #a-heading-planted-by-1445 (no heading or <a id> in docs/technical-design.md is #a-heading-planted-by-1445)
+  The 8 places behind main come from the scratch copy holding only docs and scripts; the twin adds the named finding.
