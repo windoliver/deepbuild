@@ -70,6 +70,7 @@ export class DoctorTasks {
   private lastReadings: string | undefined;
   private readAt = -Infinity;
   private closed = false;
+  private refreshing = false;
   constructor(private readonly d: DoctorPort) {}
 
   private serial<T>(work: () => Promise<T>): Promise<T> {
@@ -148,7 +149,10 @@ export class DoctorTasks {
   }
 
   shown(): Item[] {
-    if (!this.closed && this.d.now() - this.readAt >= MINUTE) void this.serial(() => this.read()).catch(() => undefined);
+    const due = () => this.d.now() - this.readAt >= MINUTE;
+    if (this.closed || this.refreshing || !due() || real(this.d.root) !== real(installedRoot())) return this.items;
+    this.refreshing = true;
+    void this.serial(async () => { if (due()) await this.read(); }).catch(() => undefined).finally(() => { this.refreshing = false; });
     return this.items;
   }
 
