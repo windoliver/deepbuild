@@ -27,6 +27,7 @@ use crate::rows::{
 pub(crate) use crate::rows::{in_lane, page_title, RowDrawn, Shape};
 use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text};
 
+mod context_menu;
 mod decided_page;
 mod layout;
 mod read;
@@ -428,7 +429,7 @@ impl Render for RowView {
                 row.on_mouse_down(
                     MouseButton::Right,
                     move |event: &MouseDownEvent, window, cx| {
-                        open_context(id.clone(), event.position, window, cx)
+                        context_menu::open(id.clone(), event.position, window, cx)
                     },
                 )
             })
@@ -624,9 +625,7 @@ impl Shipped {
                 let address = row.address.clone();
                 crate::open::open(&address, window, cx).ok();
             }
-            "escape" => {
-                CONTEXT.with(|context| *context.borrow_mut() = None);
-            }
+            "escape" => context_menu::close(),
             typed if typed.chars().count() == 1 && typed.chars().all(|c| c.is_alphanumeric()) => {
                 let now = now();
                 let (words, at) = &mut self.typed;
@@ -1528,8 +1527,6 @@ thread_local! {
     static LAST_ROWS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// The ask row the pointer is over, for #1462's planted hover-only control.
     static HOVERED: RefCell<Option<String>> = const { RefCell::new(None) };
-    /// The row a secondary click opened the actions of, and where (#1462).
-    static CONTEXT: RefCell<Option<(String, Point<Pixels>)>> = const { RefCell::new(None) };
 }
 
 /// The row the list's keyboard is on, while the list holds the keyboard.
@@ -1735,72 +1732,6 @@ pub fn next_area(window: &mut Window, cx: &mut App) {
     } else {
         focus_list(window, cx);
     }
-}
-
-/// The row's actions, opened by a secondary click on it: the Session menu's, in its order (#886).
-fn open_context(row: String, at: Point<Pixels>, window: &mut Window, cx: &mut App) {
-    CONTEXT.with(|context| *context.borrow_mut() = Some((row.clone(), at)));
-    if let Some((keys, list)) = LIST_KEYS.with(|keys| keys.borrow().clone()) {
-        if let Some(list) = list.upgrade() {
-            list.update(cx, |list, _| list.rows.focused = Some(row));
-        }
-        crate::card::let_go();
-        window.focus(&keys, cx);
-    }
-    window.refresh();
-}
-
-/// The context menu's items: the Session menu's, and the planted menu's one more.
-fn context_items() -> Vec<&'static str> {
-    let mut items = crate::actions::session_items();
-    if cfg!(feature = "plant-context-only-action") {
-        items.push("Reveal in Finder"); // copy-exception: planted wrong program
-    }
-    items
-}
-
-/// The open context menu, drawn over the window where the click was.
-fn context_menu(window: &Window) -> Option<AnyElement> {
-    let (_, at) = CONTEXT.with(|context| context.borrow().clone())?;
-    let chrome = chrome::of(window);
-    Some(
-        observed("context-menu")
-            .role(Role::Menu)
-            .aria_label(copy::text("views.actions"))
-            .absolute()
-            .left(at.x)
-            .top(at.y)
-            .flex()
-            .flex_col()
-            .p(sizes().space(0))
-            .rounded(sizes().radius)
-            .bg(chrome.raised)
-            .border(sizes().hairline)
-            .border_color(chrome.divider)
-            .shadow_lg()
-            .occlude()
-            .on_mouse_down_out(|_, window, _| {
-                CONTEXT.with(|context| *context.borrow_mut() = None);
-                window.refresh();
-            })
-            .children(context_items().into_iter().map(|name| {
-                observed(ElementId::Name(format!("context:{name}").into()))
-                    .role(Role::MenuItem)
-                    .aria_label(crate::actions::label(name))
-                    .px(sizes().space(1))
-                    .h(sizes().space(4))
-                    .flex()
-                    .items_center()
-                    .rounded(sizes().radius)
-                    .hover(|style| style.bg(chrome.hover))
-                    .child(crate::actions::label(name))
-                    .on_click(move |_, window, cx| {
-                        CONTEXT.with(|context| *context.borrow_mut() = None);
-                        crate::actions::run(name, window, cx);
-                    })
-            }))
-            .into_any_element(),
-    )
 }
 
 /// A line of text that is one accessibility node: a label named by its text, in the body role (#1458).
@@ -3312,7 +3243,7 @@ impl Render for Shell {
                     .child(said)
             }))
             .children(crate::said::with(crate::notice::notices(window), cx))
-            .children(context_menu(window))
+            .children(context_menu::drawn(window))
             .children(self.commands.clone())
     }
 }

@@ -32,6 +32,7 @@ mod look;
 pub(crate) use look::look;
 mod ask_page;
 pub use ask_page::{AskPage, ASK_PAGE};
+mod pictures_drawn;
 mod sync_diff;
 use sync_diff::sync_diff;
 
@@ -1425,52 +1426,6 @@ impl Card {
                 )
                 .into_any_element(),
         )
-    }
-
-    /// What this frame drew of the pictures (#3234): each one's best draw, whole when it lies inside the window and the
-    /// column it scrolls in, at the scale of its drawn pixels over its own. The card hears it, and draws again in the
-    /// next frame when what it says changed.
-    pub(crate) fn frame_drawn(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let drawn = std::mem::take(&mut *self.pictures.borrow_mut());
-        let Some(controller) = self.controller.as_mut() else {
-            return;
-        };
-        let listed = controller.listed();
-        let ratio = window.scale_factor();
-        let size = window.viewport_size();
-        let shown = Bounds::new(point(px(0.), px(0.)), size);
-        let shown = self.view.get().map_or(shown, |view| view.intersect(&shown));
-        let mut best: std::collections::HashMap<String, crate::pictures::Drawn> =
-            Default::default();
-        for (hash, bounds) in drawn {
-            let Some(picture) = listed.iter().find(|p| p.hash == hash) else {
-                continue;
-            };
-            let slack = sizes().hairline / 2.;
-            let inside = |b: &Bounds<Pixels>| {
-                b.left() >= shown.left() - slack
-                    && b.top() >= shown.top() - slack
-                    && b.right() <= shown.right() + slack
-                    && b.bottom() <= shown.bottom() + slack
-            };
-            let d = crate::pictures::Drawn {
-                scale: f64::from(f32::from(bounds.size.width) * ratio) / f64::from(picture.size[0]),
-                // A frame drawn for an assistive client of a window nobody can see shows you nothing.
-                whole: window.is_visible() && inside(&bounds),
-            };
-            let better = best
-                .get(&hash)
-                .is_none_or(|b| (d.whole, d.scale) > (b.whole, b.scale));
-            if better {
-                best.insert(hash, d);
-            }
-        }
-        if controller.drawn(&best, crate::views::now()) {
-            let card = cx.entity().downgrade();
-            cx.defer(move |cx| {
-                card.update(cx, |_, cx| cx.notify()).ok();
-            });
-        }
     }
 }
 
