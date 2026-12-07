@@ -117,5 +117,6 @@ export function temple(size) {
     size, camera: 'cam', transport: { span: '4s' }, requires: { modules: { scene3d: '^1', effects: '^1' } },
     layers: { main: { writer: 'agent-a', title: 'Main', order: 'a0' } },
     items: Object.fromEntries(items.map((item) => [item.id, item])),
+    channels: { orbit: { target: 'items/cam/params/orbit/azimuth', type: 'f32', keys: { k0: { t: '0s', value: 20, interp: 'linear' }, k1: { t: '4s', value: 32, interp: 'linear' } } } },
   };
 }

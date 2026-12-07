@@ -54,7 +54,7 @@ input added, `grab: {kind: grab, targets: [ball]}`, since the pack declares none
 
 Both tests carry `#522.c32bed6d` in their names.
 
-1. **The live seek.** One warm-up run, then five timed runs. Each run is three sessions in one process: two of "seek
+1. **The live seek.** One warm-up run, then five timed runs. Each run is rounds of three sessions in one process (see Timing): two of "seek
    to 2 s (step 240), grab, seek to 50 s (step 6,000) until it lands", and one where, once a stale frame shows a step
    past 10 s (1,200), a seek to 10 s is made and run until it lands. Untimed, on every session of all six runs:
    - the seek to 2 s lands on step 240; the grab is stamped as a grab of the ball at step 240 or 241, in a frame at
@@ -69,7 +69,7 @@ Both tests carry `#522.c32bed6d` in their names.
 
    Timed: each run's reading is its slowest frame's `eval_ns` (limit 4 ms) and, separately, its slowest frame's
    `ui_ns` (limit 2 ms), over every frame of its three sessions. Expected: PASS on both.
-2. **The planted simulate phase.** `deep-physics --planted simulate_runs_all_steps`, a warm-up and five runs of three
+2. **The planted simulate phase.** `deep-physics --planted simulate_runs_all_steps`, a warm-up and five runs of rounds of three
    sessions "seek to 2 s, grab, seek to 50 s". Untimed: the seek to 50 s is one frame running all 5,760 steps and
    landing on 6,000. Timed: each run's reading is the slowest of its seek-to-50 s frames' `eval_ns`, limit 4 ms.
    Expected: FAIL, and the failure names each run's seek-to-50 s frames by run, session and frame number.
@@ -77,9 +77,10 @@ Both tests carry `#522.c32bed6d` in their names.
 ## Timing (requirements 3 to 6)
 
 - **Judge.** `judgeLimit` from `scripts/benchmark.mjs`: five runs after a warm-up, `runs` in ms, `fingerprint()`,
-  `loads` and `idle` beside them. `idle` is `idleSince(idleMark())` over each whole run. A run is three sessions, so
-  it lasts well over 100 ms (a session's seek is about 100 ms of the worker's CPU on its own, by the evidence's
-  readings), and `idle` is never null for brevity.
+  `loads` and `idle` beside them. `idle` is `idleSince(idleMark())` over each whole run. `idleSince` reads
+  null under 100 ms, and three sessions take about 95 ms on the reference Mac (a seek is about 30 ms of the worker's
+  CPU), so a run repeats its three sessions: at least 8 rounds, then on until `idleSince` reads, 80 rounds at most.
+  Every session of every round is checked and timed.
 - **Load pinned.** At the top of the test file, `os.loadavg` is replaced with one returning the core count plus 8 and
   `syncBuiltinESMExports()` is called, so `loadavg()` in the helpers and in `benchmark.mjs` reads above the cores.
   `os.cpus()` stays real. The `loads` passed are these planted readings, read at each run's start and end; the test

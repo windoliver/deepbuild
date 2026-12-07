@@ -10,7 +10,7 @@ const temp = useTemp();
 const D = DOC(1);
 const FRAME: [number, number] = [1000, 800];
 const SIDE = 4096;
-const CLICKS = 25;
+const CLICKS = 2;
 const LIMIT_NS = 100_000;
 
 function plateDoc(): JsonObject {
@@ -56,5 +56,5 @@ describe('#543.f5ff3dd2 a point on a 4,097 × 4,097 terrain plate', () => {
     const readings = [1, 2, 3, 4, 5].map((k) => oneRun(bin, `run ${k} of ${CLICKS} clicks on the plate`));
     expect(readings.every((r) => Number.isFinite(r.ns) && r.ns > 0), 'each run reads a time per point').toBe(true);
     judged(ctx, `a point's ground on the 4,097 × 4,097 plate, the mean of ${2 * CLICKS} gestures a run`, LIMIT_NS, readings);
-  }, TEST_MS); // deadline: six deep-show runs on a 16.8 million sample plate; this only turns a hang into a failure
+  }, TEST_MS); // deadline: six deep-show runs, each evaluating the 16.8 million sample plate at its present and at each of four gestures; this only turns a hang into a failure
 });

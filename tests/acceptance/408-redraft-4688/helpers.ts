@@ -17,11 +17,11 @@ const TARGET = process.env['CARGO_TARGET_DIR'] ? resolve(REPO, process.env['CARG
 const CARGO_ENV = { CARGO_INCREMENTAL: process.env['CARGO_INCREMENTAL'] ?? '0' };
 
 export const ID = '#408.5416e245';
-// deadline: the test's six deep-show processes, after the build; build and test stay under the lane's 20 minutes
+// deadline: the test's seven deep-show processes, after the build; build and test stay under the lane's 20 minutes
 export const TEST_MS = 4 * 60_000;
 // deadline: a cold release build of deep-show, inside the test's own bound
 const BUILD_MS = 14 * 60_000;
-// deadline: one deep-show run process of the film, a show and one verdict
+// deadline: one deep-show run process of the film, a show and its verdicts
 const RUN_MS = 30_000;
 
 export function isObject(v: JsonValue | undefined): v is JsonObject {
@@ -101,7 +101,7 @@ const CLAIM = `claim:${ulid('01JB408C', 1)}`;
 export const REQ = `req:${ulid('01JB408Q', 1)}`;
 export const CHECK: JsonObject = { kind: 'film.layout' };
 
-export function scenarioOf(evidence: string, document: JsonObject): JsonObject {
+export function scenarioOf(evidence: string, document: JsonObject, verdicts: number): JsonObject {
   return {
     evidence,
     sessions: { [ALPHA.id]: { thread: ALPHA.thread, name: ALPHA.name, process: { ...ALPHA.process } } },
@@ -111,7 +111,7 @@ export function scenarioOf(evidence: string, document: JsonObject): JsonObject {
     claims: { [CLAIM]: { session: ALPHA.id, deliverables: [DOC], requirements: [{ id: REQ, check: CHECK }] } },
     calls: [
       { call: 'deep_show', session: ALPHA.id, doc: DOC, document, include: ['issues'] },
-      { call: 'verdict', claim: CLAIM },
+      ...Array.from({ length: verdicts }, () => ({ call: 'verdict', claim: CLAIM })),
     ],
   };
 }
@@ -130,6 +130,7 @@ export const SEGMENTS = 64;
 export const CUE_FLICKS = 70_560_000;
 const CELL: [number, number] = [240, 216];
 const SWEEP = 'sweep';
+const LETTERS = 'ABCDEFGH';
 
 export const labelOf = (r: number, c: number): string => `label-${r}-${c}`;
 const textPos = (r: number, c: number): [number, number] => [c * CELL[0] + 45, r * CELL[1] + 88];
@@ -174,7 +175,7 @@ export function film(): JsonObject {
     for (let c = 0; c < COLS; c++) {
       const id = labelOf(r, c);
       const [x, y] = textPos(r, c);
-      items[id] = { id, kind: 'text@1', name: `Label ${r} ${c}`, order: `c${r}${c}`, params: { text: `Label ${r}${c}`, size: 24 }, at: { pos: [x, y, 0] } };
+      items[id] = { id, kind: 'text@1', name: `Label ${r} ${c}`, order: `c${r}${c}`, params: { text: `Label ${LETTERS[r]}${LETTERS[c]}`, size: 24 }, at: { pos: [x, y, 0] } };
     }
   }
   items[SWEEP] = { id: SWEEP, kind: 'path@1', name: 'Sweep', order: 'd0000', params: { d: sweepStroke(), paint: { stroke: { role: 'accent', width: 2 } } }, at: { pos: [0, sweepY(0), 0] } };

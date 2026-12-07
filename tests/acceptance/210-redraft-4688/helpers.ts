@@ -44,6 +44,10 @@ const COUNTER_HEX = '0061736d0100000001050160017e0003030200000504010101010617047
 export const COUNTER = Buffer.from(COUNTER_HEX, 'hex');
 export const COUNTER_SHA = createHash('sha256').update(COUNTER).digest('hex');
 export const COUNTER_WRITES: Obj = { steps: { type: 'i32' }, presses: { type: 'i32' } };
+const ADDS_ITS_FIRST_READ = '23034180082802006a2403';
+const ADDS_ZERO = '23034100010101016a2403';
+export const UNREADING = Buffer.from(COUNTER_HEX.replace(ADDS_ITS_FIRST_READ, ADDS_ZERO), 'hex');
+export const UNREADING_SHA = createHash('sha256').update(UNREADING).digest('hex');
 
 let scratchDir = '';
 export function scratch(): string {
@@ -245,8 +249,8 @@ export function bakeLine(b: Bake): string {
   const piece: Obj = {
     seed: 210,
     sources: { feed: source },
-    items: { r: { kind: 'logic@1', params: { program: COUNTER_SHA, step_rate: 60, reads: b.reads ? ['reading:feed'] : [], writes: COUNTER_WRITES } } },
-    assets: { [COUNTER_SHA]: COUNTER.toString('base64') },
+    items: { r: { kind: 'logic@1', params: { program: b.reads ? COUNTER_SHA : UNREADING_SHA, step_rate: 60, reads: b.reads ? ['reading:feed'] : [], writes: COUNTER_WRITES } } },
+    assets: b.reads ? { [COUNTER_SHA]: COUNTER.toString('base64') } : { [UNREADING_SHA]: UNREADING.toString('base64') },
   };
   const track: Obj[] = [];
   for (let k = 0; k < b.steps; k++) {

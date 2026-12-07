@@ -50,7 +50,7 @@ export interface Probe { glyphs?: number; issues?: unknown[] }
 
 export function formula(a: string, b: string, c: string): string {
   const root = `\\sqrt{${b}^{2} - 4 ${a} ${c}}`;
-  return `x_{1} = \\frac{-${b} + ${root}}{2 ${a}}, \\quad x_{2} = \\frac{-${b} - ${root}}{2 ${a}}, \\quad x_{1} + x_{2} = -\\frac{${b}}{${a}}`;
+  return `x_{1} = \\frac{-${b} + ${root}}{2 ${a}}, \\quad x_{2} = \\frac{-${b} - ${root}}{2 ${a}} \\quad x_{1} + x_{2} = -\\frac{${b}}{${a}}`;
 }
 
 export const BASE = formula('a', 'b', 'c');

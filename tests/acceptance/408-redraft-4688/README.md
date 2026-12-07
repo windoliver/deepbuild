@@ -34,7 +34,7 @@ npx tsc --noEmit -p tests/acceptance/408-redraft-4688
 ```
 
 `beforeAll` builds `cargo build --locked --release --bin deep-show --no-default-features --features full` (bound 14
-min) and copies the binary into a temporary folder. The test then runs six fresh `deep-show run` processes (30 s bound
+min) and copies the binary into a temporary folder. The test then runs seven fresh `deep-show run` processes (30 s bound
 each, 4 min in all). It is listed `alone` and `timed` in `lane.json`.
 
 ## The surface
@@ -53,7 +53,8 @@ The requirement's row in the verdict gives:
 A `film` profile document, 1920 × 1080, an orthographic `camera@1` over the whole frame, 7 s at 30 fps:
 
 - **60 cue markers**, `cue-00` … `cue-59`, at 0.1 s … 6.0 s (each a point, so its end is its time): 60 cue ends.
-- **40 texts**: `text@1` items `label-<row>-<col>`, 5 rows × 8 columns, `Label <row><col>` at size 24, each at
+- **40 texts**: `text@1` items `label-<row>-<col>`, 5 rows × 8 columns, `Label <row letter><col letter>` (`Label AA` … `Label EH`: no digit or number word, which the document's
+  honest-numbers rule would refuse as `number_unsourced`) at size 24, each at
   `at.pos` = (240·col + 45, 216·row + 88).
 - **200 strokes of 64 segments**: `path@1` items, each `M` and 64 `L`s (straight segments, so flattening keeps 64).
   199 `rule-000` … `rule-198` are zigzags across the frame in the four bands between the rows (centre 216·g + 201,
@@ -74,20 +75,24 @@ On every run, on any platform:
   its row: for row r, (2r + 1 + 10m) × 70,560,000 flicks, m = 0 … 5 (0.1 s is 70,560,000 flicks). No other error.
   Each crossing carries `fix_ops`.
 - `timing.check_ms` is a finite number ≥ 0 and no longer than the process.
-- The issues of all six runs are byte-identical (SHA-256 of the canonical JSON, printed with the platform).
+- The issues of all seven runs, and of every verdict in them, are byte-identical (SHA-256 of the canonical JSON, printed with the platform).
 
 Then `judgeLimit({limit: 50, runs, fingerprint, loads, idle})` over the five runs after the warm-up:
 
 - `runs`: each run's `timing.check_ms`.
-- `idle`: `idleSince(idleMark())` taken around each whole process, which lasts well over 100 ms (a release build
-  showing and evaluating the film at 60 times), so no division is needed: the limit is per check of the whole film.
+- `idle`: `idleSince(idleMark())` taken around each whole process. `idleSince` reads nothing under 100 ms, so a first
+  process with one verdict is timed, and when it ends under 300 ms the warm-up and the five runs each ask the same
+  claim's verdict enough times in one process to last 300 ms (at most 200). Every verdict's row must give the same
+  issues, and the run's reading is the largest `timing.check_ms` among them, so the limit is still per check of the
+  whole film.
 - `loads`: `{start, end}` per run from `os.loadavg()`, which the test file replaces before anything is timed with a
   function returning the cores + 8, followed by `syncBuiltinESMExports()`. The cores' ticks (`os.cpus()`) stay real. So
   the verdict can only come from `idle`.
 
 Verdicts: PASS passes. FAIL fails. BLOCKED throws. INCONCLUSIVE fails the test when the machine is a fit reference Mac
-(a reference model, mains power, Low Power Mode off, thermal state nominal, a macOS build) and every run's `idle` is
-≥ 1000, because then the judge read the load. Any other INCONCLUSIVE skips with a reason starting `INCONCLUSIVE`.
+(a reference model, mains power, Low Power Mode off, thermal state nominal, a macOS build), every run's `idle` is
+≥ 1000 and the five runs are all within 50 ms or all over it by more than the judge's margin, because then the judge
+read the load. Five runs on both sides of the limit skip as `INCONCLUSIVE`, the judge's own word for a mixed set. Any other INCONCLUSIVE skips with a reason starting `INCONCLUSIVE`.
 
 ## Twin
 
@@ -103,7 +108,7 @@ with each run leaving a core or more idle, the planted loads make that judge rea
 - **"Equal on macOS and Linux".** One run can't see the other platform. Each platform's run asserts the same exact
   expected list, which comes from the film's geometry, not from a platform's reading. Every field compared is an ID
   or an integer count of flicks, with no float that could round differently. If both pass, the two platforms'
-  results are equal. Also, all six runs on one platform must be byte-identical, and the digest is printed so two
+  results are equal. Also, all seven runs on one platform must be byte-identical, and the digest is printed so two
   platforms' logs can be compared by hand. On Linux and on any machine that isn't a fit reference Mac, the result
   checks still run in full. Only the timing ends as an `INCONCLUSIVE` skip.
 - **"Check in under 50 ms"** is the row's `timing.check_ms` for the whole film (all 60 cue ends), on a release build,

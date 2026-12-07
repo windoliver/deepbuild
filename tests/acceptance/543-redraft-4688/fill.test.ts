@@ -9,8 +9,8 @@ prebuild(['deep-show', true], ['deep-input', false]);
 const temp = useTemp();
 
 const D = DOC(4);
-const CALLS = 100;
-const STEPS = 30;
+const CALLS = 1000;
+const STEPS = 60;
 const LIMIT_NS = 20_000;
 const TEXT = 'abcdefghijklmnop'.repeat(TEXT_BYTES / 16);
 

@@ -83,7 +83,9 @@ process group and the server as a child; both are stopped by their PID. Temporar
   (1080p), 10 s at 60 frames a second: the world `field` (Rapier 0.36.1, 60 Hz, 4 substeps) with a floor, a goal and a
   ball, kicked by the press `kick` on its recorded track at steps 30, 150, 270, 390 and 510 (600 steps); the logic item
   `scorer` counting the kicks into its f64 `score`, its program written as bytes here against the layout `deep-logic
-  check` reports; the readout `score_bar`, a box a driver moves by the score; and a camera that pans over the 10 s, so
+  check` reports; the readout `speed`, an overlay text the world's output `pace` fills with the ball's speed (a driver that
+  reads a logic output beside a world is refused at the base: the worlds are read before the logic is baked); and a
+  camera that pans over the 10 s, so
   every step changes the frame.
 - **One run of the first frame.** A fresh tab at 1920 × 1080 opened on the bundle's `index.html`, served over HTTP on
   loopback, until the player is ready; the reading is `probe().first_frame_ms`, the page's own clock from navigation
@@ -125,7 +127,7 @@ files) if its lints ask for it.
 ## Not determined here
 
 Nothing was built or run. Read from the code, not proven: that the `full` feature set builds the export these need,
-that `channels` with `interp: 'linear'` on a camera's position and a driver on a 3D box's position are accepted as
+that `channels` with `interp: 'linear'` on a camera's position and an overlay readout a world's output names are accepted as
 written, that a press entry of value 1 is a kick, that headless Chrome's animation frames aren't held to 60 Hz under the
 two flags above (if they are, the frame readings sit at 16.7 ms and the judge reads INCONCLUSIVE, which fails the test
 on a fit reference Mac), and that the export carries a level for each picture drawn below its size.

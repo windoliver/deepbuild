@@ -23,7 +23,9 @@ interface Benchmark {
 const WARM = 120;
 const RUNS = 5;
 const FRAMES = 200;
-const STEPS = WARM + RUNS * FRAMES + 10;
+const MOST = 600;
+const RUN_MS = 250;
+const STEPS = WARM + RUNS * MOST + 10;
 const CHECKED = SETUP + 6;
 
 const fit = (m: Machine, references: readonly Reference[]): boolean =>
@@ -47,7 +49,7 @@ describe(`#953.7fa9a285 mods.lib@1: 2,000 total reads a step over a 500-node tre
 
     const mods = modsLibrary();
     const s = scene(mods.table, STEPS);
-    const piece = pieceOf(mods, s, CLASS);
+    const piece = pieceOf(mods, s, CLASS, ceiling as number);
 
     const [bakeReply] = logicAnswers([{ call: 'bake', piece, track: [], steps: CHECKED }]);
     expect(bakeReply!['ok'], `the piece bakes ${CHECKED} steps: ${brief(bakeReply)}`).toBe(true);
@@ -93,14 +95,15 @@ describe(`#953.7fa9a285 mods.lib@1: 2,000 total reads a step over a 500-node tre
       for (let run = 0; run < RUNS; run++) {
         const start = os.loadavg()[0]!;
         const mark = bench.idleMark();
+        const longEnough = performance.now() + RUN_MS;
         const got: number[] = [];
-        for (let f = 0; f < FRAMES; f++) {
+        for (let n = 0; n < FRAMES || (n < MOST && performance.now() < longEnough); n++) {
           const ms = await frame();
           if (ms !== null) got.push(ms);
         }
         idle.push(bench.idleSince(mark));
         loads.push({ start, end: os.loadavg()[0]! });
-        expect(got.length, `run ${run + 1}: at least half of its ${FRAMES} frames ran exactly one step`).toBeGreaterThanOrEqual(FRAMES / 2);
+        expect(got.length, `run ${run + 1}: at least ${FRAMES / 2} of its frames ran exactly one step`).toBeGreaterThanOrEqual(FRAMES / 2);
         runs.push(median(got));
       }
       expect(loads.every((l) => l.start > cores && l.end > cores), `the one-minute load the judge is given reads above the ${cores} cores at every run's start and end`).toBe(true);
@@ -120,5 +123,5 @@ describe(`#953.7fa9a285 mods.lib@1: 2,000 total reads a step over a 500-node tre
       os.loadavg = realLoad;
       syncBuiltinESMExports();
     }
-  }, TEST_LIMIT_MS); // deadline: the release build's first use, a bake of 11 steps, and 1,120 live frames of 2,000 reads each
+  }, TEST_LIMIT_MS); // deadline: the release build's first use, a bake of 27 steps, and up to 3,120 live frames of 2,000 reads each
 });

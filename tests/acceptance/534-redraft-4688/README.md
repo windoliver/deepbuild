@@ -37,7 +37,7 @@ is set); a cold build takes minutes. After it, each test takes a few seconds: a 
 
 | Budget | Calls | One run's reading | Limit |
 |---|---|---|---|
-| Rewriting a 1 MB program once at check | `about`, then `check` of at least four different programs of 1,048,576 bytes or more, until the run has lasted 400 ms | mean wall time of a `check` call, from the line sent to the reply read, in ms | 200 |
+| Rewriting a 1 MB program once at check | `about` (which answers its interface, `logic@1`, and no `ok`), then `check` of at least four different programs of 1,048,576 bytes or more, until the run has lasted 400 ms | mean wall time of a `check` call, from the line sent to the reply read, in ms | 200 |
 | A flock step, metered | `view` of the flock (60 Hz), then `frame` with `play: true` (1/60 s on) until 600 frames and 400 ms | the frames' summed `eval_ns` (the render worker's thread CPU for its steps) over their summed `steps`, in ms | 0.5 |
 | A checkpoint of a 4 MiB memory | `bake` of 1,800 steps of a 64-page program that writes every page each step, `checkpoint: {every: 60, budget: 256 MiB}`, until 400 ms | median `ns` of the bake's `ring.state.checkpoints`, each of which must hold `memory` = 4 MiB, in ms | 2 |
 | A save of a 4 MiB memory, read back whole, off the UI thread | `bake` of 600 steps of that program with `saves: {slots: 1, request: "save"}` into a fresh `saves_dir`; the program asks for slot 1 at steps 30, 90, ..., 570, until 400 ms | median `write_ns` of the bake's `saves` (from the asking step's end until the save read back whole and was renamed), in ms | 50 |
@@ -58,8 +58,9 @@ least 4 MiB; and every frame of the piece without logic reports `steps`, `eval_n
   each run's start and end. `os.cpus()` stays real. So only `idle` can decide.
 - Verdicts: `PASS` passes. `FAIL` fails. `BLOCKED`, and a build that fails, throws. `INCONCLUSIVE` on a fit reference
   Mac (one of `references`, mains power, Low Power Mode off, thermal state nominal, a macOS build) with every run's
-  `idle` >= 1000 fails at its assertion: the judge read the load. Any other `INCONCLUSIVE` is a skip whose reason
-  starts `INCONCLUSIVE` and names why (not a reference Mac, a condition, a run under one core idle).
+  `idle` >= 1000 and the five runs all within the limit, or all over it by the margin, fails at its assertion: the
+  judge read the load. Any other `INCONCLUSIVE` is a skip whose reason starts `INCONCLUSIVE` and names why (not a
+  reference Mac, a condition, a run under one core idle, or five runs on both sides of the limit).
 
 ## The wrong program
 

@@ -35,23 +35,26 @@ planted library half ("fails one of its fixtures, or the pack is refused, naming
 2. **The work.** `deep-logic`'s `first_party` gives the first-party pack declaring `mods.lib@1`, its one reference
    library (`mods.tree@1.0.0`), and that library's own fixture, whose program is the pack's script driver and whose
    assets include the catalog table (`table.layout@1`). The test builds one piece, seed 953, class `figure`, one logic
-   item `mods` at the default 60 Hz linking the reference library by its own name, with a script of its own:
+   item `mods` at the default 60 Hz linking the reference library by its own name, its `budget.fuel` the ceiling itself
+   (the item's default is 1,000,000, which the first step's 500 attaches and 2,000 reads pass), so a step past the
+   ceiling traps `fuel` and fails the test, with a script of its own:
    - step 0 attaches 500 nodes, nodes 0 and 1 as the two sides, every other node under an earlier one (xorshift seed
      953), each with a row of the catalog;
-   - steps 1 to 4 add 500 modifiers each, 2,000 in all: ops add, percent, set and cap, reach down, side and all, 40%
+   - steps 1 to 20 add 100 modifiers each, 2,000 in all: ops add, percent, set and cap, reach down, side and all, 40%
      with one filter on `kind`, `level` or `attack`;
    - every later step makes one edit, a move of one of nodes 2 to 41 (its subtree with it) under a node outside that
-     subtree, or every third step an add of ±1 to one stat with reach `all`, so each step's reads follow a change;
+     subtree, or every eighth step an add of ±1 to one stat with reach `all`, so each step's reads follow a change;
    - every step then reads `total(node, stat)` for each of the 500 nodes and the 4 stats `attack`, `defense`, `level`
      and `morale` (`morale` is no catalog column, so its base is 0): 2,000 total reads a step.
-   A bake of the first 11 steps must trap nothing, and every one of the 2,000 totals of each step must equal this
+   A bake of the first 27 steps must trap nothing, and every one of the 2,000 totals of each step must equal this
    suite's own recompute from the whole tree by the issue's rule ((base + Σ add) × (1 + Σ percent ÷ 100), then the
    last set by source node then row, then the lowest cap, rounded toward zero once). This is asserted on any machine;
    it makes sure the timed steps really read 2,000 live totals.
 3. **The time.** A live `view` of the same piece in a release `deep-logic`, one `frame` a step: each frame's
    `eval_ns` is the logic module's thread CPU time for that frame's step. After 120 frames of warm-up (they run the
-   setup steps), five runs of 200 frames each; a run's reading is the median of its one-step frames' `eval_ns`, in ms,
-   and needs at least 100 one-step frames. Each run takes `idleMark()` before and `idleSince(mark)` after, and the
+   setup steps), five runs of at least 200 frames each, going on to 250 ms or 600 frames, so a run outlasts the 100 ms
+   `idleSince` needs to read the cores; a run's reading is the median of its one-step frames' `eval_ns`, in ms, and
+   needs at least 100 one-step frames. Each run takes `idleMark()` before and `idleSince(mark)` after, and the
    one-minute load at its start and end. `judgeLimit({ limit, runs, fingerprint: fingerprint(), loads, idle })`
    judges the five.
 

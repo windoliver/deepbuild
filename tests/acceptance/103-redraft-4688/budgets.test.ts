@@ -17,7 +17,7 @@ test(`${ID} wiring a composition at install takes under 100 ms on the reference 
   const given = providers(dir);
   const users: Pkg[] = Array.from({ length: USERS }, (_, n) => user(dir, n));
   const once = async (): Promise<Run> => {
-    const w = await world(dir, given);
+    const w = await world(given);
     for (const p of given) await admit(w.host, p);
     const start = load.read();
     const mark = idleMark();
@@ -52,7 +52,7 @@ test(`${ID} a reading crossing an edge adds under 1 ms on the reference Mac, jud
   const dir = scratch('edge');
   const given = providers(dir);
   const reader = user(dir, 0);
-  const w = await world(dir, [...given, reader]);
+  const w = await world([...given, reader]);
   for (const p of [...given, reader]) await admit(w.host, p);
   const call = async (n: number): Promise<void> => {
     const out = await w.host.callAction({ action: 'ext.user0.reads', target: { handle: `ext:${reader.id}`, version: reader.version }, input: { n }, caller: CALLER });

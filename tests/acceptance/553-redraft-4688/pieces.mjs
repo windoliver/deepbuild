@@ -87,6 +87,8 @@ export function rallyPlays(steps) {
 
 export const UNITS = 300;
 export const ARMY_RATE = 20;
+export const ARMY_FUEL = 10_000_000;
+export const ARMY_STEPS = 2400;
 const SLOT = 264;
 const WRITES_AT = 4096;
 const HEADING = WRITES_AT;
@@ -176,7 +178,7 @@ export function armyDoc(id, program) {
       cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'orthographic', target: [200, 120, 0], view_width: 400 } },
       match: { id: 'match', kind: 'net@1', name: 'Match', order: 'a1', params: { relay: 'https://relay.example', players: 2, step_rate: ARMY_RATE, delay: 4, window: 0, hash_every: 60, timeout: 5 } },
       army: { id: 'army', kind: 'logic@1', name: 'Army', order: 'a2', params: {
-        program: sha, step_rate: ARMY_RATE, reads: ['order1', 'order2'],
+        program: sha, step_rate: ARMY_RATE, reads: ['order1', 'order2'], budget: { fuel: ARMY_FUEL },
         writes: { heading: { type: 'f64', count: 2 }, spread: { type: 'f64' }, ux: { type: 'f64', count: UNITS }, uy: { type: 'f64', count: UNITS } },
       } },
     },

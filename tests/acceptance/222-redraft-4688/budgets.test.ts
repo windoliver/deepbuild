@@ -54,7 +54,7 @@ function frameMs(reply: JsonObject, what: string): number {
 
 function perFrameOnce(exe: string): number[] {
   const [cues, hand] = [docId(1), docId(2)];
-  const frames = (doc: string): JsonObject => ({ call: 'frames', doc, count: FRAMES, from: 0, step: FRAME });
+  const frames = (doc: string): JsonObject => ({ call: 'frames', doc, count: FRAMES });
   const replies = run(exe, folder(), [
     present(cues, cueDoc(), ['issues']), present(hand, channelDoc(), ['issues']),
     frames(cues), frames(hand), frames(hand), frames(cues),
@@ -75,9 +75,9 @@ describe(`${ID} budgets of a cue list on the reference Mac`, () => {
     const off = await unfit();
     if (off.length) ctx.skip(`INCONCLUSIVE not a fit reference Mac: ${off.join('; ')}`);
     const exe = bin();
-    expandOnce(exe, 4);
-    const timed = await fiveRuns(() => expandOnce(exe, 4));
-    await judged(ctx, `expanding ${CUES} cues at check (timing.expand_ms.list, the mean over each run's calls), planted load ${PLANTED_LOAD}`, EXPAND_LIMIT_MS, timed);
+    expandOnce(exe, 8);
+    const timed = await fiveRuns(() => expandOnce(exe, 8));
+    await judged(ctx, `expanding ${CUES} cues at check (timing.expand_ms.list, the median over each run's calls), planted load ${PLANTED_LOAD}`, EXPAND_LIMIT_MS, timed);
   },
   // deadline: the release build plus a warm-up and five runs of a few deep-show processes each
   1_080_000);

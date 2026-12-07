@@ -22,7 +22,8 @@ async function writeEntry(d, id, program, params, name) {
 test('#534.e281f3dd rewriting a 1 MB program takes under 200 ms once at check, in five runs', { timeout: 1_100_000 }, async (t) => { // deadline: the release build, then six runs of a few seconds each
   let seed = 0;
   const runs = await fiveRuns(async (d) => {
-    await answered(d, { call: 'about' });
+    const { reply: about } = await d.call({ call: 'about' });
+    assert.equal(about?.interface, 'logic@1', `deep-logic answered about with ${shown(about)}`);
     const checks = [];
     const started = performance.now();
     while (!lasted(started, checks.length, 4) && checks.length < 40) {

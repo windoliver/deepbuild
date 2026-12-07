@@ -177,6 +177,12 @@ export function judgeEach(b: Bench, machine: Machine, limit: (name: string) => n
   return [...readings].map(([name, runs]) => ({ name, verdict: b.judgeLimit({ limit: limit(name), runs, fingerprint: machine, loads, idle }) }));
 }
 
+function straddles({ runs, limit }: Verdict): boolean {
+  if (runs === undefined || limit === undefined || runs.length !== RUNS) return false;
+  const margin = Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / limit);
+  return !runs.every((run) => run <= limit) && !runs.every((run) => run > limit * (1 + margin));
+}
+
 const coresShown = (idle: (number | null)[]): string => idle.map((c) => (c === null ? 'unread' : (c / 1000).toFixed(2))).join(', ');
 
 export function settle(skip: (note?: string) => never, what: string, judged: Judged[], idle: (number | null)[], loads: Load[], unfit: string | null): void {
@@ -189,7 +195,9 @@ export function settle(skip: (note?: string) => never, what: string, judged: Jud
   if (open.length === 0) return;
   const quiet = idle.length === RUNS && idle.every((c) => c !== null && c >= ONE_CORE);
   if (unfit === null && quiet) {
-    expect(open, `${what}: on a fit reference Mac where every run left at least one core idle, an INCONCLUSIVE judge read the one-minute load; ${setting}`).toEqual([]);
+    const undecided = judged.filter(({ verdict }) => verdict.status !== 'PASS' && !straddles(verdict)).map(({ name, verdict }) => `${name}: ${verdict.status}: ${verdict.reason ?? ''}`);
+    expect(undecided, `${what}: on a fit reference Mac where every run left at least one core idle, five runs all within the limit or all over it by more than the margin are decided, so an INCONCLUSIVE on them read the one-minute load; ${setting}`).toEqual([]);
   }
-  skip(`INCONCLUSIVE: ${what}: ${unfit ?? `a run left under one core idle (${coresShown(idle)})`}; ${open.join('; ')}; this is not a pass`);
+  const why = unfit ?? (quiet ? 'the five runs are neither all within the limit nor all over it by more than the margin' : `a run left under one core idle (${coresShown(idle)})`);
+  skip(`INCONCLUSIVE: ${what}: ${why}; ${open.join('; ')}; this is not a pass`);
 }

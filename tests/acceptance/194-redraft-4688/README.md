@@ -23,22 +23,26 @@ so a fresh checkout needs `npm ci` first and a Rust toolchain. It runs alone (`l
 1. `benchmarks/budgets.json` (with its `tasks/` files, through `budgetsText`) holds the task `catalog-budgets` with the
    issue's targets: `pack_10000_rows_ms` 1000, `reach_5000_recipes_ms` 200, `economy_5000_recipes_ms` 200,
    `idle_work` 0, and names `#194.60b4ab87`.
-2. It runs that task's own command (`node benchmarks/canvas.mjs catalog`): a warm-up, then five runs, each packing
+2. It runs that task's own command (`node benchmarks/canvas.mjs catalog`) six times, once to build and warm up and
+   five times measured. Each run of the bench is a warm-up, then five runs, each packing
    one table of 10,000 rows and 20 columns, running catalog.reach over a chain of 5,000 recipes and catalog.economy
    over 5,000 recipes (2,500 recipe-and-uncraft pairs), and baking a 600-step piece with and without a catalog named.
-   The report names its task, comes from a release build, and has five runs.
-3. `idle_work` is 0 in every run: a piece that names a catalog spends the same fuel at every step as one naming none.
+   Each report names its task, comes from a release build, and has five runs.
+3. `idle_work` is 0 in every run of every report: a piece that names a catalog spends the same fuel at every step as one naming none.
    A count, so it is judged on any machine.
-4. Each time is judged by `judgeLimit` from `scripts/benchmark.mjs` (imported, never copied), giving `limit`, the five
-   `runs`, the report's `fingerprint`, `loads` (each run's `{start, end}`) and `idle` (each run's `idleSince` reading
-   from the bench). FAIL fails the test; PASS passes it.
+4. Each time is judged by `judgeLimit` from `scripts/benchmark.mjs` (imported, never copied), giving `limit`, five
+   `runs` (the slowest of each measured bench run's five), the warm-up report's `fingerprint`, `loads` (each bench
+   run's first `loadStart` and last `loadEnd`) and `idle` (the test's own `idleMark` and `idleSince`, imported from
+   `scripts/benchmark.mjs`, around each measured bench run). FAIL fails the test; PASS passes it.
 
 ## How each run lasts over 100 ms
 
-The idle reading is the bench's own: `benchmarks/catalog.mjs` takes `idleMark()` before each run and `idleSince(mark)`
-after it. One run is the whole workload (three `deep-catalog` processes packing 10,000 + 5,001 + 5,000-row
-catalogs, the two checks, and two 600-step `deep-logic` bakes), so each run takes well over 100 ms. Every
-timed value is that run's own `ms` for the step, judged against its limit; the `idle` beside it covers the whole run.
+`idleSince` reads nothing (null) over less than 100 ms, and one run inside the bench (three packs, two checks, two
+600-step bakes) ends sooner than that on a reference Mac, so the bench's own `idle` per run is null there and
+`judgeLimit` reads every budget INCONCLUSIVE. The test therefore takes its own reading over a whole run of the bench:
+`idleMark()` before it starts the bench's process and `idleSince(mark)` after it ends, which covers the process's start,
+its warm-up and its five runs, well over 100 ms. The value judged beside that reading is the slowest of the five runs
+inside it, so a PASS says every one of the 25 runs is within its limit.
 
 ## How the load is pinned
 

@@ -59,7 +59,7 @@ export function unfit(machine: Machine, references: Reference[]): string[] {
 const rect = (id: string, box: [number, number, number, number], fill: string, k: number, extra: JsonObject = {}): JsonObject => ({
   id, kind: 'rect@1', name: `Part ${id}`, role: 'part', order: `a${String(k).padStart(4, '0')}`, params: { box, paint: { fill: { role: fill } } }, ...extra,
 });
-const second = { transition: { span: '1s', interp: 'linear' } };
+const second = { transition: { span: '1s', interp: { ease: { name: 'linear' } } } };
 
 export function walkthrough(): JsonObject {
   const [w, h] = SIZE;
@@ -179,7 +179,7 @@ export function exportOnce(bin: string, b: Benchmark, loadavg: () => number[]): 
     const timing = receipt && isObject(receipt['timing']) ? receipt['timing'] : null;
     const wall = timing && typeof timing['wall'] === 'number' ? timing['wall'] : null;
     if (r.status !== 0 || !receipt || wall === null || !existsSync(join(out, 'manifest.json')))
-      return { ...run, error: `the walkthrough wasn't exported as a page: exit ${r.status}; reply ${JSON.stringify(reply ?? answer).slice(0, 2000)}; stderr ${(r.stderr ?? '').slice(-1500)}` };
+      return { ...run, error: `the walkthrough wasn't exported as a page: exit ${r.status}; the show replied ${JSON.stringify(replies[0] ?? null).slice(0, 1000)}; the export replied ${JSON.stringify(reply ?? answer).slice(0, 2000)}; stderr ${(r.stderr ?? '').slice(-1500)}` };
     const manifest = JSON.parse(readFileSync(join(out, 'manifest.json'), 'utf8')) as JsonValue;
     const states = isObject(manifest) && Array.isArray(manifest['states']) ? manifest['states'].filter(isObject) : [];
     const edges = isObject(manifest) && Array.isArray(manifest['edges']) ? manifest['edges'].filter(isObject) : [];
@@ -211,4 +211,4 @@ export function shapeProblem(run: Run): string | null {
 }
 
 export const reading = (k: string, run: Run): string =>
-  `${k}: ${run.finished ? `export ${(run.ms / 1000).toFixed(2)} s` : `not exported (${run.error.slice(0, 300)})`}, process ${(run.processMs / 1000).toFixed(2)} s, idle ${run.idle === null ? 'not read' : `${run.idle} thousandths of a core`}, load ${run.load.start} at its start and ${run.load.end} at its end, ${run.states} states (${run.loops} looping), ${run.edges} edges (${run.oneSecondEdges} of about 1 s), ${run.bytes} bytes on disk (receipt ${run.receiptBytes}), player ${run.playerBytes} bytes`;
+  `${k}: ${run.finished ? `export ${(run.ms / 1000).toFixed(2)} s` : `not exported (${run.error.slice(0, 1500)})`}, process ${(run.processMs / 1000).toFixed(2)} s, idle ${run.idle === null ? 'not read' : `${run.idle} thousandths of a core`}, load ${run.load.start} at its start and ${run.load.end} at its end, ${run.states} states (${run.loops} looping), ${run.edges} edges (${run.oneSecondEdges} of about 1 s), ${run.bytes} bytes on disk (receipt ${run.receiptBytes}), player ${run.playerBytes} bytes`;

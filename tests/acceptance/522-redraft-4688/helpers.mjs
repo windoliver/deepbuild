@@ -25,6 +25,8 @@ export const SEEK_STEPS = 5760;
 export const EVAL_LIMIT_MS = 4;
 export const UI_LIMIT_MS = 2;
 const MAX_FRAMES = 20_000;
+const MIN_ROUNDS = 8;
+const MAX_ROUNDS = 80;
 
 export const show = (v) => JSON.stringify(v)?.slice(0, 600);
 
@@ -195,8 +197,11 @@ export async function timedRun(physics, plan) {
   const start = loadavg()[0];
   const mark = idleMark();
   const sessions = [];
-  for (const second of plan) sessions.push(await session(physics, { second }));
-  const idle = idleSince(mark);
+  let idle = null;
+  for (let round = 0; round < MAX_ROUNDS && (round < MIN_ROUNDS || idle === null); round++) {
+    for (const second of plan) sessions.push(await session(physics, { second }));
+    idle = idleSince(mark);
+  }
   const end = loadavg()[0];
   return { sessions, idle, load: { start, end } };
 }

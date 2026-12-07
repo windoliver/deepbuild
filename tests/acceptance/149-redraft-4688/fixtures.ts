@@ -79,7 +79,7 @@ const SUBJECTS2D: Record<Family, { title: string; items: JsonObject; collections
   },
   wash: {
     title: 'A harbour at dusk with two masts',
-    items: { sky: rect('sky', 'b0', [0, 0, 1920, 620], 'ochre'), sea: rect('sea', 'b1', [0, 620, 1920, 460], 'sea'), hull: path('hull', 'b2', 'M 700 700 L 1220 700 L 1140 820 L 780 820 Z', 'wine'), mast1: rect('mast1', 'b3', [860, 300, 12, 400], 'umber'), mast2: rect('mast2', 'b4', [1060, 340, 12, 360], 'umber') },
+    items: { sky: rect('sky', 'b0', [0, 0, 1920, 620], 'ochre'), sea: rect('sea', 'b1', [0, 620, 1920, 460], 'sea'), hull: path('hull', 'b2', 'M 700 700 L 1220 700 L 1140 820 L 780 820 Z', 'wine'), mast1: rect('mast1', 'b3', [860, 300, 12, 400], 'shade'), mast2: rect('mast2', 'b4', [1060, 340, 12, 360], 'shade') },
     collections: { resist: { members: ['mast1', 'mast2'] } },
   },
   spatter: {
@@ -197,6 +197,14 @@ export function doc3d(family: Family): JsonObject {
 
 export const film2d = (doc: JsonObject, look: JsonObject, frames: number): JsonObject => ({ call: 'film2d', doc, look, frames, fps: 30, from: 0 });
 export const view3d = (doc: string, look: JsonObject, frames: number): JsonObject => ({ call: 'view3d', doc, look, size: [...HD], frames, fps: 30, from: 0, timings: true, capture: [] });
+export function still2d(family: Family): JsonObject {
+  const doc = doc2d(family);
+  delete doc['camera'];
+  delete doc['channels'];
+  delete (doc['items'] as JsonObject)['cam'];
+  return doc;
+}
+
 export const layersCall = (doc: JsonObject, look: JsonObject): JsonObject => ({ call: 'layers', doc, look, by: ['gpu_layer'], float: true, target_costs: true });
 
 export function declaredBytes(resolution: string, mips: boolean): { width: number; height: number; bytes: number } {

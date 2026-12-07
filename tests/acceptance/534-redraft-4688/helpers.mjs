@@ -119,8 +119,10 @@ export function judge(t, what, limit, runs) {
   if (verdict.status === 'BLOCKED') throw new Error(`BLOCKED: ${line}`);
   assert.notEqual(verdict.status, 'FAIL', line);
   if (verdict.status === 'INCONCLUSIVE') {
-    const why = unfit(machine, idle);
-    assert.ok(why !== '', `INCONCLUSIVE on a fit reference Mac with every run leaving a core or more idle, so the judge read the load: ${line}`);
+    const within = readings.every((r) => r <= limit);
+    const over = readings.every((r) => r > limit * (1 + verdict.margin));
+    const why = unfit(machine, idle) || (within || over ? '' : `the five runs are neither all within ${limit} nor all over it by the margin`);
+    assert.ok(why !== '', `INCONCLUSIVE on a fit reference Mac with every run leaving a core or more idle and the five runs on one side of the limit, so the judge read the load: ${line}`);
     t.skip(`INCONCLUSIVE: ${why}; ${line}`);
     return;
   }

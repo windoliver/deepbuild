@@ -70,8 +70,11 @@ complete, takes under 1 s in five runs after a warm-up and makes no network call
   assertion whose message starts `FAIL`. The judge's FAIL fails `FAIL: ...`; its BLOCKED throws `BLOCKED: ...`. Off a
   fit reference Mac (`references` hardware, mains power, Low Power Mode off, thermal state nominal, a macOS build), or
   with any run's idle null or under 1000, the test is skipped `INCONCLUSIVE: ...`, never passed. On a fit reference
-  Mac with every run's idle at 1000 or more, anything but PASS fails `FAIL: ...`. Each run's ms, idle and loads, the
-  network calls and the verdict are printed.
+  Mac with every run's idle at 1000 or more, a judge that still calls the runs "a reading, not a budget result"
+  (off the reference Macs, or loaded) fails `FAIL: ...`; the judge's INCONCLUSIVE for a mixed set (some runs within
+  1 s, not all over it by more than the margin) is skipped `INCONCLUSIVE: ...` by the judge's own word, never passed
+  and never failed; anything else but PASS fails `FAIL: ...`. Each run's ms, idle and loads, the network calls and
+  the verdict are printed.
 
 ## Readings where the issue leaves a choice
 
@@ -90,8 +93,9 @@ complete, takes under 1 s in five runs after a warm-up and makes no network call
 `twins/judge-reads-load/lines.json` (named for `#148.b1b5d323` in `twins.json`) replaces the three lines of
 `judgeLimit` in `scripts/benchmark.mjs` that read `idle` with three that read `loads`: a run whose one-minute load at its
 start or end is at or above `cpus().length` is loaded, and `idle` is ignored. With the load pinned above the cores,
-on a fit reference Mac with every run's idle at 1000 or more, that judge reads INCONCLUSIVE and the test fails at
-`FAIL: on a fit reference Mac with every run leaving a core or more idle, the judge read INCONCLUSIVE, not PASS`.
+on a fit reference Mac with every run's idle at 1000 or more, that judge reads INCONCLUSIVE as "a reading, not a
+budget result" and the test fails at `FAIL: on a fit reference Mac with every run leaving a core or more idle, the
+judge called the runs a reading off the reference Macs`, whatever the five times are.
 Off a fit Mac it is skipped INCONCLUSIVE, as the right judge is.
 
 ## Not run

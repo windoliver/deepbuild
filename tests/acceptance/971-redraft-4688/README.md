@@ -101,6 +101,12 @@ planted load.
 - **The frame**: a temple front (steps, a cella wall, six columns, a roof) under a strong sun with shadows and a dim
   sky, filmic tone map, as the issue's opening scene: a bright front over shade. The issue names no scene for the
   budget; `local`'s pyramid follows the output size, so its cost hangs on the size, not on what is drawn.
+- **The camera moves**: a channel turns the camera's orbit azimuth from 20° to 32° over the document's 4 s, so no
+  two frames of the film are the same scene. `view3d` answers a frame whose scene and look equal the last one drawn
+  from the kept slot, with `gpu_ms` 0 and no pass run (`crates/deep-gpu-layer/src/session3.rs`, `still`); the first
+  draft's temple stood still, so its frame 1 read 0 and the run on the reference Mac failed at `gpuMs`' assertion
+  before anything was judged. Frame 0 is at 0 s, azimuth 20°, the frame the first draft drew. `gpuMs` still fails on
+  a frame with no GPU time: a still frame is unmeasured, never a reading.
 - **"At 1080p"** is 1920 × 1080; the 4K budget is 3840 × 2160, the `size` of the `view3d` call and of the document.
 - **"In the scheduled budget window … the PR says `Part of #971`"**: the window, its `benchmarks/tasks/` entry
   naming `#971.ae60e422`, and the PR's wording are process outside a test. A tagged test here must fail under the

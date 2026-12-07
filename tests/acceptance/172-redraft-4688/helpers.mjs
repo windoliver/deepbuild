@@ -148,23 +148,22 @@ export function labDoc(evidence) {
       ball: { kind: 'dynamic', shapes: [{ shape: 'ball', contact_material: 'rubber' }], pose: { pos: [0, 0.11, 0] }, mass: 0.43, sleep: false },
     },
     inputs: { kick: { kind: 'launch', targets: ['ball'], on: { control: 'kick', each: 'entry' }, data: { linear: [6, 2, 0] } } },
-    outputs: { ball: { from: 'ball', read: 'pose', to: 'items/ball/at' } },
+    outputs: { ball: { from: 'ball', read: 'pose', to: 'items/ball/at' }, pace: { from: 'ball', read: 'speed', to: 'speed' } },
   };
   const items = [
     ['cam', { kind: 'camera@1', params: { projection: 'perspective', position: [4, 3, 12], target: [4, 0.5, 0], fov: 40, near: 0.1, far: 200 } }],
     ['floor', { kind: 'mark.box@1', params: { size: [40, 0.2, 20] }, at: { pos: [0, -0.1, 0] } }],
     ['goal', { kind: 'mark.box@1', params: { size: [0.4, 1.2, 2.4] }, at: { pos: [8, 0.6, 0] } }],
     ['ball', { kind: 'mark.sphere@1', params: { size: [0.22, 0.22, 0.22] }, at: { pos: [0, 0.11, 0] } }],
-    ['score_bar', { kind: 'mark.box@1', role: 'part', params: { size: [0.4, 0.4, 0.4] }, at: { pos: [-4, 3, 0] } }],
+    ['speed', { kind: 'overlay.text@1', params: { anchor: 'corner', role: 'readout', template: '{value} m/s' } }],
     ['scorer', { kind: 'logic@1', params: { program: program.sha, step_rate: 60, reads: ['kick'], writes: { score: { type: 'f64' } } } }],
   ];
   return {
-    format: 1, id: LAB.id, profile: 'scene', title: 'A kick lab that keeps score', description: 'A ball kicked at a goal, a logic item that counts the kicks and a bar that shows the score.',
+    format: 1, id: LAB.id, profile: 'scene', title: 'A kick lab that keeps score', description: 'A ball kicked at a goal, a logic item that counts the kicks and a readout of how fast the ball goes.',
     size: LAB.size, camera: 'cam', seed: 172, transport: { span: '10s', frame_rate: [60, 1] },
     requires: { modules: { scene3d: '^1', physics: '^1', logic: '^1', input: '^1' } },
     controls: { kick: { kind: 'press', class: 'document', label: 'Kick', role: 'button', keys: { k: 1 } } },
     worlds: { field: world },
-    drivers: { score: { target: 'items/score_bar/at/pos/0', expr: '-4 + 0.5 * s', vars: { s: 'scorer.score' } } },
     channels: { pan: { target: 'items/cam/params/position/0', type: 'f32', keys: { k0: { t: '0s', value: 2, interp: 'linear' }, k1: { t: '10s', value: 6, interp: 'linear' } } } },
     assets: { scorer_program: { sha256: program.sha, license: LICENSE } },
     items: Object.fromEntries(items.map(([id, item], k) => [id, { id, name: id, order: order(k), ...item }])),

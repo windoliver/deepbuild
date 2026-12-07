@@ -35,10 +35,12 @@ skips `INCONCLUSIVE` before building. All four tests are in one file so they nev
 - The load is pinned: `helpers.ts` replaces `os.loadavg` with one that reads the core count plus 8 and calls
   `syncBuiltinESMExports()` before `scripts/benchmark.mjs` is imported, so both the `loads` the test passes and anything
   the judge reads itself are above the cores. `os.cpus()` stays real, so `idle` is the kernel's reading.
-- Verdicts: FAIL fails; BLOCKED fails; PASS passes. INCONCLUSIVE fails when the machine is a fit reference Mac (asked of
-  `judgeLimit` itself with five zero runs, a load of 0 and every core idle, so only the fingerprint decides) and every
-  run left 1,000 or more thousandths of a core idle: the judge read the pinned load. Otherwise INCONCLUSIVE skips with a
-  message starting `INCONCLUSIVE`.
+- Verdicts: FAIL fails; BLOCKED fails; PASS passes; INCONCLUSIVE (a loaded or unfit machine, or five runs within the
+  judge's margin of the limit) skips with a message starting `INCONCLUSIVE`.
+- The pinned load must not decide: on a fit reference Mac (asked of `judgeLimit` itself with five zero runs, a load of 0
+  and every core idle, so only the fingerprint decides) whose every run left 1,000 or more thousandths of a core idle,
+  `judgeLimit` is asked five readings of 0 against 1 under this run's own `loads` and `idle`, and must answer PASS. A
+  judge that reads the load answers INCONCLUSIVE there, and the test fails.
 - Wall time on a reference Mac with a warm target: the build, six live processes (four calls each) and six castle
   processes, a few minutes; a cold build of `deep-gpu` is most of it.
 
@@ -46,7 +48,7 @@ skips `INCONCLUSIVE` before building. All four tests are in one file so they nev
 
 | Test | Surface | Reading per run | Limit |
 |---|---|---|---|
-| `#173.f5914d9c the resolve over an 8-frame window adds under 1 ms of GPU at 1080p` | `live`, a 1920 x 1080 view of 48 boxes whose camera orbits, 120 frames at 60 fps, once with `look.history {mode: antialias, window: 8}` and once without history, in one process | median frame `gpu_ms` with history less median without, frames 31 to 120 | 1 ms |
+| `#173.f5914d9c the resolve over an 8-frame window adds under 1 ms of GPU at 1080p` | `live`, a 1920 x 1080 view of 48 boxes whose camera orbits, 120 frames at 60 fps, once with `look.history {mode: antialias, window: 8}` and once without history, in one process | median GPU time of the `look.history` pass, by its timestamps, over the frames 31 to 120 drawn at the class's scale | 1 ms |
 | `#173.f5914d9c a jump renders the castle's window of 8 frames at scale 0.67 in under 50 ms` | `view3d` on `packs/examples/castle.json` with the composites pack and the castle's look plus `history {mode: upscale, window: 8, scale: 0.67}`, 1920 x 1080, 30 fps, `timings`, six `seeks` | median `wall_ms` of the six frames a seek reaches | 50 ms |
 | `#173.f5914d9c the window holds under 100 MB at a 1080p display` | `live`, the orbit at 1920 x 1080 with `history {mode: upscale, window: 8, scale: 0.67}`, `report: ["memory"]` | the largest `frame_history` target row (`device_bytes`, else `bytes`) over frames 11 to 40, in MB of 10^6 bytes | 100 MB |
 | `#173.f5914d9c a still scene draws nothing` | `live`, the 48 boxes with no channel, `history {mode: antialias, window: 8}`, 90 frames | frames 31 to 90 whose view drew or that recorded a pass | 0 frames |
@@ -54,8 +56,8 @@ skips `INCONCLUSIVE` before building. All four tests are in one file so they nev
 Checks on any Mac before the verdict, each a plain assertion:
 
 - Resolve: the GPU time comes from timestamps (else `INCONCLUSIVE`); every measured frame with history draws, keeps an
-  8-frame window and runs the `look.history` pass; every one without runs none and keeps no window; both sides draw at
-  one internal scale and rung.
+  8-frame window and runs the `look.history` pass once; every one without draws and runs none; at least 30 measured
+  frames with history draw at the scale the view without history opens at.
 - Jump: the reply's surface is `internal_scale` 0.67 and `upscale: temporal`; each sought frame's `history` is mode
   `upscale` and renders and resolves 8 grid frames; the frame played after a jump renders 1.
 - Memory: every measured frame keeps an 8-frame window at internal scale 0.67 and the memory report has exactly one
@@ -68,9 +70,11 @@ Checks on any Mac before the verdict, each a plain assertion:
 - **"Compared with the merge base."** The merge base has no frame history, so the issue's numbers are absolute limits.
   "Adds" is read against the same build with history off, which draws the frame as the merge base does: the same
   document, size and frames in the same process. This suite doesn't build the merge base.
-- **"Adds under 1 ms of GPU."** The whole frame's GPU time with history less without (the resolve, the copies into the
-  window and anything else history adds), not the resolve pass alone; the resolve pass's own median is logged beside it.
-  Medians over 90 frames, so a frame where the meter changes rung (a jump, 8 renders) doesn't decide.
+- **"Adds under 1 ms of GPU."** The resolve is the `look.history` pass, the one pass history adds to a frame, so its
+  own GPU interval by the timestamps is what it adds. The meter may step the view with history down its ladder (30
+  frames over the class's limits step it one rung), so the two sides' whole frames are not drawn alike and their
+  difference is only logged, with the rungs. Only frames at the class's scale are read, so the resolve is the 1080p
+  one over full-size window frames; a median, so a frame where the rung changes doesn't decide.
 - **"A jump renders ... in under 50 ms."** A wall time: the `view3d` frame's `wall_ms`, from its start to its pixels,
   covering the 8 grid frames' evaluations and renders and the resolve. The castle at a 1920 x 1080 display. The run's
   reading is the median of its six jumps.
@@ -86,8 +90,8 @@ Checks on any Mac before the verdict, each a plain assertion:
 
 `twins/decides-by-load/lines.json` edits `scripts/benchmark.mjs`: `judgeLimit` calls a run loaded when its one-minute
 load at start or end is at or above `cpus().length`, and ignores `idle`. Under it, with the load pinned above the cores,
-every verdict reads INCONCLUSIVE; on a fit reference Mac with each run leaving a core idle each test fails at its
-`expect(verdict.status ...).toBe('PASS')`. Off a reference Mac the tests skip under the twin as they do without it.
+every verdict reads INCONCLUSIVE; on a fit reference Mac with each run leaving a core idle each test fails at
+`decide`'s `expect(read.status ...).toBe('PASS')`. Off a reference Mac the tests skip under the twin as they do without it.
 
 ## What this suite does not prove
 

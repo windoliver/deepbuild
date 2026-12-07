@@ -34,7 +34,7 @@ timed (`lane.json`).
 The formula is the quadratic formula's two roots and Vieta's sum, 40 glyphs as the tool's probe counts them (one per
 glyph drawn; rules such as fraction bars are not glyphs):
 
-`x_{1} = \frac{-b + \sqrt{b^{2} - 4 a c}}{2 a}, \quad x_{2} = \frac{-b - \sqrt{b^{2} - 4 a c}}{2 a}, \quad x_{1} + x_{2} = -\frac{b}{a}`
+`x_{1} = \frac{-b + \sqrt{b^{2} - 4 a c}}{2 a}, \quad x_{2} = \frac{-b - \sqrt{b^{2} - 4 a c}}{2 a} \quad x_{1} + x_{2} = -\frac{b}{a}`
 
 Every formula the tests set is checked to be exactly 40 glyphs with no issue, or the test fails.
 

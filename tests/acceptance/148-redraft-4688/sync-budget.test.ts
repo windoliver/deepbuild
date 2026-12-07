@@ -73,6 +73,8 @@ it('#148.b1b5d323 a sync of one MCP server across five agents, from its plan to 
     const off = unfit(b, machine);
     if (off) ctx.skip(`INCONCLUSIVE: off a fit reference Mac (${off}): ${line}`);
     if (idle.some((cores) => cores === null || cores < 1000)) ctx.skip(`INCONCLUSIVE: a run left under one core idle or its cores weren't read: ${line}`);
+    expect(verdict.reason ?? '', `FAIL: on a fit reference Mac with every run leaving a core or more idle, the judge called the runs a reading off the reference Macs: ${line}`).not.toContain('a reading, not a budget result');
+    if (verdict.status === 'INCONCLUSIVE') ctx.skip(`INCONCLUSIVE: ${line}`);
     expect(verdict.status, `FAIL: on a fit reference Mac with every run leaving a core or more idle, the judge read ${verdict.status}, not PASS: ${line}`).toBe('PASS');
   } finally {
     pin.restore();

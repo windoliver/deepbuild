@@ -190,7 +190,7 @@ export const NODES = 500;
 export const ROWS = 2_000;
 export const STATS = ['attack', 'defense', 'level', 'morale'] as const;
 export const READS = NODES * STATS.length;
-export const SETUP = 5;
+export const SETUP = 21;
 const OP = { add: 0, percent: 1, set: 2, cap: 3 } as const;
 const REACH = { down: 0, side: 1, all: 2 } as const;
 const CMP = { eq: 0, ge: 1, le: 2 } as const;
@@ -285,10 +285,10 @@ export function scene(table: Table, steps: number): Scene {
   for (const step of out) for (const e of step) tree.apply(e);
   for (let k = 0; out.length < steps; k++) {
     let e: Edit;
-    if (k % 3 === 1) {
-      e = { op: 'add', row: { source: r.int(0, NODES - 1), stat: r.int(0, STATS.length - 1), op: OP.add, reach: REACH.all, value: k % 2 ? 1 : -1, filters: [] } };
+    if (k % 8 === 1) {
+      e = { op: 'add', row: { source: r.int(0, NODES - 1), stat: r.int(0, STATS.length - 1), op: OP.add, reach: REACH.all, value: (k >> 3) % 2 ? 1 : -1, filters: [] } };
     } else {
-      const node = 2 + (Math.floor(k / 3) % 40);
+      const node = 2 + (k % 40);
       const parents = Array.from({ length: NODES }, (_, p) => p).filter((p) => p !== tree.parent[node] && !tree.chain(p).includes(node));
       e = { op: 'attach', node, parent: r.pick(parents), row: tree.rowOf[node]! };
     }
@@ -333,7 +333,7 @@ export function scriptBytes(s: Scene): Buffer {
   return Buffer.concat(parts);
 }
 
-export function pieceOf(mods: Mods, s: Scene, cls: string): JsonObject {
+export function pieceOf(mods: Mods, s: Scene, cls: string, fuel: number): JsonObject {
   const script = scriptBytes(s);
   const scriptSha = createHash('sha256').update(script).digest('hex');
   const assets: Record<string, string> = {
@@ -348,7 +348,7 @@ export function pieceOf(mods: Mods, s: Scene, cls: string): JsonObject {
     items: {
       mods: {
         kind: 'logic@1',
-        params: { program: mods.driver, writes: { totals: { type: 'f64', count: READS } }, assets: [scriptSha, mods.catalog], links: [{ name: mods.ref.name, asset: mods.ref.asset }] },
+        params: { program: mods.driver, budget: { fuel }, writes: { totals: { type: 'f64', count: READS } }, assets: [scriptSha, mods.catalog], links: [{ name: mods.ref.name, asset: mods.ref.asset }] },
       },
     },
     assets,

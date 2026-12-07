@@ -33,7 +33,7 @@ a cue list costs nothing per frame beyond the channels it writes". Both tests in
   written by hand (each `items/r<k>/adjust/opacity`, key 0 at k × 0.01 s, 1 at (k + 1) × 0.01 s, ease
   sigmoid(10), as the verbs pack's `fade_in` fixture writes its reference). First, `eval`'s `data_hash` of both is
   equal at seven times, so the hand-written channels are what the list writes. Then `frames` runs 360 frames 1/60 s
-  apart over each document, twice, in the order list, hand, hand, list, and the reading is the list's summed
+  apart (the call's own `from` and `step`) over each document, twice, in the order list, hand, hand, list, and the reading is the list's summed
   `frame_ms` as a percentage of the hand-written channels'. Limit 120%.
 
 ## Timing
@@ -41,15 +41,16 @@ a cue list costs nothing per frame beyond the channels it writes". Both tests in
 - Every verdict is `judgeLimit` from `scripts/benchmark.mjs`, imported. Five runs follow a warm-up. Each call passes
   `limit`, `runs`, `fingerprint`, `loads` (one `{start, end}` per run) and `idle` (`idleMark()` before the run,
   `idleSince(mark)` after it).
-- **Over 100 ms.** One run repeats its `deep-show` process (four `deep show` calls for the expansion, two documents
-  times two `frames` calls for the frames) until the run has lasted at least 300 ms. Its value is the mean of its
-  readings.
+- **Over 100 ms.** One run repeats its `deep-show` process (eight `deep show` calls for the expansion, two documents
+  times two `frames` calls for the frames) until the run has lasted at least 300 ms. Its value is the median of its
+  readings, so one slow call doesn't stand for the run.
 - **The load is pinned.** `helpers.ts` replaces `os.loadavg` with a reading of 4 × cores + 1 and calls
   `module.syncBuiltinESMExports()` before `scripts/benchmark.mjs` is imported. Every `loads` reading comes from that
   stand-in. `os.cpus()` stays real, so `idle` is the machine's own.
 - **Verdicts.** FAIL fails. BLOCKED fails. PASS passes. INCONCLUSIVE fails at its own `expect` when the machine is
-  still a fit reference Mac and every run's `idle` is 1000 or more, since that means the judge read the load.
-  Otherwise INCONCLUSIVE skips with a message that starts `INCONCLUSIVE`. Fitness means the `references` model, chip
+  still a fit reference Mac, every run's `idle` is 1000 or more and the five runs are all within the limit or all
+  over it by more than the judge's margin, since that means the judge read the load. Five runs on both sides of the
+  limit are the judge's own INCONCLUSIVE. That and every other INCONCLUSIVE skips with a message that starts `INCONCLUSIVE`. Fitness means the `references` model, chip
   and memory, mains power, Low Power Mode off, thermal state nominal and a macOS build, read from `fingerprint()`. It
   is checked before anything is built, and again before an INCONCLUSIVE is called a failure.
 - **Wall time.** On a reference Mac with a warm target, a few seconds of runs. The release build can take minutes
@@ -65,7 +66,7 @@ an idle reference Mac and fail at the verdict's `expect`. `twins.json` maps `#22
 
 - "512 cues": one list at the maximum of 512 cues, all `fade_in` (the first-party pack's enter verb) on separate
   targets. Other verbs aren't timed.
-- "At check": deep-show's `timing.expand_ms.<list>`. A run's value is the mean of several presents' readings.
+- "At check": deep-show's `timing.expand_ms.<list>`. A run's value is the median of several presents' readings.
 - "Costs nothing per frame beyond the channels it writes": zero can't be measured, so the test asks for the list's
   frames to cost no more than 120% of the hand-written channels' frames, measured in the same process. With the
   judge's 5% margin, a list that does work every frame (expanding again, for example) fails. The hand-written

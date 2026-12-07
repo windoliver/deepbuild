@@ -40,7 +40,8 @@ INCONCLUSIVE and the test is skipped, as described below.
 ## How a time is judged
 
 Each timed reading is one `deep-show run` process: the piece is presented, then one `match` call runs with
-`check: "net.budget"` on the app, for 600 match steps. One run is made as a warm-up, then five that count. Around each
+`check: "net.budget"` on the app, for 600 match steps (2,400 for the 300-unit piece, so its run passes the 100 ms
+floor). One run is made as a warm-up, then five that count. Around each
 of the five, the test takes `idleMark()` before and `idleSince(mark)` after. That `idle` is the cores the machine left
 idle over the run, in thousandths of a core, and a run takes seconds, far over the 100 ms floor. The test also reads
 `os.loadavg()[0]` at each run's start and end. It passes `judgeLimit` the five readings with `limit`, `fingerprint()`,
@@ -85,6 +86,8 @@ The two-player runs (five plus a warm-up) are taken once and shared by the first
   every 10 match steps, which moves that player's 150 units. One match step in every 20 (k mod 20 = 19) also sums the
   distance between every pair of units (90,000 pairs), so it is the busiest step. The program is WebAssembly written
   as bytes in `pieces.mjs`.
+  That step uses about 3.1M fuel, over a logic item's default 1,000,000 a step, so the item declares
+  `budget: {fuel: 10,000,000}`, the most the design lets it.
 - **"With no rollback checkpoint"** reads as every run's `checkpoint_ms` 0, `rollback_snapshot_bytes` 0 and no ring
   bytes a second.
 - **"Under 128 B"** is the whole relay@1 frame: its header and one step's length and message. A message's size in a

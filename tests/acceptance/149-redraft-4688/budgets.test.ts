@@ -1,7 +1,7 @@
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { FAMILIES, FLAT_GROUND, PAPER_GROUND, TARGET_READS, declaredBytes, doc2d, doc3d, film2d, layersCall, lookOf, view3d } from './fixtures.ts';
+import { FAMILIES, FLAT_GROUND, PAPER_GROUND, TARGET_READS, declaredBytes, doc2d, doc3d, film2d, layersCall, lookOf, still2d, view3d } from './fixtures.ts';
 import {
   ID, RUNS, TEST_LIMIT_MS, benchmark, frameTimes, isObject, judgeEach, settle, shown, timedRun, unfitBecause, useDir, useGpu, writeJson,
   type JsonObject, type JsonValue, type Load, type Timed,
@@ -14,8 +14,8 @@ const SHOWPIECE_GPU_MS = 10;
 const FRAMES = 10;
 const SETTLED = 2;
 const PAPER_GPU_MS = 0.2;
-const PAPER_FRAMES = 24;
-const PAPER_SETTLED = 4;
+const PAPER_FRAMES = 64;
+const PAPER_SETTLED = 8;
 
 type Skip = (note?: string) => never;
 
@@ -137,9 +137,18 @@ describe(`${ID} budgets on the reference Mac, judged by the perf lane's rule on 
       const gpu = bin();
       const out = dir();
       const look = lookOf('targets');
-      const doc = doc2d('targets');
+      const doc = still2d('targets');
       const calls = [layersCall(doc, look), layersCall(doc, look)];
       const name = (r: (typeof TARGET_READS)[number]): string => `the crayon collection's ${r.output} target at ${r.resolution} resolution${r.mips ? ' with mips' : ''}`;
+      const drawn = (t: Timed, run: string): void => t.replies.forEach((reply, k) => {
+        const layers = reply['layers'];
+        const sides = (Array.isArray(layers) ? layers : []).map((l) => {
+          const by = isObject(l) ? l['drawn'] : undefined;
+          return isObject(by) ? by['gpu_layer'] : undefined;
+        });
+        expect(sides.length, `${run}, layers call ${k + 1}: the document's writer layer is listed: ${shown(layers)}`).toBeGreaterThanOrEqual(1);
+        expect(sides.filter((s) => !isObject(s) || s['code'] !== undefined || typeof s['png'] !== 'string'), `${run}, layers call ${k + 1}: the GPU layer draws each writer layer, refusing none`).toEqual([]);
+      });
       const held = (t: Timed, run: string): number[] => TARGET_READS.map((r) => {
         const want = declaredBytes(r.resolution, r.mips);
         let most = 0;
@@ -159,7 +168,9 @@ describe(`${ID} budgets on the reference Mac, judged by the perf lane's rule on 
         return most;
       });
 
-      const warm = held(timedRun(b, gpu, join(out, 'warm'), calls, 'the warm-up'), 'the warm-up');
+      const first = timedRun(b, gpu, join(out, 'warm'), calls, 'the warm-up');
+      drawn(first, 'the warm-up');
+      const warm = held(first, 'the warm-up');
       console.log(`${ID} the warm-up's held bytes: ${TARGET_READS.map((r, k) => `${name(r)} ${warm[k]} of ${declaredBytes(r.resolution, r.mips).bytes} declared`).join('; ')}`);
       const readings = new Map<string, number[]>(TARGET_READS.map((r) => [name(r), []]));
       const { idle, loads } = fiveRuns((run, folder) => {

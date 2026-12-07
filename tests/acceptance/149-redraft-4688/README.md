@@ -41,14 +41,15 @@ read before and after it. Every `judgeLimit` call gets `limit`, `runs`, `fingerp
    the median `gpu_ms` of frames 2 to 9. Each of the 20 is judged against 10 ms.
 2. **Paper adds under 0.2 ms of GPU a frame.** This test uses the paper family's fixture twice: under its look with the
    paper ground (tooth, age, world anchor, octave crossfade, with line and fill pressure) and under the same look on a
-   flat ground. It does this in 2D and in 3D, with 24 frames a call. A run's reading is the median `gpu_ms` of frames 4
-   to 23 on paper less the same on the flat ground. A saving reads as 0, because `judgeLimit` takes no negative run.
+   flat ground. It does this in 2D and in 3D, with 64 frames a call. A run's reading is the median `gpu_ms` of frames 8
+   to 63 on paper less the same on the flat ground. A saving reads as 0, because `judgeLimit` takes no negative run.
    The order alternates by run. The warm-up also checks that the paper is drawn: each first frame's `pixel_hash` on
    paper must differ from the one on the flat ground. Each dimension is judged against 0.2 ms.
 3. **A collection target costs no more than its declared bytes.** The targets family's 2D fixture has a group whose
    pass (`gpu.pass@1`) reads the collection `crayon`'s four targets: color at full resolution, coverage at half,
    pressure at half with mips, and height at full with mips. Each run makes two `layers` calls with `by: ["gpu_layer"]`,
-   `float: true` and `target_costs: true`. Each row must declare its size, `rgba16float`, and
+   `float: true` and `target_costs: true`, on the fixture without its camera: a camera item makes its writer layer a 3D
+   one, which `layers` draws through the scene and lists no target for. Each call's GPU side must be drawn, not refused. Each row must declare its size, `rgba16float`, and
    `declared_bytes` = 8 bytes a texel over its level 0, or over its full mip chain (`floor(log2(max(w, h))) + 1` levels).
    Each row must also report `bytes` above 0. A run's reading is the most `bytes` either call reports. Each target is
    judged with its declared bytes as the limit.
@@ -68,19 +69,22 @@ read before and after it. Every `judgeLimit` call gets `limit`, `runs`, `fingerp
   is planted above this machine's core count in the process whose `judgeLimit` decides. `os.cpus()` stays real, so
   `idle` is the kernel's reading.
 - FAIL or BLOCKED fails the test. PASS passes it.
-- On a fit reference Mac where every run's `idle` is 1000 or more, INCONCLUSIVE fails the test at its own `expect`: the
-  judge read the load. INCONCLUSIVE for any other reason is a skip whose message starts `INCONCLUSIVE`: off a reference
-  Mac, an unfit machine, or a run with `idle` under 1000 or unread. "Fit" is the judge's own fingerprint checks, read
+- On a fit reference Mac where every run's `idle` is 1000 or more, an INCONCLUSIVE on five runs the judge's rule decides
+  (all within the limit, or all over it by more than the margin, the larger of 5% and the runs' spread) fails the test
+  at its own `expect`: the judge read the load. INCONCLUSIVE for any other reason is a skip whose message starts
+  `INCONCLUSIVE`: off a reference Mac, an unfit machine, a run with `idle` under 1000 or unread, or five runs that are
+  neither all within the limit nor all over it by more than the margin, which the judge itself leaves undecided. "Fit" is the judge's own fingerprint checks, read
   from the exported `references` and `fingerprint()`. On an unfit machine the five runs aren't taken.
 - Every run lasts well over 100 ms: one process starts a GPU device and a window and plays 20 calls of 10 frames, or 4
-  calls of 24 frames, or makes two 1080p `layers` calls that each write a 33 MB float picture.
+  calls of 64 frames, or makes two 1080p `layers` calls that each write a 33 MB float picture.
 
 ## The wrong program
 
 `twins/decides-by-load/lines.json` (`twins.json`: `#149.affd8de8` → `decides-by-load`) changes three lines of
 `judgeLimit` in `scripts/benchmark.mjs`. The changed judge decides "loaded" by `loads`: INCONCLUSIVE when a run's load
 at its start or end is at or above `cpus().length`. It ignores `idle`. Under it, every judged budget reads INCONCLUSIVE
-against the planted load, so on a fit, quiet reference Mac each test fails at its `expect` on the verdict. The `find`
+against the planted load, so on a fit, quiet reference Mac a test whose five runs are all within their limit (the families' frame GPU, the
+targets' bytes) fails at its `expect` on the verdict. The `find`
 matches once at the base, and the edited file passes `node --check`.
 
 ## Readings where the issue leaves a choice
@@ -97,12 +101,12 @@ matches once at the base, and the edited file passes `node --check`.
   paired comparison in one build instead: paper against a flat ground.
 - **"In the local preflight"**: the folder runs as a timed lane alone. It doesn't check that `benchmarks/budgets.json`
   holds these budgets, since the issue names no task IDs.
-- **An INCONCLUSIVE that straddles the limit** on a fit, quiet Mac fails the test, as the timing rule this draft follows
-  says.
+- **An INCONCLUSIVE that straddles the limit** on a fit, quiet Mac is the judge's own word (`judgeLimit`: neither all
+  within nor all over by more than the margin), so the test skips as `INCONCLUSIVE`, never a pass.
 
 ## Wall time
 
 On a reference Mac with a warm `target/`: the build takes a few minutes or less. Test 1 makes 6 runs of 20 calls (about
-30 to 60 s a run). Test 2 makes 6 runs of 4 calls of 24 frames (about 10 to 20 s a run). Test 3 makes 6 runs of 2
+30 to 60 s a run). Test 2 makes 6 runs of 4 calls of 64 frames (about 20 to 40 s a run). Test 3 makes 6 runs of 2
 `layers` calls (a few seconds a run). The total is about 6 to 10 minutes. A cold debug build of `deep-gpu` can add more.
 Each test is bounded at 18 minutes and the build at 15.

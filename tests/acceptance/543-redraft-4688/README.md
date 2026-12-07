@@ -49,8 +49,10 @@ which repeats the timed operation many times; the run's reading is the mean of t
 operation, so the limit stays per operation while the run itself lasts well over 100 ms:
 
 - Point: a scene with the plate `ground` (`size: [4096, 4096]`, `spacing: 1`, so 4,097 samples a side; height
-  `0.0001 x z`), a perspective camera from (0, 300, 300) at the origin, and the point control `aim` on it. 25 clicks at
-  seeded pixels in the frame's middle, each press and each release timed (50 readings a run). Each press must write an
+  `0.0001 x z`), a perspective camera from (0, 300, 300) at the origin, and the point control `aim` on it. 2 clicks at
+  seeded pixels in the frame's middle, each press and each release timed (4 readings a run): every gesture evaluates
+  the whole scene for its camera, outside `point_ns` (ADR 0051), which takes many seconds on this plate, so a run keeps
+  to four gestures and still lasts minutes. Each press must write an
   entry of `aim` with a ground point.
 - Pick: a figure whose atlas tile set `rows` lays 100 × 100 cells of 16 u out by `grid.size`, its `tile` column read
   from the logic item `world` (10,000 i32 values), and a pick control `place` on it. 200 clicks on seeded cells, press
@@ -59,7 +61,8 @@ operation, so the limit stays per operation while the run itself lasts well over
   and the focus must read `rows#1,0` and `rows#0,0` in turn.
 - Fill: a figure with the text control `note` (`max_bytes` 16,384, `lines: one`) read by the logic item `echo`, which
   copies the slot's u32 length into `len` each step. Tab, a paste of 16,384 ASCII bytes and Enter commit it as one
-  entry; then 100 `logic` calls of 30 steps each. Every step whose `echo.len` reads 16,384 is a fill with the 16 KiB
+  entry; then 1,000 `logic` calls of 60 steps each, so the run lasts well past the 100 ms under which `idleSince` reads
+  no idle cores. Every step whose `echo.len` reads 16,384 is a fill with the 16 KiB
   entry, and its `fill_ns` is a reading.
 - No work per frame, on any machine and before the timing: a board with a slider and none of the point, actions,
   text or scroll controls, advanced 10 s by `deep-input` at 60 and at 120 frames a second, reads `input_work` 0, and

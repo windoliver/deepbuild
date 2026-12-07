@@ -41,7 +41,7 @@ Helpers live in this folder; nothing is imported from another suite.
 - **3 s states**: the transport spans 3 s and wraps (`loop: wrap`), with a dot keyed across the frame over the 3 s, so
   each state rests as a 3 s loop and the export renders it as a 3 s clip beside its still;
 - **edges of 1 s**: a stage change moves a marker and the toggle lifts the lid, each by a transition follow of 1 s
-  (`model: {transition: {span: 1s, interp: linear}}`), so each such edge's clip runs 1 s. The forward-move listing gives
+  (`model: {transition: {span: 1s, interp: {ease: {name: linear}}}}`), so each such edge's clip runs 1 s. The forward-move listing gives
   6 edges a state, 144 in all: 96 of them (stages and explode) play 1 s; the 48 color switches land on their next frame
   with no clip, since a variant patch has no transition at the base. 96 is read as "about 120 edges of 1 s"; the frames
   rendered, 24 × 3 s + 96 × 1 s = 168 s at 30 fps, are close to the design's "about 3 minutes";

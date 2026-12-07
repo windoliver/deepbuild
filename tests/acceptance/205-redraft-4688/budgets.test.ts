@@ -12,6 +12,11 @@ pinLoad();
 const LIMITS = { lower_ms: 2, pack_check_ms: 1000, gpu_time_apart_percent: 2 };
 const LONG_RUN_MS = 400;
 const mean = (values: number[]): number => values.reduce((sum, v) => sum + v, 0) / values.length;
+const sized = (once: (count: number) => Timed, first: number): number => {
+  let count = first;
+  for (let span = once(count); span.ms < LONG_RUN_MS && count < first * 4096; span = once(count)) count = Math.ceil((count * 1.5 * LONG_RUN_MS) / Math.max(span.ms, 1));
+  return count;
+};
 
 let b: Bench;
 let bins = '';
@@ -67,7 +72,7 @@ function gpuMs(ctx: TestContext, problem: string, replies: Reply[], what: string
   expect(reply['code'], `${what}: the live call is answered: ${shown(reply, 1500)}`).toBeUndefined();
   const read = shadeSpans(reply);
   if (read.sources.some((s) => s !== 'timestamps')) ctx.skip(`INCONCLUSIVE: ${what}: the GPU's timestamps weren't read, the passes' source is ${read.sources.join(', ')}`);
-  expect(read.count, `${what}: the shade operator is a timed pass in each frame past 3 at ${SIZE.join('x')}: ${shown(reply, 1500)}`).toBeGreaterThan(50);
+  expect(read.count, `${what}: the shade operator is a timed pass in each frame past 3 at ${SIZE.join('x')}: ${shown({ sessions: reply['sessions'], frame: (reply['frames'] ?? [])[4] }, 3000)}`).toBeGreaterThan(50);
   expect(read.median, `${what}: the shade pass takes GPU time`).toBeGreaterThan(0);
   return read.median;
 }
@@ -89,12 +94,11 @@ describe(`${ID} the WGSL subset's three budgets on the reference Mac`, () => {
       const span = timed(b, () => run(join(bins, 'deep-gpu'), { out: dir, calls: list }));
       return { value: checkLowered(span.result.problem, span.result.replies, calls), idle: span.idle, load: span.load, ms: span.ms };
     };
-    const warm = once(100);
-    const calls = warm.ms >= LONG_RUN_MS ? 100 : Math.ceil((100 * LONG_RUN_MS) / Math.max(warm.ms, 1));
+    const calls = sized(once, 100);
     const runs = Array.from({ length: 5 }, () => once(calls));
     settle(ctx, b, `parsing and lowering, the mean timing.lower_ms over ${calls} sources a run`, LIMITS.lower_ms, runs);
   },
-  // deadline: six runs of seconds each
+  // deadline: five runs and the warm-ups that size them, seconds each
   4 * 60_000);
 
   it(`${ID} a pack of ${GRAPHS} graphs and ${GRAPHS} step functions checks in under 1 s, judged on five runs after a warm-up`, (ctx) => {
@@ -107,12 +111,12 @@ describe(`${ID} the WGSL subset's three budgets on the reference Mac`, () => {
       const span = timed(b, () => run(join(bins, 'deep-show'), scenario));
       return { value: checked(span.result.problem, span.result.replies, offered.map((p) => p.id)), idle: span.idle, load: span.load, ms: span.ms };
     };
-    const warm = once(1);
-    const packs = warm.ms >= LONG_RUN_MS ? 1 : Math.ceil(LONG_RUN_MS / Math.max(warm.ms, 1));
+    once(1);
+    const packs = sized(once, 1);
     const runs = Array.from({ length: 5 }, () => once(packs));
     settle(ctx, b, `the pack check, the mean check_ms over ${packs} fresh packs a run`, LIMITS.pack_check_ms, runs);
   },
-  // deadline: six runs of seconds each
+  // deadline: five runs and the warm-ups that size them, seconds each
   4 * 60_000);
 
   it(`${ID} an operator written in the subset costs the same GPU time per frame as its hand-written graph, within 2%, judged on five runs after a warm-up`, (ctx) => {

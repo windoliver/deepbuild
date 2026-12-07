@@ -69,13 +69,13 @@ export default async function (deep: any): Promise<void> {
 }
 
 export interface World { host: ExtensionHost; close(): Promise<void> }
-export async function world(dir: string, release: Pkg[]): Promise<World> {
-  const at = realpathSync(mkdtempSync(join(dir, 'world-')));
+export async function world(release: Pkg[]): Promise<World> {
+  const at = realpathSync(mkdtempSync(join(tmpdir(), 'd103-')));
   const record = await openRecord({ path: join(at, 'ledger.db'), now: Date.now });
   const asks = await openAsks({ record, now: Date.now, deliver: () => undefined });
   const supervisor = await openSupervisor({ record, asks, now: Date.now, settings: { asks: { unblock: { deadline_ms: 172_800_000 } } } } as never);
   const trust = await openTrust({ record, now: Date.now });
-  const home = join(at, 'home');
+  const home = join(at, 'h');
   mkdirSync(home);
   const options = { record, supervisor, trust, home, release: release.map(({ id, version, digest }) => ({ id, version, digest })), now: Date.now };
   const host = await openExtensionHost(options as unknown as Parameters<typeof openExtensionHost>[0]);
@@ -86,6 +86,7 @@ export async function world(dir: string, release: Pkg[]): Promise<World> {
     await host.close();
     await supervisor.close();
     await record.close();
+    rmSync(at, { recursive: true, force: true });
   };
   onTestFinished(close);
   await host.ready();

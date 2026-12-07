@@ -144,12 +144,15 @@ export async function decide(ctx: TestContext, what: string, limit: number, unit
   const verdict = b.judgeLimit({ limit, runs, fingerprint: machine, loads, idle });
   const line = `${ID} ${what}: runs ${runs.map((r) => r.toFixed(3)).join(', ')} ${unit} against ${limit} ${unit}; cores idle over each run ${idle.map((i) => (i === null ? 'unread' : (i / 1000).toFixed(2))).join(', ')}; one-minute load read ${loads.map((l) => `${l.start}/${l.end}`).join(', ')} on ${CORES} cores; ${String(machine['model'])} macOS ${String(machine['macosBuild'])}: ${verdict.status}${verdict.reason ? ` (${verdict.reason})` : ''}`;
   console.log(line);
+  const fit = b.judgeLimit({ limit: 1, runs: runs.map(() => 0), fingerprint: machine, loads: runs.map(() => ({ start: 0, end: 0 })), idle: runs.map(() => CORES * 1000) });
+  const spare = idle.every((i) => typeof i === 'number' && i >= 1000);
+  if (fit.status === 'PASS' && spare) {
+    const read = b.judgeLimit({ limit: 1, runs: runs.map(() => 0), fingerprint: machine, loads, idle });
+    expect(read.status, `a fit reference Mac whose every run left a core or more idle is judged, whatever the one-minute load reads: five readings of 0 against 1 under this run's loads and idle cores read ${read.status}${read.reason ? ` (${read.reason})` : ''}; ${line}`).toBe('PASS');
+  }
   expect(verdict.status, `FAIL ${line}`).not.toBe('FAIL');
   expect(verdict.status, `BLOCKED ${line}`).not.toBe('BLOCKED');
   if (verdict.status === 'PASS') return;
-  const fit = b.judgeLimit({ limit: 1, runs: runs.map(() => 0), fingerprint: machine, loads: runs.map(() => ({ start: 0, end: 0 })), idle: runs.map(() => CORES * 1000) });
-  const spare = idle.every((i) => typeof i === 'number' && i >= 1000);
-  if (fit.status === 'PASS' && spare) expect(verdict.status, `a fit reference Mac whose every run left a core or more idle reads ${verdict.status}, so the judge read the load the test pinned above the cores: ${line}`).toBe('PASS');
   ctx.skip(`INCONCLUSIVE ${line}`);
 }
 

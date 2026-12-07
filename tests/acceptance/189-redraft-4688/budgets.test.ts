@@ -66,7 +66,8 @@ function pagesHeld(save: Buffer): { memory: number; pages: number } {
   let p = save.indexOf(0x0a) + 1;
   const u32 = (): number => { const v = save.readUInt32LE(p); p += 4; return v; };
   expect(u32(), 'the save holds one logic item').toBe(1);
-  p += u32();
+  const idLength = u32();
+  p += idLength;
   p += 1 + 8;
   const memory = u32();
   return { memory, pages: u32() };

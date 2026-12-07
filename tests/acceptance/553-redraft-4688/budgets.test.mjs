@@ -3,7 +3,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import os from 'node:os';
 import test from 'node:test';
 import {
-  BENCHMARK, DOC, HEADER, UNITS, armyDoc, armyPlays, armyProgram, bareDoc, evidenceStore, isDraw, messagesOf, presentedProblem,
+  ARMY_STEPS, BENCHMARK, DOC, HEADER, UNITS, armyDoc, armyPlays, armyProgram, bareDoc, evidenceStore, isDraw, messagesOf, presentedProblem,
   rallyDoc, rallyPlays, rallyProgram, runShow, scenario, showCall,
 } from './pieces.mjs';
 
@@ -109,7 +109,7 @@ function lockstepBudget() {
   const store = evidenceStore([program]);
   try {
     const document = armyDoc(DOC.army, program);
-    const input = scenario(store.dir, [DOC.army], [showCall(DOC.army, document), { call: 'match', doc: DOC.army, steps: STEPS, plays: armyPlays(STEPS), check: 'net.budget', on: ['app'] }]);
+    const input = scenario(store.dir, [DOC.army], [showCall(DOC.army, document), { call: 'match', doc: DOC.army, steps: ARMY_STEPS, plays: armyPlays(ARMY_STEPS), check: 'net.budget', on: ['app'] }]);
     const shown = presentedProblem(runShow(input)[0], 'the 300-unit piece');
     assert.equal(shown, null, shown ?? '');
     return timedRuns(input, (replies, k) => {

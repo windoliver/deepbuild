@@ -64,8 +64,12 @@ reference Mac. Everywhere else every test is skipped before any build, with a re
   - BLOCKED throws.
   - FAIL fails at `expect(failed).toEqual([])`, naming each verdict.
   - PASS passes.
-  - INCONCLUSIVE fails at an assertion when every run's `idle` is 1000 or more, because the test only gets that far
-    on a fit reference Mac. Otherwise it is a skip whose reason starts `INCONCLUSIVE`.
+  - INCONCLUSIVE is a skip whose reason starts `INCONCLUSIVE`, with the five runs: the judge's own word for runs
+    that are neither all within the limit nor all over it by the margin, or for a run that left under a core idle.
+  - Beside each judgment the same child asks the judge about five readings of 0 against the same limit, with the
+    same fingerprint, `loads` and `idle`. When every run's `idle` is 1000 or more, that control must read PASS, or the
+    test fails at an assertion: the test only gets that far on a fit reference Mac, so a judge that doesn't pass 0
+    there read something other than the cores.
   - Fitness is checked before anything is built or timed. The test checks, by its own code, that the machine's
     `fingerprint()` matches one of `references` (model, chip, memory), on mains power, with Low Power Mode off, the
     thermal state nominal and a macOS build. It also requires macOS. A machine that fails any of these is skipped as
@@ -78,8 +82,9 @@ reference Mac. Everywhere else every test is skipped before any build, with a re
 lines of `judgeLimit` in `scripts/benchmark.mjs` that read `idle` (each `find` matches once). In their place it puts
 four lines that call a run loaded when its load `start` or `end` is at or above `cpus().length`, or when the load is
 missing. `idle` is then ignored. The result parses (`node --check`) and changes no signature. Under the twin, on a
-fit reference Mac with each run leaving a core or more idle, every judgment reads INCONCLUSIVE, because the planted
-load is above the cores. So all five tests fail at the INCONCLUSIVE assertion: not at setup, and not by a skip. On a
+fit reference Mac with each run leaving a core or more idle, every judgment reads INCONCLUSIVE, the five readings of
+0 too, because the planted load is above the cores. So all five tests fail at the control's assertion: not at setup,
+and not by a skip. On a
 machine that isn't fit, or whose runs left under a core idle, the tests skip on both programs. The twin can't be
 shown failing there.
 
@@ -107,7 +112,7 @@ shown failing there.
 
 - Slowest switch per run: under 100 ms.
 - Per look, p95 GPU ms a frame ≤ 2 and p95 CPU ms a frame ≤ 4 (`figure` in `CLASS_LIMITS`).
-- `judgeLimit` reads PASS on a fit reference Mac with every run leaving a core or more idle.
+- `judgeLimit` reads PASS for five readings of 0 on a fit reference Mac with every run leaving a core or more idle.
 
 ## Cost and limits
 

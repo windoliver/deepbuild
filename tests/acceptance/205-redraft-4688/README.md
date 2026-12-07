@@ -39,11 +39,11 @@ only have read the load or the runs straddled the limit. Any other INCONCLUSIVE 
 ### Each run lasts well over 100 ms
 
 - Lowering: one `deep-gpu run` process with 100 `check_operator` calls, each a different 300-line source (its constants
-  moved by the call's number, so nothing is reused), the run's value the mean `lower_ms`. If the warm-up process took
-  under 400 ms, the timed runs carry `100 × 400 / warm-up ms` sources instead.
-- Pack check: one `deep-show run` process installing one fresh 50-graph pack; if the warm-up process took under 400 ms,
-  each timed run installs `400 / warm-up ms` packs, each with its own name and folder, so each runs its own check, the
-  value the mean `check_ms`.
+  moved by the call's number, so nothing is reused), the run's value the mean `lower_ms`. While a warm-up process
+  takes under 400 ms, the count grows (`1.5 × 400 / its ms`) and another warm-up runs at the new count.
+- Pack check: one `deep-show run` process installing fresh 50-graph packs, each with its own name and folder, so each
+  runs its own check, the value the mean `check_ms`. After a first warm-up (the copied binary's first launch), the count
+  starts at one and grows the same way until a warm-up process lasts 400 ms, so `idleSince` (100 ms floor) reads.
 - GPU time: two `deep-gpu run` processes of a `live` call drawing 120 frames at 60 fps, which is seconds.
 
 ### The load is pinned
@@ -71,8 +71,9 @@ reads a skip.
 - "Parsing and lowering takes under 2 ms": `timing.lower_ms`, which `check_operator` reports from reading the source to
   its lowered graph, on the worker thread it names beside the UI thread. Each run's value is its sources' mean, so a run
   is long enough for its idle cores to be read; the 300 lines are counted by the test.
-- The 300-line source is 147 literal `let`s, each scaling the running value by one of them, between the entry's head and
-  its return: about 150 steps, under the 256-step limit.
+- The 300-line source is 148 literal `let`s, each scaling the running value by one of them, between the entry's head and
+  its return: about 150 steps, under the 256-step limit. It declares no `In` or `Out`: the front end declares them from
+  the operator's inputs and outputs (`crates/deep-effects-source/src/lib.rs`, `prelude`), and a second is a redefinition.
 - "A pack of 50 graphs and 50 step functions": 50 pass graphs shaped as fx@1's, each calling its own step function
   (`<pack>.f<n>@1`, a gain, a lift and a clamp) through `use@1`; the time is `install_pack`'s `check_ms`, the pack
   check's own wall time, release build.

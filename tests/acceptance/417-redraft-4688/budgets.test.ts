@@ -22,7 +22,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 type JsonObject = { [key: string]: Json };
 type Fingerprint = Record<string, Json>;
 type Verdict = { status: string; limit: number; runs: number[]; reason?: string };
-type Judged = { name: string; verdict: Verdict };
+type Judged = { name: string; verdict: Verdict; unloaded: Verdict };
 type Benchmark = {
   fingerprint(): Fingerprint;
   references: { model: string; chip: string; memoryBytes: number }[];
@@ -151,7 +151,7 @@ function judge(machine: Fingerprint, idle: (number | null)[], judgments: { name:
     'syncBuiltinESMExports();',
     'const b = await import(input.benchmark);',
     'const loads = input.judgments.length ? input.judgments[0].runs.map(() => ({ start: os.loadavg()[0], end: os.loadavg()[0] })) : [];',
-    'const verdicts = input.judgments.map(({ name, limit, runs }) => ({ name, verdict: b.judgeLimit({ limit, runs, fingerprint: input.machine, loads, idle: input.idle }) }));',
+    'const verdicts = input.judgments.map(({ name, limit, runs }) => ({ name, verdict: b.judgeLimit({ limit, runs, fingerprint: input.machine, loads, idle: input.idle }), unloaded: b.judgeLimit({ limit, runs: runs.map(() => 0), fingerprint: input.machine, loads, idle: input.idle }) }));',
     'process.stdout.write(JSON.stringify({ verdicts, loads, cores }));',
   ].join('\n');
   const input = JSON.stringify({ benchmark: BENCHMARK, machine, idle, judgments });
@@ -167,13 +167,14 @@ function settle(ctx: TestContext, idle: (number | null)[], judged: { verdicts: J
   for (const line of lines) console.log(`${ID} ${line}; ${context}`);
   const blocked = judged.verdicts.filter(({ verdict }) => verdict.status === 'BLOCKED');
   if (blocked.length) throw Error(`BLOCKED: ${blocked.map(({ name, verdict }) => `${name}: ${verdict.reason}`).join('; ')}`);
+  const unloaded = idle.every((cores) => typeof cores === 'number' && cores >= 1000);
+  const misread = judged.verdicts.filter((v) => v.unloaded.status !== 'PASS').map((v) => `${v.name}: five readings of 0 against ${v.unloaded.limit} read ${v.unloaded.status} (${v.unloaded.reason ?? ''})`);
+  if (unloaded) expect(misread, `on a fit reference Mac with every run leaving a core or more idle the judge passes five readings of 0, so it read something other than the cores; ${context}`).toEqual([]);
   const failed = judged.verdicts.filter(({ verdict }) => verdict.status === 'FAIL').map(({ name, verdict }) => `${name}: ${verdict.reason}`);
   expect(failed, `FAIL: over budget; ${context}`).toEqual([]);
   const open = judged.verdicts.filter(({ verdict }) => verdict.status !== 'PASS');
   if (!open.length) return;
-  const unloaded = idle.every((cores) => typeof cores === 'number' && cores >= 1000);
-  const shown = open.map(({ name, verdict }) => `${name}: ${verdict.status} (${verdict.reason ?? ''})`).join('; ');
-  expect(unloaded, `INCONCLUSIVE on a fit reference Mac with every run leaving a core or more idle, so the judge read something other than the cores: ${shown}; ${context}`).toBe(false);
+  const shown = open.map(({ name, verdict }) => `${name}: ${verdict.status} ${verdict.runs.map((r) => r.toFixed(3)).join(', ')} against ${verdict.limit} (${verdict.reason ?? ''})`).join('; ');
   ctx.skip(`INCONCLUSIVE ${shown}; ${context}`);
 }
 

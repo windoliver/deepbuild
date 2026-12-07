@@ -126,8 +126,8 @@ export const passOp = (id: string, extra: Reply): Reply => ({
 export const SOURCE_LINES = 300;
 
 export function longSource(call: number): string {
-  const lines = ['struct In { screen_uv: vec2<f32> }', 'struct Out { color: vec4<f32> }', 'fn pass(i: In) -> Out {', '  let v0 = i.screen_uv.x;'];
-  const pairs = (SOURCE_LINES - 6) / 2;
+  const lines = ['fn pass(i: In) -> Out {', '  let v0 = i.screen_uv.x;'];
+  const pairs = (SOURCE_LINES - 4) / 2;
   for (let n = 1; n <= pairs; n++) {
     lines.push(`  let k${n} = ${(1 + ((n * 7 + call) % 13) * 1e-5).toFixed(5)};`);
     lines.push(`  let v${n} = v${n - 1} * k${n};`);
@@ -197,7 +197,7 @@ export const CHAIN = 60;
 const factor = (n: number): number => Number((0.9 + (n % 10) * 0.01).toFixed(2));
 
 export function shadeSource(): string {
-  const lines = ['struct In { screen_uv: vec2<f32> }', 'struct Out { color: vec4<f32> }', 'fn pass(i: In) -> Out {', '  let x0 = i.screen_uv.x;', '  let y = i.screen_uv.y;'];
+  const lines = ['fn pass(i: In) -> Out {', '  let x0 = i.screen_uv.x;', '  let y = i.screen_uv.y;'];
   for (let n = 1; n <= CHAIN; n++) lines.push(`  let x${n} = sin(x${n - 1} * ${factor(n).toFixed(2)} + y);`);
   lines.push(`  let c = clamp(x${CHAIN}, 0.0, 1.0);`, '  return Out(vec4<f32>(c, y, 1.0 - c, 1.0));', '}');
   return `${lines.join('\n')}\n`;

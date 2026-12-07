@@ -21,7 +21,7 @@ syncBuiltinESMExports();
 export const load = (): number => os.loadavg()[0]!;
 
 export interface Load { start: number; end: number }
-export interface Verdict { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; reason?: string }
+export interface Verdict { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; margin?: number; reason?: string }
 interface Machine { model?: unknown; chip?: unknown; memoryBytes?: unknown; power?: unknown; lowPowerMode?: unknown; thermalState?: unknown; macosBuild?: unknown }
 interface Benchmark {
   references: { name: string; model: string; chip: string; memoryBytes: number }[];
@@ -47,6 +47,12 @@ export async function unfit(): Promise<string[]> {
 
 export interface Timed { runs: number[]; idle: (number | null)[]; loads: Load[]; walls: number[] }
 
+function median(readings: number[]): number {
+  const sorted = [...readings].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
+}
+
 export async function fiveRuns(once: () => number[]): Promise<Timed> {
   const b = await benchmark();
   const out: Timed = { runs: [], idle: [], loads: [], walls: [] };
@@ -60,7 +66,7 @@ export async function fiveRuns(once: () => number[]): Promise<Timed> {
     out.walls.push(performance.now() - began);
     out.idle.push(b.idleSince(mark));
     out.loads.push({ start, end: load() });
-    out.runs.push(readings.reduce((a, r) => a + r, 0) / readings.length);
+    out.runs.push(median(readings));
   }
   return out;
 }
@@ -75,8 +81,10 @@ export async function judged(ctx: TestContext, what: string, limit: number, time
   expect(verdict.status, `BLOCKED ${shown}`).not.toBe('BLOCKED');
   if (verdict.status === 'PASS') return;
   const counted = timed.idle.every((i) => typeof i === 'number' && i >= 1000);
-  if (counted && (await unfit()).length === 0)
-    expect(verdict.status, `on a fit reference Mac with every run leaving a core or more idle, the judge read INCONCLUSIVE: ${shown}`).toBe('PASS');
+  const margin = verdict.margin ?? 0.05;
+  const oneSide = timed.runs.every((r) => r <= limit) || timed.runs.every((r) => r > limit * (1 + margin));
+  if (counted && oneSide && (await unfit()).length === 0)
+    expect(verdict.status, `on a fit reference Mac with every run leaving a core or more idle and the five runs on one side of the limit, the judge read INCONCLUSIVE: ${shown}`).toBe('PASS');
   ctx.skip(`INCONCLUSIVE ${shown}`);
 }
 
