@@ -5,7 +5,6 @@ use std::time::Instant;
 
 use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_text::{Atlas, PAGE};
-use wgpu::util::DeviceExt;
 
 use super::color::{Hsla, Rgba};
 use super::geometry::{Bounds, Pixels};

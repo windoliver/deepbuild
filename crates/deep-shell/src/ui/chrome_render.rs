@@ -5,7 +5,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use deep_gpu::counted::{CountedView as _, Wgpu};
-use wgpu::util::DeviceExt;
 
 use super::chrome_layers::{
     operator, planted, BackdropScale, Chrome, ChromeEffect, ChromeInput, ChromeLayer,
