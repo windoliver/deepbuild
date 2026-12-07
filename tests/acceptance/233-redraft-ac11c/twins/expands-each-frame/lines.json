@@ -1,0 +1,18 @@
+{
+  "crates/deep-show/src/frames.rs": [
+    {
+      "find": [
+        "            let (ran, allocs) =",
+        "                crate::count_allocations(|| session.frame(&mut self.sched, t, &view));"
+      ],
+      "wrong": [
+        "            let (ran, allocs) = crate::count_allocations(|| {",
+        "                if let Some(form) = self.forms.get(&f.doc) {",
+        "                    let _ = crate::math_twins::expand_again(form, &self.startup.sealed, &self.packs);",
+        "                }",
+        "                session.frame(&mut self.sched, t, &view)",
+        "            });"
+      ]
+    }
+  ]
+}
