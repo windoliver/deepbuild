@@ -805,6 +805,8 @@ timed.push('tests/acceptance/1181/ac09-budget.test.ts');
 byHand.push('tests/acceptance/3502/rows.test.mjs', 'tests/acceptance/3502/build.test.mjs', 'tests/acceptance/3502/pictures.test.mjs', 'tests/acceptance/3502/withdrawals.test.mjs');
 redrafted['tests/acceptance/2359/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4948/';
 byHand.push('tests/acceptance/2359/dependencies.test.mjs');
+redrafted['tests/acceptance/1859/ac3-listing.test.mjs'] = 'tests/acceptance/1859-redraft-4999/';
+byHand.push('tests/acceptance/1859/ac3-listing.test.mjs');
 redrafted['tests/acceptance/2359-redraft-3502/dependencies.test.mjs'] = 'tests/acceptance/2359-redraft-4948/';
 byHand.push('tests/acceptance/2359-redraft-3502/dependencies.test.mjs');
 redrafted['tests/acceptance/4370/lockfile.test.mjs'] = 'tests/acceptance/4370-redraft-amended/';
