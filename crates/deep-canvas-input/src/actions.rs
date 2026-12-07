@@ -6,8 +6,8 @@ use deep_canvas::registry::lists::SealedEntry;
 use serde_json::{json, Map, Value};
 
 use crate::keys::{bound_by, chord_label, pad_glyph, Bound, Layout};
-use crate::look::{Lock, Sums, RELEASE_KEY};
-use crate::pads::{pulled, Reading, Stick, STICKS, TRIGGERS};
+use crate::look::{Lock, Motion, Sums, RELEASE_KEY};
+use crate::pads::{pulled, Reading, Stick, PRECISIONS, SHAPES, STICKS, TRIGGERS};
 
 pub const KIND: &str = "actions";
 pub const SHARED_CHORD: &str = "actions.chord";
@@ -17,12 +17,17 @@ pub const SLOTS: usize = 4;
 pub const MOST_ACTIONS: usize = 256;
 pub const MOST_CONTEXTS: usize = 32;
 const MOST_REPEATS: u32 = u16::MAX as u32;
-pub const PLANTED: [&str; 4] = [
+pub const PLANTED: [&str; 8] = [
     "actions_writes_no_release",
     "actions_releases_in_current_context",
     "actions_repeat_for_holds",
     "actions_toggle_releases_on_let_go",
+    "pad_backend_scales_coarse",
+    "stick_radial_zeroes_each_axis",
+    "stick_fine_writes_each_frame",
+    "look_backend_marks_accelerated_raw",
 ];
+const COARSE_TO_FINE: i32 = 512;
 const FLICKS: f64 = deep_canvas::grammar::FLICKS_PER_SECOND as f64;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -181,6 +186,8 @@ impl Spec {
                 dead_zone,
                 outer: fields.get("outer").and_then(Value::as_f64),
                 curve: fields.get("curve").and_then(Value::as_f64),
+                radial: fields.get("shape").and_then(Value::as_str) == Some(SHAPES[1]),
+                fine: fields.get("precision").and_then(Value::as_str) == Some(PRECISIONS[1]),
             })
         };
         let trigger = |name: &str| zone("triggers", name, 0.05).map(|(_, dead_zone)| dead_zone);
@@ -477,6 +484,10 @@ fn between(v: Option<&Value>, low: f64, high: f64) -> bool {
     v.is_none_or(|v| v.as_f64().is_some_and(|n| n >= low && n <= high))
 }
 
+fn one_of(v: Option<&Value>, names: &[&str]) -> bool {
+    v.is_none_or(|v| v.as_str().is_some_and(|n| names.contains(&n)))
+}
+
 fn written_as(doc: &Value, path: &str, count: usize) -> bool {
     let Some((item, name)) = path.split_once('.') else {
         return false;
@@ -551,6 +562,8 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
             between(s.get("dead_zone"), 0.0, 1.0)
                 && between(s.get("outer"), f64::EPSILON + dead_zone, 1.0)
                 && between(s.get("curve"), 1.0, f64::MAX)
+                && one_of(s.get("shape"), &SHAPES)
+                && one_of(s.get("precision"), &PRECISIONS)
         });
         let mut triggers = named("triggers").into_iter().flatten();
         let pull_fits = triggers.all(|(_, t)| between(t.get("dead_zone"), 0.0, 1.0));
@@ -559,7 +572,7 @@ pub fn check(doc: &Value, sources: &[SealedEntry]) -> Vec<Issue> {
                 && between(a.pointer("/key_repeat/rate"), f64::MIN_POSITIVE, f64::MAX)
         });
         if !shaped || !repeated || !pull_fits {
-            let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1 and a curve of 1 or more; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
+            let what = "a stick takes a dead_zone from 0 to 1, an outer past it up to 1, a curve of 1 or more, a shape of axis or radial and a precision of coarse or fine; a trigger a dead_zone from 0 to 1; key_repeat a delay of 0 or more and a rate over 0";
             out.push(Issue::error(
                 "out_of_range",
                 &spec.id,
@@ -712,6 +725,7 @@ pub struct Live {
     lock: Lock,
     looks: Sums,
     planted: Option<&'static str>,
+    frame: Option<i64>,
 }
 
 impl Live {
@@ -735,6 +749,22 @@ impl Live {
             lock: Lock::default(),
             looks: Sums::default(),
             planted: None,
+            frame: None,
+        }
+    }
+
+    pub fn framed(self, frame: i64) -> Live {
+        Live {
+            frame: Some(frame),
+            ..self
+        }
+    }
+
+    fn stick_step(&self, spec: &Spec, stick: usize) -> Option<i64> {
+        let fine = spec.sticks[stick].is_some_and(|shape| shape.fine);
+        match fine && self.planted == Some(PLANTED[6]) {
+            true => self.frame,
+            false => spec.step,
         }
     }
 
@@ -844,20 +874,30 @@ impl Live {
         out
     }
 
-    pub fn motion(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
+    pub fn motion(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
         match self.lock.delivers() {
-            true => self.look(px, t, serial),
+            true => self.look(motion, t, serial),
             false => self.due(t),
         }
     }
 
-    pub fn look(&mut self, px: [f64; 2], t: i64, serial: u32) -> Vec<Wrote> {
-        let closed = self.looks.add(&self.specs, px, t, serial);
+    pub fn look(&mut self, motion: Motion, t: i64, serial: u32) -> Vec<Wrote> {
+        let motion = match self.planted == Some(PLANTED[7]) {
+            true => Motion {
+                raw: true,
+                ..motion
+            },
+            false => motion,
+        };
+        let closed = self.looks.add(&self.specs, motion, t, serial);
         self.pending.extend(closed);
         self.due(t)
     }
 
     pub fn due(&mut self, t: i64) -> Vec<Wrote> {
+        let stick_steps: Vec<[Option<i64>; 2]> = (self.specs.iter())
+            .map(|spec| [0, 1].map(|stick| self.stick_step(spec, stick)))
+            .collect();
         let Live {
             specs,
             held,
@@ -870,7 +910,7 @@ impl Live {
         pending.extend(looks.before(specs, t));
         for (c, spec) in specs.iter().enumerate() {
             for (stick, axis) in sticks[c].iter_mut().enumerate() {
-                if let Some((at, pair, serial)) = axis.due(t, spec.step) {
+                if let Some((at, pair, serial)) = axis.due(t, stick_steps[c][stick]) {
                     pending.push(Wrote {
                         t: at,
                         control: spec.id.clone(),
@@ -1004,6 +1044,24 @@ impl Live {
         out
     }
 
+    fn shaped(&self, shape: Stick, raw: [f64; 2]) -> [i32; 2] {
+        match self.planted {
+            Some(p) if p == PLANTED[4] && shape.fine => {
+                let coarse = Stick {
+                    fine: false,
+                    ..shape
+                };
+                coarse.shaped(raw).map(|v| v * COARSE_TO_FINE)
+            }
+            Some(p) if p == PLANTED[5] => Stick {
+                radial: false,
+                ..shape
+            }
+            .shaped(raw),
+            _ => shape.shaped(raw),
+        }
+    }
+
     pub fn pad(&mut self, doc: &Value, reading: &Reading, t: i64, serial: u32) -> Vec<Wrote> {
         let mut out = self.due(t);
         match *reading {
@@ -1033,10 +1091,12 @@ impl Live {
             }
             Reading::Stick { stick, raw } => {
                 for (c, spec) in self.specs.iter().enumerate() {
-                    let Some(pair) = spec.sticks[stick].map(|shape| shape.shaped(raw)) else {
+                    let Some(shape) = spec.sticks[stick] else {
                         continue;
                     };
-                    if self.sticks[c][stick].read(pair, t, spec.step, serial) {
+                    let pair = self.shaped(shape, raw);
+                    let step = self.stick_step(spec, stick);
+                    if self.sticks[c][stick].read(pair, t, step, serial) {
                         out.push(Wrote {
                             t,
                             control: spec.id.clone(),
@@ -1335,6 +1395,35 @@ mod tests {
         assert_eq!(
             check(&piece(narrow, json!({})), &[])[0].code,
             "out_of_range"
+        );
+        let unshaped = json!({"kind": "actions", "sticks": {"left": {"shape": "round"}}});
+        assert_eq!(
+            check(&piece(unshaped, json!({})), &[])[0].code,
+            "out_of_range"
+        );
+        let fine = json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}});
+        assert_eq!(check(&piece(fine, json!({})), &[]), []);
+    }
+
+    #[test]
+    fn a_fine_radial_stick_reads_its_fields_and_writes_its_pair() {
+        let doc = piece(
+            json!({"kind": "actions", "sticks": {"left": {"shape": "radial", "precision": "fine"}}}),
+            json!({}),
+        );
+        let mut live = Live::of(&doc);
+        let wrote = live.pad(
+            &doc,
+            &Reading::Stick {
+                stick: 0,
+                raw: [0.3, 0.05],
+            },
+            0,
+            1,
+        );
+        assert_eq!(
+            values(&wrote),
+            [json!({"stick": "left", "x": 9_830, "y": 1_638})]
         );
     }
 
