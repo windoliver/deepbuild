@@ -5,9 +5,9 @@
 // markers, and moves the pin only when the rows' tests pass on the result. It reads and writes its working folder.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const TABLE = 'vendor/gpui-pre-apple/upstream/README.md';
@@ -186,14 +186,14 @@ function nodeList(path) {
 function rustTargets(crate, path) {
   const run = spawnSync('cargo', ['metadata', '--locked', '--no-deps', '--format-version', '1'], { cwd: crate, encoding: 'utf8', maxBuffer: 1 << 26 });
   if (run.status !== 0) return null;
-  const manifest = realpathSync(join(crate, 'Cargo.toml')), file = realpathSync(path);
-  const targets = JSON.parse(run.stdout).packages.find((each) => each.manifest_path === manifest)?.targets ?? [];
+  const file = resolve(path);
+  const targets = JSON.parse(run.stdout).packages.flatMap(({ name: from, targets: each }) => each.map((target) => ({ ...target, from, src_path: resolve(target.src_path), folder: `${dirname(resolve(target.src_path))}/` })));
   const rooted = targets.filter(({ src_path: root }) => root === file);
-  const folders = targets.map(({ src_path: root }) => `${dirname(root)}/`).filter((folder) => file.startsWith(folder));
-  const nearest = folders.reduce((best, folder) => (folder.length > best.length ? folder : best), '');
-  const holding = rooted.length ? rooted : targets.filter(({ src_path: root }) => `${dirname(root)}/` === nearest);
+  const nearest = targets.filter(({ folder }) => file.startsWith(folder)).reduce((best, { folder }) => (folder.length > best.length ? folder : best), '');
+  const holding = rooted.length ? rooted : targets.filter(({ folder }) => folder === nearest);
   if (!holding.length) return null;
-  return holding.flatMap(({ kind: [kind], name }) => (['bin', 'test', 'bench', 'example'].includes(kind) ? [`--${kind}`, name] : ['--lib']));
+  const from = holding[0].from;
+  return ['-p', from, ...holding.filter((target) => target.from === from).flatMap(({ kind: [kind], name }) => (['bin', 'test', 'bench', 'example'].includes(kind) ? [`--${kind}`, name] : ['--lib']))];
 }
 
 /** The names a test file's suite lists, each as `named` joins it, or null when its runner can't list them. */
@@ -229,13 +229,14 @@ function changesIn(crate, pinned) {
   return changes;
 }
 
-function judgeRow(row, fail) {
+function judgeRow(row, fail, refuse) {
   const name = `${row.issue} ${row.behavior}`;
   if (!/^#\d+$/.test(row.issue)) fail(`row ${row.behavior}: no issue`);
   const [, path, test] = /^`(.+?) › (.+)`$/.exec(row.test) ?? [];
   if (!path) fail(`row ${name}: no test`);
   else if (!existsSync(path)) fail(`row ${name}: the test ${path} › ${test} isn't there: no such file`);
   else if (!suiteList(path)) fail(`row ${name}: the test ${path} › ${test} can't be checked: its suite gave no list`);
+  else if (!suiteList(path).length && path.endsWith('.rs') && /^#!\[cfg\(/m.test(readFileSync(path, 'utf8'))) refuse(`BLOCKED row ${name}: the test ${path} › ${test} can't be checked here: its file is compiled out on this platform, so its suite lists nothing`);
   else if (!suiteList(path).includes(test)) fail(`row ${name}: the test ${path} › ${test} isn't in its suite's list`);
   if (!row.removal || /^(?:[—–-]|none:?)$/i.test(row.removal)) fail(`row ${name}: no removal condition; name the upstream change that would retire it, or none: <reason>`);
   const [, allowed, reason] = /^(\d+) over(?::\s*(.*))?$/.exec(row.budget) ?? [];
@@ -301,7 +302,7 @@ async function check() {
   }
   const retired = (readSection(RETIRED, RETIRED_COLUMNS) ?? []).map(([behavior, issue, change]) => ({ behavior, issue, change }));
   for (const row of rows ?? []) {
-    judgeRow(row, fail);
+    judgeRow(row, fail, refuse);
     judgePort(row, retired, fail);
   }
   judgeRetired(retired, rows ?? [], fail);
