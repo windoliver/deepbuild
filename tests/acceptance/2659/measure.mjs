@@ -15,12 +15,15 @@ const scratch = mkdtempSync(join(tmpdir(), 'acceptance-2659-instructions-'));
 
 function instructionsOf(count, frames) {
   const doc = animated(count);
-  const scenario = oneShown(doc, [{ call: 'frames', doc: doc.id, count: frames, from: '1s', step: '1f', pixels: false }]);
+  const scenario = oneShown(doc, [
+    { call: 'eval', doc: doc.id, t: 0 },
+    { call: 'frames', doc: doc.id, count: frames, from: '1s', step: '1f', pixels: false },
+  ]);
   const report = join(scratch, 'time');
   const run = withEvidence(scenario, (s) => spawnSync('/usr/bin/time', ['-l', '-o', report, bin, 'run'], { input: `${JSON.stringify(s)}\n`, encoding: 'utf8', maxBuffer: 1 << 30, timeout: 1_800_000, killSignal: 'SIGKILL' }));
   if (run.error || run.status !== 0) throw Error(`deep-show run with ${count} items exited ${run.status ?? run.error?.message}: ${String(run.stderr).slice(-1500)}`);
   const answer = JSON.parse(run.stdout.trim().split('\n').at(-1));
-  const ran = answer.replies?.[0]?.frames?.map((f) => f.ran) ?? [];
+  const ran = answer.replies?.[1]?.frames?.map((f) => f.ran) ?? [];
   if (answer.ok !== true || ran.length !== frames || ran.some((r) => !(r > 0))) throw Error(`deep-show ran no frames of ${count} items: ${JSON.stringify(answer).slice(0, 1500)}`);
   return parseInstructions(readFileSync(report, 'utf8'), process.platform);
 }

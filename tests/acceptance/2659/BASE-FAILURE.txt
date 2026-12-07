@@ -26,6 +26,19 @@ RUN ON THE BASE (2026-12-06, after every deep-show scenario got a fresh <tmp> ev
   fixtures/documents.json (65 fixtures; 13 of them refused by deep-motion eval, their refusals hashed) and
   fixtures/base-hashes.json; channels.test.mjs compares against these.
 
+  node scripts/throttle.mjs test --wait 180 -- node --test --test-reporter=spec tests/acceptance/2659/instructions.test.mjs
+  (2026-12-07, after measure.mjs makes one `eval` call before `frames`; its timed grant came; one-minute load 6 to 11)
+  ✖ #2659.55048994 a frame of 2,000 animated items retires at most 1.2 times the instructions per item of a frame of
+    200, over 15 alternated rounds (194056.521708ms)
+    AssertionError: FAIL: the instructions per item of a 2,000-item frame are 1.893 times a 200-item frame's
+    (median of 15 rounds), over 1.2:
+    round 0 (load 11.4): 200 items 1037991, 2000 items 2009870 instructions per item a frame, ratio 1.936
+    round 1 (load 10.8): 200 items 1062190, 2000 items 2009137 instructions per item a frame, ratio 1.892
+    … rounds 2 to 14 between 1.888 and 1.894 (200 items about 1.06 M, 2,000 items about 2.01 M a frame per item)
+  The expected reason: the cost per item rises with the count (each item's node evaluates the whole program). It is
+  1.9 times, not the 10 times read from the code: per-item work outside the program's evaluation is most of a
+  200-item frame.
+
   dirty.test.mjs is not run: its #2659.c7555f79 test goes to a separate blind redraft (on the base every animated
   item's motion.channels node reads t, so all of them run each frame).
 
@@ -39,7 +52,7 @@ Expected on the base, by reading it, before the runs above:
                                         doesn't exist.
   evaluations.test.mjs  #2659.92efd195  fails: the eval reply has no `evaluations`; the message tallies the motion nodes
                                         that ran (2,000 motion.channels and 1 motion.clock, each evaluating the program).
-  instructions.test.mjs #2659.55048994  fails: per-item instructions of a 2,000-item frame are about 10 times a
+  instructions.test.mjs #2659.55048994  fails (run above, 1.893): per-item instructions of a 2,000-item frame rise over a
                                         200-item frame's (each item node evaluates the whole program).
   dirty.test.mjs        #2659.c7555f79  first test should pass ("as today"); the planted test fails: deep-show run
                                         refuses the unknown planted name.
