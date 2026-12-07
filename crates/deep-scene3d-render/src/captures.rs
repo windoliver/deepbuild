@@ -370,7 +370,12 @@ impl Renderer {
         }
         c.view.profiler = self.profiler.as_ref().and(c.timer.clone());
         let faces = self.capture_faces(c, device, scene, p, r, drawn, look);
-        if let Some(ms) = c.view.profiler.take().and_then(|t| crate::module::busy_ms(device, &t, PASS)) {
+        if let Some(ms) = c
+            .view
+            .profiler
+            .take()
+            .and_then(|t| crate::module::busy_ms(device, &t, PASS))
+        {
             let key = format!("{TIMED}.{}", p.id);
             *self.counts.apart_ms.entry(key).or_insert(0.0) += ms;
         }

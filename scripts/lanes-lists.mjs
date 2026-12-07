@@ -664,6 +664,7 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/149-redraft-1830/budgets.test.ts', 'tests/acceptance/149-redraft-3865/'],
   ['tests/acceptance/4414/lifecycle.test.ts', 'tests/acceptance/4414-redraft3-ac3/'],
   ['tests/acceptance/4414/release-and-race.test.ts', 'tests/acceptance/4414-redraft2-ac4/'],
+  ['tests/acceptance/4214/ac3-bounded-core.test.mjs', 'tests/acceptance/4214-redraft-ac3/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -1309,5 +1310,7 @@ for (const [old, folder] of [
 }
 byHand.push('tests/acceptance/2135-redraft-4375/ac2-views.test.ts', 'tests/acceptance/3299-redraft-4375/');
 redrafted['tests/proof/1355/panel.test.ts'] = 'tests/proof/1355/redraft-4375/';
+redrafted['tests/acceptance/4395-redraft-ac1/latency.test.mjs'] = 'tests/acceptance/4395-redraft-4609/';
+byHand.push('tests/acceptance/4395-redraft-ac1/latency.test.mjs');
 redrafted['tests/acceptance/377/plugin-redraft.test.ts'] = 'tests/acceptance/377-redraft-4850/';
 byHand.push('tests/acceptance/377/plugin-redraft.test.ts');

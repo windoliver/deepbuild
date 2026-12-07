@@ -1,0 +1,10 @@
+[package]
+name = "deep-math-layout"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+read-fonts = { version = "0.47", default-features = false, features = ["std"] }
+unicode-math-class = "0.1"

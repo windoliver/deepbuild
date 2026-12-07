@@ -688,9 +688,10 @@ impl View {
         };
         let refused = |r: Refused| crate::refused(r.code, r.path);
         timeline.check(|t| {
-            let scene =
+            let mut scene =
                 deep_canvas_scene3d::scene::evaluate(doc, t, look, labels).map_err(refused)?;
-            Ok((crate::regions::Seen::Camera(scene.camera), scene.volumes))
+            let volumes = std::mem::take(&mut scene.volumes);
+            Ok((crate::regions::Seen::Camera(scene.camera.clone()), volumes))
         })?;
         let mut looks = BTreeMap::new();
         for (name, n) in named.iter().filter(|(name, _)| timeline.names(name)) {

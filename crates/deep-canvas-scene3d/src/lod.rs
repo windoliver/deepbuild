@@ -232,15 +232,18 @@ pub fn bands_at(bands: &[(f64, Show)], margin: f64, size: f64) -> (Vec<Show>, Op
     for (k, &(t, lower)) in bands.iter().enumerate() {
         let (lo, hi) = (t * (1.0 - margin), t * (1.0 + margin));
         if margin > 0.0 && size >= lo && size <= hi {
-            let share = ((hi - size) / (hi - lo)).clamp(0.0, 1.0);
-            let level = (share * f64::from(OF)).round() as u32;
-            return (vec![show(k), lower], Some(level));
+            return (vec![show(k), lower], Some(blend_level(lo, hi, size)));
         }
     }
     (
         vec![show(bands.iter().filter(|b| size < b.0).count())],
         None,
     )
+}
+
+pub fn blend_level(lo: f64, hi: f64, size: f64) -> u32 {
+    let share = ((hi - size) / (hi - lo)).clamp(0.0, 1.0);
+    (share * f64::from(OF)).round() as u32
 }
 
 /// Each level's error projected through the view at the item's centre, device px; a terrain

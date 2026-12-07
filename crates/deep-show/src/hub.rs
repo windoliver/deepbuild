@@ -507,6 +507,7 @@ pub enum Planted {
     FigureFeedsVerdict,
     /// #504: a whole revision presented again rebuilds every part, changed or not.
     ReloadRebuildsEveryPart,
+    FramesReportNodesInUiMs,
     /// #504: a control sweep steps the control but poses every assembly at its rest value.
     SweepPosesAssembliesAtRest,
     /// #504: a pick on a target also selects the item and opens its panel.
@@ -758,6 +759,7 @@ pub struct Hub<'a> {
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
     pub forms: BTreeMap<String, Value>,
+    pub(crate) loads: BTreeMap<String, bool>,
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
@@ -897,6 +899,7 @@ impl<'a> Hub<'a> {
             session_state: BTreeMap::new(),
             tracks: BTreeMap::new(),
             forms: BTreeMap::new(),
+            loads: BTreeMap::new(),
             inset_pictures: BTreeMap::new(),
             tour_anchors: Default::default(),
             shown_before: BTreeMap::new(),
@@ -1355,9 +1358,7 @@ impl<'a> Hub<'a> {
                 _ => None,
             };
             if let Some(doc) = doc {
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                std::hash::Hash::hash(doc, &mut h);
-                deep_text::cache::scope(std::hash::Hasher::finish(&h) | 1);
+                schedule_options::scope_document(&mut self.sched.options, doc);
             }
         }
         // #1415: a session call its state's cell refuses is answered with the cell's code.

@@ -116,6 +116,7 @@ pub(super) fn check_ports(envelope: &Map<String, Value>, ports: &Value, issues: 
     }
     let controls = envelope.get("controls").and_then(Value::as_object);
     let items = envelope.get("items").and_then(Value::as_object);
+    let sources = envelope.get("sources").and_then(Value::as_object);
     for (name, port) in ports {
         let at = format!("ports/{name}");
         let Some(port) = port.as_object() else {
@@ -155,7 +156,7 @@ pub(super) fn check_ports(envelope: &Map<String, Value>, ports: &Value, issues: 
                     continue;
                 };
                 let known = if side == "in" {
-                    id.starts_with("reading:")
+                    id.starts_with("reading:") || sources.is_some_and(|s| s.contains_key(id))
                 } else if let Some(item) = id.strip_suffix(".occurrences") {
                     items
                         .and_then(|m| m.get(item))
