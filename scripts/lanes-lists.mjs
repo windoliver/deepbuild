@@ -1255,6 +1255,31 @@ const redrafted4688b2 = {
 };
 for (const [issue, paths] of Object.entries(redrafted4688b2)) for (const path of paths) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${issue}-redraft-4688/`;
 byHand.push(...Object.values(redrafted4688b2).flat().filter((path) => path.endsWith('.test.ts')).map((path) => `tests/acceptance/${path}`).filter((path) => !byHand.includes(path)));
+const redrafted4688b5 = [
+  ['tests/acceptance/543/helpers.ts', 'tests/acceptance/543-redraft-4688/'],
+  ['tests/acceptance/543/ac07-budgets.test.ts', 'tests/acceptance/543-redraft-4688/'],
+  ['tests/acceptance/546-redraft-3442-pipelined/frames.test.ts', 'tests/acceptance/546-redraft-4688/'],
+  ['tests/acceptance/547/ac4-keyframes.test.ts', 'tests/acceptance/547-redraft-4688/'],
+  ['tests/acceptance/548/ac3-budgets.test.ts', 'tests/acceptance/548-redraft-4688/'],
+  ['tests/acceptance/553/helpers.ts', 'tests/acceptance/553-redraft-4688/'],
+  ['tests/acceptance/553/ac4-budgets.test.ts', 'tests/acceptance/553-redraft-4688/'],
+  ['tests/acceptance/556/ac05-budgets.test.ts', 'tests/acceptance/556-redraft-4688/'],
+  ['tests/acceptance/556-redraft-ac5/ac5-budgets.test.ts', 'tests/acceptance/556-redraft-4688/'],
+  ['tests/acceptance/732/ac10-budgets.test.ts', 'tests/acceptance/732-redraft-4688/'],
+  ['tests/acceptance/761-redraft-1830/budgets.test.ts', 'tests/acceptance/761-redraft-4688/'],
+  ['tests/acceptance/829/helpers.ts', 'tests/acceptance/829-redraft-4688/'],
+  ['tests/acceptance/829/ac11-budgets.test.ts', 'tests/acceptance/829-redraft-4688/'],
+  ['tests/acceptance/900/ac07-budget.test.ts', 'tests/acceptance/900-redraft-4688/'],
+  ['tests/acceptance/953-redraft-3442/budget.test.ts', 'tests/acceptance/953-redraft-4688/'],
+  ['tests/acceptance/968-redraft-1830/budgets.test.ts', 'tests/acceptance/968-redraft-4688/'],
+  ['tests/acceptance/971/helpers.ts', 'tests/acceptance/971-redraft-4688/'],
+  ['tests/acceptance/971/budgets.test.ts', 'tests/acceptance/971-redraft-4688/'],
+  ['tests/acceptance/980/ac09-budget.test.ts', 'tests/acceptance/980-redraft-4688/'],
+  ['tests/acceptance/980-redraft-ac9/ac9-budget.test.ts', 'tests/acceptance/980-redraft-4688/'],
+  ['tests/acceptance/981/ac8-budget.test.ts', 'tests/acceptance/981-redraft-4688/'],
+];
+Object.assign(redrafted, Object.fromEntries(redrafted4688b5));
+byHand.push(...redrafted4688b5.map(([path]) => path).filter((path) => path.endsWith('.test.ts')));
 const redrafted4688 = [
   ['tests/acceptance/29/timing.test.ts', 'tests/acceptance/29-redraft-4688/'],
   ...['drain', 'grants', 'line', 'turns', 'wait'].map((name) => [`tests/acceptance/3934/${name}.test.mjs`, 'tests/acceptance/3934-redraft-4688/']),
