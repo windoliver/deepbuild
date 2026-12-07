@@ -1,4 +1,4 @@
-Run t21b1859 on the Spark, 2026-12-07, at 10823bc1a (main c6973c2d0 plus this folder), base export c6973c2d0, cargo -j 1:
+Run t23r1859 on the Spark, 2026-12-07, at 160417b02 (main c6973c2d0 plus this folder), base export c6973c2d0, cargo -j 1, load 5-8:
 
 node --test tests/acceptance/1859-redraft-4999/listing.test.mjs
 ✔ #1859.76255b25 vector@1's kind@1 entry in deep-show kinds --dump equals the merge base's, lines and hotspot among its params
@@ -10,8 +10,12 @@ node --test tests/acceptance/1859-redraft-4999/listing.test.mjs
 node --test tests/acceptance/1859-redraft-4999/planted.test.mjs
 ✔ #1859.76255b25 planted: a listing whose vector@1 drops lines and hotspot fails, naming both params
 ✔ #1859.76255b25 planted: a listing whose vector@1 adds one param fails, naming it
-ℹ tests 2
-ℹ pass 2
+✔ #1859.76255b25 planted: a listing whose vector@1 lists a base param twice fails, naming it and both counts
+✔ #1859.76255b25 planted: a listing whose vector@1 interface digest is altered fails, naming both digests
+ℹ tests 4
+ℹ pass 4
 ℹ fail 0
+
+The listing file took 72 min, the two cold deep-show builds at -j 1 under load; the 60 min per-test limit cannot fire while the build runs synchronously.
 
 tests/acceptance/1859/ac3-listing.test.mjs at the same main (run t21r1859): FAIL, vector@1's params differ from the merge base's: dropped [], added ["formula"]
