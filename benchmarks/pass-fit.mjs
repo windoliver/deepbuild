@@ -23,12 +23,19 @@ export function costsFit({ costs, planted }) {
   console.log(JSON.stringify(Object.fromEntries(Object.keys(readings).map((pass) => [pass, file.terms[pass]]))));
 }
 
-export function fitDraws({ grids, coarse, fine }) {
-  const readings = [...grids, coarse, fine];
+export const drawReading = (scene, items, vertices) => ({ items, vertices, ns: scene.times.frame });
+
+export const frameShares = (times) => ({ ...times, 'scene3d.output': Math.max(times.frame - times['scene3d.geometry'], 0) });
+
+export function fitDraws({ grids, coarse, fine, alone }) {
+  const readings = [...grids, coarse, fine, alone];
   if (!readings.every(({ ns }) => ns > 0)) throw Error(`a draw reading has no frame GPU time: ${JSON.stringify(readings)}`);
   const perVertex = (fine.ns - coarse.ns) / (fine.items * (fine.vertices - coarse.vertices));
-  const steps = grids.slice(1).map((many, i) => (many.ns - grids[i].ns - perVertex * (many.items * many.vertices - grids[i].items * grids[i].vertices)) / (many.items - grids[i].items));
-  const fit = { ns_per_item: Number(Math.max(...steps).toFixed(1)), ns_per_vertex: Number(perVertex.toFixed(2)) };
+  const items = grids.map((g) => ({ n: g.items, ns: g.ns - perVertex * g.items * g.vertices }));
+  const [few, many] = items.slice(-2);
+  const perItem = (many.ns - few.ns) / (many.n - few.n);
+  const floor = Math.max(...items.map(({ n, ns }) => ns - perItem * n));
+  const fit = { ns_per_item: Number(perItem.toFixed(1)), ns_per_vertex: Number(perVertex.toFixed(2)), ns_floor: Math.max(Math.round(floor - alone.ns), 0) };
   if (!(fit.ns_per_item > 0 && fit.ns_per_vertex > 0)) throw Error(`the draw fit is not positive: ${JSON.stringify({ fit, readings })}`);
   return fit;
 }
