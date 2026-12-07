@@ -3,14 +3,16 @@ const FORM = { grid: 0, mesh: 1 };
 const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const STEPS = [...SIDES, [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
-export function standing(grid, { height, slope, radius, cell, plant }) {
-  const { width, depth, h, columns } = grid;
+export function walkable(grid, { height, slope, plant }) {
   const cos = Math.cos((slope * Math.PI) / 180);
-  const head = Math.ceil(height / h - EPS);
-  const floors = columns.map((spans) => spans
+  const head = Math.ceil(height / grid.h - EPS);
+  return grid.columns.map((spans) => spans
     .filter((s, n) => (plant === 'skip_slope' || s[2] >= cos - EPS) && (n + 1 >= spans.length || spans[n + 1][0] - s[1] >= head))
     .map((s) => s[1]));
-  return plant === 'skip_erosion' ? floors : eroded(floors, width, depth, plant === 'skip_climb' ? Infinity : grid.climb, (radius / cell) ** 2);
+}
+
+export function standing(grid, floors, { radius, cell, plant }) {
+  return plant === 'skip_erosion' ? floors : eroded(floors, grid.width, grid.depth, plant === 'skip_climb' ? Infinity : grid.climb, (radius / cell) ** 2);
 }
 
 function eroded(floors, width, depth, climb, reach) {
@@ -130,25 +132,39 @@ class Bytes {
   f32(v) { const b = Buffer.alloc(4); b.writeFloatLE(v); this.parts.push(b); }
 }
 
-function header(out, form, p, source, nodes, links) {
+class Typed extends Bytes {
+  u8s(...v) { this.parts.push(Buffer.from(v)); }
+}
+
+function header(out, form, p, source, nodes, links, version, names) {
   out.parts.push(Buffer.from('NAVG', 'latin1'));
-  out.u32(1);
+  out.u32(version);
   out.u32(FORM[form]);
   for (const v of [p.capsule.radius, p.capsule.height, p.climb, p.slope, p.cell]) out.f32(v);
   out.parts.push(Buffer.from(source));
   out.u32(nodes);
   out.u32(links);
+  if (version < 2) return;
+  out.u32(names.length);
+  for (const name of names) { const b = Buffer.alloc(32); b.write(name, 'utf8'); out.parts.push(b); }
 }
 
-export function gridBytes(g, p, source, h) {
-  const out = new Bytes();
-  header(out, 'grid', p, source, g.nodes.length, g.links.length);
-  for (const n of g.nodes) { out.f32(n.floor * h); out.i32(n.i); out.i32(n.k); }
+function typed(out, l, version) {
+  if (version < 2) return;
+  out.u8s(l.kind ?? 0, l.face ?? 0, version > 2 ? l.presses ?? 0 : 0, 0);
+  out.u32(l.shape ?? 0);
+}
+
+export function gridBytes(g, p, source, h, version = 1, names = []) {
+  const out = new Typed();
+  header(out, 'grid', p, source, g.nodes.length, g.links.length, version, names);
+  for (const n of g.nodes) { out.f32(n.floor * h); out.i32(n.i); out.i32(n.k); if (version > 1) out.u32(n.tags ?? 0); }
   for (const l of g.links) {
     out.u32(l.a);
     out.u32(l.b);
     out.f32(Math.sqrt((l.dx * p.cell) ** 2 + (l.dz * p.cell) ** 2 + (l.rise * h) ** 2) + (l.extra ?? 0) * h);
     out.f32(l.rise * h);
+    typed(out, l, version);
   }
   return Buffer.concat(out.parts);
 }
@@ -160,7 +176,7 @@ export function rectangles(g) {
   for (let a = 0; a < g.nodes.length; a++) {
     if (owner[a] >= 0) continue;
     const { i, k, floor } = g.nodes[a];
-    const free = (x, z) => { const n = at.get(`${x},${z},${floor}`); return n !== undefined && owner[n] < 0 ? n : -1; };
+    const free = (x, z) => { const n = at.get(`${x},${z},${floor}`); return n !== undefined && owner[n] < 0 && g.nodes[n].tags === g.nodes[a].tags ? n : -1; };
     let i1 = i;
     while (free(i1 + 1, k) >= 0) i1++;
     let k1 = k;
@@ -181,9 +197,9 @@ export function rectangles(g) {
   return { polys, links: [...pairs.values()].sort((p, q) => p.a - q.a || p.b - q.b), owner };
 }
 
-export function meshBytes(m, p, source, h) {
-  const out = new Bytes();
-  header(out, 'mesh', p, source, m.polys.length, m.links.length);
+export function meshBytes(m, p, source, h, version = 1, names = []) {
+  const out = new Typed();
+  header(out, 'mesh', p, source, m.polys.length, m.links.length, version, names);
   const corners = (r) => {
     const [x0, x1, z0, z1, y] = [r.i0 * p.cell, (r.i1 + 1) * p.cell, r.k0 * p.cell, (r.k1 + 1) * p.cell, r.floor * h];
     return [[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]];
@@ -193,6 +209,7 @@ export function meshBytes(m, p, source, h) {
     out.f32(r.floor * h);
     out.u32(4);
     for (const v of corners(r)) for (const c of v) out.f32(c);
+    if (version > 1) out.u32(r.tags ?? 0);
   }
   for (const l of m.links) {
     const [a, b] = [centre(m.polys[l.a]), centre(m.polys[l.b])];
@@ -200,6 +217,7 @@ export function meshBytes(m, p, source, h) {
     out.u32(l.b);
     out.f32(Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]));
     out.f32(b[1] - a[1]);
+    typed(out, l, version);
   }
   return Buffer.concat(out.parts);
 }
