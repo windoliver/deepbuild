@@ -1,0 +1,30 @@
+Run acc4576base, 2026-12-06, on the reference Mac (18 cores), on 2787cb642 (origin/main).
+
+== tla.test.mjs (JAVA at a local JRE 21, TLA2TOOLS at /private/tmp/tla/tla2tools.jar)
+✖ #4576.abe6c124 TLC checks GpuPipelineAndPacing.tla with its cfg and finds 0 violations of NoSyncGpuDrainInLiveFrame, ZeroBusySpinSlotWait and ZeroStillViewGpuBurn
+  formal/tla-perf/GpuPipelineAndPacing.tla doesn't exist
+✖ #4576.abe6c124 planted GpuPipelineAndPacing.sync-drain.cfg violates NoSyncGpuDrainInLiveFrame
+✖ #4576.abe6c124 planted GpuPipelineAndPacing.sleep-poll.cfg violates ZeroBusySpinSlotWait
+✖ #4576.abe6c124 planted GpuPipelineAndPacing.still-repaint.cfg violates ZeroStillViewGpuBurn
+ℹ tests 4
+ℹ pass 0
+ℹ fail 4
+Each fails at its cfg check: the model and its configs don't exist at the base.
+
+The same file was then run once against a throwaway reference model written into formal/tla-perf/ for the run and
+deleted after (three constants, one per planted program): all 4 tests passed, each planted cfg reporting its own
+"Invariant <name> is violated". So the assertions can be met and bite; the model is the implementer's.
+
+== wait_free.rs, oit.rs, steady.rs: NOT RUN (INCONCLUSIVE)
+The three [[test]] entries the README names were added to crates/deep-gpu/Cargo.toml and
+crates/deep-scene3d-render/Cargo.toml for the run and reverted after. The build,
+  node scripts/throttle.mjs build --wait 120 -- cargo test --locked --no-fail-fast -p deep-scene3d-render --test acceptance_4576_steady
+(own CARGO_TARGET_DIR under <tmp>, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0), got its grant but under a
+one-minute load of 141 to 218 on 18 cores was still compiling deep-canvas, a dependency, after 1 h 51 min of cargo.
+It was stopped by PID, past AGENTS.md's one-hour bound for testing a change, and not run again.
+
+Expected at the base, read from the code and not seen:
+- wait_free.rs: build fails, no method `wait_free_wakeups` on `View` (E0599).
+- oit.rs: build fails, no field `blocking_polls` on `Reading` (E0609).
+- steady.rs: builds (it uses only surfaces the base has). Whether the base's steady-state frames of its scene create
+  buffers was not read; if they create none, its main test passes at the base and only its twin bites.

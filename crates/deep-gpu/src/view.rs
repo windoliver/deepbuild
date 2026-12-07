@@ -7,7 +7,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use crate::device::{Device, Gpu};
@@ -39,6 +39,7 @@ type Table = Mutex<Vec<Option<Shown>>>;
 #[derive(Clone)]
 pub struct Ui {
     ring: Arc<Mutex<Ring>>,
+    freed: Arc<Condvar>,
     shown: Arc<Table>,
     /// Time the shell's frame reports spent here, on the UI thread, since it was last taken.
     committed_ns: Arc<AtomicU64>,
@@ -52,7 +53,9 @@ pub fn identity(shown: &Shown) -> u64 {
 impl Ui {
     /// The UI thread's latch: the slot to show this frame and the frame it holds.
     pub fn latch(&self) -> Option<(Shown, u64)> {
-        let (slot, frame) = lock(&self.ring).latch()?;
+        let latched = lock(&self.ring).latch();
+        self.freed.notify_all();
+        let (slot, frame) = latched?;
         let shown = lock(&self.shown)[slot].clone()?;
         Some((shown, frame))
     }
@@ -69,6 +72,7 @@ impl Ui {
                 }
             }
         }
+        self.freed.notify_all();
         let ns = started.elapsed().as_nanos() as u64;
         self.committed_ns.fetch_add(ns, Ordering::Relaxed);
     }
@@ -85,14 +89,18 @@ impl Ui {
 
     /// Takes the newest frame off the ring with nothing to show it on (an offscreen render).
     pub fn retire(&self) {
-        let mut ring = lock(&self.ring);
-        ring.latch();
-        ring.hide();
+        {
+            let mut ring = lock(&self.ring);
+            ring.latch();
+            ring.hide();
+        }
+        self.freed.notify_all();
     }
 
     /// The shell's frame `buffer` completed, after `gpu_ns`.
     pub fn completed(&self, buffer: u64, gpu_ns: u64) {
         lock(&self.ring).completed(buffer, gpu_ns);
+        self.freed.notify_all();
     }
 
     pub fn record(&self, on: bool) {
@@ -284,6 +292,7 @@ pub struct View {
     /// leaves a slot whose resize failed rendering.
     failing_resizes: u32,
     resize_leaves_rendering: bool,
+    wait_free_wakeups: u64,
 }
 
 impl View {
@@ -305,6 +314,7 @@ impl View {
         Ok(Self {
             ui: Ui {
                 ring: Arc::new(Mutex::new(Ring::new(n, config.size))),
+                freed: Arc::new(Condvar::new()),
                 shown: Arc::new(Mutex::new(vec![None; n])),
                 committed_ns: Arc::new(AtomicU64::new(0)),
             },
@@ -331,6 +341,7 @@ impl View {
             done_while_held: vec![false; n],
             failing_resizes: 0,
             resize_leaves_rendering: false,
+            wait_free_wakeups: 0,
             config,
         })
     }
@@ -673,12 +684,21 @@ impl View {
     /// Off the UI thread: waits until a slot is free for the next frame, as the shell completes
     /// the frames that read the others.
     pub fn wait_free(&mut self, waits: &mut u32) -> Result<(), String> {
-        let start = Instant::now();
-        while (crate::wait::slots_never_free() || !self.ui.states().contains(&SlotState::Free))
-            && start.elapsed() < crate::wait::WAIT_FREE_LIMIT
+        let until = Instant::now() + crate::wait::WAIT_FREE_LIMIT;
+        let mut ring = lock(&self.ui.ring);
+        while crate::wait::slots_never_free()
+            || !(0..ring.len()).any(|s| ring.state(s) == SlotState::Free)
         {
-            std::thread::sleep(Duration::from_micros(50));
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            ring = (self.ui.freed.wait_timeout(ring, left))
+                .unwrap_or_else(|e| e.into_inner())
+                .0;
+            self.wait_free_wakeups += 1;
         }
+        drop(ring);
         *waits += 1;
         if *waits > crate::wait::WAIT_FREE_RETRIES {
             return Err(
@@ -686,6 +706,10 @@ impl View {
             );
         }
         Ok(())
+    }
+
+    pub fn wait_free_wakeups(&self) -> u64 {
+        self.wait_free_wakeups
     }
 
     /// A fault fixture (#378's `latency`): the next frame's slot is held not ready, its

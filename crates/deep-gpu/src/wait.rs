@@ -73,12 +73,28 @@ pub fn expire(wait: &str, limit: Duration) -> Expired {
     expired
 }
 
-pub fn poll(device: &wgpu::Device, wait: &str) -> Result<(), Expired> {
+pub trait Polled {
+    fn poll_device(&self, poll: wgpu::PollType) -> Result<wgpu::PollStatus, wgpu::PollError>;
+}
+
+impl Polled for wgpu::Device {
+    fn poll_device(&self, poll: wgpu::PollType) -> Result<wgpu::PollStatus, wgpu::PollError> {
+        self.poll(poll)
+    }
+}
+
+impl Polled for crate::counted::Wgpu {
+    fn poll_device(&self, poll: wgpu::PollType) -> Result<wgpu::PollStatus, wgpu::PollError> {
+        self.poll(poll)
+    }
+}
+
+pub fn poll(device: &impl Polled, wait: &str) -> Result<(), Expired> {
     poll_for(device, None, wait)
 }
 
 pub fn poll_until(
-    device: &wgpu::Device,
+    device: &impl Polled,
     sent: wgpu::SubmissionIndex,
     wait: &str,
 ) -> Result<(), Expired> {
@@ -86,7 +102,7 @@ pub fn poll_until(
 }
 
 fn poll_for(
-    device: &wgpu::Device,
+    device: &impl Polled,
     submission_index: Option<wgpu::SubmissionIndex>,
     wait: &str,
 ) -> Result<(), Expired> {
@@ -101,7 +117,7 @@ fn poll_for(
         submission_index,
         timeout: Some(POLL_LIMIT),
     };
-    match device.poll(bounded) {
+    match device.poll_device(bounded) {
         Err(wgpu::PollError::Timeout) => Err(expire(wait, POLL_LIMIT)),
         _ => Ok(()),
     }

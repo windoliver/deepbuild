@@ -5,10 +5,16 @@
 //! hole; the next frame has twice the room, up to the class's GPU memory, and past that the frame
 //! reports `fragments_capped`.
 
+use std::sync::mpsc;
+
 use deep_gpu::device::Device;
 
 /// Bytes a fragment takes: premultiplied RGBA as halves, its depth and the next node.
 pub const NODE: u64 = 16;
+
+const READS: usize = 3;
+
+type Mapping = (u64, mpsc::Receiver<Result<(), wgpu::BufferAsyncError>>);
 
 deep_gpu::paired! { oit_info: "scene3d.wgsl", OitInfo;
 #[repr(C)]
@@ -26,7 +32,10 @@ pub struct Oit {
     pub heads: wgpu::Buffer,
     pub nodes: wgpu::Buffer,
     pub info: wgpu::Buffer,
-    pub staging: wgpu::Buffer,
+    staging: [wgpu::Buffer; READS],
+    mapping: [Option<Mapping>; READS],
+    copied: Option<usize>,
+    frames: u64,
     /// The target's width and its pixel count the heads cover.
     width: u32,
     pixels: u64,
@@ -55,12 +64,17 @@ impl Oit {
             heads: storage(d, "scene3d oit heads", 16),
             nodes: storage(d, "scene3d oit nodes", 16),
             info: storage(d, "scene3d oit info", 16),
-            staging: d.create_buffer(&wgpu::BufferDescriptor {
-                label: Some("scene3d oit count"),
-                size: 16,
-                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-                mapped_at_creation: false,
+            staging: std::array::from_fn(|_| {
+                d.create_buffer(&wgpu::BufferDescriptor {
+                    label: Some("scene3d oit count"),
+                    size: 16,
+                    usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                    mapped_at_creation: false,
+                })
             }),
+            mapping: Default::default(),
+            copied: None,
+            frames: 0,
             width: 0,
             pixels: 0,
             capacity: 1,
@@ -80,9 +94,15 @@ impl Oit {
         [asked, cap]: [u64; 2],
     ) -> bool {
         self.active = active;
+        self.copied = None;
         if !active {
             return false;
         }
+        let first = (self.frames % READS as u64) as usize;
+        self.copied = (0..READS)
+            .map(|k| (first + k) % READS)
+            .find(|&i| self.mapping[i].is_none());
+        self.frames += 1;
         let d = &device.device;
         let mut remade = false;
         let pixels = u64::from(size[0]) * u64::from(size[1]);
@@ -117,28 +137,48 @@ impl Oit {
         remade
     }
 
-    /// After a frame: how many fragments it wrote, whether it ran out of room at the cap, and
-    /// whether the nodes were made again (below the cap the next frame has twice the room, or as
-    /// much as it wrote), which the lights' bind group must bind anew.
+    pub fn staging(&self) -> Option<wgpu::Buffer> {
+        self.copied.map(|i| self.staging[i].clone())
+    }
+
+    /// After the newest frame the GPU has finished: how many fragments it wrote, whether it ran
+    /// out of room at the cap, and whether the nodes were made again, which the lights' bind group
+    /// must bind anew. It never waits on the device; a frame still on the GPU is read later.
     pub fn check(&mut self, device: &Device) -> Option<(u64, bool, bool)> {
         if !self.active {
             return None;
         }
-        let (tx, rx) = std::sync::mpsc::channel();
-        self.staging
-            .slice(..)
-            .map_async(wgpu::MapMode::Read, move |r| {
-                let _ = tx.send(r);
-            });
-        let _ = deep_gpu::wait::poll(&device.device, "oit::check");
-        if !matches!(rx.try_recv(), Ok(Ok(()))) {
-            return None;
+        if let Some(i) = self.copied.take() {
+            let (tx, rx) = mpsc::channel();
+            self.staging[i]
+                .slice(..)
+                .map_async(wgpu::MapMode::Read, move |r| {
+                    let _ = tx.send(r);
+                });
+            self.mapping[i] = Some((self.frames, rx));
         }
-        let count = {
-            let view = self.staging.slice(..).get_mapped_range().ok()?;
-            u64::from(u32::from_le_bytes(view[0..4].try_into().ok()?))
-        };
-        self.staging.unmap();
+        let _ = device.device.poll(wgpu::PollType::Poll);
+        let mut newest: Option<(u64, u64)> = None;
+        for i in 0..READS {
+            let Some((frame, rx)) = &self.mapping[i] else {
+                continue;
+            };
+            let frame = *frame;
+            match rx.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => continue,
+                Ok(Ok(())) => {
+                    let count = (self.staging[i].slice(..).get_mapped_range().ok())
+                        .and_then(|view| Some(u32::from_le_bytes(view[0..4].try_into().ok()?)));
+                    self.staging[i].unmap();
+                    if let Some(count) = count.filter(|_| newest.is_none_or(|(f, _)| f < frame)) {
+                        newest = Some((frame, u64::from(count)));
+                    }
+                }
+                Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected) => {}
+            }
+            self.mapping[i] = None;
+        }
+        let (_, count) = newest?;
         if count <= self.capacity {
             return Some((count, false, false));
         }

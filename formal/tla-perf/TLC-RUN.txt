@@ -106,3 +106,30 @@ Error: Invariant WindowedScrubEqualsWhole is violated.
 ## HostMemoryAndSoakBounds.unbounded-map.cfg
 Error: Invariant BoundedSoakMaps is violated.
 456 states generated, 326 distinct states found, 146 states left on queue.
+
+# TLC on GpuPipelineAndPacing.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> GpuPipelineAndPacing.tla
+
+## GpuPipelineAndPacing.cfg
+Model checking completed. No error has been found.
+196629 states generated, 53700 distinct states found, 0 states left on queue.
+
+## GpuPipelineAndPacing.sync-drain.cfg
+Error: Invariant NoSyncGpuDrainInLiveFrame is violated.
+18 states generated, 15 distinct states found, 7 states left on queue.
+
+## GpuPipelineAndPacing.one-read.cfg
+Error: Invariant NoCopyIntoMappingRead is violated.
+64 states generated, 44 distinct states found, 23 states left on queue.
+
+## GpuPipelineAndPacing.sleep-poll.cfg
+Error: Invariant ZeroBusySpinSlotWait is violated.
+369 states generated, 178 distinct states found, 82 states left on queue.
+
+## GpuPipelineAndPacing.no-notify.cfg
+Error: Invariant NoSleepPastFreeSlot is violated.
+316 states generated, 158 distinct states found, 75 states left on queue.
+
+## GpuPipelineAndPacing.still-repaint.cfg
+Error: Invariant ZeroStillViewGpuBurn is violated.
+8 states generated, 8 distinct states found, 4 states left on queue.
