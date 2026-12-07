@@ -52,7 +52,10 @@ pub(crate) fn evaluate_sourced(
     }
     let mut scene =
         deep_canvas_scene3d::scene::evaluate_sourced(doc, t, look, labels, assets, outlines)
-            .map_err(|r| crate::touches::refusal(refused(r.code, r.path), outlines.memo))?;
+            .map_err(|r| match deep_canvas_scene3d::volume::window_refusal(&r) {
+                Some(issue) => issue,
+                None => crate::touches::refusal(refused(r.code, r.path), outlines.memo),
+            })?;
     if let Some(memo) = kept {
         crate::trails::kept_tracks().clone_from(&memo.borrow().tracks);
     }
