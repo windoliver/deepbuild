@@ -341,6 +341,7 @@ pub(crate) struct RowDrawn {
     /// #1808's planted row draws its title whole, over the slots to its right.
     under: bool,
     undo: bool,
+    pub(crate) place: usize,
 }
 
 impl RowDrawn {
@@ -549,6 +550,7 @@ impl RowDrawn {
             timed,
             under,
             undo: matches!(row.time, Some(crate::list::Time::Left(_))),
+            place: 0,
         }
     }
 }

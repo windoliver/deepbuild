@@ -113,3 +113,27 @@ A TLA+ model of two memory bounds (#4579), with each behavior moving one of them
 ```
 
 `TLC-RUN.txt` holds one run of each config.
+
+# DirtyAndLayoutCost
+
+A TLA+ model of one frame's dirty stamping and retained auto layout on a large board (#4426): `crates/deep-canvas-marks/src/dirty.rs` (`Dirty::stamp`) and `crates/deep-canvas-marks/src/layout.rs` (`Kept::solve`). The board holds `N` = 10,000 items; the 15 it models form a tree 4 deep (item `i`'s parent is `i \div 2`). Each frame one item changes in one class: transform, geometry, shading, presence or text. The stamp marks the item and its ancestors; the frame then sets the style of each item a geometry, presence or text change was stamped on, and only those.
+
+- `DirtyDiffIsODirty`: a frame visits at most 4 items to stamp a 1-item change, the item and its ancestors.
+- `LayoutIsRetained`: a frame sets at most 8 Taffy nodes for a 1-item change.
+- `ZeroFullMapClones`: a frame copies the items 0 times.
+- `RetainedMatchesFresh`: once a frame ends, every node holds what was last written to its item, as a fresh build would.
+
+`DirtyAndLayoutCost.cfg` is the design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `full-diff` | each frame diffs all `N` items, as the base's `Dirty::advance` did | `DirtyDiffIsODirty` |
+| `fresh-tree` | each frame builds all `N` nodes again, as the base's `solve_items` did | `LayoutIsRetained` |
+| `clone-items` | each frame keeps a copy of the items to diff the next against | `ZeroFullMapClones` |
+| `skip-text` | layout skips a text change, as if only geometry and presence moved nodes | `RetainedMatchesFresh` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config DirtyAndLayoutCost.cfg DirtyAndLayoutCost.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.

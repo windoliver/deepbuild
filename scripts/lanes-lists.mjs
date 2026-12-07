@@ -665,6 +665,8 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/4414/lifecycle.test.ts', 'tests/acceptance/4414-redraft3-ac3/'],
   ['tests/acceptance/4414/release-and-race.test.ts', 'tests/acceptance/4414-redraft2-ac4/'],
   ['tests/acceptance/4214/ac3-bounded-core.test.mjs', 'tests/acceptance/4214-redraft-ac3/'],
+  ['tests/acceptance/1657/ac1-live-passes.test.ts', 'tests/acceptance/1657-redraft-ac12/'],
+  ['tests/acceptance/1657/ac2-deep-show-pass-time.test.ts', 'tests/acceptance/1657-redraft-ac12/'],
   ['tests/acceptance/1461/moves.test.ts', 'tests/acceptance/1461-redraft-1843b/'],
   ['tests/acceptance/1461-redraft-1843a/moves.test.ts', 'tests/acceptance/1461-redraft-1843b/'],
   ['tests/acceptance/1331/carry.test.ts', 'tests/acceptance/1331-redraft-1018a/'],
@@ -1332,6 +1334,7 @@ const redrafted4382 = {
   'tests/acceptance/2117/app/panel.rs': 'tests/acceptance/2117-redraft-4382/',
   'tests/acceptance/995/redraft/panel.rs': 'tests/acceptance/995-redraft-4382/',
   'tests/acceptance/1620-redraft-4375/planted_loader.rs': 'tests/acceptance/1620-redraft-4382/',
+  'tests/acceptance/4382-redraft-4941/idle-rss.test.mjs': 'tests/acceptance/4382-redraft-c70930bc/',
 };
 Object.assign(redrafted, redrafted4382);
 byHand.push('tests/acceptance/2661/ac6-canvas-record.test.mjs');
