@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use crate::{chrome, stocks, views};
 

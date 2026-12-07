@@ -12,7 +12,7 @@
 
 ## What it may import
 
-A proof binary at the top of the text stack: deep-text, deep-text-gpui, deep-replica (for its headless GPUI context) and gpui-kit with `test-support`, each by crate name. Its name puts it in scripts/text-lint.mjs's scope: canvas text never goes through GPUI's text system, which serves only the replica's chrome.
+A proof binary at the top of the text stack: deep-text, deep-replica (for its headless context) and deep-shell, each by crate name. Its name puts it in scripts/text-lint.mjs's scope: canvas text never goes through the shell's text system, which serves only the replica's chrome.
 
 ## Deviations
 

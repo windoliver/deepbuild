@@ -99,7 +99,7 @@ const judgeKnown = (judge, entries, extra = '') => {
 };
 // A row of the carried-patch table may hold hunks over budget (#1426). The numbers it allows, in the table's order, are
 // guarded, so the count over budget falls or rises only by a signature; a README with no table yet guards none.
-const CARRIED_TABLE = 'vendor/gpui-pre-apple/upstream/README.md';
+const CARRIED_TABLE = 'vendor/README.md';
 const budgetsIn = (text) => {
   const start = (text ?? '').indexOf('\n## Carried patches\n');
   if (start < 0) return null;

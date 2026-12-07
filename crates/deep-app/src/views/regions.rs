@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use gpui_kit::base::dock::{
+use deep_shell::ui::dock::{
     DockArea, PanelBuildContext, PanelInfo, PanelRegistry, PanelState, PanelView,
 };
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use super::{Kind, Layout, Shipped, Slot};
 
