@@ -246,7 +246,7 @@ impl Limiter {
         }
     }
 
-    pub fn never_cuts(&self, loudest: f64) -> bool {
+    pub(crate) fn never_cuts(&self, loudest: f64) -> bool {
         let spread = self
             .phases
             .iter()
