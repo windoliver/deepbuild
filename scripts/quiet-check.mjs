@@ -62,6 +62,8 @@ const detail = (snapshot, page) => {
   return new Set(drawn({ tree: node, runs: (snapshot.runs ?? []).filter((r) => inside(r.bounds, node.bounds)) }).map((x) => x.text));
 };
 
+const sessionsOf = (fixture) => (fixture ? [...new Set(readFileSync(fixture, 'utf8').split('\n').filter(Boolean).map((line) => JSON.parse(line).session_id).filter((id) => typeof id === 'string').map((id) => `session/${id}`))] : []);
+
 function judge(snapshot, page, fixture, ids) {
   const found = [];
   const real = detail(snapshot, page);
@@ -160,7 +162,8 @@ async function check(bin, fixture, size, theme, window, seen) {
     const ids = recordIds(fixture.launch.fixture);
     const first = await drive.call({ call: 'see' });
     const pages = [[first.address ?? 'the window as it opens', first.snapshot]];
-    const addresses = [...new Set(flat(first.snapshot.tree).map((n) => (typeof n.id === 'string' ? /^(session|ask|project):([^:]+)$/.exec(n.id) : null)).filter(Boolean).map((m) => `${m[1]}/${m[2]}`))].filter((a) => a !== first.address);
+    const listed = flat(first.snapshot.tree).map((n) => (typeof n.id === 'string' ? /^(session|ask|project):([^:]+)$/.exec(n.id) : null)).filter(Boolean).map((m) => `${m[1]}/${m[2]}`);
+    const addresses = [...new Set([...listed, ...sessionsOf(fixture.launch.fixture)])].filter((a) => a !== first.address);
     for (const address of addresses) {
       await drive.call({ call: 'open', open: { address } });
       await drive.wait(500);
