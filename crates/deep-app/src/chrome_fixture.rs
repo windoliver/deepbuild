@@ -104,7 +104,7 @@ pub fn check_pack(mut pack: Value) -> Value {
             ops.insert("planted.flash".into(), flash);
         }
     }
-    chrome_fx::check_pack(&pack)
+    chrome_fx::check_pack(&pack, Some(&deep_threads::Threads::from_env()))
 }
 
 thread_local! {

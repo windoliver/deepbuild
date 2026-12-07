@@ -33,12 +33,15 @@ mod canonical_in;
 pub mod core_ops;
 mod outside;
 mod perturb;
+mod pool;
 mod queue;
 mod report;
 mod retained;
 mod steps;
 mod tree;
 mod view;
+
+pub use pool::{ordered, Pool};
 
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
@@ -459,16 +462,6 @@ pub struct Planted {
 /// operators and its item. The canvas core reads no clock; the cost model's micro-benchmark
 /// (issue #379) times operators through it.
 pub type Timing = fn(op: usize, item: Option<&str>, done: bool);
-
-/// The worker threads a host lends the scheduler (#857): the canvas core starts no thread and
-/// reads no machine, so the pool and the machine's core count are the host's.
-pub trait Pool: Send + Sync + std::fmt::Debug {
-    /// The machine's performance cores: the export class's thread count.
-    fn performance_cores(&self) -> usize;
-    /// Calls `job(k, thread)` once for every `k` in `0..count` on at most `threads` threads, the
-    /// caller's own among them as thread 0, and returns once every call has returned.
-    fn run(&self, threads: usize, count: usize, job: &(dyn Fn(usize, usize) + Sync));
-}
 
 /// A process's scheduling options.
 #[derive(Clone, Debug, Default)]
@@ -3063,13 +3056,11 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                 }
             }
             Per::Item => {
-                let mut list: Vec<usize> = (0..items.len())
-                    .filter(|i| {
-                        sop.op
-                            .applies
-                            .is_none_or(|f| f(&doc, &items[*i].id, &items[*i].value))
-                    })
-                    .collect();
+                let applies = sop.op.applies;
+                let keep =
+                    |i: usize| applies.is_none_or(|f| f(&doc, &items[i].id, &items[i].value));
+                let pool = s.options.pool.as_deref().filter(|_| applies.is_some());
+                let mut list = pool::kept(pool, threads_for(s, &doc), items.len(), &keep);
                 // Items by dependency depth, order key, then ID; or by depth, then the shuffle.
                 match &mut shuffle {
                     Some(sh) => {
