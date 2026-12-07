@@ -2,8 +2,9 @@
 // `loads`, the one-minute load at each run's start and end, so a timing suite that leaves them out reads INCONCLUSIVE on
 // every machine. Under tests/acceptance and benchmarks/ (whose judges call it too, #2870), each call of judgeLimit with an
 // object argument (by name, through a module, through a variable holding it, or inside a string of code a suite runs in a
-// child) must give `loads`; a spread in the object may carry it. One `FAIL loads: <path>:<line>: ...` line per call that
-// gives none, or one `PASS loads` line; exit 1 on a finding. Since #4609 a call gives `idle` too, past the counts per file in scripts/idle-unread.json, which only fall. Planted copies of scripts/ under a twins/ folder aren't suites,
+// child) must give `loads` or `idle`; a spread in the object may carry them. One `FAIL loads: <path>:<line>: ...` line per call that
+// gives neither, or one `PASS loads` line; exit 1 on a finding. Since #4609 `idle` decides and `loads` decides nothing, so a call
+// may give `idle` alone (#4854), and one that gives `loads` gives `idle` too, past the counts per file in scripts/idle-unread.json, which only fall. Planted copies of scripts/ under a twins/ folder aren't suites,
 // and an original whose blind redraft has landed (scripts/lanes.mjs `redrafted`) runs by hand only. `--root <dir>` checks
 // another checkout, which may have no benchmarks/.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -37,7 +38,7 @@ function isJudge(node, aliases) {
   return ts.isCallExpression(node) && node.arguments.length === 0 && isJudge(node.expression, aliases);
 }
 
-/** The calls in a source that give judgeLimit an object with neither `loads` nor a spread, those with no `idle`, and the string literals in it. */
+/** The calls in a source that give judgeLimit an object with none of `loads`, `idle` or a spread, those with `loads` and no `idle`, and the string literals in it. */
 function scan(source) {
   const aliases = new Set();
   const walk = (node, visit) => { visit(node); ts.forEachChild(node, (child) => walk(child, visit)); };
@@ -53,7 +54,7 @@ function scan(source) {
     if (!ts.isObjectLiteralExpression(argument)) return;
     const gives = (key) => argument.properties.some((property) => ts.isSpreadAssignment(property)
       || ((ts.isIdentifier(property.name) || ts.isStringLiteralLike(property.name)) && property.name.text === key));
-    if (!gives('loads')) calls.push(node);
+    if (!gives('loads') && !gives('idle')) calls.push(node);
     else if (!gives('idle')) idleless.push(node);
   });
   return { calls, idleless, strings };
@@ -176,7 +177,7 @@ if (findings.length) {
     undefined: (name, line) => `${name}:${line}: judgeLimit gives no loads` };
   for (const [name, line, kind, to] of findings) console.log(`FAIL loads: ${said[kind](name, line, to)}`);
   if (findings.some(([, , kind]) => kind === 'no-idle' || kind === 'lower')) console.log(`  Fix: since #4609 a run counts as loaded by its idle cores: pass idle, one reading per run in thousandths of a core, as scripts/benchmark.mjs idleMark and idleSince give them over the run; ${UNREAD}'s counts only fall, each as its suite's blind redraft (#4688) gives idle.`);
-  if (findings.some(([, , kind]) => kind !== 'no-idle' && kind !== 'lower')) console.log("  Fix: its verdict reads INCONCLUSIVE on every machine. Read os.loadavg()[0] at each run's start and end and pass them as loads, one { start, end } per run; a frozen suite takes a blind redraft that does, named in scripts/lanes.mjs redrafted (#1830).");
+  if (findings.some(([, , kind]) => kind !== 'no-idle' && kind !== 'lower')) console.log("  Fix: its verdict reads INCONCLUSIVE on every machine. Pass idle, one reading per run in thousandths of a core, as scripts/benchmark.mjs idleMark and idleSince give them over the run (#4609, #4854); a frozen suite takes a blind redraft that does, named in scripts/lanes.mjs redrafted (#1830).");
   process.exit(1);
 }
 console.log('PASS loads');
