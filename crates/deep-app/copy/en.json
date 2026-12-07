@@ -348,6 +348,7 @@
   "open.receipt": " {0}.",
   "open.through": " through {0}",
   "open.through_unseen": " through {0}, answered unseen",
+  "panels.unread": "the app hasn't read the record from the hub yet",
   "plain.agent_fixing": "The agent is fixing it, try {0} of {1}.",
   "plain.agent_looks_next": "The agent looks at it next.",
   "plain.check_error": "A check stopped with an error.",
