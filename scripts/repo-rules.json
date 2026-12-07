@@ -3134,6 +3134,14 @@
         }
       }
     },
+    "crates/deep-tangents/Cargo.toml": {
+      "dependencies": {
+        "mikktspace": {
+          "spec": "=0.3.0",
+          "why": "Issue #1914: the MikkTSpace tangent generator (MIT/Apache-2.0), built to wasm for the tangents job's tool; its glam feature is the vector type it needs, and pulls glam 0.15 alone."
+        }
+      }
+    },
     "crates/deep-typeset/Cargo.toml": {
       "dependencies": {
         "deep-math-layout": {

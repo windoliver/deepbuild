@@ -1,0 +1,50 @@
+{
+  "id": "deepbuild/engine",
+  "version": "1.0.0",
+  "digest": "d1:63e98c831a4416b6d78f95f4c76c20e3f1f89ce750fd67fb943a4d78350e0c7b",
+  "checks": [
+    "simplify.levels",
+    "tangents.frame",
+    "pack.channels",
+    "texture.encode.color",
+    "texture.encode.gltf",
+    "texture.encode.decode",
+    "compress.mesh"
+  ],
+  "jobs": [
+    "simplify",
+    "tangents",
+    "pack",
+    "texture.encode",
+    "compress"
+  ],
+  "job_tools": [
+    {
+      "kind": "simplify",
+      "tool": "meshoptimizer@1.3.0"
+    },
+    {
+      "kind": "tangents",
+      "tool": "mikktspace@1.0.0"
+    },
+    {
+      "kind": "pack",
+      "tool": "deep-pack@1.0.0"
+    },
+    {
+      "kind": "texture.encode",
+      "tool": "ktx@4.4.2"
+    },
+    {
+      "kind": "compress",
+      "tool": "gltfpack@1.3.0"
+    }
+  ],
+  "requires": {
+    "preview": [
+      "deep.registerCheck",
+      "deep.registerJob",
+      "deep.registerJobTool"
+    ]
+  }
+}
