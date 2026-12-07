@@ -51,4 +51,4 @@ const lateAware = (body: Body): Body => async (context) => {
   }
 };
 
-export const it = Object.assign((name: string, body: Body, timeout?: number) => plain(name, lateAware(body), timeout), { each: plain.each });
+export const it = Object.assign((name: string, body: Body, timeout?: number) => plain(name, lateAware(body), timeout), { each: plain.each.bind(plain) });
