@@ -14,13 +14,15 @@ export const FOGGED_SKY = { top: [0.85, 0.9, 1, 1], low: [0.03, 0.04, 0.08, 1], 
 export const BOX_VERTICES = 24;
 export const ballVertices = (segments) => (segments + 1) * (Math.max(Math.floor(segments / 2), 2) + 1);
 
-export function sceneDoc({ title, budgetClass, size, boxes, segments }) {
-  const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: [0, 1, 0], orbit: { azimuth: 30, elevation: 25, distance: 14 }, fov: 40 } },
+export function sceneDoc({ title, budgetClass, size, boxes, segments, grid }) {
+  const columns = grid ? Math.ceil(Math.sqrt(boxes)) : 8;
+  const orbit = grid ? { azimuth: 0, elevation: 60, distance: columns * 1.5 * 1.6 } : { azimuth: 30, elevation: 25, distance: 14 };
+  const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: grid ? [0, 0, 0] : [0, 1, 0], orbit, fov: 40 } },
     sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: FOGGED_SKY } };
   for (let i = 0; i < boxes; i++) {
     const paint = { fill: { role: 'accent' } };
     items[`box-${i}`] = { id: `box-${i}`, kind: segments ? 'ball@1' : 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
-      params: segments ? { tessellation: 'uv', radius: 1, segments, paint } : { size: [1, 1, 1], paint }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
+      params: segments ? { tessellation: 'uv', radius: 1, segments, paint } : { size: [1, 1, 1], paint }, at: { pos: grid ? [((i % columns) - (columns - 1) / 2) * 1.5, 0.5, (Math.floor(i / columns) - (columns - 1) / 2) * 1.5] : [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
   }
   return { format: 1, profile: 'scene', title, description: `${title}: a #379 bench document.`, size, camera: 'cam',
     requires: { modules: { scene3d: '^1' } }, budget: { class: budgetClass }, transport: { span: '60s' }, items,

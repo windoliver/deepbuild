@@ -8,7 +8,7 @@ const passNs = (items, vertices) => 50_000 + ITEM_NS * items + VERTEX_NS * items
 const reading = (items, vertices) => ({ items, vertices, ns: passNs(items, vertices) });
 
 test('a pass\'s per-item and per-vertex terms are fitted apart, so more items are not charged as more vertices', () => {
-  const fit = fitDraws({ few: reading(8, 24), many: reading(64, 24), coarse: reading(8, 45), fine: reading(8, 33153) });
+  const fit = fitDraws({ few: reading(512, 24), many: reading(4000, 24), coarse: reading(8, 45), fine: reading(8, 33153) });
   assert.ok(Math.abs(fit.ns_per_item / ITEM_NS - 1) < 0.01, `ns_per_item ${fit.ns_per_item}, planted ${ITEM_NS}`);
   assert.ok(Math.abs(fit.ns_per_vertex / VERTEX_NS - 1) < 0.01, `ns_per_vertex ${fit.ns_per_vertex}, planted ${VERTEX_NS}`);
   const separateItems = fit.ns_per_item * 4000 + fit.ns_per_vertex * 4000 * 24;
