@@ -1,0 +1,9 @@
+{
+  "issue": 1809,
+  "criterion": "AC4",
+  "verdict": null,
+  "who": null,
+  "when": null,
+  "files": {},
+  "note": "No call recorded yet. A person fills this in once, on the pictures one check run of redraft-ac4 wrote to its screens folder (README): verdict looks_right or looks_wrong, who, when, and files with each file's name and SHA-256 (menu-bar-item-light.png, window-from-item-light.png, menu-bar-item-dark.png, window-from-item-dark.png, run.json)."
+}
