@@ -98,6 +98,7 @@ struct Args {
     /// #177: the scene presents through the main display's HDR surface (`screen: main`,
     /// `hdr: auto`).
     hdr_screen: bool,
+    memory_only: bool,
 }
 
 /// #177: the main display's HDR surface the scene presents through, and the headroom its tone map
@@ -277,6 +278,7 @@ fn parse(call: &Value) -> Result<Args, Value> {
         display,
         environment: test_only(call, "stub_environment")?.cloned(),
         delay_ms: test_only(call, "stub_pipeline_delay_ms")?.and_then(Value::as_u64),
+        memory_only: call["memory_only"] == true,
         hdr_screen: match (call.get("hdr"), call.get("screen")) {
             (None, None) => false,
             (Some(h), Some(s)) if s == "main" && (h == "auto" || h == "off") => h == "auto",
@@ -356,6 +358,7 @@ fn checked(
     labels: &mut Labels,
     plants: &Plants,
     planted: Option<Planted>,
+    time_gate: bool,
 ) -> Result<(Value, Admitted), Value> {
     let raw = read_payload(path).map_err(|issues| json!({"code": "refused", "issues": issues}))?;
     let window = if args_look.history.on() {
@@ -375,6 +378,7 @@ fn checked(
         Some((&raw, plants)),
         planted,
         None,
+        time_gate,
     )
     .map_err(|issues| json!({"code": "refused", "issues": issues}))?;
     Ok((raw, a))
@@ -553,6 +557,7 @@ fn play(
         labels,
         plants,
         planted,
+        !args.memory_only,
     )?;
     let limits = a.limits;
     let estimate_bytes = a.fit.bytes();
@@ -635,6 +640,7 @@ fn play(
                         None,
                         planted,
                         None,
+                        !args.memory_only,
                     )
                     .map_err(|issues| json!({"code": "refused", "issues": issues}))?;
                     view.set_frames(a.into_frames());
@@ -1401,6 +1407,7 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
             &mut labels,
             &plants,
             planted,
+            true,
         ) {
             Ok(x) => x,
             Err(e) => return e,
@@ -1446,6 +1453,7 @@ pub fn counts(app: &mut App, call: &Value) -> Value {
                     Some((&payload, &plants)),
                     planted,
                     None,
+                    true,
                 ) {
                     Ok(a) => a,
                     Err(issues) => return json!({"code": "refused", "issues": issues}),

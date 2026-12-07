@@ -461,6 +461,7 @@ pub(crate) fn admitted(args: &Args, labels: &mut Labels) -> Result<Admitted, Val
                 None,
                 None,
                 None,
+                true,
             )
         })
         .map_err(|issues| json!({"code": "refused", "issues": issues}))

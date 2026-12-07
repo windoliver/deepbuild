@@ -736,17 +736,6 @@ fn warm_up(
     Ok(warm)
 }
 
-/// Whether a check issue is #486's refusal of a lobe output its material lacks.
-fn missing_lobe(code: &str, path: &str) -> bool {
-    let output = path.split_once("/params/outputs/").map(|(_, o)| o);
-    code == "operator_kind_rule"
-        && output.is_some_and(|o| {
-            deep_canvas_scene3d::gpu::OUTPUTS
-                .iter()
-                .any(|(n, _, lobe)| *n == o && lobe.is_some())
-        })
-}
-
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn admit(
     payload: Value,
@@ -760,6 +749,7 @@ pub(crate) fn admit(
     warm: Option<(&Value, &Plants)>,
     planted: Option<Planted>,
     assets: Option<frames::Reader>,
+    time_gate: bool,
 ) -> Result<Admitted, Vec<Value>> {
     let w = writer::writer_of(writer).ok_or_else(|| {
         vec![issue(
@@ -782,7 +772,7 @@ pub(crate) fn admit(
     // #161: a group's passes past the class's operator GPU time, named before any other refusal.
     let over = deep_canvas_effects::module::passes_over_budget(&doc).into_iter();
     let held = (checked.issues.iter()).filter(|i| i.severity == "error");
-    let held = held.filter(|i| !(turned_on && missing_lobe(i.code, &i.path)));
+    let held = held.filter(|i| !(turned_on && held::missing_lobe(i.code, &i.path)));
     let errors: Vec<Value> = over.chain(held.map(|i| i.to_json())).collect();
     // The check's lowered copy of the document is freed off the admission path: a 10,000-item
     // document's takes milliseconds of the 50 its check before it shows has (#386).
@@ -1307,6 +1297,7 @@ impl Live {
             (!input).then_some((&raw, &self.plants)),
             self.plants.planted,
             Some(reader(&self.args.assets)),
+            true,
         );
         let ses = &mut self.sessions[s];
         ses.checks
@@ -2872,7 +2863,10 @@ impl Live {
 
 mod canonical;
 pub use canonical::*;
+mod held;
 mod writer;
 
 #[cfg(test)]
 mod every_pass;
+#[cfg(test)]
+mod memory_reading;

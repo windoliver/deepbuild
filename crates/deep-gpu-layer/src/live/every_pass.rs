@@ -40,6 +40,7 @@ fn the_check_refuses_the_full_screen_every_pass_scene_naming_what_the_device_hel
         None,
         None,
         None,
+        true,
     )
     .map(|a| a.fit)
     .expect_err("the scene is refused at check");

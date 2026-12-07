@@ -50,6 +50,7 @@ pub fn canonical(app: &mut App, out: &str, call: &Value) -> Value {
                 None,
                 None,
                 None,
+                true,
             )
         });
         let doc = match admitted {
