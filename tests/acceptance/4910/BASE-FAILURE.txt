@@ -1,0 +1,24 @@
+At base 4989395ea (origin/main), run once with `npx vitest run --root tests/acceptance/4910 --no-file-parallelism`
+on this Mac (Apple Silicon, Metal; one-minute load about 190), deep-gpu already built from the base: both tests fail
+at their own assertion, in 17.7 s.
+
+1. `#4910.48aa5357 each operator of #252's flock checks on its own: accepted, at both ring budgets its suite uses`
+   fails at flock-checks.test.ts:25 (`toEqual`), at the default ring budget (16777216):
+
+   AssertionError: the flock at ring budget 16777216 checks: [{"id":"flock_grid","outcome":"refused","issues":[{"code":"operator.value","severity":"error","step":"sx","op":"mul@1","input":"prev","reason":"overflow",... "message":"step sx (mul@1) can produce a NaN or an infinity (overflow) with a in [-340282346638528860000000000000000000000, 340282346638528860000000000000000000000], b in [128, 128] (from the input prev, which declares no range); put a guard step before it that bounds its input (max, clamp or select), or declare the input's range"}, ...]
+   expected [ 'flock_grid: refused', 'flock: refused', 'flock_density: refused', 'flock_view: accepted' ]
+   to deeply equal [ 'flock_grid: accepted', 'flock: accepted', 'flock_density: accepted', 'flock_view: accepted' ]
+
+   Three of the flock's four operators are refused, not only flock_grid: flock (input prev, steps sx and sy) and
+   flock_density (its f32 storage input cur from flock.state, multiplied by 512) too. #252's withEstimates stops at
+   the first, so its own run names only flock_grid.
+
+2. `#4910.48aa5357 #252's machines.test.ts runs and passes: its flock at step 1,800 compares on its recording machine and reads same_machine`
+   fails at flock-checks.test.ts:48 (`toEqual`): the child run of machines.test.ts reports its criterion test failed:
+
+   AssertionError: machines.test.ts's criterion test ran once and passed: [{"name":"#252.3f867a9b a stepped flock's check compares only on the machine that recorded it #252.3f867a9b on the recording machine the flock at step 1,800 passes its recording and fails a one-ulp shift; on a second machine both read INCONCLUSIVE, naming both GPUs","status":"failed","failure":"AssertionError: flock_grid checks on its own: [{\"code\":\"operator.value\", ... \"input\":\"prev\",\"reason\":\"overflow\" ...}]: expected 'refused' to be 'accepted' ... at tests/acceptance/252/helpers.ts:415:76 ..."}, ...]
+   expected [ 'failed' ] to deeply equal [ 'passed' ]
+
+The full log is /Users/sophiawj/deepbuild-runs/4910-blind-base.log on the machine that ran it. It agrees with the
+base run of #252's machines suite alone (/Users/sophiawj/deepbuild-runs/4910-base-machines.log): both of its tests
+fail at helpers.ts:415, flock_grid refused, operator.value overflow.
