@@ -1493,3 +1493,6 @@ redrafted['tests/acceptance/1939/helpers.ts'] = 'tests/acceptance/1939-redraft-4
 byHand.push('tests/acceptance/1939/ac2-budget.test.ts');
 redrafted['tests/acceptance/1942/budgets.test.ts'] = 'tests/acceptance/1942-redraft-4688/';
 byHand.push('tests/acceptance/1942/budgets.test.ts');
+redrafted['tests/acceptance/3502/animation.test.mjs'] = 'tests/acceptance/3502-redraft-4688/';
+redrafted['tests/acceptance/3502/common.mjs'] = 'tests/acceptance/3502-redraft-4688/';
+byHand.push('tests/acceptance/3502/animation.test.mjs');

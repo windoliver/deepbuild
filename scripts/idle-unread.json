@@ -8,6 +8,5 @@
   "tests/acceptance/154-redraft-3525b/budgets.test.ts": 1,
   "tests/acceptance/1551/redraft-3300/lane.test.ts": 1,
   "tests/acceptance/2332/closure-redraft/lib.mjs": 1,
-  "tests/acceptance/3370/idle.test.ts": 3,
-  "tests/acceptance/3502/common.mjs": 1
+  "tests/acceptance/3370/idle.test.ts": 3
 }
