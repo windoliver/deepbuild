@@ -30,7 +30,11 @@ use crate::liveview::{Content, Drawing, Kit, Timer, View};
 use crate::others::{self, Others};
 use crate::{frame_guard, refused, App, Planted};
 
+type Measured = (Vec<Vec<Row>>, Vec<Result<Others, String>>);
+
 const FLICKS_PER_SECOND: i64 = 705_600_000;
+pub const PLANTED: [&str; 1] = [SATURATES];
+const SATURATES: &str = "reader_saturates_to_zero";
 const RUNS: usize = 5;
 /// The reference Macs and their conditions, as scripts/benchmark.mjs lists them.
 const REFERENCES: [(&str, &str, u64); 4] = [
@@ -118,6 +122,30 @@ pub(crate) struct Args {
     /// naming a pack is checked, expanded and drawn as there (#142).
     packs: Vec<(String, PathBuf)>,
     written_share: f64,
+    pass_ends: Vec<PassEnd>,
+}
+
+struct PassEnd {
+    run: u64,
+    frame: u64,
+    pass: String,
+    at_begin: bool,
+}
+
+fn pass_ends_of(v: &Value) -> Option<Vec<PassEnd>> {
+    let end = |e: &Value| {
+        Some(PassEnd {
+            run: e["run"].as_u64()?,
+            frame: e["frame"].as_u64()?,
+            pass: e["pass"].as_str()?.to_string(),
+            at_begin: match e["end"].as_str()? {
+                "at_begin" => true,
+                "before_begin" => false,
+                _ => return None,
+            },
+        })
+    };
+    v.as_array()?.iter().map(end).collect()
 }
 
 pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
@@ -165,6 +193,12 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
         ));
     }
     let environment = test_only("stub_environment")?.cloned();
+    let pass_ends = match test_only("stub_pass_ends")? {
+        None => Vec::new(),
+        Some(s) => pass_ends_of(s).ok_or_else(|| {
+            bad("stub_pass_ends is [{run, frame, pass, end: at_begin | before_begin}]")
+        })?,
+    };
     let written_share = match call.get("written_share") {
         None => crate::frame_guard::WRITTEN,
         Some(v) => v
@@ -208,6 +242,7 @@ pub(crate) fn parse(call: &Value) -> Result<Args, Value> {
         child,
         packs,
         written_share,
+        pass_ends,
     })
 }
 
@@ -338,6 +373,7 @@ fn timer_of(s: &Value) -> Option<StubTimer> {
 pub(crate) struct Row {
     rung: Rung,
     gpu: Option<Result<f64, Invalid>>,
+    missing: Vec<&'static str>,
     cpu: f64,
     encode: f64,
 }
@@ -369,6 +405,7 @@ pub fn call(app: &mut App, call: &Value) -> Value {
                                 .map(|_| Row {
                                     rung: Rung::Base,
                                     gpu: Some(Ok(ms)),
+                                    missing: Vec::new(),
                                     cpu: 0.0,
                                     encode: 0.0,
                                 })
@@ -426,13 +463,18 @@ pub fn call(app: &mut App, call: &Value) -> Value {
                 .enumerate()
                 .flat_map(|(run, rows)| {
                     rows.iter().enumerate().map(move |(k, row)| {
-                        let (gpu, invalid) = match row.gpu {
-                            Some(Ok(ms)) => (json!(ms), Value::Null),
-                            Some(Err(why)) => (Value::Null, json!(why.name())),
-                            None => (Value::Null, Value::Null),
+                        let (gpu, invalid, verdict) = match row.gpu {
+                            Some(Ok(ms)) => (json!(ms), Value::Null, Value::Null),
+                            Some(Err(why)) => (
+                                Value::Null,
+                                json!(why.name()),
+                                json!(Verdict::Inconclusive.name()),
+                            ),
+                            None => (Value::Null, Value::Null, Value::Null),
                         };
                         json!({"run": run, "frame": k, "rung": row.rung.name(),
-                               "gpu_ms": gpu, "invalid": invalid})
+                               "gpu_ms": gpu, "invalid": invalid, "verdict": verdict,
+                               "missing": row.missing})
                     })
                 })
                 .collect();
@@ -594,7 +636,7 @@ pub(crate) fn measure(
     limits: &Limits,
     labels: &mut Labels,
     planted: Option<Planted>,
-) -> Result<(Vec<Vec<Row>>, Vec<Result<Others, String>>), Value> {
+) -> Result<Measured, Value> {
     let stub = args.meter.as_ref();
     let child = args.child.as_deref().map(Child::start).transpose()?;
     let mut shared = Vec::with_capacity(RUNS);
@@ -650,8 +692,14 @@ pub(crate) fn measure(
                 false
             } else {
                 memory::drain(&device);
-                timer.resolve_after(&device);
-                timer.read(&device)
+                let read = timer.read(&device);
+                for e in (args.pass_ends.iter()).filter(|e| e.run == run && e.frame == k) {
+                    let marks = timer.marks[..timer.n].iter_mut();
+                    if let Some(m) = marks.into_iter().find(|m| m.name == e.pass) {
+                        m.ticks[1] = m.ticks[0].saturating_sub(u64::from(!e.at_begin));
+                    }
+                }
+                read
             };
             let lost = device.is_lost();
             let row = match stub {
@@ -668,6 +716,7 @@ pub(crate) fn measure(
                     Row {
                         rung,
                         gpu,
+                        missing: Vec::new(),
                         cpu: e.cpu_ms,
                         encode: e.cpu_encode_ms,
                     }
@@ -675,21 +724,27 @@ pub(crate) fn measure(
                 None => {
                     let marks = &timer.marks[..timer.n];
                     let period = timer.period_ns().unwrap_or(1.0);
-                    let mut reversed = false;
+                    let saturates = planted == Some(Planted::Named(SATURATES));
+                    let flags_missing = timer.timed() && !saturates;
+                    let mut missing = Vec::new();
                     for (i, m) in marks.iter().enumerate() {
-                        reversed |= m.ticks[1] < m.ticks[0];
-                        intervals[i] = [
-                            m.ticks[0] as f64 * period / 1e6,
-                            m.ticks[1] as f64 * period / 1e6,
-                        ];
+                        if m.missing() && flags_missing {
+                            missing.push(m.name);
+                        }
+                        let end = m.ticks[1].max(m.ticks[0]);
+                        intervals[i] =
+                            [m.ticks[0] as f64 * period / 1e6, end as f64 * period / 1e6];
                         cpu_marks[i] = [m.cpu[0] as f64 / 1e6, m.cpu[1] as f64 / 1e6];
                     }
                     let covered = meter::covered(&intervals[..marks.len()]);
+                    let gpu = match reading(lost, resolved, false, covered) {
+                        Ok(_) | Err(Invalid::Zero) if !missing.is_empty() => Err(Invalid::Missing),
+                        r => r,
+                    };
                     Row {
                         rung,
-                        gpu: timer
-                            .timed()
-                            .then(|| reading(lost, resolved, reversed, covered)),
+                        gpu: timer.timed().then_some(gpu),
+                        missing,
                         cpu,
                         encode: meter::covered(&cpu_marks[..marks.len()]),
                     }
@@ -849,7 +904,9 @@ pub(crate) fn result(
                     .iter()
                     .enumerate()
                     .filter_map(|(k, r)| match r.gpu {
-                        Some(Err(why)) => Some(json!({"frame": k, "why": why.name()})),
+                        Some(Err(why)) => {
+                            Some(json!({"frame": k, "why": why.name(), "passes": r.missing}))
+                        }
                         _ => None,
                     })
                     .collect();

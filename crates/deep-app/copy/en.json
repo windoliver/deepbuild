@@ -297,7 +297,6 @@
   "kinds.plain_stalled_claim": "Stopped moving",
   "kinds.plain_taste": "How it looks",
   "kinds.plain_unblock": "Your step",
-  "kinds.row_stalled_claim": "Stopped",
   "kinds.reference_agents": "the agent's",
   "kinds.reverts": "reverts this change",
   "kinds.saves_for_project": "Answering saves it for this project ({0})",

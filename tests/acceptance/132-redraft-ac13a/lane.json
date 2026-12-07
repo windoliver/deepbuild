@@ -1,0 +1,1 @@
+{ "alone": true, "why": "timing: budgets.test.ts runs the physics-breakable budget task's judge, timing the breaking 300-piece wall's and the 15-body dummy's 120 Hz steps on a reference Mac at rest, after baking that wall 240 steps twice in a debug build", "timed": ["budgets.test.ts"], "slow": ["budgets.test.ts"] }

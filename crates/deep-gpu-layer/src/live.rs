@@ -17,7 +17,7 @@ use deep_canvas::budget::{self, Class, Limits};
 use deep_canvas::camera::Offsets;
 use deep_canvas::document::check_in;
 use deep_canvas::registry::{BuildSet, Registry, Sealed};
-use deep_canvas::show::{stamp, Writer, WriterKind};
+use deep_canvas::show::{stamp, Writer};
 use deep_canvas_scene3d::frames::{self, Frames};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Labels;
@@ -31,6 +31,7 @@ type Made = crate::testgpu::Made;
 type Made = ();
 use deep_gpu::compile::{CompileThread, Compiling, THREAD as COMPILE_THREAD};
 use deep_gpu::device::{Backend, Device, Failure, Gpu};
+use deep_gpu::frame_budget::Verdict;
 use deep_gpu::memory;
 use deep_gpu::meter::{
     self, AppMeter, Estimate, Ladder, Reason, Ring, Rung, Shape, Step, MAX_PASSES,
@@ -642,22 +643,6 @@ impl Session {
     }
 }
 
-fn writer_of(text: &str) -> Option<Writer> {
-    let (kind, id) = text.split_once(':')?;
-    let kind = match kind {
-        "you" => WriterKind::You,
-        "shell" => WriterKind::Shell,
-        "record" => WriterKind::Record,
-        "agent" => WriterKind::Agent,
-        "plugin" => WriterKind::Plugin,
-        _ => return None,
-    };
-    Some(Writer {
-        kind,
-        id: id.to_string(),
-    })
-}
-
 fn issue(code: &str, path: &str, actual: Value, what: &str) -> Value {
     json!({"code": code, "severity": "error", "ids": [], "path": path, "actual": actual, "what": what})
 }
@@ -777,7 +762,7 @@ pub(crate) fn admit(
     planted: Option<Planted>,
     assets: Option<frames::Reader>,
 ) -> Result<Admitted, Vec<Value>> {
-    let w = writer_of(writer).ok_or_else(|| {
+    let w = writer::writer_of(writer).ok_or_else(|| {
         vec![issue(
             "out_of_range",
             "writer",
@@ -868,7 +853,9 @@ pub(crate) fn admit(
     })?;
     // The cascades' four layers at twice their size add three times their bytes.
     let side = u64::from(deep_scene3d_render::shadow::SIZE);
-    let texel = deep_scene3d_render::shadow::FORMAT.block_copy_size(None).map_or(4, u64::from);
+    let texel = deep_scene3d_render::shadow::FORMAT
+        .block_copy_size(None)
+        .map_or(4, u64::from);
     let skips = meter::climb_skips(&shape, &fit, limits.gpu_bytes, 3 * side * side * texel * 4);
     let warm = match warm {
         Some((raw, plants)) => {
@@ -947,6 +934,7 @@ struct PassRow {
     charged_ms: f64,
     /// Index of the stub interval whose shares split it.
     stub: Option<(usize, usize)>,
+    missing: bool,
 }
 
 #[derive(Default)]
@@ -2143,8 +2131,7 @@ impl Live {
                     self.last_bound.insert(k.clone(), frame);
                 }
                 match (held, hold) {
-                    (Some((mut enc, tim)), Some(until)) => {
-                        tim.resolve(&mut enc);
+                    (Some((enc, _)), Some(until)) => {
                         self.held.push((s, frame, until, enc.finish()));
                         self.in_flight.insert(frame);
                     }
@@ -2191,6 +2178,9 @@ impl Live {
                     operator_pipelines,
                     reused,
                 });
+            }
+            if self.plants.planted == Some(Planted::Named(crate::liveview::RESOLVES_IN_FRAME)) {
+                timer.planted_resolve_in_frame(&mut encoder);
             }
             let cpu_ms = began.elapsed().as_secs_f64() * 1e3;
             deep_gpu::alloc::outside(|| self.device.queue.submit([encoder.finish()]));
@@ -2243,7 +2233,6 @@ impl Live {
                     self.raised(of, Some(s), vec![("validation".to_string(), e.to_string())]);
                 }
             }
-            timer.resolve_after(&self.device);
             timer.read(&self.device);
             let views_end = self.views.len();
             for ses in &mut self.sessions {
@@ -2276,6 +2265,7 @@ impl Live {
                         end_ns: iv.end_ms * 1e6,
                         charged_ms: 0.0,
                         stub: Some((k, j)),
+                        missing: false,
                     });
                     n += 1;
                 }
@@ -2318,6 +2308,7 @@ impl Live {
                         end_ns: b,
                         charged_ms: 0.0,
                         stub: None,
+                        missing: timed && m.missing(),
                     });
                     n += 1;
                 }
@@ -2718,11 +2709,19 @@ impl Live {
                         o
                     })
                     .collect();
+                let missing: Vec<&str> = (self.passes[f.passes.0..f.passes.1].iter())
+                    .filter(|p| p.missing)
+                    .map(|p| p.name)
+                    .collect();
                 let mut o = json!({
                     "frame": f.frame, "gpu_ms": f.gpu_ms, "cpu_ms": f.cpu_ms,
                     "gpu_source": source, "presented_ms": f.presented_ms,
                     "views": views,
                 });
+                if !missing.is_empty() {
+                    o["missing"] = json!(missing);
+                    o["verdict"] = json!(Verdict::Inconclusive.name());
+                }
                 if self.args.reports.passes {
                     let passes: Vec<Value> = self.passes[f.passes.0..f.passes.1]
                         .iter()
@@ -2739,7 +2738,7 @@ impl Live {
                             }
                             let mut o = json!({
                                 "name": name, "session": p.session.map(|s| sessions[s].id.clone()), "source": source,
-                                "start_ns": p.start_ns, "end_ns": p.end_ns, "charged_ms": p.charged_ms,
+                                "start_ns": p.start_ns, "end_ns": p.end_ns, "charged_ms": p.charged_ms, "missing": p.missing,
                                 "operator": item_of_mark(&name),
                             });
                             if !shares.is_null() {
@@ -2886,6 +2885,7 @@ impl Live {
 
 mod canonical;
 pub use canonical::*;
+mod writer;
 
 #[cfg(test)]
 mod every_pass;

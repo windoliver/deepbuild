@@ -43,13 +43,6 @@ impl Kind {
         copy::text(self.plain_key()).to_owned()
     }
 
-    pub fn row_word(self) -> String {
-        match self {
-            Kind::StalledClaim => copy::text("kinds.row_stalled_claim").to_owned(),
-            kind => kind.plain(),
-        }
-    }
-
     fn plain_key(self) -> &'static str {
         match self {
             Kind::BatchedAuthority => "kinds.plain_batched_authority",

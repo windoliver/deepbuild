@@ -1,11 +1,11 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { execFile } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 
-import { readFacts } from '@deepbuild/adapters';
+import { ADAPTERS, factsFiles, FOREIGN, readFacts } from '@deepbuild/adapters';
 
 import { AskRefused } from '@deepbuild/asks';
 
@@ -22,6 +22,7 @@ import { claudeOnPath, loginPlan } from './mods.js';
 import { ownHome } from './keychain.js';
 
 import { adapterOf } from './hookmap.js';
+import { agentWords } from './socket-adapters.js';
 import { type Piece } from './context-fit.js';
 
 import { prCommands } from './pr-commands.js';
@@ -148,6 +149,8 @@ export const ENDED_KEPT = 64;
 
 /** An agent whose idle session no answer can wake (caps.wakeIdle): what it is to read reaches it in a held stop or a call's reply. */
 export const noWake = (agent: string | undefined): boolean => adapterOf(agent)?.caps.wakeIdle === false;
+export const originJoined = (agent: string): boolean => { const origin = (((adapterOf(agent)?.facts as Obj | undefined)?.mapping as Obj | undefined)?.UserPromptSubmit as Obj | undefined)?.origin; return !FOREIGN.has(agent) && isObj(origin) && isObj(origin.join); };
+export const stopTurnRead = (agent: string, fields: Readonly<Record<string, unknown>> | undefined): unknown => { const turn = ((adapterOf(agent)?.facts as Obj | undefined)?.stop as Obj | undefined)?.turn; return isObj(turn) && !(typeof turn.elsewhere === 'string' && fields?.[turn.elsewhere]) ? turn.transcript : undefined; };
 
 /** An agent whose own tool calls the adapter doesn't see (caps.nativeTools): its turn shows no work but its claim (#55). */
 export const unseenTools = (agent: string | undefined): boolean => adapterOf(agent)?.caps.nativeTools === false;
@@ -157,6 +160,8 @@ export const placesItself = (agent: string | undefined): boolean => { const caps
 
 /** An agent one of whose processes runs many threads, as its facts' `daemon` says: a process there names no one session. */
 export const manyThreads = (agent: string | undefined): boolean => (adapterOf(agent)?.facts as Obj | undefined)?.daemon !== undefined;
+export const adapterName = (agent: string): string => (FOREIGN.has(agent) ? agent : ADAPTERS[agent] ?? agent);
+export const daemonWords = (agent: string): string | undefined => (!FOREIGN.has(agent) && manyThreads(agent) ? agentWords(agent) : undefined);
 
 /** The commands that take effect only once the OS confirms you (#19), as `you.confirm` names them. */
 /** The sign-in command each agent's facts name, by the agent's name as a task would say it (#84). */
@@ -289,8 +294,15 @@ export const OWN_TURN = "NOT (e.kind = 'agent.stop' AND json_extract(e.data, '$.
 
 export const holdsTurns = (data: Obj): boolean => data.owner === 'you' || ['sign_in_required', 'token_refresh_failed', 'plan_window_spent', 'refusal'].includes(String(data.cause));
 
-/** A prompt Codex's subagent got, which its hook names with the root's session ID and an agent_id. */
-export const childPrompt = (meta: HookMeta): boolean => meta.agent === 'codex' && Boolean(meta.fields?.agent_id);
+const testFacts = process.env.DEEP_HUB_TEST_FACTS;
+const loadedFacts = (testFacts ? readdirSync(testFacts).filter((f) => f.endsWith('.facts.json')).map((f) => JSON.parse(readFileSync(join(testFacts, f), 'utf8')) as unknown) : factsFiles().map((f) => readFacts(f))) as { agent?: unknown; providers?: unknown; mapping?: Record<string, { kind?: unknown } | null> }[];
+const factsByAdapter = new Map(loadedFacts.flatMap((f) => (typeof f.agent === 'string' ? [[f.agent, f] as const] : [])));
+const factsAtLoad = (agent: string | undefined) => (agent === undefined || FOREIGN.has(agent) ? undefined : factsByAdapter.get(ADAPTERS[agent] ?? agent));
+export const relaysOthers = (agent: string | undefined): boolean => factsAtLoad(agent)?.providers !== undefined;
+const promptsInRoot = (agent: string): boolean => Object.values(factsAtLoad(agent)?.mapping ?? {}).some((m) => m?.kind === 'subagent.start');
+export const CHILD_PROMPT_AGENTS = [...new Set([...Object.keys(ADAPTERS), ...factsByAdapter.keys()])].filter(promptsInRoot);
+/** A prompt a subagent got, which its hook names with the root's session ID and an agent_id: its agent's facts map a subagent's start. */
+export const childPrompt = (meta: HookMeta): boolean => Boolean(meta.fields?.agent_id) && promptsInRoot(meta.agent);
 
 /**
  * The record, killed with SIGKILL right after the append a test names (DEEP_HUB_TEST_CRASH): job.recorded, once a

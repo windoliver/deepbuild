@@ -11,7 +11,7 @@
 
 use std::{sync::mpsc::TryRecvError, time::Duration};
 
-use gpui_kit::{prelude::FluentBuilder as _, *};
+use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
 use crate::chrome::{self, sizes, Typed as _};
 use crate::plain::planted;

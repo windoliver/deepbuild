@@ -24,6 +24,9 @@ use deep_canvas::schedule::{canonical, Canonical, Hasher, Key, OpError, Outside,
 use deep_text::{Role, Shaped, Shaper};
 use serde_json::{json, Map, Value};
 
+use atlas_frame::atlas_frame;
+use counter::counter;
+
 use crate::look::Status;
 use crate::relations;
 use crate::scene::{
@@ -216,6 +219,8 @@ pub struct Run {
     pub shaped: Arc<Shaped>,
 }
 
+mod atlas_frame;
+mod counter;
 mod decimation;
 mod runs;
 use decimation::{decimate, decimate_drops_last, decimated_board, is_line_series};
@@ -398,30 +403,6 @@ fn is_animated(doc: &Value, id: &str, item: &Value) -> bool {
             || params.and_then(|p| p.get("reveal")).is_some_and(|r| !r.is_null()))
 }
 
-/// What a bound value or counter shows, its numbers in the view's locale.
-fn counter(v: &mut View<'_>) -> Result<(), OpError> {
-    // The evaluated item: a keyed data value its template reads rides on it (motion@1).
-    let item = fields_of(v)?;
-    // #538: keyed copy, as the copy operator showed it at t.
-    if let Some(copy) = v.typed::<Option<Shown>>("text.copy")? {
-        return v.write("text.counter", Val::typed((*copy).clone()));
-    }
-    let doc = v.document()?;
-    let record = record_of(v.outside()?);
-    let locale = v.locale()?;
-    let id = v.id().unwrap_or_default();
-    let empty = Map::new();
-    let shown = scene::bound_text(
-        doc.as_object().unwrap_or(&empty),
-        id,
-        &item,
-        &record,
-        locale,
-    )
-    .map_err(refused)?;
-    v.write("text.counter", Val::typed(shown))
-}
-
 /// The item's text shaped once by the one shaper: what drawing and the fit check read.
 fn shape(v: &mut View<'_>) -> Result<(), OpError> {
     let fields = fields_of(v)?;
@@ -443,7 +424,7 @@ fn shape(v: &mut View<'_>) -> Result<(), OpError> {
         ));
     }
     let fonts = v.table::<Shapers>("text.fonts")?;
-    let Some(shaper_spec) = spec.shaper_spec() else {
+    let Some(shaper_spec) = spec.shaper_spec().map(|s| runs::scoped(s, v.scope())) else {
         return Err(OpError::new(
             "out_of_range",
             format!("items/{id}/params/font"),
@@ -1269,6 +1250,22 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.operator("warp", "items", &["self", "t"], &["marks2d.warp"])
         .applies(|_, _, item| crate::warp::reads_time(item))
         .run(warp_time);
+    r.contribution(
+        "marks2d.atlas_frame",
+        "fields",
+        "item",
+        "geometry",
+        "items",
+        "core.fields",
+    );
+    r.operator(
+        "atlas_frame",
+        "items",
+        &["self", "refs", "t"],
+        &["marks2d.atlas_frame"],
+    )
+    .applies(|_, _, item| crate::atlas::animates(item))
+    .run(atlas_frame);
     r.code(
         relations::CYCLE,
         "Items placed by relation that read each other back, through relations or parents.",

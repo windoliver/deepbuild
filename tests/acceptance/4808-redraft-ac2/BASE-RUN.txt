@@ -1,0 +1,29 @@
+The redraft's run at the base, 2d3d772a4, on 2026-12-05, macOS on Apple silicon (Metal), the machine shared with other sessions.
+
+Build, through the lease, in this worktree's own target/:
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 DEEP_LEASE_WAIT=240 scripts/lease cargo build --locked --bin deep-gpu
+  exit 0; "Finished `dev` profile [unoptimized] target(s) in 18m 04s" (deep-gpu-layer's bin generated 1 warning)
+
+Suite:
+  npm ci --ignore-scripts
+  NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4808-redraft-ac2 --no-file-parallelism
+  Test Files  1 failed (1)
+       Tests  1 failed | 1 passed (2)
+    Duration  1101.56s (the file's beforeAll brings the build up to date through scripts/lease, waiting for its grant)
+
+  PASS  AC2 #4808.d42fc7bf a 6 × 4 × 2 m plain-material box standing on the plain-material ground 40 m out, under a key sun at 4° and at 10° with shadow: true: the ground in its shadow keeps only the light it has with the sun off, and reads darker than the lit ground beside it by the sun's share, each within 10% of that share
+    The base draws the box's shadow on the ground at both elevations as the criterion asks.
+
+  FAIL  AC2 #4808.d42fc7bf the planted twin sun_shadow_dropped_at_grazing, the key sun's shadow taken as 1 wherever the sun stands 15° or less above the surface, fails this check naming the sun's share the shadow keeps at 4° and at 10°
+    Expected: the twin does not exist at the base, so deep-gpu refuses it and the test fails at the refusal.
+    AssertionError: deep-gpu run --planted sun_shadow_dropped_at_grazing exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+    ; stderr: : expected 2 to be +0 // Object.is equality
+     ❯ runGpu helpers.ts:107:151
+     ❯ boxShadowFailures ac2-box-shadow.test.ts:48:19
+     ❯ ac2-box-shadow.test.ts:77:17
+
+Typecheck:
+  node node_modules/typescript/bin/tsc -p tests/acceptance/4808-redraft-ac2/tsconfig.json
+  exit 0
+
+Not run: the twin on its wrong program, which needs the implementer to add sun_shadow_dropped_at_grazing; the test on any implementation.

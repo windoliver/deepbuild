@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use deep_canvas_effects::lit::{self, Face, Lamp, Light, Surface};
 use deep_canvas_marks::look::Lit;
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use crate::chrome_fx::{Effect, Place};
 

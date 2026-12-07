@@ -203,7 +203,7 @@ class LocalSupervisor implements Supervisor {
     const guarded = [dirname(dirname(HELPER)), ...(options.guarded ?? [])];
     // Each folder above one is kept from moving, or a run could move it aside and put its own in its place.
     const above = (p: string): string[] => (dirname(p) === p ? [] : [...above(dirname(p)), p]);
-    this.sandbox = process.platform === 'win32' ? jobObjectWith(options.plant === 'unread-unheld-at-low-integrity' ? [] : options.unread ?? []) : process.platform === 'linux'
+    this.sandbox = process.platform === 'win32' ? jobObjectWith(options.plant === 'unread-unheld-at-low-integrity' ? [] : options.unread ?? [], options.plant === 'unread-unheld-as-you' ? [] : options.unread ?? []) : process.platform === 'linux'
       ? bubblewrapWith('bubblewrap', guarded.map((g) => (typeof g === 'string' ? { path: g, except: [] } : g)), {}, options.unread)
       : seatbeltWith('seatbelt', [...guarded.flatMap((g) => [
         typeof g === 'string'

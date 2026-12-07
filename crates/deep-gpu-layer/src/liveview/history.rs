@@ -269,16 +269,18 @@ impl View {
             ),
             _ => None,
         };
+        let lines = [
+            (OUTLINE_PASS, self.renderer.outline_draw(false)),
+            (LABEL_PASS, self.renderer.label_draw()),
+        ];
         if let Some(r) = &prepared {
             let i = timer.start(RESOLVE_PASS, session);
-            r.record(encoder, &slot_view, timer.writes(i));
+            let lines_follow = lines.iter().any(|(_, draw)| draw.is_some());
+            r.record(encoder, &slot_view, lines_follow, timer.writes(i));
             timer.end(i);
         }
         // Line marks after the resolve test the display's depth it wrote.
-        for (name, draw) in [
-            (OUTLINE_PASS, self.renderer.outline_draw(false)),
-            (LABEL_PASS, self.renderer.label_draw()),
-        ] {
+        for (name, draw) in lines {
             if let Some(draw) = draw.map(|d| match &prepared {
                 Some(r) => r.lines(d),
                 None => d,

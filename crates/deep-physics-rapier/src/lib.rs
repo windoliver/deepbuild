@@ -33,9 +33,12 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 mod articulated;
 mod belt;
 pub mod bound;
+pub mod breakable;
 pub mod cast;
 pub mod channels;
 mod character;
+mod cone;
+mod delta;
 mod dim2;
 mod follow;
 mod forces;
@@ -118,6 +121,7 @@ pub enum Twin {
     /// sensors left on the engine's default pair filter, which skips kinematic–static pairs.
     FrictionAverage,
     RestitutionMin,
+    BounceHalvedAt60,
     NoJointLimits,
     QueryIgnoresGroups,
     GravityOff2,
@@ -192,9 +196,8 @@ pub enum Twin {
     ShapelessMassIgnored,
     Small(runner::contact::Small),
     /// #1931's wrong laws: an inverse square that falls off as 1 ÷ r; a magnetic law that holds
-    /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; and one
-    /// without the cutoff. And its wrong check, which admits a held central force at any
-    /// substeps.
+    /// q (v × B) over the step; one that takes B × v; a pair law without the factor 2; one
+    /// without the cutoff; and a check that admits a held central force at any substeps.
     LawFallsAsR,
     LawHoldsQvb,
     LawTakesBv,
@@ -209,6 +212,8 @@ pub enum Twin {
     AngularDamped,
     GyroscopicOff,
     SensorDropsSleeping,
+    Kit(planted::Kit),
+    Breaks(breakable::Plant),
 }
 
 /// A Rapier world behind the backend interface.
@@ -237,6 +242,7 @@ pub struct Rapier {
     jams: Vec<String>,
     /// #523: each output watching levels on a joint's reading: (output, joint, read, levels).
     watched: Vec<(String, Output)>,
+    pushes_read: bool,
     /// The world's step length, flicks, which a crossing's time counts in.
     step_flicks: i64,
     /// #523's planted twin, if any.
@@ -290,6 +296,7 @@ pub struct Rapier {
     flat: Option<dim2::World2>,
     /// #2098: the triangles a wind pushes, by body, in the body's frame.
     aero: BTreeMap<String, Vec<deep_canvas_physics::wind::Triangle>>,
+    pub(crate) breaks: breakable::Breakables,
     found: occurrences::Before,
     pub rebuild_uses: bool,
     solved: std::time::Duration,
@@ -567,7 +574,13 @@ impl Rapier {
             } else {
                 m.friction as f32
             })
-            .restitution(m.restitution as f32)
+            .restitution(
+                if self.twin == Twin::BounceHalvedAt60 && w.step_rate == 60.0 {
+                    m.restitution as f32 / 2.0
+                } else {
+                    m.restitution as f32
+                },
+            )
             .friction_combine_rule(combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
                 _ => w.friction_rule,
@@ -646,10 +659,7 @@ impl Rapier {
                             .into(),
                     ));
                 }
-                SphericalJointBuilder::new()
-                    .local_anchor1(p1)
-                    .local_anchor2(p2)
-                    .into()
+                cone::ball(j, p1, p2, unlimited)
             }
             JointKind::Hinge => {
                 let mut b = RevoluteJointBuilder::new(axis)
@@ -745,6 +755,9 @@ impl Rapier {
             return self.link(id, j, (h1, h2), data, out);
         }
         let h = self.world.insert_impulse_joint(h1, h2, data);
+        if let Some(m) = cone::pose_motor(j) {
+            self.world.insert_impulse_joint(h1, h2, m);
+        }
         self.joints.push((id.into(), h, j.kind));
         if let Some(b) = &j.breaks_at {
             self.breakable.push((id.into(), h, b.clone()));
@@ -759,6 +772,48 @@ impl Rapier {
         match self.flat {
             Some(_) => &RAPIER2D,
             None => &RAPIER3D,
+        }
+    }
+
+    fn state_bytes(&self) -> Vec<u8> {
+        self.state_bytes_of(bincode::serialize(&self.world).expect("a Rapier world serializes"))
+    }
+
+    fn seeded_state_bytes(&self) -> Vec<u8> {
+        let bytes = bincode::serialize(&self.world).expect("a Rapier world serializes");
+        let mut seeded: PhysicsWorld =
+            bincode::deserialize(&bytes).expect("a Rapier world deserializes");
+        if seeded.impulse_joints.is_empty() {
+            seeded.detect_collisions(&(), &());
+        } else {
+            let params = seeded.integration_parameters;
+            let enabled = seeded.colliders.iter().filter(|(_, c)| c.is_enabled());
+            let all: Vec<ColliderHandle> = enabled.map(|(h, _)| h).collect();
+            for h in all {
+                let aabb = seeded.colliders[h].compute_broad_phase_aabb(&params, &seeded.bodies);
+                seeded.broad_phase.set_aabb(&params, h, aabb);
+            }
+        }
+        self.state_bytes_of(bincode::serialize(&seeded).expect("a Rapier world serializes"))
+    }
+
+    fn state_bytes_of(&self, world: Vec<u8>) -> Vec<u8> {
+        [
+            world,
+            self.vehicles.bytes(),
+            self.soft.bytes(),
+            self.breaks.bytes(),
+            self.character_bytes(),
+            self.strength_bytes(),
+            self.grab_bytes(),
+        ]
+        .concat()
+    }
+
+    fn breaks_plant(&self) -> breakable::Plant {
+        match self.twin {
+            Twin::Breaks(p) => p,
+            _ => breakable::Plant::None,
         }
     }
 
@@ -867,6 +922,7 @@ impl Backend for Rapier {
             .filter(|(_, o)| !o.crossings.is_empty())
             .map(|(id, o)| (id.clone(), o.clone()))
             .collect();
+        self.pushes_read = w.outputs.values().any(joints::reads_pushes);
         self.step_flicks = deep_canvas_physics::occurrence::step_flicks(w);
         self.last.clear();
         self.shapes = w.shapes.clone();
@@ -1054,7 +1110,15 @@ impl Backend for Rapier {
         self.kinematic(w);
         self.walked.clear();
         self.characters_build(w);
-        self.soft.build(w, &mut self.world, &handles);
+        self.soft.build(w, &mut self.world, &handles, self.twin);
+        self.breaks.build(
+            w,
+            &mut self.world,
+            &mut self.bodies,
+            &mut self.uses,
+            sleep,
+            &mut out,
+        );
         self.particle_capacity = w.capacity.get("particles").copied().unwrap_or(u64::MAX);
         self.checkpoint_every = w.checkpoint_every;
         self.forces = w.forces.clone().into_iter().collect();
@@ -1064,6 +1128,9 @@ impl Backend for Rapier {
             named.map(move |(name, p)| (format!("{id}#{name}"), (h, *p)))
         });
         self.anchors = anchors.collect();
+        if !self.breaks.all.is_empty() {
+            self.breaks.keep_built(self.seeded_state_bytes());
+        }
         if out.is_empty() {
             Ok(())
         } else {
@@ -1154,6 +1221,11 @@ impl Backend for Rapier {
         self.last.extend(turned);
         let broken = self.breaks();
         self.last.extend(broken);
+        let plant = self.breaks_plant();
+        let rows = self
+            .breaks
+            .after(&mut self.world, self.step, &mut self.uses, plant);
+        self.last.extend(rows);
         let crossed = self.crossings(&watched);
         self.last.extend(crossed);
         let jams: Vec<Raw> = self.jams.iter().map(|j| joints::fault(j, "jam")).collect();
@@ -1245,6 +1317,7 @@ impl Backend for Rapier {
             .chain(self.character_canonical())
             .chain(self.vehicles.canonical())
             .chain(self.soft.canonical(&self.world))
+            .chain(self.breaks.canonical())
             .collect()
     }
 
@@ -1277,15 +1350,7 @@ impl Backend for Rapier {
             version: RAPIER3D.version.into(),
             features: RAPIER3D.features.iter().map(|f| f.to_string()).collect(),
             step: self.step,
-            state: [
-                bincode::serialize(&self.world).expect("a Rapier world serializes"),
-                self.vehicles.bytes(),
-                self.soft.bytes(),
-                self.character_bytes(),
-                self.strength_bytes(),
-                self.grab_bytes(),
-            ]
-            .concat(),
+            state: self.breaks.thin(self.state_bytes()),
         }
     }
 
@@ -1307,7 +1372,8 @@ impl Backend for Rapier {
                 ),
             )));
         }
-        let mut rest = &cp.state[..];
+        let whole = self.breaks.whole(&cp.state).unwrap_or_default();
+        let mut rest = &whole[..];
         let unread = |e: bincode::Error| {
             Box::new(refusal(
                 CHECKPOINT_REFUSED,
@@ -1328,6 +1394,7 @@ impl Backend for Rapier {
         self.world = world;
         let rest = self.vehicles.restore(rest);
         let rest = self.soft.restore(rest);
+        let rest = self.breaks.restore(rest, &mut self.uses);
         let rest = self.characters_of(rest);
         let rest = self.strengths_of(rest);
         self.grabs = Rapier::grabs_of(rest);

@@ -51,6 +51,7 @@ mod host;
 use deep_groups_render::indexed;
 mod insets;
 mod interp_suite;
+mod kept;
 mod levels;
 mod live;
 mod liveview;
@@ -134,6 +135,7 @@ pub enum Planted {
     /// feature sets in use at t = 0; only each variant set's default option's fused chain; only
     /// the pipelines that draw into the view.
     WarmsInUseAtT0,
+    KeepsUnreadDepth,
     FusesDefaultOptions,
     WarmsViewOnly,
     /// #431's wrong programs (tests/acceptance/431/README.md: Planted programs).
@@ -150,6 +152,8 @@ pub enum Planted {
     /// group whose blend is multiply as screen.
     InstancedSkipsVelocity,
     GpuLayerMultiplyAsScreen,
+    VelocityTargetFourF32,
+    VelocityTarget8bit,
     /// #458's wrong programs (tests/acceptance/458/relations/README.md: Planted programs).
     LightSumClamped,
     ExposureAfterToneMap,
@@ -464,6 +468,8 @@ pub enum Planted {
     IesPeakNormalized,
     CascadeUnsnapped,
     CascadeFilterInTexels,
+    SunShadowAcne,
+    SunShadowDroppedAtGrazing,
     CascadeNoPenumbraReach,
     LocalMapIgnoresT,
     LocalMapRekeysOnAnyT,
@@ -712,6 +718,7 @@ impl Planted {
     fn parse(name: &str) -> Option<Planted> {
         Some(match name {
             "warms_in_use_at_t0" => Planted::WarmsInUseAtT0,
+            "keeps_unread_depth" => Planted::KeepsUnreadDepth,
             "fuses_default_options" => Planted::FusesDefaultOptions,
             "warms_view_only" => Planted::WarmsViewOnly,
             "velocity_from_previous_frame" => Planted::VelocityFromPreviousFrame,
@@ -723,6 +730,8 @@ impl Planted {
             "period_first_octave" => Planted::PeriodFirstOctave,
             "voronoi_trig_hash" => Planted::VoronoiTrigHash,
             "instanced_skips_velocity" => Planted::InstancedSkipsVelocity,
+            "velocity_target_four_f32" => Planted::VelocityTargetFourF32,
+            "velocity_target_8bit" => Planted::VelocityTarget8bit,
             "gpu_layer_multiply_as_screen" => Planted::GpuLayerMultiplyAsScreen,
             "mask_skips_feather" => Planted::MaskSkipsFeather,
             "mask_luminance_as_alpha" => Planted::MaskLuminanceAsAlpha,
@@ -983,6 +992,8 @@ impl Planted {
             "ies_peak_normalized" => Planted::IesPeakNormalized,
             "cascade_unsnapped" => Planted::CascadeUnsnapped,
             "cascade_filter_in_texels" => Planted::CascadeFilterInTexels,
+            "sun_shadow_acne" => Planted::SunShadowAcne,
+            "sun_shadow_dropped_at_grazing" => Planted::SunShadowDroppedAtGrazing,
             "cascade_no_penumbra_reach" => Planted::CascadeNoPenumbraReach,
             "local_map_ignores_t" => Planted::LocalMapIgnoresT,
             "local_map_rekeys_on_any_t" => Planted::LocalMapRekeysOnAnyT,
@@ -1105,13 +1116,21 @@ impl Planted {
                     named
                         .chain(particles::PLANTED)
                         .chain(frames::PLANTED)
+                        .chain(budget::PLANTED)
+                        .chain(liveview::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
                         .chain(deep_scene3d_render::air::PLANTED)
+                        .chain(deep_scene3d_render::colored::PLANTED)
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
+                        .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
+                        .chain(deep_scene3d_render::volumes::PLANTED)
+                        .chain(deep_scene3d_render::data_volume::PLANTED)
+                        .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
+                        .chain(deep_canvas_scene3d::icons::PLANTED)
                         .chain(worker::PLANTED)
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
@@ -1376,7 +1395,7 @@ fn main() {
     }
     #[cfg(target_os = "macos")]
     {
-        use gpui_apple::metal_renderer::gpu_surfaces::{plant, Planted as Patch};
+        use deep_shell::ui::gpu_surfaces::{plant, Planted as Patch};
         plant(match planted {
             Some(Planted::DividesAlpha) => Patch::DividesAlpha,
             Some(Planted::DrawsSurfacesAfterScene) => Patch::AfterScene,
@@ -1435,8 +1454,18 @@ fn main() {
     } else {
         Path::Copy
     };
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     let mut app = App {
-        cx: window::headless_context(),
+        cx: window::headless_context(gpu),
         worker,
         backend,
         planted,

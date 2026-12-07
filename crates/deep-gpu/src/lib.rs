@@ -8,6 +8,8 @@ pub mod counted;
 pub mod degradations;
 pub mod device;
 pub mod encode;
+#[cfg(target_os = "macos")]
+pub mod export_slot;
 pub mod footprint;
 pub mod frame_budget;
 pub mod frame_checks;
@@ -24,6 +26,7 @@ pub mod seam;
 #[cfg(target_os = "linux")]
 pub mod software;
 pub mod spans;
+pub mod stamps;
 pub mod structural;
 pub mod surface;
 pub mod upload;

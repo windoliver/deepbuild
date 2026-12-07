@@ -11,6 +11,7 @@
 use std::sync::Arc;
 
 use deep_canvas_scene3d::scene::{Camera, EdgesOf, Layer3, Motion, MotionSolid, Scene};
+use deep_canvas_scene3d::volume::Kind;
 
 type V3 = [f64; 3];
 
@@ -110,6 +111,13 @@ pub fn moved(scene: &Scene) -> Option<Scene> {
     s.probes.iter_mut().for_each(|p| point(&mut p.pos));
     s.curves.values_mut().flatten().for_each(point);
     s.volumes.values_mut().for_each(|(_, m)| rows(m));
+    for v in &mut s.media.items {
+        point(&mut v.center);
+        if let Kind::Cloud(c) = &mut v.kind {
+            c.bottom -= o[1];
+            c.top -= o[1];
+        }
+    }
     s.motion = scene.motion.as_ref().map(motion);
     s.velocity = scene.velocity.as_ref().map(motion);
     Some(s)

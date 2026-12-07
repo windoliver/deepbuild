@@ -77,9 +77,15 @@ impl Uniforms {
         self.last = settings;
     }
 
-    pub(crate) fn glow(&mut self, size: [u32; 2], overlay: bool, now: &Settings) -> Option<Vec<Run>> {
+    pub(crate) fn glow(
+        &mut self,
+        size: [u32; 2],
+        overlay: bool,
+        now: &Settings,
+    ) -> Option<Vec<Run>> {
         let bloom = now.bloom.as_ref()?;
-        let same = |g: &&Glow| g.size == size && g.overlay == overlay && now.bloom == self.last.bloom;
+        let same =
+            |g: &&Glow| g.size == size && g.overlay == overlay && now.bloom == self.last.bloom;
         if let Some(g) = self.glow.as_ref().filter(same) {
             return Some(g.runs.clone());
         }

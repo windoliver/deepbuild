@@ -145,6 +145,7 @@ export interface HookMeta {
   machine?: string;
   /** Why the adapter can't read this patch's paths, so its PreToolUse is denied before it runs (#39). */
   denied?: string;
+  prUnchecked?: string;
   /** Set by the server on a PreToolUse its guard entries blocked: the entries, by name, for a PostToolUse that shows it ran anyway (#1033). */
   blockedBy?: string[];
   /** What a hook said beside its turn, for the core to append as a session.reading (#39). */

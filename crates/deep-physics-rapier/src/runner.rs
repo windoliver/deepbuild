@@ -24,7 +24,7 @@ use deep_canvas_physics::caps::{Caps, RAPIER3D};
 use deep_canvas_physics::check::fix;
 use deep_canvas_physics::doc::{Read, Refusal, World};
 use deep_canvas_physics::golden;
-use deep_canvas_physics::motor::{self, Falls};
+use deep_canvas_physics::motor::{self, Falls, Motors};
 use deep_canvas_physics::occurrence;
 use deep_canvas_physics::pairs::{pairs, Brief};
 use deep_canvas_physics::ring::{Kept, Ring};
@@ -34,9 +34,11 @@ use serde_json::{json, Map, Value};
 
 mod audit;
 mod bits;
+pub mod breaking;
 pub mod centre;
 pub mod contact;
 mod dims;
+mod expect;
 pub mod fast;
 mod held;
 mod join;
@@ -101,6 +103,7 @@ pub struct Run {
     /// #191: the test backend it runs in Rapier's place, and the planted kit.
     test: Option<&'static kit::TestBackend>,
     kit_planted: deep_canvas_physics::kit::Planted,
+    rates_quiet: bool,
     /// #191 criterion 12's planted recipe: it leaves a flagged body's ccd off.
     leave_ccd_off: bool,
     /// #2239's planted lint, and its planted kit: it turns ccd on for a flagged kinematic body too.
@@ -232,7 +235,14 @@ thread_local! {
 pub fn timed_step() -> bool {
     TIMED.with(|t| {
         t.borrow_mut().as_mut().is_some_and(|(w, b, _)| {
-            motor::step(b, w, Falls::WithSpeed, &[], &Targets::default()).is_ok()
+            motor::step(
+                b,
+                w,
+                Motors::of(w, Falls::WithSpeed),
+                &[],
+                &Targets::default(),
+            )
+            .is_ok()
         })
     })
 }
@@ -361,6 +371,8 @@ struct Trace {
     /// #2035: by body, each state a place's step ended in (cut.rs).
     cuts: deep_canvas_physics::cut::Cuts,
     moved: Vec<Value>,
+    breaks: Map<String, Value>,
+    backend: Value,
     change: deep_canvas_physics::reading::Change,
 }
 
@@ -458,6 +470,7 @@ impl Run {
             no_volume: false,
             test: None,
             kit_planted: deep_canvas_physics::kit::Planted::None,
+            rates_quiet: false,
             leave_ccd_off: false,
             lint: deep_canvas_physics::fast::Planted::None,
             ccd_on_kinematic: false,
@@ -523,6 +536,7 @@ impl Run {
                     && !dims::planted(name, &mut run)
                     && !links::planted(name, &mut run)
                     && !through::planted(name, &mut run)
+                    && !breaking::planted(name, &mut run)
                     && !laws::planted(name, &mut run) =>
             {
                 return None
@@ -611,18 +625,18 @@ impl Run {
     /// scene lists, with the scene's reads of it; the reply refusing either; `None` for bad input.
     /// #1921: the world's bodies bound to the scene's items expanded first (bound.rs).
     fn subject(&self, call: &Value) -> Option<Result<(Value, Option<Scene>), Value>> {
-        let world = call.get("world")?;
+        let root = call.get("evidence").and_then(Value::as_str).map(Path::new);
+        let read = |sha: &str| root.and_then(|r| crate::source::stored(r, sha));
+        let world = &crate::breakable::inlined(call.get("world")?, &read);
         let Some(scene) = call.get("scene") else {
             let doc = crate::bound::expand(None, world);
             return Some(doc.map(|d| (d, None)).map_err(|e| refused(&e)));
         };
         let id = world.as_str()?;
-        // #2457: with `evidence`, the store its scene's mesh assets are read from (source.rs).
-        let root = call.get("evidence").and_then(Value::as_str).map(Path::new);
         let kept =
             root.map(|r| crate::source::sourced(scene, &|sha| crate::source::stored(r, sha)));
         let scene = kept.as_deref().unwrap_or(scene);
-        let doc = scene.get("worlds")?.get(id)?;
+        let doc = &crate::breakable::inlined(scene.get("worlds")?.get(id)?, &read);
         let read = crate::bound::expand(Some(scene), doc).and_then(|doc| {
             let w = deep_canvas_physics::check::check_planted(
                 &doc,
@@ -644,6 +658,7 @@ impl Run {
         let c = b.canonical();
         let joints = b.joints();
         t.step_hashes.push(self.hash(&c, &joints));
+        breaking::note(t, b);
         deep_canvas_physics::cut::note(&mut t.cuts, &b.placed, k);
         if k > start {
             let dragged = |(target, to): &(String, [f64; 3])| json!({"step": k - 1, "target": target, "to": to});
@@ -739,6 +754,7 @@ impl Run {
             t.ring.drops_oldest = self.ring_drops_oldest;
         }
         self.take(b, w, plan, t, start, start);
+        let motors = Motors::of(w, self.falls);
         for k in start + 1..=start + plan.steps {
             if plan.ftz_at == Some(k) {
                 fp::flush_to_zero(true);
@@ -755,7 +771,7 @@ impl Run {
                 .by_step
                 .get(&(k - 1))
                 .map_or(&[][..], Vec::as_slice);
-            motor::step(b, w, self.falls, inputs, &targets)
+            motor::step(b, w, motors, inputs, &targets)
                 .map_err(|r| Stop::Refused(json!({"ok": false, "issues": [issue(&r)]})))?;
             if self.engine_order {
                 t.occurrences
@@ -860,9 +876,17 @@ impl Run {
         let steps = || call.get("steps").and_then(Value::as_u64);
         let done = |r: Result<Value, Value>| Some(r.unwrap_or_else(|e| e));
         match call.get("call")?.as_str()? {
-            "check" => Some(
-                match self
-                    .subject(call)?
+            "check" => Some({
+                let subject = self.subject(call)?;
+                let doc = match &subject {
+                    Ok((world, _)) => world.clone(),
+                    Err(_) => match call.get("world") {
+                        Some(Value::String(id)) => call["scene"]["worlds"][id].clone(),
+                        Some(w) => w.clone(),
+                        None => Value::Null,
+                    },
+                };
+                let mut reply = match subject
                     .and_then(|(world, _)| self.build(&world))
                     .and_then(|(w, b)| self.track(&w, call).map(|_| (w, b)))
                 {
@@ -878,8 +902,16 @@ impl Run {
                                "soft": soft, "backend": backend})
                     }
                     Err(e) => json!({"ok": true, "issues": e["issues"]}),
-                },
-            ),
+                };
+                if !self.rates_quiet {
+                    let rated =
+                        deep_canvas_physics::kit::rates::warnings(&doc, &self.caps_of(&doc));
+                    if let Some(issues) = reply["issues"].as_array_mut() {
+                        issues.extend(rated);
+                    }
+                }
+                reply
+            }),
             "backend" | "behavior_fixtures" | "behavior_kit" | "expand" => self.kit_call(call),
             "runtime" => {
                 let b = &self.build;
@@ -1397,7 +1429,8 @@ impl Live {
             .by_step
             .get(&(k - 1))
             .map_or(&[][..], Vec::as_slice);
-        motor::step(&mut self.b, &self.w, Falls::WithSpeed, inputs, &targets)
+        let motors = Motors::of(&self.w, Falls::WithSpeed);
+        motor::step(&mut self.b, &self.w, motors, inputs, &targets)
             .map_err(|r| json!({"ok": false, "issues": [issue(&r)]}))?;
         self.steps = k;
         let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);

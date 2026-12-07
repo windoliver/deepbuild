@@ -17,13 +17,14 @@ import { scrubValues } from '@deepbuild/evidence';
 import { after, badDeadline, READ_BOUND_MS, REPORT_SIGNAL, type Exit, type Host, type ProcessReading } from '@deepbuild/supervisor';
 import { segmentsOf } from '@deepbuild/gate';
 import { isControl, plantControls, removeControls, unheld, type Control } from './controls.js';
-import { listSource, unrun, type Listed } from './listing.js';
+import { HelperNotBuilt, listSource, unrun, type Listed } from './listing.js';
 import { evidence, goTest, nodeTest, under, vitest, type Listing, type Ran, type Reported } from './report.js';
 import { seededBy, type Seeded } from './seeded.js';
 import { reportsIn, standingOf } from './standing.js';
 import { absent, DOES_NOTHING, DOES_NOTHING_ON_WINDOWS, filtersIn, firstLine, GO_TEST, hiddenChild, maskOf, programsIn, PROGRAM_ENDINGS, scriptFilters, scriptOf, SCRIPT_SHELLS, untraced, WINDOWS, type Spawned } from './shell.js';
 
 export type { Seeded } from './seeded.js';
+export { withoutControls } from './controls.js';
 
 /** Planted twins the criteria name, selected per check; tests only. */
 type Plant = 'exit-code-only' | 'last-attempt-only' | 'no-do-not-track' | 'stops-before-reading' | 'waits-for-reader';
@@ -342,7 +343,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     const started = host.start({
       run, argv: ['/bin/sh', '-c', spec.runner], cwd: checkout, env, inherit: false, awake: true, ...(check.outside ? { own_sandbox: true } : {}),
       // Its checkout and its temp folder are its own; it reads the Node it runs on, the programs it names and the runner's loaders.
-      grant: { read: [NODE_INSTALL, CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
+      grant: { read: [NODE_INSTALL, ...tools().map(([, real]) => installOf(real)), CHECK_RUNTIME, RUNTIME, ...roots], write: [checkout, temp], ...(check.hosts?.length ? { hosts: check.hosts } : {}) },
       output: { stdout: (c) => chunks.stdout.push(c), stderr: (c) => chunks.stderr.push(c) },
     });
     // The deadline, or the hub going down, stops the run's process group through host@1, once its tool has had a
@@ -526,6 +527,7 @@ async function runOnce(check: CommandCheck, clock: number): Promise<{ run: Comma
     } catch (error) {
       const why = `evidence unreadable: ${error instanceof Error ? error.message : String(error)}`;
       if (cause !== 'exit') return done(cause === 'deadline' ? 'overran' : 'stopped', { ...ended, evidence: [...ended.evidence, why] }, []);
+      if (error instanceof HelperNotBuilt) return done('missing', { ...ended, failures: [{ test: '(run)', file: spec.inputs[0] ?? '.', line: 1, stack: null, assertion: false, message: error.message }] }, []);
       return done('uncounted', { ...ended, mask: 'evidence altered report', evidence: [...ended.evidence, why] }, []);
     }
   } finally {
