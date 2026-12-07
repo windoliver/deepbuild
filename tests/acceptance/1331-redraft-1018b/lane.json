@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: carry.test.ts starts two hubs, which run deep-hook from this checkout's target/, each with a forge on 127.0.0.1 and real Vitest check runs; the hub reads the audit rate at its start, so each world restarts its hub once", "slow": ["carry.test.ts"] }
