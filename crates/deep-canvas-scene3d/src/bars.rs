@@ -165,7 +165,7 @@ fn rect(camera: &Camera, u: &Unit, bar: &Bar, ps: f64) -> Option<[f64; 4]> {
 
 fn toward_eye(camera: &Camera, u: &Unit, by: f64) -> [f64; 3] {
     let d = [0, 1, 2].map(|k| camera.eye[k] - u.top[k]);
-    let n = d.iter().map(|v| v * v).sum::<f64>().sqrt().max(1e-9);
+    let n = deep_canvas::ops::sqrt(d.iter().map(|v| v * v).sum::<f64>()).max(1e-9);
     let reach = u.extent.max(0.5) * by;
     [0, 1, 2].map(|k| u.top[k] + d[k] / n * reach)
 }

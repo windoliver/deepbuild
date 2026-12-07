@@ -13,9 +13,9 @@ use deep_canvas::show::{stamp, Writer, WriterKind};
 #[cfg(target_os = "macos")]
 use deep_gpu::device::Gpu;
 #[cfg(target_os = "macos")]
-use gpui_kit::test::TestWindowExt as _;
+use deep_shell::ui::test::TestWindowExt as _;
 #[cfg(target_os = "macos")]
-use gpui_kit::*;
+use deep_shell::ui::*;
 #[cfg(target_os = "macos")]
 use serde_json::{json, Value};
 

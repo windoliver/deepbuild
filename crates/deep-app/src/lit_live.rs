@@ -2,8 +2,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
-use gpui_apple::metal_renderer::{gpu_ledger, layer_colorspace};
-use gpui_kit::*;
+use deep_shell::ui::*;
+use deep_shell::ui::{gpu_ledger, layer_colorspace};
 use serde_json::{json, Value};
 
 use crate::chrome_fixture::{self, Fixture};
@@ -316,8 +316,7 @@ fn present_over(
     excess: &[f32],
     size: [u32; 2],
 ) -> Result<crate::hdr_layer::HdrLayer, String> {
-    use deep_gpu::device::{Backend, Gpu};
-    let gpu = Gpu::open(Backend::Gpu).map_err(|e| format!("the GPU: {e:?}"))?;
+    let gpu = deep_shell::ui::device::gpu().map_err(|e| format!("the GPU: {e:?}"))?;
     let instance = gpu
         .seam()
         .map(|c| c.instance.clone())

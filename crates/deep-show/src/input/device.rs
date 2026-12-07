@@ -84,7 +84,11 @@ fn refusal(code: &str, class: &str, why: String) -> Value {
     json!({"code": code, "class": class, "why": why})
 }
 
-pub(crate) fn readers<'a>(form: &'a Value, class: &str, from: Option<&str>) -> Vec<(&'a str, bool)> {
+pub(crate) fn readers<'a>(
+    form: &'a Value,
+    class: &str,
+    from: Option<&str>,
+) -> Vec<(&'a str, bool)> {
     let controls = form.get("controls").and_then(Value::as_object);
     (controls.into_iter().flatten())
         .filter(|(_, c)| c.get("kind").and_then(Value::as_str) == Some("device"))

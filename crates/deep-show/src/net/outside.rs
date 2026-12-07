@@ -170,7 +170,11 @@ impl PortOut {
         let entries = self.entries.get(&t).cloned().unwrap_or_default();
         let rows: Vec<Value> = (rows.iter())
             .filter(|r| r["step"].as_i64() == Some(k))
-            .filter(|r| r["item"].as_str().is_some_and(|i| self.items.iter().any(|x| x == i)))
+            .filter(|r| {
+                r["item"]
+                    .as_str()
+                    .is_some_and(|i| self.items.iter().any(|x| x == i))
+            })
             .cloned()
             .collect();
         if entries.is_empty() && rows.is_empty() {
@@ -218,8 +222,16 @@ impl Hub<'_> {
             }
             out.ports.push(Port {
                 name: name.clone(),
-                controls: (decl.out.iter()).filter(|o| list_item(o).is_none()).cloned().collect(),
-                items: decl.out.iter().filter_map(|o| list_item(o)).map(str::to_string).collect(),
+                controls: (decl.out.iter())
+                    .filter(|o| list_item(o).is_none())
+                    .cloned()
+                    .collect(),
+                items: decl
+                    .out
+                    .iter()
+                    .filter_map(|o| list_item(o))
+                    .map(str::to_string)
+                    .collect(),
             });
         }
         let sources = rev.get("sources").and_then(Value::as_object);
@@ -264,7 +276,10 @@ impl Hub<'_> {
         let form = self.forms.get(doc).cloned().unwrap_or_default();
         for b in &ask.bridge {
             let (class, _, bytes, value) = self.bridged(&b.plugin, &b.payload)?;
-            for (id, _) in readers(&form, &class, Some(&b.plugin)).into_iter().filter(|(_, viewer)| !viewer) {
+            for (id, _) in readers(&form, &class, Some(&b.plugin))
+                .into_iter()
+                .filter(|(_, viewer)| !viewer)
+            {
                 out.plays.entry(b.player).or_default().push(Play {
                     step: b.at + 1,
                     control: kind::BRIDGE.to_string(),

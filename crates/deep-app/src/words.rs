@@ -10,9 +10,9 @@
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use gpui_kit::base::input::{InputEvent, Textarea, TextareaState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use deep_shell::ui::input::{InputEvent, Textarea, TextareaState};
+use deep_shell::ui::prelude::FluentBuilder as _;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::chrome::{self, sizes, Typed as _};

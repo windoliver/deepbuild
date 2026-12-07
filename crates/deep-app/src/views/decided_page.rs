@@ -1,4 +1,4 @@
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use super::{control, label, Control};
 use crate::address::Address;
