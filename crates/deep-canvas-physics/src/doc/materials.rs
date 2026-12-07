@@ -5,7 +5,11 @@ use serde_json::{Map, Value};
 use super::{Material, Reader};
 
 impl Reader {
-    pub(super) fn materials(&mut self, m: &Map<String, Value>, defaults: &Material) -> BTreeMap<String, Material> {
+    pub(super) fn materials(
+        &mut self,
+        m: &Map<String, Value>,
+        defaults: &Material,
+    ) -> BTreeMap<String, Material> {
         let mut materials = BTreeMap::new();
         for (id, v) in self.map(m, "contact_materials") {
             let p = format!("contact_materials/{id}");
@@ -20,8 +24,10 @@ impl Reader {
                     "rolling_resistance",
                     "tangent_speed",
                     "tag",
+                    "strength",
                 ],
             );
+            let strength = self.bond_modes(c, &p);
             materials.insert(
                 id.clone(),
                 Material {
@@ -39,6 +45,7 @@ impl Reader {
                     rolling_resistance: self.num(c, "rolling_resistance", &p, 0.0, 0.0, f64::MAX),
                     tangent_speed: self.num(c, "tangent_speed", &p, 0.0, f64::MIN, f64::MAX),
                     tag: self.text(c, "tag", &p),
+                    strength,
                 },
             );
             self.held_still(id, &materials[id]);

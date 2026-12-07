@@ -521,7 +521,6 @@ pub fn diff_report(
 fn written_vectors(
     sched: &deep_canvas::schedule::Scheduler<'_>,
     session: &Session,
-    doc: &Value,
     frame: &deep_canvas_marks::scene::Frame,
 ) -> Option<deep_canvas_marks::scene::Frame> {
     use deep_canvas::schedule::core_ops::Fields;
@@ -536,10 +535,11 @@ fn written_vectors(
     };
     let mut swap: BTreeMap<&str, Vec<Written>> = BTreeMap::new();
     let mut mix = [0u8; 8];
-    for (id, item) in doc["items"].as_object()? {
-        if item["kind"].as_str() != Some("vector@1") {
-            continue;
-        }
+    for id in session
+        .values(sched, "vector.paint")
+        .into_iter()
+        .filter_map(|(id, _)| id)
+    {
         // With motion's edits folded in, as marks2d reads them.
         let Some(fields) = session
             .read(sched, "core.fields", Some(id))
@@ -553,10 +553,7 @@ fn written_vectors(
             .pointer("/write_on/progress")
             .and_then(Value::as_f64)
             .unwrap_or(1.0);
-        let (Some(src), Some(map)) = (
-            params.pointer("/outline/svg").and_then(Value::as_str),
-            params.as_object(),
-        ) else {
+        let Some(map) = params.as_object() else {
             continue;
         };
         let classes: Vec<String> = params["parts"]
@@ -566,10 +563,14 @@ fn written_vectors(
             .filter_map(Value::as_str)
             .map(str::to_string)
             .collect();
-        let (Ok(svg), Ok(colors)) = (
-            svg::import(src.as_bytes(), &classes, svg::Twin::Honest),
-            lower::colors(id, map),
-        ) else {
+        let svg = match params.get("formula") {
+            Some(f) => deep_canvas_vector::formula::import(f).ok(),
+            None => params
+                .pointer("/outline/svg")
+                .and_then(Value::as_str)
+                .and_then(|src| svg::import(src.as_bytes(), &classes, svg::Twin::Honest).ok()),
+        };
+        let (Some(svg), Ok(colors)) = (svg, lower::colors(id, map)) else {
             continue;
         };
         // In the item's own units: marks2d placed its outline at the mark's offset.
@@ -597,7 +598,7 @@ fn written_vectors(
         for (m, b) in mix.iter_mut().zip(progress.to_bits().to_le_bytes()) {
             *m ^= b;
         }
-        swap.insert(id.as_str(), paths);
+        swap.insert(id, paths);
     }
     if swap.is_empty() {
         return None;
@@ -711,7 +712,7 @@ pub fn drawing_of(
             });
         }
         #[cfg(feature = "vector")]
-        if let Some(frame) = written_vectors(sched, session, doc, &d.frame) {
+        if let Some(frame) = written_vectors(sched, session, &d.frame) {
             *d = Arc::new(Drawing {
                 frame,
                 runs: d.runs.clone(),

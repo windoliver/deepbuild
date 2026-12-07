@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "49e1964c28bb85d16d467d7e71df8d4d68cd3af0b5cc4b92fa94ccc41c27d28b",
+  "set_digest": "011a449e962e47427f6715494f77c2c4dea4e64209ec842bb22d292914468069",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -64,7 +64,7 @@
       }
     },
     "effects@1": {
-      "digest": "e8287f21f48d9b9a3a5042dd85e31e14b0ee0923b670cb12f8f4aaaac259b7fa",
+      "digest": "f44a8411f89f1c31902a72481f0951bea6eb4440cee90b8ff079ec0ae6f9884f",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -93,7 +93,7 @@
       }
     },
     "graph@1": {
-      "digest": "8f171c5908aca109d31fcc934fdc67381853e0fbe7e9780d3e04139048d90621",
+      "digest": "d91019003d7ecb1b1c7bb7b26b56b59baec0f1a1964aab5aebad6b573ccd3d7b",
       "reference": "graph",
       "kit": [
         "fixtures",
@@ -151,7 +151,7 @@
       }
     },
     "marks2d@1": {
-      "digest": "db176045abafdb568e00f9680a63557cf72158b8e7bd47d9023491e405e1fc5c",
+      "digest": "b748193d592d7e6e716ce8ae664e97cc8c462c088e4caf52f5363d18146d610d",
       "reference": "marks2d",
       "kit": [
         "fixtures",
@@ -180,7 +180,7 @@
       }
     },
     "motion@1": {
-      "digest": "54ef39845480d6cfb3d5b96f1c9f6e1efe3c3ce00a20c164a1501b77ebde86e7",
+      "digest": "d51df447285c319c59a86fb717e0f72a8c4f5f60843a29478188539bea4d39f5",
       "reference": "motion",
       "kit": [
         "fixtures",
@@ -238,7 +238,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "87922ae4f40529f905eafd415b197e6a98900b4cbade26f4031b6d8c487e1b6f",
+      "digest": "da3af66128b7843b6488ff25a2d31b0530b45605aef12b2647bfb613babe0edb",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -325,7 +325,7 @@
       }
     },
     "vector@1": {
-      "digest": "0de50548636508ccbcf2ee8a4efd85632b4bd29f4da366e88350cdf4b0df4f62",
+      "digest": "76852d554296525744dbc9b9a1493531227e192194f6d99f4bef61c1e9526fd3",
       "reference": "vector",
       "kit": [
         "fixtures",
@@ -571,6 +571,20 @@
         "per": "item"
       },
       {
+        "operator": "marks2d.atlas_frame",
+        "module": "marks2d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t"
+        ],
+        "writes": [
+          "marks2d.atlas_frame"
+        ],
+        "per": "item"
+      },
+      {
         "operator": "marks2d.warp",
         "module": "marks2d",
         "version": "1.0.0",
@@ -598,12 +612,39 @@
         "per": "item"
       },
       {
-        "operator": "motion.channels",
+        "operator": "motion.clock",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "t"
+        ],
+        "writes": [
+          "motion.next"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.evaluate",
         "module": "motion",
         "version": "1.0.0",
         "reads": [
           "motion.program",
           "t",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "motion.state"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.channels",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "motion.state",
           "view(reduced_motion)",
           "self"
         ],
@@ -625,19 +666,6 @@
           "graph.bands"
         ],
         "per": "item"
-      },
-      {
-        "operator": "motion.clock",
-        "module": "motion",
-        "version": "1.0.0",
-        "reads": [
-          "motion.program",
-          "t"
-        ],
-        "writes": [
-          "motion.next"
-        ],
-        "per": "document"
       },
       {
         "operator": "motion.flip",
@@ -758,6 +786,22 @@
         ],
         "writes": [
           "core.world"
+        ],
+        "per": "item"
+      },
+      {
+        "operator": "scene3d.ribbon",
+        "module": "scene3d",
+        "version": "1.0.0",
+        "reads": [
+          "self",
+          "refs",
+          "t",
+          "motion.program",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "scene3d.ribbon"
         ],
         "per": "item"
       },
@@ -1045,9 +1089,11 @@
       "data.match",
       "data.vector_field",
       "graph.bands",
+      "marks2d.atlas_frame",
       "marks2d.warp",
       "motion.fields",
       "motion.flip",
+      "scene3d.ribbon",
       "text.columns"
     ],
     "core.glyphs": [

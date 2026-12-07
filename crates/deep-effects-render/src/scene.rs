@@ -108,23 +108,32 @@ impl Staged {
     /// Whether the frame's post stage moves with t beside what the motion program moves: it draws
     /// particles or a film effect, or an operator of its document reads the time or steps with it.
     pub fn moves(&self) -> bool {
-        let s = &self.settings;
-        let doc = self.operators.as_ref();
-        let items = doc.and_then(|d| d["items"].as_object()).into_iter();
-        let mut operators = items
-            .flatten()
-            .filter_map(|(id, item)| graph::read(&module::operator_of(id, item)?).ok());
-        !s.sparks.is_empty()
-            || !s.emits.is_empty()
-            || operators.any(|o| {
-                let timed =
-                    |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
-                o.stepped.is_some() || o.inputs.values().any(timed)
-            })
+        moves(&self.settings, self.operators.as_ref())
     }
 }
 
+/// [`Staged::moves`] for the settings `s` and the document `doc` whose operators the stage runs.
+fn moves(s: &Settings, doc: Option<&Value>) -> bool {
+    let items = doc.and_then(|d| d["items"].as_object()).into_iter();
+    let mut operators = items
+        .flatten()
+        .filter_map(|(id, item)| graph::read(&module::operator_of(id, item)?).ok());
+    !s.sparks.is_empty()
+        || !s.emits.is_empty()
+        || operators.any(|o| {
+            let timed =
+                |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
+            o.stepped.is_some() || o.inputs.values().any(timed)
+        })
+}
+
 impl Effects {
+    /// Whether the post stage, as staged for the next frame, moves with t ([`Staged::moves`]): a
+    /// frame whose scene and look are the last one's still draws again when it does.
+    pub fn moves(&self) -> bool {
+        moves(&self.settings, self.op_doc.as_ref().map(|(d, ..)| d))
+    }
+
     /// #1719: the next frame's settings and its document's own operators, built again only for
     /// another document than the last frame's.
     pub fn stage(&mut self, frame: &Staged) {

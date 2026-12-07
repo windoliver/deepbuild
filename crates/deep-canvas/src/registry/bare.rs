@@ -45,6 +45,7 @@ pub(super) const BARE_MODULE_KINDS: &[(&str, &str)] = &[
     ("instance", "scene3d"),
     ("inset", "scene3d"),
     ("effect", "scene3d"),
+    ("volume", "scene3d"),
     // #1732: placement by relation in 3D is the motion module's.
     ("arrange", "motion"),
     // #222: a cue list is the motion module's, expanded at check.

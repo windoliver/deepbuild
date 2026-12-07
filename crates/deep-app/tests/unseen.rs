@@ -3,12 +3,12 @@
 //! something asks, as the app a person runs draws it (#1546), and no display asks, so each draw is one the window made
 //! for its client. tests/unseen-window.test.mjs runs this, and reads the real app from outside its process.
 
-use std::{cell::Cell, rc::Rc, sync::Arc, time::Duration};
+use std::{cell::Cell, rc::Rc, time::Duration};
 
-use gpui_kit::{
+use deep_shell::ui::{
     accessibility_tree, accesskit::Live, activate_accessibility, div, px, size, AnyWindowHandle,
-    AppContext as _, Context, Entity, HeadlessAppContext, InteractiveElement as _, IntoElement,
-    NoopTextSystem, Render, Role, StatefulInteractiveElement as _, Window, WindowVisibility,
+    Context, Entity, HeadlessAppContext, InteractiveElement as _, IntoElement, Render, Role,
+    StatefulInteractiveElement as _, Window, WindowVisibility,
 };
 
 /// A window whose one node is a polite live region, which asks for its next frame where it moves.
@@ -46,7 +46,8 @@ struct Unseen {
 impl Unseen {
     /// The window, opened and drawn, then hidden.
     fn open(moves: bool) -> Unseen {
-        let mut cx = HeadlessAppContext::new(Arc::new(NoopTextSystem::new()));
+        let mut cx =
+            HeadlessAppContext::new(deep_shell::ui::platform::current_platform(true).text_system());
         let drawn = Rc::new(Cell::new(0));
         let counted = drawn.clone();
         let window = cx

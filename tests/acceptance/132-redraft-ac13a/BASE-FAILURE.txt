@@ -1,0 +1,64 @@
+Base 9ed09eace43b8bb9e177d2d16e4cf1a059fd5087, one run on 2026-12-04:
+PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH NO_COLOR=1 sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/132-redraft-ac13a --no-file-parallelism --testTimeout=7200000
+exit 1
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/132-redraft-ac13a --no-file-parallelism --testTimeout=7200000` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-132-5d2736/agent-aacfbabe81425c6ce/tests/acceptance/132-redraft-ac13a
+
+ ❯ budgets.test.ts (2 tests | 2 failed) 267181ms
+   ❯ #132.0eeaf685 the breaking 300-piece wall and the 15-body dummy within their budgets, compared with the merge base (2)
+     × #132.0eeaf685 the shot 300-piece wall's kept checkpoints stay under 4 KB per active piece, plus 12 B per bond under stress loading at 12 iterations 1426ms
+     × #132.0eeaf685 recorded for the budget window against the merge base, and on a reference Mac at rest the breaking wall steps under 2 ms, under 3 ms with stress loading at 12 iterations, and the 15-body dummy under 0.1 ms 42ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  budgets.test.ts > #132.0eeaf685 the breaking 300-piece wall and the 15-body dummy within their budgets, compared with the merge base > #132.0eeaf685 the shot 300-piece wall's kept checkpoints stay under 4 KB per active piece, plus 12 B per bond under stress loading at 12 iterations
+AssertionError: the shot 300-piece wall under load: contact answers ok: {"ok":false,"issues":[{"check":"document.validate","code":"unknown_field","severity":"error","ids":[],"path":"breakables","actual":{"wall":{"pieces":"1b4897c4f0846b12518aea9831827e4a3e9345187e9b9fba8957929006de697c","at":{"pos":[-2,0.5,0]},"contact_material":"lintel","strength":{"from":"contact_material"},"anchored":["piece_0000","piece_0019","piece_0020","piece_0039"],"max_active":300,"load":"contact"}},"t":null,"what":"breakables is not a field here; the fields are kind, dimensions, step_rate, substeps, span, gravity, seed, mode, capacity, solver, combine, defaults, contact_materials, collision_groups, checkpoint, budget, backend, shapes, bodies, joints, forces, inputs, outputs, balance, solve, soft","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["stone"],"path":"contact_materials/stone/strength","actual":500000,"t":null,"what":"contact_materials/stone/strength is not a field here; the fields are friction, restitution, density, rolling_resistance, tangent_speed, tag","fix":"Remove the field, or require the kind's minor that defines it."},{"check":"document.validate","code":"unknown_field","severity":"error","ids":["beam"],"path":"contact_materials/beam/strength","actual":225000,"t":null,"what":"contact_materials/beam/strength is not a field here; the fields are friction, restitution, density, rolling_resistance, tangent_speed, tag","fix":"Remove the field, or require the k: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ hashesOf ../522/helpers.ts:216:63
+    214| /** A bake's step hashes, any count (index k: the state after k steps)…
+    215| export function hashesOf(reply: JsonObject | undefined, what: string):…
+    216|   expect(reply?.['ok'], `${what} answers ok: ${show(reply)}`).toBe(tru…
+       |                                                               ^
+    217|   return hashes(reply!['step_hashes'], `${what}: step_hashes`);
+    218| }
+ ❯ checkpointsOverBudget budgets.test.ts:19:42
+ ❯ budgets.test.ts:35:14
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  budgets.test.ts > #132.0eeaf685 the breaking 300-piece wall and the 15-body dummy within their budgets, compared with the merge base > #132.0eeaf685 recorded for the budget window against the merge base, and on a reference Mac at rest the breaking wall steps under 2 ms, under 3 ms with stress loading at 12 iterations, and the 15-body dummy under 0.1 ms
+AssertionError: the budget record holds physics-breakable for the budget window:
+  benchmarks/budgets.json has no task physics-breakable: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "benchmarks/budgets.json has no task physics-breakable",
++ ]
+
+ ❯ none ../2009/helpers.ts:66:73
+     64| /** No failures; the message lists them. */
+     65| export function none(failures: readonly string[], what: string): void {
+     66|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     67| }
+     68| /** A planted twin is caught: the judge that passes the real program f…
+ ❯ budgets.test.ts:40:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  23:22:36
+   Duration  267.98s (tests 100%)
+

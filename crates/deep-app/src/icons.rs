@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
 use deep_canvas_marks::look;
-use gpui_kit::{assets::Assets, AssetSource as _, *};
+use deep_shell::ui::*;
 
 use crate::chrome::{marks, sizes, Typed as _};
 use crate::states;
@@ -144,12 +144,11 @@ fn bytes(drawing: Drawing) -> Arc<[u8]> {
     }
     let made: Arc<[u8]> = match drawing {
         Drawing::Icon(name, place) => {
-            let source = Assets
-                .load(&format!("icons/{name}.svg"))
-                .ok()
-                .flatten()
-                .unwrap_or_else(|| panic!("the kit's icon set has {name}"));
-            stroked(&String::from_utf8_lossy(&source), f32::from(place.size())).into()
+            let source = match name {
+                "external-link" => include_str!("icons/external-link.svg"),
+                _ => panic!("the icon set has {name}"),
+            };
+            stroked(source, f32::from(place.size())).into()
         }
         Drawing::Mark(entry) => marks().svg(entry).unwrap_or_default().into_bytes().into(),
         Drawing::Brand => {

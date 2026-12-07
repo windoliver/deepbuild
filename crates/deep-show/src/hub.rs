@@ -288,6 +288,7 @@ pub enum Planted {
     RebuildsDrawList,
     /// #896: the bench view uploads every mark on every frame.
     RepaintsEveryMark,
+    ResolvesInPassEncoder,
     /// #857: the background jobs' threads run at the live view's priority.
     BackgroundAtLivePriority,
     /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
@@ -500,6 +501,7 @@ pub enum Planted {
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
     KeyHashesRawBytes,
+    SharedEvaluationMarksEveryItem,
     /// #504: every evaluated frame of a document with controls runs a program through the
     /// sandbox module, as a per-frame plug-in callback would.
     BoardRunsProgramPerFrame,
@@ -507,6 +509,7 @@ pub enum Planted {
     FigureFeedsVerdict,
     /// #504: a whole revision presented again rebuilds every part, changed or not.
     ReloadRebuildsEveryPart,
+    FramesReportNodesInUiMs,
     /// #504: a control sweep steps the control but poses every assembly at its rest value.
     SweepPosesAssembliesAtRest,
     /// #504: a pick on a target also selects the item and opens its panel.
@@ -608,25 +611,6 @@ pub struct RecordObject {
     pub as_of: Option<i64>,
 }
 
-#[derive(Clone)]
-pub struct Claim {
-    /// The session that made the claim: its working agent.
-    pub session: String,
-    pub deliverables: Vec<String>,
-    /// The locked definition's requirements, each one check input (#403).
-    pub requirements: Vec<Requirement>,
-    /// #407: a film's brief, drafted with the definition: `{goal, moments, holds, cues,
-    /// sources}`, whose moments, holds and cues each become a check.
-    pub brief: Option<Value>,
-}
-
-/// One requirement of a claim's definition: its handle and its check input.
-#[derive(Clone)]
-pub struct Requirement {
-    pub id: String,
-    pub check: Value,
-}
-
 pub struct Card {
     pub question: String,
     pub options: Vec<String>,
@@ -697,6 +681,7 @@ pub enum Body {
 mod back;
 mod bands;
 mod call;
+mod claim;
 mod job;
 mod machine;
 mod pack_order;
@@ -708,6 +693,7 @@ mod schedule_options;
 mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
+pub use claim::{Claim, Requirement};
 pub use job::Job;
 use machine::planted_costs;
 use pack_order::required_first;
@@ -775,6 +761,7 @@ pub struct Hub<'a> {
     /// its last `deep_show`, before the track and the session's picks (crate::played).
     pub tracks: BTreeMap<String, deep_canvas_input::track::Track>,
     pub forms: BTreeMap<String, Value>,
+    pub(crate) loads: BTreeMap<String, bool>,
     pub sessions: BTreeMap<String, DocSession>,
     /// #1250: each piece's live play as the app keeps it for clips, and each panel's cards.
     pub(crate) clips: crate::clip::Clips,
@@ -914,6 +901,7 @@ impl<'a> Hub<'a> {
             session_state: BTreeMap::new(),
             tracks: BTreeMap::new(),
             forms: BTreeMap::new(),
+            loads: BTreeMap::new(),
             inset_pictures: BTreeMap::new(),
             tour_anchors: Default::default(),
             shown_before: BTreeMap::new(),
@@ -1194,9 +1182,6 @@ impl<'a> Hub<'a> {
         deep_play::logic::inline_programs(form, &|sha| evidence::read(root, sha));
     }
 
-    /// Each `vector@1` item's imported outline, inlined from the evidence store as
-    /// `params.outline` (#398, #1162): what the vector kind draws as in a frame.
-    /// The import's issues come back: an SVG the store doesn't hold is `asset_missing`.
     pub(crate) fn inline_vectors(&self, form: &mut Value) -> Vec<Issue> {
         let Value::Object(map) = form else {
             return Vec::new();
@@ -1372,9 +1357,7 @@ impl<'a> Hub<'a> {
                 _ => None,
             };
             if let Some(doc) = doc {
-                let mut h = std::collections::hash_map::DefaultHasher::new();
-                std::hash::Hash::hash(doc, &mut h);
-                deep_text::cache::scope(std::hash::Hasher::finish(&h) | 1);
+                schedule_options::scope_document(&mut self.sched.options, doc);
             }
         }
         // #1415: a session call its state's cell refuses is answered with the cell's code.
@@ -1774,7 +1757,7 @@ impl<'a> Hub<'a> {
                 // #1801: the meter holds each asset's bytes on the device and a mesh's vertices.
                 let sizes = self.asset_sizes(&doc);
                 let started = Instant::now();
-                let result = match planted_costs(&self.scenario, &self.startup.sealed.costs) {
+                let result = match planted_costs(self.scenario, &self.startup.sealed.costs) {
                     Some(costs) => check_costed(&doc, &self.startup.sealed, &costs),
                     None => check_sized(&doc, &self.startup.sealed, &self.packs, &sizes),
                 };
@@ -2023,7 +2006,7 @@ impl<'a> Hub<'a> {
 
     /// The geometry audit of a document's current revision on its session's frame at `t`
     /// (Geometry audit: scenes): `{failures}`.
-    fn audit_of(&mut self, doc: &str, t: i64) -> Value {
+    pub(crate) fn audit_of(&mut self, doc: &str, t: i64) -> Value {
         let Some(session) = self.sessions.get_mut(doc) else {
             return json!({"failures": []});
         };

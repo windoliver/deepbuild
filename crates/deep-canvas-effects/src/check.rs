@@ -107,8 +107,7 @@ pub enum Why {
     Input(String, String),
 }
 
-/// The check's planted wrong programs (canvas primitives: Determinism class; the issue's
-/// criteria name each one), all off in every real build.
+/// The check's planted wrong programs, each named by its issue's criteria, all off in real builds.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct CheckOptions {
     /// Takes the declared class instead of the computed one.
@@ -133,6 +132,7 @@ pub struct CheckOptions {
     pub skips_bound: bool,
     pub unit_float_textures: bool,
     pub mul_two_corners: bool,
+    pub skips_integer_steps: bool,
     pub source: crate::source::Plants,
     pub table: Option<&'static crate::table::Override>,
 }
@@ -1287,7 +1287,7 @@ impl Ctx<'_> {
         let carries_bits = matches!(def.name, "bitcast@1" | "const@1");
         let inexact =
             !def.exact || (!planted && !carries_bits && (floats(out) || args.values().any(floats)));
-        if inexact && self.inexact.is_none() {
+        if inexact && self.inexact.is_none() && !self.op.blended.contains(id) {
             let why = if def.exact {
                 format!("{} on f32 values", def.name)
             } else {

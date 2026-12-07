@@ -13,9 +13,9 @@ use deep_canvas::show::{stamp, Writer, WriterKind};
 #[cfg(target_os = "macos")]
 use deep_gpu::device::Gpu;
 #[cfg(target_os = "macos")]
-use gpui_kit::test::TestWindowExt as _;
+use deep_shell::ui::test::TestWindowExt as _;
 #[cfg(target_os = "macos")]
-use gpui_kit::*;
+use deep_shell::ui::*;
 #[cfg(target_os = "macos")]
 use serde_json::{json, Value};
 
@@ -289,9 +289,8 @@ fn in_panel(
         Ok(reply["frames"][0]["window"].as_str().map(str::to_string))
     })();
     let tree = view.and_then(|v| {
-        app.cx.update(|cx| {
-            v.read(cx).tree().map(deep_app::panel_tree::texts)
-        })
+        app.cx
+            .update(|cx| v.read(cx).tree().map(deep_app::panel_tree::texts))
     });
     if let Some(win) = app.window.as_ref() {
         win.paint.borrow_mut().panel = None;

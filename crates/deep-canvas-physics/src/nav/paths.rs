@@ -1,3 +1,5 @@
+use deep_canvas::ops;
+
 use super::{gap_across, Graph, V3};
 
 const ON: f64 = 1e-12;
@@ -131,7 +133,7 @@ pub fn walk(
     let stride = if g.form == 0 { g.cell / 4.0 } else { 0.05 };
     for (segment, pair) in points.windows(2).enumerate() {
         let (a, b) = (pair[0], pair[1]);
-        let run = ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt();
+        let run = ops::sqrt(ops::powi(b[0] - a[0], 2) + ops::powi(b[2] - a[2], 2));
         let steps = ((run / stride).ceil() as usize).max(1);
         for s in 1..=steps {
             let t = s as f64 / steps as f64;

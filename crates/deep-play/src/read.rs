@@ -95,8 +95,21 @@ pub fn values(
             let params = deep_canvas_motion::rows::shown_params(&program, id, s.t(), rows_shown)?;
             at_field(&params, field.strip_prefix("params/")?).cloned()
         };
+        #[cfg(feature = "vector")]
+        let formula_parts = || {
+            let (fields, _) = s.read(sched, "core.fields", Some(id))?;
+            let fields = fields.as_typed::<Fields>()?.to_json();
+            let (boxes, _) = s.read(sched, "vector.glyphs", Some(id))?;
+            let (at, _) = item_value(sched, s, id, "at/pos")?;
+            let at = [at.get(0)?.as_f64()?, at.get(1)?.as_f64()?];
+            let formula = fields.pointer("/params/formula")?;
+            deep_canvas_vector::formula::parts_at(formula, &boxes.as_typed::<Vec<[f64; 4]>>()?, at)
+        };
+        #[cfg(not(feature = "vector"))]
+        let formula_parts = || None;
         item_value(sched, s, id, field)
             .map(|(v, _)| v)
+            .or_else(|| (field == "parts").then(formula_parts).flatten())
             .or_else(drawn)
             .or_else(rows)
             .or_else(|| (field == "path").then(outline).flatten())

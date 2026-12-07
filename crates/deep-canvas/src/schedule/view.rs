@@ -11,8 +11,8 @@ use serde_json::Value;
 
 use super::core_ops::{Edits, Transform};
 use super::{
-    view_input, Access, Bound, HashVersion, Key, Loaded, Node, OpError, Outside, Pool, Session,
-    Tokens, Val, VIEW_INPUTS,
+    view_input, Access, Bound, HashVersion, Key, Loaded, Node, OpError, Outside, Planted, Pool,
+    Session, Tokens, Val, VIEW_INPUTS,
 };
 use crate::registry::{Sealed, SealedOp, TableValue};
 
@@ -42,10 +42,7 @@ pub struct View<'a> {
     noted: Option<(i64, i64)>,
     /// The tails the operator wrote this frame, by key.
     tails: Vec<(String, Val)>,
-    /// [`View::changed`] answers `None` (#896's planted rebuild).
-    forgets_changes: bool,
-    /// A canvas module's planted wrong program by name.
-    planted: Option<&'a str>,
+    planted: &'a Planted,
     /// The host's worker threads, which an operator may lend its own blocks (#224).
     pool: Option<&'a Arc<dyn Pool>>,
     split: std::cell::Cell<Option<usize>>,
@@ -70,8 +67,7 @@ impl<'a> View<'a> {
         tables: &'a BTreeMap<String, (TableValue, Key)>,
         log: bool,
         step: Option<StepCtx<'a>>,
-        forgets_changes: bool,
-        planted: Option<&'a str>,
+        planted: &'a Planted,
         pool: Option<&'a Arc<dyn Pool>>,
         mut out: Vec<Val>,
     ) -> View<'a> {
@@ -91,7 +87,6 @@ impl<'a> View<'a> {
             step,
             noted: None,
             tails: Vec::new(),
-            forgets_changes,
             planted,
             pool,
             split: Default::default(),
@@ -108,7 +103,11 @@ impl<'a> View<'a> {
     /// The canvas module's planted wrong program, when one is: reachable only through a proof
     /// surface.
     pub fn planted(&self) -> Option<&'a str> {
-        self.planted
+        self.planted.module.as_deref()
+    }
+
+    pub fn scope(&self) -> u64 {
+        self.planted.scope
     }
 
     /// What the operator wrote, in its writes' order, every read it made, what a step noted,
@@ -485,7 +484,7 @@ impl<'a> View<'a> {
             return Ok(None);
         };
         let last = node.last_run;
-        if self.forgets_changes
+        if self.planted.forgets_changes
             || session.mode != super::Mode::Live
             || node.item.is_some()
             || !node.has_run

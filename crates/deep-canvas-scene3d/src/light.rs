@@ -21,8 +21,8 @@ mod shadowing;
 pub use shadowing::{Contact, Shadowing, Soft, MOST_POINTS, MOST_SPOTS};
 mod blackbody;
 mod frustum;
-use frustum::frustum;
 pub use blackbody::temperature;
+use frustum::frustum;
 
 /// The light kinds (Light and the light policy: `kind`), the field list `light.kind` (#2777).
 pub const KINDS: [&str; 4] = [
@@ -55,6 +55,7 @@ pub struct Material {
     /// What it writes into shadow maps: false for `shadow: none`, and under `auto` for a
     /// see-through part.
     pub casts: bool,
+    pub colored: bool,
     /// Its shadow catcher (Material: shadow catcher): the strength, when it catches.
     pub catch: Option<f64>,
     pub unlit: bool,
@@ -287,7 +288,12 @@ pub fn map_uses(scene: &crate::scene::Scene) -> MapUses {
         }
     }
     // An image mark's picture (#1992), color as a base color map is.
-    for i in scene.layers.iter().flat_map(|l| &l.images) {
+    for i in scene
+        .layers
+        .iter()
+        .flat_map(|l| &l.images)
+        .filter(|i| !i.asset.is_empty())
+    {
         map_use(&mut out, &i.asset, "base_color", None);
     }
     cover_uses(&mut out, &scene.covers);
@@ -583,6 +589,7 @@ pub struct Light {
     /// Whether it names no `range`, so its range follows the shot's exposure.
     pub auto_range: bool,
     pub emission: Option<u32>,
+    pub function: Option<crate::light_fn::LightFunction>,
 }
 
 /// A light's IES table: its layer in the scene's distributions, what its values are multiplied by
@@ -690,14 +697,19 @@ pub fn material<'a>(
     let Some(alpha_mode) = word("alpha_mode", "opaque").and_then(AlphaMode::read) else {
         return Err(bad("out_of_range", "alpha_mode"));
     };
-    let casts = match word("shadow", "auto") {
+    let see_through = alpha_mode.see_through() || at("transmission", 0.0) > 0.0;
+    let (casts, colored) = match word("shadow", "auto") {
         // Glass lets light through: `auto` also writes nothing for a transmissive part, which
         // the lobes below read (#446).
-        Some("auto") => !alpha_mode.see_through() && at("transmission", 0.0) <= 0.0,
-        Some("cast") => alpha_mode != AlphaMode::Add,
-        Some("none") => false,
+        Some("auto") => (!see_through, false),
+        Some("cast") => (alpha_mode != AlphaMode::Add, false),
+        Some("none") => (false, false),
         // A see-through part's transmittance in the shadow maps lands with colored shadows
         // (#448); refused rather than drawn as another mode.
+        Some("colored") => (
+            !see_through,
+            alpha_mode == AlphaMode::Blend || at("transmission", 0.0) > 0.0,
+        ),
         _ => return Err(bad("out_of_range", "shadow")),
     };
     let catch = match word("catch", "none") {
@@ -765,6 +777,7 @@ pub fn material<'a>(
         ink,
         // A catcher only receives: it writes nothing into the shadow maps.
         casts: casts && catch.is_none(),
+        colored: colored && catch.is_none(),
         catch,
         unlit: flag("unlit"),
         double_sided: flag("double_sided"),
@@ -974,6 +987,7 @@ pub fn light(
         fill: params.get("fill").and_then(Value::as_bool).unwrap_or(false),
         auto_range: kind != LightKind::Sun && num(params.get("range")).is_none(),
         emission: None,
+        function: None,
     })
 }
 
@@ -1297,6 +1311,7 @@ mod tests {
         crate::scene::evaluate(&doc, 0, &look, &mut crate::scene::Labels::new())
             .expect("evaluates")
             .camera
+            .clone()
     }
 
     #[test]

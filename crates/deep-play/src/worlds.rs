@@ -290,8 +290,17 @@ pub fn inline(
             .as_array()
             .map_or(&[][..], Vec::as_slice);
         lists.insert(format!("{id}.occurrences"), Value::Array(timed(rows, w)));
-        output_channels(id, w, &reply, &poses, &frames, whole, host.planted, &mut channels)
-            .map_err(|e| refused(id, e))?;
+        output_channels(
+            id,
+            w,
+            &reply,
+            &poses,
+            &frames,
+            whole,
+            host.planted,
+            &mut channels,
+        )
+        .map_err(|e| refused(id, e))?;
         arrays.extend(readings(form, id, w, &reply["bodies"]).map_err(|e| refused(id, e))?);
         arrays.extend(written::arrays(id, w, form, &reply, &poses));
         sampled.extend(deep_canvas_physics::plot::sampled(id, w, form, &reply));

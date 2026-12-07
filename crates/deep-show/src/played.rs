@@ -107,6 +107,16 @@ pub(crate) struct ShownBefore {
     series: deep_canvas_physics::plot::Drawn,
 }
 
+fn frame_loads(form: &Value) -> bool {
+    let items = form.get("items").and_then(Value::as_object);
+    let prompts = (items.into_iter().flatten())
+        .any(|(_, i)| deep_canvas_input::actions::prompt_of(i).is_some());
+    prompts
+        || form.get("variants").is_some()
+        || deep_canvas_physics::written::writes(form)
+        || !deep_canvas_scene3d::logic_mesh::skins(form).is_empty()
+}
+
 fn series_drawn<'s>(
     planted: deep_canvas_physics::Planted,
     shown: &'s mut BTreeMap<String, ShownBefore>,
@@ -209,8 +219,27 @@ impl Hub<'_> {
         self.forms.get(doc).map(|f| self.played(doc, f))
     }
 
+    pub(crate) fn put_form(&mut self, doc: &str, form: Value) -> Option<Value> {
+        self.loads.remove(doc);
+        self.forms.insert(doc.to_string(), form)
+    }
+
     /// Before a frame of `doc` at `t`: the session holds what that frame draws.
     pub(crate) fn load_frame(&mut self, doc: &str, t: i64) {
+        let Some(stored) = self.forms.get(doc) else {
+            return;
+        };
+        let loads = match self.loads.get(doc) {
+            Some(loads) => *loads,
+            None => {
+                let loads = frame_loads(stored);
+                self.loads.insert(doc.to_string(), loads);
+                loads
+            }
+        };
+        if !loads {
+            return;
+        }
         let Some(form) = self.played_form(doc) else {
             return;
         };

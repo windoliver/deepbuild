@@ -652,19 +652,63 @@ impl Program {
             };
             inputs.push(input.clone());
         }
-        let core = Core {
+        Ok(Core {
             expr: Arc::new(expr),
             inputs,
             fallback: driver.fallback,
-        };
-        if let Some((lo, hi)) = driver.range {
-            let b = self.core_bound(&core);
+        })
+    }
+
+    pub(super) fn compile_drivers(
+        &mut self,
+        doc: &Map<String, Value>,
+        items_json: &Map<String, Value>,
+        motion: &Motion,
+    ) -> Result<(), Refused> {
+        for driver in &motion.drivers {
+            let path = format!("drivers/{}", driver.id);
+            let mut vars = Vec::new();
+            for (name, target) in &driver.vars {
+                let var = match self.world_read(&target.owner, &target.field) {
+                    Some(world) => Var::World(world.0, world.1),
+                    None => Var::Slot(self.slot(items_json, &target.owner, target, 1)),
+                };
+                vars.push((name.as_str(), var));
+            }
+            let slot = self.slot(items_json, &driver.target.owner, &driver.target, 1);
+            self.mark_written(slot);
+            let read_by_a_driver = motion.drivers.iter().any(|other| {
+                other.id != driver.id && other.vars.iter().any(|(_, t)| *t == driver.target)
+            });
+            let needs_interval_form = !driver.inputs.is_empty()
+                || driver.range.is_some()
+                || driver.fallback.is_some()
+                || read_by_a_driver;
+            let ops = match compile_ops(&driver.expr, &vars).filter(|_| !needs_interval_form) {
+                Some(ops) => ops,
+                None => {
+                    let core = self.core_driver(doc, driver, &vars, &path)?;
+                    self.cores.push(core);
+                    vec![Op::Core(self.cores.len() - 1)]
+                }
+            };
+            self.drivers.push((slot, ops));
+        }
+        Ok(())
+    }
+
+    pub(super) fn refuse_drivers_out_of_range(&self) -> Result<(), Refused> {
+        for (driver, (_, ops)) in self.motion.drivers.iter().zip(&self.drivers) {
+            let (Some((lo, hi)), [Op::Core(c)]) = (driver.range, ops.as_slice()) else {
+                continue;
+            };
+            let b = self.core_bound(&self.cores[*c]);
             if !(b.lo >= lo && b.hi <= hi) {
                 return Err(Refused {
                     code: "out_of_range",
                     path: format!(
-                        "{path}: its bound [{}, {}] leaves the range [{lo}, {hi}]",
-                        b.lo, b.hi
+                        "drivers/{}: its bound [{}, {}] leaves the range [{lo}, {hi}]",
+                        driver.id, b.lo, b.hi
                     ),
                     detail: Some(Box::new(
                         json!({"driver": driver.id, "bound": [b.lo, b.hi]}),
@@ -672,7 +716,7 @@ impl Program {
                 });
             }
         }
-        Ok(core)
+        Ok(())
     }
 
     /// A core driver's value over the slots at `doc_t`.
@@ -1015,6 +1059,10 @@ impl Program {
 
     /// A core driver's bound with time over `time`.
     pub(super) fn core_bound_in(&self, core: &Core, time: Iv) -> Iv {
+        self.core_bound_seen(core, time, &mut Vec::new())
+    }
+
+    fn core_bound_seen(&self, core: &Core, time: Iv, seen: &mut Vec<usize>) -> Iv {
         let span = self.motion.transport.span.map_or(f64::INFINITY, |s| {
             s as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64
         });
@@ -1030,13 +1078,13 @@ impl Program {
                     default,
                     range,
                 } => self.control_in((entries, ramps), *default, *range, time, span),
-                CoreInput::Slot(s) => self.slot_bound(*s),
+                CoreInput::Slot(s) => self.slot_bound(*s, seen),
                 CoreInput::World(..) | CoreInput::Rate(_) => Iv::ENTIRE,
                 CoreInput::Remap(..) => Iv::new(0.0, 1.0),
                 CoreInput::Occurrence(read) => read.bound(span),
                 CoreInput::Array(read) => read.bound(),
                 CoreInput::Lag(inner, dt) => match &**inner {
-                    CoreInput::Slot(s) => self.slot_bound(*s),
+                    CoreInput::Slot(s) => self.slot_bound(*s, seen),
                     CoreInput::Control {
                         entries,
                         ramps,
@@ -1106,17 +1154,23 @@ impl Program {
         reached.fold(stepped, |b, r| b.hull(held(r.3)))
     }
 
-    /// The bound of what slot `s` holds: its base value when nothing writes it, a channel's
-    /// bound when one channel writes it, otherwise unbounded.
-    pub(super) fn slot_bound(&self, s: usize) -> Iv {
+    /// The bound of what slot `s` holds: its base value when nothing writes it, a channel's or a
+    /// core driver's (over the span) when one alone writes it, otherwise unbounded.
+    fn slot_bound(&self, s: usize, seen: &mut Vec<usize>) -> Iv {
         let by: Vec<usize> = (0..self.channels.len())
             .filter(|&c| {
                 let (slot, width) = self.channels[c];
                 (slot..slot + width).contains(&s)
             })
             .collect();
-        // Any write but the channels' (a placement's clip, a follow, a driver, a constraint)
-        // leaves the slot unbounded here.
+        let driven: Vec<&[Op]> = self
+            .drivers
+            .iter()
+            .filter(|(slot, _)| *slot == s)
+            .map(|(_, ops)| ops.as_slice())
+            .collect();
+        // Any write but the channels' and a lone core driver's (a placement's clip, a follow, a
+        // constraint) leaves the slot unbounded here.
         let others = self.follows.contains(&s)
             || self.staggered.iter().any(|x| x.slot == s)
             || self
@@ -1124,12 +1178,24 @@ impl Program {
                 .iter()
                 .flatten()
                 .any(|w| (w.slot..w.slot + w.width).contains(&s))
-            || self.drivers.iter().any(|(slot, _)| *slot == s)
             || self
                 .limits
                 .iter()
                 .any(|(first, _)| (*first..first + 3).contains(&s))
             || (0..self.constraints.len()).any(|k| self.constraint_slots(k).1.contains(&s));
+        if let ([], [[Op::Core(c)]], false) = (by.as_slice(), driven.as_slice(), others) {
+            if seen.contains(&s) {
+                return Iv::ENTIRE;
+            }
+            let span = self.motion.transport.span.map_or(f64::INFINITY, |t| {
+                t as f64 / deep_canvas::grammar::FLICKS_PER_SECOND as f64
+            });
+            seen.push(s);
+            let b = self.core_bound_seen(&self.cores[*c], Iv::new(0.0, span), seen);
+            seen.pop();
+            return b;
+        }
+        let others = others || !driven.is_empty();
         match by.as_slice() {
             [] if !self.writes(s..s + 1) => Iv::point(self.base[s]),
             [c] if !others => channel_bound(&self.motion.channels[*c])
@@ -1245,10 +1311,16 @@ impl Program {
                 out
             }
         };
+        if self.options.planted == Planted::ConstraintBuildsVectorPerFrame {
+            std::hint::black_box(vec![k]);
+        }
         let w = spec.influence;
-        let (_, writes) = self.constraint_slots(k);
-        let after = [solved.pos, solved.rot, solved.scale].concat();
-        for s in writes
+        let mut after = [0.0; TRANSFORM];
+        after[..3].copy_from_slice(&solved.pos);
+        after[3..6].copy_from_slice(&solved.rot);
+        after[6..].copy_from_slice(&solved.scale);
+        for s in c
+            .writes
             .iter()
             .filter(|s| (own_at..own_at + TRANSFORM).contains(s))
         {

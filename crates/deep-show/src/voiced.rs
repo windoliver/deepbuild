@@ -16,6 +16,7 @@ use deep_net::{Defect, Planted, Stepper};
 use serde_json::{json, Map, Value};
 
 use crate::hub::Hub;
+use crate::net::outside::PortOut;
 
 /// One audio block.
 const BLOCK: i64 = 128;
@@ -324,6 +325,7 @@ pub struct Voiced<S> {
     pub inner: S,
     media: Option<Media>,
     planted: Planted,
+    pub ports: Vec<PortOut>,
 }
 
 impl<S> Voiced<S> {
@@ -335,7 +337,12 @@ impl<S> Voiced<S> {
             inner,
             media,
             planted,
+            ports: Vec::new(),
         }
+    }
+
+    pub fn with_ports(self, ports: Vec<PortOut>) -> Voiced<S> {
+        Voiced { ports, ..self }
     }
 
     /// Every voice it started, in start order: `{spawn, step, kind, a, b, start, faded}`.
@@ -364,13 +371,23 @@ impl<S> Voiced<S> {
 
 impl<S: Stepper> Stepper for Voiced<S> {
     fn enter(&mut self, entry: &Value) -> Result<(), Value> {
-        self.inner.enter(entry)
+        self.inner.enter(entry)?;
+        for p in &mut self.ports {
+            p.entered(entry);
+        }
+        Ok(())
     }
 
     fn run(&mut self, step: i64, until: i64) -> Result<(), Value> {
         let ran = self.inner.run(step, until);
         if let Some(m) = self.media.as_mut() {
             m.ran(step, until, &self.inner.occurrences());
+        }
+        if self.ports.iter().any(PortOut::early) {
+            let rows = self.inner.occurrences();
+            for p in &mut self.ports {
+                p.ran(step, &rows);
+            }
         }
         ran
     }
@@ -396,6 +413,7 @@ impl<S: Stepper> Stepper for Voiced<S> {
             inner: self.inner.again()?,
             media: None,
             planted: self.planted,
+            ports: Vec::new(),
         })
     }
 
@@ -416,6 +434,9 @@ impl<S: Stepper> Stepper for Voiced<S> {
 
     fn back(&mut self, step: i64, t: i64) -> Result<(), Value> {
         self.inner.back(step, t)?;
+        for p in &mut self.ports {
+            p.back(t);
+        }
         if let Some(m) = self.media.as_mut() {
             m.back(step, self.planted == Planted::MediaRestoresCheckpoint);
         }
@@ -483,6 +504,12 @@ impl<S: Stepper> Stepper for Voiced<S> {
 
     fn confirmed(&mut self, upto: i64) {
         self.inner.confirmed(upto);
+        if self.ports.iter().any(|p| p.owes(upto)) {
+            let rows = self.inner.occurrences();
+            for p in &mut self.ports {
+                p.confirmed(upto, &rows);
+            }
+        }
     }
 
     fn drawn(&self) -> Option<Value> {

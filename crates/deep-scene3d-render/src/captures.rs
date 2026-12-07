@@ -11,8 +11,11 @@ use deep_gpu::device::Device;
 
 use crate::{env, Renderer, OUTPUT_PASS};
 
+type Faces = Vec<(Vec<[f32; 3]>, [u32; 2])>;
+
 pub const MOST: usize = 8;
 pub const PASS: &str = "scene3d probe capture";
+pub const TIMED: &str = "scene3d.probe_capture";
 const PARALLAX_ON: &str = "const PROBE_PARALLAX: bool = true;";
 const POINTS: &str = include_str!("probe_points.wgsl");
 
@@ -80,6 +83,7 @@ struct Capturer {
     kept: BTreeMap<(String, usize), Kept>,
     packed: Vec<((String, usize), u64)>,
     points: Option<wgpu::ComputePipeline>,
+    timer: Option<crate::module::Profiler>,
 }
 
 pub struct Reflections {
@@ -300,11 +304,13 @@ impl Capturer {
             kept: BTreeMap::new(),
             packed: Vec::new(),
             points: None,
+            timer: None,
         }
     }
 }
 
 impl Renderer {
+    #[allow(clippy::too_many_arguments)]
     fn capture_faces(
         &mut self,
         c: &mut Capturer,
@@ -314,7 +320,7 @@ impl Renderer {
         r: &Reflection,
         drawn: &BTreeSet<String>,
         look: &Look3,
-    ) -> Option<Vec<(Vec<[f32; 3]>, [u32; 2])>> {
+    ) -> Option<Faces> {
         let mut faces = Vec::with_capacity(6);
         for f in 0..6 {
             let face = probe::face(scene, p, r, drawn, f);
@@ -344,6 +350,7 @@ impl Renderer {
         Some(faces)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn capture(
         &mut self,
         c: &mut Capturer,
@@ -355,7 +362,23 @@ impl Renderer {
         (key, side): (u64, u32),
     ) -> Option<Kept> {
         let r = p.reflection.as_ref()?;
-        let faces = self.capture_faces(c, device, scene, p, r, drawn, look)?;
+        if self.profiler.is_some() && c.timer.is_none() {
+            c.timer = wgpu_profiler::GpuProfiler::new(&device.device, Default::default())
+                .ok()
+                .map(|t| std::sync::Arc::new(std::sync::Mutex::new(t)));
+        }
+        c.view.profiler = self.profiler.as_ref().and(c.timer.clone());
+        let faces = self.capture_faces(c, device, scene, p, r, drawn, look);
+        if let Some(ms) = c
+            .view
+            .profiler
+            .take()
+            .and_then(|t| crate::module::busy_ms(device, &t, PASS))
+        {
+            let key = format!("{TIMED}.{}", p.id);
+            *self.counts.apart_ms.entry(key).or_insert(0.0) += ms;
+        }
+        let faces = faces?;
         let source = env::Equirect::from_fn([2 * side, side], |d| sample(&faces, d));
         let cube = c
             .prefilter
@@ -559,6 +582,12 @@ impl Renderer {
         }
         device.queue.submit([encoder.finish()]);
         self.reflections.view = array_view(&array);
+    }
+
+    pub fn rest(&mut self) {
+        for row in &mut self.reflections.rows {
+            row.captured = false;
+        }
     }
 
     pub fn reflection_rows(&self) -> &[Row] {

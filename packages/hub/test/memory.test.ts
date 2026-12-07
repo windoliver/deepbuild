@@ -1,7 +1,7 @@
 // Who said a direction was rejected (#111): only your own prompt or message, never words an agent can put in an option or a page.
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { captureRejected, dropKept, reaches, rejectedDirections, revives } from '../src/memory.js';
@@ -70,7 +70,9 @@ describe('rejected directions', () => {
       const file = join(root, 'rules.json');
       writeFileSync(file, JSON.stringify({ v: 1, entries: {} }));
       await hook('SessionStart', { source: 'startup' });
-      await hook('UserPromptSubmit', { prompt: 'Not that. rejected: `kafka`.', prompt_id: 'p1' });
+      const prompt = 'Not that. rejected: `kafka`.';
+      appendFileSync(transcript, `${JSON.stringify({ type: 'user', promptId: 'p1', sessionId: SESSION, message: { role: 'user', content: prompt }, origin: { kind: 'human' }, turnOrigin: 'human' })}\n`);
+      await hook('UserPromptSubmit', { prompt, prompt_id: 'p1' });
       const words = () => (existsSync(file) ? Object.values((JSON.parse(readFileSync(file, 'utf8')) as { entries?: Record<string, { match: string }> }).entries ?? {}).map((e) => e.match) : []);
       for (const until = Date.now() + 10_000; Date.now() < until && !words().includes('word:kafka'); await new Promise((r) => setTimeout(r, 50)));
       expect(words()).toContain('word:kafka');

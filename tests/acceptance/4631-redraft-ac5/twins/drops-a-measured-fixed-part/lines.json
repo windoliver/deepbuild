@@ -1,0 +1,8 @@
+{
+  "crates/deep-canvas/costs.json": [
+    {
+      "find": ["    \"scene3d.geometry\": {", "      \"ns_per_pass\": 116281,"],
+      "wrong": ["    \"scene3d.geometry\": {"]
+    }
+  ]
+}
