@@ -12,8 +12,9 @@
 //! the scenario's `capture_ms` is captured under `out`: the window as the compositor received it, and each slot's own
 //! bytes. `DEEP_CANVAS_PLANT=reads_every_frame_back` selects a view that reads every frame it draws back.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -22,6 +23,81 @@ use crate::show::Presented;
 
 /// The planted decode, ms.
 static DECODE_MS: AtomicU64 = AtomicU64::new(0);
+
+static ON_ASK: AtomicBool = AtomicBool::new(false);
+
+thread_local! {
+    static WINDOW_DRAWS: RefCell<Vec<(Instant, Vec<Value>)>> = const { RefCell::new(Vec::new()) };
+}
+
+#[cfg(target_os = "macos")]
+struct NewFrames {
+    out: PathBuf,
+    shown: Option<u64>,
+    reading: Option<usize>,
+    files: Vec<Value>,
+}
+
+#[cfg(target_os = "macos")]
+impl NewFrames {
+    fn take_read(&mut self, drawing: usize) {
+        use crate::gpu_view::take_frame;
+        let Some(k) = self.reading else {
+            take_frame();
+            return;
+        };
+        match take_frame() {
+            Some(image) => {
+                let file = self.out.join(format!("window-{k}.png"));
+                if image.save(&file).is_ok() {
+                    let file = file.display().to_string();
+                    self.files
+                        .push(serde_json::json!({"frame": k, "file": file}));
+                }
+                self.reading = None;
+            }
+            None => self.reading = Some(drawing),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    static NEW_FRAMES: RefCell<Option<NewFrames>> = const { RefCell::new(None) };
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn drew_window() {
+    if ON_ASK.load(Ordering::Relaxed) {
+        let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
+            draws.push((Instant::now(), Vec::new()));
+            draws.len() - 1
+        });
+        NEW_FRAMES.with_borrow_mut(|n| n.as_mut().map(|n| n.take_read(k)));
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn painted_slot(layer: &str, view: &crate::scene_view::SceneView) {
+    let Some(frame) = view.latched.filter(|_| ON_ASK.load(Ordering::Relaxed)) else {
+        return;
+    };
+    let path = crate::scene_view::PATH.name();
+    let slot = serde_json::json!({"layer": layer, "frame_seq": frame, "path": path,
+                                  "t": view.time_of(frame), "view_t": view.latched_at});
+    let k = WINDOW_DRAWS.with_borrow_mut(|draws| {
+        draws.last_mut().map(|(_, slots)| slots.push(slot));
+        draws.len().saturating_sub(1)
+    });
+    NEW_FRAMES.with_borrow_mut(|n| {
+        let Some(n) = n.as_mut().filter(|n| n.shown != Some(frame)) else {
+            return;
+        };
+        n.shown = Some(frame);
+        n.reading = Some(k);
+        deep_shell::ui::layer_colorspace::read_next_frame();
+    });
+}
 
 /// Whether `DEEP_CANVAS_PLANT` selects the merge base's decode on the UI thread.
 pub(crate) fn in_place() -> bool {
@@ -37,6 +113,17 @@ pub(crate) fn reads_back() -> bool {
 #[cfg(target_os = "macos")]
 fn planted(name: &str) -> bool {
     std::env::var("DEEP_CANVAS_PLANT").is_ok_and(|p| p == name)
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn view_plant() -> Option<&'static str> {
+    let plant = std::env::var("DEEP_CANVAS_PLANT").ok()?;
+    let plants = [
+        "arms_every_refresh",
+        "sleeps_past_valid_until",
+        "waits_for_its_timer",
+    ];
+    plants.into_iter().find(|p| *p == plant)
 }
 
 #[cfg(target_os = "macos")]
@@ -139,6 +226,8 @@ pub struct Scenario {
     out: PathBuf,
     replies: Vec<(f64, Value)>,
     follow: bool,
+    on_ask: bool,
+    resizes: Vec<(f64, [f32; 2])>,
 }
 
 impl Scenario {
@@ -179,6 +268,18 @@ impl Scenario {
                 .collect::<Option<Vec<_>>>()
                 .ok_or("each reply is {at_ms, reply}")?,
             follow: v["follow"].as_bool().unwrap_or(false),
+            on_ask: match v["draws"].as_str() {
+                None | Some("every_vsync") => false,
+                Some("on_ask") => true,
+                Some(_) => return Err("draws is on_ask or every_vsync".into()),
+            },
+            resizes: (v["resizes"].as_array().into_iter().flatten())
+                .map(|r| {
+                    let side = |i: usize| Some(r["window"].get(i)?.as_f64()? as f32);
+                    Some((r["at_ms"].as_f64()?, [side(0)?, side(1)?]))
+                })
+                .collect::<Option<Vec<_>>>()
+                .ok_or("each resize is {at_ms, window: [w, h]}")?,
         })
     }
 }
@@ -193,8 +294,8 @@ mod live {
     use std::sync::atomic::Ordering;
     use std::time::Instant;
 
-    use gpui_apple::metal_renderer::layer_colorspace;
-    use gpui_kit::*;
+    use deep_shell::ui::layer_colorspace;
+    use deep_shell::ui::*;
     use objc2::msg_send;
     use objc2_app_kit::{NSView, NSWindowOcclusionState};
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -266,6 +367,10 @@ mod live {
             show: false,
             ..Default::default()
         };
+        let options = WindowOptions {
+            inactive_frame_interval: options.inactive_frame_interval.filter(|_| !scenario.on_ask),
+            ..options
+        };
         let Scenario {
             evidence,
             revisions,
@@ -275,6 +380,8 @@ mod live {
             read_every_ms,
             replies,
             follow,
+            on_ask,
+            resizes,
             ..
         } = scenario;
         open_window(options, cx, move |window, cx| {
@@ -304,6 +411,14 @@ mod live {
                 read_next: 0.0,
                 readings: Vec::new(),
             };
+            if on_ask {
+                let (shown, revisions) = (panel.clone(), run.revisions.into_iter().collect());
+                let out = run.out;
+                visible(window, 0, move |window, cx| {
+                    asked(window, cx, shown, revisions, resizes, run_ms, out)
+                });
+                return panel;
+            }
             visible(window, 0, move |window, cx| {
                 let mut run = Run {
                     start: Instant::now(),
@@ -317,6 +432,85 @@ mod live {
             panel
         })
         .expect("open the window");
+    }
+
+    enum Step {
+        Hand(Presented),
+        Resize([f32; 2]),
+        End,
+    }
+
+    fn asked(
+        window: &mut Window,
+        cx: &mut App,
+        panel: Entity<CanvasPanel>,
+        revisions: Vec<(f64, Presented)>,
+        resizes: Vec<(f64, [f32; 2])>,
+        run_ms: f64,
+        out: PathBuf,
+    ) {
+        super::ON_ASK.store(true, Ordering::Relaxed);
+        super::WINDOW_DRAWS.with_borrow_mut(Vec::clear);
+        if !out.as_os_str().is_empty() {
+            let files = Vec::new();
+            let new_frames = super::NewFrames {
+                out,
+                shown: None,
+                reading: None,
+                files,
+            };
+            super::NEW_FRAMES.set(Some(new_frames));
+            layer_colorspace::read_next_frame();
+        }
+        let start = Instant::now();
+        let mut steps: Vec<(f64, Step)> = (revisions.into_iter())
+            .map(|(at, p)| (at, Step::Hand(p)))
+            .chain(resizes.into_iter().map(|(at, w)| (at, Step::Resize(w))))
+            .chain([(run_ms, Step::End)])
+            .collect();
+        steps.sort_by(|a, b| a.0.total_cmp(&b.0));
+        window
+            .spawn(cx, async move |cx| {
+                let ms = |at: Instant| at.saturating_duration_since(start).as_secs_f64() * 1e3;
+                let (mut handed, mut resized) = (Vec::new(), Vec::new());
+                for (at, step) in steps {
+                    let due = start + std::time::Duration::from_secs_f64(at / 1e3);
+                    let wait = due.saturating_duration_since(Instant::now());
+                    cx.background_executor().timer(wait).await;
+                    let now = ms(Instant::now());
+                    let _ = match step {
+                        Step::Hand(p) => cx.update(|_, cx| {
+                            handed.push(json!({"rev": p.rev, "at_ms": now}));
+                            panel.update(cx, |panel, cx| panel.present(p, cx));
+                            cx.refresh_windows();
+                        }),
+                        Step::Resize(w) => cx.update(|window, _| {
+                            resized.push(json!({"at_ms": now, "window": w}));
+                            window.resize(size(px(w[0]), px(w[1])));
+                        }),
+                        Step::End => cx.update(|window, cx| {
+                            let draws = super::WINDOW_DRAWS.with_borrow_mut(std::mem::take);
+                            let last = draws.len();
+                            let new_frames = super::NEW_FRAMES.take().map(|mut n| {
+                                n.take_read(last);
+                                n.files
+                            });
+                            let frames: Vec<Value> = (draws.into_iter().enumerate())
+                                .map(|(k, (at, slots))| json!({"frame": k, "at_ms": ms(at), "slots": slots}))
+                                .collect();
+                            let finished: Vec<Value> = (panel.read(cx).finished().into_iter())
+                                .map(|(layer, frame, at)| json!({"layer": layer, "frame_seq": frame, "done_ms": ms(at)}))
+                                .collect();
+                            let refresh = window.refresh_interval(cx).map(|r| r.as_nanos() as u64);
+                            println!("{}", json!({"canvas": 1485, "draws": "on_ask", "scale": window.scale_factor(),
+                                "refresh_ns": refresh, "frames": frames, "finished": finished,
+                                "handed": handed, "resized": resized, "captures": new_frames}));
+                            cx.quit();
+                        }),
+                    };
+                }
+            })
+            .detach();
     }
 
     fn window_view(window: &Window) -> &NSView {
@@ -396,7 +590,8 @@ mod live {
             let mut frame = json!({"frame": k - 1, "at_ms": at, "cpu_ms": now.1 - cpu, "pictures": painted,
                                    "held": held, "slots": slots, "readback_buffers": readbacks, "reasons": reasons});
             let window_file = run.out.join(format!("window-{}.png", k - 1));
-            let drawable = captured.then(layer_colorspace::take_frame).flatten();
+            let drawable = captured.then(crate::gpu_view::take_frame).flatten();
+            run.capturing = captured && drawable.is_none();
             if drawable.is_some_and(|image| image.save(&window_file).is_ok()) {
                 frame["capture"] = json!(window_file.display().to_string());
             }

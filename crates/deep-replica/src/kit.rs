@@ -137,7 +137,7 @@ pub fn session_rows(
 /// state already set, after one frame.
 fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree::Node, String> {
     use deep_app::views::{Layout, LINE, SIDEBAR};
-    use gpui_kit::test::TestWindowExt as _;
+    use deep_shell::ui::test::TestWindowExt as _;
 
     let mut cx = crate::headless_context();
     let runtime = deep_app::new_runtime()
@@ -162,7 +162,7 @@ fn view_tree(dir: &std::path::Path, panel: &str) -> Result<deep_app::panel_tree:
     let tree = cx
         .update_window(handle, |_, window, cx| {
             window.render_frame(cx);
-            let panel = crate::shell::script_panel(shell.read(cx).dock.read(cx), &name, cx)?;
+            let panel = crate::shell::script_panel(shell.read(cx).regions.read(cx), &name, cx)?;
             Some(crate::shell::script_tree(panel.read(cx).view().read(cx)))
         })
         .ok()
@@ -449,8 +449,8 @@ fn imports(source: &str) -> Vec<String> {
 /// Runs the panel headless in an unclipped slot: what it did that no panel may, if anything. `reading` is given what
 /// the kit's current revision would refuse in a panel held to an earlier one.
 fn watch(dir: &std::path::Path, reading: &mut Option<String>) -> Result<Option<String>, String> {
-    use gpui_kit::test::TestWindowExt as _;
-    use gpui_kit::{prelude::FluentBuilder as _, *};
+    use deep_shell::ui::test::TestWindowExt as _;
+    use deep_shell::ui::{prelude::FluentBuilder as _, *};
 
     struct Probe(Option<AnyView>);
     impl Render for Probe {
@@ -537,6 +537,7 @@ fn watch(dir: &std::path::Path, reading: &mut Option<String>) -> Result<Option<S
     let blank = cx
         .capture_screenshot(without)
         .map_err(|error| error.to_string())?;
+    let (shot, blank) = (crate::picture(shot), crate::picture(blank));
     let scale = crate::SCALE;
     let (w, h) = ((SLOT.0 * scale) as u32 + 2, (SLOT.1 * scale) as u32 + 2);
     let outside = shot
@@ -587,13 +588,13 @@ pub struct TerminalColors {
     pub dark: bool,
 }
 
-impl gpui_kit::Render for TerminalColors {
+impl deep_shell::ui::Render for TerminalColors {
     fn render(
         &mut self,
-        _: &mut gpui_kit::Window,
-        _: &mut gpui_kit::Context<Self>,
-    ) -> impl gpui_kit::IntoElement {
-        use gpui_kit::{div, InteractiveElement as _, ParentElement as _, Styled as _};
+        _: &mut deep_shell::ui::Window,
+        _: &mut deep_shell::ui::Context<Self>,
+    ) -> impl deep_shell::ui::IntoElement {
+        use deep_shell::ui::{div, InteractiveElement as _, ParentElement as _, Styled as _};
         div()
             .id("terminal-colors")
             .size_full()
@@ -606,13 +607,13 @@ pub struct ConnectPrompt {
     pub open: bool,
 }
 
-impl gpui_kit::Render for ConnectPrompt {
+impl deep_shell::ui::Render for ConnectPrompt {
     fn render(
         &mut self,
-        window: &mut gpui_kit::Window,
-        _: &mut gpui_kit::Context<Self>,
-    ) -> impl gpui_kit::IntoElement {
-        use gpui_kit::{div, InteractiveElement as _, ParentElement as _, Styled as _};
+        window: &mut deep_shell::ui::Window,
+        _: &mut deep_shell::ui::Context<Self>,
+    ) -> impl deep_shell::ui::IntoElement {
+        use deep_shell::ui::{div, InteractiveElement as _, ParentElement as _, Styled as _};
         let chrome = deep_app::chrome::of(window);
         div()
             .id("connect-prompt")

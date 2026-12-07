@@ -26,6 +26,7 @@ impl Renderer {
             (&inv, scene.camera.eye),
             self.planted.atmosphere_tables_every_frame,
             self.profiler.is_some(),
+            self.froxel_region.map(|r| r.0),
         );
         if let Some(ms) = self.env.air.ms {
             self.counts.apart_ms.insert(crate::air::TIMED.into(), ms);
@@ -63,8 +64,7 @@ impl Renderer {
                     );
                     rebuilt = true;
                     built = true;
-                } else if self.env.cube.as_ref().map(|c| c.key) != Some(key)
-                    || (partial && behind)
+                } else if self.env.cube.as_ref().map(|c| c.key) != Some(key) || (partial && behind)
                 {
                     let source = match (&e.from, &sky.atmosphere, video) {
                         (deep_canvas_scene3d::sky::Source::Sky, Some(a), None) => {
@@ -239,6 +239,23 @@ impl Renderer {
                 u.sun = v4([-l.dir[0], -l.dir[1], -l.dir[2]], radius.cos());
                 u.sun_color = v4(l.color.map(|c| c * l.intensity / omega), 0.0);
             }
+        }
+        if let (Some((_, cols)), Some(g)) = (
+            self.froxel_region,
+            scene.sky.as_ref().and_then(|s| s.froxels),
+        ) {
+            u.froxel = [
+                g.cells[0] as f32,
+                g.cells[1] as f32,
+                g.slices as f32,
+                g.range as f32,
+            ];
+            u.froxel_at = [
+                cols as f32,
+                air::ATLAS[1] as f32,
+                self.planted.volumes.lookup(),
+                1.0,
+            ];
         }
         if let Some(under) = water::under(scene, self.planted.water) {
             [u.eye, u.under, u.under_color] = under;

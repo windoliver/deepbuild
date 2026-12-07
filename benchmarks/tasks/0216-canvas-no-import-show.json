@@ -8,5 +8,5 @@
   "margin": 0.5,
   "limits": {},
   "initialReason": "Issue #515 first measurement (#515.d4d3609f): a document with no import gains no work against the merge base. One process shows a board of 5,000 rects and no import through `deep-show run`, where the show now reads every item for an atlas asset the evidence store must hold; p50 includes Node's and the binary's start. p50 and peak memory get a 50% margin against the merge base once main has this task.",
-  "criteria": ["#515.d4d3609f"]
+  "criteria": ["#515.d4d3609f", "#2388.d4d3609f"]
 }

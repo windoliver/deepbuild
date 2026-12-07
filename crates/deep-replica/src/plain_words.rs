@@ -34,7 +34,7 @@ mod lane {
         shell::open_shell,
         snapshot::{from_observed, Node, Snapshot},
     };
-    use gpui_kit::{test::TestWindowExt as _, *};
+    use deep_shell::ui::{test::TestWindowExt as _, *};
     use serde_json::{json, Value};
 
     /// The surfaces that use only plain words.
@@ -312,7 +312,7 @@ mod lane {
                 pressed_button: None,
                 modifiers,
             }
-            .to_platform_input(),
+            .into(),
             MouseDownEvent {
                 button: MouseButton::Left,
                 position,
@@ -320,14 +320,14 @@ mod lane {
                 click_count: 1,
                 first_mouse: false,
             }
-            .to_platform_input(),
+            .into(),
             MouseUpEvent {
                 button: MouseButton::Left,
                 position,
                 modifiers,
                 click_count: 1,
             }
-            .to_platform_input(),
+            .into(),
         ] {
             cx.update_window(handle, |_, window, cx| {
                 window.dispatch_event(event, cx);

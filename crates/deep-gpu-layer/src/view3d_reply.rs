@@ -39,6 +39,7 @@ pub(crate) enum Notice {
     VelocityTopology(String),
     FragmentsCapped(u64),
     LightResponseRange(String, f64),
+    OffsetClamped(String, f64),
     LightsOverBudget(Vec<String>, Vec<String>),
     ClusterOverBudget(Vec<[u32; 3]>, Vec<String>),
 }
@@ -51,6 +52,9 @@ impl Notice {
             Notice::FragmentsCapped(n) => json!({"code": "fragments_capped", "fragments": n}),
             Notice::LightResponseRange(op, t) => {
                 json!({"code": "light_response.range", "op": op, "t": t})
+            }
+            Notice::OffsetClamped(op, t) => {
+                json!({"code": "operator.offset_clamped", "op": op, "t": t})
             }
             Notice::LightsOverBudget(lights, shadows) => {
                 json!({"code": "lights_over_budget", "lights": lights, "shadows": shadows})
@@ -126,6 +130,18 @@ impl Row {
         self.0.insert(key.into(), v.into());
     }
 
+    pub(crate) fn operator_notices(&mut self, c: &Counts, functions: Option<&Value>) {
+        for (op, t) in &c.light_response_range {
+            self.notice(Notice::LightResponseRange(op.clone(), *t));
+        }
+        for (op, t) in &c.offset_clamped {
+            self.notice(Notice::OffsetClamped(op.clone(), *t));
+        }
+        if let Some(rows) = functions {
+            self.put("light_functions", rows.clone());
+        }
+    }
+
     pub(crate) fn mapped(
         &mut self,
         memo: &RefCell<deep_canvas_scene3d::contributed::Memo>,
@@ -151,6 +167,33 @@ impl Row {
     ) -> Result<(), Value> {
         let asked = (args.probes, args.probe_points.as_deref());
         crate::probes::report(app, &mut self.0, asked, shown, scene)
+    }
+
+    pub(crate) fn volumes(&mut self, app: &App, args: &Args, noop: bool) -> Result<(), Value> {
+        if args.volumes {
+            let key = session3::volumes_key(app).unwrap_or_default();
+            let items: Map<String, Value> =
+                key.items.into_iter().map(|(k, v)| (k, json!(v))).collect();
+            let fog = if key.fog.is_empty() { "none" } else { key.fog };
+            self.put(
+                "volumes",
+                json!({"on": key.on, "fog": fog, "march": key.march, "items": items}),
+            );
+        }
+        if let Some(at) = &args.fog_points {
+            let read = if noop {
+                vec![[0.0, 0.0, 0.0, 1.0]; at.len()]
+            } else {
+                session3::fog_points(app, at.clone(), args.size)?
+            };
+            let points: Vec<Value> = at
+                .iter()
+                .zip(read)
+                .map(|(p, r)| json!({"at": p, "transmittance": [r[3], r[3], r[3]], "in_scatter": [r[0], r[1], r[2]]}))
+                .collect();
+            self.put("fog_points", points);
+        }
+        Ok(())
     }
 
     pub(crate) fn breakables(&mut self, drawn: &Map<String, Value>, t: i64) {
@@ -684,7 +727,37 @@ pub(crate) fn light_reports(
             .collect();
         frame.insert("shadows".into(), json!({"passes": passes, "maps": maps}));
     }
-    Ok(())
+    row.volumes(app, args, noop)
+}
+
+pub(crate) fn motion_targets(row: &mut Row, app: &mut App) {
+    let rows: Vec<Value> = session3::motion_targets(app)
+        .into_iter()
+        .map(|(target, size, device_bytes)| {
+            json!({"target": target, "size": size, "device_bytes": device_bytes})
+        })
+        .collect();
+    row.put("motion_targets", rows);
+}
+
+pub(crate) fn timed(
+    row: &mut Row,
+    drawn: &Drawn,
+    fx: &Mutex<Effects>,
+    fx_size: [u32; 2],
+    cpu_ms: f64,
+    op_declared: Option<(String, f64)>,
+) {
+    if let Some((gpu_ms, passes)) = &drawn.timing {
+        let effects_declared = lock(fx).declared_ms(fx_size);
+        row.timing(
+            (*gpu_ms, cpu_ms, passes),
+            &drawn.declared,
+            &effects_declared,
+            op_declared,
+        );
+        fill_lights(row, drawn);
+    }
 }
 
 pub(crate) fn fill_lights(row: &mut Row, drawn: &Drawn) {

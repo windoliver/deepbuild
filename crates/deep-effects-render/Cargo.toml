@@ -75,6 +75,14 @@ path = "../../tests/acceptance/3799/pixels.rs"
 name = "acceptance_3799_ledger_rows"
 path = "../../tests/acceptance/3799/ledger_rows.rs"
 
+[[test]]
+name = "acceptance_4924_overflow"
+path = "../../tests/acceptance/4924/overflow.rs"
+
+[[test]]
+name = "acceptance_4924_planted"
+path = "../../tests/acceptance/4924/planted.rs"
+
 [[example]]
 name = "acceptance_3799_base_pixels"
 path = "../../tests/acceptance/3799/base_pixels.rs"

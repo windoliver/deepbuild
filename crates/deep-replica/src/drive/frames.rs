@@ -8,7 +8,9 @@
 
 use std::collections::BTreeMap;
 
-use gpui_kit::{point, px, size, test::TestWindowExt as _, DisplayId, ElementId, WindowVisibility};
+use deep_shell::ui::{
+    point, px, size, test::TestWindowExt as _, DisplayId, ElementId, WindowVisibility,
+};
 use serde_json::{json, Value};
 
 use super::{fail, locate::Frame, Fail, Plant, Replica, FLICKS};
@@ -146,8 +148,8 @@ impl Replica {
 
     /// Forgets the frames GPUI drew and the entities it was told of since the last call: those no step counts.
     pub(super) fn drop_counts(&mut self) {
-        let _ = gpui_kit::frame_counts::take_frame_counts();
-        let _ = gpui_kit::frame_counts::take_notified();
+        let _ = deep_shell::ui::frame_counts::take_frame_counts();
+        let _ = deep_shell::ui::frame_counts::take_notified();
         let _ = deep_app::views::take_rows_built();
     }
 

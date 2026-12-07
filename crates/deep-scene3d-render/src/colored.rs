@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 
-use deep_canvas_scene3d::scene::Solid;
+use deep_canvas_scene3d::scene::{Scene, Solid};
 use deep_gpu::device::Device;
 
 use crate::{air, Job};
@@ -73,6 +73,27 @@ pub const BLEND: wgpu::BlendState = wgpu::BlendState {
         operation: wgpu::BlendOperation::Min,
     },
 };
+
+impl crate::Renderer {
+    pub(crate) fn colored_on(&mut self, device: &Device, scene: &Scene) -> bool {
+        let on = scene.sun.is_some()
+            && scene.cascaded()
+            && (scene.layers.iter().flat_map(|l| &l.solids)).any(colors);
+        if on
+            && self.colored.ensure_pipeline(
+                &device.device,
+                &self.scene_module,
+                &self.frame_layout,
+                &self.maps.layout,
+                self.planted.colored,
+            )
+        {
+            self.compiled += 1;
+            self.names.push(PASS);
+        }
+        on
+    }
+}
 
 pub fn colors(s: &Solid) -> bool {
     s.cast_shadow && s.material.as_ref().is_some_and(|m| m.colored)
@@ -226,6 +247,29 @@ impl Colored {
                 source.as_image_copy(),
                 target.as_image_copy(),
                 crate::extent(air::ATLAS),
+            );
+        }))
+    }
+
+    pub fn band_job(&self, from: &wgpu::Texture, rows: [u32; 2], width: u32) -> Option<Job> {
+        let target = self.texture.as_ref()?.0.clone();
+        let source = from.clone();
+        Some(Box::new(move |encoder: &mut wgpu::CommandEncoder| {
+            let origin = wgpu::Origin3d {
+                x: 0,
+                y: rows[0],
+                z: 0,
+            };
+            encoder.copy_texture_to_texture(
+                wgpu::TexelCopyTextureInfo {
+                    origin,
+                    ..source.as_image_copy()
+                },
+                wgpu::TexelCopyTextureInfo {
+                    origin,
+                    ..target.as_image_copy()
+                },
+                crate::extent([width, rows[1]]),
             );
         }))
     }

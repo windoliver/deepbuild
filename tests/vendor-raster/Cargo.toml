@@ -8,10 +8,10 @@ publish = false
 [workspace]
 
 [dependencies]
-resvg = { path = "../../vendor/resvg" }
 tiny-skia = { path = "../../vendor/tiny-skia" }
 nalgebra = { path = "../../vendor/nalgebra", features = ["convert-glam033"] }
 glam = "0.33"
+fontdb = { path = "../../vendor/fontdb", default-features = false, features = ["std"] }
 
 [patch.crates-io]
 tiny-skia = { path = "../../vendor/tiny-skia" }

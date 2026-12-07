@@ -24,7 +24,7 @@ const NAMED = [
   ['crates/deep-scene3d-render/src/renderer.rs', 'Renderer', ['meshes']],
   ['crates/deep-scene3d-render/src/maps.rs', 'Store', ['textures', 'groups']],
   ['crates/deep-scene3d-render/src/proxy.rs', null, ['PROXIES']],
-  ['vendor/gpui-pre-apple/src/metal_atlas.rs', 'MetalAtlasTextures', ['monochrome_textures', 'polychrome_textures']],
+  ['crates/deep-shell/src/ui/render.rs', 'Renderer', ['images']],
 ];
 
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

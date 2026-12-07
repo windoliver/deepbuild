@@ -1,10 +1,10 @@
 //! The GPU-layer adapter and its declared pass costs. Public entry remains the crate root.
 
 use crate::{
-    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock, read_texture,
-    texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS, GEOMETRY_PASS,
-    LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS, SHARPEN_PASS,
-    UPSCALE_PASS, WATER_PASS,
+    ao, clouds, colored, cull, dof, fill, hdr, history, inset, local, local_tone, lock,
+    read_texture, texture2d, After, Planted, Post, Renderer, CASCADE_PASS, CULL_PASS, FLARE_PASS,
+    GEOMETRY_PASS, LABEL_PASS, MIRROR_PASS, MSAA, OUTLINE_PASS, OUTPUT_PASS, SHADOW_PASS,
+    SHARPEN_PASS, UPSCALE_PASS, WATER_PASS,
 };
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
@@ -121,6 +121,7 @@ pub struct Counts {
     /// this frame, with the time it drew at, once per operator and time (#485:
     /// `light_response.range`).
     pub light_response_range: Vec<(String, f64)>,
+    pub offset_clamped: Vec<(String, f64)>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
     /// How many environment cubes the renderer has prefiltered (#422).
@@ -129,6 +130,7 @@ pub struct Counts {
     pub apart_ms: BTreeMap<String, f64>,
     pub environment: Option<(u64, bool, bool, Option<u64>)>,
     pub air: Option<[(u64, bool); 4]>,
+    pub volumes: crate::volumes::Key,
     pub air_sun: Option<(String, [f64; 3], [f64; 3])>,
     /// This frame's cascade split distances along the view axis, from the near plane to the
     /// last cascade's far end (#422).
@@ -612,6 +614,28 @@ impl Module3 {
                 keeps: Vec::new(),
                 resolution: Resolution::Half,
                 ns_per_px: 0.5,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::volumes::FROXEL_PASS.into(),
+                place: "shadows",
+                order: 4,
+                reads: Vec::new(),
+                writes: Vec::new(),
+                keeps: Vec::new(),
+                resolution: Resolution::Full,
+                ns_per_px: 0.2,
+                determinism: Determinism::SameMachine,
+            },
+            Pass {
+                name: crate::volumes::VOLUME_PASS.into(),
+                place: "geometry",
+                order: 4,
+                reads: vec!["depth"],
+                writes: vec!["linear"],
+                keeps: Vec::new(),
+                resolution: Resolution::Half,
+                ns_per_px: 0.6,
                 determinism: Determinism::SameMachine,
             },
             // #468: depth of field, after geometry and before bloom, only while a frame has one.

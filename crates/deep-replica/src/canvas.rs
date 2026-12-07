@@ -27,8 +27,8 @@ mod panel {
     use std::sync::mpsc;
 
     use deep_app::show::{CanvasPanel, Presentations};
-    use gpui_kit::test::TestWindowExt;
-    use gpui_kit::*;
+    use deep_shell::ui::test::TestWindowExt;
+    use deep_shell::ui::*;
     use serde_json::{json, Value};
 
     pub fn run() -> i32 {

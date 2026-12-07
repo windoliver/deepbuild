@@ -1,0 +1,43 @@
+#3516's suite at the base, 6c92aa7ec ("Merge pull request #4915 …"), December 6, 2026.
+
+Not run: this job builds no Rust and runs no suite that builds, on a machine other sessions share (its brief), and
+the worktree has no node_modules, so neither vitest nor the repo's tsc ran. The four .ts files were parsed and
+type-checked once with a typescript found outside the worktree, with no @types/node or vitest types: no diagnostic
+in the test files; in helpers.ts only those that the missing types cause (process, NodeJS, a narrowing that needs
+vitest's `never` from expect.fail).
+
+What each test meets at the base, read from the base's code:
+
+  $ cargo build --locked --release -p deep-app --bin deep-app --features canvas-fixture   # builds at the base
+  $ cargo build --locked --bin deep-show; cargo build --locked -p deep-hook --bin deep-hook # build at the base
+  $ deep hub run, deep show --doc … --document fixtures/<doc>.json --json                 # both at the base
+
+  - deep show and canvas.drawn: the hub checks each fixture and presents it, as for 3517/'s sliding box, whose
+    shapes these copy (a hold channel is `interp: hold`, which doc.rs reads). Not run; if one is refused, its test
+    fails at "deep show of <fixture> says presented", and the fixture is this job's to redraft.
+  - deep-app --canvas: Scenario::read ignores `draws` and `resizes`, so the fixture asks for a window frame every
+    vsync for run_ms (canvas_fixture.rs `next`: window.refresh() and on_next_frame), hands revisions over on
+    frames, and resizes nothing. The view draws the 3D layer into its slots (#2494, #3517).
+  - The report is {"canvas": 1485, "scale", "frames": [{frame, at_ms, cpu_ms, pictures, held,
+    slots: [{layer, frame_seq, path, t}], readback_buffers, reasons}], "handed": [{rev, frame}]}: no
+    `slots[].view_t`, no `finished`, no `refresh_ns`, no `handed[].at_ms`, no `resized`.
+
+So every test fails at the report's parse, before its own assertion, with the missing surface named:
+
+  ac1-ac2-hold.test.ts      4 tests   "deep-app --canvas with draws: on_ask[ and DEEP_CANVAS_PLANT=<plant>]:
+                                       frames[k].slots[0].view_t is a whole number at or above 0, got undefined"
+  ac3-moving-and-still.test.ts 3 tests  the same
+  ac4-at-once.test.ts       2 tests   the same
+
+(At k, the first window frame that paints the layer's slot. Were a slot's `t` null there, the message names
+`slots[0].t` instead.) The plants arms_every_refresh, sleeps_past_valid_until and waits_for_its_timer don't exist at
+the base; DEEP_CANVAS_PLANT with those values selects nothing there.
+
+Where the frame counts would land once the fixture surface exists, read from SceneView::paint at the base
+(`moving = playing && told.valid_until.is_some()` asks for a window frame every refresh while valid_until is some):
+
+  - AC1, the honest test on the base's view: about one window frame a refresh over the hold, ~110 at 60 Hz or ~220
+    at 120 Hz for a first frame near 0.1 s; it fails naming the count. arms_every_refresh plants the same rule.
+  - AC2 on the base's view: the frame at 2 s is asked at the first window frame past 2 s and shown on a later one.
+  - AC3 on the base's view: passes both halves (the criterion says "as on the merge base").
+  - AC4 on the base's view: passes (a frame under way and one not yet shown ask a window frame each refresh).

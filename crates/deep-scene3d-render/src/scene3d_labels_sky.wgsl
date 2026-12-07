@@ -76,6 +76,7 @@ struct TextOut {
     // Where the fragment is in the world, and whether the sky's fog applies to it (#1992).
     @location(5) world: vec3<f32>,
     @location(6) @interpolate(flat) fog: u32,
+    @location(7) @interpolate(flat) mask: u32,
 };
 
 // A glyph whose color the label pass draws after the upscale (#1174): here it writes only the
@@ -104,6 +105,7 @@ fn text_vs(
     out.page = (flags >> 3u) & 31u;
     out.later = flags & LATER;
     out.fog = flags & FOG;
+    out.mask = flags >> 10u;
     out.world = p.xyz;
     let c = frame.clip * vec4<f32>(p.xyz, 1.0);
     if c.w <= 0.0 {
@@ -154,14 +156,18 @@ fn text_fs(in: TextOut) -> Targets {
 @fragment
 fn image_fs(in: TextOut) -> Targets {
     let t = textureSample(mark_image, atlas_sampler, in.uv);
-    if t.a <= 0.002 {
+    if !band_keeps(vec2<u32>(in.pos.xy), in.pick, in.mask) {
         discard;
     }
-    var c = t.rgb;
+    let whole_quad_pick = in.page != 0u;
+    if t.a <= 0.002 && !whole_quad_pick {
+        discard;
+    }
+    var c = t.rgb * paint(in.color);
     if in.fog != 0u {
         c = fogged(c, in.world);
     }
-    return targets(vec4<f32>(c * t.a, t.a), select(0u, in.pick, t.a >= 0.5));
+    return targets(vec4<f32>(c * t.a, t.a), select(0u, in.pick, t.a >= 0.5 || whole_quad_pick));
 }
 
 // ---- the sky (#422): drawn first, behind everything, and what fog mixes toward
@@ -297,7 +303,12 @@ fn background(d: vec3<f32>) -> vec3<f32> {
 
 @fragment
 fn sky_fs(@builtin(position) pos: vec4<f32>) -> Targets {
-    return targets(vec4<f32>(drowned_far(view_ray(pos.xy)), 1.0), 0u);
+    var c = drowned_far(view_ray(pos.xy));
+    if froxels_on() {
+        let f = froxel_far(pos.xy);
+        c = c * f.a + f.rgb;
+    }
+    return targets(vec4<f32>(c, 1.0), 0u);
 }
 
 // ---- puffs (#422; Puff `puff@1`): soft cloud sprites, back to front after the solids

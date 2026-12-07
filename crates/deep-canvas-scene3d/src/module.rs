@@ -57,6 +57,8 @@ pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
+pub const FROXEL_PASS: &str = "scene3d.froxels";
+pub const VOLUME_PASS: &str = "scene3d.volumes";
 /// #971: the look's local tone map over the linear image, just before the output pass reads it.
 pub const LOCAL_TONE_PASS: &str = "scene3d.local_tone";
 /// #166: the water's parts, drawn after the geometry and the mirror's view.
@@ -512,6 +514,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         ("instance@1", "instance"),
         ("effect@1", "effect"),
         (crate::inset::KIND, "inset"),
+        (crate::volume::KIND, "volume"),
     ] {
         if let Some(spec) = crate::spec::of(kind) {
             r.kind(crate::spec::entry(&spec, "", name), &[], "");
@@ -534,6 +537,11 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                 ]);
             }
         }
+    }
+    if let Some(spec) = crate::spec::of(crate::bars::KIND) {
+        r.kind(crate::spec::entry(&spec, "mark", "bar"), &[], "");
+        crate::descriptions::describe(r, crate::bars::KIND);
+        r.refs(&[Decl::new("params/anchor", Holds::Item, names::INSTANCER)]);
     }
     if let Some(spec) = crate::spec::of(crate::logic_mesh::KIND) {
         r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
@@ -618,6 +626,8 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     r.pass(MIRROR_PASS, "geometry");
     r.pass(WATER_PASS, "geometry");
     r.pass(SHAFTS_PASS, "geometry");
+    r.pass(FROXEL_PASS, "shadows");
+    r.pass(VOLUME_PASS, "geometry");
     r.pass(DOF_PASS, "effects");
     r.pass(INSET_VIEW_PASS, "shadows");
     r.pass(INSET_UNLIT_PASS, "upscale");

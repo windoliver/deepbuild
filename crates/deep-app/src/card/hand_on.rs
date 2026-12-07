@@ -1,4 +1,4 @@
-use gpui_kit::{AppContext as _, Context};
+use deep_shell::ui::Context;
 use serde_json::{json, Value};
 
 use super::{why, Card};

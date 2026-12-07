@@ -1,7 +1,8 @@
 //! Wrong-program switches used only by the proof binary. Public entry remains the crate root.
 
 use crate::{
-    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, shafts, surface, water,
+    ao, captures, cull, dof, fill, flare, local, local_tone, mirror, motion, shafts, surface,
+    volumes, water,
 };
 
 /// The wrong programs, each reachable only through the binary's `--planted`.
@@ -16,6 +17,7 @@ pub struct Planted {
     pub keeps_mirror: bool,
     /// #2516: the main loop, uniform directions, or endpoints alone instead of visibility.
     pub ao: ao::Planted,
+    pub motion: motion::Planted,
     /// #431: the emission target is the color target's excess over 1, never the emitted radiance.
     pub emission_thresholds_color: bool,
     /// #458: the core velocity target leaves out an instancer's elements.
@@ -32,6 +34,8 @@ pub struct Planted {
     pub absolute_positions: bool,
     /// #431: a material operator's `sample_grad` takes implicit derivatives.
     pub sample_grad_implicit: bool,
+    pub cull_ignores_offset_max: bool,
+    pub ids_without_offset: bool,
     /// #431: the opaque scene's copy is taken after the see-through parts draw.
     pub backdrop_after_see_through: bool,
     /// The output pass encodes its result twice.
@@ -70,6 +74,7 @@ pub struct Planted {
     /// #166: the water's wrong program.
     pub water: water::Planted,
     pub shafts: shafts::Planted,
+    pub volumes: volumes::Planted,
     /// #421: opaque solids submitted in an order that turns over each frame, ties left to the
     /// depth test.
     pub ties_by_submission: bool,

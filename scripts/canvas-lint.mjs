@@ -462,9 +462,11 @@ function scanLibm(scope) {
     // A Cargo target may be rooted anywhere (`[lib] path = "target/evil.rs"`, `"../evil.rs"`) and
     // under any name (`"src/lib.txt"`); clippy compiles it, so a root the walk below never
     // reads, by place or by extension, is unscanned source.
+    const acceptance = join(root, 'tests', 'acceptance') + sep;
     for (const file of targetRoots) {
       let real = file;
       try { real = realpathSync(file); } catch { /* a missing root: cargo metadata named it, so clippy will say */ }
+      if (real.startsWith(acceptance) && testRoots.some((test) => samePath(test, file))) continue;
       if (!inside(real)) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: outside the crate, or under its target/ directory`, fixes.include);
       else if (!real.endsWith('.rs')) report('FAIL', `${name} compiles ${toPosix(relative(crateRoot, file))} as a target's root, which the scan never reads: not a .rs file`, fixes.include);
     }

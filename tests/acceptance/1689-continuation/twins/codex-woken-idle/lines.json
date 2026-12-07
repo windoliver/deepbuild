@@ -1,0 +1,12 @@
+{
+  "packages/adapters/src/shipped.ts": [
+    {
+      "find": [
+        "  caps: { holdStop: true, wakeIdle: false, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: false, editInput: false, errorTurnHook: false, startTurn: false, versionFromProcess: true, replyUnseen: true, promptUnheld: false, stopNotifies: false },"
+      ],
+      "wrong": [
+        "  caps: { holdStop: true, wakeIdle: true, steer: false, followUp: false, answerPermission: true, nativeTools: true, mcp: true, rewrite: false, editInput: false, errorTurnHook: false, startTurn: false, versionFromProcess: true, replyUnseen: true, promptUnheld: false, stopNotifies: false },"
+      ]
+    }
+  ]
+}
