@@ -219,7 +219,7 @@ impl<S: 'static> Render<S> {
 impl<S> Drop for Render<S> {
     fn drop(&mut self) {
         drop(std::mem::replace(&mut self.work, mpsc::channel().0));
-        if held(&self.dead).is_none() {
+        if held(&self.dead).is_none() && first_expired().is_none() {
             if let Some(running) = self.running.take() {
                 let _ = running.join();
             }
