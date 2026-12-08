@@ -1,0 +1,1681 @@
+[
+  {
+    "file": "e1d65b0e7a9499de",
+    "want": {
+      "fails": false,
+      "triangles": 168,
+      "objects": 14
+    },
+    "converted": true,
+    "got": {
+      "triangles": 168,
+      "nodes": 14,
+      "images": 1,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "ec4aab74a9458e5b",
+    "want": {
+      "fails": false,
+      "triangles": 3134,
+      "objects": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 3134,
+      "nodes": 11,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "bd7ff42b94230df8",
+    "want": {
+      "fails": false,
+      "triangles": 976,
+      "objects": 3
+    },
+    "converted": true,
+    "got": {
+      "triangles": 976,
+      "nodes": 3,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "6b1df06536076d8d",
+    "want": {
+      "fails": false,
+      "triangles": 448,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 448,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "44b2f7beb6f03dad",
+    "want": {
+      "fails": false,
+      "triangles": 3238,
+      "objects": 14
+    },
+    "converted": true,
+    "got": {
+      "triangles": 3238,
+      "nodes": 19,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "44b2f7beb6f03dad",
+    "want": {
+      "fails": false,
+      "triangles": 3238,
+      "objects": 14
+    },
+    "converted": true,
+    "got": {
+      "triangles": 3238,
+      "nodes": 19,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "bebc000395fb0015",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "aa677c3b0d09808f",
+    "want": {
+      "fails": false,
+      "triangles": 316,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 316,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "bf6df0a90a312c0a",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "239d2f0661b8d82b",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "418e68ec292a1539",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "418e68ec292a1539",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "5cc1ba8a9dd33fdb",
+    "want": {
+      "fails": false,
+      "triangles": 1313,
+      "objects": 45
+    },
+    "converted": false,
+    "verdict": "FAIL: ours refuses it",
+    "message": "the source names the texture <a file no oracle file holds>, which isn't beside it"
+  },
+  {
+    "file": "67a029161835f59b",
+    "want": {
+      "fails": false,
+      "triangles": 24,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 24,
+      "nodes": 6,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "9e8c52f093c48022",
+    "want": {
+      "fails": false,
+      "triangles": 18808,
+      "objects": 17
+    },
+    "converted": true,
+    "got": {
+      "triangles": 18808,
+      "nodes": 17,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "e27b98e16ca574f1",
+    "want": {
+      "fails": false,
+      "triangles": 102,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 102,
+      "nodes": 5,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "836f607591ac03e6",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "b6b61d87ad4e627a",
+    "want": {
+      "fails": false,
+      "triangles": 586,
+      "objects": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 586,
+      "nodes": 4,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "cb1af67280897ce9",
+    "want": {
+      "fails": false,
+      "triangles": 12244,
+      "objects": 5
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12244,
+      "nodes": 5,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "ccf47428d3d424e9",
+    "want": {
+      "fails": false,
+      "triangles": 2904,
+      "objects": 3
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2904,
+      "nodes": 3,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "cb3edde094674ce4",
+    "want": {
+      "fails": false,
+      "triangles": 24,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 24,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "13743cd34f11c6ec",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "fc4c3ad4f7f63145",
+    "want": {
+      "fails": false,
+      "triangles": 2940,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2940,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "9450bd04f0413b3c",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "6e3b5ef8ce7a30d7",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "712900eb86a7e2ea",
+    "want": {
+      "fails": false,
+      "triangles": 185,
+      "objects": 3
+    },
+    "converted": true,
+    "got": {
+      "triangles": 185,
+      "nodes": 3,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "9e5c3f7b7734001d",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "c3e96c5739557144",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 1
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "c613e3a6df07d05e",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "8636c55db62ea7a4",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "94f12f35a01925f3",
+    "want": {
+      "fails": false,
+      "triangles": 798,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 798,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "d36a9fb9b096f3c3",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "d36a9fb9b096f3c3",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "e43214b696fcdf0d",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "6dba21126f545690",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "bdd65ca8dbd98f10",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "66527b8f317e0a09",
+    "want": {
+      "fails": true,
+      "why": "Error during import: Error: FBX Import: Cannot import file 'malformed_face_indices.fbx': 'Failed to load'"
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "0d3327d84a4cfb5a",
+    "want": {
+      "fails": false,
+      "triangles": 1,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "ffb1dfcc39531e2b",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "23b96e52b7330cc9",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "39de88c1cd54fb9d",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "971ef1c87a73a6ab",
+    "want": {
+      "fails": false,
+      "triangles": 224,
+      "objects": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 224,
+      "nodes": 4,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "504f1a2785bc9504",
+    "want": {
+      "fails": false,
+      "triangles": 60,
+      "objects": 5
+    },
+    "converted": true,
+    "got": {
+      "triangles": 60,
+      "nodes": 5,
+      "images": 1,
+      "errors": 0,
+      "warnings": 1,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "5f0106b90906637e",
+    "want": {
+      "fails": false,
+      "triangles": 224,
+      "objects": 3
+    },
+    "converted": true,
+    "got": {
+      "triangles": 224,
+      "nodes": 3,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "9d385816f1c8894e",
+    "want": {
+      "fails": false,
+      "triangles": 224,
+      "objects": 3
+    },
+    "converted": true,
+    "got": {
+      "triangles": 224,
+      "nodes": 3,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "2fc0e9d1a3a9e524",
+    "want": {
+      "fails": false,
+      "triangles": 2,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "1950ee13e839cc0f",
+    "want": {
+      "fails": false,
+      "triangles": 2,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 2,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "f96f2d4888931414",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "c37044a2f53719e5",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "effbd105ab464b0c",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "7adab361044b6817",
+    "want": {
+      "fails": false,
+      "triangles": 40,
+      "objects": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 40,
+      "nodes": 4,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "35437239b577b087",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "0747b141c0ea4467",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 1,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "abc8f2e7cb2febbb",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "375a3f0793e729ae",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 1,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "27673d9b01a4497f",
+    "want": {
+      "fails": false,
+      "triangles": 6,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 6,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "16f0e183a9c36665",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "8b27ddfef40c7e12",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 6
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 6,
+      "images": 1,
+      "errors": 0,
+      "warnings": 1,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "503bdf6683b7473b",
+    "want": {
+      "fails": false,
+      "triangles": 968,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 968,
+      "nodes": 7,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "d7c791f08e853b8a",
+    "want": {
+      "fails": false,
+      "triangles": 968,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 968,
+      "nodes": 7,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "c1d2bf1ff823aa2a",
+    "want": {
+      "fails": false,
+      "triangles": 48,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 48,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "b19a4895d53d5d8a",
+    "want": {
+      "fails": false,
+      "triangles": 24,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 24,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "adad8cb684b1053d",
+    "want": {
+      "fails": false,
+      "triangles": 48,
+      "objects": 4
+    },
+    "converted": true,
+    "got": {
+      "triangles": 48,
+      "nodes": 4,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "480d3b65e638bcca",
+    "want": {
+      "fails": false,
+      "triangles": 1,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 19,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "FAIL: 19 triangles, upstream 1"
+  },
+  {
+    "file": "8e29caf9b7d1c9de",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "f4fa81c8197b291e",
+    "want": {
+      "fails": false,
+      "triangles": 36,
+      "objects": 3
+    },
+    "converted": true,
+    "got": {
+      "triangles": 36,
+      "nodes": 3,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "5e7861186b1ab228",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "3f6566ff648409d7",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "732d3ac950ed3163",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "bc2a6b22eb3ac807",
+    "want": {
+      "fails": false,
+      "triangles": 176,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 176,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "a305345a9ec39868",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "2d75ea05a558ae1c",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "498bfcf4ce9cd2f9",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "1f2632312b0ba54f",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "8c0ad6276b644975",
+    "want": {
+      "fails": false,
+      "triangles": 0,
+      "objects": 0
+    },
+    "converted": false,
+    "verdict": "PASS",
+    "message": "the scene holds no mesh with faces"
+  },
+  {
+    "file": "93572b027f17dd8e",
+    "want": {
+      "fails": false,
+      "triangles": 1344,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1344,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "18b0bd535f54f16d",
+    "want": {
+      "fails": false,
+      "triangles": 44,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 44,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "2c629c00ff4ecc59",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "b84398b1876edb4a",
+    "want": {
+      "fails": false,
+      "triangles": 1604,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1604,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "bb960fdcc92d3bd1",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "20c5cb29f2b5efa1",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "0448a064e35675e4",
+    "want": {
+      "fails": false,
+      "triangles": 24,
+      "objects": 12
+    },
+    "converted": true,
+    "got": {
+      "triangles": 24,
+      "nodes": 12,
+      "images": 2,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "88394d6802a66d69",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "5226bb97a82b0471",
+    "want": {
+      "fails": false,
+      "triangles": 24,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 24,
+      "nodes": 2,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "60f7ac6498504a0a",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "78ad2c3511678301",
+    "want": {
+      "fails": false,
+      "triangles": 24,
+      "objects": 6
+    },
+    "converted": true,
+    "got": {
+      "triangles": 24,
+      "nodes": 6,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "a7d0518561128572",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "fcb3da1d0d7dc975",
+    "want": {
+      "fails": false,
+      "triangles": 24,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 24,
+      "nodes": 3,
+      "images": 2,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "c380e089b5bf51e2",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "634f571765e579cd",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 1,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "e7c78e9c8f656e5c",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "2781ae79a766e4f6",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "ce1b6168a4ad4d1b",
+    "want": {
+      "fails": false,
+      "triangles": 12,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 12,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "3b3e5a423fd6bdac",
+    "want": {
+      "fails": false,
+      "triangles": 576,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 576,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "e81f362902d2effa",
+    "want": {
+      "fails": false,
+      "triangles": 44,
+      "objects": 2
+    },
+    "converted": true,
+    "got": {
+      "triangles": 44,
+      "nodes": 2,
+      "images": 1,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "a9369f93cfc6575b",
+    "want": {
+      "fails": false,
+      "triangles": 1928,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1928,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "e503bbb1d711db7f",
+    "want": {
+      "fails": false,
+      "triangles": 1928,
+      "objects": 1
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1928,
+      "nodes": 1,
+      "images": 0,
+      "errors": 0,
+      "warnings": 0,
+      "first": []
+    },
+    "verdict": "PASS"
+  },
+  {
+    "file": "b3bd13d7d98b32a8",
+    "want": {
+      "fails": false,
+      "triangles": 1912,
+      "objects": 7
+    },
+    "converted": true,
+    "got": {
+      "triangles": 1912,
+      "nodes": 7,
+      "images": 1,
+      "errors": 0,
+      "warnings": 1,
+      "first": []
+    },
+    "verdict": "PASS"
+  }
+]

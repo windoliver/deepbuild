@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 impl DocOps {
     pub fn empty() -> DocOps {
@@ -588,7 +589,7 @@ impl DocOps {
             let t = Self::texture(device, "operator target", size, format);
             self.targets.insert(key.clone(), (size, t));
         }
-        self.targets[&key].1.create_view(&Default::default())
+        self.targets[&key].1.counted_view(&Default::default())
     }
 
     pub(super) fn blit_runner(&mut self, device: &Device) -> Arc<Runner> {
@@ -714,7 +715,7 @@ impl DocOps {
                 if let Some(v) = self.collections.get(&(op.clone(), output.clone())) {
                     v.clone()
                 } else if let Some(t) = self.textures.get(&(op.clone(), output.clone())) {
-                    t.tex.create_view(&Default::default())
+                    t.tex.counted_view(&Default::default())
                 } else if let Some(v) = iterated.get(op) {
                     v.clone()
                 } else if let Some(v) = passes.get(op) {
@@ -746,7 +747,7 @@ impl DocOps {
             };
             let (tex, _) = crate::reference::upload(device, kind, img);
             self.images
-                .insert((sha, kind), tex.create_view(&Default::default()));
+                .insert((sha, kind), tex.counted_view(&Default::default()));
         }
     }
 
@@ -1016,7 +1017,7 @@ impl DocOps {
                                     [0.0; 4],
                                 ))));
                             }
-                            views.push(t.tex.create_view(&wgpu::TextureViewDescriptor {
+                            views.push(t.tex.counted_view(&wgpu::TextureViewDescriptor {
                                 base_mip_level: 0,
                                 mip_level_count: Some(1),
                                 ..Default::default()

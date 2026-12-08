@@ -269,6 +269,7 @@ const CONVERT = object({
   material: { type: 'string', minLength: 1 },
   onto: SHA,
   size: { type: 'integer', minimum: 1, maximum: 16384, default: 1024 },
+  side: { type: 'array', items: { type: 'string', minLength: 1 } },
 }, ['to']);
 const PREVIEW = object({
   clip: { type: 'string', minLength: 1 },
@@ -299,7 +300,7 @@ function imports(spec: Spec & { imports?: Imported[] }): string[] {
 
 async function outsideJobs(deep: any): Promise<void> {
   const outputs = (s: Spec): Record<string, Buffer> => Object.fromEntries(Object.entries(s.outputs ?? {}).map(([n, v]) => [n, bytes(v)]));
-  await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => convertHolds(p, outputs(s))));
+  await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => convertHolds(p, { file: bytes(s.job?.inputs?.file), side: files(s.job?.inputs?.side) }, outputs(s))));
   await deep.registerCheck('preview.video', meshCheck('preview.video', (p, s) => videoHolds(p, bytes(s.outputs?.video))));
   await deep.registerCheck('bake.occlusion.map', meshCheck('bake.occlusion.map', (p, s) => occlusionHolds(p, bytes(s.outputs?.occlusion))));
   await deep.registerCheck('asset.import', async (spec: Spec & { imports?: Imported[] }) => {
@@ -308,7 +309,7 @@ async function outsideJobs(deep: any): Promise<void> {
     return { ...verdict('asset.import', found), testsRun: Math.max(1, spec.imports?.length ?? 1) };
   });
   const runner = { key: ['tool', 'params', 'inputs'], qualification: { fixtures: [] }, runner: true };
-  await deep.registerJob('convert', { ...runner, schema: { params: CONVERT, inputs: { file: FILE, onto: { ...GLB, many: true }, library: { ...FILE, many: true } } }, outputs: { mesh: GLB, fbx: FILE, receipt: JSON_FILE }, output_checks: ['convert.glb'] });
+  await deep.registerJob('convert', { ...runner, schema: { params: CONVERT, inputs: { file: FILE, side: { ...FILE, many: true }, onto: { ...GLB, many: true }, library: { ...FILE, many: true } } }, outputs: { mesh: GLB, fbx: FILE, receipt: JSON_FILE }, output_checks: ['convert.glb'] });
   await deep.registerJob('preview', { ...runner, schema: { params: PREVIEW, inputs: { scene: GLB } }, outputs: { video: { media: 'video/mp4' }, receipt: JSON_FILE }, output_checks: ['preview.video'] });
   await deep.registerJob('bake.occlusion', { ...runner, schema: { params: OCCLUSION, inputs: { mesh: GLB } }, outputs: { occlusion: { media: 'image/png' }, receipt: JSON_FILE }, output_checks: ['bake.occlusion.map'] });
   await deep.registerJob('import.headless', { ...runner, schema: { params: object({}, []), inputs: { file: GLB } }, outputs: { report: JSON_FILE, log: { media: 'text/plain' } }, output_checks: ['asset.import'] });

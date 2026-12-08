@@ -6,6 +6,7 @@
 
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::scene::{Affine3, Camera, Depth, Motion, Scene, Shape};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::device::Device;
 
@@ -661,7 +662,7 @@ impl MotionPass {
         {
             use wgpu::TextureUsages as T;
             let (velocity, tiles_format) = self.planted.formats();
-            let view = |t: &wgpu::Texture| t.create_view(&Default::default());
+            let view = |t: &wgpu::Texture| t.counted_view(&Default::default());
             self.targets = Some(Targets {
                 size,
                 tiles,

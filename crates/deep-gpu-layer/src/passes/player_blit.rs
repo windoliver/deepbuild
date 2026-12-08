@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Draw, Out};
@@ -25,7 +26,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     )?;
     let bytes: Vec<u8> = TEXELS.iter().flatten().copied().collect();
     let frame = gpu::input(device, SIZE, wgpu::TextureFormat::Rgba8Unorm, &bytes);
-    let view = frame.create_view(&Default::default());
+    let view = frame.counted_view(&Default::default());
     let pick = device.device.create_sampler(&wgpu::SamplerDescriptor {
         mag_filter: wgpu::FilterMode::Linear,
         min_filter: wgpu::FilterMode::Linear,
