@@ -3,7 +3,6 @@ use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
-use deep_shell::ui::AppContext as _;
 use serde_json::Value;
 
 use super::{take_touched, RecordReader, Source, View, READER, TICK};
@@ -24,6 +23,7 @@ pub(super) enum Step {
 enum Ask {
     Try,
     Report(&'static str),
+    Focus(bool),
 }
 
 pub(super) struct Hub {
@@ -52,6 +52,7 @@ fn run(mut reader: RecordReader, steps: Sender<Step>, asks: Receiver<Ask>) {
             match ask {
                 Ok(Ask::Try) => {}
                 Ok(Ask::Report(setting)) => reader.report(setting),
+                Ok(Ask::Focus(focused)) => reader.report_focus(focused),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
@@ -151,6 +152,13 @@ impl Hub {
         match self.inline.as_mut() {
             Some(reader) => reader.report(setting),
             None => drop(self.asks.send(Ask::Report(setting))),
+        }
+    }
+
+    pub(super) fn report_focus(&mut self, focused: bool) {
+        match self.inline.as_mut() {
+            Some(reader) => reader.report_focus(focused),
+            None => drop(self.asks.send(Ask::Focus(focused))),
         }
     }
 }
