@@ -16,7 +16,7 @@ import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, sceneDoc, unlayered } from './effects-scene.mjs';
-import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
+import { costsFit, drawReading as at, fitPass, frameShares, withDraws } from './pass-fit.mjs';
 import { DRAWS_SIZE, PASS_SIZES, passTerms } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -291,17 +291,17 @@ workloads.costs = () => {
         return { name: spec.title, guard: guardOf(dir, doc, look), times: frameShares(passTimes(dir, doc)) };
       };
       const sized = PASS_SIZES.map((size) => ({ size, ...timed({ title: size.join(' × '), budgetClass: 'showpiece', size, boxes: 8 }) }));
-      const [small] = sized;
       readings.scene = sized.map(({ size, times }) => ({ size, times }));
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
       const grids = [64, 512, 2000, 4000].map((boxes) => ({ boxes, ...timed({ title: `Grid ${boxes}`, budgetClass: 'export', size: DRAWS_SIZE, boxes, grid: true }) }));
       const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'export', size: DRAWS_SIZE, boxes: 8, segments }) }));
       readings.draws = [...grids, coarse, fine].map(({ name, times }) => ({ name, frame_ns: times.frame }));
-      for (const pass of guarded(Object.keys(PASS_BYTES), [...sized, large, ...grids, coarse, fine], refused)) {
-        const { ns_per_pass } = fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
-        const { ns_floor, ...draws } = pass === 'scene3d.geometry' ? fitDraws({ grids: grids.map((g) => at(g, g.boxes, BOX_VERTICES)), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)), alone: { ns: sized.find(({ size }) => size === DRAWS_SIZE).times.frame } }) : { ns_floor: 0 };
-        terms[pass] = { ns_per_pass: ns_per_pass + ns_floor, ...draws, bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
+      const scene3d = guarded(Object.keys(PASS_BYTES), [...sized, large, ...grids, coarse, fine], refused);
+      for (const pass of scene3d) {
+        const { ns_per_pass } = fitPass({ px: 256 * 256, ns: sized[0].times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
+        terms[pass] = { ns_per_pass, bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
       }
+      if (scene3d.length > 0) terms['scene3d.geometry'] = withDraws(terms, scene3d, { grids: grids.map((g) => at(g, g.boxes, BOX_VERTICES)), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)) }, DRAWS_SIZE);
       if (!passesOnly) {
         const fx = (size) => ({ size, name: `Effects ${size.join(' × ')}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
         const fxSized = PASS_SIZES.map(fx);
