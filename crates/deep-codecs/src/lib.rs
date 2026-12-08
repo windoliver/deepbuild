@@ -18,6 +18,7 @@ mod chunks;
 pub mod color;
 mod export;
 mod flac;
+mod hdr;
 mod helper;
 mod live;
 pub mod maps;
@@ -58,6 +59,7 @@ pub struct Caps {
     pub max_bytes: u64,
     pub max_duration: u64,
     pub max_pixels: u64,
+    pub max_decoded_bytes: u64,
 }
 
 impl Default for Caps {
@@ -67,13 +69,15 @@ impl Default for Caps {
             max_bytes: 4 << 30,
             max_duration: 3 * 3600,
             max_pixels: 7680 * 4320,
+            max_decoded_bytes: deep_hdr::DECODED_CAP,
         }
     }
 }
 
 impl Caps {
     pub fn json(&self) -> Value {
-        json!({"max_bytes": self.max_bytes, "max_duration": self.max_duration, "max_pixels": self.max_pixels})
+        json!({"max_bytes": self.max_bytes, "max_duration": self.max_duration, "max_pixels": self.max_pixels,
+            "max_decoded_bytes": self.max_decoded_bytes})
     }
 
     fn from_json(v: &Value) -> Caps {
@@ -83,6 +87,7 @@ impl Caps {
             max_bytes: n("max_bytes", d.max_bytes),
             max_duration: n("max_duration", d.max_duration),
             max_pixels: n("max_pixels", d.max_pixels),
+            max_decoded_bytes: n("max_decoded_bytes", d.max_decoded_bytes),
         }
     }
 }
@@ -97,6 +102,9 @@ impl Planted {
     }
     fn is(&self, name: &str) -> bool {
         self.0.contains(name)
+    }
+    fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(String::as_str)
     }
 }
 
@@ -941,6 +949,9 @@ fn run_holding(
     };
     let sha = Some(opened.sha.clone());
     // #423: a material's map made ready for the GPU, its texels written to `out` (maps.rs).
+    if op == "transcode" && job.s("role") == Some("environment") {
+        return (hdr::environment(&opened.data, job.v, caps, planted), sha);
+    }
     if op == "transcode" {
         return (map_job(&opened.data, &job, planted), sha);
     }
@@ -972,6 +983,12 @@ fn run_holding(
         };
         *converted = (op == "decode").then_some(c);
         return (reply, sha);
+    }
+    if deep_hdr::sniff(&opened.data).is_some() && matches!(op, "probe" | "decode") {
+        return (
+            hdr::job(op, &opened.data, &opened.sha, job.v, caps, planted),
+            sha,
+        );
     }
     let mut f = match format(&opened.data) {
         Ok(f) => f,

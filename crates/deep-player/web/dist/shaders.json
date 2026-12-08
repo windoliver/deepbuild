@@ -22,6 +22,7 @@
     "crates/deep-scene3d-render/src/cover.wgsl",
     "crates/deep-scene3d-render/src/cull.wgsl",
     "crates/deep-scene3d-render/src/cycle.wgsl",
+    "crates/deep-scene3d-render/src/data_volume.wgsl",
     "crates/deep-scene3d-render/src/dof.wgsl",
     "crates/deep-scene3d-render/src/env.wgsl",
     "crates/deep-scene3d-render/src/fill.wgsl",
