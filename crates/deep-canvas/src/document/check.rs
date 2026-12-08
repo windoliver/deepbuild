@@ -581,6 +581,7 @@ fn module_checks(
                 issues.push(issue);
             }
         }
+        issues.extend(registered.issues(lowered, id, item, planted));
         for c in registered.costs.iter() {
             let ms = c(item);
             if ms > 0.0 {

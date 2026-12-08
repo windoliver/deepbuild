@@ -12,6 +12,7 @@ use serde_json::{json, Map, Value};
 use crate::builders::{self, outline, prism, Ctx, Fault};
 use crate::geom::{area2, Mesh, V2, V3};
 
+pub mod rules;
 pub mod timber;
 
 /// The building module's kinds.
@@ -86,6 +87,8 @@ fn register(r: &mut Registrar) {
     // #2776: every arch kind draws in 3D, and says what each path does with it.
     r.in_3d(include_str!("building_paths.json"));
     crate::build::operators(r, "building", is_building, shades, keyed);
+    // #1825: the kind rules on openings, stairs and zones, run at check on every revision.
+    rules::register(r);
     // A corner of a house, so the kit evaluates the module's operators on its kinds.
     r.fixture("house", house(), None).sidecar(json!({
         "codes": [],
@@ -300,7 +303,7 @@ pub fn build(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Resu
         "arch.roof@1" => roof(&p)?,
         timber::FRAME => timber::frame(&p, planted)?,
         timber::BRACKET => timber::bracket(doc, item, &p, planted)?,
-        "arch.stair@1" => stair(item, &p)?.0,
+        "arch.stair@1" => stair(item, &p, planted)?.0,
         "arch.zone@1" => zone(doc, item, &p)?,
         "arch.level@1" => {
             let mut m = Mesh::default();
@@ -412,8 +415,9 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
     let mut holes = Vec::new();
     for (_, o) in openings(doc, id) {
         let q = o.get("params").cloned().unwrap_or(json!({}));
-        let u0 = num(&q, "at_along", 0.0)?.max(0.0);
-        let u1 = (u0 + num(&q, "width", 0.9)?).min(plan.len);
+        let (at, width) = (num(&q, "at_along", 0.0)?, num(&q, "width", 0.9)?);
+        let u0 = (at - width / 2.0).max(0.0);
+        let u1 = (at + width / 2.0).min(plan.len);
         let v0 = num(&q, "sill", 0.0)?.max(0.0);
         let v1 = (v0 + num(&q, "height", 2.1)?).min(h);
         if u1 - u0 < EPS || v1 - v0 < EPS {
@@ -460,8 +464,10 @@ fn wall(doc: &Value, id: &str, p: &Value) -> Result<Mesh, Fault> {
     let mut runs = vec![[0.0, plan.len]];
     for (_, o) in openings(doc, id) {
         let q = o.get("params").cloned().unwrap_or(json!({}));
-        let (u0, v0) = (num(&q, "at_along", 0.0)?, num(&q, "sill", 0.0)?);
-        let (u1, v1) = (u0 + num(&q, "width", 0.9)?, v0 + num(&q, "height", 2.1)?);
+        let (at, width) = (num(&q, "at_along", 0.0)?, num(&q, "width", 0.9)?);
+        let (u0, u1) = (at - width / 2.0, at + width / 2.0);
+        let v0 = num(&q, "sill", 0.0)?;
+        let v1 = v0 + num(&q, "height", 2.1)?;
         if (v0..v1).contains(&cut) {
             runs = runs
                 .into_iter()
@@ -499,8 +505,9 @@ fn opening(doc: &Value, p: &Value) -> Result<Mesh, Fault> {
         "window" => false,
         _ => return Err("params/type".into()),
     };
-    let u0 = num(p, "at_along", 0.0)?;
     let width = num(p, "width", 0.9)?;
+    // #1825: `at_along` is the opening's centre along its wall.
+    let u0 = num(p, "at_along", 0.0)? - width / 2.0;
     let height = num(p, "height", 2.1)?;
     let sill = num(p, "sill", 0.0)?;
     if width <= 0.0 || height <= 0.0 {
@@ -624,7 +631,7 @@ fn plan_holes(doc: &Value, item: &Value, p: &Value, outer: &[V2]) -> Result<Vec<
                 let world: Vec<V2> = match kind_of(other) {
                     "arch.stair@1" => {
                         let q = other.get("params").cloned().unwrap_or(json!({}));
-                        stair(other, &q)?.1
+                        stair(other, &q, None)?.1
                     }
                     "arch.slab@1" | "arch.zone@1" => {
                         let o = outline(other.get("params").unwrap_or(&Value::Null), "outline")
@@ -818,7 +825,7 @@ fn roof(p: &Value) -> Result<Mesh, Fault> {
 }
 
 /// A stair's mesh and its well, the outline it takes out of the floor above, in world plan.
-fn stair(item: &Value, p: &Value) -> Result<(Mesh, Vec<V2>), Fault> {
+fn stair(item: &Value, p: &Value, planted: Option<&str>) -> Result<(Mesh, Vec<V2>), Fault> {
     let rise = num(p, "rise", 2.7)?;
     let width = num(p, "width", 0.9)?;
     if rise <= 0.0 {
@@ -837,7 +844,7 @@ fn stair(item: &Value, p: &Value) -> Result<(Mesh, Vec<V2>), Fault> {
     if !["none", "left", "right", "both"].contains(&rails) {
         return Err("params/rails".into());
     }
-    let risers = (rise / RISER_MAX - 1e-9).ceil().max(1.0) as usize;
+    let risers = rules::risers(rise, planted);
     let r = rise / risers as f64;
     let split = match p.get("split") {
         None => 0,

@@ -1024,8 +1024,11 @@ impl<'a> Hub<'a> {
                 // with whether it holds; a rule that fails raises its issue.
                 if sealed.modules.iter().any(|m| m.name == "building") {
                     let planted = self.scenario.module_planted.as_deref();
-                    let runs =
+                    let mut runs =
                         deep_canvas_scene3d::building::timber::rules(&checked.lowered, planted);
+                    // #1825: the rules on openings, stairs and zones.
+                    let lowered = &checked.lowered;
+                    runs.extend(deep_canvas_scene3d::building::rules::runs(lowered, planted));
                     for run in runs {
                         ran.insert((run.rule.to_string(), "building".to_string()));
                         results.push(json!({"doc": doc, "item": run.item, "rule": run.rule, "holds": run.issue.is_none()}));

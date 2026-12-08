@@ -665,6 +665,8 @@ pub struct Registrar {
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
+    /// Its checks that raise whole issues, naming more than one item or a fix of their own (#1825).
+    pub issue_rules: Vec<(String, rules::IssueRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
