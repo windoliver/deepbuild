@@ -155,7 +155,11 @@ fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value
         None => Tool::Simplifier,
         Some("test_halves_reported_error") => Tool::HalvesReportedError,
         Some("test_level_error_falls") => Tool::LevelErrorFalls,
-        Some(_) => return Err(bad("tool is test_halves_reported_error or test_level_error_falls")),
+        Some(_) => {
+            return Err(bad(
+                "tool is test_halves_reported_error or test_level_error_falls",
+            ))
+        }
     };
     let positions = flat(&mesh.positions);
     let adapter = VertexDataAdapter::new(bytemuck::cast_slice(&positions), 12, 0)
@@ -208,8 +212,10 @@ fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value
     }
     for (k, l) in levels.iter().enumerate().skip(1) {
         if l.measured > auto.max_error {
-            return Err(json!({"code": "past_max_error", "level": k, "measured": l.measured,
-                              "reported": l.reported, "max_error": auto.max_error}));
+            return Err(
+                json!({"code": "past_max_error", "level": k, "measured": l.measured,
+                              "reported": l.reported, "max_error": auto.max_error}),
+            );
         }
     }
     let errors: Vec<f64> = levels

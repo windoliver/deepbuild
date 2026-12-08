@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { controlToken, endpoint, hubAddress, installedPrograms, installedRoot, lastingNode, onPath, type Root, rootOf, rootToken, underTemp } from './paths.js';
 import { notAnswered, Unanswered } from './client.js';
 import { counted, rebuilding, replayingOf, type Replaying } from './replay.js';
-import { COLLECTOR } from './settle.js';
+import { COLLECTOR, NO_IDLE_COLLECTIONS } from './settle.js';
 import { line } from './wire.js';
 import { activePlant } from './plant.js';
 
@@ -507,7 +507,7 @@ export async function startHub(options: { root?: string; cli: string; quiet?: bo
   // An installed version's login service runs the versions folder's current link, which every update keeps, never a
   // version's own folder (#41); a checkout's runs its own CLI through Node.
   const installed = options.root ? undefined : installedPrograms(root.dir);
-  const program = installed ? [...installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
+  const program = installed ? [...installed.deep, 'hub', 'run'] : [options.root ? process.execPath : lastingNode(), NO_IDLE_COLLECTIONS, COLLECTOR, realpathSync(options.cli), 'hub', 'run', ...(options.root ? ['--root', root.dir] : [])];
   if (options.root) {
     // A dev hub: in a session of its own, so its terminal's hangup never reaches it.
     const log = openSync(join(root.logs, 'hub.log'), 'a', 0o600);
