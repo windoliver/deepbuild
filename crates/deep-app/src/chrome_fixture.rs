@@ -838,6 +838,7 @@ pub enum Live {
     PointerLeaves(f64),
     Sweep(u64),
     Record(std::path::PathBuf),
+    #[cfg(target_os = "macos")]
     ColorCheck(std::path::PathBuf, crate::lit_live::Display),
 }
 
