@@ -302,6 +302,7 @@ const CONVERT_FIXTURES = [
     name: 'fbx-crate', params: { from: 'fbx', to: 'glb', side: ['wood.png'] }, inputs: { file: at('crate.fbx'), side: [at('wood.png')] }, expect: {},
     rows: contents(['object', 'Crate'], ['material', 'Wood'], ['image', 'wood.png'], ['clip', 'Idle']),
   },
+  { name: 'abc-cloth', params: { from: 'abc', to: 'glb' }, inputs: { file: at('cloth.abc') }, expect: {}, rows: contents(['object', '/cloth/clothShape'], ['object', '/strand'], ['object', '/dust']) },
 ];
 
 interface Imported { file?: string; report?: string; log?: string; failed?: string }

@@ -1,3 +1,5 @@
+import { alembicEntries, sequenceHolds } from './abc.mjs';
+
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
 const BIN_CHUNK = 0x004e4942;
@@ -171,6 +173,7 @@ export function convertHolds(params, inputs, outputs) {
   try { glb = readGlb(outputs.mesh ?? []); } catch (e) { return [`the mesh output can't be read: ${e.message}`]; }
   const found = bufferMissing(glb.json, glb.bin);
   for (const e of (glb.json.extensionsRequired ?? []).filter((x) => !READ_BY_PROBE.has(x))) found.push(`extension_required: the mesh output requires ${e}, which the probe doesn't read; a convert writes a .glb whose every required extension the probe reads`);
+  if (params.from === 'abc') found.push(...sequenceHolds(inputs.file ?? [], glb));
   const held = outputImages(glb.json, glb.bin);
   for (const image of sourceImages(params, inputs, found)) {
     if (image.bytes && !held.some((b) => b.equals(image.bytes))) found.push(`the source's image ${image.name} isn't in the mesh output: no image there holds its bytes`);
@@ -383,6 +386,7 @@ function gltfEntries(json) {
 
 function sourceEntries(params, inputs) {
   if (params.from === 'gltf') return gltfEntries(readGltf(inputs.file ?? []).json);
+  if (params.from === 'abc') return alembicEntries(inputs.file ?? []);
   if (params.from !== 'obj') return [];
   const side = new Map((Array.isArray(params.side) ? params.side : []).map((uri, i) => [String(uri), inputs.side?.[i]]).filter(([, b]) => b !== undefined));
   const lines = (b) => Buffer.from(b).toString('utf8').split(/\r?\n/).map((l) => l.trim());
