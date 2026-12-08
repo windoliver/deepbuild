@@ -1,0 +1,38 @@
+[
+  {
+    "name": "bridge-pass.png",
+    "bytes": 150647,
+    "sha256": "a08626e37b1852e9b5257fbc22d6d804b25e2f828168922dae260e275afb930b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "camera-follow.mp4",
+    "bytes": 140753,
+    "sha256": "aa9a49a688a41afa1d1a4ffd1c47e76c0cc9a873b32c9146c1467101534211a7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "follow-and-drag.apng",
+    "bytes": 422498,
+    "sha256": "b3ff07715b8af34aafc760ba22389d408a1d9a848ed38b082d3551e0de30ea46",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "follow-close.png",
+    "bytes": 164669,
+    "sha256": "581e03c4d259208d85b42d89cb051f406b51af716e70a8a60e38b201e23ae828",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "follow-mid.png",
+    "bytes": 146946,
+    "sha256": "8f2552c0254167dea76e7e77f9ac99330990d074dce46681ea4925b166dd2856",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "follow-wide.png",
+    "bytes": 137505,
+    "sha256": "009b7745d7685e5b392ba149fd504151b25443c6f662d7e1c14781db5053ceba",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

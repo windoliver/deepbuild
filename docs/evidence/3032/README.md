@@ -6,21 +6,21 @@ Drawn by stand-in binaries while this head waits for the machine's build slot: a
 
 ## A sun, a hemisphere light and four materials
 
-![A sun, a hemisphere light and four materials](sun-hemisphere-materials.png)
+![A sun, a hemisphere light and four materials](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/3032/sun-hemisphere-materials.png?raw=true)
 
 - Words: `sun-hemisphere-materials.words.json`; still: `sun-hemisphere-materials.png`, sha256 `66917fdfdd6f4e753ee7fca3641f6ec6d9e6a3ab2f9a67ed9f950f1f262b491b`
 - Presented with no error; expanded: ball_basic → lathe@1; ball_lambert → lathe@1; ball_physical → lathe@1; ball_standard → lathe@1; basic → material@1; camera → camera@1; floor → material@1; ground → slab@1; hemisphere → sky@1; lambert → material@1; physical → material@1; standard → material@1; sun → light.sun@1
 
 ## A rect area light and an ambient light, seen by an orthographic camera
 
-![A rect area light and an ambient light, seen by an orthographic camera](area-light-ambient-orthographic.png)
+![A rect area light and an ambient light, seen by an orthographic camera](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/3032/area-light-ambient-orthographic.png?raw=true)
 
 - Words: `area-light-ambient-orthographic.words.json`; still: `area-light-ambient-orthographic.png`, sha256 `9c6aad34aa4075a5489731707a80681e8b37bb6a08879dc20e8bac4fddefc19f`
 - Presented with no error; expanded: ambient → sky@1; ball_basic → lathe@1; ball_lambert → lathe@1; ball_physical → lathe@1; ball_standard → lathe@1; basic → material@1; camera → camera@1; floor → material@1; ground → slab@1; lambert → material@1; panel → light.area@1; physical → material@1; standard → material@1
 
 ## Exponential squared fog over a row of posts under a sun
 
-![Exponential squared fog over a row of posts under a sun](fog-exp2.png)
+![Exponential squared fog over a row of posts under a sun](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/3032/fog-exp2.png?raw=true)
 
 - Words: `fog-exp2.words.json`; still: `fog-exp2.png`, sha256 `857b33c3282ffef8b31de71e8a515e322367ddf23083ad93a5b228cbc8aadb01`
 - Presented with no error; expanded: camera → camera@1; floor → material@1; fog → sky@1; ground → slab@1; lambert → material@1; post_0 → slab@1; post_1 → slab@1; post_2 → slab@1; post_3 → slab@1; post_4 → slab@1; post_5 → slab@1; sun → light.sun@1

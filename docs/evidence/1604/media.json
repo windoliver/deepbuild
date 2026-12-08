@@ -1,0 +1,20 @@
+[
+  {
+    "name": "1-steps-1-to-7.png",
+    "bytes": 258981,
+    "sha256": "34d6f806fb454e6f5fe6c2275d101585b9a34f1f717e7248503fbc4bb3fc5fb7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "2-steps-6-to-12.png",
+    "bytes": 258482,
+    "sha256": "d17ceb6614dd4b2a45443d3f558f132114964833d2f2fee8c1e385d743a4b499",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "3-steps-10-to-16.png",
+    "bytes": 200085,
+    "sha256": "cc7a03367ac6d299ff473ab4e81932f808016b0c8997223a3f86611a3474d11c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
