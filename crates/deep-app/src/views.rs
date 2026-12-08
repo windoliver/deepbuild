@@ -35,7 +35,7 @@ mod regions;
 mod terminal;
 use decided_page::decided_page;
 pub use layout::Layout;
-use read::read;
+use read::{count_of, read};
 pub use regions::Regions;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
@@ -1875,15 +1875,6 @@ pub fn sidebar() -> Vec<(String, String, states::State)> {
 /// The one count, as the record the views draw stands: the window and the menu bar both read it (#1172).
 pub fn count() -> usize {
     crate::record::with_view(count_of).unwrap_or(0)
-}
-
-/// The count of what needs you in this view: as many as Needs you draws.
-fn count_of(view: &crate::record::View) -> usize {
-    let table = view.table();
-    if table.listed() {
-        return states::count(&table);
-    }
-    view.needs_you().len()
 }
 
 fn record(kind: Kind, opened: Option<&str>) -> Record {

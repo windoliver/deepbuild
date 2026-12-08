@@ -67,7 +67,9 @@ fn classes<'v>(
                 classes(kind, x.get(k), y.get(k), next, depth + 1, out);
             };
             x.keys().for_each(|k| deeper(k));
-            y.keys().filter(|k| !x.contains_key(*k)).for_each(|k| deeper(k));
+            y.keys()
+                .filter(|k| !x.contains_key(*k))
+                .for_each(|k| deeper(k));
         }
         (x, y) if x != y => out(class_of(kind, &at[..depth.min(2)])),
         _ => {}
@@ -75,7 +77,12 @@ fn classes<'v>(
 }
 
 /// The classes `old` changing to `new` falls in, either missing when created or deleted.
-pub fn changed(old: Option<&Value>, new: Option<&Value>, by_clock: bool, out: &mut impl FnMut(Class)) {
+pub fn changed(
+    old: Option<&Value>,
+    new: Option<&Value>,
+    by_clock: bool,
+    out: &mut impl FnMut(Class),
+) {
     if old.is_none() != new.is_none() {
         return out(Class::Presence);
     }
@@ -199,7 +206,12 @@ mod tests {
     }
 
     impl Frames {
-        fn next(&mut self, v: &Value, shown: &[(&str, &str)], by_clock: bool) -> Vec<(String, Class)> {
+        fn next(
+            &mut self,
+            v: &Value,
+            shown: &[(&str, &str)],
+            by_clock: bool,
+        ) -> Vec<(String, Class)> {
             let items = v.as_object().cloned().unwrap();
             let from = self.dirty.epoch();
             let ids: Vec<String> = items.keys().chain(self.items.keys()).cloned().collect();
@@ -286,7 +298,8 @@ mod tests {
     #[test]
     fn an_unchanged_item_is_clean_for_a_consumer_that_ran_after_its_last_change() {
         let mut frames = Frames::default();
-        let a = json!({"a": {"kind": "rect@1", "params": {}}, "b": {"kind": "rect@1", "params": {}}});
+        let a =
+            json!({"a": {"kind": "rect@1", "params": {}}, "b": {"kind": "rect@1", "params": {}}});
         frames.next(&a, &[], false);
         let ran = frames.dirty.epoch();
         let mut b = a.clone();

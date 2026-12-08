@@ -166,3 +166,11 @@ pub(super) fn read(view: &crate::record::View, kind: Kind, opened: Option<&str>)
         jobs,
     }
 }
+
+pub(super) fn count_of(view: &crate::record::View) -> usize {
+    let table = view.table();
+    if table.listed() {
+        return states::count(&table);
+    }
+    view.needs_you().len()
+}
