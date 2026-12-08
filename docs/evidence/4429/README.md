@@ -22,7 +22,7 @@ The camera orbits 60° the whole time. At 2.00 s the sun turns 35°, and at 3.00
 - [orbit-0090-tower-moves.png](orbit-0090-tower-moves.png): the tower moves, so both draw the map, and its shadow follows.
 - [orbit.mp4](orbit.mp4): all 120 frames.
 
-My call on the pictures: the after frames match the before frames on every frame (worst 0/255). Shadows redraw exactly when the light or a solid changes. Both builds show the same faint ring pattern on the ground under the low sun, so it is not from this change.
+My call on the pictures: the after frames match the before frames on every frame (worst 0/255). Shadows redraw exactly when the light or a solid changes. The curved bands on the ground are rows of box shadows from the city's grid layout, with the soft shadow filter's stipple at their edges. They are the same in both builds.
 
 ## Post chain: grade, film_grain, vignette, bloom_composite, depth_ink_outline
 
