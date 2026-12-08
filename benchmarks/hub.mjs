@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { readSinceStart, startReading, unread } from './process-reader.mjs';
 
 const CLI = fileURLToPath(new URL('../packages/cli/dist/main.js', import.meta.url));
-const LAUNCH = ['--expose-gc'];
+const LAUNCH = ['--memory-reducer-gc-count=0', '--expose-gc'];
 const DAY = 86_400_000;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const READINGS = { instructions: 'instructions', cpuMs: 'CPU time', wakeups: 'wakeups', footprintBytes: 'footprint' };
