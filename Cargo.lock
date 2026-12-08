@@ -1680,6 +1680,7 @@ dependencies = [
  "base64",
  "deep-canvas",
  "deep-canvas-input",
+ "deep-canvas-physics",
  "deep-canvas-sandbox",
  "deep-canvas-test-modules",
  "deep-catalog",

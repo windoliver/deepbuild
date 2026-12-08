@@ -52,6 +52,18 @@ export const CODES = {
     meaning: 'A published value of a name the play interface gives a range lay outside it, or a link named a cell off the grid.',
     fix: 'Keep the named value within its range at the step named, in the row named, and each link within the grid\'s cells.',
   },
+  'playtest.fell': {
+    meaning: 'A roamer\'s unit went below the brief\'s kill_y or outside its bounds, by moves through the interface\'s controls.',
+    fix: 'Play the finding\'s track to the step named and close the hole, ledge or wall gap the unit left the level through.',
+  },
+  'playtest.trapped': {
+    meaning: 'No roamer round from a cell reached another cell in trap_rounds rounds, and the requirement lists trapped.',
+    fix: 'Play the finding\'s track to the cell named and give the player a way out of it.',
+  },
+  'playtest.unreached': {
+    meaning: 'Navigation-graph nodes inside the bounds lay in no cell the roamer archived in its budget, and the requirement lists unreached.',
+    fix: 'Connect the nodes named to the start, or take them out of the level the graph is baked from.',
+  },
   'playtest.soak': {
     meaning: 'In a soak\'s long run, a window\'s logic memory, save size or p99 step time passed the brief\'s limit.',
     fix: 'Open the window named: free what the piece keeps growing, or keep a step\'s work and a save within the limits.',

@@ -75,7 +75,13 @@ impl Run {
                 .links
                 .iter()
                 .filter(|l| nav::KINDS[l.kind] == "drop")
-                .map(|l| nav::Link { a: l.b, b: l.a, kind: l.kind })
+                .map(|l| nav::Link {
+                    a: l.b,
+                    b: l.a,
+                    kind: l.kind,
+                    cost: l.cost,
+                    presses: l.presses,
+                })
                 .collect();
             graph.links.extend(back);
         }

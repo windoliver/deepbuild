@@ -32,6 +32,8 @@ pub struct Link {
     pub a: usize,
     pub b: usize,
     pub kind: usize,
+    pub cost: f64,
+    pub presses: u8,
 }
 
 pub struct Graph {
@@ -137,7 +139,8 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
     let mut links = Vec::new();
     for i in 0..link_count {
         let (from, to) = (b.u32()?, b.u32()?);
-        b.at = b.at.saturating_add(8);
+        let cost = b.f32()?;
+        b.at = b.at.saturating_add(4);
         let typed = if version > 1 { b.take::<8>()? } else { [0; 8] };
         let kind = usize::from(typed[0]);
         let kinds = if version == 3 { KINDS.len() } else { WALL + 1 };
@@ -152,6 +155,8 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
             a: from,
             b: to,
             kind,
+            cost,
+            presses: typed[2],
         });
     }
     Ok(Graph {
@@ -246,7 +251,7 @@ pub fn fits(world: &World, g: &Graph, walker: &Value) -> Result<(), String> {
     }
 }
 
-fn floor_point(node: &Node) -> V3 {
+pub fn floor_point(node: &Node) -> V3 {
     let n = node.polygon.len() as f64;
     [0, 1, 2].map(|i| node.polygon.iter().map(|v| v[i]).sum::<f64>() / n)
 }
