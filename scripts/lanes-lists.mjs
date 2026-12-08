@@ -1344,3 +1344,5 @@ byHand.push('tests/acceptance/2661/ac6-canvas-record.test.mjs');
 redrafted['tests/acceptance/1992/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
 redrafted['tests/acceptance/1992-redraft-ac5/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
 byHand.push('tests/acceptance/1992/castle-guard.test.ts', 'tests/acceptance/1992-redraft-ac5/castle-guard.test.ts');
+redrafted['tests/acceptance/399/kit.test.ts'] = 'tests/acceptance/399-redraft-5089/';
+byHand.push('tests/acceptance/399/kit.test.ts');
