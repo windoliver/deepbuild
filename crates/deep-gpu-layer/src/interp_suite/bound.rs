@@ -1123,6 +1123,51 @@ pub fn apply(
             one(Sc::U32, h.map_or(full(Sc::U32), |h| R::x(f64::from(h))))
         }
         "noise" | "noise3" => one(Sc::F32, R::new(-2.0, 2.0)),
+        "cells" => one(Sc::F32, R::new(0.0, 4.0)),
+        "spline" => match fields
+            .get("points")
+            .and_then(|p| deep_canvas::steps::spline_points(p).ok())
+        {
+            Some(points) if !points.is_empty() => {
+                let lo = points.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min);
+                let hi = points
+                    .iter()
+                    .map(|q| q[1])
+                    .fold(f64::NEG_INFINITY, f64::max);
+                one(
+                    Sc::F32,
+                    fw(R::new(lo, hi), 16.0, lo.abs().max(hi.abs()), 0.0),
+                )
+            }
+            _ => one(Sc::F32, R::TOP),
+        },
+        "to_hsl" => {
+            let c = as_l(g("rgb"), Sc::F32, 3).v;
+            let lanes = match (c[0].exact(), c[1].exact(), c[2].exact()) {
+                (Some(r), Some(gr), Some(b)) => {
+                    deep_canvas::steps::to_hsl([r, gr, b]).map(|v| fw(R::x(v), 64.0, 1.0, 1e-6))
+                }
+                _ => [R::TOP; 3],
+            };
+            W::N(Sc::F32, L::of(&lanes))
+        }
+        "homography" => {
+            let quad = fields
+                .get("quad")
+                .and_then(|v| deep_canvas_effects::check::quad_of(v).ok());
+            let mut a = [R::x(0.0); 16];
+            a[..9].fill(R::TOP);
+            if let Some(q) = quad {
+                let m = deep_canvas::steps::homography(q);
+                let mag = m.iter().flatten().fold(0.0_f64, |x, v| x.max(v.abs()));
+                for c in 0..3 {
+                    for r in 0..3 {
+                        a[c * 3 + r] = fw(R::x(m[r][c]), 64.0, mag, 0.0);
+                    }
+                }
+            }
+            W::M(3, a)
+        }
         "rand" => {
             let k = as_l(g("key"), Sc::U32, 1).v[0];
             one(
