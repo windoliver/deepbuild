@@ -1,4 +1,4 @@
-use std::f64::consts::TAU;
+use deep_canvas::ops::{sin, TAU};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
@@ -16,8 +16,8 @@ fn a_second_of_two_tones() -> Arc<Source> {
         .flat_map(|i| {
             let x = i as f64 / RATE as f64;
             [
-                (0.5 * (TAU * 997.0 * x).sin()) as f32,
-                (0.4 * (TAU * 331.0 * x).sin()) as f32,
+                (0.5 * sin(TAU * 997.0 * x)) as f32,
+                (0.4 * sin(TAU * 331.0 * x)) as f32,
             ]
         })
         .collect();
