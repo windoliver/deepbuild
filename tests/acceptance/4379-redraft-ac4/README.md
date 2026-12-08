@@ -1,17 +1,20 @@
-# Blind redraft of #4379's AC4: a rigid-body checkpoint 5x smaller, restored bit for bit, round-tripped within 2x the merge base's
+# Blind redraft of #4379's AC4: a moving pile's rigid-body checkpoint 3.5x smaller, restored bit for bit, round-tripped within 4x the merge base's
 
-Written blind from issue #4379 (its fourth acceptance criterion as amended on 2026-12-08), the design sections
+Written blind from issue #4379 (its fourth acceptance criterion as amended a second time on 2026-12-08), the design sections
 `node scripts/design-section.mjs --issue 4379` prints, AGENTS.md and base commit `9162d8f7b1`, by a job that never saw
 an implementation, the issue's comments, `tests/acceptance/4379/`, any other worktree, branch or pull request. The
 implementing agent doesn't edit these files (AGENTS.md, Proof).
 
 ## The criterion
 
-> Rigid-body checkpoint size drops by >= 5x vs full-world `bincode@1` + base64/JSON serialization, restoring bit for
-> bit, and its checkpoint + restore roundtrip takes at most 2x the merge base's, while preserving all `#2009`,
-> `#1918`, `#1919`, `#1921` and `#4039` tests unchanged
+> Rigid-body checkpoint size drops by >= 3.5x vs full-world `bincode@1` + base64/JSON serialization on a moving
+> 200-box pile, restoring bit for bit, and its checkpoint + restore roundtrip takes at most 4x the merge base's, while
+> preserving all `#2009`, `#1918`, `#1919`, `#1921` and `#4039` tests unchanged
 
-ID `#4379.5239e076` (scripts/proof-change.mjs's hash of the amended text).
+The owner's note on that text moves 5x and 2x to #5129. The suite's first draft (d4734fc41) was written to the earlier
+text, at least 5x smaller and within 2x.
+
+ID `#4379.dd26862d` (scripts/proof-change.mjs's hash of the amended text).
 
 ## The surface
 
@@ -38,7 +41,7 @@ The world is a 200-box pile (0.4 m boxes in 8 staggered layers of 5 × 5, 0.7 m 
 
 ## The tests (`checkpoint.test.ts`)
 
-1. **Size and bit-for-bit restore.** The change's checkpoint state is at least 5x smaller than the base's
+1. **Size and bit-for-bit restore.** The change's checkpoint state is at least 3.5x smaller than the base's
    checkpoint as base64 JSON (`4 * ceil(n / 3) + 2` bytes over its `n` bincode bytes), at the same step, and both
    restores match the straight run bit for bit over 120 steps.
 2. **Its twins, by the same judge.** A checkpoint that is the base's own bincode bytes fails on size; the change's
@@ -47,7 +50,7 @@ The world is a 200-box pile (0.4 m boxes in 8 staggered layers of 5 × 5, 0.7 m 
    merge base, untracked files included; the same judge sees the last commit that edited `tests/acceptance/2009`.
 4. **Roundtrip time.** Under a timed grant (`scripts/throttle.mjs timed --wait 40`), `measure.ts` warms each side
    once, then takes five interleaved runs each of the base, the change, and the twin (the base's probe doing each
-   roundtrip three times, `--plant thrice`). The limit is 2x the median of the base's five; `judgeLimit` from
+   roundtrip six times, `--plant sixfold`, so it sits past the limit by more than any margin of its spread). The limit is 4x the median of the base's five; `judgeLimit` from
    `scripts/benchmark.mjs` judges the change's five and the twin's against it (reference Mac, mains power, Low Power
    Mode off, thermal state nominal, at least one idle core per run). FAIL fails; anything but PASS, a loaded base run,
    or a twin the judge doesn't fail reads INCONCLUSIVE, never a pass. No grant in 40 minutes is INCONCLUSIVE.

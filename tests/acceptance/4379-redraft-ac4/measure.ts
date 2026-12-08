@@ -22,7 +22,7 @@ const bench = (await import(pathToFileURL(join(REPO, 'scripts', 'benchmark.mjs')
 const sides: ['base' | 'head' | 'twin', string, string[]][] = [
   ['base', baseBin, []],
   ['head', headBin, []],
-  ['twin', baseBin, ['--plant', 'thrice']],
+  ['twin', baseBin, ['--plant', 'sixfold']],
 ];
 const out: Record<string, Side> = { base: { runs: [], idle: [], loads: [] }, head: { runs: [], idle: [], loads: [] }, twin: { runs: [], idle: [], loads: [] } };
 for (const [, bin, args] of sides) roundtripMs(bin, args);

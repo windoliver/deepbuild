@@ -132,7 +132,7 @@ fn main() {
         ["facts"] => facts(false),
         ["facts", "--plant", "stale"] => facts(true),
         ["time"] => roundtrips(1),
-        ["time", "--plant", "thrice"] => roundtrips(3),
+        ["time", "--plant", "sixfold"] => roundtrips(6),
         other => panic!("probe: unknown arguments {other:?}"),
     };
     println!("{out}");

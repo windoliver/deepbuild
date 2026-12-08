@@ -7,11 +7,11 @@ import { afterAll, expect } from 'vitest';
 
 export const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO = join(HERE, '..', '..', '..');
-export const AC4 = 'AC4 #4379.5239e076';
+export const AC4 = 'AC4 #4379.dd26862d';
 export const TIMEOUT = 7_200_000;
 export const WAIT_MINUTES = '40';
-export const RATIO = 5;
-export const ROUNDTRIP_TIMES = 2;
+export const RATIO = 3.5;
+export const ROUNDTRIP_TIMES = 4;
 const EXAMPLE = 'acceptance_4379_redraft_ac4';
 const RUSTUP_BIN = '/opt/homebrew/opt/rustup/bin';
 const MIB = 1024 * 1024;

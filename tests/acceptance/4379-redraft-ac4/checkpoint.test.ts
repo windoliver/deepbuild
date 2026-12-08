@@ -14,8 +14,8 @@ const built = (): { base: Tree; head: Tree } => {
   return { base: trees.base!, head: trees.head! };
 };
 
-describe(`${AC4} a 200-box pile's rigid-body checkpoint against the merge base's bincode@1 world in base64 JSON`, () => {
-  it(`${AC4} the checkpoint of the pile at step 120 is at least ${RATIO}x smaller than the merge base's base64 JSON and restores bit for bit into a fresh and a rolled-back backend over 120 steps`, () => {
+describe(`${AC4} a moving 200-box pile's rigid-body checkpoint against the merge base's bincode@1 world in base64 JSON`, () => {
+  it(`${AC4} the checkpoint of the moving pile at step 120 is at least ${RATIO}x smaller than the merge base's base64 JSON and restores bit for bit into a fresh and a rolled-back backend over 120 steps`, () => {
     const { base, head } = built();
     const baseFacts = probe(base, ['facts']);
     const headFacts = probe(head, ['facts']);
@@ -42,7 +42,7 @@ describe(`${AC4} a 200-box pile's rigid-body checkpoint against the merge base's
     expect(changedSuiteFiles(`${touched}^`, mb).length, `the judge sees ${touched}'s edit of tests/acceptance/2009`).toBeGreaterThan(0);
   }, TIMEOUT);
 
-  it(`${AC4} on a reference Mac at rest the pile's checkpoint + restore roundtrip takes at most ${ROUNDTRIP_TIMES}x the merge base's, and the same judge fails a roundtrip done three times`, async () => {
+  it(`${AC4} on a reference Mac at rest the pile's checkpoint + restore roundtrip takes at most ${ROUNDTRIP_TIMES}x the merge base's, and the same judge fails a roundtrip done six times`, async () => {
     const { base, head } = built();
     const b = await bench();
     const r = measuredRoundtrips(base, head);
@@ -50,10 +50,10 @@ describe(`${AC4} a 200-box pile's rigid-body checkpoint against the merge base's
     const verdict = judgedRoundtrip(b, limit, r.head, r.fingerprint);
     const twin = judgedRoundtrip(b, limit, r.twin, r.fingerprint);
     const baseLoaded = r.base.idle.some((cores) => cores === null || cores < 1000);
-    const reading = `median roundtrip ms per run: base ${r.base.runs.map((v) => v.toFixed(4)).join(', ')}; head ${r.head.runs.map((v) => v.toFixed(4)).join(', ')}; thrice twin ${r.twin.runs.map((v) => v.toFixed(4)).join(', ')}; limit ${limit.toFixed(4)} ms (${ROUNDTRIP_TIMES}x the base's median); idle cores base ${JSON.stringify(r.base.idle)} head ${JSON.stringify(r.head.idle)}; head ${verdict.status}${verdict.reason ? `: ${verdict.reason}` : ''}; twin ${twin.status}${twin.reason ? `: ${twin.reason}` : ''}; machine ${show(r.fingerprint)}`;
+    const reading = `median roundtrip ms per run: base ${r.base.runs.map((v) => v.toFixed(4)).join(', ')}; head ${r.head.runs.map((v) => v.toFixed(4)).join(', ')}; sixfold twin ${r.twin.runs.map((v) => v.toFixed(4)).join(', ')}; limit ${limit.toFixed(4)} ms (${ROUNDTRIP_TIMES}x the base's median); idle cores base ${JSON.stringify(r.base.idle)} head ${JSON.stringify(r.head.idle)}; head ${verdict.status}${verdict.reason ? `: ${verdict.reason}` : ''}; twin ${twin.status}${twin.reason ? `: ${twin.reason}` : ''}; machine ${show(r.fingerprint)}`;
     console.log(`${AC4}: ${tilde(reading)}`);
     if (verdict.status === 'FAIL') expect.fail(`FAIL: ${tilde(reading)}`);
     if (verdict.status !== 'PASS' || baseLoaded) inconclusive(reading);
-    if (twin.status !== 'FAIL') inconclusive(`the thrice twin isn't failed by the same judge, so this run decides nothing: ${reading}`);
+    if (twin.status !== 'FAIL') inconclusive(`the sixfold twin isn't failed by the same judge, so this run decides nothing: ${reading}`);
   }, TIMEOUT);
 });

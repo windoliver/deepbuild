@@ -19,3 +19,10 @@ Tests  2 failed | 2 passed (4), 1411 s.
 
 4. PASS at the base, where the change is the base, so its roundtrip is within 2x of itself by construction; this test
    can't fail at the base. The run's log printed no reading for it, so the roundtrip times are not recorded here.
+
+Recorded under the earlier text of the criterion (#4379.5239e076: at least 5x smaller, roundtrip within 2x). The
+criterion was amended again on 2026-12-08 (#4379.dd26862d: at least 3.5x smaller on a moving 200-box pile, roundtrip
+within 4x); the suite now judges those bounds and was not rerun at the base. The record stands for test 1: the base's
+checkpoint is 1.333x under its base64 JSON, under 3.5x as under 5x. The timing twin is now the base's probe doing each
+roundtrip six times (--plant sixfold), since three times would sit under the new 4x limit; neither it nor the moving
+pile has been run.
