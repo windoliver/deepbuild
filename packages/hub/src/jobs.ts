@@ -395,7 +395,6 @@ export class Jobs {
     const license = await this.inheritedLicense(bytes);
     const done = (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings: Record<string, number> = {}): Obj => ({ status: 'done', outputs: Object.fromEntries(Object.entries(outputs).map(([n, sha]) => [n, { sha256: sha, made_by: madeBy, license: { name: license.name, allows: [...license.allows] } }])), receipt: { ...readings, ...receipt(build, cache) } });
 
-    // A kind's input checks (#1985) read its params and input files alone: one that fails ends the job before the cache, any send or the tool.
     for (const check of held.descriptor.input_checks ?? []) {
       const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: {}, job: { params, inputs: base64Of(bytes) } } as CheckSpec;
       const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });

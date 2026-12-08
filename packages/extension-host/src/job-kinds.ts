@@ -9,7 +9,6 @@ import { packageDigest } from './digest.js';
 
 type Texts = Record<string, string>;
 type FixtureFile = string | { base64: string };
-/** `rows` (#1985): per JSON output, per list field, the entries that list holds exactly once each, matched on the keys an entry names. */
 type Rows = Record<string, Record<string, Record<string, JsonValue>[]>>;
 interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts; rows?: Rows }
 export interface JobKind {
@@ -18,7 +17,6 @@ export interface JobKind {
   outputs: Record<string, { media?: string; when?: string }>;
   key: string[];
   output_checks: string[];
-  /** Checks of the params and inputs alone (#1985), run before any file is sent or a tool starts. */
   input_checks?: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
@@ -137,7 +135,7 @@ export function paramsOf(schema: Schema, value: unknown): Record<string, JsonVal
 
 /** Whether a tool's own params schema holds `params`, a kind's canonical ones (#3035): a fixture runs on the tools that take its params. */
 export function takes(schema: Schema, params: Record<string, JsonValue>): boolean {
-  return registry([{ name: 'params', schema: checkable(schema) as Schema }]).validate('params', params).ok;
+  return registry([{ name: 'params', schema: checkable({ additionalProperties: true, ...schema }) as Schema }]).validate('params', params).ok;
 }
 
 /** A kind as `deep.registerJob` declares it, or an Error naming what isn't so. */

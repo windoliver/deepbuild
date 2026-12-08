@@ -162,7 +162,6 @@ function csvDifference(wrote: string, expected: string): string | undefined {
  * Where a tool's output and a fixture's expected one first differ (#3035): in JSON the path and what each holds there,
  * in CSV of one header (#515) the first differing row by its leading values. Undefined for any other bytes.
  */
-/** Each entry a fixture's rows list that its JSON output's list doesn't hold exactly once (#1985). */
 function unlisted(fixture: string, rows: Record<string, Record<string, Record<string, JsonValue>[]>> | undefined, wrote: Record<string, Uint8Array>): string[] {
   const found: string[] = [];
   for (const [output, fields] of Object.entries(rows ?? {})) {

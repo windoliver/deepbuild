@@ -237,7 +237,7 @@ function leavesFolder(uri) {
   if (/^file:/i.test(u)) return 'a file: URI';
   if (/^[a-z][a-z0-9+.-]*:/i.test(u) || /^[\\/]/.test(u)) return 'an absolute path';
   let path = u;
-  try { path = decodeURIComponent(u); } catch { /* kept as written */ }
+  try { path = decodeURIComponent(u); } catch { path = u; }
   if (/^[\\/]|^[a-z]:/i.test(path)) return 'an absolute path';
   let depth = 0;
   for (const part of path.split(/[\\/]/)) {
