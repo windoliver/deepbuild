@@ -539,6 +539,7 @@ timed.push('tests/acceptance/2892/first-frame.test.ts');
 alone.push('tests/acceptance/172-redraft-2892/', 'tests/acceptance/1490-redraft-2892/', 'tests/acceptance/210-redraft-2892/');
 alone.push('tests/acceptance/192/packs-redraft-2892/');
 byHand.push('tests/acceptance/172/hashes.test.ts', 'tests/acceptance/1490/picks.test.ts');
+byHand.push('tests/acceptance/490-redraft-2/opening.test.ts');
 byHand.push('tests/acceptance/192/packs/outside.test.ts', 'tests/acceptance/210/ac6-web-export.test.ts');
 alone.push('tests/acceptance/1041/');
 alone.push('tests/acceptance/1045/');
@@ -1354,4 +1355,3 @@ redrafted['tests/acceptance/1992-redraft-ac5/castle-guard.test.ts'] = 'tests/acc
 byHand.push('tests/acceptance/1992/castle-guard.test.ts', 'tests/acceptance/1992-redraft-ac5/castle-guard.test.ts');
 redrafted['tests/acceptance/399/kit.test.ts'] = 'tests/acceptance/399-redraft-5089/';
 byHand.push('tests/acceptance/399/kit.test.ts');
-byHand.push('tests/acceptance/490-redraft-2/opening.test.ts');
