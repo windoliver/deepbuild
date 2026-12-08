@@ -682,6 +682,7 @@ mod back;
 mod bands;
 mod call;
 mod claim;
+mod flicks;
 mod job;
 mod machine;
 mod pack_order;
@@ -694,6 +695,7 @@ mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
+pub use flicks::flicks;
 pub use job::Job;
 use machine::planted_costs;
 use pack_order::required_first;
@@ -863,15 +865,6 @@ pub fn shipped_look() -> Look {
     let def = look::shipped("clean").expect("the clean look ships");
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
-/// `text` (the time grammar) in flicks, at 60 fps.
-pub fn flicks(text: &str) -> Option<i64> {
-    let ctx = TimeContext {
-        frame_rate: (60, 1),
-        ..TimeContext::default()
-    };
-    Time::parse(text).ok()?.resolve(&ctx).ok()
 }
 
 impl<'a> Hub<'a> {
