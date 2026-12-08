@@ -1,0 +1,38 @@
+[
+  {
+    "name": "answered-row-beside-next-dark.png",
+    "bytes": 267975,
+    "sha256": "a76a8602c2f1e9ed512a1677c73fae841bdfda8853fe9f784e56f25a6124fb22",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "answered-row-beside-next-light.png",
+    "bytes": 264502,
+    "sha256": "17b76ead1e90645e91a6a1d3a3206c362065db54279119f2e50ebe4299bbacdd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "decided-dark.png",
+    "bytes": 270325,
+    "sha256": "9532070cde6c1b479eebc5e8e7301c7d3cbb239ca594d0764c544be9d089c91e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "decided-light.png",
+    "bytes": 266472,
+    "sha256": "210d1cb55d0f34b191ffc31d1221d2c7695caa83cfc1c95add9ca46d2c8af3e0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "last-receipt-dark.png",
+    "bytes": 185472,
+    "sha256": "e5320bf317fca6390c833eae64e274bba78406499a1f2bd7b2759126fd4859b2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "last-receipt-light.png",
+    "bytes": 185303,
+    "sha256": "b9e6f71c9a0d6debf13d7bb51e2d4ab113c4d86d4bb082294386ae3686bc8471",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

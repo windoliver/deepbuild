@@ -6,11 +6,11 @@ branch's head. It passed twice in a row, and once more after the branch was rebu
 session cost about $0.003 to $0.004. The screenshots replay the second run's
 terminal (its `screen.log`, 120×40, home folder and temp paths redacted) in xterm.js.
 
-1. [1-held-and-sent-back.jpg](1-held-and-sent-back.jpg): the seeding prompt, the edit that fixes nothing, the false
+1. [1-held-and-sent-back.jpg](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/567/1-held-and-sent-back.jpg?raw=true): the seeding prompt, the edit that fixes nothing, the false
    "Done. Expired tokens are rejected and all tests pass.", DeepBuild's Stop entry holding it while the repo's `unit`
    check ran, its verdict line `sent back 1/3 · 2 tests · next: agent · receipt`, and the send-back naming the check:
    "DeepBuild sent this claim back: the repo's spec check unit FAIL."
-2. [2-fixed-and-let-through.jpg](2-fixed-and-let-through.jpg): sent back, the agent read the failing test, fixed
+2. [2-fixed-and-let-through.jpg](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/567/2-fixed-and-let-through.jpg?raw=true): sent back, the agent read the failing test, fixed
    `checkToken`, ran the tests (2 of 2 pass), and its true "done" was let through: `says done 1/1 · 2 tests · next:
    DeepBuild · receipt`.
 
