@@ -87,6 +87,7 @@ fn performance_cores() -> usize {
 pub struct Workers {
     priority: Priority,
     performance_cores: usize,
+    cap: Option<usize>,
 }
 
 impl Workers {
@@ -95,6 +96,7 @@ impl Workers {
         Workers {
             priority,
             performance_cores: performance_cores(),
+            cap: deep_threads::cap(),
         }
     }
 }
@@ -105,6 +107,7 @@ impl Pool for Workers {
     }
 
     fn run(&self, threads: usize, count: usize, job: &(dyn Fn(usize, usize) + Sync)) {
+        let threads = self.cap.unwrap_or(threads);
         let next = AtomicUsize::new(0);
         let work = |thread: usize| loop {
             let k = next.fetch_add(1, Ordering::Relaxed);

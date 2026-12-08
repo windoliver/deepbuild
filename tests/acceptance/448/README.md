@@ -78,6 +78,10 @@ extensions of the base's `deep-gpu run` / `view3d`. The implementer provides exa
    `light_policy.soft.method: pcss`; the sun's `cascades` and `shadow_far`.
 2. **Illuminance from pixels**: a white matte floor (base color 1, roughness 1, specular level 0) under a look of tone map
    none at the exposure whose scale is 1/1,000 (`LUX_LOOK`); a linear-target pixel L gives π L × 1,000 lx per channel.
+   AC3's file is the exception: it is the second blind redraft of that criterion, swapped in with the owner's approval
+   (#4927). The `linear` target holds light before the look's exposure, at the base as now, so it reads lux = π L with
+   `luxAt`'s scale at 1, and its calls carry a look that puts the 10,000 lx floor at 0.5 so the recolor's pixel hash sees
+   the tint.
    Readings average 3 × 3 pixels around a world point projected through the pinhole the camera item names (447's
    `project`), except the penumbra profiles, which read one pixel each. Every lux fixture has a dark sky with no ambient and
    no environment, so only the named lights reach it.

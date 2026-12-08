@@ -83,6 +83,8 @@ mod seam;
 mod serve;
 mod session3;
 mod shader_layout;
+mod collection_lod;
+mod merge;
 mod simplify;
 mod spawn;
 mod status;
@@ -387,16 +389,14 @@ pub enum Planted {
     ReleasesAtRevision,
     /// #417's: the look switch's clock stops at the request, before the new look is on screen.
     StopsAtRequest,
-    /// #462's wrong programs (tests/acceptance/462/README.md: Planted programs): strokes drawn
-    /// where the previous frame's camera put them; each side of a region's edge clipped by its own
-    /// copy of the edge; status drawn in the look under it; motifs written into the document.
+    /// #462's (tests/acceptance/462/README.md: Planted programs): strokes at the last frame's
+    /// camera; a region edge's sides clipped apart; status in the look; motifs in the document.
     StrokesFromPreviousFrame,
     RegionSidesClipIndependently,
     StatusInLook,
     MotifsWriteDocument,
-    /// #421's wrong programs (tests/acceptance/421/README.md: Planted programs): front faces
-    /// chosen without the world determinant; coplanar ties left to a submission order that turns
-    /// over each frame; a spot's lumens spread over its cone; status outlines tone mapped.
+    /// #421's (tests/acceptance/421/README.md: Planted programs): winding without the world
+    /// determinant; ties by a turning submission order; lumens over a cone; status tone mapped.
     WindingIgnoresDeterminant,
     TiesBySubmission,
     TiesRankOnSetChange,
@@ -674,6 +674,10 @@ pub enum Planted {
     /// holds the step before its own; a pixel takes its cell's role before the rebuild.
     GridKeepsPreviousStep,
     GridRoleBeforeRebuild,
+    SimplifyKeepsFallingLevel,
+    ProbeCopiesReportedErrors,
+    MergeSharesByPositions,
+    CollectionProxyIgnoresMemberEdit,
 }
 
 impl Planted {
@@ -889,6 +893,10 @@ impl Planted {
             "shifts_fill_two_codes" => Planted::ShiftsFillTwoCodes,
             "grid_keeps_previous_step" => Planted::GridKeepsPreviousStep,
             "grid_role_before_rebuild" => Planted::GridRoleBeforeRebuild,
+            "simplify_keeps_falling_level" => Planted::SimplifyKeepsFallingLevel,
+            "probe_copies_reported_errors" => Planted::ProbeCopiesReportedErrors,
+            "merge_shares_by_positions" => Planted::MergeSharesByPositions,
+            "collection_proxy_ignores_member_edit" => Planted::CollectionProxyIgnoresMemberEdit,
             "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
             "ignores_spike" => Planted::IgnoresSpike,
             "sectors_source_over" => Planted::SectorsSourceOver,

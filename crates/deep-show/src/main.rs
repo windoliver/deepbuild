@@ -2359,6 +2359,9 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
     if cfg!(feature = "test-camera-in-scene3d") {
         registry = registry.plant(Fault::CameraInScene3d);
     }
+    if cfg!(feature = "test-asset-import-in-canvas") {
+        registry = registry.plant(Fault::AssetImportInCanvas);
+    }
     if cfg!(feature = "test-export-target-in-media") {
         registry = registry.plant(Fault::ExportTargetInMedia);
     }

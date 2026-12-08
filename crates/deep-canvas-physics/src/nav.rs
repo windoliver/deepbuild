@@ -10,9 +10,11 @@ use crate::doc::{Pose, Rot, Shape, World};
 mod bake;
 mod level;
 mod paths;
+mod shapes;
 pub use bake::Bake;
 pub use level::level_source;
 pub use paths::{walk, Crossing, Index, Off};
+pub use shapes::level_named;
 
 pub const KINDS: [&str; 5] = ["walk", "jump", "drop", "wall", "gap"];
 const WALL: usize = 3;
@@ -30,6 +32,8 @@ pub struct Link {
     pub a: usize,
     pub b: usize,
     pub kind: usize,
+    pub cost: f64,
+    pub presses: u8,
 }
 
 pub struct Graph {
@@ -135,7 +139,8 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
     let mut links = Vec::new();
     for i in 0..link_count {
         let (from, to) = (b.u32()?, b.u32()?);
-        b.at = b.at.saturating_add(8);
+        let cost = b.f32()?;
+        b.at = b.at.saturating_add(4);
         let typed = if version > 1 { b.take::<8>()? } else { [0; 8] };
         let kind = usize::from(typed[0]);
         let kinds = if version == 3 { KINDS.len() } else { WALL + 1 };
@@ -150,6 +155,8 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
             a: from,
             b: to,
             kind,
+            cost,
+            presses: typed[2],
         });
     }
     Ok(Graph {
@@ -173,7 +180,8 @@ pub fn listed() -> Value {
         "at": "[step] = every step either overlay changes", "walker": "body ID (optional)",
         "kinds": format!("[{}] = [{}]", KINDS.join(" | "), FOLLOWED.join(", ")),
         "link_overlay": "array path (optional; an i32 a link, nonzero where the link is open)",
-        "return": "bool = false", "needs": "[{start, goal, through: [item ID]}] = []"}})
+        "return": "bool = false", "level": "{asset: asset ID (static.shapes@1), logic: logic ID} (optional)",
+        "needs": "[{start, goal, through: [item ID]}] = []"}})
 }
 
 pub fn graph_source(g: &Graph) -> String {
@@ -243,7 +251,7 @@ pub fn fits(world: &World, g: &Graph, walker: &Value) -> Result<(), String> {
     }
 }
 
-fn floor_point(node: &Node) -> V3 {
+pub fn floor_point(node: &Node) -> V3 {
     let n = node.polygon.len() as f64;
     [0, 1, 2].map(|i| node.polygon.iter().map(|v| v[i]).sum::<f64>() / n)
 }

@@ -14,12 +14,13 @@ import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { crossed, figure, fewestRuns, lastLook, LOOKS_AFTER_FIRST, readableAt, readShare, wilson, type Band } from './band.ts';
 import { kindOf, lower, refusal } from './bots.ts';
-import { declared, goalTest, legalPaths, linkOffGrid, linksOf, lockRefusal, outOfRange, ranged, ruleTest } from './iface.ts';
+import { declared, goalTest, regionTest, legalPaths, linkOffGrid, linksOf, lockRefusal, outOfRange, ranged, ruleTest } from './iface.ts';
 import { firstDiffering, FLICKS, goalsHeld, holdSteps, outcomeOf, rulesRead, startOf, type Broken, type Held, type Judged, type Rules } from './judge.ts';
 import { actingSteps, modelReplies, type Ask } from './model.ts';
+import { Roam, type Finding } from './roamer.ts';
 import { onReferenceMac, soakFailure, windowsOf } from './soak.ts';
 import { unplayable } from './subject.ts';
-import type { Bot, Outcome, Play, PlayAnswer, PlaytestInput, Span } from './types.ts';
+import type { Bot, Outcome, Play, PlayAnswer, PlayRun, PlaytestInput, Span } from './types.ts';
 
 /** Runs played at once: a playtest's replicas are leased two at a time. */
 const AT_ONCE = 2;
@@ -37,7 +38,7 @@ export const failure = (test: string, message: string, assertion = true): Failur
 export const steps = (s: Span, step: number): number => (typeof s === 'number' ? Math.round((s * FLICKS) / step) : s.steps);
 
 /** A run played and replayed; a model bot's run carries how its replay ends by the same rule. */
-interface Ran { test: string; bot: number; seed: number; outcome: Outcome; first: PlayAnswer; replay: PlayAnswer; holds: Map<string, Held>; reached: Map<string, number>; model?: { replayed: Outcome } }
+interface Ran { test: string; bot: number; seed: number; outcome: Outcome; first: PlayAnswer; replay: PlayAnswer; holds: Map<string, Held>; reached: Map<string, number>; model?: { replayed: Outcome }; roamed?: { roam: Roam; findings: Finding[]; unreproduced: Map<Finding, string> } }
 
 export const ended = (failures: Failure[], evidence: string[] = [], testsRun = 0): CheckResult => ({ outcome: 'failed', testsRun, failures, evidence, read: [], mask: null });
 /** A refusal's words led by the code the replica names: the host's message without its prefix, or a replica's error. */
@@ -61,7 +62,7 @@ function holdRefusal(name: string, hold: Span | undefined, span: Span, step?: nu
   return longer ? `the goal ${name}'s hold of ${shown} is longer than the span of ${JSON.stringify(span)}` : undefined;
 }
 
-export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask, ruleSteps?: (play: PlayAnswer, goals: Judged[]) => number[]): Promise<CheckResult & { runs: RunShown[] }> {
+export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask, ruleSteps?: (play: PlayAnswer, goals: Judged[]) => number[]): Promise<CheckResult & { runs: RunShown[]; roamer?: Finding[] }> {
   const { subject } = input;
   const unplayed = subject && unplayable(subject);
   if (unplayed) return { ...ended([failure('subject', unplayed, unplayed.startsWith('playtest.not_live'))]), runs: [] };
@@ -72,14 +73,15 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
   // The interface, its goals and its bots, each refused before any run.
   const locked = iface && lockRefusal(iface);
   if (locked) return { ...ended([failure('play', `refused before any run: ${locked}`, false)]), runs: [] };
-  if (iface?.side && input.build !== undefined) return { ...ended([failure('play', `refused before any run: the side form is the canvas's, and this playtest's subject is the game project's build ${input.build}`, false)]), runs: [] };
+  const canvasForm = iface?.side ? 'side' : iface?.space ? 'space' : undefined;
+  if (canvasForm && input.build !== undefined) return { ...ended([failure('play', `refused before any run: the ${canvasForm} form is the canvas's, and this playtest's subject is the game project's build ${input.build}`, false)]), runs: [] };
   let goals: Judged[];
   let reads: string[];
   try {
     const tests = (input.goals ?? []).map((g) => {
       const why = holdRefusal(g.name, g.hold, span);
       if (why) throw Error(why);
-      return { name: g.name, ...goalTest(g.when, iface), ...(g.hold !== undefined ? { hold: g.hold } : {}) };
+      return { name: g.name, ...(typeof g.when === 'string' ? goalTest(g.when, iface) : regionTest(g.when, iface)), ...(g.hold !== undefined ? { hold: g.hold } : {}) };
     });
     goals = tests;
     reads = tests.flatMap((t) => t.reads);
@@ -123,6 +125,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
       const bot = lower(job.bot);
       let first: PlayAnswer;
       let rows: number[][] | undefined;
+      let roamed: Ran['roamed'];
       try {
         if ('model' in job.bot) {
           // A model bot's run: its replies, grown by playing to each of its turns and asking, then the run itself.
@@ -135,6 +138,17 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
           });
           rows = asked.rows;
           first = await play(input.piece, { ...common, seed, bot, rows, frames: [at] });
+        } else if ('roamer' in job.bot) {
+          const roam = new Roam(job.bot.roamer, iface!);
+          const played = (r: Partial<PlayRun>) => play(input.piece, { ...common, seed, frames: [], ...r });
+          const out = await roam.run(test, seed, steps(span, step!), played);
+          first = out.first;
+          const unreproduced = new Map<Finding, string>();
+          for (const f of out.findings) {
+            const why = await roam.reproduces(f, played);
+            if (why) unreproduced.set(f, why);
+          }
+          roamed = { roam, findings: out.findings, unreproduced };
         } else {
           first = await play(input.piece, { ...common, seed, bot, frames: [at] });
         }
@@ -148,11 +162,11 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
       const outcome = outcomeOf(first, goals, stuck, acting);
       const every = input.frames?.every ? steps(input.frames.every, first.step) : 0;
       const keep = [...new Set([at, outcome.step, ...(every ? Array.from({ length: Math.floor((first.steps - 1) / every) + 1 }, (_, n) => at + n * every) : [])])].filter((k) => k < at + first.steps);
-      const replay = await play(input.piece, { ...common, seed, track: first.entries, frames: keep });
+      const replay = await play(input.piece, { ...common, ...(roamed ? { span: { steps: first.steps } } : {}), seed, track: first.entries, frames: keep });
       const holds = goalsHeld(first, goals);
       const reached = new Map([...holds].flatMap(([g, h]) => (h.step === undefined ? [] : [[g, h.step] as const])));
       const model = rows ? { replayed: outcomeOf(replay, goals, stuck, acting) } : undefined;
-      ran.push({ test, bot: job.b, seed, outcome, first, replay, holds, reached, ...(model ? { model } : {}) });
+      ran.push({ test, bot: job.b, seed, outcome, first, replay, holds, reached, ...(model ? { model } : {}), ...(roamed ? { roamed } : {}) });
     }
   };
   // #1047: from a save, logic.layout checks the save against the piece before any run: a play of no step from it, which
@@ -216,6 +230,7 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
     }
     const message = told(r);
     if (message) failures.push(failure(r.test, message, r.outcome.kind !== 'invalid'));
+    if (r.roamed) failures.push(...roamerFailures(r, input.bots[r.bot]!));
     const differs = firstDiffering(r.first, r.replay);
     if (differs !== undefined) failures.push(failure(r.test, `playtest.replay: ${r.test} (seed ${r.seed}): its track played again without its bot first differs in the full-state hash at step ${differs}`));
     if (r.outcome.kind !== 'invalid') for (const [goal, again] of goalsHeld(r.replay, goals)) {
@@ -259,7 +274,8 @@ export async function runPlaytest(input: PlaytestInput, replica: Play, ask?: Ask
     unread.push(...open);
   }
   const outcome = failures.length ? (failures.every((f) => !f.assertion) ? 'ran_nothing' : 'failed') : unread.length ? 'uncounted' : 'passed';
-  return { outcome, testsRun: ran.length, failures: [...failures, ...unread], evidence, read: [], mask: null, runs: shown };
+  const roamer = input.bots.some((b) => 'roamer' in b) ? ran.flatMap((r) => r.roamed?.findings ?? []) : undefined;
+  return { outcome, testsRun: ran.length, failures: [...failures, ...unread], evidence, read: [], mask: null, runs: shown, ...(roamer ? { roamer } : {}) };
 }
 
 /** The soak's failures: its run refused, or playtest.soak at the first window over a limit. */
@@ -321,6 +337,22 @@ function broke(b: Broken, replayed: number | undefined): string {
   const named = Object.entries(b.values).map(([name, value]) => `${name} is ${value}`).join(' and ');
   const what = b.code === 'playtest.always' ? `${b.rule} is false at step ${b.step}, where ${named}` : `${b.rule}'s then is true at step ${b.step}, where ${named}, before its first ever was`;
   return `${what}; its replay breaks it ${replayed === b.step ? `at step ${replayed} too` : replayed === undefined ? 'at no step' : `first at step ${replayed}`}`;
+}
+
+function roamerFailures(r: Ran, bot: Bot): Failure[] {
+  const { roam, findings, unreproduced } = r.roamed!;
+  const run = `${r.test} (seed ${r.seed})`;
+  const report = new Set('roamer' in bot ? bot.roamer.report ?? [] : []);
+  return findings.flatMap((f) => {
+    const out: Failure[] = [];
+    const why = unreproduced.get(f);
+    if (why) out.push(failure(r.test, `playtest.replay: ${run}: the roamer's ${f.kind} finding at step ${f.step} doesn't reproduce: its track played again without the bot ${why}`));
+    if (f.kind === 'fell') out.push(failure(r.test, `playtest.fell: ${run}: the roamer's unit left the level at step ${f.step}, in cell [${f.cell!.join(', ')}], ${roam.params.kill_y} being its kill_y`));
+    if (f.kind === 'trap') out.push(failure(r.test, `playtest.trap: ${run}: the roamer's run trapped the piece's logic at step ${f.step}`));
+    if (f.kind === 'trapped' && report.has('trapped')) out.push(failure(r.test, `playtest.trapped: ${run}: no roamer round from cell [${f.cell!.join(', ')}], first reached at step ${f.step}, reached another cell`));
+    if (f.kind === 'unreached' && report.has('unreached')) out.push(failure(r.test, `playtest.unreached: ${run}: navigation nodes ${f.nodes!.join(', ')} lie in no cell the roamer archived`));
+    return out;
+  });
 }
 
 /** What a run's outcome says, or nothing when it reached its goals or ended. */

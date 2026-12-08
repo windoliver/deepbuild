@@ -112,7 +112,6 @@ impl Staged {
     }
 }
 
-/// [`Staged::moves`] for the settings `s` and the document `doc` whose operators the stage runs.
 fn moves(s: &Settings, doc: Option<&Value>) -> bool {
     let items = doc.and_then(|d| d["items"].as_object()).into_iter();
     let mut operators = items
@@ -128,8 +127,6 @@ fn moves(s: &Settings, doc: Option<&Value>) -> bool {
 }
 
 impl Effects {
-    /// Whether the post stage, as staged for the next frame, moves with t ([`Staged::moves`]): a
-    /// frame whose scene and look are the last one's still draws again when it does.
     pub fn moves(&self) -> bool {
         moves(&self.settings, self.op_doc.as_ref().map(|(d, ..)| d))
     }

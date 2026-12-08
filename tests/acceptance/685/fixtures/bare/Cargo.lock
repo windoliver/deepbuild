@@ -19,6 +19,10 @@ name = "icu_segmenter"
 version = "2.3.0"
 
 [[patch.unused]]
+name = "mikktspace"
+version = "0.3.0"
+
+[[patch.unused]]
 name = "nalgebra"
 version = "0.35.0"
 
@@ -41,6 +45,10 @@ version = "0.36.1"
 [[patch.unused]]
 name = "symphonia-codec-vorbis"
 version = "0.6.1"
+
+[[patch.unused]]
+name = "taffy"
+version = "0.14.0"
 
 [[patch.unused]]
 name = "tiny-skia"
