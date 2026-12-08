@@ -5,7 +5,6 @@
     "packages/hub/src/kinds.ts of.agent === 'codex'": 1,
     "packages/hub/src/mcp-operations.ts ?.agent === 'codex'": 1,
     "packages/hub/src/server.ts meta.agent === 'codex'": 1,
-    "packages/hub/src/session-memory.ts agent === 'codex'": 1,
     "packages/hub/src/session-state.ts meta.agent !== 'pi'": 1,
     "packages/hub/src/session-state.ts meta.agent === 'codex'": 4,
     "packages/hub/src/session-state.ts meta.agent === 'paseo'": 1,
