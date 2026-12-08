@@ -1,0 +1,10 @@
+{
+  "scripts/reach.mjs": [
+    {
+      "find": [
+        "  for (const name of crates) for (const dep of workspace.find((crate) => crate.name === name).deps) if (workspace.some((crate) => crate.name === dep)) crates.add(dep);"
+      ],
+      "wrong": []
+    }
+  ]
+}
