@@ -4,6 +4,7 @@
 
 use std::time::Instant;
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device};
 use deep_gpu::stamps::Stamps;
 use serde_json::{json, Value};
@@ -121,7 +122,7 @@ impl Spin {
                 usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             })
-            .create_view(&Default::default());
+            .counted_view(&Default::default());
         Spin {
             pipeline,
             bind,

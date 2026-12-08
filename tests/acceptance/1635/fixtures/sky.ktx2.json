@@ -1,0 +1,5 @@
+{
+  "encoder": "tests/acceptance/1635/tool/fixtures.py bc6h_mode11 (BC6H unsigned, mode 11, one region, 10-bit endpoints)",
+  "source": "sky.exr",
+  "max_relative_error": 0.21669627726078033
+}

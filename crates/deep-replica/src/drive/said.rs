@@ -13,12 +13,14 @@ impl Replica {
                 .push(json!({"t": self.clock.t, "ask": null}));
             self.notifier.set_setting(NotificationSetting::Allowed, now);
         }
-        let (looking_at, asked) = self.cx.update(|cx| {
+        let (looking_at, asked, focused) = self.cx.update(|cx| {
             (
                 deep_app::open::looking_at(cx),
                 deep_app::said::take_asked(cx),
+                deep_app::open::is_key(cx),
             )
         });
+        self.notifier.focused(self.focused && focused);
         for ask in asked {
             self.notifier.said(ask);
         }
