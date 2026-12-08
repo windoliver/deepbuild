@@ -32,6 +32,18 @@ function png(size: number, extra: string[] = []): Buffer {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), ...extra.map((t) => chunk(t, Buffer.alloc(1))), chunk('IEND', Buffer.alloc(0))]);
 }
 
+const none = { file: Buffer.alloc(0), side: [] };
+function glbOf(doc: unknown, bin: Buffer): Buffer {
+  const pad = (b: Buffer, fill: number) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)]);
+  const chunk = (type: number, body: Buffer) => { const h = Buffer.alloc(8); h.writeUInt32LE(body.length, 0); h.writeUInt32LE(type, 4); return Buffer.concat([h, body]); };
+  const body = Buffer.concat([chunk(0x4e4f534a, pad(json(doc), 0x20)), ...(bin.length ? [chunk(0x004e4942, pad(bin, 0))] : [])]);
+  const head = Buffer.alloc(12);
+  head.writeUInt32LE(0x46546c67, 0);
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(12 + body.length, 8);
+  return Buffer.concat([head, body]);
+}
+
 describe('the outside jobs\' output checks read the files themselves', () => {
   it('asset.import passes an import whose report counts what the file holds, and names an error line, a reported error and a count that differs', () => {
     expect(importHolds(glb, json(honest), Buffer.from('Import finished\n'))).toEqual([]);
@@ -43,10 +55,41 @@ describe('the outside jobs\' output checks read the files themselves', () => {
     ]);
   });
   it('convert.glb holds a .glb to what it names and an FBX to its magic', () => {
-    expect(convertHolds({ to: 'glb' }, { mesh: glb })).toEqual([]);
-    expect(convertHolds({ to: 'glb' }, { mesh: glb.subarray(0, 12) })[0]).toMatch(/^the mesh output can't be read/);
-    expect(convertHolds({ to: 'fbx' }, { fbx: Buffer.from('Kaydara FBX Binary  \0rest', 'latin1') })).toEqual([]);
-    expect(convertHolds({ to: 'fbx' }, { fbx: Buffer.from('; FBX ascii') })).toEqual(['the fbx output isn\'t a binary FBX file']);
+    expect(convertHolds({ to: 'glb' }, none, { mesh: glb })).toEqual([]);
+    expect(convertHolds({ to: 'glb' }, none, { mesh: glb.subarray(0, 12) })[0]).toMatch(/^the mesh output can't be read/);
+    expect(convertHolds({ to: 'fbx' }, none, { fbx: Buffer.from('Kaydara FBX Binary  \0rest', 'latin1') })).toEqual([]);
+    expect(convertHolds({ to: 'fbx' }, none, { fbx: Buffer.from('; FBX ascii') })).toEqual(['the fbx output isn\'t a binary FBX file']);
+  });
+  it('convert.glb finds every image a .gltf source names in the output, naming one no side file holds or the output lacks', () => {
+    const texture = png(4);
+    const source = json({ asset: { version: '2.0' }, images: [{ uri: 'textures/base%20color.png' }], buffers: [{ uri: 'mesh.bin', byteLength: 4 }] });
+    const params = { from: 'gltf', to: 'glb', side: ['textures/base color.png', 'mesh.bin'] };
+    const withTexture = glbOf({ asset: { version: '2.0' }, images: [{ bufferView: 0, mimeType: 'image/png' }], bufferViews: [{ buffer: 0, byteLength: texture.length }], buffers: [{ byteLength: texture.length }] }, texture);
+    const withoutTexture = glbOf({ asset: { version: '2.0' } }, Buffer.alloc(0));
+    expect(convertHolds(params, { file: source, side: [texture, Buffer.alloc(4)] }, { mesh: withTexture })).toEqual([]);
+    expect(convertHolds(params, { file: source, side: [] }, { mesh: withTexture })).toEqual([
+      'the source names the buffer mesh.bin, which no side file holds',
+      'the source names the image textures/base%20color.png, which no side file holds',
+    ]);
+    expect(convertHolds(params, { file: source, side: [texture, Buffer.alloc(4)] }, { mesh: withoutTexture })).toEqual([
+      'the source\'s image textures/base%20color.png isn\'t in the mesh output: no image there holds its bytes',
+    ]);
+  });
+  it('convert.glb reads an OBJ\'s material libraries for the images they name', () => {
+    const texture = png(4);
+    const params = { from: 'obj', to: 'glb', side: ['crate.mtl', 'wood.png'] };
+    const obj = Buffer.from('mtllib crate.mtl\nv 0 0 0\n');
+    const mtl = Buffer.from('newmtl wood\nmap_Kd -s 1 1 1 wood.png\n');
+    const holding = glbOf({ asset: { version: '2.0' }, images: [{ uri: `data:image/png;base64,${texture.toString('base64')}` }] }, Buffer.alloc(0));
+    expect(convertHolds(params, { file: obj, side: [mtl, texture] }, { mesh: holding })).toEqual([]);
+    expect(convertHolds(params, { file: obj, side: [mtl] }, { mesh: holding })).toEqual(['the source names the image wood.png, which no side file holds']);
+    expect(convertHolds({ ...params, side: [] }, { file: obj, side: [] }, { mesh: holding })).toEqual(['the source names the material library crate.mtl, which no side file holds']);
+  });
+  it('convert.glb refuses an output that requires an extension the probe doesn\'t read, naming it', () => {
+    const draco = glbOf({ asset: { version: '2.0' }, extensionsUsed: ['KHR_draco_mesh_compression', 'KHR_texture_basisu'], extensionsRequired: ['KHR_draco_mesh_compression', 'KHR_texture_basisu'] }, Buffer.alloc(0));
+    expect(convertHolds({ from: 'gltf', to: 'glb' }, { file: draco, side: [] }, { mesh: draco })).toEqual([
+      'extension_required: the mesh output requires KHR_draco_mesh_compression, which the probe doesn\'t read; a convert writes a .glb whose every required extension the probe reads',
+    ]);
   });
   it('preview.video reads the video track\'s size, and bake.occlusion.map refuses a colour tag', () => {
     expect(videoHolds({ size: [640, 360] }, mp4(640, 360))).toEqual([]);

@@ -506,6 +506,7 @@ pub(super) fn region_map(
                     read.clone(),
                 ),
                 Read::Centre => (24, "vec3".to_string(), Read::Centre),
+                Read::Number => (8, "f64".to_string(), Read::Number),
                 Read::Rows => {
                     let size = 8 + super::PER_STEP * crate::track::ROW_BYTES;
                     (size as u32, "rows".to_string(), Read::Rows)
@@ -849,7 +850,12 @@ pub(super) fn sources_of(piece: &Value) -> Result<Sources, Refused> {
         .flatten()
         .filter_map(Value::as_str)
     {
-        sources.insert(name.to_string(), Read::World);
+        let read = match name.rsplit('.').next() {
+            Some("pos") => Read::Centre,
+            Some("yaw" | "speed") => Read::Number,
+            _ => Read::World,
+        };
+        sources.insert(name.to_string(), read);
     }
     let published = [
         ("count_reads", Read::Count),

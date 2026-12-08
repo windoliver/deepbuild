@@ -1,0 +1,39 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1984/ac1-draco.test.ts › AC1 #1984.72736549 a .glb whose meshes require KHR_draco_mesh_compression is refused by the probe and comes in only through the convert › AC1 #1984.72736549 the Draco .glb converts in to a .glb that requires no extension, whose decoded positions equal the source's bit for bit",
+      "note": "",
+      "reason": "retired by #1984: the first draft's test runs the convert on a pinned tool that no runner in its own world holds, requires BLOCKED and then fails, so it fails on every machine, with or without the private runner; tests/acceptance/1984-redraft-a/ runs the same sentence on the private runner installed on this Mac (~/.deepbuild/private-runner) and reads BLOCKED where it or the sentence's tool is missing. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's yes on 2026-12-08 to install the private runner and redraft these four tests blind (session of PR #5099)",
+      "redraft": "tests/acceptance/1984-redraft-a/ac1-convert-in.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1984/ac1-formats.test.ts › AC1 #1984.72736549 each format converts to a .glb in metres with +Y up that the Khronos validator passes, with the source's license › AC1 #1984.72736549 an FBX in centimetres with Z up converts and a truncated FBX fails naming the file, through the FBX writer's own tool on the private runner",
+      "note": "",
+      "reason": "retired by #1984: the first draft's test runs the convert on a pinned tool that no runner in its own world holds, requires BLOCKED and then fails, so it fails on every machine, with or without the private runner; tests/acceptance/1984-redraft-a/ runs the same sentence on the private runner installed on this Mac (~/.deepbuild/private-runner) and reads BLOCKED where it or the sentence's tool is missing. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's yes on 2026-12-08 to install the private runner and redraft these four tests blind (session of PR #5099)",
+      "redraft": "tests/acceptance/1984-redraft-b/ac1-fbx-convert.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1984/ac2-working-copy.test.ts › AC2 #1984.74b0551c compressed .glb files convert into a working copy while the delivered file stays as it came, and a file requiring an extension the canvas doesn't read is refused at probe › AC2 #1984.74b0551c a Draco .glb converts into a working copy the validator passes with positions within its quantization step, and the delivered file stays as it came",
+      "note": "",
+      "reason": "retired by #1984: the first draft's test runs the convert on a pinned tool that no runner in its own world holds, requires BLOCKED and then fails, so it fails on every machine, with or without the private runner; tests/acceptance/1984-redraft-a/ runs the same sentence on the private runner installed on this Mac (~/.deepbuild/private-runner) and reads BLOCKED where it or the sentence's tool is missing. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's yes on 2026-12-08 to install the private runner and redraft these four tests blind (session of PR #5099)",
+      "redraft": "tests/acceptance/1984-redraft-a/ac2-working-copies.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1984/ac2-working-copy.test.ts › AC2 #1984.74b0551c compressed .glb files convert into a working copy while the delivered file stays as it came, and a file requiring an extension the canvas doesn't read is refused at probe › AC2 #1984.74b0551c a meshopt .glb with KTX2 images converts into a working copy the validator passes with positions within its quantization step, and the delivered file stays as it came",
+      "note": "",
+      "reason": "retired by #1984: the first draft's test runs the convert on a pinned tool that no runner in its own world holds, requires BLOCKED and then fails, so it fails on every machine, with or without the private runner; tests/acceptance/1984-redraft-a/ runs the same sentence on the private runner installed on this Mac (~/.deepbuild/private-runner) and reads BLOCKED where it or the sentence's tool is missing. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's yes on 2026-12-08 to install the private runner and redraft these four tests blind (session of PR #5099)",
+      "redraft": "tests/acceptance/1984-redraft-a/ac2-working-copies.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1984-redraft-a/ac1-convert-in.test.ts › AC1 #1984.72736549 convert in: files become a .glb in metres with +Y up, compressed meshes decoded › AC1 #1984.72736549 an FBX in centimetres with Z up converts on the FBX writer's own tool to a .glb the validator passes, with the source's bounds in metres with +Y up and its license, and a truncated FBX fails naming the file and writes no asset",
+      "note": "",
+      "reason": "retired by #1984: the test's hand-written FBX has no FileId or CreationTime record, so the FBX writer's own SDK refuses it as \"File is corrupted\" and the convert can never be done, on any converter built on that SDK; tests/acceptance/1984-redraft-b/ runs the same sentence with a fixture the SDK reads. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's yes on 2026-12-08 to retire redraft A's FBX test for blind redraft B after the FBX SDK refused its fixture (session of PR #5099)",
+      "redraft": "tests/acceptance/1984-redraft-b/ac1-fbx-convert.test.ts"
+    }
+  ]
+}

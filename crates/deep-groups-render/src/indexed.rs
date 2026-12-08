@@ -14,6 +14,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_marks::path::Verb;
 use deep_canvas_marks::print::Indexed;
 use deep_canvas_marks::scene::{Drawn, Fill, Mark, Rgb, Scope};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use serde_json::{Map, Value};
 
@@ -765,7 +766,7 @@ impl Reader {
         let d = &device.device;
         let tap = IndexTap::default();
         let mut encoder = d.create_command_encoder(&Default::default());
-        let view = self.target.create_view(&Default::default());
+        let view = self.target.counted_view(&Default::default());
         let format = wgpu::TextureFormat::Rgba8Unorm;
         self.indexer
             .record(d, &mut encoder, &f, &view, format, &tap);

@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use wgpu::util::DeviceExt;
+use deep_gpu::counted::{CountedView as _, Wgpu};
 
 use super::chrome_layers::{
     operator, planted, BackdropScale, Chrome, ChromeEffect, ChromeInput, ChromeLayer,
@@ -131,7 +131,7 @@ fn bytes(values: impl IntoIterator<Item = f32>) -> Vec<u8> {
 }
 
 pub(super) struct Passes {
-    device: wgpu::Device,
+    device: Wgpu,
     format: wgpu::TextureFormat,
     composite: wgpu::RenderPipeline,
     composite_straight: wgpu::RenderPipeline,
@@ -173,7 +173,7 @@ fn sampler() -> wgpu::BindingType {
 }
 
 impl Passes {
-    pub(super) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Passes {
+    pub(super) fn new(device: &Wgpu, format: wgpu::TextureFormat) -> Passes {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("deep-shell chrome"),
             source: wgpu::ShaderSource::Wgsl(include_str!("chrome.wgsl").into()),
@@ -299,7 +299,7 @@ impl Passes {
             (Chrome::LayerStart(_), None) => frame.skipping = 1,
             (Chrome::LayerStart(layer), Some(drawn)) => {
                 let target = self.layer_target(frame.targets.len() - 1, frame.size);
-                let view = target.create_view(&Default::default());
+                let view = target.counted_view(&Default::default());
                 encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("deep-shell chrome layer"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -482,12 +482,12 @@ impl Passes {
                 wgpu::BindGroupEntry {
                     binding: 1,
                     resource: wgpu::BindingResource::TextureView(
-                        &full.create_view(&Default::default()),
+                        &full.counted_view(&Default::default()),
                     ),
                 },
             ],
         });
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         let mut pass = clearing_pass(encoder, &view, "deep-shell chrome downsample");
         pass.set_pipeline(&self.downsample);
         pass.set_bind_group(0, &group, &[]);
@@ -549,7 +549,7 @@ impl Passes {
                 let Some(texture) = texture else {
                     return;
                 };
-                views.push(texture.create_view(&Default::default()));
+                views.push(texture.counted_view(&Default::default()));
             }
             let mut inputs = run.inputs;
             inputs.resize(inputs.len().max(16).next_multiple_of(16), 0);
@@ -600,7 +600,7 @@ impl Passes {
                 RUN_FORMAT,
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             );
-            let view = output.create_view(&Default::default());
+            let view = output.counted_view(&Default::default());
             let mut pass = clearing_pass(encoder, &view, "deep-shell chrome operator");
             pass.set_pipeline(&compiled.pipeline);
             pass.set_bind_group(0, &frame_group, &[]);
@@ -618,7 +618,7 @@ impl Passes {
             encoder,
             frame,
             scissor,
-            &source.create_view(&Default::default()),
+            &source.counted_view(&Default::default()),
             [bounds, corners(&effect.radii, frame.scale)],
             drawn,
             [1., effect.edge.0 * frame.scale, f32::from(u8::from(texel))],

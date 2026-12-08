@@ -800,6 +800,8 @@ byHand.push('tests/acceptance/2896/refusals.test.ts');
 redrafted['tests/acceptance/4446/refusals.test.ts'] = 'tests/acceptance/4446-redraft-next/';
 redrafted['tests/acceptance/4398/alias.rs'] = 'tests/acceptance/4398-redraft-amended/';
 redrafted['tests/acceptance/4240/inertia.rs'] = 'tests/acceptance/4240-redraft-fields/';
+redrafted['tests/acceptance/4393/ac2-bytecode.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
+redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
@@ -1350,3 +1352,5 @@ byHand.push('tests/acceptance/3978/ac2-step-time.test.ts');
 redrafted['tests/acceptance/1992/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
 redrafted['tests/acceptance/1992-redraft-ac5/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
 byHand.push('tests/acceptance/1992/castle-guard.test.ts', 'tests/acceptance/1992-redraft-ac5/castle-guard.test.ts');
+redrafted['tests/acceptance/399/kit.test.ts'] = 'tests/acceptance/399-redraft-5089/';
+byHand.push('tests/acceptance/399/kit.test.ts');

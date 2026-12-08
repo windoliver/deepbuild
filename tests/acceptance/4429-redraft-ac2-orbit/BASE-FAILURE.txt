@@ -1,0 +1,26 @@
+Runs at the base d80cb4477 (origin/main) plus the first draft, Dec 7, on the reference Mac, with the [[test]] entry
+the README names in crates/deep-scene3d-render/Cargo.toml, all three under one node scripts/throttle.mjs test grant
+with PATH=/opt/homebrew/opt/rustup/bin:$PATH, CARGO_INCREMENTAL=0, CARGO_PROFILE_DEV_DEBUG=0 and this tree's own
+CARGO_TARGET_DIR. Home folders are written as ~ and temp folders as <tmp>.
+
+== orbit.rs  #4429.a86b9a87
+cargo test --locked --no-fail-fast -p deep-scene3d-render --test acceptance_4429_redraft_ac2_orbit
+exit 101. It doesn't compile: the base has no Counts::key_shadow_draws and no Planted::key_shadow_keeps_stale.
+
+error[E0609]: no field `key_shadow_draws` on type `&deep_scene3d_render::Counts`
+  --> tests/acceptance/4429-redraft-ac2-orbit/orbit.rs:43:32
+error[E0560]: struct `deep_scene3d_render::Planted` has no field named `key_shadow_keeps_stale`
+   --> tests/acceptance/4429-redraft-ac2-orbit/orbit.rs:113:53
+
+Checked on two throwaway stubs of the missing names in the base renderer (never committed, restored after), each
+frame drawn through ShadowReader, a post module whose shadows() is true:
+
+  The base's behavior (key_shadow_draws = 1 whenever the key light's clip is set): exit 101, 0 passed, 2 failed.
+    The orbit test fails naming orbit frames 1 to 12, "orbit frame after the sun turned" and "orbit frame after
+    the caster moved", each "1 shadow-pass draws"; the twin test fails ("caught on the sun's turn and the caster's
+    move: []", left 0), since every frame draws.
+  A cache keyed by the sun's direction, the light clip and every solid's ID and model (draws 1 when the key changes),
+  with the plant keying by the solid count alone: exit 0, 2 passed (0.91 s).
+
+The stubs set the count in prepare, whatever the post module reads; the redraft's change, a post module that reads
+shadows, is what makes frame 0's draw reachable for a right program at all (README: The dispute).
