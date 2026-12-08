@@ -24,14 +24,14 @@ fn pile() -> Value {
         let shift = if layer % 2 == 0 { 0.0 } else { 0.11 };
         let x = (cell % 5) as f64 * 0.45 - 0.9 + shift;
         let z = (cell / 5) as f64 * 0.45 - 0.9 + shift;
-        let y = 0.2 + layer as f64 * 0.42;
+        let y = 0.2 + layer as f64 * 0.7;
         bodies.insert(
             format!("box{n:03}"),
             json!({"kind": "dynamic", "shapes": [{"shape": "box", "contact_material": "m"}], "pose": {"pos": [x, y, z]}}),
         );
     }
     json!({"kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
-           "gravity": [0, -9.81, 0], "seed": 4379, "mode": "dynamic",
+           "gravity": [0, -9.81, 0], "seed": 4379, "mode": "dynamic", "solver": {"sleep": {"on": false}},
            "capacity": {"bodies": BOXES + 1, "shapes": BOXES + 1, "joints": 0, "contacts": 8192, "particles": 0},
            "backend": {"name": "rapier3d", "version": "=0.36.1"},
            "contact_materials": {"m": {"friction": 0.6, "restitution": 0.1, "density": 500}},

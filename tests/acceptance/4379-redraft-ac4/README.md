@@ -27,7 +27,7 @@ it (the change), each without `docs/`; writes `probe.rs` into each as
 with `--locked`, each tree into its own `CARGO_TARGET_DIR` (`target/acceptance-4379-redraft-ac4/{base,head}`), since
 cargo reuses stale builds across trees that share one. Nothing is written into the worktree's own crates.
 
-The world is a 200-box pile (0.4 m boxes in 8 staggered layers of 5 × 5 over a floor, 120 Hz, 4 substeps), stepped
+The world is a 200-box pile (0.4 m boxes in 8 staggered layers of 5 × 5, 0.7 m apart, dropped on a floor with sleep off, 120 Hz, 4 substeps), stepped
 120 steps before its checkpoint, the scene the amendment names for the base's roundtrip.
 
 - `probe facts`: the checkpoint at step 120 and its state's byte count; the straight run's canonical values for the
