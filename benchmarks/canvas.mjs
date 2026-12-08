@@ -193,7 +193,7 @@ workloads['map-deepest-level'] = () => {
 // The cost model's micro-benchmark (issue #379): every operator the shipped build seals, timed by an optimized
 // `deep-show`'s `costs` call over generated boards (issue #855: the release build, whose profile and toolchain the
 // file records, since the cost model reads no file a debug build measured), and scene3d's two passes timed by their timestamps on the device through
-// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, 64 to 4,000 boxes on a grid, and eight balls at two tessellations, all three at 3024 × 1964, the largest reference display an export view fits in its 300 MB, whose frame GPU times fit the per-item and per-vertex terms apart, charged on scene3d.geometry with a floor that lifts the item line over every grid; scene3d.output is charged the frame's time past geometry's, since its interval holds geometry's. It prints the measured terms beside the declared ones
+// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, 72 to 4,608 boxes in the 8-box scene's row, narrowed so their count is all that changes, and eight balls at two tessellations, all three at 3024 × 1964, the largest reference display an export view fits in its 300 MB, whose frame GPU times fit the per-item and per-vertex terms apart, charged on scene3d.geometry with a floor that lifts the item line over every grid; scene3d.output is charged the frame's time past geometry's, since its interval holds geometry's. It prints the measured terms beside the declared ones
 // with this machine's fingerprint; `--write` on a reference Mac makes them the build's coefficients
 // (crates/deep-canvas/costs.json). Off macOS the passes keep their declared terms.
 const COSTS = join(root, 'crates', 'deep-canvas', 'costs.json');
@@ -293,7 +293,7 @@ workloads.costs = () => {
       const sized = PASS_SIZES.map((size) => ({ size, ...timed({ title: size.join(' × '), budgetClass: 'showpiece', size, boxes: 8 }) }));
       readings.scene = sized.map(({ size, times }) => ({ size, times }));
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
-      const grids = [64, 512, 2000, 4000].map((boxes) => ({ boxes, ...timed({ title: `Grid ${boxes}`, budgetClass: 'export', size: DRAWS_SIZE, boxes, grid: true }) }));
+      const grids = [72, 512, 2048, 4608].map((boxes) => ({ boxes, ...timed({ title: `Grid ${boxes}`, budgetClass: 'export', size: DRAWS_SIZE, boxes }) }));
       const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'export', size: DRAWS_SIZE, boxes: 8, segments }) }));
       readings.draws = [...grids, coarse, fine].map(({ name, times }) => ({ name, frame_ns: times.frame }));
       const scene3d = guarded(Object.keys(PASS_BYTES), [...sized, large, ...grids, coarse, fine], refused);

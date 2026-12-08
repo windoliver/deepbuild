@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { sceneDoc } from '../benchmarks/effects-scene.mjs';
 import { fitDraws, frameShares, withDraws } from '../benchmarks/pass-fit.mjs';
 
 const VERTEX_NS = 5;
-const GRIDS = [64, 512, 2000, 4000];
+const GRIDS = [72, 512, 2048, 4608];
 const linear = (items) => 2000 * items;
 const falling = (items) => 30_000 * Math.sqrt(items);
 const BASE_NS = 50_000;
@@ -27,7 +28,7 @@ test('a pass\'s per-item and per-vertex terms are fitted apart, so more items ar
 test('when an item costs less as their count rises, no count outside the last step is priced under its frame time, none inside it by more than 2%, and 4,000 items are not priced past it by more than a small share', () => {
   const { ns, readings } = draws(falling);
   const fit = fitDraws(readings);
-  const share = (items) => (2000 < items && items < 4000 ? 0.98 : 0.999);
+  const share = (items) => (2048 < items && items < 4608 ? 0.98 : 0.999);
   for (let items = 1; items <= 6000; items += 7) assert.ok(priced(fit, readings, items) >= ns(items, 24) * share(items), `${items} boxes priced ${priced(fit, readings, items)} under ${ns(items, 24)}`);
   assert.ok(priced(fit, readings, 4000) <= ns(4000, 24) * 1.05, `4,000 boxes priced ${priced(fit, readings, 4000)} against ${ns(4000, 24)}`);
 });
@@ -64,4 +65,20 @@ test('a draw reading without a frame time refuses the fit instead of dropping it
 test('the output pass is charged the frame\'s time past geometry\'s, so passes whose intervals nest add up to the frame', () => {
   const shares = frameShares({ 'scene3d.geometry': 2_420_000, 'scene3d.output': 5_080_000, frame: 5_190_000 });
   assert.equal(shares['scene3d.geometry'] + shares['scene3d.output'], 5_190_000);
+});
+
+test('each draw grid keeps the 8-box scene\'s camera, sky, row and box height, so the count of boxes is all that changes', () => {
+  const doc = (boxes) => sceneDoc({ title: 'g', budgetClass: 'export', size: [3024, 1964], boxes });
+  const base = doc(8);
+  const boxes = (d) => Object.values(d.items).filter(({ kind }) => kind === 'mark.box@1');
+  const extent = (d, axis) => { const xs = boxes(d).map(({ at }) => at.pos[axis]); return [Math.min(...xs), Math.max(...xs)]; };
+  for (const n of [72, 512, 2048, 4608]) {
+    const grid = doc(n);
+    assert.equal(boxes(grid).length, n);
+    assert.deepEqual([grid.items.cam, grid.items.sky], [base.items.cam, base.items.sky]);
+    assert.deepEqual(extent(grid, 0), extent(base, 0));
+    const [width, height, depth] = boxes(grid)[0].params.size;
+    assert.equal(height, 1);
+    assert.ok(Math.abs(n * width * depth - 8) < 1e-9, `${n} boxes top ${n * width * depth} m², the 8-box row tops 8 m²`);
+  }
 });
