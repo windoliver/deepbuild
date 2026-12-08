@@ -4,9 +4,11 @@
 //! `deep lease` does, in the hub's one queue (`lease.gpu`), which serves waiters in the order they
 //! asked, and shows the hub's line once a minute while it waits. Under a `deep lease` whose command
 //! holds the GPU it draws under that lease, which the hub reads from the process table; the
-//! environment alone never counts. With no hub, the file `~/.cache/deepbuild-gpu/lease` is the
-//! lease, as before, and the reply says the lease was the file's. A kit that holds neither once
-//! its wait ends answers its GPU cases BLOCKED (#2133).
+//! environment alone never counts. A hub that is set up and doesn't answer is waited for, never
+//! passed over for the file, since another process may hold its table's lease (#3929). With no hub,
+//! the file `~/.cache/deepbuild-gpu/lease` is the lease, made and removed only under the kernel's
+//! lock on `lease.lock`, which ends with its holder, and the reply says the lease was the file's.
+//! A kit that holds neither once its wait ends answers its GPU cases BLOCKED (#2133).
 
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
@@ -97,8 +99,12 @@ enum Held {
     },
     /// The lease a `deep lease` above this process holds, as the hub read it; that command lets it go.
     Above { lease: Value, command: Value },
-    /// No hub answered: the file is the lease.
-    File { path: PathBuf, acquired: u64 },
+    /// No hub is set up: the file is the lease, held under the lock.
+    File {
+        path: PathBuf,
+        lock: std::fs::File,
+        acquired: u64,
+    },
     /// Neither was held once the wait ended.
     Nothing { why: String },
     /// The planted program that takes `DEEP_LEASED` at its word and holds nothing.
@@ -119,11 +125,9 @@ impl GpuLease {
         } else if planted == Some(TRUSTS_ENVIRONMENT) && std::env::var_os("DEEP_LEASED").is_some() {
             Held::Trusted
         } else {
-            let hub = (planted != Some(FILE_BESIDE_HUB)).then(Hub::find).flatten();
-            // A hub that can't lease the GPU, or that stops answering, leaves the file as the lease.
-            match hub.map(|h| table(h, mode, what, deadline)) {
-                Some(Ok(held)) => held,
-                _ => file(deadline),
+            match (planted != Some(FILE_BESIDE_HUB)).then(Hub::find).flatten() {
+                Some(hub) => table(hub, mode, what, deadline),
+                None => file(deadline),
             }
         };
         GpuLease { held, asked }
@@ -179,8 +183,13 @@ impl GpuLease {
                 table_record(&lease, "table", released)
             }
             Held::Above { lease, .. } => table_record(&lease, "above", None),
-            Held::File { path, acquired } => {
+            Held::File {
+                path,
+                lock,
+                acquired,
+            } => {
                 let _ = std::fs::remove_file(path);
+                drop(lock);
                 own("file", acquired)
             }
             Held::Trusted => own("environment", now_ms()),
@@ -202,8 +211,9 @@ impl Drop for GpuLease {
             } => {
                 let _ = hub.call("lease.release", json!({"ticket": ticket, "secret": secret}));
             }
-            Held::File { path, .. } => {
+            Held::File { path, lock, .. } => {
                 let _ = std::fs::remove_file(path);
+                drop(lock);
             }
             _ => {}
         }
@@ -218,53 +228,69 @@ fn table_record(lease: &Value, from: &str, released: Option<u64>) -> Value {
         "released": released})
 }
 
-/// The table's lease, through the hub's queue; `Err` when the hub can't lease the GPU or stops answering.
-fn table(hub: Hub, mode: Mode, what: &str, deadline: Option<Instant>) -> Result<Held, ()> {
+/// The table's lease, through the hub's queue, asked again while the hub doesn't answer; none
+/// when the hub refuses or the wait ends.
+fn table(hub: Hub, mode: Mode, what: &str, deadline: Option<Instant>) -> Held {
     let cwd = std::env::current_dir()
         .map(|p| p.display().to_string())
         .unwrap_or_default();
-    let mut reply = hub.call(
-        "lease.gpu",
-        json!({"mode": mode.name(), "what": what, "cwd": cwd}),
-    )?;
+    let ask = json!({"mode": mode.name(), "what": what, "cwd": cwd});
+    let mut place: Option<Value> = None;
     let mut shown: Option<Instant> = None;
     loop {
-        match reply["status"].as_str() {
-            Some("granted") if reply["above"].is_object() => {
-                return Ok(Held::Above {
-                    lease: reply["lease"].clone(),
-                    command: reply["above"]["command"].clone(),
-                })
+        let line = match hub.call("lease.gpu", place.clone().unwrap_or_else(|| ask.clone())) {
+            Ok(reply) => match reply["status"].as_str() {
+                Some("granted") if reply["above"].is_object() => {
+                    return Held::Above {
+                        lease: reply["lease"].clone(),
+                        command: reply["above"]["command"].clone(),
+                    }
+                }
+                Some("granted") => {
+                    return Held::Table {
+                        ticket: reply["ticket"].clone(),
+                        secret: reply["secret"].clone(),
+                        lease: reply["lease"].clone(),
+                        hub,
+                    }
+                }
+                Some("waiting") => {
+                    place = Some(json!({"ticket": reply["ticket"], "secret": reply["secret"]}));
+                    reply["line"].as_str().unwrap_or_default().to_string()
+                }
+                _ => {
+                    return Held::Nothing {
+                        why: format!("the hub at {} answered lease.gpu with no lease: {reply}", hub.socket.display()),
+                    }
+                }
+            },
+            Err(Fail::Refused(error)) => {
+                return Held::Nothing {
+                    why: format!("the hub at {} refused lease.gpu: {error}", hub.socket.display()),
+                }
             }
-            Some("granted") => {
-                return Ok(Held::Table {
-                    ticket: reply["ticket"].clone(),
-                    secret: reply["secret"].clone(),
-                    lease: reply["lease"].clone(),
-                    hub,
-                })
-            }
-            Some("waiting") => {}
-            _ => return Err(()),
-        }
-        let place = json!({"ticket": reply["ticket"], "secret": reply["secret"]});
-        let line = reply["line"].as_str().unwrap_or_default().to_string();
+            Err(Fail::Silent) => format!(
+                "the hub at {} doesn't answer, and another process may hold its table's gpu lease, so the lease file is not taken",
+                hub.socket.display()
+            ),
+        };
         if deadline.is_some_and(|d| Instant::now() >= d) {
-            let _ = hub.call("lease.release", place);
-            return Ok(Held::Nothing {
+            if let Some(place) = place {
+                let _ = hub.call("lease.release", place);
+            }
+            return Held::Nothing {
                 why: format!("no GPU lease after the wait: {line}"),
-            });
+            };
         }
         if shown.is_none_or(|s| s.elapsed() >= LINE_EVERY) {
             eprintln!("{line}");
             shown = Some(Instant::now());
         }
         std::thread::sleep(POLL);
-        reply = hub.call("lease.gpu", place)?;
     }
 }
 
-/// The file as the lease, with no hub to ask: created new and holding this process's ID.
+/// The file as the lease, with no hub to ask: created new under the lock and holding this process's ID.
 fn file(deadline: Option<Instant>) -> Held {
     let dir = std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -279,21 +305,24 @@ fn file_in(dir: &Path, deadline: Option<Instant>) -> Held {
     let path = dir.join("lease");
     let own = dir.join(format!("lease.{}", std::process::id()));
     loop {
-        let linked = std::fs::write(&own, std::process::id().to_string())
-            .and_then(|()| std::fs::hard_link(&own, &path));
-        let _ = std::fs::remove_file(&own);
-        if linked.is_ok() {
-            return Held::File {
-                path,
-                acquired: now_ms(),
-            };
-        }
+        let lock = locked(&dir.join("lease.lock"));
         let holder: Option<u32> = std::fs::read_to_string(&path)
             .ok()
             .and_then(|s| s.trim().parse().ok());
-        if holder.is_some_and(|pid| !crate::processes::alive(pid)) {
-            let _ = std::fs::remove_file(&path);
-            continue;
+        if let Some(lock) = lock {
+            if holder.is_some_and(|pid| !crate::processes::alive(pid)) {
+                let _ = std::fs::remove_file(&path);
+            }
+            let linked = std::fs::write(&own, std::process::id().to_string())
+                .and_then(|()| std::fs::hard_link(&own, &path));
+            let _ = std::fs::remove_file(&own);
+            if linked.is_ok() {
+                return Held::File {
+                    path,
+                    lock,
+                    acquired: now_ms(),
+                };
+            }
         }
         if deadline.is_some_and(|d| Instant::now() >= d) {
             let by = holder.map_or("a process whose ID it does not hold".to_string(), |pid| {
@@ -312,6 +341,24 @@ fn file_in(dir: &Path, deadline: Option<Instant>) -> Held {
             50
         }));
     }
+}
+
+/// `lease.lock`, opened and locked by this process alone, or none while another holds it.
+fn locked(path: &Path) -> Option<std::fs::File> {
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .ok()?;
+    file.try_lock().ok()?;
+    Some(file)
+}
+
+/// Why a hub call brought no result: no answer at all, or the hub's refusal.
+enum Fail {
+    Silent,
+    Refused(Value),
 }
 
 /// The hub this process's HOME names, as deep-hook and the deep commands find it.
@@ -348,19 +395,21 @@ impl Hub {
         Some(Hub { socket, token })
     }
 
-    /// One call as the `cli` role, naming this process as the peer: its result, or `Err` for no answer or a refusal.
-    fn call(&self, method: &str, params: Value) -> Result<Value, ()> {
-        let stream = Local::connect(&self.socket).map_err(drop)?;
+    /// One call as the `cli` role, naming this process as the peer: its result, or why there is none.
+    fn call(&self, method: &str, params: Value) -> Result<Value, Fail> {
+        let silent = |_| Fail::Silent;
+        let stream = Local::connect(&self.socket).map_err(silent)?;
         stream
             .set_read_timeout(Some(Duration::from_secs(60)))
-            .map_err(drop)?;
-        let mut out = stream.try_clone().map_err(drop)?;
+            .map_err(silent)?;
+        let mut out = stream.try_clone().map_err(silent)?;
         let mut lines = BufReader::new(stream).lines();
-        let mut next = || -> Result<Value, ()> {
-            serde_json::from_str(&lines.next().ok_or(())?.map_err(drop)?).map_err(drop)
+        let mut next = || -> Result<Value, Fail> {
+            let line = lines.next().ok_or(Fail::Silent)?.map_err(silent)?;
+            serde_json::from_str(&line).map_err(|_| Fail::Silent)
         };
         if next()?["hello"] != "deep-hub" {
-            return Err(());
+            return Err(Fail::Silent);
         }
         let peer = json!({"pid": std::process::id(), "start": started()});
         writeln!(
@@ -368,18 +417,21 @@ impl Hub {
             "{}",
             json!({"v": 1, "hello": "cli", "token": self.token, "peer": peer})
         )
-        .map_err(drop)?;
+        .map_err(silent)?;
         while next()?.get("role").is_none() {}
         writeln!(
             out,
             "{}",
             json!({"v": 1, "id": 1, "method": method, "params": params})
         )
-        .map_err(drop)?;
+        .map_err(silent)?;
         loop {
             let reply = next()?;
             if reply["id"] == 1 {
-                return reply.get("result").cloned().ok_or(());
+                return reply
+                    .get("result")
+                    .cloned()
+                    .ok_or_else(|| Fail::Refused(reply["error"].clone()));
             }
         }
     }
