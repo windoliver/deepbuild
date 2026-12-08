@@ -7,24 +7,24 @@
 // Code's transcripts where adapters/claude-code.facts.json says they are, and the throttle's log and load log under
 // the home folder. A day is a UTC day, and a PR is in the span by the day it merged.
 //
-// Each minute has one cause. `own`: the agent's thinking, and a tool call that returns within a minute. `job`: a tool
-// call that runs over a minute, and a turn's end until a background job's notice. `person`: a turn's end until a
-// person's prompt, a plan's approval, a question's answer, a call a person permitted, and the last row until the
-// merge. `hook`: a call whose result says a hook did not answer. `unplaced`: what the rows can't place, as thinking
-// over 15 minutes, a call with no result, or a turn that ended and went on with neither a prompt nor a notice. No
-// prompt is read for its words but the app's conflict line.
+// Each minute has one cause. `own`: the agent's thinking, and a call that returns within a minute. `job`: a call that
+// runs over a minute, and a turn's end until a background job's notice. `grant`: a `job` minute while a throttle
+// request from the session's checkout waited (#5032). `person`: a turn's end until a person's prompt, a plan's
+// approval, a question's answer, a call a person permitted, and the last row until the merge. `hook`: a call whose
+// result says a hook did not answer. `unplaced`: thinking over 15 minutes, a call with no result, a turn that ended and
+// went on with neither a prompt nor a notice. Only the app's conflict line is read as words.
 import { spawnSync } from 'node:child_process';
 import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, userInfo } from 'node:os';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readKnown } from './known-lists.mjs';
 
 const root = realpathSync(fileURLToPath(new URL('../', import.meta.url)));
-const CAUSES = ['own', 'job', 'person', 'hook', 'unplaced'];
+const CAUSES = ['own', 'job', 'grant', 'person', 'hook', 'unplaced'];
 const PERSON = ['merge', 'prompt', 'conflict', 'plan', 'question', 'permission'];
 // Where two sessions of one PR overlap, the minute is the busier one's: work before a wait, a named wait before none.
-const RANK = ['own', 'job', 'hook', 'unplaced', 'permission', 'plan', 'question', 'conflict', 'prompt', 'merge'];
+const RANK = ['own', 'job', 'grant', 'hook', 'unplaced', 'permission', 'plan', 'question', 'conflict', 'prompt', 'merge'];
 const MINUTE = 60_000, THINKING = 15 * MINUTE, DAY = 86_400_000;
 const ISSUE = /\b(?:Closes|Fixes|Resolves|Part of)\s+#(\d+)/i;
 const CONFLICT = /^\s*(?:[*-]\s*)?Merge conflicts\s+Resolve the merge conflicts before this can merge\./;
@@ -73,6 +73,53 @@ function transcripts() {
   });
 }
 
+const account = () => { try { return [userInfo().homedir]; } catch { return []; } };
+const homes = [homedir(), ...account()].flatMap((home) => [home, ...existsSync(home) ? [realpathSync(home)] : []]).sort((a, b) => b.length - a.length);
+function tilde(path) {
+  const home = homes.find((one) => path === one || path.startsWith(`${one}/`));
+  return home ? `~${path.slice(home.length)}` : path;
+}
+const tops = new Map();
+function checkoutOf(cwd) {
+  if (!tops.has(cwd)) {
+    const top = existsSync(cwd) ? spawnSync('git', ['rev-parse', '--show-toplevel'], { cwd, encoding: 'utf8' }).stdout?.trim() : '';
+    const ignored = top && spawnSync('git', ['check-ignore', '-q', '--no-index', realpathSync(cwd)], { cwd: top }).status === 0;
+    tops.set(cwd, tilde(top && !ignored ? realpathSync(top) : cwd));
+  }
+  return tops.get(cwd);
+}
+
+function grantWaits(from, to) {
+  const waits = [];
+  let none = 0;
+  for (const row of rowsOf(join(homedir(), '.deepbuild', 'throttle', 'log'))) {
+    const at = Date.parse(row.at);
+    const wait = (row.event === 'granted' && row.grant === 'top-level') || (['timeout', 'turn'].includes(row.event) && Number.isFinite(row.waited));
+    if (!wait || row.waited === 0 || !Number.isFinite(at)) continue;
+    if (typeof row.checkout === 'string' && Number.isFinite(row.waited)) waits.push({ checkout: row.checkout, from: at - row.waited, to: at });
+    else if (at >= from && at < to) none += 1;
+  }
+  return { waits, none };
+}
+
+function placeGrants(spans, waits) {
+  return spans.flatMap((span) => {
+    if (span.cause !== 'job' || span.cwd === undefined) return [span];
+    const checkout = checkoutOf(span.cwd);
+    const over = waits.filter((wait) => wait.checkout === checkout).map((wait) => ({ from: Math.max(wait.from, span.from), to: Math.min(wait.to, span.to) })).filter((wait) => wait.to > wait.from).sort((a, b) => a.from - b.from);
+    const pieces = [];
+    let at = span.from;
+    for (const wait of over) {
+      if (wait.to <= at) continue;
+      if (wait.from > at) pieces.push({ from: at, to: wait.from, cause: 'job' });
+      pieces.push({ from: Math.max(at, wait.from), to: wait.to, cause: 'grant' });
+      at = wait.to;
+    }
+    if (at < span.to) pieces.push({ from: at, to: span.to, cause: 'job' });
+    return pieces;
+  });
+}
+
 /**
  * One session's minutes from its first prompt of a person on, as spans `{ from, to, cause }` in order, with its
  * person's prompts and the calls a hook left unanswered. A wait for a person carries its kind as the cause. A turn that
@@ -93,14 +140,16 @@ function timeline(path) {
   // A job the session started before the turn ended, whose notice comes after the prompt, ran through the wait.
   const ranThrough = (ended, prompt) => notices.some((notice) => notice.at > prompt && notice.ids.some((job) => started.get(job) <= ended));
   const spans = [], prompts = [], hooks = [], open = new Map();
-  let state = null, since = 0, ended = 0;
+  let state = null, since = 0, ended = 0, folder, during;
   const put = (to, cause) => {
-    if (to > since) spans.push({ from: since, to, cause });
+    if (to > since) spans.push({ from: since, to, cause, cwd: during });
     since = Math.max(since, to);
   };
   // Thinking, a row at a time: a gap over 15 minutes is no one's.
   const think = (to) => put(to, to - since > THINKING ? 'unplaced' : 'own');
   for (const row of rows) {
+    if (typeof row.cwd === 'string') [during, folder] = [folder ?? row.cwd, row.cwd];
+    else during = folder;
     const kind = kindOf(row);
     if (kind === 'human') {
       const conflict = CONFLICT.test(textOf(row.message?.content));
@@ -147,9 +196,12 @@ function timeline(path) {
 }
 
 /** One PR's row from its sessions' timelines, cut at the merge, or why it can't be read. */
-function issueRow(pr, issue, sessions) {
+function issueRow(pr, issue, sessions, waits) {
   const merged = Date.parse(pr.mergedAt);
-  const lines = sessions.map((session) => ({ ...timeline(session.path), session: session.session }));
+  const lines = sessions.map((session) => {
+    const line = timeline(session.path);
+    return { ...line, spans: placeGrants(line.spans, waits), session: session.session };
+  });
   const prompts = lines.flatMap((line) => line.prompts).filter((prompt) => prompt.at < merged).sort((a, b) => a.at - b.at);
   if (!prompts.length) return { unread: { issue, pr: pr.number, why: sessions.length ? 'its transcripts hold no prompt of a person before the merge' : 'no transcript holds its PR link or its head branch' } };
   const first = prompts[0].at, lastPrompt = prompts.at(-1).at;
@@ -165,7 +217,7 @@ function issueRow(pr, issue, sessions) {
     // No session's minute: before the last prompt someone was waited on to prompt, after it the merge was.
     ms[RANK.find((cause) => over.includes(cause)) ?? (to <= lastPrompt ? 'prompt' : 'merge')] += to - from;
   }
-  const causes = whole({ own: ms.own, job: ms.job, person: PERSON.reduce((sum, kind) => sum + ms[kind], 0), hook: ms.hook, unplaced: ms.unplaced });
+  const causes = whole({ own: ms.own, job: ms.job, grant: ms.grant, person: PERSON.reduce((sum, kind) => sum + ms[kind], 0), hook: ms.hook, unplaced: ms.unplaced });
   const hooks = lines.flatMap((line) => line.hooks.filter((call) => call.at >= first && call.at < merged).map((call) => ({ ...call, session: line.session })));
   return { row: { issue, pr: pr.number, first_prompt: new Date(first).toISOString(), merged: new Date(merged).toISOString(), minutes: Math.round((merged - first) / MINUTE), causes, person: whole(Object.fromEntries(PERSON.map((kind) => [kind, ms[kind]])), causes.person), prompts: prompts.length - 1 }, hooks };
 }
@@ -195,12 +247,12 @@ function read(since, until) {
   const prs = mergedPRs().filter((pr) => Date.parse(pr.mergedAt) >= from && Date.parse(pr.mergedAt) < to).sort((a, b) => Date.parse(a.mergedAt) - Date.parse(b.mergedAt));
   // A link to another repository's PR of the same number is not this PR's.
   const own = spawnSync('git', ['remote', 'get-url', 'origin'], { cwd: root, encoding: 'utf8' }).stdout?.trim().match(/[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/)?.[1].toLowerCase();
-  const files = transcripts(), issues = [], unread = [], hooks = [];
+  const files = transcripts(), issues = [], unread = [], hooks = [], grants = grantWaits(from, to);
   for (const pr of prs) {
     const issue = Number(pr.body?.match(ISSUE)?.[1]);
     if (!issue) continue;
     const linked = files.filter((file) => file.links.some((link) => link.prNumber === pr.number && (!own || !link.prRepository || link.prRepository.toLowerCase() === own)));
-    const found = issueRow(pr, issue, linked.length ? linked : files.filter((file) => file.branches.has(pr.headRefName)));
+    const found = issueRow(pr, issue, linked.length ? linked : files.filter((file) => file.branches.has(pr.headRefName)), grants.waits);
     if (found.unread) unread.push(found.unread);
     else { issues.push(found.row); hooks.push(...found.hooks); }
   }
@@ -218,6 +270,7 @@ function read(since, until) {
       prompts: mean(issues.map((row) => row.prompts)),
     },
     machine: machine(from, to),
+    grant_waits_with_no_checkout: grants.none,
     quality: { merged: prs.length, reverts: prs.filter((pr) => /^Revert/.test(pr.title ?? '')).length, failures: Object.keys(known.failures ?? {}).length, failures_added: added.length, skips: (known.skips ?? []).length },
     days: [...byDay].filter(([, calls]) => calls.length > 10).sort().map(([day, calls]) => ({ day, hook_calls: calls.length, sessions: [...new Set(calls.map((call) => call.session))].sort() })),
   };
@@ -232,6 +285,7 @@ function print(table) {
   if (total.issues) console.log(`total: ${total.issues} issues, mean ${total.mean}, median ${total.median}, ${Math.round(1000 * total.over_12h) / 10}% over 12 h; an issue: ${split(total.causes, total.person)}; prompts ${total.prompts}`);
   else console.log('total: no issue read, so no average');
   for (const [cls, line] of Object.entries(table.machine)) console.log(`machine ${cls}: ${line.grants} grants, ${line.timeouts} timed out${line.held === null ? ', no load sample in the span' : `, held in ${Math.round(1000 * line.held) / 10}% of samples, ${line.waiting} waiting on average${line.wait === null ? '' : `, ${line.wait} a request`}`}`);
+  console.log(`grant waits with no checkout: ${table.grant_waits_with_no_checkout}`);
   const { quality } = table;
   console.log(`quality: ${quality.merged} PRs merged, ${quality.reverts} of them a revert; known failures ${quality.failures}, ${quality.failures_added} added in the span, ${quality.skips} skips`);
   for (const day of table.days) console.log(`hook: ${day.day} had ${day.hook_calls} tool calls a hook left unanswered, in sessions ${day.sessions.join(', ')}`);
