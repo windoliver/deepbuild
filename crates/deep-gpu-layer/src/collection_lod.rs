@@ -45,7 +45,7 @@ impl Collections {
                 continue;
             };
             let path = format!("collections/{name}/lod");
-            let bad = |k: &str| Refusal::new("out_of_range", &format!("{path}/{k}"));
+            let bad = |k: &str| Refusal::new("out_of_range", format!("{path}/{k}"));
             let below_px = lod["below_px"]
                 .as_f64()
                 .filter(|v| v.is_finite() && *v > 0.0)
