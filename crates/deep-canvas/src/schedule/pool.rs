@@ -23,16 +23,19 @@ pub fn ordered<T: Send>(
     };
     let slots: Vec<Mutex<Option<T>>> = (0..count).map(|_| Mutex::new(None)).collect();
     let finished = Mutex::new(Vec::with_capacity(count));
+    let in_finish_order = pool.finish_order();
     pool.run(pool.performance_cores(), count, &|k, _| {
         let v = f(k);
         *slots[k].lock().unwrap_or_else(|e| e.into_inner()) = Some(v);
-        finished.lock().unwrap_or_else(|e| e.into_inner()).push(k);
+        if in_finish_order {
+            finished.lock().unwrap_or_else(|e| e.into_inner()).push(k);
+        }
     });
     let mut slots: Vec<Option<T>> = slots
         .into_iter()
         .map(|s| s.into_inner().unwrap_or_else(|e| e.into_inner()))
         .collect();
-    let order: Vec<usize> = if pool.finish_order() {
+    let order: Vec<usize> = if in_finish_order {
         finished.into_inner().unwrap_or_else(|e| e.into_inner())
     } else {
         (0..count).collect()

@@ -2630,33 +2630,33 @@ impl Session {
         let Some(l) = &self.loaded else {
             return Vec::new();
         };
-        let mut out = Vec::new();
-        for g in &l.groups {
-            let sop = &s.sealed.ops[g.op];
-            let check = is_check_phase(&sop.op.phase);
-            for &n in &g.nodes {
-                let node = &l.nodes[n];
-                let at = if check { self.checked } else { self.frames };
-                let run = if node.visited == at {
-                    node.run
-                } else {
-                    Run::Kept
-                };
-                out.push(NodeReport {
-                    operator: sop.key.clone(),
-                    module: sop.module.clone(),
-                    phase: sop.op.phase.clone(),
-                    item: node.item.map(|i| l.items[i].id.clone()),
-                    key: node.key.hex(),
-                    result: result_digest(self.hash, &node.out, node.err.as_ref()),
-                    run,
-                    thread: (run == Run::Ran).then_some(node.thread),
-                    blocks: node.split.and_then(|n| sop.op.block_ranges(n)),
-                    values: node.out.clone(),
-                });
+        let (checked, frames, hash) = (self.checked, self.frames, self.hash);
+        let all: Vec<(usize, usize)> = l
+            .groups
+            .iter()
+            .flat_map(|g| g.nodes.iter().map(move |&n| (g.op, n)))
+            .collect();
+        ordered(s.options.pool.as_deref(), all.len(), &|k| {
+            let (sop, node) = (&s.sealed.ops[all[k].0], &l.nodes[all[k].1]);
+            let at = [frames, checked][usize::from(is_check_phase(&sop.op.phase))];
+            let run = if node.visited == at {
+                node.run
+            } else {
+                Run::Kept
+            };
+            NodeReport {
+                operator: sop.key.clone(),
+                module: sop.module.clone(),
+                phase: sop.op.phase.clone(),
+                item: node.item.map(|i| l.items[i].id.clone()),
+                key: node.key.hex(),
+                result: result_digest(hash, &node.out, node.err.as_ref()),
+                run,
+                thread: (run == Run::Ran).then_some(node.thread),
+                blocks: node.split.and_then(|n| sop.op.block_ranges(n)),
+                values: node.out.clone(),
             }
-        }
-        out
+        })
     }
 
     /// A document array as the last frame read it (#497): for a stepping array, what the last
