@@ -46,8 +46,18 @@ The `/report` route listed `lwo-convert@1.0.0 mdd-convert@1.0.0 vtk-convert@1.0.
 | MDD | applies frame `frames - 1 - f` as morph target f (frames in reverse) | `frame 0 (t=0 s): vertex 0 is at -0.200,0.100,-0.400, not -0.500,-0.500,0.500`, and likewise at frames 1 to 3 |
 | VTK | fans every strip triangle (i, i+1, i+2) without alternating odd ones | `triangle 5 (3,7,4) faces -Z, its cell faces +Z; triangle 7 (4,8,5) faces -Z, its cell faces +Z` |
 
+## VTK files written by VTK itself
+
+VTK 9.7.2's `vtkPolyDataWriter` (the `vtk` wheel from PyPI, in a scratch venv) wrote three polydata, each as legacy 4.2 and 5.1, ASCII and BINARY: a sphere of 320 triangles with normals and texture coordinates (`vtkSphereSource` and `vtkTextureMapToSphere`), the same sphere as 40 triangle strips (`vtkStripper`), and a 3 × 2 plane of quads (`vtkPlaneSource`). Each of the 12 files went through `vtk-convert` and was compared with VTK's own reading of that file (`vtkPolyDataReader`, `vtkTriangleFilter`, `vtkMassProperties`):
+
+| polydata | files | positions | triangles | facing | normals | UVs (v flipped for glTF) | validator | convert.glb |
+|---|---|---|---|---|---|---|---|---|
+| sphere, triangles | 4 | exact | 320 of 320 are VTK's | 320 of 320 outward | within 3.1e-8 | within 3e-8 | 0 errors, 0 warnings | holds |
+| sphere, strips | 4 | exact | 320 of 320 are VTK's | 320 of 320 outward | within 3.1e-8 | within 3e-8 | 0 errors, 0 warnings | holds |
+| plane, quads | 4 | exact | 12, each quad split on the other diagonal from VTK's; area equal within 2.2e-16 | 12 of 12 along the normals | exact | exact | 0 errors, 0 warnings | holds |
+
 ## Not proven
 
-- Every fixture was written by hand from the format's spec. No file written by an upstream app was converted: none is on this Mac, and fetching one was not authorized in this run.
+- Every LWO and MDD fixture was written by hand from the format's spec: no LWO or MDD writer is on this Mac.
 - Polygons are fanned, which is right for convex polygons only; a concave LWO or VTK polygon would be fanned wrong.
 - LWO surface colours go to `baseColorFactor` as stored; only a COLR image block with UV projection is read; other channels, procedural textures and non-PNG/JPEG images are listed in `dropped`.
