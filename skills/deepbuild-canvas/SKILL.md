@@ -1,6 +1,6 @@
 ---
 name: deepbuild-canvas
-description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set bcdfe11279aad7a63db1de17524c06bee9d35c6824351eab0892d14ddd85393a; never edit by hand.
+description: Teaches writing DeepBuild canvas documents (figures, films, boards and pieces) as JSON, and where to read the craft rules their checks hold them to. Use it to draw in DeepBuild. Generated from DeepBuild 0.0.0's kinds' schemas, module set 73ce484bad5c74fd95753ab97a1ba1be634df0a2fffec900ecfaa9f7bafd18ec; never edit by hand.
 version: 0.0.0
 ---
 
@@ -102,7 +102,7 @@ A film's brief names the craft checks it wants, which hold it to the brief's thr
 }
 ```
 
-## Kinds (module set bcdfe11279aad7a63db1de17524c06bee9d35c6824351eab0892d14ddd85393a)
+## Kinds (module set 73ce484bad5c74fd95753ab97a1ba1be634df0a2fffec900ecfaa9f7bafd18ec)
 
 Each entry as name@major, with its origin when not first party and its stability when not stable; then its fields as name: type, unit, [min, max] and = default, each left out when it has none. Entries with no fields share one line.
 
@@ -115,6 +115,7 @@ Each entry as name@major, with its origin when not first party and its stability
 - test.rect@1: w: number u [0, 100000] = 100; h: number u [0, 100000] = 100; fill: [r: u8, g: u8, b: u8] | {role} = [255,255,255]
 - test.dot@1: radius: number m [0, 1000] = 0.1; fill: [r: u8, g: u8, b: u8] | {role} = [255,255,255]
 - score.music@1: instruments: {ID → {source: sampled {library, preset} | pluck {preset, overrides} | synth {preset} | {type, preset}, stem?: name, bass?: bool}}; events: {ID → {at: time | flick, inst: ID, pitch: name | f32, dur: f32 | text, vel?: 0..1, pan?, gain?: dB, attack?, release?, bend?, vib?, strum?: s}}; loop: {from: text, to: text} (each a bar:beat); stems: {name → sha256}
+- anim.layer@1: target: item ID; order: text; blend: replace | add | multiply | mix; influence: 0..1 | {keys: {ID → {t: time, value: 0..1}}} | text; mute: bool; solo: bool; mask: [text]; placements: [{clip: ID, slots: {name → ID}, start: time}]
 - test.defaults@1: count: number u [0, 100] = 1; pace: slow | fast = "slow"; reach: [x: u, y: u, z: u] = [1,2,3]; tint: {r: 0..1, g: 0..1, b: 0..1} = {"b":0,"g":0.5,"r":1}
 - arch.wall@1: a: [m, m] m; b: [m, m] m; thickness: m m = 0.2; height: m m = 2.7; justify: center | left | right = "center"; outside: left | right | none = "none"; cut_height: m m = 1.2; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}
 - arch.opening@1: wall: wall ID; type: door | window = "door"; at_along: m m = 0; width: m m = 0.9; height: m m = 2.1; sill: m m = 0; swing: in | out = "in"; hinge: left | right = "left"; open: 0..1 = 0; paint: {fill: {role: role, fill: text, noise}, stroke: {role: role, width: px, line: text}}
@@ -208,7 +209,7 @@ Each entry as name@major, with its origin when not first party and its stability
 
 ### data.layout@1
 
-- fn.table@1, nav.graph@1, nav.graph@2, nav.graph@3, pages@1, table.layout@1, streams@1
+- fn.table@1, nav.graph@1, nav.graph@2, nav.graph@3, nav.graph@4, static.shapes@1, pages@1, table.layout@1, streams@1
 
 ### device.class@1
 

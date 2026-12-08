@@ -1370,6 +1370,12 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 
 <!-- field lists: generated from the sealed listing by node scripts/canvas-closures.mjs table; do not edit -->
 
+#### Field lists: `anim`
+
+| Field list | Words | Closure | Reopens if | Instead |
+|---|---|---|---|---|
+| `anim.layer@1.blend` | `replace`, `add`, `multiply`, `mix` | closed: determinism | a layer needs to combine with the layers below it by a rule none of the four is | a driver on the path, after the layers |
+
 #### Field lists: `arch`
 
 | Field list | Words | Closure | Reopens if | Instead |
@@ -1605,18 +1611,21 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
 | `light.area@1.casters` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.area@1.normalize` | `flux`, `none` | closed: determinism | a light function needs scaling by some measure other than its flux or none, which the lumens check could hold to | none, and a filter that keeps its own mean |
 | `light.area@1.power` | `from_file` | closed: determinism | a light's power needs reading from somewhere other than its distribution file | a power in lumens |
 | `light.area@1.range` | `auto` | closed: determinism | a light's range needs deriving by another rule than auto's, from its power and the threshold | a distance in m |
 | `light.area@1.receivers` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
 | `light.area@1.shape` | `rect`, `disk` | closed: ring | an area light needs a shape a rect or a disk can't stand in for, since raster light, rays, probes and finals share one light model | several area lights |
 | `light.kind` | `light.point@1`, `light.spot@1`, `light.sun@1`, `light.area@1` | closed: ring | a case needs a light shape these four can't stand in for, since raster light, rays, probes, the light job and path-traced finals share one light model | a light function (Light: light function) filters one of the four |
 | `light.point@1.casters` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.point@1.normalize` | `flux`, `none` | closed: determinism | a light function needs scaling by some measure other than its flux or none, which the lumens check could hold to | none, and a filter that keeps its own mean |
 | `light.point@1.power` | `from_file` | closed: determinism | a light's power needs reading from somewhere other than its distribution file | a power in lumens |
 | `light.point@1.range` | `auto` | closed: determinism | a light's range needs deriving by another rule than auto's, from its power and the threshold | a distance in m |
 | `light.point@1.receivers` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
 | `light.probe@1.shape` | `box`, `ellipsoid` | closed: determinism | a probe's reach needs a volume other than a box or an ellipsoid | several probes |
 | `light.probe@1.type` | `reflection`, `irradiance` | closed: ring | a probe needs to capture something other than reflection or irradiance | nothing |
 | `light.spot@1.casters` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
+| `light.spot@1.normalize` | `flux`, `none` | closed: determinism | a light function needs scaling by some measure other than its flux or none, which the lumens check could hold to | none, and a filter that keeps its own mean |
 | `light.spot@1.power` | `from_file` | closed: determinism | a light's power needs reading from somewhere other than its distribution file | a power in lumens |
 | `light.spot@1.range` | `auto` | closed: determinism | a light's range needs deriving by another rule than auto's, from its power and the threshold | a distance in m |
 | `light.spot@1.receivers` | `all` | closed: record | never: all names every collection | a collection, or a list of collections |
@@ -1716,6 +1725,7 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 |---|---|---|---|---|
 | `net.server@1.auth` | `token`, `none` | closed: record | a host checks a client some other way than a token it holds | auth: none, with the host behind its own gate |
 | `net.server@1.visibility` | `all`, `owner`, `team`, `spatial` | closed: record | a piece names who may see an element some other way than its owner, team or position | all, with the element's bytes left out of the piece's logic arrays |
+| `net@1.readings_from` | `none` | closed: determinism | a match takes readings from more than one player's copy | nothing |
 
 #### Field lists: `plate`
 
@@ -1815,6 +1825,8 @@ Every field list of the sealed listing, generated from it with its closure (Regi
 
 | Field list | Words | Closure | Reopens if | Instead |
 |---|---|---|---|---|
+| `vector@1.formula.font` | `new_computer_modern_math` | closed: determinism | a formula needs a math font the canvas doesn't carry, such as STIX Two Math | an `svg` drawing made by the typeset job |
+| `vector@1.formula.syntax` | `latex_math`, `latex_text` | closed: determinism | a formula arrives in a markup neither LaTeX math nor LaTeX text, such as MathML | an `svg` drawing made by the typeset job |
 | `vector@1.write_on.order` | `term` | closed: determinism | a formula needs writing on in an order other than by term | nothing |
 
 #### Field lists: `volume`
