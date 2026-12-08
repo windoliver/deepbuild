@@ -68,10 +68,8 @@ edit. The implementing agent does not edit these files (AGENTS.md, Proof); a dis
 
 ## Twins (`twins.json`, `twins/`)
 
-Each twin is the base's `scripts/reach.mjs` and `scripts/reach-preload.cjs` with the smallest change that implements
-the issue wrongly in the criterion's named way: the preload adds one `cmd <JSON words>` line per command, and the
-recorder writes `crates` from each cargo command's `-p`/`--package`/`--bin` and `--workspace`, and compare counts a
-row whose `crates` hold the changed path's crate.
+Each twin is its wrong lines in `twins/<name>/lines.json` against `scripts/reach.mjs` as main holds it (written by a blind
+redraft of the twins), implementing the issue wrongly in the criterion's named way.
 
 | Twin | Wrong in | Fails |
 |---|---|---|
