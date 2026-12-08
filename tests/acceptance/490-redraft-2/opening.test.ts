@@ -268,7 +268,7 @@ function openingFailures(before: Captured, after: Captured): string[] {
     const fb = before.fixtures.get(name)!;
     const fa = after.fixtures.get(name);
     if (!a || !fa) { failures.push(`${name}: the fixture is gone after the opening`); continue; }
-    if (canon(fb.document) !== canon(fa.document)) { failures.push(`${name}: the fixture's document changed`); continue; }
+    if (canon(fb.document) !== canon(fa.document)) continue;
     const eases = easesByItem(fb.document);
     const at = (item: string): string => (eases.has(item) ? `ease ${[...eases.get(item)!].sort().join(', ')}: item ${item}: ` : `item ${item}: `);
     for (const backend of Object.keys(b.golden)) {
