@@ -19,7 +19,7 @@ import { PERSONAL_READER, RecordError, type Connection, type RecordStore } from 
 import { predictionContradictions, type Prediction, type RunOutcome } from '@deepbuild/verdicts';
 import { ASK_WAIT_MS, relations, words } from './claude-settings.js';
 
-import { codexRelations } from './codex-settings.js';
+import { codexRelations, keepsCodexSettings } from './codex-settings.js';
 
 import { revives } from './memory.js';
 
@@ -691,7 +691,7 @@ export class McpOperations {
    */
   /** How long deep_ask and deep_wait wait: none once Claude Code's MCP tool timeout leaves no room (the deep_ask relation). */
   private askWait(session: string): number {
-    if (this.options.state().sessions.get(session)?.agent === 'codex') {
+    if (keepsCodexSettings(this.options.state().sessions.get(session)?.agent)) {
       const relation = codexRelations(this.options.services.root.dir).find((r) => r.name === 'deep_ask');
       if (relation) return relation.waitMs;
     }
