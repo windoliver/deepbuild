@@ -299,7 +299,7 @@ function imports(spec: Spec & { imports?: Imported[] }): string[] {
 
 async function outsideJobs(deep: any): Promise<void> {
   const outputs = (s: Spec): Record<string, Buffer> => Object.fromEntries(Object.entries(s.outputs ?? {}).map(([n, v]) => [n, bytes(v)]));
-  await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => convertHolds(p, { file: bytes(s.job?.inputs?.file), side: files(s.job?.inputs?.side) }, outputs(s))));
+  await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => convertHolds(p, { file: bytes(s.job?.inputs?.file), side: files(s.job?.inputs?.side), onto: files(s.job?.inputs?.onto) }, outputs(s))));
   await deep.registerCheck('preview.video', meshCheck('preview.video', (p, s) => videoHolds(p, bytes(s.outputs?.video))));
   await deep.registerCheck('bake.occlusion.map', meshCheck('bake.occlusion.map', (p, s) => occlusionHolds(p, bytes(s.outputs?.occlusion))));
   await deep.registerCheck('asset.import', async (spec: Spec & { imports?: Imported[] }) => {

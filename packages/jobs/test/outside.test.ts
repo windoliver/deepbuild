@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { convertHolds, importHolds, occlusionHolds, videoHolds } from '../asset-tools/check/outside.mjs';
+import { encodeRgba } from '../asset-tools/mesh/png.mjs';
 
 const glb = readFileSync(join(import.meta.dirname, '..', 'asset-tools', 'fixtures', 'block.glb'));
 const json = (v: unknown): Buffer => Buffer.from(JSON.stringify(v));
@@ -43,6 +44,42 @@ function glbOf(doc: unknown, bin: Buffer): Buffer {
   head.writeUInt32LE(12 + body.length, 8);
   return Buffer.concat([head, body]);
 }
+
+const MTLX = Buffer.from(`<?xml version="1.0"?>
+<materialx version="1.39">
+  <standard_surface name="SR_red" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.8, 0.2, 0.1" />
+    <input name="metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="subsurface" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="M_red" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_red" />
+  </surfacematerial>
+</materialx>
+`);
+function baked(base: number[], uv0 = true): Buffer {
+  const solid = (rgba: number[]) => encodeRgba(2, 2, new Uint8Array(Array.from({ length: 4 }, () => rgba).flat()));
+  const maps = [solid([...base, 255]), solid([255, 77, 255, 255])];
+  const position = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
+  const uv = Buffer.from(new Float32Array([0, 0, 1, 0, 0, 1]).buffer);
+  const parts = [position, ...(uv0 ? [uv] : []), ...maps];
+  let at = 0;
+  const bufferViews = parts.map((b) => { const v = { buffer: 0, byteOffset: at, byteLength: b.length }; at += b.length; return v; });
+  const n = parts.length;
+  return glbOf({
+    asset: { version: '2.0' },
+    meshes: [{ name: 'Sphere', primitives: [{ attributes: { POSITION: 0, ...(uv0 ? { TEXCOORD_0: 1 } : {}) }, material: 0 }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, ...(uv0 ? [{ bufferView: 1, componentType: 5126, count: 3, type: 'VEC2' }] : [])],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 1 } } }],
+    textures: [{ source: 0 }, { source: 1 }],
+    images: [{ bufferView: n - 2, mimeType: 'image/png' }, { bufferView: n - 1, mimeType: 'image/png' }],
+    bufferViews,
+    buffers: [{ byteLength: at }],
+  }, Buffer.concat(parts));
+}
+const MTLX_PARAMS = { from: 'mtlx', to: 'glb', material: 'M_red', onto: 'a'.repeat(64) };
+const DROPPED = json({ dropped: [{ name: 'subsurface', why: 'no glTF input' }] });
 
 describe('the outside jobs\' output checks read the files themselves', () => {
   it('asset.import passes an import whose report counts what the file holds, and names an error line, a reported error and a count that differs', () => {
@@ -89,6 +126,21 @@ describe('the outside jobs\' output checks read the files themselves', () => {
     const draco = glbOf({ asset: { version: '2.0' }, extensionsUsed: ['KHR_draco_mesh_compression', 'KHR_texture_basisu'], extensionsRequired: ['KHR_draco_mesh_compression', 'KHR_texture_basisu'] }, Buffer.alloc(0));
     expect(convertHolds({ from: 'gltf', to: 'glb' }, { file: draco, side: [] }, { mesh: draco })).toEqual([
       'extension_required: the mesh output requires KHR_draco_mesh_compression, which the probe doesn\'t read; a convert writes a .glb whose every required extension the probe reads',
+    ]);
+  });
+  it('convert.glb from MaterialX reads the base color map as sRGB and roughness as linear, naming a map one 8-bit step off', () => {
+    const sRgb = baked([231, 124, 89]);
+    expect(convertHolds(MTLX_PARAMS, { file: MTLX, side: [], onto: [sRgb] }, { mesh: sRgb, receipt: DROPPED })).toEqual([]);
+    const linear = baked([204, 51, 26]);
+    const found = convertHolds(MTLX_PARAMS, { file: MTLX, side: [], onto: [sRgb] }, { mesh: linear, receipt: DROPPED });
+    expect(found[0]).toBe('material 0: the base color map (image 0) reads base color red as 0.604 at texel (0, 0), where the material\'s base color red is 0.800 in linear: more than one 8-bit step of its sRGB encoding off');
+    expect(found).toHaveLength(3);
+  });
+  it('convert.glb from MaterialX names an onto mesh without uv0 and a dropped input the receipt leaves out', () => {
+    const good = baked([231, 124, 89]);
+    expect(convertHolds(MTLX_PARAMS, { file: MTLX, side: [], onto: [baked([231, 124, 89], false)] }, { mesh: good, receipt: json({ dropped: [] }) })).toEqual([
+      `the onto mesh ${'a'.repeat(64)}: the mesh "Sphere" has no uv0 (TEXCOORD_0) on its primitive 0, so no map can be baked onto it`,
+      'the receipt\'s dropped doesn\'t list subsurface, which the source sets and glTF can\'t hold',
     ]);
   });
   it('preview.video reads the video track\'s size, and bake.occlusion.map refuses a colour tag', () => {
