@@ -5,6 +5,7 @@
 // the spec's `play`, comes from the brief or definition, so the working agent can't change it or pick a lucky seed.
 import type { CheckResult } from '@deepbuild/conformance';
 import { runAccess, type AccessInput } from './access.ts';
+import { runAgree, type AgreeInput } from './agree.ts';
 import type { Code } from './codes.ts';
 import { runFeel, type FeelInput } from './feel.ts';
 import { lockRefusal, lockedSide, type PlayIface } from './iface.ts';
@@ -15,6 +16,7 @@ import { runReach, type ReachInput } from './reach.ts';
 import { runPlaytest } from './run.ts';
 import { runShell, type ShellInput, type ShellPlay } from './shell.ts';
 import type { Play, PlaytestInput } from './types.ts';
+import { PARAMS } from './params.ts';
 
 /** The plug-in's model source (#1048): a model bot's asks go through the hub as calls of it. */
 export const MODEL_SOURCE = 'ext.playtest.model';
@@ -39,9 +41,9 @@ export function playtestSource(input: PlaytestInput): 'own' | 'definition' {
   return input.bots.length > 0 && input.bots.every((b) => b.by === 'agent') ? 'own' : 'definition';
 }
 
-interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput }
+interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput; agree?: AgreeInput; brief?: { agree?: AgreeInput } }
 interface Deep {
-  registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>, options: { codes: Code[] }): void;
+  registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
   canvas: { play: Play };
   source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
 }
@@ -58,7 +60,7 @@ export default function register(deep: Deep): void {
   deep.registerCheck('playtest', async (spec) => {
     if (!spec.play) return nothing('playtest', 'the check gives no playtest input in its spec\'s play');
     return runPlaytest(spec.play, play, ask);
-  }, { codes: ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'play.missing', 'play.out_of_range'] });
+  }, { codes: ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range'], params: PARAMS });
   // #1048: rules.legal reads the runs of the playtest it names, whose input its spec's play gives.
   deep.registerCheck('rules.legal', async (spec) => {
     if (!spec.legal) return nothing('rules.legal', 'the check gives no rules.legal input in its spec\'s legal');
@@ -89,6 +91,11 @@ export default function register(deep: Deep): void {
     if (!spec.play) return { ...nothing('side.feel', `BLOCKED: the playtest ${spec.feel.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runFeel(spec.play, play);
   }, { codes: ['side.feel', 'play.missing'] });
+  deep.registerCheck('controls.agree', async (spec) => {
+    if (!spec.agree) return nothing('controls.agree', 'the check gives no controls.agree input in its spec\'s agree');
+    if (!spec.play) return { ...nothing('controls.agree', `BLOCKED: the playtest ${spec.agree.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
+    return runAgree(spec.agree, spec.brief?.agree, spec.play, play);
+  }, { codes: ['controls.inert', 'controls.axis', 'controls.sign', 'controls.rate', 'play.missing'] });
   deep.registerCheck('access.game', async (spec) => {
     if (!spec.play) return nothing('access.game', 'the check gives no access.game input in its spec\'s play');
     return runAccess(spec.play as AccessInput, play);

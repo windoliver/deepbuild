@@ -18,6 +18,14 @@ use super::core::Core;
 /// How long before its default a later ask comes back: the drafted hour (#1462).
 const LATER_BEFORE_MS: u64 = 60 * 60 * 1000;
 const HOLD_MS: u64 = 10_000;
+const READS: [&str; 6] = [
+    "box.read",
+    "agents.read",
+    "memory.list",
+    "numbers.read",
+    "find.read",
+    "row.read",
+];
 const READS_AGENT_FILES: &str = "commandk-reads-agent-files";
 
 #[derive(Default)]
@@ -36,6 +44,7 @@ pub struct HubCopy {
     held_reads: Mutex<HeldReads>,
     turn: Condvar,
     refuses_writes: Mutex<bool>,
+    fails_writes: Mutex<bool>,
     drafted: Mutex<u64>,
     allows: Mutex<HashMap<String, Vec<String>>>,
     unrecoverable: Mutex<HashMap<String, Vec<Value>>>,
@@ -213,6 +222,7 @@ impl HubCopy {
     pub fn answers_as(&self, state: &str) {
         lock(&self.held_reads).hub_is_slow = state == "slow";
         *lock(&self.refuses_writes) = state == "refusing";
+        *lock(&self.fails_writes) = state == "failing";
         self.turn.notify_all();
         deep_app::record::set_local_hub(match state {
             "stopped" => deep_app::record::LocalHub::Stops,
@@ -278,6 +288,9 @@ impl HubCopy {
             ))
         };
         match method {
+            _ if *lock(&self.fails_writes) && !READS.contains(&method) => {
+                Err(HubError::Io(std::io::Error::from_raw_os_error(32)))
+            }
             "ask.answer" | "box.say" | "session.note" if *lock(&self.refuses_writes) => {
                 Err(HubError::Refused(
                     json!({"code": "unavailable", "message": "The hub refused the write."}),

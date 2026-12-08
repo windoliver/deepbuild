@@ -68,10 +68,6 @@ name = "acceptance_3799_ablation"
 path = "../../tests/acceptance/3799/ablation.rs"
 
 [[test]]
-name = "acceptance_3799_pixels"
-path = "../../tests/acceptance/3799/pixels.rs"
-
-[[test]]
 name = "acceptance_3799_ledger_rows"
 path = "../../tests/acceptance/3799/ledger_rows.rs"
 
@@ -86,3 +82,19 @@ path = "../../tests/acceptance/4924/planted.rs"
 [[example]]
 name = "acceptance_3799_base_pixels"
 path = "../../tests/acceptance/3799/base_pixels.rs"
+
+[[test]]
+name = "acceptance_3799_redraft_pixels"
+path = "../../tests/acceptance/3799-redraft-5049/pixels.rs"
+
+[[example]]
+name = "acceptance_3799_redraft_base_pixels"
+path = "../../tests/acceptance/3799-redraft-5049/base_pixels.rs"
+
+[[test]]
+name = "acceptance_3799_redraft2_pixels"
+path = "../../tests/acceptance/3799-redraft2-5049/pixels.rs"
+
+[[example]]
+name = "acceptance_3799_redraft2_base_pixels"
+path = "../../tests/acceptance/3799-redraft2-5049/base_pixels.rs"

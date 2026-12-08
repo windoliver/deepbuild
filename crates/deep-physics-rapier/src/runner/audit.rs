@@ -11,7 +11,7 @@
 use super::*;
 use deep_canvas_physics::backend::{Backend, State};
 use deep_canvas_physics::limits;
-use deep_canvas_physics::occurrence::Payload;
+use deep_canvas_physics::occurrence::{id_order, Payload};
 use deep_canvas_physics::through::Through;
 use rapier3d::prelude::ColliderHandle;
 
@@ -33,17 +33,20 @@ impl Rapier {
         let g = self.world.gravity;
         let dt = self.world.integration_parameters.dt;
         let mut energy = Vec::new();
-        for (id, h) in &self.bodies {
-            let rb = &self.world.bodies[*h];
-            if rb.is_dynamic() {
-                let ke = f64::from(rb.kinetic_energy());
-                energy.push((
-                    id.clone(),
-                    ke,
-                    f64::from(rb.gravitational_potential_energy(dt, g)),
-                ));
+        for r in self.parts() {
+            for (id, h) in &r.bodies {
+                let rb = &r.world.bodies[*h];
+                if rb.is_dynamic() {
+                    let ke = f64::from(rb.kinetic_energy());
+                    energy.push((
+                        id.clone(),
+                        ke,
+                        f64::from(rb.gravitational_potential_energy(dt, g)),
+                    ));
+                }
             }
         }
+        energy.sort_by(|a, b| id_order(&a.0).cmp(&id_order(&b.0)));
         let gravity = [f64::from(g.x), f64::from(g.y), f64::from(g.z)];
         let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
         let mut stretch: Option<(f64, String, String)> = None;
@@ -77,20 +80,22 @@ impl Rapier {
                 }
             }
         }
-        let name = |c: ColliderHandle| {
-            self.uses
-                .get(&c)
-                .map(|u| u.body.clone())
-                .or_else(|| self.soft.owner(&self.world, c).cloned())
-                .unwrap_or_default()
-        };
         let mut deepest: Option<(f64, String, String)> = None;
-        for pair in self.world.narrow_phase.contact_pairs() {
-            for m in pair.manifolds() {
-                for pt in &m.points {
-                    let depth = f64::from(-pt.dist);
-                    if depth > 0.0 && deepest.as_ref().is_none_or(|d| depth > d.0) {
-                        deepest = Some((depth, name(pair.collider1), name(pair.collider2)));
+        for r in self.parts() {
+            let name = |c: ColliderHandle| {
+                r.uses
+                    .get(&c)
+                    .map(|u| u.body.clone())
+                    .or_else(|| r.soft.owner(&r.world, c).cloned())
+                    .unwrap_or_default()
+            };
+            for pair in r.world.narrow_phase.contact_pairs() {
+                for m in pair.manifolds() {
+                    for pt in &m.points {
+                        let depth = f64::from(-pt.dist);
+                        if depth > 0.0 && deepest.as_ref().is_none_or(|d| depth > d.0) {
+                            deepest = Some((depth, name(pair.collider1), name(pair.collider2)));
+                        }
                     }
                 }
             }
@@ -104,6 +109,10 @@ impl Rapier {
 
     /// #3258: `state` without the bodies nothing meets, those an input or their document turned off.
     fn met<'a>(&self, state: &'a mut State) -> &'a State {
+        if let Some(l) = &self.lanes {
+            state.bodies.retain(|s| l.enabled(&s.id));
+            return state;
+        }
         let mut on = self
             .bodies
             .iter()

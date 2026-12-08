@@ -22,6 +22,9 @@ crc32fast = "1"
 image = { package = "deep-pixels", path = "../deep-pixels", features = ["shell"] }
 # Issue #184: the play mode steps a piece's logic and a logic bot's, as the logic module does.
 deep-logic = { path = "../deep-logic" }
+deep-canvas-physics = { path = "../deep-canvas-physics" }
+deep-physics-rapier = { path = "../deep-physics-rapier" }
+deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 # #1048: logic.edges puts each control kind's edge values, as its control@1 entry declares them.
 deep-canvas-input = { path = "../deep-canvas-input" }
 base64 = "0.22"

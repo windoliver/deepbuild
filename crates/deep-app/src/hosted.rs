@@ -402,8 +402,8 @@ fn text_extent(text: &str, frame: Size<Pixels>, window: &Window) -> Option<Size<
     ))
 }
 
-// copy-exception: node kinds a panel's tree may hold, matched, never drawn
 const KINDS: [&str; 10] = [
+    // copy-exception: node kinds a panel's tree may hold, matched, never drawn
     "div", "v_flex", "h_flex", "text", "svg", "Button", "Input", "Label", "Badge", "Canvas",
 ];
 // copy-exception: op names a panel's tree may hold, matched, never drawn
@@ -1005,7 +1005,11 @@ fn refusal(kind: &str) -> String {
 }
 
 fn fields_of(node: &Node, found: &mut Vec<(u32, String, String)>) {
-    if let (Some(input), "Input") = (node.op("input").and_then(number), node.kind) {
+    if let Some(input) = node
+        .op("input")
+        .and_then(number)
+        .filter(|_| node.kind == "Input")
+    {
         let placeholder = text(node, "placeholder").unwrap_or_default().to_owned();
         let value = text(node, "value").unwrap_or_default().to_owned();
         found.push((input as u32, placeholder, value));

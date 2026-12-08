@@ -28,6 +28,7 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
+mod vehicle;
 mod png_file;
 mod record_copy;
 mod said;
@@ -215,6 +216,7 @@ struct Replica {
     now: u64,
     events: Vec<Value>,
     notifier: Notifier,
+    focused: bool,
     /// Your hub, kept only by the planted replica that answers in it.
     hub: Option<(PathBuf, String)>,
     /// The last target acted on with a locator, which keys and words go to.
@@ -291,7 +293,7 @@ impl Replica {
         )?;
         let hub_state = word(
             "hub",
-            &["answering", "stopped", "slow", "refusing"],
+            &["answering", "stopped", "slow", "refusing", "failing"],
             "answering",
         )?;
         // Issue #1349: the folder that stands for the app's Contents/Resources/runtime, whose bin/deep Set up runs.
@@ -318,6 +320,16 @@ impl Replica {
             }
         };
         let replaces = word("replaces", &["needs-you", ""], "")?;
+        let focused = match &args["focused"] {
+            Value::Null => false,
+            Value::Bool(focused) => *focused,
+            other => {
+                return Err(fail(
+                    "refused",
+                    format!("launch.focused is true or false, not {other}"),
+                ))
+            }
+        };
         let theme = word("theme", &["light", "dark"], "light")?;
         let clock = word("clock", &["virtual", "real"], "virtual")?;
         // #1546: "every" draws every view each frame; "dirty" only the frames GPUI says the window needs.
@@ -802,6 +814,7 @@ impl Replica {
             now,
             events,
             notifier,
+            focused,
             hub,
             focus: None,
             device,
@@ -1655,13 +1668,13 @@ impl Replica {
         }
     }
 
-    /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped` or `slow` (#1461); then a frame.
+    /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped`, `slow`, `refusing` or `failing`.
     fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
-        if !["answering", "stopped", "slow", "refusing"].contains(&state) {
+        if !["answering", "stopped", "slow", "refusing", "failing"].contains(&state) {
             return Err(fail(
                 "refused",
-                format!("hub.state is answering, stopped, slow or refusing, not {state:?}"),
+                format!("hub.state is answering, stopped, slow, refusing or failing, not {state:?}"),
             ));
         }
         self.hub_state = state.to_owned();
@@ -1675,7 +1688,7 @@ impl Replica {
         if self.hub_state == "slow" {
             return;
         }
-        let answering = ["answering", "refusing"].contains(&self.hub_state.as_str());
+        let answering = ["answering", "refusing", "failing"].contains(&self.hub_state.as_str());
         self.watch.tick(now, || answering);
         let reach = deep_app::notify::Reach {
             hub_down: self.watch.down(),

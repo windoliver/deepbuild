@@ -13,6 +13,7 @@ use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas_scene3d::horizon::Horizon;
 use deep_canvas_scene3d::light::{InsetMap, Maps, Texels, Wrap};
 use deep_canvas_scene3d::terrain::Normals;
+use deep_gpu::counted::CountedView as _;
 
 /// The maps in the order the shader numbers them: base color, metallic-roughness, normal,
 /// occlusion, emission.
@@ -229,7 +230,7 @@ impl Store {
             view_formats: &[],
         });
         crate::write_texture(queue, &white, 0, &[255; 4], 4, [1, 1]);
-        let white = white.create_view(&Default::default());
+        let white = white.counted_view(&Default::default());
         // A placeholder until the stand-in below is bound, in an empty layout so it's valid (#1285).
         let empty = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: None,
@@ -433,7 +434,7 @@ impl Store {
         }
         self.uploads += 1;
         self.bytes += at as u64;
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         self.textures
             .insert(key.clone(), (texture, view), at as u64);
         Some(key)
@@ -482,7 +483,7 @@ impl Store {
             crate::write_texture(queue, &texture, 0, bytes, 8 * n.cols, [n.cols, n.rows]);
             self.uploads += 1;
             self.bytes += bytes.len() as u64;
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.textures
                 .insert(key.clone(), (texture, view), bytes.len() as u64);
         }

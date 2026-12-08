@@ -9,7 +9,7 @@
 //! its wait ends answers its GPU cases BLOCKED (#2133).
 
 use std::io::{BufRead, BufReader, Write as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -272,46 +272,45 @@ fn file(deadline: Option<Instant>) -> Held {
         .join(".cache")
         .join("deepbuild-gpu");
     let _ = std::fs::create_dir_all(&dir);
+    file_in(&dir, deadline)
+}
+
+fn file_in(dir: &Path, deadline: Option<Instant>) -> Held {
     let path = dir.join("lease");
+    let own = dir.join(format!("lease.{}", std::process::id()));
     loop {
-        match std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&path)
-        {
-            Ok(mut f) => {
-                let _ = write!(f, "{}", std::process::id());
-                return Held::File {
-                    path,
-                    acquired: now_ms(),
-                };
-            }
-            Err(_) => {
-                // A lease whose holder is gone was left by a killed run.
-                let holder: Option<u32> = std::fs::read_to_string(&path)
-                    .ok()
-                    .and_then(|s| s.trim().parse().ok());
-                let alive = holder.is_some_and(crate::processes::alive);
-                if !alive {
-                    let _ = std::fs::remove_file(&path);
-                    continue;
-                }
-                if deadline.is_some_and(|d| Instant::now() >= d) {
-                    return Held::Nothing {
-                        why: format!(
-                            "no GPU lease after the wait: {} is held by process {}",
-                            path.display(),
-                            holder.unwrap_or_default()
-                        ),
-                    };
-                }
-                std::thread::sleep(Duration::from_millis(if deadline.is_some() {
-                    500
-                } else {
-                    50
-                }));
-            }
+        let linked = std::fs::write(&own, std::process::id().to_string())
+            .and_then(|()| std::fs::hard_link(&own, &path));
+        let _ = std::fs::remove_file(&own);
+        if linked.is_ok() {
+            return Held::File {
+                path,
+                acquired: now_ms(),
+            };
         }
+        let holder: Option<u32> = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| s.trim().parse().ok());
+        if holder.is_some_and(|pid| !crate::processes::alive(pid)) {
+            let _ = std::fs::remove_file(&path);
+            continue;
+        }
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            let by = holder.map_or("a process whose ID it does not hold".to_string(), |pid| {
+                format!("process {pid}")
+            });
+            return Held::Nothing {
+                why: format!(
+                    "no GPU lease after the wait: {} is held by {by}",
+                    path.display()
+                ),
+            };
+        }
+        std::thread::sleep(Duration::from_millis(if deadline.is_some() {
+            500
+        } else {
+            50
+        }));
     }
 }
 
@@ -454,4 +453,31 @@ fn now_ms() -> u64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_lease_file_is_held_and_never_taken() {
+        let dir = std::env::temp_dir().join(format!("deep-2133-lease-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("the lease folder");
+        std::fs::write(dir.join("lease"), "").expect("an empty lease");
+        let waiting = {
+            let dir = dir.clone();
+            std::thread::spawn(move || {
+                let held = file_in(&dir, Some(Instant::now() + Duration::from_secs(3)));
+                GpuLease { held, asked: 0 }.reply()
+            })
+        };
+        std::thread::sleep(Duration::from_secs(1));
+        let still_there = dir.join("lease").exists();
+        let returned = waiting.is_finished();
+        let reply = waiting.join().expect("the waiter");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(still_there, "the empty lease was removed");
+        assert!(!returned, "take returned within one second: {reply}");
+        assert_eq!(reply["gpu"], json!(false), "{reply}");
+    }
 }

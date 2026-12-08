@@ -501,6 +501,7 @@ pub enum Planted {
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
     KeyHashesRawBytes,
+    SharedEvaluationMarksEveryItem,
     /// #504: every evaluated frame of a document with controls runs a program through the
     /// sandbox module, as a per-frame plug-in callback would.
     BoardRunsProgramPerFrame,

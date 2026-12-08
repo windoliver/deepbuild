@@ -2176,6 +2176,7 @@ impl Render for Shipped {
                     .flatten()
                     .map(|notice| {
                         label("sidebar-notice", notice)
+                            .block()
                             .h_auto()
                             .py(s.space(0))
                             .px(s.space(1))
@@ -2578,7 +2579,8 @@ impl Render for Shipped {
                     .flex_col()
                     .flex_none()
                     .flex_grow(1.)
-                    .when(session.is_empty(), |content| content.invisible());
+                    .when(session.is_empty(), |content| content.invisible())
+                    .children(crate::rows::hub_down_line(now, chrome));
                 // While you rename it (#2018), the title is a field holding the name, with the caret in it.
                 let field = self
                     .renaming

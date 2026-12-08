@@ -1,4 +1,5 @@
 use deep_canvas_scene3d::reading::Lens;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::surface::FORMAT;
@@ -82,7 +83,7 @@ impl Stage {
             let texture = deep_gpu::alloc::outside(|| {
                 texture2d(&device.device, "scene3d lens source", size, FORMAT, usage)
             });
-            self.source = Some((texture.create_view(&Default::default()), size));
+            self.source = Some((texture.counted_view(&Default::default()), size));
         }
         self.source.as_ref().map(|(view, _)| view.clone())
     }
@@ -100,7 +101,7 @@ impl Stage {
                 texture2d(&device.device, "scene3d lens card", size, format, usage)
             });
             write_texture(&device.queue, &texture, 0, bytes, size[0] * 4, size);
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.card = Some((lens.key.clone(), view, size));
         }
         let (_, view, size) = self.card.as_ref().expect("made above");

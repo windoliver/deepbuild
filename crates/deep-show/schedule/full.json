@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "e894cd7dffb35ce0abcfed61667251e303fd48a94cd6ea966c13a8cf8e1d2eac",
+  "set_digest": "76160751e6a26c486d3e24fd59218b7944b1b1cb6060947fcd14cd51b59b9344",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -180,7 +180,7 @@
       }
     },
     "input@1": {
-      "digest": "66c0488a3ec2f0ad3cd1b690c99f8ce2c154524b8c28c2c9d29f1ee29a51703e",
+      "digest": "917e6c5c470b3dca4f0d14f40a86bcb165cfc0d0b88f52427f5cb3f096d34135",
       "reference": "input",
       "kit": [
         "fixtures",
@@ -364,7 +364,7 @@
       }
     },
     "motion@1": {
-      "digest": "54ef39845480d6cfb3d5b96f1c9f6e1efe3c3ce00a20c164a1501b77ebde86e7",
+      "digest": "d51df447285c319c59a86fb717e0f72a8c4f5f60843a29478188539bea4d39f5",
       "reference": "motion",
       "kit": [
         "fixtures",
@@ -422,7 +422,7 @@
       }
     },
     "physics@1": {
-      "digest": "cb0454f94fd253513335d98d4b8fda5292cd254fe65832b284f5b68e91e3c13d",
+      "digest": "80d261f8e2824066e3d7b29a73a623e3ef5654d802bc2b2ab91f018477e641f2",
       "reference": "deep-physics-rapier",
       "kit": [
         "fixtures",
@@ -606,7 +606,7 @@
       }
     },
     "sandbox@1": {
-      "digest": "bd32c3498c4bda12b5727f5a64281cba439f562396351f71cbd29e6d23ee805d",
+      "digest": "a95f03fae7a13a2100b7ab5b5d7185f4766fed1d84ab8449c0ff53494d865f6f",
       "reference": "sandbox",
       "kit": [
         "fixtures",
@@ -646,7 +646,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "da3af66128b7843b6488ff25a2d31b0530b45605aef12b2647bfb613babe0edb",
+      "digest": "1ab3b92ba76837463712e1577bb7ec32568663343616bc1746372c1ffb82500d",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -1035,12 +1035,39 @@
         "per": "item"
       },
       {
-        "operator": "motion.channels",
+        "operator": "motion.clock",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "t"
+        ],
+        "writes": [
+          "motion.next"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.evaluate",
         "module": "motion",
         "version": "1.0.0",
         "reads": [
           "motion.program",
           "t",
+          "view(reduced_motion)"
+        ],
+        "writes": [
+          "motion.state"
+        ],
+        "per": "document"
+      },
+      {
+        "operator": "motion.channels",
+        "module": "motion",
+        "version": "1.0.0",
+        "reads": [
+          "motion.program",
+          "motion.state",
           "view(reduced_motion)",
           "self"
         ],
@@ -1089,19 +1116,6 @@
           "graph.bands"
         ],
         "per": "item"
-      },
-      {
-        "operator": "motion.clock",
-        "module": "motion",
-        "version": "1.0.0",
-        "reads": [
-          "motion.program",
-          "t"
-        ],
-        "writes": [
-          "motion.next"
-        ],
-        "per": "document"
       },
       {
         "operator": "motion.flip",

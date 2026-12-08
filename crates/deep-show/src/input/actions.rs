@@ -126,6 +126,7 @@ pub struct Raw {
     pub pad: Option<Reading>,
     pub family: Option<String>,
     pub motion: Option<[f64; 2]>,
+    pub unaccelerated: Option<[f64; 2]>,
     pub device: Option<(String, Value)>,
     pub pen: Option<Value>,
 }
@@ -153,6 +154,8 @@ pub fn raw(v: &Value) -> Raw {
         pad: pad().filter(|_| name("type") == Some("pad")),
         family: name("family").map(str::to_string),
         motion: (v.get("delta").and_then(super::point)).filter(|_| name("type") == Some("motion")),
+        unaccelerated: (v.get("unaccelerated").and_then(super::point))
+            .filter(|_| name("type") == Some("motion")),
         device: (name("class").zip(v.get("value")))
             .filter(|_| name("type") == Some("device"))
             .map(|(c, value)| (c.to_string(), value.clone())),

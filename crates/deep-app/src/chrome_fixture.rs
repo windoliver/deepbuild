@@ -104,7 +104,7 @@ pub fn check_pack(mut pack: Value) -> Value {
             ops.insert("planted.flash".into(), flash);
         }
     }
-    chrome_fx::check_pack(&pack)
+    chrome_fx::check_pack(&pack, Some(&deep_threads::Threads::from_env()))
 }
 
 thread_local! {
@@ -838,6 +838,7 @@ pub enum Live {
     PointerLeaves(f64),
     Sweep(u64),
     Record(std::path::PathBuf),
+    #[cfg(target_os = "macos")]
     ColorCheck(std::path::PathBuf, crate::lit_live::Display),
 }
 

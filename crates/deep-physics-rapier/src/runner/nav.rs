@@ -66,9 +66,53 @@ impl Run {
                 "the graph isn't base64 of a nav.graph asset's bytes".to_string(),
             ));
         };
-        let graph = match nav::graph(&bytes) {
+        let mut graph = match nav::graph(&bytes) {
             Ok(graph) => graph,
             Err(what) => return Some(refuse("graph", what)),
+        };
+        if self.drops_both_ways {
+            let back: Vec<nav::Link> = graph
+                .links
+                .iter()
+                .filter(|l| nav::KINDS[l.kind] == "drop")
+                .map(|l| nav::Link {
+                    a: l.b,
+                    b: l.a,
+                    kind: l.kind,
+                    cost: l.cost,
+                    presses: l.presses,
+                })
+                .collect();
+            graph.links.extend(back);
+        }
+        let level = match (call.get("level"), &built) {
+            (None, _) => None,
+            (Some(_), None) => {
+                return Some(refuse(
+                    "level",
+                    "level reads a world's static shapes, and the call names a terrain plate"
+                        .to_string(),
+                ))
+            }
+            (Some(l), Some((world, _))) => {
+                let asset = l
+                    .get("asset")
+                    .and_then(Value::as_str)
+                    .and_then(|t| base64::engine::general_purpose::STANDARD.decode(t).ok());
+                let (Some(asset), Some(logic)) = (asset, l.get("logic").and_then(Value::as_str))
+                else {
+                    return Some(refuse(
+                        "level",
+                        "level is no {asset: base64 of a static.shapes@1 asset, logic: logic item ID}"
+                            .to_string(),
+                    ));
+                };
+                let now = nav::level_source(world, graph.cell);
+                match nav::level_named(&asset, logic, call.get("piece"), &now) {
+                    Ok(failure) => failure,
+                    Err(reply) => return Some(reply),
+                }
+            }
         };
         if graph.version == 1 {
             let now = match (&built, plate) {
@@ -96,6 +140,10 @@ impl Run {
         let swept = |a: nav::V3, b: nav::V3| sweep(built.as_ref()?, &graph, a, b);
         let mut reply =
             nav::judge(world, &graph, call, &swept).unwrap_or_else(|what| refuse("", what));
+        if let (Some(failure), Some(failures)) = (level, reply["failures"].as_array_mut()) {
+            failures.push(failure);
+            reply["verdict"] = json!("FAIL");
+        }
         reply["ms"] = json!(began.elapsed().as_secs_f64() * 1000.0);
         Some(reply)
     }

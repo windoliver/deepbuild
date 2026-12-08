@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: replicas and a hub, as tests/acceptance/923/ uses them: the file starts deep-drive replicas with DEEP_DRIVE_PLANT and builds deep-logic, deep-drive with env-plants and #416's assembler into this checkout's target/ with cargo", "slow": ["ac2-world-steer.test.ts"] }

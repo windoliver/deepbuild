@@ -302,7 +302,7 @@ impl PixelHash {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::{Backend, Gpu};
+    use crate::device::open_gpu_or_blocked;
 
     fn noise(seed: u32, len: usize) -> Vec<u8> {
         let mut x = seed | 1;
@@ -318,9 +318,7 @@ mod tests {
 
     #[test]
     fn the_gpu_gives_the_cpu_bits_and_a_swap_moves_only_the_honest_hash() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let honest = PixelHash::new(&dev.device, Planted::default());
         let planted = Planted {
