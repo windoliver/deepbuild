@@ -1125,6 +1125,47 @@ mod tests {
     }
 
     #[test]
+    fn a_seek_in_a_looped_strip_whose_loud_part_comes_after_its_wrap_renders_from_the_start() {
+        let rate = 48_000;
+        let loud_then_quiet = (0..2 * rate as usize)
+            .flat_map(|i| {
+                let level = if i < rate as usize { 1.0 } else { 0.25 };
+                let v = (level * ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64)) as f32;
+                [v, v]
+            })
+            .collect();
+        let mut mix = mix_of(rate, loud_then_quiet);
+        mix.strips[0].r#in = FLICKS;
+        mix.strips[0].looped = true;
+        mix.strips[0].span = 4 * FLICKS;
+        let (sought, heard, played) = sought_and_played(mix, 3 * rate + 37);
+        assert!(heard.iter().any(|x| *x != 0.0));
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a loop whose loud part plays only after it wraps skipped to its target"
+        );
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_whose_pan_sums_its_channels_over_the_ceiling_renders_from_the_start() {
+        let rate = 48_000;
+        let at = 2 * rate + 37;
+        let mut strip_panned = tone(rate, 4, 0.45);
+        strip_panned.strips[0].pan = 1.0;
+        let mut bus_panned = tone(rate, 4, 0.45);
+        bus_panned.buses[0].pan = 1.0;
+        for (what, mix) in [("strip", strip_panned), ("bus", bus_panned)] {
+            let (sought, heard, played) = sought_and_played(mix, at);
+            assert_eq!(heard, played, "{what}");
+            assert!(
+                sought.own.get(1).is_some(),
+                "a {what} panned to sum two channels under the ceiling into one over it skipped to its target"
+            );
+        }
+    }
+
+    #[test]
     fn a_seek_in_a_mix_just_over_the_limiters_bound_renders_from_the_start() {
         let rate = 48_000;
         let at = 2 * rate + 37;

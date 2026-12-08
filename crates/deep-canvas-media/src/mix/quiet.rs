@@ -35,18 +35,21 @@ impl Player {
         if !plain {
             return None;
         }
+        let held: i64 = self.edges.lengths.iter().sum();
+        let earliest = (sample - self.edges.lead - held).div_euclid(BLOCK);
+        if earliest <= 0 {
+            return None;
+        }
         let loudest = *self.loudest.get_or_init(|| self.loudest_mix()) * self.delivery.abs();
         if !self.end.never_cuts(loudest) {
             return None;
         }
-        let held: i64 = self.edges.lengths.iter().sum();
-        let earliest = (sample - self.edges.lead - held).div_euclid(BLOCK);
         let filled = earliest + (self.edges.lead + held + BLOCK - 1).div_euclid(BLOCK) + 1;
         let target = sample.div_euclid(BLOCK);
         let from = (earliest..target)
             .find(|&k| !self.silent(k))
             .unwrap_or(target);
-        (earliest > 0).then_some((from, filled))
+        Some((from, filled))
     }
 
     fn silent(&self, k: i64) -> bool {
