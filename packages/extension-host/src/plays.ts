@@ -59,11 +59,12 @@ export function lackOf(plays: Played[], input: PlayInput): string | undefined {
   if (elsewhere) return ` started from what its input gives: it started at step ${elsewhere.first}`;
   return plays.some((p) => p.values) ? undefined : '\'s values: its play read none';
 }
-export function feelProbe(bot: unknown, play: unknown): boolean {
+export function feelProbe(bot: unknown, play: unknown, kind: 'side.feel' | 'controls.agree'): boolean {
   const policy = isPlain(bot) && Object.keys(bot).length === 1 && isPlain(bot.policy) ? bot.policy : undefined;
-  const actions = isPlain(play) && isPlain(play.side) && isPlain(play.actions) ? play.actions : undefined;
+  const actions = isPlain(play) && (kind === 'controls.agree' || isPlain(play.side)) && isPlain(play.actions) ? play.actions : undefined;
   if (!policy || !actions || Object.keys(policy).length !== 1 || !isPlain(policy.keys)) return false;
-  const controls = ['move', 'jump'].map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
+  const named = kind === 'controls.agree' ? Object.keys(actions) : ['move', 'jump'];
+  const controls = named.map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
   return Object.keys(policy.keys).every((control) => controls.includes(control));
 }
 export function unprobed(played: Played[], result: CheckResult): string[] {

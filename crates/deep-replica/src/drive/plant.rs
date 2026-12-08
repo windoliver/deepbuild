@@ -101,6 +101,7 @@ pub enum Plant {
     DriverWorldSteer,
     DriverIgnoresCurvature,
     DriverIgnoresGripUse,
+    ShaperIgnoresOuter,
 }
 
 impl Plant {
@@ -159,6 +160,7 @@ impl Plant {
             "driver-world-steer" => Some(Plant::DriverWorldSteer),
             "driver-ignores-curvature" => Some(Plant::DriverIgnoresCurvature),
             "driver-ignores-grip-use" => Some(Plant::DriverIgnoresGripUse),
+            "shaper-ignores-outer" => Some(Plant::ShaperIgnoresOuter),
             _ => None,
         }
     }

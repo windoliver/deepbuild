@@ -920,6 +920,10 @@ impl DocOps {
                     // A fused pass reads each member's params under its member's prefix.
                     for (j, (m, _)) in op_members.iter().enumerate() {
                         let p = deep_canvas_effects::fusion::prefix(j);
+                        own_params.insert(
+                            deep_canvas_effects::fusion::seed_param(j),
+                            json!(item_seed(self.doc_seed, m)),
+                        );
                         own_params.extend(
                             self.params
                                 .get(m)
