@@ -22,6 +22,7 @@ mod frames;
 mod game_shell;
 pub mod glyphs;
 mod hubcopy;
+mod launch_flag;
 mod locate;
 mod memory;
 mod motion;
@@ -59,6 +60,7 @@ use crate::{
     snapshot::{from_observed, Node},
 };
 use glyphs::Glyphs;
+use launch_flag::launch_flag;
 use locate::{contains, Frame, Miss, Target};
 use opener::opener;
 pub use plant::Plant;
@@ -319,16 +321,7 @@ impl Replica {
             }
         };
         let replaces = word("replaces", &["needs-you", ""], "")?;
-        let focused = match &args["focused"] {
-            Value::Null => false,
-            Value::Bool(focused) => *focused,
-            other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.focused is true or false, not {other}"),
-                ))
-            }
-        };
+        let focused = launch_flag(args, "focused")?;
         let theme = word("theme", &["light", "dark"], "light")?;
         let clock = word("clock", &["virtual", "real"], "virtual")?;
         // #1546: "every" draws every view each frame; "dirty" only the frames GPUI says the window needs.
@@ -350,16 +343,7 @@ impl Replica {
             (_, _) => return Err(fail("refused", "launch.picture goes with arm \"picture\"")),
         };
         let read_back = word("read_back", &["tiles", "off"], "tiles")?;
-        let accessibility = match &args["accessibility"] {
-            Value::Null => false,
-            Value::Bool(on) => *on,
-            other => {
-                return Err(fail(
-                    "refused",
-                    format!("launch.accessibility is true or false, not {other}"),
-                ))
-            }
-        };
+        let accessibility = launch_flag(args, "accessibility")?;
         if !dirty && (arm != "app" || !args["read_back"].is_null() || accessibility) {
             return Err(fail(
                 "refused",
