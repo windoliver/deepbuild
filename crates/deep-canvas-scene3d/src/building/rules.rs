@@ -92,7 +92,11 @@ pub(super) fn risers(rise: f64, planted: Option<&str>) -> usize {
 }
 
 fn refused(code: &'static str, id: &str, field: &str, actual: Value, what: &str) -> Issue {
-    Issue::error(code, id, format!("items/{id}/params/{field}"), actual, what)
+    let mut issue = Issue::error(code, id, format!("items/{id}/params/{field}"), actual, what);
+    if let Some((.., fix)) = CODES.iter().find(|c| c.1 == code) {
+        issue.fix = fix.to_string();
+    }
+    issue
 }
 
 fn dot(a: V2, b: V2) -> f64 {
