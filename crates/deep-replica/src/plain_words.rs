@@ -279,6 +279,7 @@ await record.close();
         let repo = deep_replica::repo_root();
         let home = std::env::temp_dir().join(format!("deep-plain-words-{}", std::process::id()));
         let root = home.join(".deepbuild");
+        let _ = std::fs::remove_dir_all(&home);
         let read = (|| {
             std::fs::create_dir_all(&root).map_err(|why| format!("{}: {why}", root.display()))?;
             std::fs::write(root.join("setup-finished.json"), "{}")

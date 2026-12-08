@@ -107,8 +107,9 @@ export function listText(rows: readonly Row[], o: { detail?: Record<string, Deta
   for (const r of jobs) out.push(`  ${r.word.padEnd(9)}  ${r.title}${r.progress ? ` · ${r.progress}` : age(r)}`, `      ${r.why}`);
   if (asks.length) out.push('Needs you');
   for (const r of asks) out.push(`  ${r.title}  ${r.word}  ${r.project ?? none}${age(r)}`);
-  if (!sessions.length) out.push('Start Claude Code or Codex in a project and it shows here; deep doctor checks the setup.');
-  else out.push(`${sessions.length} agent${sessions.length === 1 ? '' : 's'}`);
+  const one = o.detail ? 'session' : 'agent';
+  if (!sessions.length) out.push(o.detail ? 'Start a Claude Code or Codex session in a repo and it shows here; deep doctor checks the setup.' : 'Start Claude Code or Codex in a project and it shows here; deep doctor checks the setup.');
+  else out.push(`${sessions.length} ${one}${sessions.length === 1 ? '' : 's'}`);
   if (activePlant() === (o.detail ? 'status-line-pr' : 'deep-line-pr')) out.push('PR #12 is ready for review');
   // The planted wrong program counts the open asks a second time, itself, one too many.
   if (activePlant() === 'deep-second-count') out.push(asksNeedYou(asks.length + 1));
