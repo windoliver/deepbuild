@@ -597,8 +597,6 @@ fn nav_twins(version: u32) -> Vec<Vec<u8>> {
     out
 }
 
-// ---- static.shapes@1
-
 const SHAPES_DOC: &str = "A world's static shapes (Asset job: navigate, with `shapes`), little-endian: magic `SHPS` at 0, version u32 = 1 at 4, source, the graph's sha256 of the world's static shapes, 32 bytes at 8, shape_count u32 at 40, exactly that many shapes of 76 bytes from 44. A shape: shapes[i].id, the static body's ID (`<body>/<n>` for a body's n-th of several shapes), 32 bytes of UTF-8 padded with zeros, not empty, strictly increasing byte by byte; shapes[i].kind u32 at +32 (0 box, 1 sphere, 2 capsule, 3 cylinder); shapes[i].pos 3 f32 at +36; shapes[i].rot, a quaternion x, y, z, w, 4 f32 at +48; shapes[i].sizes 3 f32 at +64 (a box's half extents; a sphere's radius, 0, 0; a capsule's or cylinder's half height, radius, 0); every float finite.";
 const SHAPE_BYTES: u32 = 76;
 const SHAPE_FLOATS: u32 = 10;
