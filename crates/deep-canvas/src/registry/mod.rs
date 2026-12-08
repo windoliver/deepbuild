@@ -1135,6 +1135,7 @@ pub enum Fault {
     /// Registers `camera@1` in the scene3d module instead of the core (#493), so a build
     /// without scene3d has no camera.
     CameraInScene3d,
+    AssetImportInCanvas,
     /// Declares `export.target@1` in the media module instead of the core (#501): the core
     /// declares none, so a build without media refuses every other module's target.
     ExportTargetInMedia,
@@ -1898,9 +1899,13 @@ impl Registry {
         let mut core_registrar = Registrar::default();
         crate::schedule::core_ops::register(&mut core_registrar);
         shapes.push((CORE.to_string(), core_registrar));
+        let mut asset_import = self.fault == Some(Fault::AssetImportInCanvas);
         for module in &self.modules {
             let mut registrar = Registrar::default();
             (module.register)(&mut registrar);
+            if std::mem::take(&mut asset_import) {
+                registrar.check("asset.import", "any", &[], |_, _| Vec::new());
+            }
             shapes.push((module.manifest.name.clone(), registrar));
         }
         // #2776: every kind a module draws in 3D answers each path.

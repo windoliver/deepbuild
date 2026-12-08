@@ -52,6 +52,7 @@ pub(crate) fn play(
         text_floor,
         packs,
         operators,
+        images,
         shown,
         mut bakes,
         breakables,
@@ -131,7 +132,6 @@ pub(crate) fn play(
     // Frame history's temporal upscale rebuilds the pixels from one sample each (#173).
     let upscales = args.look.history.mode == deep_canvas_scene3d::history::Mode::Upscale;
     let samples = (upscales && !args.export).then_some(1);
-    let images = effects::operator_images(&operators, &args.assets)?;
     let opened = session3::open_doc(app, size, timings, shows, &operators, images, samples)?;
     session3::surface(app, args.surface)?;
     if args.cull_on_cpu {
@@ -242,7 +242,7 @@ pub(crate) fn play(
         app.planted == Some(Planted::InsetPremultipliedAsStraight),
     );
     // Level of detail and the light cut, chosen from each frame's view (#425).
-    let mut selection = crate::lod::Selection::new(app.planted);
+    let mut selection = crate::lod::Selection::of(app.planted, &args.doc, &args.assets)?;
     // #1381: the compute passes drawing began before this frame, and every horizon table a frame
     // has drawn, held so a table baked anew is never one seen before.
     let mut passes_before = deep_gpu::counted::compute_passes();
@@ -1682,7 +1682,7 @@ pub(crate) fn play(
                 });
             }
             if args.lod {
-                row.put("lod", crate::lod::rows(&choices));
+                row.put("lod", selection.rows(&choices));
             }
             passes_before = deep_gpu::counted::compute_passes();
             view3d_reply::ground_reports(

@@ -15,7 +15,16 @@ test-results/
 # Before #4375 DeepBuild wrote @deepbuild/panel under a panel's folder each time it loaded one (#1425); a copy left there is never read.
 **/@deepbuild/
 
-# #149's full-size frames: tests/acceptance/149/taste.test.ts writes them from the canvas's own
-# frames, and docs/evidence/149/preview/ holds what a reader sees.
-docs/evidence/149/*.png
-docs/evidence/149/*.apng
+# Pictures and recordings live on refs/evidence/<n>, listed in docs/evidence/<n>/media.json (#4075), so one a test
+# writes here is never part of the tree; the files docs/evidence/media-keep.json keeps are tracked all the same.
+docs/evidence/**/*.png
+docs/evidence/**/*.apng
+docs/evidence/**/*.mp4
+docs/evidence/**/*.mov
+docs/evidence/**/*.gif
+docs/evidence/**/*.jpg
+docs/evidence/**/*.jpeg
+docs/evidence/**/*.webp
+docs/evidence/**/*.webm
+# #3336's blind suite plants this picture in a scratch copy of the checkout with git add -A, so its copy must track it.
+!docs/evidence/3336-planted/scene-before.png

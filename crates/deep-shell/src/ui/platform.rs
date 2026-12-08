@@ -18,6 +18,8 @@ use winit::window::{
     Theme, Window as NativeWindow, WindowAttributes, WindowId as NativeId, WindowLevel,
 };
 
+use deep_gpu::counted::CountedView as _;
+
 use super::access;
 use super::access_adapter::{AccessEvent, AccessRequest, Adapter};
 use super::app::App;
@@ -184,7 +186,10 @@ struct Shell {
     wakes: Vec<Wake>,
 }
 
-fn retained(device: &wgpu::Device, config: &wgpu::SurfaceConfiguration) -> wgpu::Texture {
+fn retained(
+    device: &deep_gpu::counted::Wgpu,
+    config: &wgpu::SurfaceConfiguration,
+) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("deep-shell retained frame"),
         size: wgpu::Extent3d {
@@ -436,7 +441,7 @@ impl Shell {
                 Renderer::new(&gpu.device.device, &gpu.device.queue, native.config.format);
             configure(&native.surface, &gpu.device.device, &native.config);
             native.retained = retained(&gpu.device.device, &native.config);
-            native.retained_view = native.retained.create_view(&Default::default());
+            native.retained_view = native.retained.counted_view(&Default::default());
             native.filled = false;
         }
     }
@@ -511,7 +516,7 @@ impl Shell {
             });
             let kept = retained(&gpu.device.device, &config);
             let native = Native {
-                retained_view: kept.create_view(&Default::default()),
+                retained_view: kept.counted_view(&Default::default()),
                 retained: kept,
                 held: held(&config),
                 see_through,
@@ -599,7 +604,7 @@ impl Shell {
                 let waker = self
                     .app
                     .borrow_mut()
-                    .update_window(id, |w, _| w.wants_next_frame())
+                    .update_window(id, |w, _| !w.next_frame.is_empty())
                     .unwrap_or(false);
                 if (waker || !super::frame_link::ignores_schedule_frame()) && link.resume() {
                     restarted.push(id);
@@ -869,7 +874,7 @@ impl Shell {
                     native.config.height = new.height.max(1);
                     configure(&native.surface, &gpu.device.device, &native.config);
                     native.retained = retained(&gpu.device.device, &native.config);
-                    native.retained_view = native.retained.create_view(&Default::default());
+                    native.retained_view = native.retained.counted_view(&Default::default());
                     native.held = held(&native.config);
                     native.filled = false;
                 }

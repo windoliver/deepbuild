@@ -10,12 +10,11 @@
 use std::collections::BTreeMap;
 
 use deep_canvas_marks::grid_image::{Drawn, Sample, MAX_ROLES};
-use deep_gpu::counted::Wgpu;
+use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_gpu::stamps::{Stamps, Submits};
 use vello_common::geometry::RectU16;
 use vello_common::TextureId;
 use vello_cpu::ImageSource;
-use wgpu::util::DeviceExt;
 
 const SOURCE: &str = include_str!("grid.wgsl");
 
@@ -115,7 +114,7 @@ impl Grids {
     /// image rebuilt on `encoder`, bound for this drawing to render.
     pub fn source(
         &mut self,
-        (device, encoder): (&wgpu::Device, &mut wgpu::CommandEncoder),
+        (device, encoder): (&deep_gpu::counted::Wgpu, &mut wgpu::CommandEncoder),
         item: &str,
         g: &Drawn,
         size: [u16; 2],
@@ -192,7 +191,7 @@ impl Grids {
             kept.image = Some((size, image));
         }
         let (_, image) = kept.image.as_ref().expect("made above");
-        let image_view = image.create_view(&Default::default());
+        let image_view = image.counted_view(&Default::default());
         let p = self.pipelines.get_or_insert_with(|| pipelines(device));
         let init = |label, contents: &[u8], usage| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -283,7 +282,7 @@ fn buffer(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
 
 /// The scatter and the rebuild over one layout: the uniforms, the grid, the image, the staged
 /// rows and their places.
-fn pipelines(device: &wgpu::Device) -> Pipelines {
+fn pipelines(device: &deep_gpu::counted::Wgpu) -> Pipelines {
     let storage = |binding, read_only| wgpu::BindGroupLayoutEntry {
         binding,
         visibility: wgpu::ShaderStages::COMPUTE,

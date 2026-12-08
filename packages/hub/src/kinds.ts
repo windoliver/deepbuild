@@ -38,6 +38,7 @@ interface Held { fill: CheckRunnerFill; routes: Route[] }
 const PLUGIN_KINDS: Record<string, string> = {
   playtest: 'deepbuild/playtest',
   'lipsync.video': 'deepbuild/lipsync',
+  'asset.import': 'deepbuild/asset-tools',
   ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
 };
 /** #194: the spec field each catalog kind's input sits in, which names its catalog by asset ID (#832: dominance too). */
@@ -58,6 +59,22 @@ function withCatalogs(spec: CheckSpec, evidence: string | undefined): CheckSpec 
     } catch { /* not held: the plug-in names it */ }
   }
   return { ...spec, catalogs } as CheckSpec;
+}
+async function withImports(spec: CheckSpec, o: KindsOptions): Promise<CheckSpec | CheckResult> {
+  const jobs = o.jobs?.();
+  const { tool, files } = spec as unknown as { tool?: unknown; files?: unknown };
+  const listed = (jobs?.list().kinds ?? []) as { kind: string }[];
+  if (spec.kind !== 'asset.import' || !jobs || !o.evidence || !listed.some((k) => k.kind === 'import.headless')) return spec;
+  const read = (sha: string): string => readFileSync(join(o.evidence!, sha.slice(0, 2), sha.slice(2))).toString('base64');
+  const imports: { file?: string; report?: string; log?: string; failed?: string }[] = [];
+  for (const file of Array.isArray(files) ? files.map(String) : []) {
+    const ran = await jobs.run({ op: 'run', kind: 'import.headless', tool, params: '{}', inputs: [{ name: 'file', sha256: file }] }, `asset.import:${file}`);
+    const out = ran.outputs as Record<string, { sha256: string }> | undefined;
+    if (ran.status === 'done' && out?.report && out.log) imports.push({ file: read(file), report: read(out.report.sha256), log: read(out.log.sha256) });
+    else if (ran.status === 'failed') imports.push({ failed: `${file} on ${String(tool)}: ${String(ran.reason)}` });
+    else return result('missing', 'asset.import: run', '', `BLOCKED: the import of ${file} on ${String(tool)} is ${String(ran.status)}: ${String(ran.cause ?? ran.reason ?? '')}`);
+  }
+  return { ...spec, imports } as CheckSpec;
 }
 /** A plug-in kind's deadline when its check names none. */
 const PLUGIN_MS = 3_600_000;
@@ -222,7 +239,9 @@ class Kinds {
     const held = this.held.get(spec.kind);
     const plugin = PLUGIN_KINDS[spec.kind];
     if (!held && plugin) {
-      const ran = await this.o.extensions()?.runCheck(spec.kind, withCatalogs(spec, this.o.evidence), ctx);
+      const given = await withImports(withCatalogs(spec, this.o.evidence), this.o);
+      if (!('kind' in given)) return given;
+      const ran = await this.o.extensions()?.runCheck(spec.kind, given, ctx);
       if (ran && (ran.outcome !== 'missing' || ran.failures.some((f) => f.message.startsWith('BLOCKED:')))) return ran;
       return result('missing', `${spec.kind}: run`, '', `BLOCKED: the check kind ${spec.kind} is the ${plugin} plug-in's, which isn't loaded`);
     }

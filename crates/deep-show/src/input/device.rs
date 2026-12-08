@@ -482,7 +482,8 @@ impl Hub<'_> {
                 .and_then(Value::as_array)
                 .cloned()
                 .unwrap_or_default();
-            return crate::input::lock::part(backend, &motions, planted("macos_cursor_attached"));
+            let attached = planted("macos_cursor_attached");
+            return crate::input::lock::part(backend, &motions, attached, c.get("record"));
         }
         let name = c.get("class").and_then(Value::as_str).unwrap_or("");
         let class = classes::named(name).or_else(|| {

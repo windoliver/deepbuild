@@ -24,6 +24,8 @@ png = "0.18"
 # because maps.rs transcodes a UASTC level's rows in bands through its per-block entry; ruzstd
 # (the version it uses) inflates those levels.
 basisu = "=0.1.0"
+# #1635: Radiance, OpenEXR, gain-map JPEG and HDR KTX2 probed and decoded into scene-linear values.
+deep-hdr = { path = "../deep-hdr" }
 ruzstd = { version = "0.7.3", default-features = false }
 # Issue #503: our own audio decoders, pure Rust so the web player builds the same ones for
 # wasm32: MP3, Vorbis and ALAC; AAC-LC and HE-AAC; Opus, a port of the reference decoder's float

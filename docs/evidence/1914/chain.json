@@ -1,0 +1,133 @@
+{
+  "outputs": {
+    "unwrap": {
+      "mesh": "36f457397552a27c36e3e4ce7b17b13e70397fc090b1ba0a8576e754f4bb545c",
+      "receipt": "2afbf72c13039cadb526c760f916a8a48e98cc371905b23889096cd18c6077ce"
+    },
+    "bake": {
+      "base_color": "902c9a8a7a082950b2e4312798853745bc38d6103956bfac141d666b8f5fcaa7",
+      "normal": "c133daabadfba6d7ddf4821b34d33f81b567971a42dc2c3e75eec172b4a9b7aa",
+      "metallic": "a08461356f2d3903cbaec797fb01629e1f3089e3aec593cfd1400f08113cc53c",
+      "roughness": "4b2696a07ff15060de01d443677288a79bc287cf2300961980c6c80364a343f3",
+      "emission": "74dc2dee97d74e6f3d286922695d7bae0ae393e049736df6dfca806469b2c5e8",
+      "curvature": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt": "09b6824b738459bd498bf48d0a67d181c8f702244db620c85bd10db184e34ac3"
+    },
+    "pack": {
+      "orm": "64a2ff832d7548cfce7dd0107b0a4dd6a0070a6f043d14ba354c71f078f99eb4",
+      "mask_map": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "receipt": "d89bfc9d8bfdd5e11983d848bc2e9f2b125797be1a787fe157da7f6e694e1cfd"
+    },
+    "simplify": {
+      "lods": "25302b30e585a8600d1507cb838ac271032f0ecf04cdff037b1597b66c12e2b4",
+      "receipt": "4606b5a37ae42519307b055afe5a9b7f984f2c57ce8179e7e421b59ca15b8bbb"
+    },
+    "tangents": {
+      "mesh": "afd0eae83b0d19ded5e02a9398826bf49cceddf6b8e24ec6713d6234a62b2fef",
+      "receipt": "6341cf466f0e8428b7eff33fa53e4ef34743a9200216af141e5c022658dc1039"
+    },
+    "encode": {
+      "base_color": "29b6c50fd67f4adc59c816004292327873f788c3d5e44da2923d8cbb82c249ce",
+      "emission": "b89352b669d20933614bd8162570fd31768e1b8a41d62fa9ac18542750c36848",
+      "normal": "e185578a9211af13b4ab8b857b9e76bfc6ff140610ea502d939d3b5b5dfa8f65",
+      "orm": "647ed801c360f09a0770e2258e23b00f82bff8d1968616dacfcbecbe6ce610c1",
+      "receipt": "a118edc82c8b3d13dbd4bba9614a98121008290ed2009caa35f290fe7d6d9805"
+    }
+  },
+  "ktx": {
+    "base_color": {
+      "sha256": "29b6c50fd67f4adc59c816004292327873f788c3d5e44da2923d8cbb82c249ce",
+      "dfd": {
+        "transfer": "srgb",
+        "primaries": "bt709",
+        "width": 1024,
+        "height": 1024,
+        "levels": 11
+      },
+      "validate_gltf_basisu": 0,
+      "bytes": 292292
+    },
+    "emission": {
+      "sha256": "b89352b669d20933614bd8162570fd31768e1b8a41d62fa9ac18542750c36848",
+      "dfd": {
+        "transfer": "srgb",
+        "primaries": "bt709",
+        "width": 1024,
+        "height": 1024,
+        "levels": 11
+      },
+      "validate_gltf_basisu": 0,
+      "bytes": 12064
+    },
+    "normal": {
+      "sha256": "e185578a9211af13b4ab8b857b9e76bfc6ff140610ea502d939d3b5b5dfa8f65",
+      "dfd": {
+        "transfer": "linear",
+        "primaries": "unspecified",
+        "width": 1024,
+        "height": 1024,
+        "levels": 11
+      },
+      "validate_gltf_basisu": 0,
+      "bytes": 322513
+    },
+    "orm": {
+      "sha256": "647ed801c360f09a0770e2258e23b00f82bff8d1968616dacfcbecbe6ce610c1",
+      "dfd": {
+        "transfer": "linear",
+        "primaries": "unspecified",
+        "width": 1024,
+        "height": 1024,
+        "levels": 11
+      },
+      "validate_gltf_basisu": 0,
+      "bytes": 61015
+    }
+  },
+  "reruns": {
+    "pack": {
+      "first": "miss",
+      "again": "hit",
+      "same_outputs": true
+    },
+    "simplify": {
+      "first": "miss",
+      "again": "hit",
+      "same_outputs": true
+    },
+    "tangents": {
+      "first": "miss",
+      "again": "hit",
+      "same_outputs": true
+    }
+  },
+  "flipped": [
+    16
+  ],
+  "blocked": {
+    "bake": {
+      "status": "BLOCKED",
+      "on": {
+        "kind": "unwrap",
+        "tool": "flip-one@1.0.0",
+        "key": "4934e8af87dfdb6f8225bda4889b16ed8546e99f03a364af3787336bb49856fc",
+        "status": "failed",
+        "reason": "flip-one@1.0.0's output fails unwrap's output check unwrap.charts (failed: chart 0 (item chest): face 16 is flipped); nothing was kept, so no item can name it",
+        "check": "unwrap.charts"
+      },
+      "cause": "waits on unwrap on flip-one@1.0.0 (key 4934e8af87dfdb6f8225bda4889b16ed8546e99f03a364af3787336bb49856fc), which failed: flip-one@1.0.0's output fails unwrap's output check unwrap.charts (failed: chart 0 (item chest): face 16 is flipped); nothing was kept, so no item can name it; nothing ran"
+    },
+    "encode": {
+      "status": "BLOCKED",
+      "on": {
+        "kind": "unwrap",
+        "tool": "flip-one@1.0.0",
+        "key": "4934e8af87dfdb6f8225bda4889b16ed8546e99f03a364af3787336bb49856fc",
+        "status": "failed",
+        "reason": "flip-one@1.0.0's output fails unwrap's output check unwrap.charts (failed: chart 0 (item chest): face 16 is flipped); nothing was kept, so no item can name it",
+        "check": "unwrap.charts"
+      },
+      "cause": "waits on unwrap on flip-one@1.0.0 (key 4934e8af87dfdb6f8225bda4889b16ed8546e99f03a364af3787336bb49856fc), which failed: flip-one@1.0.0's output fails unwrap's output check unwrap.charts (failed: chart 0 (item chest): face 16 is flipped); nothing was kept, so no item can name it; nothing ran"
+    }
+  }
+}

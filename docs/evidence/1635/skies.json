@@ -1,0 +1,50 @@
+{
+ "main": [
+  {
+   "name": "sky.hdr",
+   "hash": "f5fcac192b567d95c0ca3839987eb102c7ddfccfc17516ff00af4ca7ccf63340",
+   "png_sha256": "8da13588f43f8bfca17a820241bb5054e2b80768517585edae8b59620a74b1f9"
+  },
+  {
+   "name": "sky.exr",
+   "hash": "475689cde2a1734d4431333194f4606840111791dd04d2bf39753a8087be2ce8",
+   "png_sha256": "8724f935e9cee7819900f8d2b2c9434c58f3cc73feaf20c10cf1d00c80c396cd"
+  },
+  {
+   "name": "sky.jpg",
+   "hash": "475689cde2a1734d4431333194f4606840111791dd04d2bf39753a8087be2ce8",
+   "png_sha256": "8724f935e9cee7819900f8d2b2c9434c58f3cc73feaf20c10cf1d00c80c396cd"
+  },
+  {
+   "name": "sky.ktx2",
+   "hash": "475689cde2a1734d4431333194f4606840111791dd04d2bf39753a8087be2ce8",
+   "png_sha256": "8724f935e9cee7819900f8d2b2c9434c58f3cc73feaf20c10cf1d00c80c396cd"
+  }
+ ],
+ "branch": [
+  {
+   "name": "sky.hdr",
+   "hash": "f5fcac192b567d95c0ca3839987eb102c7ddfccfc17516ff00af4ca7ccf63340",
+   "png_sha256": "8da13588f43f8bfca17a820241bb5054e2b80768517585edae8b59620a74b1f9"
+  },
+  {
+   "name": "sky.exr",
+   "hash": "8da0b57cc8857c7b44984fb606d47b377240d84934e8a522258983d44471424d",
+   "png_sha256": "4877865aa5dba70026f2d2c557b3e2161890ca6a96ec098da3db3769c5bcdc93"
+  },
+  {
+   "name": "sky.jpg",
+   "hash": "d592d6e13e02a34e292b5e48271a3a6d81cc638b6a328c1e174d3414265ad0b0",
+   "png_sha256": "b32f84bfdc3c17f563b53f30f10f251742249607b2944436b224b43b8712792c"
+  },
+  {
+   "name": "sky.ktx2",
+   "hash": "0769ff4c08c3e696e37cedd439ab8b70ec4b0cb4db0d1f65851f1c70c5d49922",
+   "png_sha256": "625f11fa8762250b948a15a928d80cd0ff3bdf42a29aa9863a2ec5c300bb2d81"
+  }
+ ],
+ "load_1m": [
+  9,
+  9
+ ]
+}

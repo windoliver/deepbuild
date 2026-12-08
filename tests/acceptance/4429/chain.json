@@ -1,0 +1,81 @@
+{
+  "frame": {
+    "px": { "op": "pixel@1", "args": {} },
+    "c": { "op": "load@1", "args": { "tex": "src", "ixy": "px" } },
+    "rgb_r": { "op": "split@1", "args": { "x": "c", "pick": "x" } },
+    "rgb_g": { "op": "split@1", "args": { "x": "c", "pick": "y" } },
+    "rgb_b": { "op": "split@1", "args": { "x": "c", "pick": "z" } },
+    "rgb": { "op": "compose@1", "args": { "x": "rgb_r", "y": "rgb_g", "z": "rgb_b" } },
+    "ca": { "op": "split@1", "args": { "x": "c", "pick": "w" } },
+    "o_r": { "op": "split@1", "args": { "x": "res", "pick": "x" } },
+    "o_g": { "op": "split@1", "args": { "x": "res", "pick": "y" } },
+    "o_b": { "op": "split@1", "args": { "x": "res", "pick": "z" } },
+    "out": { "op": "compose@1", "args": { "x": "o_r", "y": "o_g", "z": "o_b", "w": "oa" } }
+  },
+  "passes": [
+    {
+      "id": "grade",
+      "blend": "replace",
+      "steps": {
+        "sq": { "op": "mul@1", "args": { "a": "rgb", "b": "rgb" } },
+        "s2": { "op": "mul@1", "args": { "a": "sq", "b": 0.9 } },
+        "res": { "op": "add@1", "args": { "a": "s2", "b": 0.05 } },
+        "oa": { "op": "add@1", "args": { "a": "ca", "b": 0.0 } }
+      }
+    },
+    {
+      "id": "film_grain",
+      "blend": "replace",
+      "steps": {
+        "uv": { "op": "screen_uv@1", "args": {} },
+        "uvs": { "op": "mul@1", "args": { "a": "uv", "b": 173.0 } },
+        "t": { "op": "t@1", "args": {} },
+        "tt": { "op": "mul@1", "args": { "a": "t", "b": 37.0 } },
+        "q": { "op": "add@1", "args": { "a": "uvs", "b": "tt" } },
+        "seed": { "op": "seed@1", "args": {} },
+        "n": { "op": "noise@1", "args": { "p": "q", "seed": "seed" } },
+        "g": { "op": "mul@1", "args": { "a": "n", "b": 0.08 } },
+        "res": { "op": "add@1", "args": { "a": "rgb", "b": "g" } },
+        "oa": { "op": "add@1", "args": { "a": "ca", "b": 0.0 } }
+      }
+    },
+    {
+      "id": "vignette",
+      "blend": "replace",
+      "steps": {
+        "uv": { "op": "screen_uv@1", "args": {} },
+        "d": { "op": "sub@1", "args": { "a": "uv", "b": 0.5 } },
+        "dd": { "op": "dot@1", "args": { "a": "d", "b": "d" } },
+        "kd": { "op": "mul@1", "args": { "a": "dd", "b": 0.8 } },
+        "nk": { "op": "neg@1", "args": { "x": "kd" } },
+        "f": { "op": "add@1", "args": { "a": "nk", "b": 1.0 } },
+        "res": { "op": "mul@1", "args": { "a": "rgb", "b": "f" } },
+        "oa": { "op": "add@1", "args": { "a": "ca", "b": 0.0 } }
+      }
+    },
+    {
+      "id": "bloom_composite",
+      "blend": "add",
+      "steps": {
+        "over": { "op": "sub@1", "args": { "a": "rgb", "b": 0.45 } },
+        "hi": { "op": "max@1", "args": { "a": "over", "b": 0.0 } },
+        "res": { "op": "mul@1", "args": { "a": "hi", "b": 0.7 } },
+        "oa": { "op": "mul@1", "args": { "a": "ca", "b": 0.0 } }
+      }
+    },
+    {
+      "id": "depth_ink_outline",
+      "blend": "replace",
+      "depth": true,
+      "steps": {
+        "d": { "op": "load@1", "args": { "tex": "depth", "ixy": "px" } },
+        "dk": { "op": "mul@1", "args": { "a": "d", "b": 23.0 } },
+        "fr": { "op": "fract@1", "args": { "x": "dk" } },
+        "w": { "op": "mul@1", "args": { "a": "fr", "b": 0.7 } },
+        "k": { "op": "add@1", "args": { "a": "w", "b": 0.3 } },
+        "res": { "op": "mul@1", "args": { "a": "rgb", "b": "k" } },
+        "oa": { "op": "add@1", "args": { "a": "ca", "b": 0.0 } }
+      }
+    }
+  ]
+}
