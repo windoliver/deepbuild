@@ -32,3 +32,12 @@ fx.levels@1 set 0 ({"in_black":0.1,"in_white":0.9,"out_black":0.0,"out_white":1.
 test ac3_302154ad_every_fx_operator_gives_the_base_pixels_bit_for_bit_where_finite_at_its_defaults_and_16_seeded_sets ... FAILED
 test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s
 ```
+
+## Pictures
+
+Drawn at 1471ad13c by the CPU reference interpreter, with the pre-#205 graph (1de3a63d1) as before and this branch's graph as after. Shown premultiplied over black, at 8 bits. A scratch example drew them; it isn't committed.
+
+- [levels-3799-sets-before-after.png](levels-3799-sets-before-after.png): #3799's 17 parameter sets on its 16×16 seeded image, the pixels the acceptance test checks. Before matches base-pixels.json in 17 of 17 sets and after in 0 of 17. 3,289 of 4,352 pixels differ in float bits, by at most one f32 ulp, and 0 differ at 8 bits.
+- [levels-ramp-before-after.png](levels-ramp-before-after.png): a 256×48 colour ramp through sets 0, 5, 10 and 16. 7 of 49,152 pixels differ at 8 bits, each by one 8-bit step, where a value sits on a rounding edge. The other pixels look the same.
+
+[redraft-a-generator.txt](redraft-a-generator.txt) is redraft A's generator run again in full. It prints all 70 operator lines, and the record it writes is byte-identical to the committed one.
