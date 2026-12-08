@@ -6885,15 +6885,16 @@ impl Renderer {
         let c = &self.cascaded;
         if let Some((_, layers)) = &c.texture {
             for &i in &c.stale {
-                let job = self.depth_job(
-                    CASCADE_PASS.into(),
-                    layers[i].clone(),
-                    c.frames[i].1.clone(),
-                    c.casters.as_ref(),
-                    Some(cull::CASCADES + i),
-                    None,
-                )
-                .0;
+                let job = self
+                    .depth_job(
+                        CASCADE_PASS.into(),
+                        layers[i].clone(),
+                        c.frames[i].1.clone(),
+                        c.casters.as_ref(),
+                        Some(cull::CASCADES + i),
+                        None,
+                    )
+                    .0;
                 jobs.push((CASCADE_PASS.to_string(), job));
                 let draws = self.colored_draws(c.casters.as_ref());
                 if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
@@ -6911,7 +6912,9 @@ impl Renderer {
                 let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
                 let tile = tile.zip(self.locals.clearing());
                 let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
-                let job = self.depth_job(label, view, frame, Some(&m.casters), None, tile).0;
+                let job = self
+                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
+                    .0;
                 jobs.push((local::PASS.to_string(), job));
             }
         }
