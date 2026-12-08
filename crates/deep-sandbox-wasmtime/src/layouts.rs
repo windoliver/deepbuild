@@ -159,6 +159,10 @@ mod tests {
                     "links[3].kind",
                 ],
             ),
+            (
+                "static.shapes@1",
+                vec!["header.shape_count", "shapes[0].kind", "shapes[1].id"],
+            ),
             ("pages@1", vec!["pages[2].number"]),
             ("table.layout@1", vec!["tables[0].columns[3].values[1]"]),
             (

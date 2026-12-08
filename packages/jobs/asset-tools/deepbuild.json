@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:87a1f03a14e204bdc1be77ee2093a27ac29ddadcc9f9a1b361d1e90f116cb3a6",
+  "digest": "d1:8e6e9fac71f09cde25e9d31dae10c802ae80d2c5e46994f4aa4ff39557b3d7ef",
   "checks": [
     "data.derived",
     "impostor.coverage",
