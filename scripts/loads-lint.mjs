@@ -3,10 +3,9 @@
 // every machine. Under tests/acceptance and benchmarks/ (whose judges call it too, #2870), each call of judgeLimit with an
 // object argument (by name, through a module, through a variable holding it, or inside a string of code a suite runs in a
 // child) must give `loads` or `idle`; a spread in the object may carry them. One `FAIL loads: <path>:<line>: ...` line per call that
-// gives neither, or one `PASS loads` line; exit 1 on a finding. Since #4609 `idle` decides and `loads` decides nothing, so a call
-// may give `idle` alone (#4854), and one that gives `loads` gives `idle` too, past the counts per file in scripts/idle-unread.json, which only fall. Planted copies of scripts/ under a twins/ folder aren't suites,
-// and an original whose blind redraft has landed (scripts/lanes.mjs `redrafted`) runs by hand only. `--root <dir>` checks
-// another checkout, which may have no benchmarks/.
+// gives neither, or one `PASS loads` line; exit 1 on a finding. Since #4609 `idle` decides and `loads` nothing, so a call may give `idle` alone (#4854),
+// and one that gives `loads` gives `idle` too, past the counts per file in scripts/idle-unread.json, which only fall. Planted copies of scripts/ under a twins/ folder aren't suites,
+// and an original whose blind redraft has landed (scripts/lanes.mjs `redrafted`) runs by hand only. `--root <dir>` checks another checkout.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, relative, sep } from 'node:path';
