@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use deep_canvas_scene3d::light::{Light, LightKind};
 use deep_canvas_scene3d::scene::{Scene, Solid};
+use deep_gpu::counted::CountedView as _;
 
 /// The shadow map's side, in texels.
 pub const SIZE: u32 = 2048;
@@ -540,7 +541,9 @@ impl crate::Renderer {
         }
         crate::cycle::hash_turns(scene, &mut h);
         crate::local::hash_cut(scene, &mut h);
-        (scene.cutaway.as_ref()).map(|c| c.shadows_whole).hash(&mut h);
+        (scene.cutaway.as_ref())
+            .map(|c| c.shadows_whole)
+            .hash(&mut h);
         h.finish()
     }
 
@@ -584,7 +587,7 @@ impl crate::Renderer {
                         | wgpu::TextureUsages::TEXTURE_BINDING
                         | wgpu::TextureUsages::COPY_SRC,
                 )
-                .create_view(&Default::default())
+                .counted_view(&Default::default())
             })
             .clone()
     }

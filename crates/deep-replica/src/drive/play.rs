@@ -16,7 +16,7 @@
 use std::path::{Path, PathBuf};
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
-use deep_logic::play::{piece_of, play, Plants};
+use deep_logic::play::{piece_of, play_bound, Bound, Plants};
 use deep_logic::world::World;
 use image::{GrayImage, ImageFormat, Luma};
 use serde_json::{json, Value};
@@ -184,6 +184,17 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         },
         walker_in_piece: plant == Some(Plant::WalkerInPiece),
         roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),
+        driver: deep_logic::driver::Plants {
+            world_axes: plant == Some(Plant::DriverWorldSteer),
+            ignores_curvature: plant == Some(Plant::DriverIgnoresCurvature),
+            ignores_grip_use: plant == Some(Plant::DriverIgnoresGripUse),
+        },
+        fighter: deep_logic::fighter::Plants {
+            skips_sight: plant == Some(Plant::FighterSkipsSight),
+            reaction_in_steps: plant == Some(Plant::FighterReactionInSteps),
+            error_by_step: plant == Some(Plant::FighterErrorByStep),
+            ignores_listing: plant == Some(Plant::FighterIgnoresListing),
+        },
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).
@@ -227,7 +238,25 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         Some(json!({"step": k, "sha256": sha}))
     };
     let call = &shaped_sticks(call, piece, plant)?;
-    let mut reply = play(piece, &stored, call, plants, &mut frame).map_err(refusal)?;
+    let document = call.get("document").filter(|d| !d.is_null());
+    let vehicle = call.pointer("/play/vehicle").filter(|v| !v.is_null());
+    let mut physics = match (document, vehicle) {
+        (Some(d), Some(_)) => super::vehicle::Physics::of(d, &call["play"]).map_err(refusal)?,
+        _ => None,
+    };
+    let mut piece = piece.clone();
+    if let (Some(p), Some(d)) = (&physics, document) {
+        p.fields(d, &mut piece);
+    }
+    let bound = Bound {
+        course: match (document, vehicle) {
+            (Some(d), Some(_)) => super::vehicle::course(d, &call["play"], call.get("bot")).map_err(refusal)?,
+            _ => None,
+        },
+        worlds: physics.as_mut().map(|p| p as &mut dyn deep_logic::driver::Worlds),
+    };
+    let mut reply = play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;
+    let piece = &piece;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));
     }

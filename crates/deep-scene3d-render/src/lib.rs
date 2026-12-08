@@ -54,6 +54,7 @@ mod lights_bind;
 pub mod local;
 pub mod local_tone;
 pub mod maps;
+mod mask_code;
 mod mesh;
 pub mod mirror;
 mod module;
@@ -82,6 +83,7 @@ mod tone;
 pub mod volumes;
 pub mod water;
 use band_masks::mask_dump_source;
+use mask_code::mask_code;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -94,6 +96,7 @@ use deep_canvas_scene3d::look::{Look3, ToneMap};
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
 use deep_canvas_scene3d::{clusters, cut, gpu};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::{Bundle, Bundled as _, Pipelined as _};
 use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surface::FORMAT};
 
@@ -789,13 +792,6 @@ fn leveled(scene: &Scene) -> bool {
         .any(|s| s.lod.is_some())
 }
 
-/// A band's mask as the shader reads it above the record's rank (#425): bit 8 masked, bit 7 the
-/// less detailed band, bits 0 to 6 the blend level.
-fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
-    mask.map_or(0, |m| {
-        512 * u32::from(m.pair) | 256 | if m.lower { 128 } else { 0 } | m.level.min(127)
-    })
-}
 /// Whether a solid draws see-through after a depth pass of its own: its item's adjust opacity is
 /// below 1 (#424; Object: adjust).
 fn faded(s: &Solid) -> bool {
@@ -1250,7 +1246,7 @@ impl AtlasTexture {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+        let view = texture.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
@@ -1517,7 +1513,7 @@ fn cascade_stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
         shadow::FORMAT,
         wgpu::TextureUsages::TEXTURE_BINDING,
     )
-    .create_view(&wgpu::TextureViewDescriptor {
+    .counted_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2Array),
         ..Default::default()
     })
@@ -1924,7 +1920,7 @@ impl Renderer {
             wgpu::TextureFormat::R8Unorm,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let uniform_buffer = |label, size| {
             d.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -2073,7 +2069,7 @@ impl Renderer {
             LINEAR,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let adjust_buffer = uniform_buffer(
             "scene3d adjusts",
             ADJUSTS * std::mem::size_of::<AdjustEntry>(),
@@ -2338,6 +2334,7 @@ impl Renderer {
         Renderer {
             planted,
             planted_transforms: None,
+            planted_kept: None,
             diag: None,
             epoch: device.epoch,
             frame_buffer,
@@ -2602,15 +2599,15 @@ impl Renderer {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
         );
-        let linear_view = linear.create_view(&Default::default());
+        let linear_view = linear.counted_view(&Default::default());
         let output_bind = self.output_bind(d, &linear_view);
-        let depth_view = depth.create_view(&Default::default());
-        let ids_view = ids.create_view(&Default::default());
+        let depth_view = depth.counted_view(&Default::default());
+        let ids_view = ids.counted_view(&Default::default());
         // The geometry pass's targets at its sample count (#1173): the color resolves in the
         // pass, so it's never stored; the IDs and depth the resolve pass reads.
         let samples = self.families.samples;
         let ms = |label, format, usage| {
-            multisampled(d, samples, label, size, format, usage).create_view(&Default::default())
+            multisampled(d, samples, label, size, format, usage).counted_view(&Default::default())
         };
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let color = if samples > 1 {
@@ -2657,7 +2654,7 @@ impl Renderer {
                 wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             );
             let p = self.accumulate.clone().expect("made with the plant");
-            let view = previous.create_view(&Default::default());
+            let view = previous.counted_view(&Default::default());
             let entry = wgpu::BindGroupEntry {
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(&view),
@@ -2726,7 +2723,7 @@ impl Renderer {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
         );
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         self.resolved = Some((texture, view));
     }
 
@@ -2781,7 +2778,7 @@ impl Renderer {
                     wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 );
                 write_texture(&device.queue, &texture, 0, &alpha, l.size[0], l.size);
-                texture.create_view(&Default::default())
+                texture.counted_view(&Default::default())
             }
             None => texture2d(
                 &device.device,
@@ -2790,7 +2787,7 @@ impl Renderer {
                 wgpu::TextureFormat::R8Unorm,
                 wgpu::TextureUsages::TEXTURE_BINDING,
             )
-            .create_view(&Default::default()),
+            .counted_view(&Default::default()),
         };
         self.covered = (layer.map(|l| l.rgba), view);
         if let Some(t) = &self.targets {
@@ -3008,13 +3005,13 @@ impl Renderer {
                     | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
-            let array = t.create_view(&wgpu::TextureViewDescriptor {
+            let array = t.counted_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });
             let layers = (0..4)
                 .map(|z| {
-                    t.create_view(&wgpu::TextureViewDescriptor {
+                    t.counted_view(&wgpu::TextureViewDescriptor {
                         dimension: Some(wgpu::TextureViewDimension::D2),
                         base_array_layer: z,
                         array_layer_count: Some(1),
@@ -3809,7 +3806,7 @@ impl Renderer {
                     water::REFLECTION,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 Some((texture, view, internal))
             }
             _ => None,
@@ -3825,7 +3822,7 @@ impl Renderer {
                     water::FOAM,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 Some((texture, view, internal))
             }
             _ => None,
@@ -3841,7 +3838,7 @@ impl Renderer {
                     water::NORMAL,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 Some((texture, view, internal))
             }
             _ => None,
@@ -4386,10 +4383,8 @@ impl Renderer {
     /// makes a pipeline for each item.
     fn planted_per_item(&mut self, device: &Device, scene: &Scene) {
         let p = self.planted;
-        if !(p.bind_group_per_item || p.uploads_every_transform || p.warms_per_item) {
-            return;
-        }
         let d = &device.device;
+        p.per_frame(d, &mut self.planted_kept);
         let solids = || scene.layers.iter().flat_map(|l| &l.solids);
         if p.bind_group_per_item {
             for _ in solids() {
@@ -6890,15 +6885,16 @@ impl Renderer {
         let c = &self.cascaded;
         if let Some((_, layers)) = &c.texture {
             for &i in &c.stale {
-                let job = self.depth_job(
-                    CASCADE_PASS.into(),
-                    layers[i].clone(),
-                    c.frames[i].1.clone(),
-                    c.casters.as_ref(),
-                    Some(cull::CASCADES + i),
-                    None,
-                )
-                .0;
+                let job = self
+                    .depth_job(
+                        CASCADE_PASS.into(),
+                        layers[i].clone(),
+                        c.frames[i].1.clone(),
+                        c.casters.as_ref(),
+                        Some(cull::CASCADES + i),
+                        None,
+                    )
+                    .0;
                 jobs.push((CASCADE_PASS.to_string(), job));
                 let draws = self.colored_draws(c.casters.as_ref());
                 if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
@@ -6916,7 +6912,9 @@ impl Renderer {
                 let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
                 let tile = tile.zip(self.locals.clearing());
                 let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
-                let job = self.depth_job(label, view, frame, Some(&m.casters), None, tile).0;
+                let job = self
+                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
+                    .0;
                 jobs.push((local::PASS.to_string(), job));
             }
         }
@@ -7805,7 +7803,7 @@ impl Renderer {
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 )
             });
-            self.print_source = Some((texture.create_view(&Default::default()), size, format));
+            self.print_source = Some((texture.counted_view(&Default::default()), size, format));
         }
         let printer = self
             .printer
@@ -7854,7 +7852,7 @@ impl Renderer {
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 )
             });
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.finished = Some((texture, view, size));
         }
         self.finished.as_ref().expect("made above").1.clone()
@@ -7952,7 +7950,7 @@ impl Renderer {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         {
             let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

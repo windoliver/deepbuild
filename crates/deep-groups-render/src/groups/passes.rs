@@ -181,7 +181,7 @@ impl Groups {
             ..Mix::over(color, x.size)
         };
         self.composite(x.device, &input, mix, x.size);
-        let color = &input.create_view(&Default::default());
+        let color = &input.counted_view(&Default::default());
         let doc = json!({"seed": x.clock.seed, "items": items});
         let key = doc.to_string();
         let device = x.device;
@@ -236,7 +236,7 @@ impl Groups {
         let encoded = |this: &mut Groups, from: &wgpu::TextureView| {
             let t = target(d, size, ACC);
             let mut encoder = d.create_command_encoder(&Default::default());
-            let v = t.create_view(&Default::default());
+            let v = t.counted_view(&Default::default());
             this.resolve(d, &mut encoder, from, &v, ACC, Space::Linear);
             device.queue.submit([encoder.finish()]);
             v
@@ -248,7 +248,7 @@ impl Groups {
                 ..Mix::over(from, size)
             };
             this.composite(device, &t, mix, size);
-            t.create_view(&Default::default())
+            t.counted_view(&Default::default())
         };
         let linear_in_2d = x.space == Space::Encoded;
         let there = if linear_in_2d {
