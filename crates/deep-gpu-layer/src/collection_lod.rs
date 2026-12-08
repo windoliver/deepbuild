@@ -1,0 +1,200 @@
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use deep_canvas_scene3d::geom::{Mesh, V3};
+use deep_canvas_scene3d::lod::{bands_at, Mask, Show, OF};
+use deep_canvas_scene3d::scene::{Scene, Shape, Solid};
+use serde_json::{json, Value};
+
+use crate::merge::{content_key, place};
+use crate::refusal::Refusal;
+
+struct Proxy {
+    mesh: Arc<Mesh>,
+    hash: u64,
+    keys: BTreeMap<String, String>,
+}
+
+struct Collection {
+    name: String,
+    members: BTreeSet<String>,
+    below_px: f64,
+    margin: f64,
+    keys: BTreeMap<String, String>,
+    proxy: Option<Proxy>,
+}
+
+#[derive(Default)]
+pub struct Collections {
+    list: Vec<Collection>,
+    ignores_edits: bool,
+}
+
+impl Collections {
+    pub fn of(
+        doc: &Value,
+        assets: &BTreeMap<String, PathBuf>,
+        ignores_edits: bool,
+    ) -> Result<Collections, Refusal> {
+        let mut list = Vec::new();
+        let empty = serde_json::Map::new();
+        let all = doc["collections"].as_object().unwrap_or(&empty);
+        for (name, c) in all {
+            let Some(lod) = c.get("lod").filter(|l| !l.is_null()) else {
+                continue;
+            };
+            let path = format!("collections/{name}/lod");
+            let bad = |k: &str| Refusal::new("out_of_range", &format!("{path}/{k}"));
+            let below_px = lod["below_px"]
+                .as_f64()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .ok_or_else(|| bad("below_px"))?;
+            let margin = match lod.get("margin") {
+                None | Some(Value::Null) => 0.1,
+                Some(m) => m
+                    .as_f64()
+                    .filter(|m| (0.0..1.0).contains(m))
+                    .ok_or_else(|| bad("margin"))?,
+            };
+            let job = lod["proxy"].as_str().ok_or_else(|| bad("proxy"))?;
+            let members: BTreeSet<String> = c["members"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|m| Some(m.as_str()?.to_string()))
+                .collect();
+            let keys = members
+                .iter()
+                .map(|m| (m.clone(), content_key(&doc["items"][m])))
+                .collect();
+            let proxy = match assets.get(job) {
+                Some(file) => Some(proxy_of(file).map_err(|p| bad(&format!("proxy: {p}")))?),
+                None => None,
+            };
+            list.push(Collection {
+                name: name.clone(),
+                members,
+                below_px,
+                margin,
+                keys,
+                proxy,
+            });
+        }
+        Ok(Collections { list, ignores_edits })
+    }
+
+    pub fn apply(&self, scene: &mut Scene) -> Vec<Value> {
+        self.list.iter().map(|c| self.draw(c, scene)).collect()
+    }
+
+    fn draw(&self, c: &Collection, scene: &mut Scene) -> Value {
+        let stale = match &c.proxy {
+            None => true,
+            Some(_) if self.ignores_edits => false,
+            Some(p) => p.keys != c.keys,
+        };
+        let (bands, blend) = match (&c.proxy, bounds(scene, &c.members)) {
+            (Some(p), Some([lo, hi])) if !stale => {
+                let centre = [0, 1, 2].map(|k| (lo[k] + hi[k]) / 2.0);
+                let side = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max);
+                let camera = &scene.camera;
+                let size = side * camera.px_per_m(camera.to_view(centre)[2]);
+                let (bands, blend) = bands_at(&[(c.below_px, Show::Proxy)], c.margin, size);
+                let blend = blend.filter(|_| bands.len() == 2);
+                if bands.contains(&Show::Proxy) {
+                    swap(scene, c, p, blend);
+                }
+                (bands, blend)
+            }
+            _ => (vec![Show::Full], None),
+        };
+        json!({
+            "collection": c.name,
+            "bands": bands.iter().map(|b| b.name()).collect::<Vec<_>>(),
+            "blend": blend.map(|l| json!({"level": l, "of": OF})),
+            "stale": stale,
+        })
+    }
+}
+
+fn proxy_of(file: &PathBuf) -> Result<Proxy, String> {
+    let bytes = std::fs::read(file).map_err(|e| e.to_string())?;
+    let mesh = deep_canvas_scene3d::gltf::mesh(&bytes, &json!(0))?;
+    let doc: Value = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    let keys = doc
+        .pointer("/meshes/0/primitives/0/extras/members")
+        .and_then(Value::as_array)
+        .ok_or("a merge job's output, with extras.members")?
+        .iter()
+        .filter_map(|m| Some((m["item"].as_str()?.to_string(), m["key"].as_str()?.to_string())))
+        .collect();
+    let sha = crate::frames::hex(&bytes);
+    let hash = u64::from_str_radix(&sha[..16], 16).map_err(|e| e.to_string())?;
+    Ok(Proxy {
+        mesh: Arc::new(mesh),
+        hash,
+        keys,
+    })
+}
+
+fn bounds(scene: &Scene, members: &BTreeSet<String>) -> Option<[V3; 2]> {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for s in scene.layers.iter().flat_map(|l| &l.solids) {
+        if !members.contains(&s.id) {
+            continue;
+        }
+        let [a, b] = s.mesh.as_ref().map_or([[-0.5; 3], [0.5; 3]], |m| m.bounds());
+        for corner in 0..8 {
+            let p = [0, 1, 2].map(|k| if corner & (1 << k) == 0 { a[k] } else { b[k] });
+            let w = place(&s.model, p);
+            for k in 0..3 {
+                lo[k] = lo[k].min(w[k]);
+                hi[k] = hi[k].max(w[k]);
+            }
+        }
+    }
+    lo[0].is_finite().then_some([lo, hi])
+}
+
+fn swap(scene: &mut Scene, c: &Collection, p: &Proxy, blend: Option<u32>) {
+    let mask = |lower: bool| {
+        blend.map(|level| Mask {
+            level,
+            lower,
+            pair: true,
+        })
+    };
+    let mut proxy: Option<Solid> = None;
+    for layer in &mut scene.layers {
+        let mut at = None;
+        for (k, s) in layer.solids.iter_mut().enumerate() {
+            if !c.members.contains(&s.id) {
+                continue;
+            }
+            if proxy.is_none() {
+                let mut d = s.clone();
+                d.id.clone_from(&c.name);
+                d.shape = Shape::Built(p.hash);
+                d.mesh = Some(p.mesh.clone());
+                d.model = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+                d.lod = None;
+                d.maps = None;
+                d.stroke = None;
+                d.cast_only = false;
+                d.inset = 0.0;
+                d.mask = mask(true);
+                proxy = Some(d);
+                at = Some(k);
+            }
+            s.mask = mask(false);
+        }
+        if blend.is_none() {
+            layer.solids.retain(|s| !c.members.contains(&s.id));
+        }
+        if let (Some(d), Some(_)) = (&proxy, at) {
+            layer.solids.push(d.clone());
+        }
+    }
+}

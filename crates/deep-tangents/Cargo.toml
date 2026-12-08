@@ -1,0 +1,10 @@
+[package]
+name = "deep-tangents"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+mikktspace = { version = "=0.3.0", default-features = false, features = ["glam"] }

@@ -106,6 +106,7 @@ impl Render for AskPage {
                 .flex_col()
                 .pt(sizes().space(4))
                 .text_color(chrome.ink_primary)
+                .children(crate::rows::hub_down_line(crate::views::now(), chrome))
                 .children(card),
             !ended,
         );

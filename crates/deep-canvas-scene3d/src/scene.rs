@@ -2282,8 +2282,8 @@ fn evaluate_one(
                 }
                 "cutaway@1" => {}
                 crate::volume::KIND => {
-                    let m = world(&items, id);
-                    volume_items.push(crate::volume::parse(id, params, &m, &path, look, seconds)?);
+                    let at = (world(&items, id), assets, outlines.planted);
+                    volume_items.push(crate::volume::parse(id, params, &path, look, seconds, at)?);
                 }
                 // #427: a probe draws nothing; its capture is made once the lights are read.
                 "light.probe@1" => {

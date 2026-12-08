@@ -1,0 +1,31 @@
+Base run of tests/acceptance/271 at 974eb6fc0 (no implementation of #271), 2026-12-06, on this Mac (arm64-darwin).
+
+NOT RUN: INCONCLUSIVE, no grant. The suite needs node_modules (vitest, typescript), and its install never got a build
+grant on this machine, under a one-minute load of about 70:
+
+  DEEP_LEASE_WAIT=60 scripts/lease npm ci --no-audit --no-fund
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npm ci --no-audit --no-fund` runs under
+  the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 60 min
+
+So none of these ran at the base, and neither did the typecheck
+(node node_modules/typescript/bin/tsc -p tests/acceptance/271/tsconfig.json: no node_modules/typescript):
+
+  ac01-blocks.test.ts (2), ac02-slab.test.ts (2), ac03-wall.test.ts (3), ac04-versions.test.ts (2),
+  ac05-reach.test.ts (3), ac06-wall-overlay.test.ts (4), ac07-paths.test.ts (1), ac08-triples.test.ts (1),
+  ac09-budget.test.ts (2), ac10-gap.test.ts (2): 22 tests, none run.
+
+Not proven here: that each test fails at the base for the missing feature, not a harness or fixture bug. The base
+reading each test should give, from the base code read (not run):
+
+- Every test that bakes with `links` (all of ac01, ac02, ac03's first and third, ac04, ac05, ac06, ac07, ac08,
+  ac09's precondition, ac10's first): the base navigate tool ignores `links` and writes nav.graph@1, so
+  `bakeNav(..., 2)` fails "writes nav.graph@2", and ac10's `typed` fails "nav.graph@2 or @3, not @1".
+- ac03's sphere test: the base tool bakes a sphere without refusing, so `refused` is null.
+- ac04's first test: the merge base's bytes match (base against itself), then the links half fails as above.
+- ac05's planted test: never reaches `deep-physics --planted nav_reach_drop_both_ways`, which the base would refuse
+  at startup (exit 2), since its bake fails first.
+- ac08: fails at the nav.graph@2 bake before reading DEEP_271_X64_LINUX_EXPORT.
+- ac09: each test fails at its precondition, before any merge base export or build.
+
+Whoever runs this next runs it once under a grant (README: Run it) and replaces this record with the per-test output.
