@@ -437,12 +437,15 @@ impl Rapier {
                         let (a, b) = r.pair(p.collider1, p.collider2)?;
                         Some((a, b, p.manifolds().len().max(1)))
                     })
-                    .chain(r.world.narrow_phase.intersection_pairs().filter_map(
-                        |(c1, c2, _)| {
-                            let (a, b) = r.pair(c1, c2)?;
-                            Some((a, b, 1))
-                        },
-                    )),
+                    .chain(
+                        r.world
+                            .narrow_phase
+                            .intersection_pairs()
+                            .filter_map(|(c1, c2, _)| {
+                                let (a, b) = r.pair(c1, c2)?;
+                                Some((a, b, 1))
+                            }),
+                    ),
             );
         }
         out.sort_by(|x, y| y.2.cmp(&x.2).then_with(|| (&x.0, &x.1).cmp(&(&y.0, &y.1))));
@@ -779,7 +782,9 @@ impl Rapier {
     }
 
     pub fn threads_used(&self) -> u32 {
-        self.lanes.as_ref().map_or(1, |l| l.used.count_ones().max(1))
+        self.lanes
+            .as_ref()
+            .map_or(1, |l| l.used.count_ones().max(1))
     }
 
     fn handle_of(&self, id: &str) -> Option<RigidBodyHandle> {

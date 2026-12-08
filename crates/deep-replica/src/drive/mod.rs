@@ -1657,7 +1657,9 @@ impl Replica {
         if !["answering", "stopped", "slow", "refusing", "failing"].contains(&state) {
             return Err(fail(
                 "refused",
-                format!("hub.state is answering, stopped, slow, refusing or failing, not {state:?}"),
+                format!(
+                    "hub.state is answering, stopped, slow, refusing or failing, not {state:?}"
+                ),
             ));
         }
         self.hub_state = state.to_owned();

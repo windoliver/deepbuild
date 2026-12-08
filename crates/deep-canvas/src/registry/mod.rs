@@ -16,8 +16,8 @@
 mod bare;
 mod check_kinds;
 mod closed_lists;
-mod cycles;
 pub mod core_lists;
+mod cycles;
 pub mod fields;
 mod implementation;
 mod known;

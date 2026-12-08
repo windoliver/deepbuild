@@ -28,8 +28,8 @@ use crate::states::{closes, handle, Table};
 mod hub_watch;
 pub use hub_watch::HubWatch;
 mod report;
-pub use report::{report_focus, report_setting};
 use report::focus_reporter;
+pub use report::{report_focus, report_setting};
 mod tail;
 #[cfg(feature = "fixtures")]
 pub use tail::take_events_scanned;

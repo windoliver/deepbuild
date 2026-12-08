@@ -140,7 +140,9 @@ fn shaped_sticks(call: &Value, piece: &Value, plant: Option<Plant>) -> Result<Va
             .ok_or_else(|| {
                 fail(
                     "bad_input",
-                    format!("bot.policy: {v} on {control} holds a stick the control doesn't declare"),
+                    format!(
+                        "bot.policy: {v} on {control} holds a stick the control doesn't declare"
+                    ),
                 )
             })?;
             *v = json!({"stick": named, "x": shaped[0], "y": shaped[1]});
