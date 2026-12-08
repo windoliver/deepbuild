@@ -362,6 +362,18 @@
     },
     "crates/deep-replica/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #923: the replica's play checks the vehicle form's world and resolves the logic item's fires into its inputs."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #923: the replica's play steps the vehicle form's world beside the logic, as the app does."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #923: the driver bot's line is a curve@1 sampled as the canvas samples it."
+        },
         "deep-app": {
           "spec": "* path=../deep-app",
           "why": "Issue #338: the app the replica is a headless copy of; its shell, views and fixture projection."
@@ -4249,6 +4261,30 @@
         "deep-images": {
           "spec": "* path=../../../../crates/deep-images",
           "why": "Issue #4454: the acceptance probe decodes and reduces #1486's pictures through deep-images' public entry, built from each checkout's own copy; test-only, outside the workspace."
+        }
+      }
+    },
+    "tests/acceptance/2141/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-gpu": {
+          "spec": "* path=../../../../crates/deep-gpu",
+          "why": "Issue #2141: the acceptance probe asks whether Gpu::open(Backend::Gpu) opens a device through deep-gpu's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-marks-vello": {
+          "spec": "* path=../../../../crates/deep-marks-vello",
+          "why": "Issue #2141: the acceptance probe inlines a mark set's table column through deep-marks-vello's public tables entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-text": {
+          "spec": "* path=../../../../crates/deep-text",
+          "why": "Issue #2141: the acceptance probe shapes a glyph and places it through the atlas by deep-text's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-fonts": {
+          "spec": "* path=../../../../crates/deep-fonts",
+          "why": "Issue #2141: links the bundled faces' reader so the probe's shaper finds Inter Variable, as every binary that shapes does; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2141: the probe prints what it saw as one JSON line and builds the table document it inlines; already in the tree, test-only."
         }
       }
     },

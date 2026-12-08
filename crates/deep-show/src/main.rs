@@ -1155,8 +1155,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         }),
     };
     let mut placement_planted = placement::Planted::default();
-    // #420's wrong programs live in scene3d's and the building module's operators, #453's in the
-    // loop module's geometry.shading, #535's in the data module's mapping and deep-show.
+    // #420's, #453's and #535's wrong programs live in the modules' operators and deep-show.
     let module_planted = input
         .get("planted")
         .and_then(Value::as_str)
@@ -1443,6 +1442,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "deviation_one_way" => Planted::DeviationOneWay,
                 "normals_from_faces" => Planted::NormalsFromFaces,
                 "shaded_count_skips_depth_test" => Planted::ShadedCountSkipsDepthTest,
+                "render_back_keeps_first_ranks" => Planted::RenderBackKeepsFirstRanks,
                 // #499: the mix's, the clock's and the audio backend's wrong programs.
                 "reverb_restores_without_tail" => Planted::ReverbRestoresWithoutTail,
                 "ring_drops_oldest" => Planted::RingDropsOldest,

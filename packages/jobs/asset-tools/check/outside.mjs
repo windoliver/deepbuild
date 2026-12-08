@@ -93,14 +93,89 @@ function bufferMissing(json, bin) {
   return found;
 }
 
-export function convertHolds(params, outputs) {
+const READ_BY_PROBE = new Set([
+  'KHR_texture_transform', 'KHR_texture_basisu', 'KHR_mesh_quantization', 'KHR_lights_punctual', 'KHR_materials_emissive_strength', 'KHR_materials_unlit',
+  ...['sheen', 'anisotropy', 'diffuse_transmission', 'transmission', 'ior', 'volume', 'dispersion', 'iridescence', 'specular', 'diffuse_roughness'].map((l) => `KHR_materials_${l}`),
+]);
+const MTL_MAP = /^(map_\w+|bump|disp|decal|refl|norm)\s+(.+)$/i;
+
+function dataUri(uri) {
+  const at = uri.indexOf(';base64,');
+  return at >= 0 ? Buffer.from(uri.slice(at + 8), 'base64') : Buffer.from(decodeURIComponent(uri.slice(uri.indexOf(',') + 1)), 'latin1');
+}
+
+function readGltf(bytes) {
+  const b = Buffer.from(bytes);
+  return b.length >= 4 && b.readUInt32LE(0) === GLB_MAGIC ? readGlb(b) : { json: JSON.parse(b.toString('utf8')) };
+}
+
+function viewBytes(json, buffers, index) {
+  const view = json.bufferViews?.[index];
+  const buffer = view && buffers[view.buffer ?? 0];
+  return buffer?.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
+}
+
+function gltfImages(json, bin, side, found) {
+  const sideFile = (uri, what) => {
+    const held = side.get(uri) ?? side.get(decodeURIComponent(uri));
+    if (!held) found.push(`the source names the ${what} ${uri}, which no side file holds`);
+    return held;
+  };
+  const buffers = (json.buffers ?? []).map((b) => (b.uri === undefined ? bin : String(b.uri).startsWith('data:') ? dataUri(b.uri) : sideFile(b.uri, 'buffer')));
+  return (json.images ?? []).map((image, i) => {
+    const name = image.uri && !String(image.uri).startsWith('data:') ? image.uri : `image ${i}`;
+    if (image.bufferView !== undefined) return { name, bytes: viewBytes(json, buffers, image.bufferView) };
+    if (String(image.uri ?? '').startsWith('data:')) return { name, bytes: dataUri(image.uri) };
+    return { name, bytes: sideFile(image.uri, 'image') };
+  });
+}
+
+function objImages(file, side, found) {
+  const lines = (b) => Buffer.from(b).toString('utf8').split(/\r?\n/).map((l) => l.trim());
+  const images = [];
+  for (const line of lines(file).filter((l) => /^mtllib\s/.test(l))) {
+    for (const mtl of line.slice(6).trim().split(/\s+/)) {
+      const library = side.get(mtl);
+      if (!library) { found.push(`the source names the material library ${mtl}, which no side file holds`); continue; }
+      for (const map of lines(library).map((l) => MTL_MAP.exec(l)).filter(Boolean)) {
+        const uri = map[2].trim().split(/\s+/).at(-1);
+        const bytes = side.get(uri);
+        if (!bytes) found.push(`the source names the image ${uri}, which no side file holds`);
+        images.push({ name: uri, bytes });
+      }
+    }
+  }
+  return images;
+}
+
+function sourceImages(params, inputs, found) {
+  const names = Array.isArray(params.side) ? params.side : [];
+  const side = new Map(names.map((uri, i) => [String(uri), inputs.side?.[i]]).filter(([, b]) => b !== undefined));
+  try {
+    if (params.from === 'gltf') { const { json, bin } = readGltf(inputs.file ?? []); return gltfImages(json, bin, side, found); }
+    if (params.from === 'obj') return objImages(inputs.file ?? [], side, found);
+  } catch (e) { found.push(`the source can't be read: ${e.message}`); }
+  return [];
+}
+
+function outputImages(json, bin) {
+  return (json.images ?? []).map((image) => (image.bufferView !== undefined ? viewBytes(json, [bin], image.bufferView) : String(image.uri ?? '').startsWith('data:') ? dataUri(image.uri) : undefined)).filter(Boolean);
+}
+
+export function convertHolds(params, inputs, outputs) {
   if (params.to === 'fbx') {
     const fbx = Buffer.from(outputs.fbx ?? []);
     return fbx.subarray(0, FBX_MAGIC.length).equals(FBX_MAGIC) ? [] : ['the fbx output isn\'t a binary FBX file'];
   }
   let glb;
   try { glb = readGlb(outputs.mesh ?? []); } catch (e) { return [`the mesh output can't be read: ${e.message}`]; }
-  return bufferMissing(glb.json, glb.bin);
+  const found = bufferMissing(glb.json, glb.bin);
+  for (const e of (glb.json.extensionsRequired ?? []).filter((x) => !READ_BY_PROBE.has(x))) found.push(`extension_required: the mesh output requires ${e}, which the probe doesn't read; a convert writes a .glb whose every required extension the probe reads`);
+  const held = outputImages(glb.json, glb.bin);
+  for (const image of sourceImages(params, inputs, found)) {
+    if (image.bytes && !held.some((b) => b.equals(image.bytes))) found.push(`the source's image ${image.name} isn't in the mesh output: no image there holds its bytes`);
+  }
+  return found;
 }
 
 function boxes(b, from, to) {

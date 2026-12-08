@@ -10,7 +10,7 @@ export interface LogicBot { program: string; reads?: string[]; plays: Record<str
  * The first-party bots that play a play interface's grid (#555): the legal bot, seeded or greedy on `legal.score`;
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
  */
-export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams };
+export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams } | { driver: { line: string; look_ahead?: number; grip_use?: number; wander?: number } };
 export interface FighterParams { to: string[]; reaction?: number; error?: number; max_turn?: number; fire_cone?: number; cadence?: number; fov?: number; range?: number }
 export interface RoamerParams {
   cell_m: number;
@@ -31,9 +31,9 @@ export type Lowered = { policy: Policy } | { logic: LogicBot } | FirstParty | Mo
  * definition; `share` holds the share of its runs that reach each goal it names inside a band, and `expect: miss` a
  * goal none of its runs may reach.
  */
-export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'> };
+export type Bot = Lowered & { by?: 'agent'; share?: Record<string, [number, number]>; expect?: Record<string, 'miss'>; laps?: Record<string, { best: [number, number]; share: [number, number] }> };
 
-export interface Goal { name: string; when: string | { region: string; unit?: number }; hold?: Span; each?: boolean }
+export interface Goal { name: string; when: string | { region: string; unit?: number } | { gates: string[]; laps?: number; unit?: number }; hold?: Span; each?: boolean }
 export interface Always { name: string; when: string }
 export interface Order { name: string; first: string; then: string }
 /** Seconds, or a count of the piece's steps. */

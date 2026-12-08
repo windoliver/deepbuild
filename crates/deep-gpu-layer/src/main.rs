@@ -18,6 +18,7 @@ use deep_fonts as _;
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
+mod backend_name;
 mod blur;
 mod budget;
 mod buffer_call;
@@ -49,6 +50,7 @@ mod hdr;
 mod hidden;
 mod host;
 use deep_groups_render::indexed;
+mod collection_lod;
 mod insets;
 mod interp_suite;
 mod kept;
@@ -60,6 +62,7 @@ mod look_ops;
 mod marks2d;
 mod marks2d_call;
 mod material_at;
+mod merge;
 mod op_transition;
 mod opframe;
 mod others;
@@ -83,8 +86,6 @@ mod seam;
 mod serve;
 mod session3;
 mod shader_layout;
-mod collection_lod;
-mod merge;
 mod simplify;
 mod spawn;
 mod status;
@@ -389,18 +390,17 @@ pub enum Planted {
     ReleasesAtRevision,
     /// #417's: the look switch's clock stops at the request, before the new look is on screen.
     StopsAtRequest,
-    /// #462's wrong programs (tests/acceptance/462/README.md: Planted programs): strokes drawn
-    /// where the previous frame's camera put them; each side of a region's edge clipped by its own
-    /// copy of the edge; status drawn in the look under it; motifs written into the document.
+    /// #462's (tests/acceptance/462/README.md: Planted programs): strokes at the last frame's
+    /// camera; a region edge's sides clipped apart; status in the look; motifs in the document.
     StrokesFromPreviousFrame,
     RegionSidesClipIndependently,
     StatusInLook,
     MotifsWriteDocument,
-    /// #421's wrong programs (tests/acceptance/421/README.md: Planted programs): front faces
-    /// chosen without the world determinant; coplanar ties left to a submission order that turns
-    /// over each frame; a spot's lumens spread over its cone; status outlines tone mapped.
+    /// #421's (tests/acceptance/421/README.md: Planted programs): winding without the world
+    /// determinant; ties by a turning submission order; lumens over a cone; status tone mapped.
     WindingIgnoresDeterminant,
     TiesBySubmission,
+    TiesRankOnSetChange,
     SpotCountsCone,
     StatusBeforeToneMap,
     /// #418's: the bloom's lens dirt laid over the frame instead of multiplying its light.
@@ -952,6 +952,7 @@ impl Planted {
             "motifs_write_document" => Planted::MotifsWriteDocument,
             "winding_ignores_determinant" => Planted::WindingIgnoresDeterminant,
             "ties_by_submission" => Planted::TiesBySubmission,
+            "ties_rank_on_set_change" => Planted::TiesRankOnSetChange,
             "spot_counts_cone" => Planted::SpotCountsCone,
             "status_before_tone_map" => Planted::StatusBeforeToneMap,
             "dirt_overlay" => Planted::DirtOverlay,
@@ -1221,15 +1222,6 @@ impl App {
             self.window = Some(Win::open(&mut self.cx, size).map_err(|e| refused("no_window", e))?);
         }
         Ok(self.window.as_ref().expect("opened above"))
-    }
-
-    fn backend_name(&self) -> &'static str {
-        match self.backend {
-            Backend::Noop => "noop",
-            Backend::Gpu if cfg!(target_os = "macos") => "metal",
-            Backend::Gpu if cfg!(windows) => "dx12",
-            Backend::Gpu => "gpu",
-        }
     }
 
     fn surface(&mut self) -> Value {

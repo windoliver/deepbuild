@@ -29,6 +29,7 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
+mod vehicle;
 mod png_file;
 mod record_copy;
 mod said;
