@@ -1,0 +1,26 @@
+[
+  {
+    "name": "arrow-field.png",
+    "bytes": 25624,
+    "sha256": "05f8d882996abb63996c2fc61251f09cdaaf543438f7ee56c25f64feab0494cb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "follow-stream-dot.apng",
+    "bytes": 1033886,
+    "sha256": "861a68779851f9e8f93546b66a78efceb94dcf17afbdb4fad926ed3523873755",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lorenz.png",
+    "bytes": 93365,
+    "sha256": "36d56466e750d13b8bde1d78ab04d008e53a71c5f7909569d9ee7420aa999372",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "stream-from-1-0.png",
+    "bytes": 14299,
+    "sha256": "92425259db63d14a9e8ddefca8083d6b87b4504768b981b80df9661d0f746150",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

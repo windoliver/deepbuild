@@ -45,7 +45,7 @@ impl Collections {
                 continue;
             };
             let path = format!("collections/{name}/lod");
-            let bad = |k: &str| Refusal::new("out_of_range", &format!("{path}/{k}"));
+            let bad = |k: &str| Refusal::new("out_of_range", format!("{path}/{k}"));
             let below_px = lod["below_px"]
                 .as_f64()
                 .filter(|v| v.is_finite() && *v > 0.0)
@@ -81,7 +81,10 @@ impl Collections {
                 proxy,
             });
         }
-        Ok(Collections { list, ignores_edits })
+        Ok(Collections {
+            list,
+            ignores_edits,
+        })
     }
 
     pub fn apply(&self, scene: &mut Scene) -> Vec<Value> {
@@ -127,7 +130,12 @@ fn proxy_of(file: &PathBuf) -> Result<Proxy, String> {
         .and_then(Value::as_array)
         .ok_or("a merge job's output, with extras.members")?
         .iter()
-        .filter_map(|m| Some((m["item"].as_str()?.to_string(), m["key"].as_str()?.to_string())))
+        .filter_map(|m| {
+            Some((
+                m["item"].as_str()?.to_string(),
+                m["key"].as_str()?.to_string(),
+            ))
+        })
         .collect();
     let sha = crate::frames::hex(&bytes);
     let hash = u64::from_str_radix(&sha[..16], 16).map_err(|e| e.to_string())?;
@@ -145,7 +153,10 @@ fn bounds(scene: &Scene, members: &BTreeSet<String>) -> Option<[V3; 2]> {
         if !members.contains(&s.id) {
             continue;
         }
-        let [a, b] = s.mesh.as_ref().map_or([[-0.5; 3], [0.5; 3]], |m| m.bounds());
+        let [a, b] = s
+            .mesh
+            .as_ref()
+            .map_or([[-0.5; 3], [0.5; 3]], |m| m.bounds());
         for corner in 0..8 {
             let p = [0, 1, 2].map(|k| if corner & (1 << k) == 0 { a[k] } else { b[k] });
             let w = place(&s.model, p);
@@ -178,7 +189,11 @@ fn swap(scene: &mut Scene, c: &Collection, p: &Proxy, blend: Option<u32>) {
                 d.id.clone_from(&c.name);
                 d.shape = Shape::Built(p.hash);
                 d.mesh = Some(p.mesh.clone());
-                d.model = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+                d.model = [
+                    [1.0, 0.0, 0.0, 0.0],
+                    [0.0, 1.0, 0.0, 0.0],
+                    [0.0, 0.0, 1.0, 0.0],
+                ];
                 d.lod = None;
                 d.maps = None;
                 d.stroke = None;
