@@ -2,7 +2,8 @@
 // Pixels are y down from the top left; a fragment's position is its pixel centre.
 
 // #172: derivatives here are read inside branches on per-pixel values, as the app's own compiler
-// takes them; the browser's WebGPU refuses that unless this check is off, which changes nothing.
+// takes them; the browser's WebGPU refuses that unless this check is off. Nothing it computes
+// changes.
 diagnostic(off, derivative_uniformity);
 
 struct Frame {
