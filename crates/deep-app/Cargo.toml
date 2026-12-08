@@ -131,6 +131,7 @@ deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-images = { path = "../deep-images" }
 # Issue #1436: chrome-fx@1, the pack the chrome's effects come from, read and checked as data.
 deep-canvas-effects = { path = "../deep-canvas-effects" }
+deep-threads = { path = "../deep-threads" }
 # Issue #402: the cell grid's emulator and palette, whose screen the app paints row by row.
 deep-canvas-cells = { path = "../deep-canvas-cells" }
 # Issue #377: the GPU layer, whose views the window shows in place.

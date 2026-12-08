@@ -152,3 +152,28 @@ A TLA+ model of one frame's dirty stamping and retained auto layout on a large b
 ```
 
 `TLC-RUN.txt` holds one run of each config.
+
+# RenderShadowAndFusionCost
+
+A TLA+ model of three costs in the 3D renderer and the effects module (#4429), with `Init` picking one part, so their state spaces add:
+
+- `clip`: `shadow::light_clip` (`crates/deep-scene3d-render/src/shadow.rs`) over `Solids` = 10,000 solids, each with 8 corners and up to 8 ground points. `ZeroShadowClipHeapAllocs`: the scan allocates 0 heap bytes.
+- `shadow`: the key light's single map (`Renderer::shadow_job` in `crates/deep-scene3d-render/src/lib.rs`), keyed by the sun and its casters. Each of 4 frames moves the camera only, the sun or a caster. `StaticShadowCachedOnCameraOnly`: a camera-only frame after the first draws the map 0 times. `ShadowMapMatchesScene`: once a frame ends, the map holds the current sun and casters.
+- `post`: pass fusion (`crates/deep-canvas-effects/src/fusion.rs`) over `grade`, `film_grain` (seeded noise), `vignette`, `bloom_composite` (add) and `depth_ink_outline` (reads depth at its own pixel). `FusedPostChain`: at most 2 passes. `EachMemberKeepsItsSeed`: the five members draw with five seeds. `DepthReadsDepth`: the depth read reads the depth target.
+
+`RenderShadowAndFusionCost.cfg` is the design; each other `.cfg` plants one wrong program, and TLC must find its invariant violated:
+
+| Config | Wrong program | Violated |
+| --- | --- | --- |
+| `vec` | the scan collects 16 points of 24 bytes a solid in a list, as the base did | `ZeroShadowClipHeapAllocs` |
+| `redraw` | the map is drawn every frame, as the base did | `StaticShadowCachedOnCameraOnly` |
+| `stale` | the map is never drawn again after the first frame | `ShadowMapMatchesScene` |
+| `base` | seeded noise and other targets keep a pass apart, as the base's `pixel_wise` did | `FusedPostChain` |
+| `drop-seed` | every member draws with the first member's seed | `EachMemberKeepsItsSeed` |
+| `misread-depth` | a fused member's depth read takes the member before's color | `DepthReadsDepth` |
+
+```sh
+"$JAVA" -cp "$TLA2TOOLS" tlc2.TLC -workers 2 -config RenderShadowAndFusionCost.cfg RenderShadowAndFusionCost.tla
+```
+
+`TLC-RUN.txt` holds one run of each config.
