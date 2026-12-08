@@ -297,7 +297,7 @@ export class Jobs {
     const pinned = held.tools.find((t) => t.tool === tool);
     if (typeof tool === 'string' && PINNED.test(tool) && !pinned && held.descriptor.runner) {
       return this.blocked(`runner ${kind} ${tool}`, {
-        cause: `${kind} runs ${tool} only through the private runner, and no runner plug-in that holds ${tool} is installed; nothing was sent`,
+        cause: `${kind} runs ${tool} only through the private runner, and no runner plug-in that holds ${tool} is installed`,
         question: `${tool} can't run for ${kind}: it runs only through the private runner, and none that holds it is installed. Install the runner?`,
         steps: [`Install the private runner's plug-in, kept outside the public repo, with ${tool} for ${kind}`, `Run the job on ${tool} again`],
         where: 'the private runner, outside the public repo', why: `${kind} runs an outside tool only through the private runner`, proves: `deep_job listing ${tool} for ${kind}`,

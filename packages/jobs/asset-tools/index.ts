@@ -5,6 +5,7 @@ import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
+import { convertHolds, importHolds, occlusionHolds, videoHolds } from './check/outside.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -249,6 +250,69 @@ async function cadJob(deep: any): Promise<void> {
   });
 }
 
+const AXES = ['x', '-x', 'y', '-y', 'z', '-z'];
+const CONVERT = object({
+  from: { enum: ['fbx', 'obj', 'stl', 'ply', 'gltf', 'dae', 'kmz', '3ds', '3mf', 'amf', 'wrl', 'md2', 'ldr', 'mpd', 'bvh', 'abc', 'mtlx'] },
+  to: { enum: ['glb', 'fbx'] },
+  up: { enum: ['y', 'z'] },
+  forward: { enum: AXES },
+  unit_scale: { type: 'number', minimum: 0 },
+  smoothing: { enum: ['face', 'edge', 'none'] },
+  embed_textures: { type: 'boolean' },
+  collision_prefix: { type: 'string' },
+  lod_groups: { type: 'boolean' },
+  add_leaf_bones: { type: 'boolean' },
+  bake_anim: { type: 'boolean' },
+  primary_bone_axis: { enum: AXES },
+  secondary_bone_axis: { enum: AXES },
+  material: { type: 'string', minLength: 1 },
+  onto: SHA,
+  size: { type: 'integer', minimum: 1, maximum: 16384, default: 1024 },
+}, ['to']);
+const PREVIEW = object({
+  clip: { type: 'string', minLength: 1 },
+  seconds: { type: 'number', minimum: 0 },
+  size: { type: 'array', items: { type: 'integer', minimum: 1, maximum: 16384 }, minItems: 2, maxItems: 2 },
+  frame_rate: { type: 'number', minimum: 1 },
+  camera: { type: 'string', minLength: 1 },
+  engine: { type: 'string', minLength: 1 },
+}, ['seconds', 'size', 'frame_rate', 'camera', 'engine']);
+const OCCLUSION = object({
+  size: { type: 'integer', minimum: 1, maximum: 16384 },
+  samples: { type: 'integer', minimum: 1, maximum: 65535, default: 128 },
+  padding: { type: 'integer', minimum: 0, maximum: 256, default: 8 },
+  distance: { type: 'number', minimum: 0 },
+  engine: { type: 'string', minLength: 1 },
+}, ['size', 'distance', 'engine']);
+const FILE = { media: 'application/octet-stream' };
+
+interface Imported { file?: string; report?: string; log?: string; failed?: string }
+function imports(spec: Spec & { imports?: Imported[] }): string[] {
+  if (Array.isArray(spec.imports)) {
+    if (!spec.imports.length) return ['asset.import: the check names no file to import'];
+    return spec.imports.flatMap((i) => (i.failed ? [i.failed] : importHolds(bytes(i.file), bytes(i.report), bytes(i.log))));
+  }
+  if (!spec.outputs?.report) return ['asset.import: no import ran, so nothing was parsed'];
+  return importHolds(bytes(spec.job?.inputs?.file), bytes(spec.outputs.report), bytes(spec.outputs.log));
+}
+
+async function outsideJobs(deep: any): Promise<void> {
+  const outputs = (s: Spec): Record<string, Buffer> => Object.fromEntries(Object.entries(s.outputs ?? {}).map(([n, v]) => [n, bytes(v)]));
+  await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => convertHolds(p, outputs(s))));
+  await deep.registerCheck('preview.video', meshCheck('preview.video', (p, s) => videoHolds(p, bytes(s.outputs?.video))));
+  await deep.registerCheck('bake.occlusion.map', meshCheck('bake.occlusion.map', (p, s) => occlusionHolds(p, bytes(s.outputs?.occlusion))));
+  await deep.registerCheck('asset.import', async (spec: Spec & { imports?: Imported[] }) => {
+    let found: string[];
+    try { found = imports(spec); } catch (e) { found = [`asset.import: the check can't read the import: ${e instanceof Error ? e.message : String(e)}`]; }
+    return { ...verdict('asset.import', found), testsRun: Math.max(1, spec.imports?.length ?? 1) };
+  });
+  const runner = { key: ['tool', 'params', 'inputs'], qualification: { fixtures: [] }, runner: true };
+  await deep.registerJob('convert', { ...runner, schema: { params: CONVERT, inputs: { file: FILE, onto: { ...GLB, many: true }, library: { ...FILE, many: true } } }, outputs: { mesh: GLB, fbx: FILE, receipt: JSON_FILE }, output_checks: ['convert.glb'] });
+  await deep.registerJob('preview', { ...runner, schema: { params: PREVIEW, inputs: { scene: GLB } }, outputs: { video: { media: 'video/mp4' }, receipt: JSON_FILE }, output_checks: ['preview.video'] });
+  await deep.registerJob('bake.occlusion', { ...runner, schema: { params: OCCLUSION, inputs: { mesh: GLB } }, outputs: { occlusion: { media: 'image/png' }, receipt: JSON_FILE }, output_checks: ['bake.occlusion.map'] });
+  await deep.registerJob('import.headless', { ...runner, schema: { params: object({}, []), inputs: { file: GLB } }, outputs: { report: JSON_FILE, log: { media: 'text/plain' } }, output_checks: ['asset.import'] });
+}
+
 export default async function (deep: any): Promise<void> {
   await deep.registerCheck('data.derived', async (spec: Spec) => {
     let found: string[];
@@ -294,4 +358,5 @@ export default async function (deep: any): Promise<void> {
   await meshJobs(deep);
   await modelingJobs(deep);
   await cadJob(deep);
+  await outsideJobs(deep);
 }

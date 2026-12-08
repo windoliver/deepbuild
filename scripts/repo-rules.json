@@ -281,6 +281,10 @@
         "deep-shell": {
           "spec": "* path=../deep-shell",
           "why": "Issue #4382: the app's views, windows, input, menus and AccessKit tree draw through the shell on winit, wgpu 30 and taffy 0.14, in place of GPUI."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #4393: the host's pool, at DEEP_THREADS threads, that the canvas crates' parallel stages run on."
         }
       },
       "dev-dependencies": {
@@ -1666,6 +1670,10 @@
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
         },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #4393: the host's pool, at DEEP_THREADS threads, that the canvas crates' parallel stages run on."
+        },
         "exr": {
           "spec": "=1.74.3",
           "why": "Issue #1635: the exr target's fidelity reader, pure Rust with no default features, which reads each written OpenEXR back apart from deep-show's own writer (src/export/exr.rs); its half, lebe, bit_field, miniz_oxide and zune-inflate already in the lockfile through deep-hdr."
@@ -3016,6 +3024,10 @@
     },
     "crates/deep-logic/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #531: the core's step length for a logic item's step rate."
@@ -4451,6 +4463,14 @@
         "unicode-math-class": {
           "spec": "^0.1",
           "why": "Issue #4378: each character's Unicode math class, which sets the spacing and limits between atoms."
+        }
+      }
+    },
+    "crates/deep-threads/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #4393: the scheduler's Pool trait this host pool fills."
         }
       }
     }

@@ -1,4 +1,6 @@
-use super::*;
+use serde_json::Value;
+
+use super::{canonical, HashVersion, Hasher, Item, Key, KeyTree};
 
 pub(super) fn doc_key(v: HashVersion, doc: &mut Value, items: &[Item]) -> (Key, KeyTree, Key) {
     if v == HashVersion::V2 {

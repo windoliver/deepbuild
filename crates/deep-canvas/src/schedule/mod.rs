@@ -31,15 +31,20 @@ mod bytes;
 mod cache;
 mod canonical_in;
 pub mod core_ops;
-mod doc_keys;
+mod doc_key;
 mod outside;
 mod perturb;
+mod pool;
 mod queue;
 mod report;
 mod retained;
 mod steps;
 mod tree;
 mod view;
+
+use doc_key::{doc_key, item_leaf, tree_doc_key, tree_parts};
+
+pub use pool::{ordered, Pool};
 
 use std::any::Any;
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +59,6 @@ use crate::registry::{Per, Sealed, TableValue};
 pub use bytes::Canonical;
 use cache::{Cache, CacheOp, Shard, SHARDS, SPARE};
 use canonical_in::CanonicalBytes;
-use doc_keys::{doc_key, item_leaf, tree_doc_key, tree_parts};
 use outside::sources_of;
 use perturb::{perturb_token, perturb_view};
 use queue::Queue;
@@ -462,16 +466,6 @@ pub struct Planted {
 /// operators and its item. The canvas core reads no clock; the cost model's micro-benchmark
 /// (issue #379) times operators through it.
 pub type Timing = fn(op: usize, item: Option<&str>, done: bool);
-
-/// The worker threads a host lends the scheduler (#857): the canvas core starts no thread and
-/// reads no machine, so the pool and the machine's core count are the host's.
-pub trait Pool: Send + Sync + std::fmt::Debug {
-    /// The machine's performance cores: the export class's thread count.
-    fn performance_cores(&self) -> usize;
-    /// Calls `job(k, thread)` once for every `k` in `0..count` on at most `threads` threads, the
-    /// caller's own among them as thread 0, and returns once every call has returned.
-    fn run(&self, threads: usize, count: usize, job: &(dyn Fn(usize, usize) + Sync));
-}
 
 /// A process's scheduling options.
 #[derive(Clone, Debug, Default)]
@@ -2673,33 +2667,33 @@ impl Session {
         let Some(l) = &self.loaded else {
             return Vec::new();
         };
-        let mut out = Vec::new();
-        for g in &l.groups {
-            let sop = &s.sealed.ops[g.op];
-            let check = is_check_phase(&sop.op.phase);
-            for &n in &g.nodes {
-                let node = &l.nodes[n];
-                let at = if check { self.checked } else { self.frames };
-                let run = if node.visited == at {
-                    node.run
-                } else {
-                    Run::Kept
-                };
-                out.push(NodeReport {
-                    operator: sop.key.clone(),
-                    module: sop.module.clone(),
-                    phase: sop.op.phase.clone(),
-                    item: node.item.map(|i| l.items[i].id.clone()),
-                    key: node.key.hex(),
-                    result: result_digest(self.hash, &node.out, node.err.as_ref()),
-                    run,
-                    thread: (run == Run::Ran).then_some(node.thread),
-                    blocks: node.split.and_then(|n| sop.op.block_ranges(n)),
-                    values: node.out.clone(),
-                });
+        let (checked, frames, hash) = (self.checked, self.frames, self.hash);
+        let all: Vec<(usize, usize)> = l
+            .groups
+            .iter()
+            .flat_map(|g| g.nodes.iter().map(move |&n| (g.op, n)))
+            .collect();
+        ordered(s.options.pool.as_deref(), all.len(), &|k| {
+            let (sop, node) = (&s.sealed.ops[all[k].0], &l.nodes[all[k].1]);
+            let at = [frames, checked][usize::from(is_check_phase(&sop.op.phase))];
+            let run = if node.visited == at {
+                node.run
+            } else {
+                Run::Kept
+            };
+            NodeReport {
+                operator: sop.key.clone(),
+                module: sop.module.clone(),
+                phase: sop.op.phase.clone(),
+                item: node.item.map(|i| l.items[i].id.clone()),
+                key: node.key.hex(),
+                result: result_digest(hash, &node.out, node.err.as_ref()),
+                run,
+                thread: (run == Run::Ran).then_some(node.thread),
+                blocks: node.split.and_then(|n| sop.op.block_ranges(n)),
+                values: node.out.clone(),
             }
-        }
-        out
+        })
     }
 
     /// A document array as the last frame read it (#497): for a stepping array, what the last
@@ -3024,6 +3018,7 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
     let mut nodes: Vec<Node> = Vec::new();
     let mut groups: Vec<Group> = Vec::new();
     let mut node_of: BTreeMap<(usize, Option<usize>), usize> = BTreeMap::new();
+    let mut kept = pool::item_filters(s, &doc, &items, &op_order);
     for &o in &op_order {
         let sop = &sealed.ops[o];
         if sop.op.run.is_none() {
@@ -3037,13 +3032,10 @@ fn compile(s: &Scheduler<'_>, doc: &Value, was: Option<&Loaded>) -> Loaded {
                 }
             }
             Per::Item => {
-                let mut list: Vec<usize> = (0..items.len())
-                    .filter(|i| {
-                        sop.op
-                            .applies
-                            .is_none_or(|f| f(&doc, &items[*i].id, &items[*i].value))
-                    })
-                    .collect();
+                let mut list = match sop.op.applies {
+                    Some(_) => kept.next().unwrap_or_default(),
+                    None => (0..items.len()).collect(),
+                };
                 // Items by dependency depth, order key, then ID; or by depth, then the shuffle.
                 match &mut shuffle {
                     Some(sh) => {

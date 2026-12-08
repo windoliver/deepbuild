@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:8e6e9fac71f09cde25e9d31dae10c802ae80d2c5e46994f4aa4ff39557b3d7ef",
+  "digest": "d1:58a7822717f49c7751d472c63b21626184d7142c72b907303422ede2ad2dc460",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -13,7 +13,11 @@
     "fracture.hulls",
     "tessellate.frame",
     "tessellate.mesh",
-    "tessellate.look"
+    "tessellate.look",
+    "convert.glb",
+    "preview.video",
+    "bake.occlusion.map",
+    "asset.import"
   ],
   "jobs": [
     "table.derive",
@@ -28,7 +32,11 @@
     "render",
     "light",
     "tessellate",
-    "navigate"
+    "navigate",
+    "convert",
+    "preview",
+    "bake.occlusion",
+    "import.headless"
   ],
   "job_tools": [
     {

@@ -1,0 +1,41 @@
+Base commit d80cb4477, run once with:
+  node scripts/throttle.mjs test --wait 60 -- npx vitest run tests/acceptance/1916-redraft-b --testTimeout=1800000 --no-file-parallelism
+
+Both tests fail for the expected reason: the base has no job kind convert (nor import.headless, nor the check kind
+asset.import), so `deep install` refuses the private runner stand-in's plug-in: "joins the job kind convert, which no
+installed package registers". The twin shares the first test's world, so it fails on the same refusal.
+
+The world was proved on the base as far as the base reaches, in the same run, by a probe file since deleted
+(probe-base.test.ts, the "1 passed" below): the hub started with the source file seeded as a file you chose,
+packages/jobs/asset-tools installed, a runner plug-in built the same way (installRunnerPlugin) joined a tool to the
+base's runner kind render at run {url} on a 127.0.0.1 stand-in, and deep_job ran it on the seeded file by hash: done,
+the stand-in was sent exactly that file with no send ask, and the still it answered was kept by hash. So nothing the
+hub refuses before the stand-in is a fault of these tests.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1916-0299ed/agent-ae9ff50af796086f1
+
+ ❯ tests/acceptance/1916-redraft-b/ac2-imports.test.ts (2 tests | 2 failed) 9500ms
+   ❯ AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed (2)
+     × AC2 #1916.6c477da2 a .glb converted from an OBJ through the private runner is imported headless by two outside importers on the runner, each import done with its report and log kept by hash 9203ms
+     × AC2 #1916.6c477da2 planted importers that exit cleanly but log error lines, or report an import error and a wrong triangle count, fail the asset.import check naming each, and nothing of theirs is kept 1ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/acceptance/1916-redraft-b/ac2-imports.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed > AC2 #1916.6c477da2 a .glb converted from an OBJ through the private runner is imported headless by two outside importers on the runner, each import done with its report and log kept by hash
+AssertionError: the private runner's plug-in joins outside-modeler@1.0.0 to convert and two importers to import.headless at run {url} on 127.0.0.1:63682: exit 1, stdout "Source: <tmp>/plugin-test-private-runner\n  test/private-runner@1.0.0, digest d1:ad04689f8911bf6d1b6738dfc0023057de52d289306c43cd650cf79fe26fa6d5, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: none\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  hosts: none\n", stderr "REFUSED: test/private-runner's tool outside-modeler@1.0.0 joins the job kind convert, which no installed package registers, so test/private-runner@1.0.0 isn't installed\n": expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ tests/acceptance/1916-redraft-b/ac2-imports.test.ts:44:171
+
+ FAIL  tests/acceptance/1916-redraft-b/ac2-imports.test.ts > AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed > AC2 #1916.6c477da2 planted importers that exit cleanly but log error lines, or report an import error and a wrong triangle count, fail the asset.import check naming each, and nothing of theirs is kept
+AssertionError: the private runner's plug-in joins outside-modeler@1.0.0 to convert and two importers to import.headless at run {url} on 127.0.0.1:63682: exit 1, stdout "Source: <tmp>/plugin-test-private-runner\n  ...same as above...", stderr "REFUSED: test/private-runner's tool outside-modeler@1.0.0 joins the job kind convert, which no installed package registers, so test/private-runner@1.0.0 isn't installed\n": expected 1 to be +0 // Object.is equality
+
+ Test Files  1 failed | 1 passed (2)
+      Tests  2 failed | 1 passed (3)
+   Start at  13:57:32
+   Duration  16.92s (tests 91%, transform 6%, import 2%)
