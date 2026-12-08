@@ -17,6 +17,8 @@ use deep_canvas_effects::graph::{Arg, Body, Count, From, Sc, Step, Ty};
 use deep_canvas_effects::interp::{hash1, typed_literal, Env, Image, Val};
 use serde_json::{Map, Value};
 
+mod fx;
+
 /// One f32 ulp at 1.
 const U: f64 = 1.0 / 8_388_608.0;
 /// What a flush of subnormals to zero can move a value by, twice over.
@@ -1122,58 +1124,8 @@ pub fn apply(
             }
             one(Sc::U32, h.map_or(full(Sc::U32), |h| R::x(f64::from(h))))
         }
-        "noise" | "noise3" => one(Sc::F32, R::new(-2.0, 2.0)),
-        "cells" => one(Sc::F32, R::new(0.0, 4.0)),
-        "spline" => match fields
-            .get("points")
-            .and_then(|p| deep_canvas::steps::spline_points(p).ok())
-        {
-            Some(points) if !points.is_empty() => {
-                let lo = points.iter().map(|q| q[1]).fold(f64::INFINITY, f64::min);
-                let hi = points
-                    .iter()
-                    .map(|q| q[1])
-                    .fold(f64::NEG_INFINITY, f64::max);
-                one(
-                    Sc::F32,
-                    fw(R::new(lo, hi), 16.0, lo.abs().max(hi.abs()), 0.0),
-                )
-            }
-            _ => one(Sc::F32, R::TOP),
-        },
-        "to_hsl" | "from_hsl" => {
-            let port = if name == "to_hsl" { "rgb" } else { "hsl" };
-            let c = as_l(g(port), Sc::F32, 3).v;
-            let convert = if name == "to_hsl" {
-                deep_canvas::steps::to_hsl
-            } else {
-                deep_canvas::steps::from_hsl
-            };
-            let lanes = match (c[0].exact(), c[1].exact(), c[2].exact()) {
-                (Some(r), Some(gr), Some(b)) => {
-                    convert([r, gr, b]).map(|v| fw(R::x(v), 64.0, 1.0, 1e-6))
-                }
-                _ => [R::TOP; 3],
-            };
-            W::N(Sc::F32, L::of(&lanes))
-        }
-        "homography" => {
-            let quad = fields
-                .get("quad")
-                .and_then(|v| deep_canvas_effects::check::quad_of(v).ok());
-            let mut a = [R::x(0.0); 16];
-            a[..9].fill(R::TOP);
-            if let Some(q) = quad {
-                let m = deep_canvas::steps::homography(q);
-                let mag = m.iter().flatten().fold(0.0_f64, |x, v| x.max(v.abs()));
-                for c in 0..3 {
-                    for r in 0..3 {
-                        a[c * 3 + r] = fw(R::x(m[r][c]), 64.0, mag, 0.0);
-                    }
-                }
-            }
-            W::M(3, a)
-        }
+        "noise" | "noise3" | "cells" | "spline" | "to_hsl" | "from_hsl" | "homography"
+        | "luminance" => return fx::step(name, fields, &g),
         "rand" => {
             let k = as_l(g("key"), Sc::U32, 1).v[0];
             one(
@@ -1186,21 +1138,6 @@ pub fn apply(
                     }
                     None => R::new(0.0, 1.0),
                 },
-            )
-        }
-        "luminance" => {
-            let c = as_l(g("rgb"), Sc::F32, 3).v;
-            one(
-                Sc::F32,
-                dot_r(
-                    [
-                        (c[0], R::x(0.2126)),
-                        (c[1], R::x(0.7152)),
-                        (c[2], R::x(0.0722)),
-                    ]
-                    .into_iter(),
-                )
-                .widen(4.0 * U * (c[0].mag() + c[1].mag() + c[2].mag())),
             )
         }
         "bitcast" => {
@@ -1517,28 +1454,8 @@ impl<'a> Prog<'a> {
             }
             let o = slot(&mut self.slots, id);
             let ty = c.types.get(id).cloned().unwrap_or(Ty::F32);
-            if name == "cells" {
-                let dims = match args.iter().find(|(q, _, _)| *q == "p") {
-                    Some((_, _, Ty::V(_, n))) => *n as usize,
-                    _ => 2,
-                };
-                for (port, w) in [
-                    ("f1", W::N(Sc::F32, L::one(R::new(0.0, 4.0)))),
-                    ("f2", W::N(Sc::F32, L::one(R::new(0.0, R::TOP.hi)))),
-                    ("id", W::N(Sc::U32, L::one(full(Sc::U32)))),
-                    (
-                        "center",
-                        W::N(
-                            Sc::F32,
-                            L {
-                                v: [R::TOP; 4],
-                                n: dims,
-                            },
-                        ),
-                    ),
-                ] {
-                    base.insert(slot(&mut self.slots, &key(id, Some(port))), w);
-                }
+            for (port, w) in fx::ports(name, &args) {
+                base.insert(slot(&mut self.slots, &key(id, Some(port))), w);
             }
             if name == "const" {
                 let v = s.fields.get("value").cloned().unwrap_or(Value::Null);
