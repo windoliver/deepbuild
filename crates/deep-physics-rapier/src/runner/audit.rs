@@ -177,7 +177,7 @@ impl Run {
         let mut settling = Vec::new();
         let mut written: Vec<(String, String)> = Vec::new();
         let mut parts: Vec<Option<f64>> = Vec::new();
-        let mut apart: Vec<usize> = Vec::new();
+        let mut held: Vec<usize> = Vec::new();
         let second = w.step_rate.round().max(1.0) as usize;
         for o in b.written(&w, max_depth, None) {
             failures.push(json!({"rule": "penetration", "id": o.a, "ids": [o.a, o.b], "step": 0, "measured": o.depth, "limit": max_depth,
@@ -243,16 +243,15 @@ impl Run {
             let mut state = b.read();
             expects.step(k, &w, &state, &mut failures);
             let r = b.reading(&w, &state, &written);
-            apart.resize(parts.len(), 0);
-            for ((p, d), n) in parts.iter_mut().zip(&r.parting).zip(&mut apart) {
-                *n = if *d > 0.0 { 0 } else { *n + 1 };
-                if p.is_some_and(|last| {
-                    (*d > 0.0 && *d <= max_depth && (*d - last).abs() <= SETTLED) || *n > second
-                }) {
-                    *p = None;
-                } else if p.is_some() {
-                    *p = Some(*d);
-                }
+            held.resize(parts.len(), 0);
+            for ((p, d), n) in parts.iter_mut().zip(&r.parting).zip(&mut held) {
+                let Some(last) = *p else { continue };
+                *n = if (*d - last).abs() <= SETTLED {
+                    *n + 1
+                } else {
+                    0
+                };
+                *p = if *n > second { None } else { Some(*d) };
             }
             if let Some(t) = &mut through {
                 t.step(k, b.met(&mut state));
