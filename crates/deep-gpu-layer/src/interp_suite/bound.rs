@@ -1122,6 +1122,7 @@ pub fn apply(
             }
             one(Sc::U32, h.map_or(full(Sc::U32), |h| R::x(f64::from(h))))
         }
+        "noise" | "noise3" => one(Sc::F32, R::new(-2.0, 2.0)),
         "rand" => {
             let k = as_l(g("key"), Sc::U32, 1).v[0];
             one(
