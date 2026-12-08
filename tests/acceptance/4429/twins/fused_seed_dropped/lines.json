@@ -1,0 +1,12 @@
+{
+  "crates/deep-canvas-effects/src/fusion.rs": [
+    {
+      "find": [
+        "            if s[\"op\"] == \"seed@1\" {"
+      ],
+      "wrong": [
+        "            if s[\"op\"] == \"seed@1\" && false {"
+      ]
+    }
+  ]
+}

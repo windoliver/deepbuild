@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/playtest",
   "version": "1.0.0",
-  "digest": "d1:0ee2aeaf03876fcf05b09a3866b03983aa0639f4c8f7d38ac50256fa4aa3c490",
+  "digest": "d1:77b6d9f5e7d201806553f4059a053f31405ca95aaa9c2d645561cda9f1f5b6e3",
   "checks": [
     "playtest",
     "rules.legal",
@@ -9,6 +9,7 @@
     "grid.reach",
     "shell.journeys",
     "side.feel",
+    "controls.agree",
     "access.game"
   ],
   "codes": [
@@ -25,6 +26,9 @@
     "play.missing",
     "play.out_of_range",
     "playtest.soak",
+    "playtest.fell",
+    "playtest.trapped",
+    "playtest.unreached",
     "rules.listed_refused",
     "rules.unlisted_taken",
     "logic.trap",
@@ -45,6 +49,10 @@
     "ui.layout",
     "wired",
     "side.feel",
+    "controls.inert",
+    "controls.axis",
+    "controls.sign",
+    "controls.rate",
     "access.rebind",
     "access.hold",
     "access.caption",

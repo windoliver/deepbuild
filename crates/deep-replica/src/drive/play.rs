@@ -102,6 +102,53 @@ fn refusal(e: Value) -> Fail {
         })
 }
 
+fn shaped_sticks(call: &Value, piece: &Value, plant: Option<Plant>) -> Result<Value, Fail> {
+    let mut call = call.clone();
+    let Some(keys) = call
+        .pointer_mut("/bot/policy/keys")
+        .and_then(Value::as_object_mut)
+    else {
+        return Ok(call);
+    };
+    for (control, pairs) in keys.iter_mut() {
+        for v in pairs
+            .as_array_mut()
+            .into_iter()
+            .flatten()
+            .filter_map(|pair| pair.get_mut(1))
+        {
+            let Some(full) = v.get("full").and_then(Value::as_array) else {
+                continue;
+            };
+            let named = v.get("stick").and_then(Value::as_str).unwrap_or("");
+            let shaped = (|| {
+                let of = ["left", "right"].iter().position(|s| *s == named)?;
+                let full = [full.first()?.as_f64()?, full.get(1)?.as_f64()?];
+                let declared = piece.pointer(&format!("/controls/{control}"))?;
+                let spec = deep_canvas_input::actions::Spec::of(piece, control, declared)?;
+                let stick = spec.sticks[of]?;
+                let edge = stick.outer.unwrap_or(1.0);
+                let shaper = match plant {
+                    Some(Plant::ShaperIgnoresOuter) => deep_canvas_input::pads::Stick {
+                        outer: stick.outer.map(|_| 1.0),
+                        ..stick
+                    },
+                    _ => stick,
+                };
+                Some(shaper.shaped(full.map(|v| v.clamp(-1.0, 1.0) * edge)))
+            })()
+            .ok_or_else(|| {
+                fail(
+                    "bad_input",
+                    format!("bot.policy: {v} on {control} holds a stick the control doesn't declare"),
+                )
+            })?;
+            *v = json!({"stick": named, "x": shaped[0], "y": shaped[1]});
+        }
+    }
+    Ok(call)
+}
+
 pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail> {
     background();
     // #851: a play of a game shell document plays one of its journeys (Check input: shell journeys).
@@ -128,6 +175,15 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             jitter_by_step: plant == Some(Plant::JumperJitterByStep),
         },
         jumper_in_piece: plant == Some(Plant::JumperInPiece),
+        walker: deep_logic::walker::Plants {
+            world_axes: plant == Some(Plant::WalkerWorldStick),
+            never_replans: plant == Some(Plant::WalkerNeverReplans),
+            ignores_listing: plant == Some(Plant::WalkerIgnoresListing),
+            presses_once: plant == Some(Plant::WalkerPressesOnce),
+            jitter_by_step: plant == Some(Plant::WalkerJitterByStep),
+        },
+        walker_in_piece: plant == Some(Plant::WalkerInPiece),
+        roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).
@@ -170,6 +226,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         }
         Some(json!({"step": k, "sha256": sha}))
     };
+    let call = &shaped_sticks(call, piece, plant)?;
     let mut reply = play(piece, &stored, call, plants, &mut frame).map_err(refusal)?;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));

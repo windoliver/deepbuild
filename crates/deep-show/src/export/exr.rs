@@ -1,0 +1,367 @@
+use std::ops::Range;
+use std::path::Path;
+
+use deep_canvas_scene3d::module::EXR_READER;
+use deep_scene3d_render::env::f32_to_f16;
+use exr::prelude::{read_all_flat_layers_from_file, FlatSamples, IntegerBounds, Vec2};
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+
+use super::{hex, Guard, Job};
+use crate::hub::Hub;
+use crate::scene3d::Layers;
+
+const ZIP_COMPRESSION: u8 = 3;
+const ZIP_LINES: usize = 16;
+const COLOR_WITHIN: f32 = 1.0 / 2048.0;
+const COLOR: [&str; 4] = ["color.R", "color.G", "color.B", "color.A"];
+const DEPTH: &str = "depth.Z";
+const NORMAL: [&str; 3] = ["normal.X", "normal.Y", "normal.Z"];
+const ID: &str = "id.ID";
+
+enum Samples {
+    Uint(Vec<u32>),
+    Half(Vec<u16>),
+    Float(Vec<f32>),
+}
+
+impl Samples {
+    fn pixel_type(&self) -> i32 {
+        match self {
+            Samples::Uint(_) => 0,
+            Samples::Half(_) => 1,
+            Samples::Float(_) => 2,
+        }
+    }
+
+    fn put(&self, row: Range<usize>, out: &mut Vec<u8>) {
+        match self {
+            Samples::Uint(v) => v[row].iter().for_each(|x| out.extend(x.to_le_bytes())),
+            Samples::Half(v) => v[row].iter().for_each(|x| out.extend(x.to_le_bytes())),
+            Samples::Float(v) => v[row].iter().for_each(|x| out.extend(x.to_le_bytes())),
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Wrong {
+    tone_mapped: bool,
+    depth_half: bool,
+}
+
+fn floats(bytes: &[u8]) -> Vec<f32> {
+    let words = bytes.as_chunks::<4>().0;
+    words.iter().map(|w| f32::from_le_bytes(*w)).collect()
+}
+
+fn uints(bytes: &[u8]) -> Vec<u32> {
+    let words = bytes.as_chunks::<4>().0;
+    words.iter().map(|w| u32::from_le_bytes(*w)).collect()
+}
+
+fn plane(values: &[f32], stride: usize, k: usize, n: usize) -> Vec<f32> {
+    let mut out: Vec<f32> = values.iter().skip(k).step_by(stride).copied().collect();
+    out.resize(n, 0.0);
+    out
+}
+
+fn halves(values: &[f32]) -> Vec<u16> {
+    values.iter().map(|x| f32_to_f16(*x)).collect()
+}
+
+fn channels(frame: &Layers, wrong: Wrong) -> Vec<(&'static str, Samples)> {
+    let n = (frame.size[0] * frame.size[1]) as usize;
+    let color = match wrong.tone_mapped {
+        true => frame.toned.iter().map(|c| f32::from(*c) / 255.0).collect(),
+        false => floats(&frame.color),
+    };
+    let normal = floats(&frame.normal);
+    let depth = plane(&floats(&frame.depth), 1, 0, n);
+    let mut ids = uints(&frame.ids);
+    ids.resize(n, 0);
+    let mut out: Vec<(&'static str, Samples)> = Vec::new();
+    for (k, name) in COLOR.into_iter().enumerate() {
+        out.push((name, Samples::Half(halves(&plane(&color, 4, k, n)))));
+    }
+    for (k, name) in NORMAL.into_iter().enumerate() {
+        out.push((name, Samples::Half(halves(&plane(&normal, 3, k, n)))));
+    }
+    out.push(match wrong.depth_half {
+        true => (DEPTH, Samples::Half(halves(&depth))),
+        false => (DEPTH, Samples::Float(depth)),
+    });
+    out.push((ID, Samples::Uint(ids)));
+    out
+}
+
+fn attribute(out: &mut Vec<u8>, name: &str, kind: &str, value: &[u8]) {
+    for text in [name, kind] {
+        out.extend(text.as_bytes());
+        out.push(0);
+    }
+    out.extend((value.len() as i32).to_le_bytes());
+    out.extend(value);
+}
+
+fn zip_block(raw: &[u8]) -> Vec<u8> {
+    let half = raw.len().div_ceil(2);
+    let mut split = vec![0u8; raw.len()];
+    for (i, b) in raw.iter().enumerate() {
+        split[if i % 2 == 0 { i / 2 } else { half + i / 2 }] = *b;
+    }
+    let mut previous = split.first().copied().unwrap_or(0);
+    for b in split.iter_mut().skip(1) {
+        let here = *b;
+        *b = here.wrapping_sub(previous).wrapping_add(128);
+        previous = here;
+    }
+    let packed = miniz_oxide::deflate::compress_to_vec_zlib(&split, 6);
+    match packed.len() < raw.len() {
+        true => packed,
+        false => raw.to_vec(),
+    }
+}
+
+fn openexr([w, h]: [u32; 2], mut channels: Vec<(&'static str, Samples)>) -> Vec<u8> {
+    channels.sort_by(|a, b| a.0.cmp(b.0));
+    let mut list = Vec::new();
+    for (name, samples) in &channels {
+        list.extend(name.as_bytes());
+        list.push(0);
+        list.extend(samples.pixel_type().to_le_bytes());
+        list.extend([0u8; 4]);
+        list.extend(1i32.to_le_bytes());
+        list.extend(1i32.to_le_bytes());
+    }
+    list.push(0);
+    let window: Vec<u8> = [0, 0, w as i32 - 1, h as i32 - 1]
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
+    let mut out = vec![0x76, 0x2f, 0x31, 0x01, 2, 0, 0, 0];
+    attribute(&mut out, "channels", "chlist", &list);
+    attribute(&mut out, "compression", "compression", &[ZIP_COMPRESSION]);
+    attribute(&mut out, "dataWindow", "box2i", &window);
+    attribute(&mut out, "displayWindow", "box2i", &window);
+    attribute(&mut out, "lineOrder", "lineOrder", &[0]);
+    attribute(&mut out, "pixelAspectRatio", "float", &1f32.to_le_bytes());
+    attribute(&mut out, "screenWindowCenter", "v2f", &[0; 8]);
+    attribute(&mut out, "screenWindowWidth", "float", &1f32.to_le_bytes());
+    out.push(0);
+    let (w, h) = (w as usize, h as usize);
+    let blocks = h.div_ceil(ZIP_LINES);
+    let table = out.len();
+    out.resize(table + 8 * blocks, 0);
+    for b in 0..blocks {
+        let offset = (out.len() as u64).to_le_bytes();
+        out[table + 8 * b..table + 8 * b + 8].copy_from_slice(&offset);
+        let mut raw = Vec::new();
+        for y in b * ZIP_LINES..((b + 1) * ZIP_LINES).min(h) {
+            for (_, samples) in &channels {
+                samples.put(y * w..(y + 1) * w, &mut raw);
+            }
+        }
+        let data = zip_block(&raw);
+        out.extend(((b * ZIP_LINES) as i32).to_le_bytes());
+        out.extend((data.len() as i32).to_le_bytes());
+        out.extend(data);
+    }
+    out
+}
+
+enum Held<'a> {
+    Half(Vec<f32>, f32),
+    Float(&'a [f32]),
+    Uint(&'a [u32]),
+}
+
+fn type_name(s: &FlatSamples) -> (&'static str, usize) {
+    match s {
+        FlatSamples::F16(v) => ("16-bit half floats", v.len()),
+        FlatSamples::F32(v) => ("32-bit floats", v.len()),
+        FlatSamples::U32(v) => ("32-bit unsigned integers", v.len()),
+    }
+}
+
+fn first_differing(
+    read: &FlatSamples,
+    held: &Held<'_>,
+) -> Result<Option<(usize, String, String)>, String> {
+    let at = |i: usize, r: String, h: String| Some((i, r, h));
+    Ok(match (read, held) {
+        (FlatSamples::F16(r), Held::Half(h, within)) if r.len() == h.len() => (0..h.len())
+            .find(|&i| {
+                let near = (r[i].to_f32() - h[i]).abs() <= h[i].abs() * within;
+                r[i].to_bits() != f32_to_f16(h[i]) && !near
+            })
+            .and_then(|i| at(i, r[i].to_f32().to_string(), h[i].to_string())),
+        (FlatSamples::F32(r), Held::Float(h)) if r.len() == h.len() => (0..h.len())
+            .find(|&i| r[i].to_bits() != h[i].to_bits())
+            .and_then(|i| at(i, r[i].to_string(), h[i].to_string())),
+        (FlatSamples::U32(r), Held::Uint(h)) if r.len() == h.len() => (0..h.len())
+            .find(|&i| r[i] != h[i])
+            .and_then(|i| at(i, r[i].to_string(), h[i].to_string())),
+        (read, held) => {
+            let (kind, n) = match held {
+                Held::Half(h, _) => ("16-bit half floats", h.len()),
+                Held::Float(h) => ("32-bit floats", h.len()),
+                Held::Uint(h) => ("32-bit unsigned integers", h.len()),
+            };
+            let (read_kind, read_n) = type_name(read);
+            return Err(format!(
+                "it is written as {read_n} {read_kind}, not as {n} {kind}"
+            ));
+        }
+    })
+}
+
+fn held(path: &Path, frame: &Layers) -> Result<(), (&'static str, String)> {
+    let image = read_all_flat_layers_from_file(path).map_err(|e| {
+        (
+            "file",
+            format!("the reader can't read the written file: {e}"),
+        )
+    })?;
+    let [w, h] = frame.size.map(|v| v as usize);
+    let [layer] = image.layer_data.as_slice() else {
+        let parts = image.layer_data.len();
+        return Err(("file", format!("the file holds {parts} parts, not one")));
+    };
+    let whole = IntegerBounds::new(Vec2(0, 0), Vec2(w, h));
+    let data = IntegerBounds::new(layer.attributes.layer_position, layer.size);
+    if data != whole || image.attributes.display_window != whole {
+        return Err((
+            "file",
+            format!(
+                "its data window {data:?} and display window {:?} aren't the frame's {w} × {h}",
+                image.attributes.display_window
+            ),
+        ));
+    }
+    let n = w * h;
+    let color = floats(&frame.color);
+    let normal = floats(&frame.normal);
+    let depth = plane(&floats(&frame.depth), 1, 0, n);
+    let mut ids = uints(&frame.ids);
+    ids.resize(n, 0);
+    let mut wanted: Vec<(&'static str, &str, Held<'_>)> = Vec::new();
+    for (k, name) in COLOR.into_iter().enumerate() {
+        wanted.push((
+            "color",
+            name,
+            Held::Half(plane(&color, 4, k, n), COLOR_WITHIN),
+        ));
+    }
+    wanted.push(("depth", DEPTH, Held::Float(&depth)));
+    for (k, name) in NORMAL.into_iter().enumerate() {
+        wanted.push(("normal", name, Held::Half(plane(&normal, 3, k, n), 0.0)));
+    }
+    wanted.push(("id", ID, Held::Uint(&ids)));
+    for (layer_name, name, want) in &wanted {
+        let read = layer
+            .channel_data
+            .list
+            .iter()
+            .find(|c| c.name.eq(name))
+            .map(|c| &c.sample_data)
+            .ok_or_else(|| (*layer_name, format!("the file has no channel {name}")))?;
+        let differs =
+            first_differing(read, want).map_err(|why| (*layer_name, format!("{name}: {why}")))?;
+        if let Some((i, r, h)) = differs {
+            return Err((
+                *layer_name,
+                format!(
+                    "{name} at pixel ({}, {}) reads {r} where the frame's readback holds {h}",
+                    i % w.max(1),
+                    i / w.max(1)
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn failed(k: i64, layer: &str, what: String) -> Value {
+    json!({"outcome": "failed", "code": "export.fidelity", "issues": [{"check": "export.fidelity",
+        "code": "export.fidelity", "severity": "error", "frame": k, "layer": layer,
+        "what": format!("frame {k}, layer {layer}: {what}")}]})
+}
+
+fn layers_written() -> Value {
+    json!([
+        {"layer": "color", "channels": COLOR, "type": "half"},
+        {"layer": "depth", "channels": [DEPTH], "type": "float"},
+        {"layer": "normal", "channels": NORMAL, "type": "half"},
+        {"layer": "id", "channels": [ID], "type": "uint"},
+    ])
+}
+
+impl Hub<'_> {
+    pub(super) fn export_exr(
+        &mut self,
+        job: &Job,
+        doc: &Value,
+        frame: i64,
+        frames: Range<i64>,
+        (out, temp): (&Path, &Path),
+    ) -> Result<Value, Value> {
+        if !deep_canvas_scene3d::scene::has_3d(doc) {
+            return Err(
+                json!({"code": "not_3d", "why": "an exr export writes a 3D scene's targets, and this document has none"}),
+            );
+        }
+        let size = job.size.unwrap_or_else(|| {
+            crate::snapshot::px([0, 1].map(|i| doc["size"][i].as_f64().unwrap_or(1.0)))
+        });
+        let wrong = Wrong {
+            tone_mapped: self.guard_planted(Guard::ExrWritesToneMapped),
+            depth_half: self.guard_planted(Guard::ExrDepthHalf),
+        };
+        let unwritable =
+            |e: std::io::Error| json!({"code": "export_unwritable", "why": e.to_string()});
+        let still = frames.end - frames.start == 1;
+        let _ = std::fs::remove_file(temp);
+        let _ = std::fs::remove_dir_all(temp);
+        if !still {
+            std::fs::create_dir_all(temp).map_err(unwritable)?;
+        }
+        let mut files = Map::new();
+        let mut kept = Vec::new();
+        let mut drawn = [0u32; 2];
+        for k in frames.clone() {
+            let layers = self
+                .layers3d(doc, k * frame, size)
+                .map_err(|u| json!({"code": u.code, "path": u.path, "frame": k}))?;
+            let (name, path) = match still {
+                true => (super::name_of(out), temp.to_path_buf()),
+                false => (format!("{k:06}.exr"), temp.join(format!("{k:06}.exr"))),
+            };
+            let bytes = openexr(layers.size, channels(&layers, wrong));
+            std::fs::write(&path, &bytes).map_err(unwritable)?;
+            held(&path, &layers).map_err(|(layer, what)| failed(k, layer, what))?;
+            files.insert(name, json!(hex(Sha256::digest(&bytes))));
+            if job.readback {
+                let put = |b: &[u8]| {
+                    crate::evidence::put(&self.scenario.evidence, b)
+                        .map_err(|_| json!({"code": "evidence_unwritable"}))
+                };
+                kept.push(json!({"frame": k, "layers": {"color": put(&layers.color)?,
+                    "depth": put(&layers.depth)?, "normal": put(&layers.normal)?, "id": put(&layers.ids)?}}));
+            }
+            drawn = layers.size;
+        }
+        if out.is_dir() {
+            std::fs::remove_dir_all(out).map_err(unwritable)?;
+        }
+        std::fs::rename(temp, out).map_err(unwritable)?;
+        let mut receipt = json!({"target": "exr", "format": "openexr", "compression": "zip", "size": drawn,
+            "frames": frames.end - frames.start, "first": frames.start, "files": files,
+            "layers": layers_written(),
+            "fidelity": {"check": "export.fidelity", "reader": EXR_READER, "frames": frames.end - frames.start,
+                "color_within": COLOR_WITHIN}});
+        if let Some(layers) = kept.first().map(|f| f["layers"].clone()) {
+            receipt["readback"] = json!({"layers": layers, "frames": kept});
+        }
+        Ok(receipt)
+    }
+}

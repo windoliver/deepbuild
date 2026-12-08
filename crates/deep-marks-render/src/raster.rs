@@ -994,7 +994,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         bare.retain(|_, i| i["kind"] != "label@1");
         let under = scene::frame_planted(&req.doc, &bare, (palette, ty), &record, 1.0, req.planted)
             .map_err(|r| refused(r.code, &r.path))?;
-        let board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
+        let mut board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
         board.draw(&mut bare, crate::graphs::Placer::Honest);
         items = bare;
     }

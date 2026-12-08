@@ -5,7 +5,6 @@
     "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
   },
   "lint": {
-    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": 1,
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 1,
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
     "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
@@ -28,7 +27,6 @@
     "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": 1
   },
   "lintIssues": {
-    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": "#4454's row names a deep-replica test, and acceptance_326_panels' own harness runs its cases under --list and fails there as on main (acceptance_1425 did before #4375), so the crate's listing exits 1; a check change or a blind redraft is the owner's call (#4766, added 2026-12-04)",
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
@@ -472,6 +470,27 @@
       "reason": "retired by a blind redraft: the first draft's fixture writer puts a UniformScaleTranslateMap as two Vec3d (translation, scale), where OpenVDB's ScaleTranslateMap::read reads six (translation, scale, voxel size, inverse scale, inverse scale squared, inverse twice scale), so every later byte is read four Vec3d early and no conforming reader finds the grid's tree; tests/acceptance/479-redraft-ac4/ is AC4's test over a fixture written with the full map. With the four missing Vec3d inserted, the first draft's own sphere converts to 17,071 voxels against 17,157 and a centre of exactly (12, 3, -7).",
       "approval": "none in words: proposed in PR for #479 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/479-redraft-ac4/"
+    },
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_4429_static_orbit › ac2_a_camera_orbit_over_a_static_10000_solid_scene_draws_no_shadow_pass_after_frame_0_and_redraws_at_once_on_a_sun_or_caster_change",
+      "note": "",
+      "reason": "retired by #4429's blind redraft: the first draft draws its static 10,000-solid orbit with no post module, and a frame no post module reads the key light's map in never draws that map, so it counts 0 key-light shadow draws on frame 0, on the sun turn and on the caster move alike, and no program can pass it or fail its planted key_shadow_keeps_stale. tests/acceptance/4429-redraft-ac2-orbit/orbit.rs draws the orbit under a post module that reads the map and passes on the work (0 draws after frame 0, a redraw on the sun turn and on the caster move); its planted key_shadow_keeps_stale fails it. It still runs and reads as LISTED.",
+      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
+      "redraft": "tests/acceptance/4429-redraft-ac2-orbit/"
+    },
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_4429_static_orbit › ac2_planted_key_shadow_keeps_stale_fails_the_invalidation_check_on_the_sun_turn_and_the_caster_move",
+      "note": "",
+      "reason": "retired by #4429's blind redraft: the first draft draws its static 10,000-solid orbit with no post module, and a frame no post module reads the key light's map in never draws that map, so it counts 0 key-light shadow draws on frame 0, on the sun turn and on the caster move alike, and no program can pass it or fail its planted key_shadow_keeps_stale. tests/acceptance/4429-redraft-ac2-orbit/orbit.rs draws the orbit under a post module that reads the map and passes on the work (0 draws after frame 0, a redraw on the sun turn and on the caster move); its planted key_shadow_keeps_stale fails it. It still runs and reads as LISTED.",
+      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
+      "redraft": "tests/acceptance/4429-redraft-ac2-orbit/"
+    },
+    {
+      "id": "tests/acceptance/4429/fusion-timing.test.ts › #4429 the five-operator post chain fused against unfused, timed on the GPU › AC3 #4429.9ed70f0e at 1920 × 1080 on the reference Mac the fused chain's GPU time at p50 is at least 40% under the unfused chain's",
+      "note": "",
+      "reason": "retired by #4429's blind redraft: the first draft times a live document whose frames after the first draw nothing, so every later frame's pass spans read 0 ms and the fused and unfused p50s can't be compared on any program. tests/acceptance/4429-redraft-ac3-timing/timing.test.ts times each chain by its own one-frame view3d call with timings on and passes on the work (fused p50 0.197 ms vs unfused 0.576 ms, a 65.8% cut against the 40% line; 26.6% at the merge base). It still runs and reads as LISTED.",
+      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
+      "redraft": "tests/acceptance/4429-redraft-ac3-timing/"
     }
   ]
 }
