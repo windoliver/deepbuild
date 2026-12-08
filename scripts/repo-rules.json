@@ -3016,6 +3016,10 @@
     },
     "crates/deep-logic/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #531: the core's step length for a logic item's step rate."

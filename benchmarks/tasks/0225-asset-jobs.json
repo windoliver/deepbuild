@@ -1,0 +1,31 @@
+{
+  "id": "asset-jobs",
+  "command": [
+    "node",
+    "benchmarks/asset-jobs.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {
+    "peakBytes": 2000000000
+  },
+  "initialReason": "Issue #1916 first measurement (criterion 3): the merge base has no asset jobs budget. On a closed box of 10,000 triangles each job's own tool runs as the hub runs it, its params and inputs on stdin, chained as the chest's set is: unwrap on xatlas, the five-map bake at 1,024 px, pack, texture.encode, tangents, simplify, compress, convex, impostor, and bone_map and retarget on asset-tools' skinned fixtures; one warm-up chain, then five timed ones. asset-jobs.mjs judge holds each job's five readings to 10 s by the reference-Mac rule, and the occlusion bake to 3 minutes at 128 samples. convert, preview and bake.occlusion run only on a private runner's tool, which the public repo doesn't hold, so with no runner they read BLOCKED, never PASS. The whole set's peak memory is capped at 2 GB. First reading at load 115 on the reference Mac: 6.3 s for one chain, the slowest job texture.encode at 2.4 s, 458 MB peak resident. p50 and peak memory get a 50% margin against the merge base once main has this task.",
+  "targets": {
+    "unwrap_ms": 10000,
+    "bake_ms": 10000,
+    "simplify_ms": 10000,
+    "tangents_ms": 10000,
+    "pack_ms": 10000,
+    "texture_encode_ms": 10000,
+    "compress_ms": 10000,
+    "convex_ms": 10000,
+    "convert_ms": 10000,
+    "impostor_ms": 10000,
+    "bone_map_ms": 10000,
+    "preview_ms": 10000,
+    "retarget_ms": 10000,
+    "bake_occlusion_ms": 180000
+  },
+  "criteria": [
+    "#1916.cc0f8039"
+  ]
+}
