@@ -97,6 +97,7 @@ pub enum Plant {
     WalkerIgnoresListing,
     WalkerPressesOnce,
     WalkerJitterByStep,
+    WalkerBoardsClosedRide,
     RoamerWritesPosition,
 }
 
@@ -152,6 +153,7 @@ impl Plant {
             "walker-ignores-listing" => Some(Plant::WalkerIgnoresListing),
             "walker-presses-once" => Some(Plant::WalkerPressesOnce),
             "walker-jitter-by-step" => Some(Plant::WalkerJitterByStep),
+            "walker-boards-closed-ride" => Some(Plant::WalkerBoardsClosedRide),
             "roamer-writes-position" => Some(Plant::RoamerWritesPosition),
             _ => None,
         }
