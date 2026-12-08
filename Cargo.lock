@@ -1177,6 +1177,7 @@ dependencies = [
  "deep-scene3d-render",
  "deep-shell",
  "deep-text",
+ "deep-threads",
  "ed25519-dalek",
  "libc",
  "objc2",
@@ -2084,6 +2085,7 @@ dependencies = [
  "deep-scene3d-render",
  "deep-shell",
  "deep-text",
+ "deep-threads",
  "exr",
  "gif",
  "ignore",
@@ -2168,6 +2170,13 @@ dependencies = [
  "deep-shell",
  "deep-text",
  "serde_json",
+]
+
+[[package]]
+name = "deep-threads"
+version = "0.0.0"
+dependencies = [
+ "deep-canvas",
 ]
 
 [[package]]

@@ -281,6 +281,10 @@
         "deep-shell": {
           "spec": "* path=../deep-shell",
           "why": "Issue #4382: the app's views, windows, input, menus and AccessKit tree draw through the shell on winit, wgpu 30 and taffy 0.14, in place of GPUI."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #4393: the host's pool, at DEEP_THREADS threads, that the canvas crates' parallel stages run on."
         }
       },
       "dev-dependencies": {
@@ -1665,6 +1669,10 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #4393: the host's pool, at DEEP_THREADS threads, that the canvas crates' parallel stages run on."
         },
         "exr": {
           "spec": "=1.74.3",
@@ -4455,6 +4463,14 @@
         "unicode-math-class": {
           "spec": "^0.1",
           "why": "Issue #4378: each character's Unicode math class, which sets the spacing and limits between atoms."
+        }
+      }
+    },
+    "crates/deep-threads/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #4393: the scheduler's Pool trait this host pool fills."
         }
       }
     }
