@@ -1119,6 +1119,10 @@
     "text": "没有中枢",
     "source": "266e51e7470e609f37f753d6f8739e23b20d4dda261aa1d75138f8792a0a8284"
   },
+  "list.added_to_project": {
+    "text": "已加入项目",
+    "source": "0668b6bceb30081be3845e082885957012a5b8c6878ef8b0252a5ca7d973d8ef"
+  },
   "list.agent_stopped": {
     "text": "智能体已停止",
     "source": "e36b1d8b94c964d156d2b24a7d8177e36bb493bfa59cdafa06d69f9736d731e0"

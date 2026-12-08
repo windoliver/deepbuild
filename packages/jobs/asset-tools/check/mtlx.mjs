@@ -34,6 +34,16 @@ function elements(xml) {
   return root;
 }
 
+const filePrefix = (el) => (el ? el.attrs.fileprefix ?? filePrefix(el.parent) : '');
+const descendants = (el) => el.children.flatMap((c) => [c, ...descendants(c)]);
+
+export function filesNamed(mtlx) {
+  return descendants(elements(Buffer.from(mtlx).toString('utf8'))).flatMap((e) => {
+    if (e.tag === 'input' && e.attrs.type === 'filename' && e.attrs.value) return [{ what: 'image', uri: `${filePrefix(e)}${e.attrs.value}` }];
+    return e.tag === 'xi:include' && e.attrs.href ? [{ what: 'included document', uri: e.attrs.href }] : [];
+  });
+}
+
 const colourSpace = (el) => (el ? el.attrs.colorspace ?? colourSpace(el.parent) : undefined);
 const wired = (input) => ['nodename', 'nodegraph', 'output', 'interfacename'].some((a) => a in input.attrs);
 
@@ -52,9 +62,8 @@ function shaderOf(mtlx, name) {
 function imagesOf(node, top, seen = new Set()) {
   if (!node || seen.has(node)) return [];
   seen.add(node);
-  const prefix = (el) => (el ? el.attrs.fileprefix ?? prefix(el.parent) : '');
   return node.children.filter((c) => c.tag === 'input').flatMap((input) => {
-    const files = input.attrs.type === 'filename' && input.attrs.value ? [`${prefix(input)}${input.attrs.value}`] : [];
+    const files = input.attrs.type === 'filename' && input.attrs.value ? [`${filePrefix(input)}${input.attrs.value}`] : [];
     const graph = input.attrs.nodegraph ? top.find((e) => e.tag === 'nodegraph' && e.attrs.name === input.attrs.nodegraph) : undefined;
     const scope = graph ? graph.children : node.parent?.tag === 'nodegraph' ? node.parent.children : top;
     const out = graph && graph.children.find((o) => o.tag === 'output' && o.attrs.name === (input.attrs.output ?? 'out'));

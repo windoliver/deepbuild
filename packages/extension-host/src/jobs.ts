@@ -162,6 +162,23 @@ function csvDifference(wrote: string, expected: string): string | undefined {
  * Where a tool's output and a fixture's expected one first differ (#3035): in JSON the path and what each holds there,
  * in CSV of one header (#515) the first differing row by its leading values. Undefined for any other bytes.
  */
+function unlisted(fixture: string, rows: Record<string, Record<string, Record<string, JsonValue>[]>> | undefined, wrote: Record<string, Uint8Array>): string[] {
+  const found: string[] = [];
+  for (const [output, fields] of Object.entries(rows ?? {})) {
+    let doc: unknown;
+    try { doc = JSON.parse(Buffer.from(wrote[output] ?? []).toString('utf8')); } catch { doc = undefined; }
+    for (const [field, entries] of Object.entries(fields)) {
+      const held = doc !== null && typeof doc === 'object' ? (doc as Record<string, unknown>)[field] : undefined;
+      const list = (Array.isArray(held) ? held : []).filter((x): x is Record<string, JsonValue> => x !== null && typeof x === 'object' && !Array.isArray(x));
+      for (const e of entries) {
+        const n = list.filter((x) => Object.entries(e).every(([k, v]) => x[k] !== undefined && Buffer.from(canonicalize(x[k]!)).equals(Buffer.from(canonicalize(v))))).length;
+        if (n !== 1) found.push(`at the fixture ${fixture}: its ${output}'s ${field} holds ${n} rows for ${JSON.stringify(e)}, where the fixture's own list of the source's entries expects one`);
+      }
+    }
+  }
+  return found;
+}
+
 function firstDifference(wrote: string, expected: string): string | undefined {
   const nested = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
   let a: unknown;
@@ -384,6 +401,7 @@ export class JobTools {
       if (held.qualification.fixtures.length && !fixtures.length) refuse(`${entry.id}'s tool ${tool} takes the params of none of ${kind}'s qualification fixtures, so nothing qualifies it, and it doesn't join ${kind}`);
       const differs: string[] = [];
       const ran: Qualified['fixtures'] = {};
+      const written: Record<string, Record<string, Uint8Array>> = {};
       for (const f of fixtures) {
         let wrote: Record<string, Uint8Array>;
         // A tool that calls a provider calls it here too (#1923), with a journal of its own that outlives nothing.
@@ -397,6 +415,7 @@ export class JobTools {
           if (scratch) rmSync(scratch, { recursive: true, force: true });
         }
         ran[f.name] = Object.fromEntries(Object.entries(wrote).map(([n, b]) => [n, sha256Hex(b)]));
+        written[f.name] = wrote;
         const differing = Object.entries(f.expect).find(([name, text]) => !(wrote[name] && Buffer.from(wrote[name]).equals(Buffer.from(text, 'utf8'))));
         if (!differing) continue;
         const [name, text] = differing;
@@ -404,6 +423,7 @@ export class JobTools {
         const where = got && firstDifference(Buffer.from(got).toString('utf8'), text);
         differs.push(where ? `at the fixture ${f.name}: its ${name} differs from the fixture's at ${where}` : `at the fixture ${f.name}: it wrote ${got ? JSON.stringify(Buffer.from(got).toString('utf8')) : 'nothing'} for ${name}, where the fixture expects ${JSON.stringify(text)}`);
       }
+      for (const f of fixtures) differs.push(...unlisted(f.name, f.rows, written[f.name]!));
       if (differs.length) refuse(`${entry.id}'s tool ${tool} fails ${kind}'s qualification ${differs.join('; and ')}, and it doesn't join ${kind}`);
       const qualified = fixtures.length && 'dir' in descriptor.run ? { qualified: { triple: this.options.triple, fixtures: ran } } : {};
       tools.push({ kind, tool, build, ...(host && { host }), descriptor, ...(provider ? { provider } : {}), ...qualified });

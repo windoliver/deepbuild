@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { convertHolds, importHolds, occlusionHolds, videoHolds } from '../asset-tools/check/outside.mjs';
+import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from '../asset-tools/check/outside.mjs';
 import { encodeRgba } from '../asset-tools/mesh/png.mjs';
 
 const glb = readFileSync(join(import.meta.dirname, '..', 'asset-tools', 'fixtures', 'block.glb'));
@@ -151,6 +151,43 @@ describe('the outside jobs\' output checks read the files themselves', () => {
     expect(convertHolds(MTLX_PARAMS, { file: textured, side: [], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual(['the material M_red names the image wood.png, which no side file holds']);
     const glassy = Buffer.from(MTLX.toString().replace('<input name="subsurface"', '<input name="specular_IOR" type="float" value="1.8" />\n    <input name="subsurface"'));
     expect(convertHolds(MTLX_PARAMS, { file: glassy, side: [], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual(['material 0: KHR_materials_ior\'s ior is 1.5, where the source\'s translation gives 1.8']);
+  });
+  it('convert.side names each image and included document a MaterialX source reaches outside its folder', () => {
+    const named = (files: string[]) => Buffer.from(MTLX.toString().replace('<standard_surface', `<xi:include href="${files[0]}" />\n  <nodegraph name="NG" fileprefix="${files[1]}"><image name="i" type="color3"><input name="file" type="filename" value="${files[2]}" /></image></nodegraph>\n  <standard_surface`));
+    expect(sideHolds({ from: 'mtlx', side: ['textures/wood.png'] }, { file: named(['lib/base.mtlx', 'textures/', 'wood.png']), side: [] })).toEqual([]);
+    const found = sideHolds({ from: 'mtlx' }, { file: named(['../lib.mtlx', '/Users/', 'secret.png']), side: [] });
+    expect(found.map((f) => f.split(',')[0])).toEqual(['the source names the included document ../lib.mtlx', 'the source names the image /Users/secret.png']);
+  });
+  it('convert.side names each side file a source reaches outside its folder, and passes one inside it', () => {
+    const gltf = (uris: string[]) => json({ asset: { version: '2.0' }, images: uris.map((uri) => ({ uri })) });
+    expect(sideHolds({ from: 'gltf', side: ['tex/wood.png'] }, { file: gltf(['tex/wood.png', 'a/../b.png', 'data:image/png;base64,AA']), side: [] })).toEqual([]);
+    const found = sideHolds({ from: 'gltf' }, { file: gltf(['../outside.png', '/etc/hosts', 'file:///etc/hosts', 'a/%2e%2e/%2e%2e/x.png']), side: [] });
+    expect(found.map((f) => f.split(',')[0])).toEqual(['the source names the image ../outside.png', 'the source names the image /etc/hosts', 'the source names the image file:///etc/hosts', 'the source names the image a/%2e%2e/%2e%2e/x.png']);
+  });
+  it('convert.units measures the .glb\'s world bounds against expect.size and names the unit that fits, passing within a factor of 10', () => {
+    const plate = (extent: number, scale = 1) => glbOf({
+      asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0, scale: [scale, scale, scale] }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], accessors: [{ componentType: 5126, count: 2, type: 'VEC3', min: [0, 0, 0], max: [extent, extent / 2, 0] }],
+    }, Buffer.alloc(0));
+    expect(unitsHold({ from: 'stl', to: 'glb', expect: { size: 0.12 } }, { mesh: plate(4.724, 0.001) })).toEqual([
+      'convert.units: the converted largest extent is 0.0047 m against expect.size 0.12 m, a factor of 10 or more apart; the file reads as inches (units: in), where it measures 0.12 m. The convert never rescales on its own, so nothing was kept',
+    ]);
+    expect(unitsHold({ from: 'stl', to: 'glb', units: 'in', expect: { size: 0.12 } }, { mesh: plate(0.12) })).toEqual([]);
+    expect(unitsHold({ from: 'obj', to: 'glb', expect: { size: 0.12, axis: 'y' } }, { mesh: plate(16) })[0]).toMatch(/extent along y is 8 m .* centimetres \(units: cm\)/);
+  });
+  it('convert.glb holds the receipt\'s contents to one row an entry, each kept one found in the output and each .gltf entry listed', () => {
+    const doc = { asset: { version: '2.0' }, nodes: [{ name: 'Plate', mesh: 0 }], meshes: [{ primitives: [] }], materials: [{ name: 'Paint' }] };
+    const out = glbOf(doc, Buffer.alloc(0));
+    const receipt = (rows: unknown[]) => json({ contents: rows });
+    const row = (kind: string, path: string, state = 'kept') => ({ path, kind, state, why: '' });
+    const params = { from: 'gltf', to: 'glb' };
+    expect(contentsHold(params, { file: json(doc), side: [] }, { mesh: out, receipt: receipt([row('object', 'Plate'), row('material', 'Paint')]) })).toEqual([]);
+    expect(contentsHold(params, { file: json(doc), side: [] }, { mesh: out, receipt: receipt([row('object', 'Plate'), row('object', 'Plate'), row('clip', 'Walk')]) })).toEqual([
+      'the object Plate has two rows in the receipt\'s contents, where each entry has one',
+      'the clip Walk is kept in the receipt\'s contents, and the probe finds no clip by that name in the mesh output',
+      'the source\'s material Paint has no row in the receipt\'s contents',
+    ]);
+    expect(contentsHold(params, { file: json(doc), side: [] }, { mesh: out, receipt: json({}) })[0]).toMatch(/^the receipt holds no contents/);
   });
   it('preview.video reads the video track\'s size, and bake.occlusion.map refuses a colour tag', () => {
     expect(videoHolds({ size: [640, 360] }, mp4(640, 360))).toEqual([]);
