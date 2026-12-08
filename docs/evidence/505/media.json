@@ -1,0 +1,56 @@
+[
+  {
+    "name": "filled-area.png",
+    "bytes": 14991,
+    "sha256": "2d1feda05c788de6ac55fe46debc64c393d6352334ca85419637ad1b2e5d21e2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "formula-mid-write.png",
+    "bytes": 2574,
+    "sha256": "0ec84228f6b8a5f6bf2e9d06f7b24ade03c0e6ede18ec8ac754bcfbb3c9ba3e4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "formula-write-on.apng",
+    "bytes": 82163,
+    "sha256": "bc4a6f43261ad27c93e3978a037c22f88e2c73723ffe0a098a3cac9a4d78f0c9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "formula-written.png",
+    "bytes": 2013,
+    "sha256": "5bf7257e13164a85bc13ada09c8c5d3464ad73a1e4f955ffc4d1562fc0428312",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "implicit-circle.png",
+    "bytes": 13956,
+    "sha256": "093f72a836da68cf955770ac58d85556b7ec773d3b4f9daa92f4188a5f243d75",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "implicit-elliptic.png",
+    "bytes": 32724,
+    "sha256": "7b9662f5ce27ccf00094d2ce37ae1c7c0231e7ffb8b43da3cdfc93741610373a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "implicit-small-circle.png",
+    "bytes": 4969,
+    "sha256": "a1bf9eaf6edf6817e76e1308cd685f72a555b02ad426f7d0aac3d6cd6bcf209b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "parabola-slider.png",
+    "bytes": 20234,
+    "sha256": "7ff7785b1bc7bfd08c04a4b85a189aba58316bee146af5ae6b15c243eb9d0dc7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slider-moving.apng",
+    "bytes": 512993,
+    "sha256": "b2c6110a363b600b07bb07440cb5de4cb8b3560d58ba6360288fe1033aa5fd4d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

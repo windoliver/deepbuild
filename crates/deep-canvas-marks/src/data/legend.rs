@@ -19,7 +19,7 @@ pub fn ordinal(
     if !ordinal {
         return Ok(Vec::new());
     }
-    let mut drawn: Vec<(String, &Map<String, Value>)> = Vec::new();
+    let mut drawn: Vec<(String, &str, &Map<String, Value>)> = Vec::new();
     for (set_id, set) in items {
         if set.get("kind").and_then(Value::as_str) != Some("marks@1") {
             continue;
@@ -42,8 +42,8 @@ pub fn ordinal(
         };
         for i in 0..n.max(1) {
             if let Some(category) = column.text(i) {
-                if !drawn.iter().any(|(c, _)| *c == category) {
-                    drawn.push((category, p));
+                if !drawn.iter().any(|(c, _, _)| *c == category) {
+                    drawn.push((category, set_id, p));
                 }
             }
             if matches!(column, Column::Const(_)) {
@@ -62,7 +62,7 @@ pub fn ordinal(
     let mut x = 16.0 + pos[0];
     let mut marks = Vec::new();
     for (k, category) in scale.categories.iter().enumerate() {
-        let Some((_, set)) = drawn.iter().find(|(c, _)| c == category) else {
+        let Some((_, set_id, set)) = drawn.iter().find(|(c, _, _)| c == category) else {
             continue;
         };
         let Some(name) = scale.role(None, Some(category)) else {
@@ -78,7 +78,11 @@ pub fn ordinal(
                 .map(|d| d.iter().filter_map(Value::as_f64).collect::<Vec<_>>())
                 .filter(|d| d.iter().sum::<f64>() > 0.0 && d.iter().all(|v| *v >= 0.0));
             let d = match dash {
-                Some(dash) => dashed(&ends, &dash),
+                Some(dash) => dashed(
+                    &ends,
+                    &dash,
+                    &format!("items/{set_id}/params/paint/stroke/dash"),
+                )?,
                 None => format!("M {} {mid} L {} {mid}", ends[0][0], ends[1][0]),
             };
             let width = stroke

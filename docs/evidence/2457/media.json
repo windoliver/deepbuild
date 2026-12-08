@@ -1,0 +1,38 @@
+[
+  {
+    "name": "settle.apng",
+    "bytes": 643738,
+    "sha256": "986cea2f36692505eed91c694396bbca5898ee29b7477bdd03420ea2c9a0e620",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "still-0_00s.png",
+    "bytes": 25380,
+    "sha256": "c719fbb04d091bf00b72722e33d3b3c035bc93990873871911af6a5708b8eda3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "still-0_37s.png",
+    "bytes": 25370,
+    "sha256": "8aa0de9dcfa68153d053f4471e89a96dd374f10980ee4a1d5fdf84fbcf858041",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "still-1_53s.png",
+    "bytes": 26789,
+    "sha256": "3c772058061777a7d449cabfe5b9c665352152e9b5369f8116b5fab7b5791791",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "still-2_97s.png",
+    "bytes": 26542,
+    "sha256": "821a05a6ae564bdcfd0975a0f3682aa9f649b62259a18dd46071f737ced72ea9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "stills.png",
+    "bytes": 64500,
+    "sha256": "46bb9bc2c888cd1e3850d36156690c672e2ec863dec123de68848f1d40157912",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

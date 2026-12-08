@@ -55,11 +55,7 @@ struct Held {
     map: Vec<(u32, Option<crate::pages::Entry>)>,
 }
 
-type PagedAt = (
-    Vec<(u32, u32)>,
-    BTreeSet<u32>,
-    VecDeque<crate::pages::Move>,
-);
+type PagedAt = (Vec<(u32, u32)>, BTreeSet<u32>, VecDeque<crate::pages::Move>);
 
 /// Every item at one match step.
 struct Snap {

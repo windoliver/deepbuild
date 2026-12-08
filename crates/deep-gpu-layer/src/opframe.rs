@@ -10,7 +10,9 @@ use deep_canvas_effects::graph;
 use deep_effects_render::compile::compile_planted;
 use deep_effects_render::docops::{DocOps, Hooks, Untimed};
 use deep_effects_render::runner::{Frame, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
+use deep_gpu::stamps::Stamps;
 use serde_json::{json, Map, Value};
 
 use deep_groups_render::read::{f32_bytes, read_texture};
@@ -403,11 +405,11 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
                 );
             }
         }
-        let view = color.create_view(&Default::default());
+        let view = color.counted_view(&Default::default());
         let mut ops = DocOps::with(&device, &doc, options, check_options, &[], hooks, core);
         ops.hold_images(&device, &images);
         let mut dispatches = Vec::new();
-        let mut gpu_ns: BTreeMap<String, Vec<f64>> = BTreeMap::new();
+        let mut gpu_ns: BTreeMap<String, Vec<Option<f64>>> = BTreeMap::new();
         let tail = d.create_texture(&wgpu::TextureDescriptor {
             label: Some("check_operator tail"),
             size: wgpu::Extent3d {
@@ -422,7 +424,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             view_formats: &[],
         });
-        let tail = tail.create_view(&Default::default());
+        let tail = tail.counted_view(&Default::default());
         let stamps = device.timestamps.query;
         for _ in 0..repeat {
             let (rows, recs, _) = ops.plan(
@@ -441,17 +443,12 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
                 r.record_clears(&mut enc);
             }
             let total: u32 = recs.iter().map(|r| r.queries()).sum();
-            let set = (stamps && total > 0).then(|| {
-                d.create_query_set(&wgpu::QuerySetDescriptor {
-                    label: Some("check_operator stamps"),
-                    ty: wgpu::QueryType::Timestamp,
-                    count: total,
-                })
-            });
+            let set = (stamps && total > 0).then(|| Stamps::new(d, "check_operator stamps", total));
             let mut at = 0u32;
             let mut spans = Vec::new();
             for r in &recs {
-                let used = r.record_passes(&mut enc, &mut Untimed, set.as_ref().map(|s| (s, at)));
+                let used =
+                    r.record_passes(&mut enc, &mut Untimed, set.as_ref().map(|s| (&s.set, at)));
                 spans.push((r.mark, at, used));
                 at += used;
             }
@@ -470,41 +467,16 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
                 ..Default::default()
             }));
             device.queue.submit([enc.finish()]);
-            let _ = deep_gpu::wait::poll(d, "opframe::call");
-            // The stamps are resolved once the frame's work is done, in a submission of their own:
-            // resolved in the frame's own encoder, Metal reads the last pass's end as 0.
-            let resolved = set.as_ref().map(|s| {
-                let bytes = u64::from(total) * 8;
-                let res = d.create_buffer(&wgpu::BufferDescriptor {
-                    label: None,
-                    size: bytes,
-                    usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
-                    mapped_at_creation: false,
-                });
-                let mut enc = d.create_command_encoder(&Default::default());
-                enc.resolve_query_set(s, 0..total, &res, 0);
-                device.queue.submit([enc.finish()]);
-                res
-            });
-            if let Some(res) = &resolved {
-                let words = read_buffer(&device, res, u64::from(total) * 2);
-                let t: Vec<u64> = words
-                    .chunks(8)
-                    .map(|b| u64::from_le_bytes(b.try_into().unwrap_or([0; 8])))
-                    .collect();
+            let wait = "opframe::call";
+            let read = set.and_then(|s| s.spans(d, &device.queue, total / 2, wait));
+            if let Some(t) = &read {
                 let period = f64::from(device.queue.get_timestamp_period());
                 for (mark, from, used) in &spans {
-                    let ns: f64 = (0..*used / 2)
-                        .map(|k| {
-                            let (a, b) =
-                                (t[(from + 2 * k) as usize], t[(from + 2 * k + 1) as usize]);
-                            if a == 0 || b < a {
-                                0.0
-                            } else {
-                                (b - a) as f64 * period
-                            }
-                        })
-                        .sum();
+                    let at = (*from / 2) as usize;
+                    let ns = t[at..at + (*used / 2) as usize]
+                        .iter()
+                        .map(|p| p.map(|[a, b]| (b - a) as f64 * period))
+                        .sum::<Option<f64>>();
                     let item = mark.strip_prefix("op.").unwrap_or(mark).to_string();
                     gpu_ns.entry(item).or_default().push(ns);
                 }
@@ -514,7 +486,7 @@ pub fn call(app: &mut App, out: &str, call: &Value) -> Value {
                     .iter()
                     .any(|(m, _, _)| m.strip_prefix("op.") == Some(&r.item))
                 {
-                    gpu_ns.entry(r.item.clone()).or_default().push(0.0);
+                    gpu_ns.entry(r.item.clone()).or_default().push(Some(0.0));
                 }
             }
             let mut read = Map::new();

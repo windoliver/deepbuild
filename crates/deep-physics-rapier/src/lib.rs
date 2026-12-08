@@ -32,12 +32,12 @@ pub fn leaked_world() -> rapier3d::prelude::PhysicsWorld {
 
 mod articulated;
 mod belt;
-mod cone;
-pub mod breakable;
 pub mod bound;
+pub mod breakable;
 pub mod cast;
 pub mod channels;
 mod character;
+mod cone;
 mod delta;
 mod dim2;
 mod follow;
@@ -47,6 +47,7 @@ mod hits;
 mod inputs;
 mod joints;
 mod kinematic;
+mod lanes;
 mod laws;
 mod motor_caps;
 mod occurrences;
@@ -300,6 +301,10 @@ pub struct Rapier {
     found: occurrences::Before,
     pub rebuild_uses: bool,
     solved: std::time::Duration,
+    lanes: Option<Box<lanes::Lanes>>,
+    pub threads: usize,
+    pub finish_order: bool,
+    carry: (Vec<u128>, Vec<u128>),
 }
 
 /// #189's test builds of the physics implementation: a document's every world built as if it
@@ -455,6 +460,9 @@ impl Rapier {
     /// Moves body `id`'s canonical field `field` (an index of `FIELDS`) by `ulps` f32 values: the
     /// one-field shift a golden's locator is proved on (Checkpoint ring). False for no such body.
     pub fn shift(&mut self, id: &str, field: usize, ulps: i64) -> bool {
+        if let Some(l) = &mut self.lanes {
+            return l.shift(id, field, ulps);
+        }
         let Some((_, h)) = self.bodies.iter().find(|(b, _)| b == id) else {
             return false;
         };
@@ -488,24 +496,24 @@ impl Rapier {
     /// sub-shapes tested against the other shape (one manifold each), one for a convex pair or a
     /// sensor's overlap test; sorted by count, most first, then by the pair.
     pub fn narrow_phase_tests(&self) -> Vec<(ShapeRef, ShapeRef, usize)> {
-        let mut out: Vec<(ShapeRef, ShapeRef, usize)> = self
-            .world
-            .narrow_phase
-            .contact_pairs()
-            .filter_map(|p| {
-                let (a, b) = self.pair(p.collider1, p.collider2)?;
-                Some((a, b, p.manifolds().len().max(1)))
-            })
-            .chain(
-                self.world
+        let mut out: Vec<(ShapeRef, ShapeRef, usize)> = Vec::new();
+        for r in self.parts() {
+            out.extend(
+                r.world
                     .narrow_phase
-                    .intersection_pairs()
-                    .filter_map(|(c1, c2, _)| {
-                        let (a, b) = self.pair(c1, c2)?;
-                        Some((a, b, 1))
-                    }),
-            )
-            .collect();
+                    .contact_pairs()
+                    .filter_map(|p| {
+                        let (a, b) = r.pair(p.collider1, p.collider2)?;
+                        Some((a, b, p.manifolds().len().max(1)))
+                    })
+                    .chain(r.world.narrow_phase.intersection_pairs().filter_map(
+                        |(c1, c2, _)| {
+                            let (a, b) = r.pair(c1, c2)?;
+                            Some((a, b, 1))
+                        },
+                    )),
+            );
+        }
         out.sort_by(|x, y| y.2.cmp(&x.2).then_with(|| (&x.0, &x.1).cmp(&(&y.0, &y.1))));
         out
     }
@@ -781,7 +789,8 @@ impl Rapier {
 
     fn seeded_state_bytes(&self) -> Vec<u8> {
         let bytes = bincode::serialize(&self.world).expect("a Rapier world serializes");
-        let mut seeded: PhysicsWorld = bincode::deserialize(&bytes).expect("a Rapier world deserializes");
+        let mut seeded: PhysicsWorld =
+            bincode::deserialize(&bytes).expect("a Rapier world deserializes");
         if seeded.impulse_joints.is_empty() {
             seeded.detect_collisions(&(), &());
         } else {
@@ -817,7 +826,29 @@ impl Rapier {
     }
 
     pub fn solved(&self) -> std::time::Duration {
-        self.flat.as_ref().map_or(self.solved, |f| f.solved)
+        match (&self.flat, &self.lanes) {
+            (Some(f), _) => f.solved,
+            (None, Some(l)) => l.solved(),
+            (None, None) => self.solved,
+        }
+    }
+
+    pub(crate) fn parts(&self) -> Vec<&Rapier> {
+        match &self.lanes {
+            Some(l) => l.lanes.iter().collect(),
+            None => vec![self],
+        }
+    }
+
+    pub fn islands(&self) -> Vec<String> {
+        match &self.lanes {
+            Some(l) => l.islands.clone(),
+            None => lanes::stepped(self),
+        }
+    }
+
+    pub fn threads_used(&self) -> u32 {
+        self.lanes.as_ref().map_or(1, |l| l.used.count_ones().max(1))
     }
 
     fn handle_of(&self, id: &str) -> Option<RigidBodyHandle> {
@@ -827,6 +858,9 @@ impl Rapier {
 
     /// #523: body `id`'s mass as its shapes give it, density × volume, kg.
     pub fn shapes_mass(&self, id: &str) -> Option<f64> {
+        if let Some(lane) = self.lanes.as_ref().and_then(|l| l.lane_of(id)) {
+            return lane.shapes_mass(id);
+        }
         let rb = &self.world.bodies[self.handle_of(id)?];
         let m: f32 = rb
             .colliders()
@@ -840,6 +874,9 @@ impl Rapier {
 
     /// #2240: where body `id`'s weight acts, in the world, m: what its `pose` never reads.
     pub(crate) fn centre_of_mass(&self, id: &str) -> Option<[f64; 3]> {
+        if let Some(lane) = self.lanes.as_ref().and_then(|l| l.lane_of(id)) {
+            return lane.centre_of_mass(id);
+        }
         Some(back(
             self.world.bodies[self.handle_of(id)?].center_of_mass(),
         ))
@@ -898,6 +935,7 @@ impl Backend for Rapier {
     fn build(&mut self, w: &World) -> Result<(), Vec<Refusal>> {
         tally("build");
         self.flat = None;
+        self.lanes = None;
         if w.dimensions == 2 && self.twin != Twin::FlatOnRapier3d {
             let mut flat = dim2::World2::build(w, self.twin != Twin::ShapelessMassIgnored)?;
             flat.twin = self.twin;
@@ -1110,7 +1148,14 @@ impl Backend for Rapier {
         self.walked.clear();
         self.characters_build(w);
         self.soft.build(w, &mut self.world, &handles, self.twin);
-        self.breaks.build(w, &mut self.world, &mut self.bodies, &mut self.uses, sleep, &mut out);
+        self.breaks.build(
+            w,
+            &mut self.world,
+            &mut self.bodies,
+            &mut self.uses,
+            sleep,
+            &mut out,
+        );
         self.particle_capacity = w.capacity.get("particles").copied().unwrap_or(u64::MAX);
         self.checkpoint_every = w.checkpoint_every;
         self.forces = w.forces.clone().into_iter().collect();
@@ -1123,11 +1168,11 @@ impl Backend for Rapier {
         if !self.breaks.all.is_empty() {
             self.breaks.keep_built(self.seeded_state_bytes());
         }
-        if out.is_empty() {
-            Ok(())
-        } else {
-            Err(out)
+        if !out.is_empty() {
+            return Err(out);
         }
+        self.lanes = lanes::Lanes::of(self, w)?.map(Box::new);
+        Ok(())
     }
 
     fn step(&mut self, inputs: &[Input], targets: &Targets) -> Result<(), Box<Refusal>> {
@@ -1135,6 +1180,10 @@ impl Backend for Rapier {
         if let Some(f) = &mut self.flat {
             f.step();
             return Ok(());
+        }
+        if let Some(l) = &mut self.lanes {
+            (l.threads, l.finish_order) = (self.threads, self.finish_order);
+            return l.step(inputs, targets);
         }
         #[cfg(feature = "test-f32-sin-by-method")]
         std::hint::black_box(planted::sin_by_method(self.world.integration_parameters.dt));
@@ -1214,7 +1263,9 @@ impl Backend for Rapier {
         let broken = self.breaks();
         self.last.extend(broken);
         let plant = self.breaks_plant();
-        let rows = self.breaks.after(&mut self.world, self.step, &mut self.uses, plant);
+        let rows = self
+            .breaks
+            .after(&mut self.world, self.step, &mut self.uses, plant);
         self.last.extend(rows);
         let crossed = self.crossings(&watched);
         self.last.extend(crossed);
@@ -1242,9 +1293,10 @@ impl Backend for Rapier {
 
     fn occurrences(&self) -> Vec<Raw> {
         tally("occurrences");
-        match &self.flat {
-            Some(f) => f.last.clone(),
-            None => self.last.clone(),
+        match (&self.flat, &self.lanes) {
+            (Some(f), _) => f.last.clone(),
+            (None, Some(l)) => l.occurrences(),
+            (None, None) => self.last.clone(),
         }
     }
 
@@ -1252,6 +1304,9 @@ impl Backend for Rapier {
         tally("read");
         if let Some(f) = &self.flat {
             return f.read();
+        }
+        if let Some(l) = &self.lanes {
+            return l.read();
         }
         let bodies = self
             .bodies
@@ -1291,6 +1346,9 @@ impl Backend for Rapier {
         if let Some(f) = &self.flat {
             return f.canonical();
         }
+        if let Some(l) = &self.lanes {
+            return l.canonical();
+        }
         self.bodies
             .iter()
             .map(|(id, h)| {
@@ -1315,6 +1373,9 @@ impl Backend for Rapier {
         if let Some(f) = &self.flat {
             return f.held();
         }
+        if let Some(l) = &self.lanes {
+            return l.held();
+        }
         let (rigid_bodies, joints) = self.rigid_held();
         Held {
             rigid_bodies,
@@ -1324,9 +1385,10 @@ impl Backend for Rapier {
     }
 
     fn joints(&self) -> Vec<JointState> {
-        match self.flat {
-            Some(_) => Vec::new(),
-            None => self.joint_states(),
+        match (&self.flat, &self.lanes) {
+            (Some(_), _) => Vec::new(),
+            (None, Some(l)) => l.joints(),
+            (None, None) => self.joint_states(),
         }
     }
 
@@ -1335,12 +1397,16 @@ impl Backend for Rapier {
         if let Some(f) = &self.flat {
             return f.checkpoint();
         }
+        let (step, state) = match &self.lanes {
+            Some(l) => (l.read().step, l.state()),
+            None => (self.step, self.breaks.thin(self.state_bytes())),
+        };
         Checkpoint {
             backend: RAPIER3D.backend.into(),
             version: RAPIER3D.version.into(),
             features: RAPIER3D.features.iter().map(|f| f.to_string()).collect(),
-            step: self.step,
-            state: self.breaks.thin(self.state_bytes()),
+            step,
+            state,
         }
     }
 
@@ -1361,6 +1427,11 @@ impl Backend for Rapier {
                     cp.backend, cp.version, pin.backend, pin.version
                 ),
             )));
+        }
+        if let Some(mut l) = self.lanes.take() {
+            let restored = l.restore(self, cp);
+            self.lanes = Some(l);
+            return restored;
         }
         let whole = self.breaks.whole(&cp.state).unwrap_or_default();
         let mut rest = &whole[..];
@@ -1407,7 +1478,10 @@ impl Backend for Rapier {
         } else {
             groups
         };
-        self.hits(q, groups)
+        match &self.lanes {
+            Some(l) => l.query(q, groups),
+            None => self.hits(q, groups),
+        }
     }
 
     fn characters(&self) -> Vec<deep_canvas_physics::backend::CharacterState> {
@@ -1469,6 +1543,9 @@ impl Backend for Rapier {
     /// Each collider's own ray cast at its placed pose, so a world never stepped answers too.
     fn ray(&self, from: [f64; 3], dir: [f64; 3], max: f64) -> Option<f64> {
         tally("ray");
+        if let Some(l) = &self.lanes {
+            return l.ray(from, dir, max);
+        }
         let ray = Ray::new(v3(from), v3(dir));
         self.world
             .colliders

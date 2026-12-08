@@ -67,6 +67,7 @@ pub const NEEDS: &[&str] = &[
     crate::record::CALLS[2],
     crate::record::CALLS[3],
     "notifications.report",
+    "app.focus",
     "views.shown",
     "views.hidden",
     "row.read",
@@ -163,13 +164,18 @@ impl From<io::Error> for HubError {
     }
 }
 
-/// What a refusal says, in the hub's own words where it gave some.
+/// What a failed call says in plain words, a refusal in the hub's own words where it gave some.
 pub fn why(error: &HubError) -> String {
+    if crate::plain::planted("hub-error-debug-form") {
+        return format!("{error:?}");
+    }
     match error {
         HubError::Refused(refusal) => refusal["message"]
             .as_str()
-            .map_or_else(|| refusal.to_string(), str::to_owned),
-        other => format!("{other:?}"),
+            .map_or_else(|| copy::text("plain.hub_refused").to_owned(), str::to_owned),
+        HubError::Older(screen) => screen.clone(),
+        HubError::Io(_) => copy::text("plain.hub_unreachable").to_owned(),
+        HubError::Protocol(_) => copy::text("plain.hub_unreadable").to_owned(),
     }
 }
 
@@ -344,7 +350,21 @@ impl HubClient {
 
 #[cfg(test)]
 mod tests {
-    use super::{root, token};
+    use super::{root, token, why, HubError};
+
+    #[test]
+    fn a_failed_hub_call_reads_as_plain_words_never_its_debug_form() {
+        let broken = HubError::Io(std::io::Error::from_raw_os_error(32));
+        let bare = HubError::Refused(serde_json::json!({ "code": "E_ASK_CLOSED" }));
+        let unreadable = HubError::Protocol("expected value at line 1 column 1".into());
+        for error in [broken, bare, unreadable] {
+            let said = why(&error);
+            for token in ["Io(", "Os {", "Err(", "{\"", "E_ASK_CLOSED", "column"] {
+                assert!(!said.contains(token), "{said}");
+            }
+            assert!(said.contains(". "), "{said}");
+        }
+    }
 
     #[test]
     fn the_token_beside_the_socket_else_the_installed_roots() {

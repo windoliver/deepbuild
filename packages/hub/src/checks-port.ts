@@ -67,6 +67,7 @@ export interface KindsOptions {
   extensions(): ExtensionHost | undefined;
   /** The evidence store's root, whose catalogs a catalog kind's spec carries (#194). */
   evidence?: string;
+  jobs?(): { list(): Record<string, unknown>; run(args: Record<string, unknown>, caller?: string): Promise<Record<string, unknown>> } | undefined;
 }
 export interface CheckKinds {
   list(): { kind: string; routes: string[] }[];

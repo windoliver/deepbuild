@@ -36,6 +36,14 @@ blake3 = { version = "1.5.5", default-features = false, features = ["std"] }
 name = "acceptance_3171_load"
 path = "../../tests/acceptance/3171/load.rs"
 
+[[test]]
+name = "acceptance_4632"
+path = "../../tests/acceptance/4632/waits.rs"
+
+[[test]]
+name = "acceptance_4632_planted"
+path = "../../tests/acceptance/4632/waits_planted.rs"
+
 [target.'cfg(target_os = "linux")'.dependencies]
 # Issue #70: Vulkan is the GPU layer's backend on Linux (design: the GPU layer).
 wgpu = { version = "30", default-features = false, features = ["std", "wgsl", "noop", "parking_lot", "vulkan"] }

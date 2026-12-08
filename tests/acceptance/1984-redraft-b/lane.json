@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream and the private runner on this Mac; the file starts a real hub that installs asset-tools and the private runner's plug-in, and starts the private runner on 127.0.0.1, whose tool runs the FBX writer's own SDK", "timed": [], "slow": ["ac1-fbx-convert.test.ts"] }

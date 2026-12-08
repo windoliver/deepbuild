@@ -1,0 +1,20 @@
+[
+  {
+    "name": "find-dark-1512x982.png",
+    "bytes": 753630,
+    "sha256": "a46186ecf329abb5aeac81c15340e80c4788aeee25584b4cfaf7e0904ca46f2e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "find-light-1512x982.png",
+    "bytes": 729783,
+    "sha256": "1cae838f5f6702d7b09cd6a10f5bc684f7618f63b8410641e4f4cec3ff50bbba",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "real-window-third-1200x800.png",
+    "bytes": 364495,
+    "sha256": "0b0376f2c947818e3574ca69c7ed6a0862e66be455b5e861612fce2581ed1b3d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

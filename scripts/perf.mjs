@@ -339,9 +339,9 @@ try {
       verdicts.push(['BLOCKED', `${budget.id}: ${error.message}`, 'Build the measured command; the check lanes build it.']);
       continue;
     }
-    const { now, then, machine, limits, instructions, work, lowering, outcome, regression } = judged;
+    const { now, then, machine, limits, instructions, region, work, lowering, outcome, regression } = judged;
     if (regression) verdicts.push(['FAIL', regression, regressed]);
-    console.log(JSON.stringify({ task: budget.id, baseCommit, ...outcome, current: now, base: then, counter, fingerprint: machine, limits, ...instructions && { instructions } }));
+    console.log(JSON.stringify({ task: budget.id, baseCommit, ...outcome, current: now, base: then, counter, fingerprint: machine, limits, ...instructions && { instructions }, ...region && { region } }));
     if (work?.status === 'INCONCLUSIVE') verdicts.push(['INCONCLUSIVE', `${budget.id}: work: ${work.reason}`, `Have ${budget.id}'s run do the merge base's work and report it, or have the maintainer approve the change that means to do other work.`]);
     if (lowering) verdicts.push(['BLOCKED', lowering.reason, `Restore ${budget.id}'s ceiling; a later change lowers it once the merge base's runs report this work too.`]);
     // #854: a task with targets is held to them by its bench's judge, on one more run's report; the judge refuses a
@@ -356,6 +356,10 @@ try {
       : instructions.change === null ? (process.platform === 'linux' ? "Make sure cc can build scripts/count-linux.c, the runner that counts instructions retired through the kernel's counter."
         : 'Run perf on macOS, whose /usr/bin/time -l reports instructions retired.')
       : `Rerun perf with both sides at the same QoS on a machine whose load is under its cores, or have ${budget.id} count work that doesn't wait by spinning or on a lock: that waiting counts, so it moves with the schedule.`]);
+    if (region?.status === 'FAIL') verdicts.push(['FAIL', `${budget.id}: region ${budget.region}: ${region.reason}`, `Bring the instructions ${budget.id}'s region ${budget.region} retires on its thread back within 0.5% of the merge base's.`]);
+    if (region?.status === 'INCONCLUSIVE') verdicts.push(['INCONCLUSIVE', `${budget.id}: region ${budget.region}: ${region.reason}`, region.change === null
+      ? `Have ${budget.id}'s bench report its region's thread count on every run: run it on macOS, with cc and Node's headers to build benchmarks/thread-reader.c.`
+      : `Keep ${budget.id}'s region's work on the thread that counts it, or count the region on the thread that now does it.`]);
     for (const [metric, { status, reason }] of Object.entries(limits)) {
       if (status === 'PASS') continue;
       const fix = status === 'BLOCKED' ? 'Repair the measured command so each run reports this metric.'

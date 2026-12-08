@@ -23,6 +23,7 @@ pub(crate) struct Before {
     touching: Vec<u128>,
     sensing: Vec<u128>,
     bodies: Vec<Option<Found>>,
+    carried: (Vec<u128>, Vec<u128>),
 }
 
 impl Before {
@@ -40,6 +41,10 @@ fn packed(((a, b), (c, d)): &Pair) -> u128 {
 fn unpacked(k: u128) -> Pair {
     let part = |shift: u32| (k >> shift) as u32;
     ((part(96), part(64)), (part(32), part(0)))
+}
+
+fn unordered(p: Pair) -> u128 {
+    packed(&(p.0.min(p.1), p.0.max(p.1)))
 }
 
 fn sorted(pairs: &mut Vec<u128>) {
@@ -105,6 +110,25 @@ impl Rapier {
         out
     }
 
+    pub(crate) fn sensing_pairs(&self) -> Vec<(ColliderHandle, ColliderHandle)> {
+        let handle = |k: Key| ColliderHandle::from_raw_parts(k.0, k.1);
+        let pairs = self.sensing().into_iter();
+        pairs.map(|(a, b)| (handle(a), handle(b))).collect()
+    }
+
+    pub(crate) fn carry_pairs(
+        &mut self,
+        touching: &[(ColliderHandle, ColliderHandle)],
+        sensing: &[(ColliderHandle, ColliderHandle)],
+    ) {
+        let keys = |pairs: &[(ColliderHandle, ColliderHandle)], into: &mut Vec<u128>| {
+            into.extend(pairs.iter().map(|(a, b)| unordered((a.into_raw_parts(), b.into_raw_parts()))));
+            sorted(into);
+        };
+        keys(touching, &mut self.carry.0);
+        keys(sensing, &mut self.carry.1);
+    }
+
     fn asleep(&self, c1: &Collider, c2: &Collider) -> bool {
         [c1, c2].iter().any(|c| {
             c.parent()
@@ -115,6 +139,7 @@ impl Rapier {
     /// The world as the next step finds it.
     pub(crate) fn before(&mut self) -> Before {
         let mut out = std::mem::take(&mut self.found);
+        out.carried = std::mem::take(&mut self.carry);
         out.touching.clear();
         let touching = self
             .world
@@ -243,13 +268,15 @@ impl Rapier {
         }
         let mut out = Vec::new();
         let mut stayed = vec![false; before.touching.len()];
+        let mut held = vec![false; before.carried.0.len()];
         for pair in self.touching() {
-            match before
-                .touching
-                .binary_search(&packed(&self.key(pair.collider1, pair.collider2)))
-            {
+            let key = self.key(pair.collider1, pair.collider2);
+            match before.touching.binary_search(&packed(&key)) {
                 Ok(i) => stayed[i] = true,
-                Err(_) => self.began(before, pair, &mut out),
+                Err(_) => match before.carried.0.binary_search(&unordered(key)) {
+                    Ok(i) => held[i] = true,
+                    Err(_) => self.began(before, pair, &mut out),
+                },
             }
         }
         let gone = |was: &[u128], stayed: Vec<bool>| -> Vec<Pair> {
@@ -257,15 +284,21 @@ impl Rapier {
             kept.map(|(p, _)| unpacked(*p)).collect()
         };
         let mut ended = gone(&before.touching, stayed);
+        ended.extend(gone(&before.carried.0, held));
         let mut stayed = vec![false; before.sensing.len()];
+        let mut held = vec![false; before.carried.1.len()];
         let mut entered = Vec::new();
         for p in self.sensing() {
             match before.sensing.binary_search(&packed(&p)) {
                 Ok(i) => stayed[i] = true,
-                Err(_) => entered.push(p),
+                Err(_) => match before.carried.1.binary_search(&unordered(p)) {
+                    Ok(i) => held[i] = true,
+                    Err(_) => entered.push(p),
+                },
             }
         }
         let mut left = gone(&before.sensing, stayed);
+        left.extend(gone(&before.carried.1, held));
         if self.reverse_pairs {
             ended.reverse();
             left.reverse();
