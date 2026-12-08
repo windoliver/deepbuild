@@ -1,1 +1,1 @@
-{"ok":true,"kind":"physics.determinism","verdict":"BLOCKED","failures":[],"what":"compare cross_machine needs runs on other machines, which this check doesn't make"}
+{"ok":true,"kind":"physics.determinism","verdict":"FAIL","failures":[{"run":"threads","shape":"block","threads":[1,8],"what":"shape block's decomposition differs at 1 and at 8 worker threads"}]}

@@ -251,12 +251,6 @@ impl Run {
             .and_then(Value::as_str)
             .unwrap_or("same_machine");
         let reply = |verdict: &str, failures: Vec<Value>| json!({"ok": true, "kind": "physics.determinism", "verdict": verdict, "failures": failures});
-        if compare != "same_machine" {
-            return Some(
-                json!({"ok": true, "kind": "physics.determinism", "verdict": "BLOCKED", "failures": [],
-                               "what": format!("compare {compare} needs runs on other machines, which this check doesn't make")}),
-            );
-        }
         let ran = (|| {
             let (w, mut b) = self.build(world)?;
             let track = self.track(&w, call)?;
@@ -312,8 +306,12 @@ impl Run {
             Ok(failures)
         })();
         Some(match ran {
-            Ok(f) if f.is_empty() => reply("PASS", f),
-            Ok(f) => reply("FAIL", f),
+            Ok(f) if !f.is_empty() => reply("FAIL", f),
+            Ok(f) if compare == "same_machine" => reply("PASS", f),
+            Ok(_) => {
+                json!({"ok": true, "kind": "physics.determinism", "verdict": "BLOCKED", "failures": [],
+                            "what": format!("compare {compare} needs runs on other machines, which this check doesn't make")})
+            }
             Err(e) => e,
         })
     }
