@@ -883,17 +883,21 @@ fn passed(_: u32, _: u32, _: u32, _: [f64; 3]) -> bool {
 
 #[cfg(not(any(nav_follow_never_reports, nav_follow_to_next_waypoint)))]
 #[inline(always)]
-fn off_route(route: u32, at: u32, count: u32, p: [f64; 3], radius: f64) -> bool {
-    nearest_on(route, if at > 0 { at - 1 } else { 0 }, count, p).2 > 2.0 * radius
+fn off_route(route: u32, at: u32, count: u32, p: [f64; 3], radius: f64, arrival: f64) -> bool {
+    let mut from = if at > 0 { at - 1 } else { 0 };
+    while from > 0 && distance(p, load3(route + 24 * from)) <= arrival {
+        from -= 1;
+    }
+    nearest_on(route, from, count, p).2 > 2.0 * radius
 }
 #[cfg(nav_follow_never_reports)]
 #[inline(always)]
-fn off_route(_: u32, _: u32, _: u32, _: [f64; 3], _: f64) -> bool {
+fn off_route(_: u32, _: u32, _: u32, _: [f64; 3], _: f64, _: f64) -> bool {
     false
 }
 #[cfg(nav_follow_to_next_waypoint)]
 #[inline(always)]
-fn off_route(route: u32, at: u32, _: u32, p: [f64; 3], radius: f64) -> bool {
+fn off_route(route: u32, at: u32, _: u32, p: [f64; 3], radius: f64, _: f64) -> bool {
     distance(p, load3(route + 24 * at)) > 2.0 * radius
 }
 
@@ -947,7 +951,7 @@ pub unsafe extern "C" fn follow(route: u32, count: u32, unit: u32, out: u32) -> 
     };
     store3(out, v);
     si(out + 24, at as i32);
-    si(out + 28, off_route(route, at, count, p, radius) as i32);
+    si(out + 28, off_route(route, at, count, p, radius, arrival) as i32);
     at as i32
 }
 

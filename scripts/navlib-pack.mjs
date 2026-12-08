@@ -249,7 +249,7 @@ const funnelFixture = fixture('funnel', {
 const STRAIGHT = [[0, 0, 0], [10, 0, 0]];
 const CORNER = [[0, 0, 0], [5, 0, 0], [5, 0, 5]];
 const probe = (route, at, next = 1) => ({ route, at, speed: 4, arrival: 1, radius: 0.4, next });
-const probes = [probe(STRAIGHT, [9.5, 0, 0]), probe(STRAIGHT, [5, 0, 1.0]), probe(STRAIGHT, [5, 0, 0.5]), probe(CORNER, [5, 0, 2])];
+const probes = [probe(STRAIGHT, [9.5, 0, 0]), probe(STRAIGHT, [5, 0, 1.0]), probe(STRAIGHT, [5, 0, 0.5]), probe(CORNER, [5, 0, 2]), probe(CORNER, [4.1, 0, 0], 2)];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 function nearestOn(route, from, p) {
   let best = { j: from, t: 0, d: Infinity };
@@ -269,10 +269,12 @@ function followRule(u) {
   while (at < last && (dist(u.at, u.route[at]) <= u.arrival || passed())) at++;
   const w = u.route[at], d = dist(u.at, w);
   const k = u.speed * (at === last && d < u.arrival ? d / u.arrival : 1) / d;
-  return { vel: w.map((v, c) => (v - u.at[c]) * k), next: at, off: nearestOn(u.route, at - 1, u.at).d > 2 * u.radius ? 1 : 0 };
+  let from = at - 1;
+  while (from > 0 && dist(u.at, u.route[from]) <= u.arrival) from--;
+  return { vel: w.map((v, c) => (v - u.at[c]) * k), next: at, off: nearestOn(u.route, from, u.at).d > 2 * u.radius ? 1 : 0 };
 }
 const ruled = probes.map(followRule);
-must(ruled[0].vel[0] === 2 && ruled[1].off === 1 && ruled[2].off === 0 && ruled[3].next === 2 && ruled[3].vel[2] > 0, 'the probes read as the rule says');
+must(ruled[0].vel[0] === 2 && ruled[1].off === 1 && ruled[2].off === 0 && ruled[3].next === 2 && ruled[3].vel[2] > 0 && ruled[4].next === 2 && ruled[4].off === 0, 'the probes read as the rule says');
 const ROUTE_DATA = DATA_AT, UNITS_DATA = DATA_AT + 4096;
 const routes = [STRAIGHT, CORNER];
 const routeAt = (r) => ROUTE_DATA + 24 * routes.slice(0, routes.indexOf(r)).reduce((s, x) => s + x.length, 0);
@@ -292,7 +294,7 @@ const followProgram = program('follow', `${head(`lib:${INTERFACE}`, ['follow'])}
 const followFixture = fixture('follow', {
   item: item(followProgram, followWrites, mazeGraph.sha), track: [], steps: 1,
   expect: { arrays: { 0: { next: ruled.map((r) => r.next), off: ruled.map((r) => r.off), vel: ruled.flatMap((r) => r.vel) } }, tolerance: { abs: 1e-9, rel: 0 } },
-  answer: 'Four units at 4 m/s, arrival 1 m, radius 0.4 m: on the straight route (0, 0, 0) to (10, 0, 0), one at (9.5, 0, 0) slows to 2 m/s, one 1.0 m to the side reads off_route and one 0.5 m to the side doesn\'t (the route left to walk, not the next waypoint 5 m on); on the route (0, 0, 0), (5, 0, 0), (5, 0, 5), one at (5, 0, 2) heading for the corner moves on to (5, 0, 5), since the route left to walk lies past the corner, and heads +z.',
+  answer: 'Five units at 4 m/s, arrival 1 m, radius 0.4 m: on the straight route (0, 0, 0) to (10, 0, 0), one at (9.5, 0, 0) slows to 2 m/s, one 1.0 m to the side reads off_route and one 0.5 m to the side doesn\'t (the route left to walk, not the next waypoint 5 m on); on the route (0, 0, 0), (5, 0, 0), (5, 0, 5), one at (5, 0, 2) heading for the corner moves on to (5, 0, 5), since the route left to walk lies past the corner, and heads +z; and one at (4.1, 0, 0) already heading for (5, 0, 5) is still rounding the corner 0.9 m off, inside arrival, so the leg into the corner is route left to walk and it doesn\'t read off_route.',
 });
 
 const STRIP = { cell: 0.2, wide: 6, long: 50, row: 30 };
