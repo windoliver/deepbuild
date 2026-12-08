@@ -63,7 +63,7 @@ impl Player {
         })
     }
 
-    fn bound_of(&self, s: &Strip, seen: &mut Vec<((*const Source, [i64; 4]), f64)>) -> f64 {
+    fn bound_of(&self, s: &Strip, seen: &mut Vec<((usize, [i64; 4]), f64)>) -> f64 {
         let mix = &self.mix;
         let src = &s.source;
         let step = mix.step();
@@ -91,7 +91,10 @@ impl Player {
         };
         let count = lasts.min((s.span + step - 1).div_euclid(step)).max(0);
         let key = (
-            Arc::as_ptr(src),
+            mix.strips
+                .iter()
+                .position(|o| Arc::ptr_eq(&o.source, src))
+                .unwrap_or_default(),
             [
                 first,
                 count,
