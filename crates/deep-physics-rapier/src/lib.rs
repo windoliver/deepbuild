@@ -359,16 +359,6 @@ fn pose(p: &DocPose) -> Pose {
     Pose::from_parts(v3(p.pos), rotation(&p.rot))
 }
 
-fn combine(r: Rule) -> CoefficientCombineRule {
-    match r {
-        Rule::Geometric => CoefficientCombineRule::GeometricMean,
-        Rule::Average => CoefficientCombineRule::Average,
-        Rule::Min => CoefficientCombineRule::Min,
-        Rule::Max => CoefficientCombineRule::Max,
-        Rule::Multiply => CoefficientCombineRule::Multiply,
-    }
-}
-
 fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Refusal {
     Refusal {
         code,
@@ -528,11 +518,11 @@ impl Rapier {
                     m.restitution as f32
                 },
             )
-            .friction_combine_rule(combine(match self.twin {
+            .friction_combine_rule(soft::combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
                 _ => w.friction_rule,
             }))
-            .restitution_combine_rule(combine(match self.twin {
+            .restitution_combine_rule(soft::combine(match self.twin {
                 Twin::RestitutionMin => Rule::Min,
                 _ => w.restitution_rule,
             }))
