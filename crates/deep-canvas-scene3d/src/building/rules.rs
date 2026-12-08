@@ -12,7 +12,7 @@ use super::{items, kind_of, num, plan_of, v2, Plan, RISER_MAX};
 use crate::geom::V2;
 
 /// An opening clears each end of its wall, and each junction on it, by this, m.
-pub const CLEAR: f64 = 0.05;
+const CLEAR: f64 = 0.05;
 /// Two wall centrelines meet within this, m.
 const MEETS: f64 = 1e-4;
 /// A length is held to a bound within this, m.
@@ -87,7 +87,7 @@ pub fn runs(doc: &Value, planted: Option<&str>) -> Vec<Run> {
 }
 
 /// How many risers a stair of `rise` builds, as `planted` makes it.
-pub fn risers(rise: f64, planted: Option<&str>) -> usize {
+pub(super) fn risers(rise: f64, planted: Option<&str>) -> usize {
     let n = rise / RISER_MAX - 1e-9;
     let n = if planted == Some(PLANTED[1]) {
         n.floor()
@@ -186,9 +186,17 @@ fn room(len: f64, width: f64, junctions: &[[f64; 2]], at: f64) -> Option<[f64; 2
         let (lo, hi) = (j0 - CLEAR - half, j1 + CLEAR + half);
         free = (free.into_iter())
             .flat_map(|[s, e]| [[s, e.min(lo)], [s.max(hi), e]])
-            .filter(|[s, e]| e - s >= -SLACK)
             .collect();
     }
+    // Written to the cm, rounded inward, so a centre set at either bound clears everything.
+    let free = (free.into_iter())
+        .map(|[s, e]| {
+            [
+                (s * 100.0 - 1e-6).ceil() / 100.0,
+                (e * 100.0 + 1e-6).floor() / 100.0,
+            ]
+        })
+        .filter(|[s, e]| e >= s);
     let off = |[s, e]: &[f64; 2]| (s - at).max(at - e).max(0.0);
     free.into_iter().min_by(|a, b| off(a).total_cmp(&off(b)))
 }
@@ -197,7 +205,8 @@ fn room(len: f64, width: f64, junctions: &[[f64; 2]], at: f64) -> Option<[f64; 2
 /// it by 0.05 m. Each refusal carries the range of `at_along` that clears them all.
 fn opening(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Issue> {
     let p = item.get("params").cloned().unwrap_or(Value::Null);
-    let Some(wall_id) = p.get("wall").and_then(Value::as_str) else {
+    let wall_id = p.get("wall").or_else(|| item.get("parent"));
+    let Some(wall_id) = wall_id.and_then(Value::as_str) else {
         return Vec::new();
     };
     let Some(wall) = doc.pointer(&format!("/items/{wall_id}")) else {
@@ -329,4 +338,16 @@ fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
         from[0], from[1]
     );
     vec![refused("zone.open", id, "outline", actual, &what)]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::room;
+
+    #[test]
+    fn the_fix_range_is_rounded_inward_and_empty_when_nothing_clears() {
+        assert_eq!(room(5.4, 1.0, &[[3.54, 3.66]], 4.0), Some([4.21, 4.85]));
+        assert_eq!(room(5.4, 1.0, &[[3.525, 3.675]], 4.0), Some([4.23, 4.85]));
+        assert_eq!(room(0.9, 0.9, &[], 0.45), None);
+    }
 }
