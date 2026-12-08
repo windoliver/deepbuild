@@ -800,6 +800,7 @@ byHand.push('tests/acceptance/2896/refusals.test.ts');
 redrafted['tests/acceptance/4446/refusals.test.ts'] = 'tests/acceptance/4446-redraft-next/';
 redrafted['tests/acceptance/4398/alias.rs'] = 'tests/acceptance/4398-redraft-amended/';
 redrafted['tests/acceptance/4240/inertia.rs'] = 'tests/acceptance/4240-redraft-fields/';
+for (const draft of ['2139', '2139-redraft-a', '2139-redraft-b']) redrafted[`tests/acceptance/${draft}/seek.rs`] = 'tests/acceptance/2139-redraft-c/';
 redrafted['tests/acceptance/4393/ac2-bytecode.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
 redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
@@ -1356,3 +1357,12 @@ redrafted['tests/acceptance/1992-redraft-ac5/castle-guard.test.ts'] = 'tests/acc
 byHand.push('tests/acceptance/1992/castle-guard.test.ts', 'tests/acceptance/1992-redraft-ac5/castle-guard.test.ts');
 redrafted['tests/acceptance/399/kit.test.ts'] = 'tests/acceptance/399-redraft-5089/';
 byHand.push('tests/acceptance/399/kit.test.ts');
+
+redrafted['tests/acceptance/417/fonts.test.ts'] = 'tests/acceptance/417-redraft-4841/';
+redrafted['tests/acceptance/417/fallback.test.ts'] = 'tests/acceptance/417-redraft-4841/';
+redrafted['tests/acceptance/297-oracle/graphemes.test.ts'] = 'tests/acceptance/297-oracle-redraft-4841/';
+redrafted['tests/acceptance/297-oracle/normalization.test.ts'] = 'tests/acceptance/297-oracle-redraft-4841/';
+redrafted['tests/acceptance/4394/size.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+redrafted['tests/acceptance/4394/refusal.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+redrafted['tests/acceptance/4394/mapping.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
+byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-4841/')));

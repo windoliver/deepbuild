@@ -1,0 +1,8 @@
+{
+  "packages/hub/src/socket-adapters.ts": [
+    {
+      "find": ["  const facts = factsOf(agent);"],
+      "wrong": ["  const facts = factsOf(agent === 'codex' || agent === 'claude-code' ? agent : 'claude-code');"]
+    }
+  ]
+}

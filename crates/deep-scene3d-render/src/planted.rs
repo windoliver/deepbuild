@@ -80,6 +80,8 @@ pub struct Planted {
     /// #421: opaque solids submitted in an order that turns over each frame, ties left to the
     /// depth test.
     pub ties_by_submission: bool,
+    pub ties_rank_on_set_change: bool,
+    pub ties_new_map_each_frame: bool,
     /// #421: a spot's lumens spread over its cone, cd = lm ÷ 2π(1 − cos outer).
     pub spot_counts_cone: bool,
     /// #421: status outlines drawn through the tone map.

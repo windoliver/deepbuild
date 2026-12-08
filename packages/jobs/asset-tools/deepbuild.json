@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/asset-tools",
   "version": "1.0.0",
-  "digest": "d1:eb2dea87cf5ecc55612b5dbd031ea931de99beceb828457245c362a0939c66f6",
+  "digest": "d1:84a28042ef81b456c578ca88b4cc82b4e5e765b7a4969f045acaf10caddf7671",
   "checks": [
     "data.derived",
     "impostor.coverage",
@@ -15,6 +15,8 @@
     "tessellate.mesh",
     "tessellate.look",
     "convert.glb",
+    "convert.side",
+    "convert.units",
     "preview.video",
     "bake.occlusion.map",
     "asset.import"

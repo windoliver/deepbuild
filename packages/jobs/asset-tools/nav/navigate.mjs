@@ -53,11 +53,11 @@ function bakeWorld(params, doc, plant) {
   if (!bare.nodes.length) throw new Refused('the world has no cell this capsule can stand on');
   const shapes = params.shapes ? { shapes: shapesBytes(solids, source, plant) } : {};
   if (!p.links && !tags) return { graph: p.form === 'grid' ? gridBytes(bare, p, source, grid.h) : meshBytes(rectangles(bare), p, source, grid.h), ...shapes };
-  const version = p.links?.jump?.arc ? 3 : 2;
+  const version = p.links?.ride?.length ? 4 : p.links?.jump?.arc ? 3 : 2;
   const { g, polys } = tags ? tagged(bare, grid, pre, p, tags, plant) : { g: bare, polys: (m) => m };
   const names = tags ? tags.map((t) => t.name) : [];
   const gravity = Math.abs(Array.isArray(doc.gravity) ? Number(doc.gravity[1]) : -9.81);
-  const all = { ...g, links: p.links ? typedLinks(g, grid, floors, solids, p, p.links, gravity, plant) : g.links.map((l) => ({ ...l, kind: KIND.walk })) };
+  const all = { ...g, links: p.links ? typedLinks(g, grid, floors, solids, p, p.links, gravity, plant, doc.bodies) : g.links.map((l) => ({ ...l, kind: KIND.walk })) };
   const graph = p.form === 'grid' ? gridBytes(all, p, source, grid.h, version, names) : meshBytes(polys(meshTyped(rectangles(g), all.links)), p, source, grid.h, version, names);
   if (plant === 'links_under_nav1') graph.writeUInt32LE(1, 4);
   return { graph, ...shapes };

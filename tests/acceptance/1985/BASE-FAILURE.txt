@@ -1,0 +1,105 @@
+Base 1dd40ad06a, one run under node scripts/throttle.mjs test --wait 60, Dec 7 2026, Mac (arm64-darwin), the private runner at ~/.deepbuild/private-runner holding gltf-decode@1.0.0, fbx-convert@2020.3.7 and mesh-import@5.3.0.
+
+The private runner outside the repo was changed between 23:11 and 23:26 on Dec 7 (its serve.mjs now writes `contents` into each convert's receipt); this run used it as changed. The repo is the base.
+
+Results:
+- AC1 the three leaving URIs: FAIL, as expected. The base converts parent.gltf with ../outside.png: status done, an asset kept.
+- AC1 the in-folder texture and its key: PASS at the base. The base's key already holds each side input by hash, and the convert keeps the image as it came. Its twin texture-out-of-key fails it (TWINS-RUN.txt).
+- AC2 default units with expect.size: FAIL, as expected. The base's convert params refuse `expect` (unlisted_field).
+- AC2 units in: FAIL, as expected. The base's convert params refuse `units` and `expect`.
+- AC3 the five contents rows: PASS at the base, from the changed private runner's own reading. The repo's base checks no row; the twin reading-without-curve fails the test (TWINS-RUN.txt).
+- AC3 the stub's qualification: FAIL, as expected. The base's convert has no qualification fixture, so the stub that leaves the curve out installs (exit 0).
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1985-242552/agent-ada76f0ce5846c090/tests/acceptance/1985
+
+ ❯ ac1-side-files.test.ts (2 tests | 1 failed) 18571ms
+   ❯ AC1 #1985.18e8876f side files stay inside the input's folder and enter the job's key by hash (2)
+     × AC1 #1985.18e8876f a .gltf whose image URI is ../outside.png, one whose URI is absolute and one whose URI is file:///etc/hosts each fail the convert naming the URI, write no asset and send the converter nothing named by that URI 17972ms
+ ❯ ac3-contents.test.ts (2 tests | 1 failed) 27397ms
+   ❯ AC3 #1985.623e2f0d the receipt lists each source entry once, and a tool whose reading leaves one out fails qualification (2)
+     × AC3 #1985.623e2f0d a stub tool whose reading of the OBJ fixture leaves the curve out fails qualification on that fixture, naming the curve, and doesn't join convert 2057ms
+ ❯ ac2-units.test.ts (2 tests | 2 failed) 15384ms
+   ❯ AC2 #1985.41b6bd17 expect.size catches a file read in the wrong unit, names the fitting unit and never rescales (2)
+     × AC2 #1985.41b6bd17 an STL of a 120 mm bracket drawn in inches, converted with its default units and expect.size 0.12 m, fails convert.units naming 0.0047 m against 0.12 m and inches, and writes no asset 15033ms
+     × AC2 #1985.41b6bd17 the same STL with units in passes with a largest extent of 0.12 m within 1e-6 relative 4ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-side-files.test.ts > AC1 #1985.18e8876f side files stay inside the input's folder and enter the job's key by hash > AC1 #1985.18e8876f a .gltf whose image URI is ../outside.png, one whose URI is absolute and one whose URI is file:///etc/hosts each fail the convert naming the URI, write no asset and send the converter nothing named by that URI
+AssertionError: the convert of parent.gltf, whose image URI is ../outside.png, fails: {"status":"done","outputs":{"mesh":{"sha256":"a8fb863211758d6a7f02f072f03af1267ed830a89ea2236b81ccbaf3f39ca5c9","made_by":{"tool":"gltf-decode","version":"1.0.0","input":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}},"receipt":{"sha256":"a450da4cfad3c7dc1ae98968ed246719c18f603de91f576e35630da072081f2c","made_by":{"tool":"gltf-decode","version":"1.0.0","input":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"gltf-decode@1.0.0","key":"46a57860b3a658d32a2ad58d55daf3a082f9fd3e2b0dfc5d29ceed5d029d00be","build":null,"cache":"miss","inputs":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc","host":"127.0.0.1:65305"},{"sha256":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f","host":"127.0.0.1:65305"}]}}: expected [ 'failed', 'refused' ] to include 'done'
+ ❯ ac1-side-files.test.ts:37:129
+     35|       const calls = w.proxy.calls.length;
+     36|       const ran = await convertIn(w, DECODE.tool, { from: 'gltf', to: …
+     37|       expect(['failed', 'refused'], `the convert of ${l.gltf}, whose i…
+       |                                                                                                                                 ^
+     38|       expect(String(ran.value.reason ?? ''), `the failure of ${l.gltf}…
+     39|       expect(output(ran, 'mesh').sha256, `the failed convert of ${l.gl…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/4]⎯
+
+ FAIL  ac2-units.test.ts > AC2 #1985.41b6bd17 expect.size catches a file read in the wrong unit, names the fitting unit and never rescales > AC2 #1985.41b6bd17 an STL of a 120 mm bracket drawn in inches, converted with its default units and expect.size 0.12 m, fails convert.units naming 0.0047 m against 0.12 m and inches, and writes no asset
+AssertionError: the convert of bracket-in.stl with expect.size 0.12 m fails: {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /expect unlisted_field"}: expected 'refused' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "refused"
+
+ ❯ ac2-units.test.ts:22:117
+     20|     const before = storedGlbs(w);
+     21|     const ran = await convertIn(w, MESH.tool, { from: 'stl', to: 'glb'…
+     22|     expect(ran.value.status, `the convert of ${BRACKET} with expect.si…
+       |                                                                                                                     ^
+     23|     expect(ran.value.check, `the convert is failed by convert.units: $…
+     24|     const reason = String(ran.value.reason ?? '');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/4]⎯
+
+ FAIL  ac2-units.test.ts > AC2 #1985.41b6bd17 expect.size catches a file read in the wrong unit, names the fitting unit and never rescales > AC2 #1985.41b6bd17 the same STL with units in passes with a largest extent of 0.12 m within 1e-6 relative
+AssertionError: the convert of bracket-in.stl with units in is done: {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /units unlisted_field, /expect unlisted_field"}: expected 'refused' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "refused"
+
+ ❯ ac2-units.test.ts:36:109
+     34|     heldOrBlocked(w, MESH.tool);
+     35|     const ran = await convertIn(w, MESH.tool, { from: 'stl', to: 'glb'…
+     36|     expect(ran.value.status, `the convert of ${BRACKET} with units in …
+       |                                                                                                             ^
+     37|     const glb = stored(w, output(ran, 'mesh').sha256);
+     38|     expect(glb, `the evidence store holds the .glb under outputs.mesh.…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/4]⎯
+
+ FAIL  ac3-contents.test.ts > AC3 #1985.623e2f0d the receipt lists each source entry once, and a tool whose reading leaves one out fails qualification > AC3 #1985.623e2f0d a stub tool whose reading of the OBJ fixture leaves the curve out fails qualification on that fixture, naming the curve, and doesn't join convert
+AssertionError: deep install of the stub tool is refused: exit 0, Source: <tmp>/plugin-test-stub-reader
+  test/stub-reader@1.0.0, digest d1:4aced207ca2804b44adfec39c6f5e52278117b467cabd2f45cf686046ffb807c, unsigned
+Permissions:
+  access: none
+  notices: none
+  actions: none
+  check kinds: none
+  provides: none
+  uses: none
+  replaces: none
+  conflicts with: none
+  runs on: none
+  hosts: none
+Installed test/stub-reader@1.0.0
+
+: expected +0 not to be +0 // Object.is equality
+ ❯ ac3-contents.test.ts:54:110
+     52|     }]);
+     53|     const said = `${ran.stdout}\n${ran.stderr}`;
+     54|     expect(ran.code, `deep install of the stub tool is refused: exit $…
+       |                                                                                                              ^
+     55|     const fixtures = received.map((b) => fromB64(b.inputs?.file).toStr…
+     56|     expect(fixtures.length, `qualification ran the stub on an OBJ fixt…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/4]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  4 failed | 2 passed (6)
+   Start at  23:44:45
+   Duration  65.91s (tests 94%, transform 4%, import 2%)
+
