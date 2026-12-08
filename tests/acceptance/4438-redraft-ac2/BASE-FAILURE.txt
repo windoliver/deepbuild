@@ -1,0 +1,38 @@
+#4438's AC2 blind redraft at the base, 69410ed1e (main at e6669b4ff plus the first blind draft): FAILS, for the expected
+reason. The base draws no card-header and no card-body. The twin fails because the clean run fails.
+
+Node 24.22.0 after npm ci --ignore-scripts; cargo 1.99.1 first on PATH; CARGO_TARGET_DIR this worktree's own target/;
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0. deep-drive was built plain with deep-app/test-confirm. The twin never built
+the env-plants build, because the clean run failed first.
+
+  node scripts/throttle.mjs test --wait 10 -- node node_modules/vitest/vitest.mjs run \
+    --root tests/acceptance/4438-redraft-ac2 compact.test.ts --no-file-parallelism --testTimeout=1800000 --reporter=verbose
+
+Output, with the worktree path written as ~/<worktree>:
+
+ RUN  v5.0.5 ~/<worktree>/tests/acceptance/4438-redraft-ac2
+
+ × compact.test.ts > AC2 #4438.d27b66d3 On an 800x600 window a 4-step batch authority card whose evidence overflows scrolls its body, keeps header and options visible and arms > AC2 on an 800x600 window the 4-step batch card with evidence longer than the page scrolls its body to the end under a sticky header and option footer, arms 600 ms after, and a press is taken with no "Hold still" 6583ms
+   → before the body scrolls, the card draws no card-header
+the card draws no card-body, the evidence body that scrolls: expected [ …(2) ] to deeply equal []
+ × compact.test.ts > AC2 #4438.d27b66d3 On an 800x600 window a 4-step batch authority card whose evidence overflows scrolls its body, keeps header and options visible and arms > AC2 wrong program: a card kept at a fixed 560 pt minimum height (card-min-height-560) never arms on the 800x600 window 1ms
+   → the clean run already fails, so the plant can't be told from it: before the body scrolls, the card draws no card-header
+the card draws no card-body, the evidence body that scrolls: expected [ …(2) ] to deeply equal []
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  03:03:22
+   Duration  6.75s (tests 98%, transform 1%, import 1%)
+
+exit 1
+
+What didn't fail at the base: the 600 ms arming reading after the last scroll, and the decline press. On this fixture
+the base's card reads armed on the 800x600 window, and its press reached the hub with no "Hold still". The only failures
+are the missing card-header and card-body.
+
+In the same grant, a probe (deleted before the commit) read the base's layout on both fixtures at 800x600, in device
+pixels at scale 2. On both, question-card read armed 600 ms after it showed:
+- The 327 batch: the card spans y 96-896 and the box starts at 1048, so it fits with room to spare.
+- long-batch: the card fills y 96-1048 exactly. Its four step switches are 58, 76, 86 and 124 px tall, and the
+  124 px step draws its text runs at y 679, 719 and 737. The base fits the overflowing evidence by shrinking its rows,
+  with their text overlapping, rather than scrolling it.

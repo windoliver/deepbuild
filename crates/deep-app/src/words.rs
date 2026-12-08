@@ -546,7 +546,7 @@ impl WordsBox {
                         }
                         Said::Unread(copy::text("words.steered").to_owned())
                     }
-                    Err(error) => Said::Unread(copy::fill("words.hub_didnt_take", &[&error])),
+                    Err(error) => Said::Unread(copy::fill("words.not_steered", &[&error])),
                 };
                 cx.notify();
             });

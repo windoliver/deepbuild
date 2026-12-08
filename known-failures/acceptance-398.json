@@ -1,0 +1,5 @@
+{
+  "failures": {
+    "tests/acceptance/398/elements-redraft.test.ts › #398 AC6 resvg 77b12f4951's pairs run on our code: each drawn to its PNG through the perceptual oracle, or its element named in an issue › AC6 resvg paint-servers/pattern/with-x-and-y": "fails on main d713d8447 (Spark i1175p): \"paint-servers/pattern/with-x-and-y against the pinned Chrome's PNG through the perceptual oracle\" reads silhouette IoU 0.8954 (flip 0.0106, GMSD 0.0015, ΔE2000 0.034). The whole gap is 1,432 half-covered tile-edge pixels where pinned Chrome holds 128,192,128 and the canvas holds 127,191,127, one code lower per channel from how vello_cpu (third party) rounds a 50% coverage; the silhouette cut max(255 - channel) >= 127.5 puts them on opposite sides. The owner waived this pair as a known one-code rounding difference on 2026-12-07 (option 1 on #1175). It ends when vello_cpu's rounding matches Chrome's or the pair passes (#398, added 2026-12-07)"
+  }
+}

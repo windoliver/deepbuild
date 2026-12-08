@@ -101,7 +101,7 @@ path = "../../tests/acceptance/2660/hover_planted.rs"
 
 [[test]]
 name = "acceptance_2660_shape"
-path = "../../tests/acceptance/2660/shape.rs"
+path = "tests/acceptance_2660_shape.rs"
 
 [[test]]
 name = "acceptance_2660_ac5_counts"
