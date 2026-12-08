@@ -1153,9 +1153,9 @@
   },
   "list.quiet_sessions": {
     "text": {
-      "other": "{0} 个无动静的智能体"
+      "other": "{0} 个无动静的会话"
     },
-    "source": "561e665c8f7b4edb1fbd1f85636efd0ac239368332133213cb709dce7ba0535d"
+    "source": "54f96c2d4e878221800c55a5b493febb0094c486e1aa8c1e1e4e363c55083aeb"
   },
   "list.set_for_later": {
     "text": "已设为稍后",

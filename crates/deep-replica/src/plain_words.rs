@@ -42,11 +42,10 @@ mod lane {
 
     const SEED: &str = "import { readFileSync } from 'node:fs';
 import { openRecord } from '@deepbuild/record';
-const [ledger, fixture] = process.argv.slice(1);
+const [ledger, rows] = process.argv.slice(1);
 const record = await openRecord({ path: ledger, now: Date.now });
-for (const line of readFileSync(fixture, 'utf8').split('\\n').filter(Boolean)) {
+for (const line of readFileSync(rows, 'utf8').split('\\n').filter(Boolean)) {
   const { session_id, event } = JSON.parse(line);
-  if (event.kind !== 'row.set') continue;
   await record.append({ writer: event.writer, actor: event.actor, scope: event.scope, session: session_id }, { v: event.v, id: event.id, kind: event.kind, ts: event.ts, data: event.data });
 }
 await record.close();
@@ -76,7 +75,7 @@ await record.close();
             .unwrap_or(0)
             + 60_000;
         let mut shown = notifications(&events);
-        match printed(&path) {
+        match printed(&path.with_file_name("plain-words.rows.jsonl")) {
             Ok(lines) => shown.extend(lines),
             Err(why) => {
                 eprintln!("BLOCKED plain words: deep can't print the fixture run: {why}");
@@ -275,7 +274,7 @@ await record.close();
         shown
     }
 
-    fn printed(fixture: &std::path::Path) -> Result<Vec<Shown>, String> {
+    fn printed(rows: &std::path::Path) -> Result<Vec<Shown>, String> {
         let repo = deep_replica::repo_root();
         let home = std::env::temp_dir().join(format!("deep-plain-words-{}", std::process::id()));
         let root = home.join(".deepbuild");
@@ -288,7 +287,7 @@ await record.close();
                 .current_dir(&repo)
                 .args(["--input-type=module", "-e", SEED])
                 .arg(root.join("ledger.db"))
-                .arg(fixture)
+                .arg(rows)
                 .output()
                 .map_err(|why| format!("node: {why}"))?;
             if !seeded.status.success() {
