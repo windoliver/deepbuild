@@ -2643,6 +2643,8 @@ fn pose(slots: &[f64], first: usize) -> crate::constraint::Pose {
 }
 
 mod groups;
+mod parent;
+use parent::parent_to;
 
 impl Program {
     /// Whether an evaluation may write any slot in `slots` beyond its base: a channel, a
@@ -2943,29 +2945,4 @@ fn evaluate_ops(ops: &[Op], slots: &[f64], world: impl Fn(usize, usize) -> f64) 
         }
     }
     stack[0]
-}
-
-/// Child-of parenting (canvas primitives: Constraint, R1 `child_of`): the child's transform,
-/// scaled, then turned about z by the parent's and moved by its position, so the child rides its
-/// parent. Rotation and scale compose, as the transform order says.
-fn parent_to(slots: &mut [f64], child: usize, parent: usize) {
-    let (p, c) = (parent * TRANSFORM, child * TRANSFORM);
-    let mut pt = [0.0; TRANSFORM];
-    pt.copy_from_slice(&slots[p..p + TRANSFORM]);
-    let (p_pos, p_rot, p_scale) = (&pt[0..3], &pt[3..6], &pt[6..9]);
-    let ch = &mut slots[c..c + TRANSFORM];
-    let (x, y) = (ch[0] * p_scale[0], ch[1] * p_scale[1]);
-    let (cos, sin) = if p_rot[2] == 0.0 {
-        (1.0, 0.0)
-    } else {
-        let a = deep_canvas::ops::rad(p_rot[2]);
-        (deep_canvas::ops::cos(a), deep_canvas::ops::sin(a))
-    };
-    ch[2] = p_pos[2] + ch[2] * p_scale[2];
-    ch[0] = p_pos[0] + x * cos - y * sin;
-    ch[1] = p_pos[1] + x * sin + y * cos;
-    for k in 0..3 {
-        ch[3 + k] += p_rot[k];
-        ch[6 + k] *= p_scale[k];
-    }
 }
