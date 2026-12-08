@@ -20,13 +20,13 @@ use deep_canvas_marks::data;
 use deep_canvas_marks::light;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::Verb;
-use deep_canvas_marks::scene::{self, Mark, Planted, Record, Rgb};
-use deep_canvas_marks::scene::{Blend, Drawn, Scope};
+use deep_canvas_marks::scene::{self, Blend, Drawn, Mark, Planted, Record, Rgb, Scope};
 use deep_canvas_motion::program::Program;
 use deep_marks_vello::{
     bez, brush, image_at, level_name, rasterizer, rect, sampler, settings, shape, solid, solid_at,
     stroke, Canvas, Scopes,
 };
+use deep_shell::ui::label::{shape as shape_label, Label};
 use serde_json::{json, Map, Value};
 use vello_cpu::kurbo::{Affine, Cap, RoundedRect, Shape};
 use vello_cpu::peniko::{Fill as FillRule, FontData, ImageAlphaType};
@@ -95,14 +95,14 @@ pub(crate) struct Anim {
 
 /// The host a text's layout asks for shaped strings and a counter's other strings.
 struct Host<'a> {
-    label: &'a deep_shell::ui::label::Label,
+    label: &'a Label,
     anim: &'a Anim,
     id: &'a str,
 }
 
 impl deep_canvas_marks::animator::Host for Host<'_> {
     fn shape(&mut self, text: &str) -> Arc<deep_text::Shaped> {
-        deep_shell::ui::label::shape(&deep_shell::ui::label::Label {
+        shape_label(&Label {
             text: text.to_string(),
             ..self.label.clone()
         })
@@ -264,10 +264,7 @@ pub(crate) struct Painter<'a, C> {
 
 /// The planted run: each span the runs cut the text into shaped on its own, the pieces set side
 /// by side, so nothing kerns across a span's edge.
-fn shaped_apart(
-    label: &deep_shell::ui::label::Label,
-    runs: &[scene::TextRun],
-) -> deep_text::Shaped {
+fn shaped_apart(label: &Label, runs: &[scene::TextRun]) -> deep_text::Shaped {
     let text = label.text.as_str();
     let starts = deep_text::unicode::grapheme_starts(text);
     let mut cuts: Vec<usize> = runs
@@ -284,7 +281,7 @@ fn shaped_apart(
         ..deep_text::Shaped::default()
     };
     for pair in cuts.windows(2) {
-        let piece = deep_shell::ui::label::shape(&deep_shell::ui::label::Label {
+        let piece = shape_label(&Label {
             text: text[byte(pair[0])..byte(pair[1])].to_string(),
             spans: Vec::new(),
             ..label.clone()
@@ -360,8 +357,8 @@ impl<C: Glyphs> Painter<'_, C> {
         Ok(())
     }
 
-    fn text(&mut self, label: &deep_shell::ui::label::Label, origin: [f64; 2], color: Rgb) {
-        let shaped = deep_shell::ui::label::shape(label);
+    fn text(&mut self, label: &Label, origin: [f64; 2], color: Rgb) {
+        let shaped = shape_label(label);
         self.glyphs(&shaped, origin, (None, color), (&[], None));
     }
 
@@ -639,7 +636,7 @@ impl<C: Glyphs> Painter<'_, C> {
                 let shaped = if self.spans_apart && !runs.is_empty() {
                     std::sync::Arc::new(shaped_apart(&label, runs))
                 } else {
-                    deep_shell::ui::label::shape(&label)
+                    shape_label(&label)
                 };
                 let anim = self.anim.clone();
                 let params = anim
@@ -950,7 +947,7 @@ pub(crate) fn preshape(req: &Request) {
                 if req.snaps_weight {
                     label.weight = deep_text::fonts::static_weight(label.family, label.weight);
                 }
-                deep_shell::ui::label::shape(&label);
+                shape_label(&label);
             }
         }
     }
@@ -997,7 +994,7 @@ fn draw(req: &Request, kept: &RefCell<asset::Kept>) -> Result<Value, Value> {
         bare.retain(|_, i| i["kind"] != "label@1");
         let under = scene::frame_planted(&req.doc, &bare, (palette, ty), &record, 1.0, req.planted)
             .map_err(|r| refused(r.code, &r.path))?;
-        let board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
+        let mut board = crate::graphs::board(&req.doc, &items, &graphs, &under)?;
         board.draw(&mut bare, crate::graphs::Placer::Honest);
         items = bare;
     }

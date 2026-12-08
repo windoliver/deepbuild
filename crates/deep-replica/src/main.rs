@@ -124,7 +124,7 @@ mod replica {
             }
             _ => {}
         }
-        let (view, out, dark, bound, click, size, scene3d) =
+        let (view, out, dark, bound, click, size, scene3d, probe) =
             match deep_replica::view_args("deep-replica", "dir", true) {
                 Ok(args) => args,
                 Err(code) => return code,
@@ -164,7 +164,10 @@ mod replica {
                 }),
             }
         } else {
-            deep_app::views::set_state(deep_replica::load_state());
+            deep_app::views::set_state(match probe.rows {
+                Some(rows) => deep_replica::load_state_with_rows(rows),
+                None => deep_replica::load_state(),
+            });
         }
         if let Some(path) = &bound {
             if let Err(why) = deep_app::bound::load(path) {
@@ -187,31 +190,37 @@ mod replica {
         };
         let options = window_at(size);
         let mut canvas = None;
-        let (handle, _) = cx.update(|cx| {
-            open_shell_with(options, &layout, cx, |_, cx| {
-                if scene3d {
-                    let panel = deep_replica::scene3d::panel(&out, cx);
-                    canvas = Some(panel.clone());
-                    deep_app::open::place_extension(panel.into(), cx);
-                }
-                if colors {
-                    deep_app::open::place_extension(
-                        cx.new(|_| deep_replica::kit::TerminalColors {
-                            dark: dark == Some(true),
-                        })
-                        .into(),
-                        cx,
-                    );
-                }
-                if connect {
-                    let open = view == deep_replica::CONNECT_AFTER;
-                    deep_app::open::place_extension(
-                        cx.new(|_| deep_replica::kit::ConnectPrompt { open }).into(),
-                        cx,
-                    );
-                }
-            })
-        });
+        let handle = match probe.cover.clone() {
+            Some(cover) => {
+                cx.update(|cx| deep_replica::probe::open_covered(options, &layout, &cover, cx))
+            }
+            None => cx.update(|cx| {
+                open_shell_with(options, &layout, cx, |_, cx| {
+                    if scene3d {
+                        let panel = deep_replica::scene3d::panel(&out, cx);
+                        canvas = Some(panel.clone());
+                        deep_app::open::place_extension(panel.into(), cx);
+                    }
+                    if colors {
+                        deep_app::open::place_extension(
+                            cx.new(|_| deep_replica::kit::TerminalColors {
+                                dark: dark == Some(true),
+                            })
+                            .into(),
+                            cx,
+                        );
+                    }
+                    if connect {
+                        let open = view == deep_replica::CONNECT_AFTER;
+                        deep_app::open::place_extension(
+                            cx.new(|_| deep_replica::kit::ConnectPrompt { open }).into(),
+                            cx,
+                        );
+                    }
+                })
+                .0
+            }),
+        };
         phase("window");
         // The first frame is the launch; the line goes out as soon as it is drawn. The second
         // frame, over cleared canvas items, is the one the snapshot reads.
@@ -285,6 +294,31 @@ mod replica {
                     return 1;
                 }
             }
+        }
+        if let Some(span) = probe.hover {
+            match deep_replica::probe::hover(&mut cx, handle, span) {
+                Ok(report) => std::fs::write(
+                    out.join("hover.json"),
+                    serde_json::to_string_pretty(&report).expect("JSON"),
+                )
+                .expect("hover.json is written"),
+                Err(why) => {
+                    eprintln!("deep-replica: --hover: {why}");
+                    return 1;
+                }
+            }
+        }
+        if let Some(cover) = &probe.cover {
+            let report = cx
+                .update_window(handle, |_, window, _| {
+                    deep_replica::probe::layers(window, cover)
+                })
+                .expect("the window draws");
+            std::fs::write(
+                out.join("layers.json"),
+                serde_json::to_string_pretty(&report).expect("JSON"),
+            )
+            .expect("layers.json is written");
         }
         phase("written");
         eprintln!("deep-replica phases: {}", phases.join(", "));

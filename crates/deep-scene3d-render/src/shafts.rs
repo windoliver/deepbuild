@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use deep_canvas_scene3d::light::LightKind;
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
@@ -13,7 +14,7 @@ use crate::{pipeline, target, texture2d, LINEAR};
 
 pub const MOST: usize = 4;
 pub const NAMES: [&str; 2] = [SHAFTS_PASS, "scene3d.shafts_upsample"];
-const SHAFTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+const SHAFTS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Planted {
@@ -223,7 +224,7 @@ impl Pass {
                 [size[0].div_ceil(2), size[1].div_ceil(2)]
             };
             let half =
-                texture2d(d, SHAFTS_PASS, marched, LINEAR, read).create_view(&Default::default());
+                texture2d(d, SHAFTS_PASS, marched, LINEAR, read).counted_view(&Default::default());
             let shafts = texture2d(
                 d,
                 NAMES[1],
@@ -231,7 +232,7 @@ impl Pass {
                 SHAFTS,
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             );
-            let shafts_view = shafts.create_view(&Default::default());
+            let shafts_view = shafts.counted_view(&Default::default());
             let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
             let march_bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(SHAFTS_PASS),
@@ -339,6 +340,6 @@ impl Pass {
 
     pub fn read(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
-        crate::read_level(device, &t.shafts, 0, t.size, 16)
+        crate::read_half(device, &t.shafts, t.size)
     }
 }

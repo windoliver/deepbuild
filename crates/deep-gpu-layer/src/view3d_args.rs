@@ -137,6 +137,7 @@ pub(crate) struct Prepared {
     pub(crate) text_floor: BTreeMap<Key, f64>,
     pub(crate) packs: Packs,
     pub(crate) operators: Value,
+    pub(crate) images: BTreeMap<String, deep_canvas_effects::interp::Image>,
     pub(crate) shown: Vec<Shown>,
     pub(crate) bakes: crate::probes::Bakes,
     pub(crate) breakables: Map<String, Value>,
@@ -1003,7 +1004,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
     let evidence = call["evidence"].as_str().map(std::path::Path::new);
     let breakables =
         crate::physics::bake(&mut args.doc, &call["tracks"], &mut args.assets, evidence)?;
-    let operators = crate::particles::refuse(app, call, &mut args.doc)?;
+    let (operators, images) = crate::particles::refuse(app, call, &mut args.doc, &args.assets)?;
     crate::trails::refuse(&args.doc)?;
     let bakes = crate::probes::Bakes::of(app, out, call, &args.assets)?;
     let determinism = args.history.determinism.clone();
@@ -1018,6 +1019,7 @@ fn run_view(app: &mut App, out: &str, call: &Value, sub: &mut Option<Sub>) -> Re
         text_floor,
         packs,
         operators,
+        images,
         shown,
         bakes,
         breakables,

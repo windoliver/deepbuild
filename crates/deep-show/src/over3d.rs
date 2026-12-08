@@ -144,6 +144,25 @@ impl Hub<'_> {
         Ok((rgba, frame.staged.scene))
     }
 
+    pub(crate) fn layers3d(
+        &mut self,
+        doc: &Value,
+        t: i64,
+        size: [u16; 2],
+    ) -> Result<crate::scene3d::Layers, Unfit> {
+        let edged = edged(doc, t, size)?;
+        let doc = edged.as_ref().unwrap_or(doc);
+        let posed = crate::film::posed(doc, t);
+        let doc = posed.as_ref().unwrap_or(doc);
+        let frame = self.evaluate3d(doc, t, size)?;
+        self.gpu3()
+            .and_then(|g| g.draw_layers(frame))
+            .ok_or_else(|| Unfit {
+                code: "gpu_unavailable",
+                path: String::new(),
+            })
+    }
+
     /// #231: `doc`'s frame at `t` as the GPU texture its 3D frame is drawn into (BGRA8), for an
     /// export that hands its frames on as GPU surfaces: `None` unless the frame is that texture
     /// and nothing more, with no 2D item, status mark, caption, overlay, view overlay or readout

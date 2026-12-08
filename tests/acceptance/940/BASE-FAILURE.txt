@@ -1,0 +1,64 @@
+The suite at the base commit 5e6b5d89b8, before any implementation, on macOS (18 cores, a 1-minute load near 38),
+with the workspace packages built (npm ci && npm run build --workspaces), deep-logic, the debug deep-drive
+(env-plants), #416's assembler and #271's nav graph tool built, under one test grant of the machine's throttle
+(asked 2026-12-08T02:58Z, done 03:15Z; the grant came within its wait):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/940 \
+    --testTimeout=600000 --no-file-parallelism
+
+Test Files  7 failed (7)
+     Tests  15 failed (15)
+  Duration  43.82s
+
+Every test fails at an assertion that names what the base lacks: the plug-in's manifest lists no controls.agree (and
+none of its codes), kit.ts exports no agreeKit, and the replica knows no plant shaper-ignores-outer. Before that, each
+file's pieces were built, checked by deep-logic's layout probe and put in the hub's documents, and every file opened
+replicas and a hub with the playtest plug-in loaded. In a throwaway probe run before this one (not kept in the
+suite), this suite's own plays of every course gave what the tests expect of them: the space piece moves 4.000 m
+along its heading on +y and to its right on +x, turns 120° on the right stick's full +x and its jump peaks at 1.037 m;
+the swapped piece moves 4.000 m to its right on +y; the unbound jump rises 0 m; the inverted turn turns −120°; the
+conveyor carries the unit 1.000 m right with no input and 5.000 m on +x; the side piece runs 5.60 m on +x, −5.60 m on
+−x and climbs 2.00 m on +y on the ladder; the side piece driven from y moves 0 m on +x; the grid interface locks.
+
+ac1-space.test.ts  (2 tests | 2 failed) 7959ms
+  × #940.f4bb0826 on the space course ... each run replays from its track
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal:
+      expected [ 'playtest', 'rules.legal', …(5) ] to deeply equal ArrayContaining{…}
+  × #940.f4bb0826 a planted check in the plug-in's conformance kit that measures moves in world axes ...
+      AssertionError: the plug-in's kit.ts exports agreeKit(replica): check.kind@1's kit for kind controls.agree:
+      expected 'undefined' to be 'function'
+ac2-swapped.test.ts  (1 test | 1 failed) 4825ms
+  × #940.453cc2dd a planted piece that reads the stick's x and y swapped ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+ac3-inert-sign.test.ts  (2 tests | 2 failed) 5213ms
+  × #940.ef9af600 a planted piece whose jump is bound to nothing ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+  × #940.ef9af600 a planted piece whose look is inverted ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+ac4-conveyor.test.ts  (2 tests | 2 failed) 5975ms
+  × #940.e6cc26e5 on a conveyor that carries the unit 1 m/s to its right ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+  × #940.e6cc26e5 a planted check in the plug-in's conformance kit that skips the baseline ...
+      AssertionError: the plug-in's kit.ts exports agreeKit(replica): ... expected 'undefined' to be 'function'
+ac5-side.test.ts  (2 tests | 2 failed) 5914ms
+  × #940.3ef81243 on a side piece whose brief says run 6 m/s and climb 2 m/s ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+  × #940.3ef81243 a planted side piece that drives the run from the stick's y ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+ac6-refusals.test.ts  (4 tests | 4 failed) 5305ms
+  × #940.13a5b255 a declared action without an expectation in the brief makes the check BLOCKED ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+  × #940.13a5b255 a definition whose move speed reads 2 m/s where the locked brief says 4 m/s is INVALID ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+  × #940.13a5b255 a requirement naming controls.agree on a grid interface is refused at check ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+  × #940.13a5b255 a planted check in the conformance kit that passes an action the brief gives no expectation ...
+      AssertionError: the plug-in's kit.ts exports agreeKit(replica): ... expected 'undefined' to be 'function'
+ac7-outer.test.ts  (2 tests | 2 failed) 5669ms
+  × #940.19fbf130 with the move stick's dead_zone 0.2 and outer 0.9 ...
+      AssertionError: the playtest plug-in registers controls.agree beside playtest, side.feel and rules.legal
+  × #940.19fbf130 a planted shaper that ignores outer writes 56 ...
+      AssertionError: the replica takes the plant shaper-ignores-outer (DEEP_DRIVE_PLANT, the env-plants build):
+      deep-drive didn't say {"ready": true} with DEEP_DRIVE_PLANT=shaper-ignores-outer:
+      {"ready":false,"error":"no planted replica shaper-ignores-outer"}

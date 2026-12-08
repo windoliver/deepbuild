@@ -30,7 +30,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use deep_canvas_marks::dirty::{Class, Dirty};
+use deep_canvas_marks::dirty::{self, Class, Dirty};
+use deep_canvas_marks::layout::Kept;
 use deep_canvas_marks::key::{sha256_hex, ContentKey, KeyBuilder};
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::{self, Mesh};
@@ -46,7 +47,7 @@ use deep_shell::ui::test::TestWindowExt;
 use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
-use crate::status::{self, label_of, occupied, Prim};
+use crate::status::{self, label_of, occupied};
 use crate::{palette_of, refused, Request, Step, Theme, View};
 
 /// Frames a writer layer stays the same before it is cached (Invalidation and damage).
@@ -322,6 +323,9 @@ struct Session {
     snapshot: Value,
     read: Read,
     dirty: Dirty,
+    layout: Kept,
+    last_items: Map<String, Value>,
+    last_texts: BTreeMap<String, String>,
     /// Each item's layer on the last presented frame, for one that was deleted since.
     last_layers: BTreeMap<String, String>,
     /// The revision's program and the state its frames evaluate into.
@@ -935,7 +939,9 @@ fn oklab_ramp(from: Rgb, to: Rgb, at: [f64; 2], width: f64) -> Arc<RenderImage> 
 }
 
 mod picture;
+mod status_drawn;
 pub(crate) use picture::*;
+use status_drawn::status_draws;
 
 impl Renderer {
     pub fn new() -> Self {
@@ -1538,15 +1544,33 @@ impl Renderer {
         if let Some((_, v)) = &mut self.vello {
             v.frames().clone_from(&session.anim.asked);
         }
+        let mut changes: Vec<(String, Class)> = Vec::new();
+        let last = &session.last_items;
+        let parent = |id: &str| items.get(id).or_else(|| last.get(id))?.get("parent")?.as_str();
+        let marked = |id: &str, class: Class, changes: &mut Vec<(String, Class)>| {
+            changes.push((id.to_string(), class));
+            let up = std::iter::successors(parent(id), |p| parent(p));
+            changes.extend(up.take(items.len() + last.len()).map(|p| (p.to_string(), class)));
+        };
+        for id in items.keys().chain(last.keys().filter(|id| !items.contains_key(*id))) {
+            let (old, new) = (last.get(id), items.get(id));
+            let within = if new.is_some() { &items } else { last };
+            let dirty = &mut session.dirty;
+            dirty::changed(old, new, by_clock, &mut |class| {
+                dirty.stamp(within, id, class);
+                marked(id, class, &mut changes);
+            });
+        }
         let palette = palette_of(look, view.theme);
         let ty = crate::type_of(look, view.theme);
-        let frame = scene::frame_planted(
+        let frame = scene::frame_kept(
             doc,
             &items,
             (palette, ty),
             record,
             view.zoom,
             scene::Planted::None,
+            Some((&mut session.layout, &session.dirty)),
         )
         .map_err(|r| refused(r.code, &r.path))?;
         // A writer layer GPUI's paths can't draw exactly draws on Vello GPU once its spike passed,
@@ -1599,7 +1623,13 @@ impl Renderer {
                 }
             }
         }
-        let changes = session.dirty.advance(&items, &texts, by_clock);
+        let shown_gone = session.last_texts.keys().filter(|id| !texts.contains_key(*id));
+        for id in texts.keys().chain(shown_gone) {
+            if texts.get(id) != session.last_texts.get(id) {
+                session.dirty.stamp(&items, id, Class::Reading);
+                marked(id, Class::Reading, &mut changes);
+            }
+        }
         // The layers an item changed in, this frame: a mark's item is its own ID before any `#`.
         let changed_layers: BTreeSet<String> = changes
             .iter()
@@ -1612,6 +1642,8 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
+        session.last_items = items;
+        session.last_texts = texts;
         deep_shell::ui::label::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
@@ -2057,6 +2089,9 @@ impl Renderer {
             snapshot: json!({"marks": [], "legend": []}),
             read: Read::default(),
             dirty: Dirty::default(),
+            layout: Kept::default(),
+            last_items: Map::new(),
+            last_texts: BTreeMap::new(),
             stamped: BTreeSet::new(),
             store: None,
             image_store: None,
@@ -2702,48 +2737,6 @@ pub struct Clock {
     arms_only_on_readings: bool,
 }
 
-/// The status marks, their labels and the legend as GPUI draws, appended to `list` over
-/// everything drawn, and their text snapshot (see [`status::layout`]).
-fn status_draws(
-    status: &[StatusMark],
-    occupied: &[[f64; 4]],
-    palette: &scene::Palette,
-    size: [f64; 2],
-    zoom: f64,
-    list: &mut Vec<Placed>,
-) -> Value {
-    let (prims, snapshot) = status::layout(status, occupied, palette, size, zoom);
-    for prim in prims {
-        list.push((
-            match prim {
-                Prim::Fill {
-                    rect: b,
-                    radius,
-                    color,
-                } => Draw::Quad(fill_quad(rect(b), hsla(color)).corner_radii(px(radius as f32))),
-                Prim::Ring {
-                    rect: b,
-                    radius,
-                    width,
-                    color,
-                } => Draw::Quad(ring_quad(b, radius, width, color)),
-                Prim::Text {
-                    label,
-                    origin,
-                    color,
-                } => Draw::Text {
-                    label,
-                    origin: point(px(origin[0] as f32), px(origin[1] as f32)),
-                    color: hsla(color),
-                    runs: Vec::new(),
-                },
-            },
-            None,
-        ));
-    }
-    snapshot
-}
-
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.
 fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
     Mesh {
@@ -2754,18 +2747,6 @@ fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
             .collect(),
         indices: mesh.indices.clone(),
     }
-}
-
-/// A ring `width` px wide inside `b`, in `color`, with outer corner radius `r`.
-fn ring_quad(b: [f64; 4], r: f64, width: f64, color: Rgb) -> PaintQuad {
-    quad(
-        rect(b),
-        px(r as f32),
-        transparent_black(),
-        px(width as f32),
-        hsla(color),
-        BorderStyle::Solid,
-    )
 }
 
 pub fn mesh_path(mesh: &Mesh, offset: [f32; 2]) -> Option<Path<Pixels>> {

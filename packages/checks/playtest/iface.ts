@@ -24,7 +24,19 @@ export const SIDE_CLIMB = 2;
 export const lockedSide = (side: SideForm): SideForm & { climb: number; feel: Feel } => ({ ...side, climb: side.climb ?? SIDE_CLIMB, feel: { ...SIDE_FEEL, ...side.feel } });
 export const SIDE_REFUSES = 'reads another form of the play interface, and this one declares the side form';
 
-export interface SpaceForm { units: { pos: Name; yaw?: Name; alive?: Name; side?: Name; hp?: Name; self?: number } }
+export interface Box3 { min: [number, number, number]; max: [number, number, number] }
+export interface SpaceForm {
+  units: { pos: Name; yaw?: Name; pitch?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
+  nav: string;
+  regions?: Record<string, Box3>;
+  move: string;
+  turn: string;
+  rate: number;
+  links?: { jump?: string; wall?: string; open?: Name };
+  combat?: { fire?: string; sight?: { shapes?: string; eye?: number; centre?: number } };
+}
+export const SPACE_REFUSES = 'reads the grid form of the play interface, and this one declares the space form';
+export const inBox = (b: Box3, p: number[]): boolean => [0, 1, 2].every((k) => p[k]! >= b.min[k]! && p[k]! <= b.max[k]!);
 
 export interface PlayIface {
   side?: SideForm;
@@ -61,7 +73,7 @@ export function declared(play: PlayIface): { name: string; at: Name; row?: numbe
   for (const k of ['hp', 'side', 'alive'] as const) if (play.units?.[k] !== undefined) out.push({ name: k, at: play.units[k]!, row: me });
   const seen = new Set(out.map((d) => d.name));
   for (const form of [play.side?.units, play.space?.units]) {
-    for (const k of ['pos', 'facing', 'yaw', 'alive', 'side', 'hp'] as const) {
+    for (const k of ['pos', 'facing', 'yaw', 'pitch', 'alive', 'side', 'hp'] as const) {
       const at = (form as Record<string, Name | undefined> | undefined)?.[k];
       if (at === undefined || seen.has(k)) continue;
       seen.add(k);
@@ -292,6 +304,23 @@ export function goalTest(when: string, play: PlayIface | undefined): { reads: st
   return {
     reads: [...new Set(ids.map((id) => where(id).path))],
     at: (values, k) => holds((last?.values === values ? last : (last = { values, at: boundTo(tree, where, values) })).at(k)),
+  };
+}
+
+export function regionTest(when: { region: string; unit?: number }, play: PlayIface | undefined): { reads: string[]; at: (values: Values, k: number) => boolean } {
+  const space = play?.space;
+  if (!space) throw Error(`the goal's region ${when.region} is a space interface's, and this play interface declares no space form`);
+  const box = space.regions?.[when.region];
+  if (!box) throw Error(`the goal reaches the region ${when.region}, which the space form doesn't declare`);
+  const path = pathOf(space.units.pos);
+  const row = when.unit ?? space.units.self ?? 0;
+  return {
+    reads: [path],
+    at: (values, k) => {
+      const units = values[path]?.[k];
+      const p = !Array.isArray(units) ? undefined : Array.isArray(units[0]) ? units[row] : row === 0 ? units : undefined;
+      return Array.isArray(p) && inBox(box, p.map(Number));
+    },
   };
 }
 

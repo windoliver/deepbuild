@@ -384,6 +384,7 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         .ok_or_else(|| bad("a mesh without primitives"))?;
     let mut m = Mesh::default();
     let (mut uv, mut tangents): (Vec<V2>, Vec<[f64; 4]>) = (Vec::new(), Vec::new());
+    let mut colors: Vec<[f64; 4]> = Vec::new();
     let mut first_seen = false;
     let mut left_out = None;
     for (face, prim) in prims.iter().enumerate() {
@@ -494,6 +495,16 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
             }
             _ => tangents.clear(),
         }
+        let width = attr("COLOR_0")
+            .and_then(|i| doc.pointer(&format!("/accessors/{i}/type")))
+            .map_or(4, |t| if t.as_str() == Some("VEC3") { 3 } else { 4 });
+        match rows("COLOR_0", width)? {
+            Some(r) if !first_seen || !colors.is_empty() => colors.extend(
+                r.into_iter()
+                    .map(|r| [r[0], r[1], r[2], r.get(3).copied().unwrap_or(1.0)]),
+            ),
+            _ => colors.clear(),
+        }
         first_seen = true;
     }
     if let (false, Some((name, input))) = (first_seen, left_out) {
@@ -505,6 +516,16 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
         }
         if tangents.len() == m.positions.len() {
             m.tangents = tangents;
+        }
+        if colors.len() == m.positions.len() && !colors.is_empty() {
+            for (k, name) in ["color.r", "color.g", "color.b", "color.a"].iter().enumerate() {
+                let encode = |v: f64| match k {
+                    3 => v,
+                    _ => deep_canvas::color::srgb_encode(v),
+                };
+                let channel = colors.iter().map(|c| encode(c[k])).collect();
+                m.attributes.insert((*name).to_string(), channel);
+            }
         }
     }
     Ok(m)

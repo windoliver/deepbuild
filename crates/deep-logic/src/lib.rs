@@ -18,6 +18,7 @@ pub mod checks;
 pub mod circuit;
 pub mod draws;
 pub mod first_party;
+pub mod fighter;
 mod fixtures;
 pub mod fog;
 mod golden;
@@ -47,7 +48,10 @@ pub mod saves;
 pub mod separation;
 pub mod services;
 pub mod shell;
+mod sight;
 pub mod track;
+pub mod roamer;
+pub mod walker;
 pub mod world;
 
 use std::collections::{BTreeMap, BTreeSet};

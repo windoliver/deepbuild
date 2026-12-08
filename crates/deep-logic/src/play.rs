@@ -46,6 +46,10 @@ pub struct Plants {
     pub orders_on_primary: bool,
     pub jumper: crate::jumper::Plants,
     pub jumper_in_piece: bool,
+    pub walker: crate::walker::Plants,
+    pub walker_in_piece: bool,
+    pub roamer_writes_position: bool,
+    pub fighter: crate::fighter::Plants,
 }
 
 /// A document's logic items as one piece, as the logic module checks one: its seed, its budget
@@ -303,7 +307,7 @@ fn policy(
             let (Some(t), Some(v)) = (
                 k.get(0).and_then(Value::as_f64),
                 k.get(1)
-                    .filter(|v| v.is_number() || v.is_string() || v.get("stick").is_some()),
+                    .filter(|v| v.is_number() || v.is_string() || v.get("stick").is_some() || v.get("dx").is_some()),
             ) else {
                 return Err(bad("keys are [t, value] pairs"));
             };
@@ -634,6 +638,46 @@ pub fn play(
         })
         .transpose()?
         .flatten();
+    let mut space_walker = bot
+        .map(|b| {
+            crate::walker::Walker::of(
+                b,
+                iface.as_ref(),
+                call.get("play"),
+                &piece,
+                seed,
+                plants.walker,
+            )
+        })
+        .transpose()?
+        .flatten();
+    let mut fighter = bot
+        .map(|b| {
+            crate::fighter::Fighter::of(
+                b,
+                iface.as_ref(),
+                call.get("play"),
+                &piece,
+                seed,
+                plants.fighter,
+            )
+        })
+        .transpose()?
+        .flatten();
+    let mut roamer = bot
+        .map(|b| {
+            crate::roamer::Roamer::of(
+                b,
+                iface.as_ref(),
+                call.get("play"),
+                &piece,
+                seed,
+                call.get("roam"),
+                plants.roamer_writes_position,
+            )
+        })
+        .transpose()?
+        .flatten();
     // #1048: a model bot's replies so far (the call's `rows`), each a row it chose after a step,
     // `[step, action, a, b]`, the run's first step 0; one the piece doesn't list at that step
     // sends no entry.
@@ -720,15 +764,22 @@ pub fn play(
             .and_then(|a| a.iter().map(Entry::parse).collect::<Option<_>>())
             .ok_or_else(|| refused("bad_input", json!("track: entries")))?,
     };
+    if let Some(from) = bot
+        .filter(|b| b.get("roamer").is_some())
+        .and_then(|_| call.pointer("/roam/from"))
+        .and_then(Value::as_i64)
+    {
+        entries.retain(|e| e.t <= from * step);
+    }
     if let Some(p) = bot.and_then(|b| b.get("policy")) {
         // A number is the control's value; a name, an action the play interface declares on
         // that control, as its gesture's entries.
         let values = |control: &str, v: &Value| -> Result<Vec<Given>, Value> {
-            if v.get("stick").is_some() {
-                return Given::action(v).map(|stick| vec![stick]).ok_or_else(|| {
+            if v.get("stick").is_some() || v.get("dx").is_some() {
+                return Given::action(v).map(|given| vec![given]).ok_or_else(|| {
                     refused(
                         "bad_input",
-                        json!(format!("bot.policy: {v} on {control} isn't a stick entry's value, {{stick: left | right, x, y}}")),
+                        json!(format!("bot.policy: {v} on {control} isn't a stick or look entry's value, {{stick: left | right, x, y}} or {{dx, dy}}")),
                     )
                 });
             }
@@ -869,6 +920,36 @@ pub fn play(
                     }
                 }
             }
+            let mut acts = Vec::new();
+            if let Some(w) = space_walker.as_mut().filter(|_| k + 1 < until) {
+                acts.extend(w.act(k, &world, iface));
+            }
+            if let Some(f) = fighter.as_mut().filter(|_| k + 1 < until) {
+                acts.extend(f.act(k, &world, iface));
+            }
+            if let Some(r) = roamer.as_mut().filter(|_| k + 1 < until) {
+                acts.extend(r.act(k, &mut world, iface));
+            }
+            for (a, given) in acts {
+                let action = &iface.actions[a];
+                let values = match given {
+                    None => gesture(&controls, action, [a as i32, 0, 0], plants),
+                    Some(value) => vec![value],
+                };
+                for value in values {
+                    let seq = world.track.get(&action.control).map_or(0, Vec::len) as u32;
+                    world.append(Entry {
+                        t: (k + 1) * step,
+                        seq,
+                        control: action.control.clone(),
+                        value,
+                        writer: "bot".into(),
+                        player: 1,
+                        as_of: None,
+                        arrived: 0,
+                    })?;
+                }
+            }
             let row = match walker.as_mut() {
                 Some(b) => b.act(k, &world, iface),
                 None => chosen
@@ -947,6 +1028,13 @@ pub fn play(
             fuel.first_mut().and_then(|f| f.last_mut()),
         ) {
             *f += std::mem::take(&mut j.work) as i64;
+        }
+        if let (true, Some(w), Some(f)) = (
+            plants.walker_in_piece,
+            space_walker.as_mut(),
+            fuel.first_mut().and_then(|f| f.last_mut()),
+        ) {
+            *f += std::mem::take(&mut w.work) as i64;
         }
         rec.fuel.clear();
         for ((_, i, name), v) in paths.iter().zip(&mut values) {
@@ -1034,8 +1122,10 @@ pub fn play(
             )
         })
         .collect();
+    let nodes = roamer.map(|r| json!({"nodes": r.nodes}));
     Ok(json!({
         "ok": true,
+        "roamer": nodes,
         "steps": steps,
         "step": step,
         "track": track_hash(&track),

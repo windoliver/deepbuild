@@ -12,6 +12,10 @@ const ACCESS_CODES: [&str; 6] = [
     "access.motion",
 ];
 
+fn fighter_params() -> Value {
+    json!({"bots": {"fighter": {"reaction": {"type": "number", "default": 0.3, "unit": "s"}}}})
+}
+
 #[test]
 fn the_dump_lists_the_actions_controls_toggle_with_its_default_none() {
     let dir = std::env::temp_dir().join(format!("deep-show-access-{}", std::process::id()));
@@ -50,7 +54,7 @@ fn the_dump_lists_the_actions_controls_toggle_with_its_default_none() {
 }
 
 #[test]
-fn the_check_kind_slot_lists_access_game_with_its_codes() {
+fn the_check_kind_slot_lists_each_fills_codes_and_the_params_it_declares() {
     let evidence =
         std::env::temp_dir().join(format!("deep-show-access-run-{}", std::process::id()));
     let scenario = json!({
@@ -62,6 +66,7 @@ fn the_check_kind_slot_lists_access_game_with_its_codes() {
         "installed": [
             {"slot": "check.kind@1", "fill": "access.game", "codes": ACCESS_CODES, "kit": {"verdict": "PASS"}},
             {"slot": "check.kind@1", "fill": "side.feel", "codes": ["side.feel"], "kit": {"verdict": "PASS"}},
+            {"slot": "check.kind@1", "fill": "playtest", "codes": ["playtest.band"], "params": fighter_params(), "kit": {"verdict": "PASS"}},
         ],
         "calls": [{"call": "deep_kinds", "op": "list", "registry": "check.kind@1"}],
     });
@@ -84,10 +89,12 @@ fn the_check_kind_slot_lists_access_game_with_its_codes() {
         .find(|r| r["name"] == "check.kind@1")
         .unwrap_or_else(|| panic!("the listing holds check.kind@1: {reply}"));
     let fills = slot["fills"].as_array().expect("fills");
-    let codes_of = |name: &str| {
+    let field = |name: &str, key: &str| {
         let f = fills.iter().find(|f| f["name"] == name);
-        f.unwrap_or_else(|| panic!("check.kind@1 lists {name}: {fills:?}"))["codes"].clone()
+        f.unwrap_or_else(|| panic!("check.kind@1 lists {name}: {fills:?}"))[key].clone()
     };
-    assert_eq!(codes_of("access.game"), json!(ACCESS_CODES));
-    assert_eq!(codes_of("side.feel"), json!(["side.feel"]));
+    assert_eq!(field("access.game", "codes"), json!(ACCESS_CODES));
+    assert_eq!(field("side.feel", "codes"), json!(["side.feel"]));
+    assert_eq!(field("playtest", "params"), fighter_params());
+    assert_eq!(field("side.feel", "params"), Value::Null);
 }

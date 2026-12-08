@@ -83,6 +83,8 @@ mod seam;
 mod serve;
 mod session3;
 mod shader_layout;
+mod collection_lod;
+mod merge;
 mod simplify;
 mod spawn;
 mod status;
@@ -673,6 +675,10 @@ pub enum Planted {
     /// holds the step before its own; a pixel takes its cell's role before the rebuild.
     GridKeepsPreviousStep,
     GridRoleBeforeRebuild,
+    SimplifyKeepsFallingLevel,
+    ProbeCopiesReportedErrors,
+    MergeSharesByPositions,
+    CollectionProxyIgnoresMemberEdit,
 }
 
 impl Planted {
@@ -888,6 +894,10 @@ impl Planted {
             "shifts_fill_two_codes" => Planted::ShiftsFillTwoCodes,
             "grid_keeps_previous_step" => Planted::GridKeepsPreviousStep,
             "grid_role_before_rebuild" => Planted::GridRoleBeforeRebuild,
+            "simplify_keeps_falling_level" => Planted::SimplifyKeepsFallingLevel,
+            "probe_copies_reported_errors" => Planted::ProbeCopiesReportedErrors,
+            "merge_shares_by_positions" => Planted::MergeSharesByPositions,
+            "collection_proxy_ignores_member_edit" => Planted::CollectionProxyIgnoresMemberEdit,
             "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
             "ignores_spike" => Planted::IgnoresSpike,
             "sectors_source_over" => Planted::SectorsSourceOver,
@@ -1116,6 +1126,8 @@ impl Planted {
                     named
                         .chain(particles::PLANTED)
                         .chain(frames::PLANTED)
+                        .chain(budget::PLANTED)
+                        .chain(liveview::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)

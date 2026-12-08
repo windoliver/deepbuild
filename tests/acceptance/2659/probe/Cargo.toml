@@ -1,0 +1,31 @@
+[package]
+name = "acceptance-2659-probe"
+version = "0.0.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "kinds"
+path = "src/bin/kinds.rs"
+
+[[bin]]
+name = "planted"
+path = "src/bin/planted.rs"
+
+[dependencies]
+deep-canvas-motion = { path = "../../../../crates/deep-canvas-motion" }
+deep-fonts = { path = "../../../../crates/deep-fonts" }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[profile.dev.package.deep-canvas]
+opt-level = 3
+[profile.dev.package.deep-canvas-marks]
+opt-level = 3
+[profile.dev.package.deep-canvas-motion]
+opt-level = 3
+
+[workspace]

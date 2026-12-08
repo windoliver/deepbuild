@@ -1,7 +1,7 @@
 import { describe, it } from 'vitest';
 import {
-  AC, COLORED, type GpuPlanted, type JsonObject, type V3, box, channelsWithin, coloredStage, encodePngRgba, failsNaming, fmt, frameAt, framesOf, glassPane,
-  hashOf, linearOf, luxAt, material, none, only, requireMetal, runGpu, set, useDir, useGpu, view3dCall, writeJson, writeNamed,
+  AC, COLORED, type GpuPlanted, type JsonObject, type Pinhole, type Rgba, type V3, box, channelsWithin, coloredStage, encodePngRgba, failsNaming, fmt, frameAt,
+  framesOf, glassPane, hashOf, linearOf, look, luxAt, material, none, only, requireMetal, runGpu, set, useDir, useGpu, view3dCall, writeJson, writeNamed,
 } from './helpers.ts';
 
 const ID = AC[3];
@@ -16,14 +16,19 @@ const UNDER_BLOCK: V3 = [-0.25, 0, -0.3];
 const CARD_TOP: V3 = [-0.25, 1.71, 0.25];
 const LEAF_AT: V3 = [0, 1, -1.2];
 const LUX = COLORED.sunLux;
+const LINEAR_SCALE = 1;
+const MID_GREY_LOOK = look('none', Math.log2((2 * LUX) / (1.2 * Math.PI)));
+
+const lux = (img: Rgba, cam: Pinhole, p: V3): V3 => luxAt(img, cam, p, 1, LINEAR_SCALE);
 
 type Order = 'a_first' | 'b_first';
-function panes(opts: { order?: Order; paneA?: JsonObject; withB?: boolean }): Record<string, JsonObject> {
+interface StageOpts { order?: Order; paneA?: JsonObject; withB?: boolean }
+function panes(opts: StageOpts): Record<string, JsonObject> {
   const a = { mat_a: opts.paneA ?? glassPane(A), pane_a: box([1, 0.01, 1], [0, 1, 0], { material: 'mat_a' }) };
   const b = opts.withB === false ? {} : { mat_b: glassPane(B), pane_b: box([1, 0.01, 1], [0.5, 1.2, 0], { material: 'mat_b' }) };
   return opts.order === 'b_first' ? { ...b, ...a } : { ...a, ...b };
 }
-function stage(id: string, view: 'low' | 'high', leaf: string, opts: { order?: Order; paneA?: JsonObject; withB?: boolean } = {}): JsonObject {
+function stage(id: string, view: 'low' | 'high', leaf: string, opts: StageOpts = {}): JsonObject {
   return coloredStage(id, view, {
     ...panes(opts),
     card: box([0.2, 0.02, 0.2], [CARD_TOP[0], 1.7, CARD_TOP[2]], { material: 'white' }),
@@ -39,7 +44,7 @@ function coloredFailures(planted?: GpuPlanted): string[] {
   const leaf = writeNamed(out, leafPng(), 'png');
   const assets = { [leaf.sha]: leaf.path };
   const at = (name: string, doc: JsonObject, extra: JsonObject = {}): JsonObject =>
-    view3dCall({ doc: writeJson(out, name, doc), size: COLORED.size, targets: ['linear'], assets, ...extra });
+    view3dCall({ doc: writeJson(out, name, doc), look: MID_GREY_LOOK, size: COLORED.size, targets: ['linear'], assets, ...extra });
   const recolor = [{ frame: 1, writer: 'agent:sess-alpha', ops: [set('mat_a', 'params/base_color', [...A_NEW, 1])] }];
   const replies = runGpu(bin(), out, [
     at('a-first', stage('colored-a-first', 'low', leaf.sha)),
@@ -52,19 +57,17 @@ function coloredFailures(planted?: GpuPlanted): string[] {
   const img = replies.slice(0, 4).map((r, i) => linearOf(out, only(r, `colored call ${i}`), COLORED.size, `colored call ${i}`));
   const failures: string[] = [];
   for (const [k, order] of [[0, 'pane_a drawn first'], [1, 'pane_b drawn first']] as const) {
-    const a = luxAt(img[k]!, COLORED.low, UNDER_A, 1);
-    failures.push(...channelsWithin(a, A.map((v) => v * LUX), 0.01, `pane_a (${order}): the floor under it`));
-    const both = luxAt(img[k]!, COLORED.low, UNDER_BOTH, 1);
-    failures.push(...channelsWithin(both, A.map((v, c) => v * B[c]! * LUX), 0.01, `pane_a and pane_b (${order}): the floor under both`));
-    const shade = luxAt(img[k]!, COLORED.low, UNDER_BLOCK, 1);
+    failures.push(...channelsWithin(lux(img[k]!, COLORED.low, UNDER_A), A.map((v) => v * LUX), 0.01, `pane_a (${order}): the floor under it`));
+    failures.push(...channelsWithin(lux(img[k]!, COLORED.low, UNDER_BOTH), A.map((v, c) => v * B[c]! * LUX), 0.01, `pane_a and pane_b (${order}): the floor under both`));
+    const shade = lux(img[k]!, COLORED.low, UNDER_BLOCK);
     if (shade.some((v) => v > 0.01 * LUX)) failures.push(`block (${order}): the floor in its shadow under the panes takes ${fmt(shade)} lx, direct sun`);
   }
-  failures.push(...channelsWithin(luxAt(img[2]!, COLORED.low, UNDER_A, 1), [9_000, 7_000, 8_000], 0.01, 'pane_a at alpha_mode blend, alpha 0.5, transmission 0: the floor under it'));
-  failures.push(...channelsWithin(luxAt(img[3]!, COLORED.high, CARD_TOP, 1), [LUX, LUX, LUX], 0.01, 'card: its sunlit top above the panes'));
+  failures.push(...channelsWithin(lux(img[2]!, COLORED.low, UNDER_A), [9_000, 7_000, 8_000], 0.01, 'pane_a at alpha_mode blend, alpha 0.5, transmission 0: the floor under it'));
+  failures.push(...channelsWithin(lux(img[3]!, COLORED.high, CARD_TOP), [LUX, LUX, LUX], 0.01, 'card: its sunlit top above the panes'));
   let dark = 0; let lit = 0;
   for (const dx of [-0.25, -0.15, 0.15, 0.25]) for (const dz of [-0.25, -0.15, 0.15, 0.25]) {
     const p: V3 = [LEAF_AT[0] + dx, 0, LEAF_AT[2] + dz];
-    const e = luxAt(img[0]!, COLORED.low, p, 1);
+    const e = lux(img[0]!, COLORED.low, p);
     if (e.every((v) => v < 0.01 * LUX)) dark++;
     else if (e.every((v) => Math.abs(v - LUX) <= 0.01 * LUX)) lit++;
     else failures.push(`leaf: the floor at (${p[0].toFixed(2)}, ${p[2].toFixed(2)}) under the mask leaf reads ${fmt(e)} lx, neither its solid texels' black nor the untinted ${LUX} lx of its cut texels`);
@@ -73,7 +76,7 @@ function coloredFailures(planted?: GpuPlanted): string[] {
   const recolored = frameAt(framesOf(replies[4]!, 'the recolored pane'), 1, 'the recolored pane');
   const fresh = only(clean!, 'the clean render of the recolored pane');
   if (hashOf(recolored, 'recolored') !== hashOf(fresh, 'clean')) failures.push(`pane_a: after its base color changed, the cached frame ${recolored.pixel_hash} differs from a clean render ${fresh.pixel_hash}`);
-  failures.push(...channelsWithin(luxAt(linearOf(out, recolored, COLORED.size, 'recolored'), COLORED.low, UNDER_A, 1), A_NEW.map((v) => v * LUX), 0.01, 'pane_a after its base color changed: the floor under it'));
+  failures.push(...channelsWithin(lux(linearOf(out, recolored, COLORED.size, 'recolored'), COLORED.low, UNDER_A), A_NEW.map((v) => v * LUX), 0.01, 'pane_a: after its base color changed, the floor under it'));
   return failures;
 }
 

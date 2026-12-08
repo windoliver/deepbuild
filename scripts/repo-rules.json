@@ -281,6 +281,10 @@
         "deep-shell": {
           "spec": "* path=../deep-shell",
           "why": "Issue #4382: the app's views, windows, input, menus and AccessKit tree draw through the shell on winit, wgpu 30 and taffy 0.14, in place of GPUI."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #4393: the host's pool, at DEEP_THREADS threads, that the canvas crates' parallel stages run on."
         }
       },
       "dev-dependencies": {
@@ -1665,6 +1669,14 @@
         "deep-fonts": {
           "spec": "* path=../deep-fonts",
           "why": "Issue #4394: the font folder's reader, set before main for this crate's binaries."
+        },
+        "deep-threads": {
+          "spec": "* path=../deep-threads",
+          "why": "Issue #4393: the host's pool, at DEEP_THREADS threads, that the canvas crates' parallel stages run on."
+        },
+        "exr": {
+          "spec": "=1.74.3",
+          "why": "Issue #1635: the exr target's fidelity reader, pure Rust with no default features, which reads each written OpenEXR back apart from deep-show's own writer (src/export/exr.rs); its half, lebe, bit_field, miniz_oxide and zune-inflate already in the lockfile through deep-hdr."
         }
       },
       "target.'cfg(target_os = \"macos\")'.dependencies": {
@@ -2000,6 +2012,10 @@
           "spec": "* path=../deep-canvas",
           "why": "Issue #378: the registry it registers through, the camera it evaluates and the ops module its math goes through."
         },
+        "deep-hdr": {
+          "spec": "* path=../deep-hdr",
+          "why": "Issue #1635: sun_from reads a sky in any HDR format the probe reads, through the decoder's exact paths (it refuses DWA, whose float math differs per machine)."
+        },
         "deep-canvas-motion": {
           "spec": "* path=../deep-canvas-motion",
           "why": "Issue #378: a document's channels evaluated at t, so a figure's parts and an orbiting camera move."
@@ -2064,6 +2080,10 @@
     },
     "crates/deep-scene3d-render/Cargo.toml": {
       "dependencies": {
+        "deep-hdr": {
+          "spec": "* path=../deep-hdr",
+          "why": "Issue #1635: every environment, and a six-face cube, read by the probe's one HDR decoder in place of its own Radiance reader."
+        },
         "deep-canvas-scene3d": {
           "spec": "* path=../deep-canvas-scene3d",
           "why": "Issue #378: the evaluated scene, look and passes it draws."
@@ -2522,6 +2542,10 @@
           "spec": "=0.1.0",
           "why": "Issue #423: KTX2 maps (Basis Universal ETC1S or UASTC) transcoded to BC or ASTC in the decode worker. Issue #4380: a pure-Rust port of the reference transcoder with the same output, so no C++ is built; pinned because maps.rs transcodes a UASTC level's rows in bands through its per-block entry."
         },
+        "deep-hdr": {
+          "spec": "* path=../deep-hdr",
+          "why": "Issue #1635: Radiance, OpenEXR, gain-map JPEG and HDR KTX2 probed, decoded and transcoded by the one HDR decoder."
+        },
         "ruzstd": {
           "spec": "^0.7.3",
           "why": "Issue #4380: inflates a UASTC map's Zstandard levels before they are transcoded in bands; the version basisu uses, already in the tree through it."
@@ -2587,6 +2611,34 @@
         "rav1e": {
           "spec": "^0.8.1",
           "why": "Issue #4380: the AV1 round trip's unit test runs on macOS too."
+        }
+      }
+    },
+    "crates/deep-hdr/Cargo.toml": {
+      "dependencies": {
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #1635: refusals, dropped parts and warnings as JSON values; already in the tree."
+        },
+        "exr": {
+          "spec": "=1.74.3",
+          "why": "Issue #1635: OpenEXR scanline and tiled chunks and every compression to DWAB, pure Rust with no default features (no thread pool); BSD-3-Clause, its half, lebe, bit_field, miniz_oxide, smallvec and zune-inflate already in the tree."
+        },
+        "half": {
+          "spec": "^2.7",
+          "why": "Issue #1635: OpenEXR and KTX2 half floats to f32, exact; already in the tree."
+        },
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #1635: the core's sRGB curve and pinned ops for every power, logarithm and angle the decoders compute, so the canvas reads the same values everywhere."
+        },
+        "zune-jpeg": {
+          "spec": "^0.5",
+          "why": "Issue #1635: a gain-map JPEG's base image and map in integer math; already in the tree through deep-pixels."
+        },
+        "zune-core": {
+          "spec": "^0.5",
+          "why": "Issue #1635: zune-jpeg's cursor and decoder options; already in the tree."
         }
       }
     },
@@ -2972,6 +3024,10 @@
     },
     "crates/deep-logic/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #273: the walker and the roamer read the space form's nav.graph through its parser, the one nav.reach uses."
+        },
         "deep-canvas": {
           "spec": "* path=../deep-canvas",
           "why": "Issue #531: the core's step length for a logic item's step rate."
@@ -3131,6 +3187,14 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #1912: the bake call's document and points in, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-tangents/Cargo.toml": {
+      "dependencies": {
+        "mikktspace": {
+          "spec": "=0.3.0",
+          "why": "Issue #1914: the MikkTSpace tangent generator (MIT/Apache-2.0), built to wasm for the tangents job's tool; its glam feature is the vector type it needs, and pulls glam 0.15 alone."
         }
       }
     },
@@ -3912,6 +3976,22 @@
         }
       }
     },
+    "tests/acceptance/2659/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas-motion": {
+          "spec": "* path=../../../../crates/deep-canvas-motion",
+          "why": "Issue #2659: the acceptance probe compiles and evaluates motion programs through the module's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-fonts": {
+          "spec": "* path=../../../../crates/deep-fonts",
+          "why": "Issue #2659: every binary linking deep-text sets the font folder's reader (#4394); test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2659: the probe reads its documents and prints its counts as JSON, with the motion module's own serde_json features; already in the tree, test-only."
+        }
+      }
+    },
     "tests/acceptance/2700/probe-reached/Cargo.toml": {
       "dependencies": {
         "deep-canvas": {
@@ -4383,6 +4463,14 @@
         "unicode-math-class": {
           "spec": "^0.1",
           "why": "Issue #4378: each character's Unicode math class, which sets the spacing and limits between atoms."
+        }
+      }
+    },
+    "crates/deep-threads/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #4393: the scheduler's Pool trait this host pool fills."
         }
       }
     }
