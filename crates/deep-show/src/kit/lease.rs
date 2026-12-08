@@ -4,11 +4,9 @@
 //! `deep lease` does, in the hub's one queue (`lease.gpu`), which serves waiters in the order they
 //! asked, and shows the hub's line once a minute while it waits. Under a `deep lease` whose command
 //! holds the GPU it draws under that lease, which the hub reads from the process table; the
-//! environment alone never counts. A hub that is set up and doesn't answer is waited for, never
-//! passed over for the file, since another process may hold its table's lease (#3929). With no hub,
-//! the file `~/.cache/deepbuild-gpu/lease` is the lease, made and removed only under the kernel's
-//! lock on `lease.lock`, which ends with its holder, and the reply says the lease was the file's.
-//! A kit that holds neither once its wait ends answers its GPU cases BLOCKED (#2133).
+//! environment alone never counts; a silent hub is waited for, never passed over for the file (#3929).
+//! With no hub, the file `~/.cache/deepbuild-gpu/lease` is the lease, taken under `flock` on
+//! `lease.lock`, and the reply says so. A kit that holds neither answers its GPU cases BLOCKED (#2133).
 
 use std::io::{BufRead, BufReader, Write as _};
 use std::path::{Path, PathBuf};
@@ -228,8 +226,7 @@ fn table_record(lease: &Value, from: &str, released: Option<u64>) -> Value {
         "released": released})
 }
 
-/// The table's lease, through the hub's queue, asked again while the hub doesn't answer; none
-/// when the hub refuses or the wait ends.
+/// The table's lease, through the hub's queue, asked again while the hub doesn't answer.
 fn table(hub: Hub, mode: Mode, what: &str, deadline: Option<Instant>) -> Held {
     let cwd = std::env::current_dir()
         .map(|p| p.display().to_string())
@@ -343,7 +340,6 @@ fn file_in(dir: &Path, deadline: Option<Instant>) -> Held {
     }
 }
 
-/// `lease.lock`, opened and locked by this process alone, or none while another holds it.
 fn locked(path: &Path) -> Option<std::fs::File> {
     let file = std::fs::OpenOptions::new()
         .create(true)
@@ -355,7 +351,6 @@ fn locked(path: &Path) -> Option<std::fs::File> {
     Some(file)
 }
 
-/// Why a hub call brought no result: no answer at all, or the hub's refusal.
 enum Fail {
     Silent,
     Refused(Value),
