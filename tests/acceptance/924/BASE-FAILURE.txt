@@ -1,0 +1,46 @@
+Issue #924 acceptance suite at the base 5e6b5d89b8, 2026-12-07, Mac17,10 (18 cores), vitest from npm ci.
+
+Command, from the worktree root, after `scripts/lease npm ci`:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 60 -- npx vitest run --root tests/acceptance/924 --testTimeout=3600000 \
+    --no-file-parallelism ac1-carry ac5-pit ac6-reach -t "#924.26d4e749|#924.c0dc7d06|navigate job writes two|refused at bake"
+
+The grant came after about 53 minutes of waiting; the run started 18:34 PST, load average about 40, and took 329.6 s
+(the first build of deep-physics and deep-logic into this worktree's target/). 3 files failed (3), 6 tests failed,
+2 skipped by the filter (8), exit 1. Typecheck (node node_modules/typescript/bin/tsc --noEmit -p
+tests/acceptance/924/tsconfig.json): clean.
+
+Each test run and why it fails:
+
+ac1-carry (2 failed)
+  carried 6.00 m: "the carry: state 0.character holds stands_on and carried:
+    {"wants":[0,0,0],"vertical":0,"grounded":true,"sliding":false,"crouched":false,"touching":[]}" - the base bakes the
+    scene's world (the kinematic platform following its channel, the character on it) but its character state has no
+    stands_on or carried.
+  platform_no_carry: "deep-physics --planted platform_no_carry exits 0; stdout: {"ok":false,"code":"bad_input"}" with
+    exit 2 - the base plants no such name.
+ac5-pit (2 failed, 2 skipped by the filter)
+  two ride links: "ride links are written in nav.graph@3 or the next version, not @2" - the base tool takes
+    links.ride without a word, writes nav.graph@2 (it saw `links`) and no ride link.
+  refusals: "a ride naming floor_a is not refused naming it: null", and the same for crate - nothing refuses a ride.
+ac6-reach (2 failed)
+  both: "the graph holds the ride link from the near end: expected -1 to be greater than or equal to 0" - no ride link,
+    so no overlay or nav.reach call is made.
+
+Not run at the base, and why each would fail there (from the run above and the base code read, not run):
+  ac2-rise, ac7-turn: the same scene surface as ac1; their first tests stop at the missing stands_on and carried,
+    their planted tests at the unknown planted names platform_carry_after_move and
+    platform_carry_by_tangential_velocity (exit 2).
+  ac3-leave: character.platform with on_leave is no field the base's character body names (whether it refuses or
+    ignores it was not checked); without it the states still lack stands_on and carried, where its reader stops, and
+    the planted name platform_leave_adds_once is unknown.
+  ac4-course: stops at the missing stands_on and carried; checkpoint_drops_stands_on is unknown.
+  ac5-pit's walker tests: with no ride link in the graph the piece's ride overlay has no link to open, so no walker
+    run can cross; the planted replica walker-boards-closed-ride is no DEEP_DRIVE_PLANT name of the base.
+
+Probe at the base, kept out of the suite: the base navigate tool's nodes on the pit level's lane z 3.125 end at x 5.375
+before the near edge and start at x 12.625 after the far one, the two ride ends; the start (2.125) and goal (16.125)
+lie on nodes.
+
+No test failed on its own fixtures: the scene bake, the navigate bakes and the graph reads ran.

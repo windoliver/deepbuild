@@ -1,8 +1,8 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    ask_of, built, needs_you, project_id, projects, quiet_holds, quiet_row, read, session_of, session_row, text,
-    with_receipts, Ask, Item, Session,
+    ask_of, built, needs_you, project_id, projects, quiet_holds, quiet_row, read, session_of,
+    session_row, text, with_receipts, Ask, Item, Session,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -140,10 +140,18 @@ fn whole_list(
     let (asks, sessions) = read(view, now);
     let orders = sessions
         .iter()
-        .map(|s| table.order_of(&format!("session:{}", s.id)).unwrap_or_default())
+        .map(|s| {
+            table
+                .order_of(&format!("session:{}", s.id))
+                .unwrap_or_default()
+        })
         .collect();
     let any = !asks.is_empty() || !sessions.is_empty();
-    let head = if any { needs_you(&asks, &HashMap::new()) } else { Vec::new() };
+    let head = if any {
+        needs_you(&asks, &HashMap::new())
+    } else {
+        Vec::new()
+    };
     let rest = projects(&sessions, &mut HashMap::new(), &HashSet::new());
     Patched {
         at: table.moved(),
@@ -164,7 +172,9 @@ fn whole_list(
 }
 
 fn places<'a>(ids: impl Iterator<Item = &'a str>) -> HashMap<String, usize> {
-    ids.enumerate().map(|(at, id)| (id.to_owned(), at)).collect()
+    ids.enumerate()
+        .map(|(at, id)| (id.to_owned(), at))
+        .collect()
 }
 
 fn patch_asks(
@@ -175,17 +185,33 @@ fn patch_asks(
     clock: bool,
     now: u64,
 ) -> Vec<RowDelta> {
-    let was: HashMap<&str, &Ask> = patched.asks.iter().map(|a| (a.handle.as_str(), a)).collect();
+    let was: HashMap<&str, &Ask> = patched
+        .asks
+        .iter()
+        .map(|a| (a.handle.as_str(), a))
+        .collect();
     let mut asks: Vec<Ask> = table
         .listed_ids()
         .filter(|id| id.starts_with("ask:"))
-        .map(|id| match was.get(id).filter(|_| !clock && !moved.contains(id)) {
-            Some(ask) => (*ask).clone(),
-            None => {
-                let title = table.row_of(id).map(|row| text(row, "title")).unwrap_or_default();
-                ask_of(view, table, id.to_owned(), &title, patched.held.as_deref(), now)
-            }
-        })
+        .map(
+            |id| match was.get(id).filter(|_| !clock && !moved.contains(id)) {
+                Some(ask) => (*ask).clone(),
+                None => {
+                    let title = table
+                        .row_of(id)
+                        .map(|row| text(row, "title"))
+                        .unwrap_or_default();
+                    ask_of(
+                        view,
+                        table,
+                        id.to_owned(),
+                        &title,
+                        patched.held.as_deref(),
+                        now,
+                    )
+                }
+            },
+        )
         .collect();
     asks.sort_by_key(|ask| ask.status == "later");
     with_receipts(view, &mut asks, now);
@@ -249,7 +275,10 @@ fn patch_sessions(
                 .filter(|q| q.project.as_deref() == project && q.word == "quiet")
                 .collect();
             let id = format!("quiet:{}", project_id(project));
-            let held = patched.rest_at.get(&id).is_some_and(|&at| quiet_holds(&patched.rest[at], &quiet));
+            let held = patched
+                .rest_at
+                .get(&id)
+                .is_some_and(|&at| quiet_holds(&patched.rest[at], &quiet));
             if held {
                 continue;
             }
@@ -353,7 +382,9 @@ mod tests {
     fn whole(id: &str) -> Option<Item> {
         crate::record::with_view(|view| {
             let (asks, sessions) = read(view, 0);
-            build(&asks, &sessions).into_iter().find(|item| item.id() == id)
+            build(&asks, &sessions)
+                .into_iter()
+                .find(|item| item.id() == id)
         })
         .flatten()
     }
@@ -372,8 +403,10 @@ mod tests {
         patch(0);
         let folded = patched("ask:a1");
         assert_eq!(folded, whole("ask:a1"));
-        crate::record::feed(json!({"log_pos": 4, "kind": "ask.answered", "writer": "core", "subject": "ask:x1",
-                                   "data": {"answer": "together"}}));
+        crate::record::feed(
+            json!({"log_pos": 4, "kind": "ask.answered", "writer": "core", "subject": "ask:x1",
+                                   "data": {"answer": "together"}}),
+        );
         patch(0);
         assert_ne!(whole("ask:a1"), folded);
         assert_eq!(patched("ask:a1"), whole("ask:a1"));

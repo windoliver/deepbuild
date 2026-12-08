@@ -70,10 +70,16 @@ impl ListRows {
 
     pub(crate) fn moved_since(&self, (made, since): (u64, u64)) -> Option<HashSet<&str>> {
         let kept_from = self.moves.front().map_or(self.moved + 1, |(at, _)| *at);
-        if made != self.made || since > self.moved || (since + 1 < kept_from && since < self.moved) {
+        if made != self.made || since > self.moved || (since + 1 < kept_from && since < self.moved)
+        {
             return None;
         }
         let from = self.moves.partition_point(|(at, _)| *at <= since);
-        Some(self.moves.range(from..).map(|(_, id)| id.as_str()).collect())
+        Some(
+            self.moves
+                .range(from..)
+                .map(|(_, id)| id.as_str())
+                .collect(),
+        )
     }
 }

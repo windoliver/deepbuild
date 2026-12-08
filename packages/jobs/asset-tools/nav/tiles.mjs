@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { gridBytes } from './graph.mjs';
+import { gridBytes, linkCost } from './graph.mjs';
 import { KIND } from './links.mjs';
 import { Refused } from './world.mjs';
 
@@ -33,8 +33,6 @@ function layers(nodes, tx, ty, n) {
   return out;
 }
 
-const costOf = (l, cell, h) => Math.fround(Math.sqrt((l.dx * cell) ** 2 + (l.dz * cell) ** 2 + (l.rise * h) ** 2) + (l.extra ?? 0) * h);
-
 function dropped(plant, l, from, to) {
   if (plant === 'cross_tile_links_dropped') return l.kind !== KIND.walk;
   if (plant === 'no_opposite_edge_portals') return l.kind === KIND.walk && Math.abs(from[0] - to[0]) + Math.abs(from[1] - to[1]) === 1;
@@ -58,7 +56,7 @@ export function tiledOutputs(g, p, h, version, names, size, level, plant) {
     if (a.t === b.t) { a.t.links.push({ ...l, a: a.at, b: b.at }); continue; }
     const [from, to] = [[a.t.tx, a.t.ty], [b.t.tx, b.t.ty]];
     if (dropped(plant, l, from, to)) continue;
-    portals.push({ from: [...from, a.at], to: [...to, b.at], kind: KIND_NAME[l.kind ?? KIND.walk], cost: costOf(l, p.cell, h), rise: Math.fround(l.rise * h) });
+    portals.push({ from: [...from, a.at], to: [...to, b.at], kind: KIND_NAME[l.kind ?? KIND.walk], cost: Math.fround(linkCost(l, p.cell, h)), rise: Math.fround(l.rise * h) });
   }
   const order = [...tiles.values()].sort((x, y) => x.ty - y.ty || x.tx - y.tx);
   const out = {};

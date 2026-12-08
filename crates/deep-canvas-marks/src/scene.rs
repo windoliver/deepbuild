@@ -3672,99 +3672,6 @@ thread_local! {
     static LAYOUT_SHAPER: RefCell<deep_text::Shaper> = RefCell::new(deep_text::Shaper::new());
 }
 
-/// `items` with their frames' auto layout applied (#375): each frame that lays out, and each item
-/// one lays out, moved to its solved box, and a frame or a boxed mark sized to it. A text keeps its
-/// own box, which the layout measured it by.
-pub(crate) fn laid_out<'a>(
-    doc: &Map<String, Value>,
-    items: &'a Map<String, Value>,
-) -> Result<Cow<'a, Map<String, Value>>, Refused> {
-    laid_out_by(doc, items, None)
-}
-
-fn laid_out_by<'a>(
-    doc: &Map<String, Value>,
-    items: &'a Map<String, Value>,
-    layout: Option<(&mut Kept, &Dirty)>,
-) -> Result<Cow<'a, Map<String, Value>>, Refused> {
-    let lays_out = |id: &str| {
-        items.get(id).is_some_and(|i| {
-            i.get("kind").and_then(Value::as_str) == Some("frame@1")
-                && i.get("params")
-                    .and_then(|p| p.get("layout"))
-                    .is_some_and(|l| l.as_str() != Some("none"))
-        })
-    };
-    if !items.keys().any(|id| lays_out(id)) {
-        return Ok(Cow::Borrowed(items));
-    }
-    let bound = doc.get("bound_values");
-    let refused = |r: crate::layout::Refusal| Refused {
-        code: r.code,
-        path: format!("items/{}", r.item),
-    };
-    let fresh;
-    let boxes = match layout {
-        Some((kept, dirty)) => LAYOUT_SHAPER
-            .with(|s| kept.solve(items, bound, dirty, &mut s.borrow_mut()))
-            .map_err(refused)?,
-        None => {
-            fresh = LAYOUT_SHAPER
-                .with(|s| crate::layout::solve_items(items, bound, &mut s.borrow_mut()))
-                .map_err(refused)?;
-            &fresh
-        }
-    };
-    let mut out = items.clone();
-    let mut moved: BTreeMap<String, [f64; 2]> = BTreeMap::new();
-    for (id, &[x, y, w, h]) in boxes {
-        let parent = items
-            .get(id)
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str);
-        let Some(item) = out.get_mut(id).and_then(Value::as_object_mut) else {
-            continue;
-        };
-        if !lays_out(id) && !parent.is_some_and(lays_out) {
-            continue;
-        }
-        let at = item.entry("at").or_insert_with(|| json!({}));
-        let pos = at.get("pos");
-        let was = [0, 1].map(|i| num(pos.and_then(|p| p.get(i))).unwrap_or(0.0));
-        let z = num(pos.and_then(|p| p.get(2))).unwrap_or(0.0);
-        at["pos"] = json!([x, y, z]);
-        moved.insert(id.clone(), [x - was[0], y - was[1]]);
-        if item.get("kind").and_then(Value::as_str) != Some("text@1") {
-            let params = item.entry("params").or_insert_with(|| json!({}));
-            params["box"] = json!([0.0, 0.0, w, h]);
-        }
-    }
-    // What hangs from a laid-out item and isn't laid out itself moves with it (#1162): a chart's
-    // marks ride the chart where the row put it, by its nearest laid-out ancestor's move.
-    let parent_of = |id: &str| items.get(id)?.get("parent")?.as_str();
-    for (id, item) in out.iter_mut() {
-        if moved.contains_key(id) {
-            continue;
-        }
-        let mut up = parent_of(id);
-        let by = loop {
-            match up {
-                None => break None,
-                Some(p) if moved.contains_key(p) => break moved.get(p).copied(),
-                Some(p) => up = parent_of(p),
-            }
-        };
-        let (Some([dx, dy]), Some(item)) = (by, item.as_object_mut()) else {
-            continue;
-        };
-        let at = item.entry("at").or_insert_with(|| json!({}));
-        let pos = at.get("pos");
-        let p = [0, 1, 2].map(|i| num(pos.and_then(|p| p.get(i))).unwrap_or(0.0));
-        at["pos"] = json!([p[0] + dx, p[1] + dy, p[2]]);
-    }
-    Ok(Cow::Owned(out))
-}
-
 /// A module's item the core lowers to a group (a kind that registered nothing to draw as, such
 /// as `vector@1`) keeps its kind and params as the document writes them, so its own box (a
 /// vector's `size`) is read from them (#1162).
@@ -4595,6 +4502,9 @@ mod anchors;
 use anchors::anchor_lengths;
 mod format;
 pub use format::{Format, Marks, Notation};
+mod laid_out;
+pub(crate) use laid_out::laid_out;
+use laid_out::laid_out_by;
 mod kinds;
 mod placed;
 mod scopes;
