@@ -1,0 +1,32 @@
+[
+  {
+    "name": "dark-launch.png",
+    "bytes": 611020,
+    "sha256": "811abe23e4e528952a6d7eac702f826dd40d5ed513b5fe35b8fb2ccdcdce7aee",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "masked-mid-scroll.png",
+    "bytes": 596626,
+    "sha256": "92be26fdcd862a50a9863fa84ca1af3c1694e923c77c5fb027da7a64405282ee",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "masked-scroll.apng",
+    "bytes": 4777169,
+    "sha256": "3e2c16a9a2f3c9745feef6e63cf72eac1cc44244312937bf022d37ca9bc9d10f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "saved-highlights.png",
+    "bytes": 617633,
+    "sha256": "6cb997f7436e5f5a9a0b7c260342fb94be1062d9055e59657e3509e243cfdad4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "scrim-refusal.png",
+    "bytes": 636697,
+    "sha256": "7ec8ad9512b2919a7174ec6d1b7c1cf6f958fe8545baa73cd67d88395a59e197",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

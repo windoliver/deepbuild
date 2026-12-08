@@ -1,0 +1,32 @@
+[
+  {
+    "name": "dark-sidebar.png",
+    "bytes": 220607,
+    "sha256": "68894de53a76e7e7e2438924bc4234205b7ad0bbec82c79de66f26def6dd0faa",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "dark-terminal-colors.png",
+    "bytes": 354474,
+    "sha256": "ffd16d430a6a1022a77e7cf6845baffb2be3a014592a8bb3869d6b8dfde50595",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "guard-refusals.jpg",
+    "bytes": 45054,
+    "sha256": "dfc4746e01dd95fd39cf8655f4d7dfc5f03cfcf3b00c7fd9e472ca89fe9d59e7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "light-sidebar.png",
+    "bytes": 218768,
+    "sha256": "c8487911e4a07f672f22a4eba7cba4d20681edf6911d630ada6ae80cc0425f79",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "light-terminal-colors.png",
+    "bytes": 355624,
+    "sha256": "d60f21d758f8a808169d979d9827124fb90a861e8f907f1e085201265f829888",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "screens/e2e-1-save-and-open.jpg",
+    "bytes": 149165,
+    "sha256": "8a7b6cbe888425fbaa02b6a08d8637d64d2bbd53d3f7c78db1f0c8ffd2bbfd13",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "screens/e2e-2-damaged-and-refused.jpg",
+    "bytes": 84732,
+    "sha256": "7156060bbaefab5198bbc70eb428a9ef4bd7a4958e57b3fe8e0a09735278efde",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
