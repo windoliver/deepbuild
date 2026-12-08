@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Out};
@@ -24,7 +25,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
         wgpu::TextureFormat::Rgba8Unorm,
         wgpu::TextureUsages::STORAGE_BINDING | wgpu::TextureUsages::COPY_SRC,
     );
-    let view = tex.create_view(&Default::default());
+    let view = tex.counted_view(&Default::default());
     gpu::dispatch(
         device,
         &source,

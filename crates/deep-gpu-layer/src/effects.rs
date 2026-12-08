@@ -15,6 +15,7 @@ use deep_effects_render::compile::{compile_planted, compile_with, validate, Comp
 use deep_effects_render::frame::{self as fx, Settings};
 use deep_effects_render::reference::{self, Camera};
 use deep_effects_render::runner::{dispatch, Frame, Runner, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_scene3d_render::{draw_offscreen, Planted as Planted3, Post, PostFrame, Renderer};
 use serde_json::{json, Map, Value};
@@ -455,7 +456,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
     }
     let views: Vec<wgpu::TextureView> = textures
         .iter()
-        .map(|t| t.create_view(&Default::default()))
+        .map(|t| t.counted_view(&Default::default()))
         .collect();
     let refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let storage: Vec<wgpu::Buffer> = c
@@ -483,7 +484,7 @@ fn run_once(device: &Device, c: &Compiled, reached: &mut Reached) -> Result<(), 
             let out = output(d, "check_operator output", size);
             runner.encode(
                 &mut enc,
-                &out.create_view(&Default::default()),
+                &out.counted_view(&Default::default()),
                 &(g0, g1),
                 None,
             );
