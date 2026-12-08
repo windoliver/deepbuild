@@ -195,7 +195,7 @@ fn shown(doc: &Value) -> Vec<Value> {
                 .pointer(&format!("/items/{overlay}/params/template"))
                 .and_then(Value::as_str);
             for part in t.and_then(|t| template::parts(t).ok()).unwrap_or_default() {
-                let Part::Slot(slot) = part else { continue };
+                let Part::Slot(slot, _) = part else { continue };
                 let Some(v) = SLOTS
                     .contains(&slot)
                     .then(|| template::value_in(doc, overlay, slot))

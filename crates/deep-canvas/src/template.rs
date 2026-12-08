@@ -5,11 +5,23 @@
 
 use serde_json::{Map, Value};
 
-/// A piece of a template: words as written, or a slot's path.
+/// A piece of a template: words as written, or a slot's path and the decimals it names
+/// (`{path:.n}`; `None` shows a number at its own precision).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part<'a> {
     Words(&'a str),
-    Slot(&'a str),
+    Slot(&'a str, Option<u8>),
+}
+
+fn slot_and_decimals(written: &str) -> Part<'_> {
+    let named = written.rsplit_once(":.").and_then(|(path, n)| {
+        let digits = !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit());
+        Some((path, n.parse().ok().filter(|_| digits)?))
+    });
+    match named {
+        Some((path, n)) => Part::Slot(path, Some(n)),
+        None => Part::Slot(written, None),
+    }
 }
 
 /// The template's parts, or the byte offset of a brace that opens no slot or closes none.
@@ -30,7 +42,7 @@ pub fn parts(template: &str) -> Result<Vec<Part<'_>>, usize> {
         if open > 0 {
             out.push(Part::Words(&rest[..open]));
         }
-        out.push(Part::Slot(&rest[open + 1..open + 1 + close]));
+        out.push(slot_and_decimals(&rest[open + 1..open + 1 + close]));
         let next = open + close + 2;
         at += next;
         rest = &rest[next..];
@@ -55,6 +67,23 @@ fn number(n: f64) -> String {
     format!("{n}")
 }
 
+pub fn to_decimals(shown: Shown, decimals: Option<u8>) -> Shown {
+    let (Some(d), true) = (decimals, shown.number) else {
+        return shown;
+    };
+    let Ok(n) = shown.text.parse::<f64>() else {
+        return shown;
+    };
+    let scale = crate::ops::powi(10.0, i32::from(d));
+    let rounded = Some((n * scale).round() / scale).filter(|r| r.is_finite());
+    let text = format!("{:.*}", usize::from(d), rounded.unwrap_or(n));
+    let text = match text.strip_prefix('-') {
+        Some(abs) if abs.bytes().all(|b| b == b'0' || b == b'.') => abs.to_string(),
+        _ => text,
+    };
+    Shown { text, ..shown }
+}
+
 /// Each slot of `template` that shows a story's own number (a number whose constant's source is
 /// `story`, Honest numbers): its path and what it shows. Empty for a template that doesn't parse.
 pub fn story_numbers<'t>(doc: &Map<String, Value>, template: &'t str) -> Vec<(&'t str, String)> {
@@ -62,9 +91,9 @@ pub fn story_numbers<'t>(doc: &Map<String, Value>, template: &'t str) -> Vec<(&'
         .unwrap_or_default()
         .into_iter()
         .filter_map(|part| match part {
-            Part::Slot(slot) => value_of(doc, slot)
+            Part::Slot(slot, decimals) => value_of(doc, slot)
                 .filter(|s| s.number && s.source.as_deref() == Some("story"))
-                .map(|s| (slot, s.text)),
+                .map(|s| (slot, to_decimals(s, decimals).text)),
             Part::Words(_) => None,
         })
         .collect()
@@ -222,10 +251,12 @@ pub fn expand_in(doc: &Value, item: &str, template: &str) -> Result<String, Opti
     for part in parts(template).map_err(|_| None)? {
         match part {
             Part::Words(w) => out.push_str(w),
-            Part::Slot(path) => out.push_str(
-                &value_in(doc, item, path)
-                    .ok_or(Some(path.to_string()))?
-                    .text,
+            Part::Slot(path, decimals) => out.push_str(
+                &to_decimals(
+                    value_in(doc, item, path).ok_or(Some(path.to_string()))?,
+                    decimals,
+                )
+                .text,
             ),
         }
     }
@@ -244,7 +275,7 @@ mod tests {
             parts("Subtract {data/k} from both sides"),
             Ok(vec![
                 Part::Words("Subtract "),
-                Part::Slot("data/k"),
+                Part::Slot("data/k", None),
                 Part::Words(" from both sides")
             ])
         );
@@ -313,5 +344,39 @@ mod tests {
         );
         doc["items"]["vy"]["params"]["value"] = json!(45.5);
         assert_eq!(expand_in(&doc, "vy", "{value}°"), Ok("45.5°".into()));
+    }
+
+    #[test]
+    fn a_slot_that_names_its_decimals_shows_its_number_rounded_to_them() {
+        let doc = json!({
+            "worlds": {"rig": {"outputs": {"spin": {"from": "wheel", "read": "angular_velocity", "to": "w"}}}},
+            "items": {"w": {"params": {"value": [0.0, -0.04, 114.59436798095703]}}},
+            "data": {"k": {"value": 2.25, "source": "story"}, "name": "two"},
+        });
+        assert_eq!(
+            expand_in(&doc, "w", "ω_z = {value/2:.1} °/s"),
+            Ok("ω_z = 114.6 °/s".into())
+        );
+        assert_eq!(
+            expand_in(&doc, "w", "{value/2:.0} {value/1:.1} {value/0:.2}"),
+            Ok("115 0.0 0.00".into())
+        );
+        let halves = json!({"data": {"a": 2.5, "b": 0.125, "c": -2.5}});
+        assert_eq!(
+            expand(&halves, "{data/a:.0} {data/b:.2} {data/c:.0}"),
+            Ok("3 0.13 -3".into())
+        );
+        assert_eq!(expand(&doc, "{data/k:.3}"), Ok("2.250".into()));
+        assert_eq!(expand(&doc, "{data/name:.1}"), Ok("two".into()));
+        assert_eq!(
+            expand_in(&doc, "w", "{value/2}"),
+            Ok("114.59436798095703".into())
+        );
+        assert_eq!(parts("{value:.x}"), Ok(vec![Part::Slot("value:.x", None)]));
+        assert_eq!(parts("{value:.12}"), Ok(vec![Part::Slot("value", Some(12))]));
+        assert_eq!(
+            expand_in(&doc, "w", "{value/2:.x}"),
+            Err(Some("value/2:.x".into()))
+        );
     }
 }
