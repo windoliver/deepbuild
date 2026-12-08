@@ -83,7 +83,7 @@ await record.close();
             .unwrap_or(0)
             + 60_000;
         let mut shown = notifications(&events);
-        match printed(&path.with_file_name("plain-words.rows.jsonl")) {
+        match printed(&fixtures.join("plain-words.rows.jsonl")) {
             Ok(lines) => shown.extend(lines),
             Err(why) => {
                 eprintln!("BLOCKED plain words: deep can't print the fixture run: {why}");
