@@ -6,7 +6,7 @@
 //! frame's count. Buckets are √2 apart, so a bucket's placement depends only on the bucket, never
 //! on how the view got there, and nothing here reads a clock.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 /// The anchors a node label may take, in the order they are tried.
@@ -328,7 +328,7 @@ pub struct BucketCache {
     labels: Vec<Label>,
     avoid: Avoid,
     placement: Placement,
-    placed: HashMap<i32, Arc<BTreeMap<String, Spot>>>,
+    placed: BTreeMap<i32, Arc<BTreeMap<String, Spot>>>,
     grid: Grid,
     chains: u64,
 }
@@ -336,7 +336,7 @@ pub struct BucketCache {
 #[derive(Clone, Debug)]
 struct Grid {
     size: f64,
-    cells: HashMap<(i64, i64), Vec<usize>>,
+    cells: BTreeMap<(i64, i64), Vec<usize>>,
 }
 
 impl Grid {
@@ -347,7 +347,7 @@ impl Grid {
             .fold(64.0, f64::max);
         let mut grid = Grid {
             size,
-            cells: HashMap::new(),
+            cells: BTreeMap::new(),
         };
         for (i, l) in labels.iter().enumerate() {
             let ((c0, r0), (c1, r1)) = grid.span(l.target);
@@ -398,7 +398,7 @@ impl BucketCache {
             labels,
             avoid,
             placement,
-            placed: HashMap::new(),
+            placed: BTreeMap::new(),
             chains: 0,
         }
     }
