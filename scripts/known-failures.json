@@ -491,6 +491,13 @@
       "reason": "retired by #4429's blind redraft: the first draft times a live document whose frames after the first draw nothing, so every later frame's pass spans read 0 ms and the fused and unfused p50s can't be compared on any program. tests/acceptance/4429-redraft-ac3-timing/timing.test.ts times each chain by its own one-frame view3d call with timings on and passes on the work (fused p50 0.197 ms vs unfused 0.576 ms, a 65.8% cut against the 40% line; 26.6% at the merge base). It still runs and reads as LISTED.",
       "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
       "redraft": "tests/acceptance/4429-redraft-ac3-timing/"
+    },
+    {
+      "id": "tests/acceptance/4075/tree.test.mjs › #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json whose commit holds the same bytes",
+      "note": "",
+      "reason": "retired by #4075's blind redraft: the first draft finds a merge-base media file's row by its file name, and the criterion asks for a row whose commit holds the same bytes; four docs/evidence/190 screenshots are listed under names without a studied product's name, which the public-text lane refuses, so their rows hold the same bytes under other names; tests/acceptance/4075-redraft-rows/tree.test.mjs is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4075, the owner's ruling on 2026-12-07 to send criterion 4's row test to a blind redraft that reads rows by bytes",
+      "redraft": "tests/acceptance/4075-redraft-rows/"
     }
   ]
 }

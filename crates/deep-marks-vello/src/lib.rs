@@ -497,7 +497,7 @@ fn profiled(
                 at += points[i - 1].distance(*p);
             }
             s.push(at);
-            w.push(profile.width(line.width, at, total));
+            w.push(profile.width(line.width, at, total, i + 1 == n));
         }
         // Runs of segments wide enough to outline, and thin ones stroked as hairlines.
         let mut i = 0;

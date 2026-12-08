@@ -1,0 +1,32 @@
+[
+  {
+    "name": "crossing.png",
+    "bytes": 148424,
+    "sha256": "8860bef2f38f7b360f940bdc268a4fbfcd8a754839893797e6bfe04f4daec15d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "kit-on-gpu-1s.png",
+    "bytes": 91635,
+    "sha256": "3ca6c9e935700c0d44e8370acf9d985645ecd319123e72747cc8b93173c35823",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "kit-on-gpu-end.png",
+    "bytes": 125343,
+    "sha256": "7a2e405367eb3db120bd31ef11fad299ec202ea973a3e12f183e3c04bfbc7240",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "kit-on-gpu.gif",
+    "bytes": 572427,
+    "sha256": "56d8cb3d12e22edb3a3115100836edb98cfb8da7eb5873e350f68dccac9b3edc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "kit-on-gpu.mp4",
+    "bytes": 524339,
+    "sha256": "2ffe01c6143289e2b5e6d03e008c5f18490ecf21d0463d277845d059b5f1e88e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
