@@ -1148,6 +1148,21 @@ mod tests {
     }
 
     #[test]
+    fn a_seek_in_a_mix_of_a_quiet_source_and_a_loud_one_renders_from_the_start() {
+        let rate = 48_000;
+        let mut mix = tone(rate, 4, 0.25);
+        let mut loud = tone(rate, 4, 0.9).strips.remove(0);
+        loud.id = "loud".into();
+        mix.strips.push(loud);
+        let (sought, heard, played) = sought_and_played(mix, 2 * rate + 37);
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a mix whose second source is over the ceiling skipped to its target on the first source's bound"
+        );
+    }
+
+    #[test]
     fn a_seek_in_a_mix_whose_pan_sums_its_channels_over_the_ceiling_renders_from_the_start() {
         let rate = 48_000;
         let at = 2 * rate + 37;
