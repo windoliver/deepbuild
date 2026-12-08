@@ -87,7 +87,6 @@ fn register(r: &mut Registrar) {
     // #2776: every arch kind draws in 3D, and says what each path does with it.
     r.in_3d(include_str!("building_paths.json"));
     crate::build::operators(r, "building", is_building, shades, keyed);
-    // #1825: the kind rules on openings, stairs and zones, run at check on every revision.
     rules::register(r);
     // A corner of a house, so the kit evaluates the module's operators on its kinds.
     r.fixture("house", house(), None).sidecar(json!({
@@ -506,7 +505,6 @@ fn opening(doc: &Value, p: &Value) -> Result<Mesh, Fault> {
         _ => return Err("params/type".into()),
     };
     let width = num(p, "width", 0.9)?;
-    // #1825: `at_along` is the opening's centre along its wall.
     let u0 = num(p, "at_along", 0.0)? - width / 2.0;
     let height = num(p, "height", 2.1)?;
     let sill = num(p, "sill", 0.0)?;

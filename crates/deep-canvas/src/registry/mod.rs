@@ -661,11 +661,9 @@ pub struct Registrar {
     pub fixtures: Vec<Fixture>,
     /// The codes its check can emit, in the check catalog.
     pub catalog: Vec<CatalogEntry>,
-    /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
-    /// Its checks that raise whole issues, naming more than one item or a fix of their own (#1825).
     pub issue_rules: Vec<(String, rules::IssueRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,

@@ -813,15 +813,7 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
         if let Some(d) = description {
             e["description"] = json!(d);
         }
-        // #1825: the kind rules the check runs on its items, each with its code.
-        let full = name.split('@').next().unwrap_or_default();
-        let ruled = deep_canvas_scene3d::building::rules::CODES.iter();
-        let ruled: Vec<Value> = (ruled.filter(|c| c.0 == full))
-            .map(|(_, code, meaning, fix)| json!({"code": code, "meaning": meaning, "fix": fix}))
-            .collect();
-        if !ruled.is_empty() {
-            e["kind_rules"] = json!(ruled);
-        }
+        deep_canvas_scene3d::building::rules::listed(&name, &mut e);
         if let Some(p) = preview {
             e["tracking"] = json!(p.tracking);
             e["preview_since"] = json!(p.since);

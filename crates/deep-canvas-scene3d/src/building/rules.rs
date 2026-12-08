@@ -1,8 +1,3 @@
-//! The building module's kind rules on openings, stairs and zones (Building module: "Kind rules
-//! check that an opening clears its wall by 0.05 m and crosses no junction, risers are at most
-//! 0.18 m, and rooms close"; #1825). They run at check on every revision and read the items'
-//! fields alone: none builds an item.
-
 use deep_canvas::document::Issue;
 use deep_canvas::registry::Registrar;
 use serde_json::{json, Value};
@@ -11,15 +6,10 @@ use super::timber::Run;
 use super::{items, kind_of, num, plan_of, v2, Plan, RISER_MAX};
 use crate::geom::V2;
 
-/// An opening clears each end of its wall, and each junction on it, by this, m.
 const CLEAR: f64 = 0.05;
-/// Two wall centrelines meet within this, m.
 const MEETS: f64 = 1e-4;
-/// A length is held to a bound within this, m.
 const SLACK: f64 = 1e-9;
 
-/// The rules' codes by kind, in the order deep_kinds lists them, each with what it means and
-/// its fix.
 pub const CODES: [(&str, &str, &str, &str); 4] = [
     (
         "arch.opening",
@@ -47,11 +37,8 @@ pub const CODES: [(&str, &str, &str, &str); 4] = [
     ),
 ];
 
-/// #1825's planted wrong programs: a junction rule that tests only the opening's centre, and a
-/// stair builder that rounds its riser count down.
 pub const PLANTED: [&str; 2] = ["opening_junction_centre_only", "stair_risers_round_down"];
 
-/// The rules on their kinds, with their codes.
 pub fn register(r: &mut Registrar) {
     r.issue_rule("arch.opening", opening);
     r.issue_rule("arch.stair", stair);
@@ -61,10 +48,8 @@ pub fn register(r: &mut Registrar) {
     }
 }
 
-/// Every rule run on every opening, stair and zone of `doc`, each with its issue where it fails,
-/// as the `kind_rules` check lists them.
 pub fn runs(doc: &Value, planted: Option<&str>) -> Vec<Run> {
-    let mut out = Vec::new();
+    let mut out = super::timber::rules(doc, planted);
     for (id, item) in items(doc) {
         let full = kind_of(item).split('@').next().unwrap_or("");
         let rule = match full {
@@ -86,7 +71,16 @@ pub fn runs(doc: &Value, planted: Option<&str>) -> Vec<Run> {
     out
 }
 
-/// How many risers a stair of `rise` builds, as `planted` makes it.
+pub fn listed(kind: &str, entry: &mut Value) {
+    let full = kind.split('@').next().unwrap_or_default();
+    let ruled: Vec<Value> = (CODES.iter().filter(|c| c.0 == full))
+        .map(|(_, code, meaning, fix)| json!({"code": code, "meaning": meaning, "fix": fix}))
+        .collect();
+    if !ruled.is_empty() {
+        entry["kind_rules"] = json!(ruled);
+    }
+}
+
 pub(super) fn risers(rise: f64, planted: Option<&str>) -> usize {
     let n = rise / RISER_MAX - 1e-9;
     let n = if planted == Some(PLANTED[1]) {
@@ -120,8 +114,6 @@ fn end_of(plan: &Plan) -> V2 {
     ]
 }
 
-/// The height an item stands at: its own `at`, and the elevation of the level it is a child
-/// of, or for a zone the level its `floor` names. Walls at one height are read together.
 fn height(doc: &Value, item: &Value) -> f64 {
     let own = item.pointer("/at/pos/1").and_then(Value::as_f64);
     let level = (item.get("parent").or_else(|| item.pointer("/params/floor")))
@@ -133,7 +125,6 @@ fn height(doc: &Value, item: &Value) -> f64 {
     own.unwrap_or(0.0) + level.unwrap_or(0.0)
 }
 
-/// Every wall at the height of `of` but `but`, with its plan and thickness.
 fn walls_by<'a>(doc: &'a Value, of: &Value, but: &str) -> Vec<(&'a String, Plan, f64)> {
     let at = height(doc, of);
     items(doc)
@@ -146,8 +137,6 @@ fn walls_by<'a>(doc: &'a Value, of: &Value, but: &str) -> Vec<(&'a String, Plan,
         .collect()
 }
 
-/// Where `other`, `t` thick, meets `plan` between its ends: the stretch along `plan` the other
-/// wall's body covers, about an end of the other on `plan`'s centreline or a crossing.
 fn junction(plan: &Plan, other: &Plan, t: f64) -> Option<[f64; 2]> {
     let sin = cross(plan.d, other.d).abs();
     if sin < 1e-6 {
@@ -177,8 +166,6 @@ fn junction(plan: &Plan, other: &Plan, t: f64) -> Option<[f64; 2]> {
     Some([at - half, at + half])
 }
 
-/// The range of centres nearest `at` where a `width` opening clears every junction and both
-/// ends of a `len` wall, or none when no place does.
 fn room(len: f64, width: f64, junctions: &[[f64; 2]], at: f64) -> Option<[f64; 2]> {
     let half = width / 2.0;
     let mut free = vec![[CLEAR + half, len - CLEAR - half]];
@@ -188,7 +175,6 @@ fn room(len: f64, width: f64, junctions: &[[f64; 2]], at: f64) -> Option<[f64; 2
             .flat_map(|[s, e]| [[s, e.min(lo)], [s.max(hi), e]])
             .collect();
     }
-    // Written to the cm, rounded inward, so a centre set at either bound clears everything.
     let free = (free.into_iter())
         .map(|[s, e]| {
             [
@@ -201,8 +187,6 @@ fn room(len: f64, width: f64, junctions: &[[f64; 2]], at: f64) -> Option<[f64; 2
     free.into_iter().min_by(|a, b| off(a).total_cmp(&off(b)))
 }
 
-/// An opening, centred `at_along` its wall, clears both ends of the wall and every junction on
-/// it by 0.05 m. Each refusal carries the range of `at_along` that clears them all.
 fn opening(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Issue> {
     let p = item.get("params").cloned().unwrap_or(Value::Null);
     let wall_id = p.get("wall").or_else(|| item.get("parent"));
@@ -264,7 +248,6 @@ fn opening(doc: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Is
     out
 }
 
-/// Every riser a stair builds, as `planted` makes it, is at most 0.18 m.
 fn stair(_: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Issue> {
     let p = item.get("params").cloned().unwrap_or(Value::Null);
     let rise = num(&p, "rise", 2.7).unwrap_or(0.0);
@@ -283,9 +266,6 @@ fn stair(_: &Value, id: &str, item: &Value, planted: Option<&str>) -> Vec<Issue>
     vec![refused("stair.riser-too-tall", id, "rise", actual, &what)]
 }
 
-/// The walls along a zone's outline close: every edge of the outline is covered by the
-/// centrelines of walls that lie along it. A zone no wall lies along is not a room of walls
-/// and holds.
 fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
     let outline: Vec<V2> = (item.pointer("/params/outline").and_then(Value::as_array))
         .into_iter()
@@ -300,7 +280,6 @@ fn zone(doc: &Value, id: &str, item: &Value, _: Option<&str>) -> Vec<Issue> {
         let Ok(edge) = plan_of(&json!({"a": a, "b": b})) else {
             continue;
         };
-        // The stretches of the edge each wall along it covers, in order.
         let mut covered: Vec<[f64; 2]> = (walls.iter())
             .filter(|(_, w, t)| {
                 let off = |q: V2| cross(edge.d, sub(q, edge.a)).abs();

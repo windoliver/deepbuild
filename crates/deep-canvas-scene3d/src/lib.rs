@@ -215,8 +215,6 @@ pub const PLANTED: [&str; 89] = [
     building::timber::PLANTED[1],
     building::timber::PLANTED[2],
     building::timber::PLANTED[3],
-    // #1825: an opening rule that tests only the opening's centre, and a stair builder that
-    // rounds its riser count down.
     building::rules::PLANTED[0],
     building::rules::PLANTED[1],
 ];

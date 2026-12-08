@@ -10,7 +10,6 @@ pub type PlantedRule = fn(&Value, &str, &Value, Option<&str>) -> Vec<Raised>;
 
 pub type HostRule = fn(&Value, &str, &Value, &Services) -> Vec<Raised>;
 
-/// A check over one item that raises whole issues: its IDs, `actual` and fix are its own (#1825).
 pub type IssueRule = fn(&Value, &str, &Value, Option<&str>) -> Vec<crate::document::Issue>;
 
 #[derive(Clone, Default)]
