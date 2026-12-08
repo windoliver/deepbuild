@@ -184,6 +184,12 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
         },
         walker_in_piece: plant == Some(Plant::WalkerInPiece),
         roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),
+        fighter: deep_logic::fighter::Plants {
+            skips_sight: plant == Some(Plant::FighterSkipsSight),
+            reaction_in_steps: plant == Some(Plant::FighterReactionInSteps),
+            error_by_step: plant == Some(Plant::FighterErrorByStep),
+            ignores_listing: plant == Some(Plant::FighterIgnoresListing),
+        },
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).

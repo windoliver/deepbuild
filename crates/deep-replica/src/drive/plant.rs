@@ -98,6 +98,10 @@ pub enum Plant {
     WalkerPressesOnce,
     WalkerJitterByStep,
     RoamerWritesPosition,
+    FighterSkipsSight,
+    FighterReactionInSteps,
+    FighterErrorByStep,
+    FighterIgnoresListing,
     ShaperIgnoresOuter,
 }
 
@@ -154,6 +158,10 @@ impl Plant {
             "walker-presses-once" => Some(Plant::WalkerPressesOnce),
             "walker-jitter-by-step" => Some(Plant::WalkerJitterByStep),
             "roamer-writes-position" => Some(Plant::RoamerWritesPosition),
+            "fighter-skips-sight" => Some(Plant::FighterSkipsSight),
+            "fighter-reaction-in-steps" => Some(Plant::FighterReactionInSteps),
+            "fighter-error-by-step" => Some(Plant::FighterErrorByStep),
+            "fighter-ignores-listing" => Some(Plant::FighterIgnoresListing),
             "shaper-ignores-outer" => Some(Plant::ShaperIgnoresOuter),
             _ => None,
         }

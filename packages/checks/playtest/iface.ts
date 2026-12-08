@@ -26,13 +26,14 @@ export const SIDE_REFUSES = 'reads another form of the play interface, and this 
 
 export interface Box3 { min: [number, number, number]; max: [number, number, number] }
 export interface SpaceForm {
-  units: { pos: Name; yaw?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
+  units: { pos: Name; yaw?: Name; pitch?: Name; alive?: Name; side?: Name; hp?: Name; self?: number };
   nav: string;
   regions?: Record<string, Box3>;
   move: string;
   turn: string;
   rate: number;
   links?: { jump?: string; wall?: string; open?: Name };
+  combat?: { fire?: string; sight?: { shapes?: string; eye?: number; centre?: number } };
 }
 export const SPACE_REFUSES = 'reads the grid form of the play interface, and this one declares the space form';
 export const inBox = (b: Box3, p: number[]): boolean => [0, 1, 2].every((k) => p[k]! >= b.min[k]! && p[k]! <= b.max[k]!);
@@ -72,7 +73,7 @@ export function declared(play: PlayIface): { name: string; at: Name; row?: numbe
   for (const k of ['hp', 'side', 'alive'] as const) if (play.units?.[k] !== undefined) out.push({ name: k, at: play.units[k]!, row: me });
   const seen = new Set(out.map((d) => d.name));
   for (const form of [play.side?.units, play.space?.units]) {
-    for (const k of ['pos', 'facing', 'yaw', 'alive', 'side', 'hp'] as const) {
+    for (const k of ['pos', 'facing', 'yaw', 'pitch', 'alive', 'side', 'hp'] as const) {
       const at = (form as Record<string, Name | undefined> | undefined)?.[k];
       if (at === undefined || seen.has(k)) continue;
       seen.add(k);
