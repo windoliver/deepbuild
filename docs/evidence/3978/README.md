@@ -36,3 +36,12 @@ The work outside Rapier is smaller. One instrumented run at load 16 read a media
 A sweep that tests only moving islands in the merge gave the same bits, but it retired more instructions on this world (166.5 billion against 162.0 billion over 600 steps), so it was dropped.
 
 Reaching 2.0 ms on 4 threads would need a faster single-lane solver step, not more lane work.
+
+## The line at 5.0 ms (owner call, Dec 7)
+
+The owner lowered the p95 line to 5.0 ms, the measured 4-thread reading above. The criterion's new id is `#3978.6dbf5b22`, and its blind redraft is `tests/acceptance/3978-redraft-6dbf5b22/`. The first draft's `ac2-step-time.test.ts` now runs by hand (`scripts/lanes-lists.mjs`, `redrafted`).
+
+The redraft's one reading on this branch is INCONCLUSIVE. The 1-minute load was 24.9 and 25.0 on 18 cores, with 1.11 and 1.96 idle cores, and the thermal state was fair:
+- 4 threads: p95 8.960 ms, wall 4204.7 ms.
+- 1 thread: p95 31.430 ms, wall 13425.6 ms.
+- The ratio was 0.313, against the 0.45 line.
