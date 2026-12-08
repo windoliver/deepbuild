@@ -60,7 +60,7 @@ impl Player {
         })
     }
 
-    fn reach(&self, s: &Strip) -> f64 {
+    fn bound_of(&self, s: &Strip, seen: &mut Vec<((*const Source, [i64; 4]), f64)>) -> f64 {
         let mix = &self.mix;
         let src = &s.source;
         let step = mix.step();
@@ -76,47 +76,63 @@ impl Player {
         if !on_frames {
             return src.most() * self.end.spread();
         }
-        let frames = src.frames();
+        let first = s.r#in / step;
         let (ls, le) = src
             .loop_region
-            .map_or((0, frames), |(a, b)| (a / step, b / step));
+            .map_or((0, src.frames()), |(a, b)| (a / step, b / step));
         let looped = s.looped && le > ls;
-        let head = if looped { le } else { frames };
-        let tail = if looped {
-            (le - ls) * (TAPS as i64 / (le - ls) + 2)
+        let lasts = if looped {
+            (le - first).max(0) + (le - ls) * (TAPS as i64 / (le - ls) + 2)
         } else {
-            0
+            src.frames() - first
         };
+        let count = lasts.min((s.span + step - 1).div_euclid(step)).max(0);
+        let key = (
+            Arc::as_ptr(src),
+            [
+                first,
+                count,
+                i64::from(looped),
+                i64::from(s.emitter.is_some()),
+            ],
+        );
+        if let Some((_, b)) = seen.iter().find(|(k, _)| *k == key) {
+            return *b;
+        }
         let path = move |i: i64| {
-            src.frame(if i < head {
-                i
+            let at = first + i;
+            src.frame(if looped && at >= le {
+                ls + (at - ls) % (le - ls)
             } else {
-                ls + (i - head) % (le - ls)
+                at
             })
         };
         let along = |pick: fn((f32, f32)) -> f32| {
             self.end
-                .reach((0..head + tail).map(move |i| f64::from(pick(path(i)))))
+                .bound_of((0..count).map(move |i| f64::from(pick(path(i)))))
         };
-        if src.channels == 1 {
+        let b = if src.channels == 1 {
             along(|f| f.0)
         } else if s.emitter.is_some() {
             along(|f| (f.0 + f.1) * 0.5)
         } else {
             along(|f| f.0).max(along(|f| f.1))
-        }
+        };
+        seen.push((key, b));
+        b
     }
 
     fn loudest_mix(&self) -> f64 {
         let mix = &self.mix;
         let mut into = vec![0.0f64; mix.buses.len()];
+        let mut seen = Vec::new();
         for s in &mix.strips {
             let pan = match &s.emitter {
                 Some(e) => e.cone.outer_gain.max(1.0),
                 None if s.source.channels > 1 && s.pan != 0.0 => 2.0,
                 None => 1.0,
             };
-            into[s.bus] += self.reach(s) * s.gain.most() * pan;
+            into[s.bus] += self.bound_of(s, &mut seen) * s.gain.most() * pan;
         }
         for &b in &mix.order {
             let bus = &mix.buses[b];

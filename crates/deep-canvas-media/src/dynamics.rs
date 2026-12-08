@@ -257,7 +257,7 @@ impl Limiter {
             .fold(1.0, f64::max)
     }
 
-    pub(crate) fn reach(&self, x: impl Iterator<Item = f64>) -> f64 {
+    pub(crate) fn bound_of(&self, x: impl Iterator<Item = f64>) -> f64 {
         let mut window = [0.0f64; TAPS];
         let mut most = 0.0f64;
         for v in x.chain(std::iter::repeat_n(0.0, TAPS)) {

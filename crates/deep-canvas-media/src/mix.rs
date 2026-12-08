@@ -943,12 +943,18 @@ mod tests {
 
     fn tone(rate: i64, seconds: i64, level: f64) -> Mix {
         let n = (seconds * rate) as usize;
-        let samples: Vec<f32> = (0..n)
-            .flat_map(|i| {
-                let v = (level * ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64)) as f32;
-                [v, v]
-            })
-            .collect();
+        mix_of(
+            rate,
+            (0..n)
+                .flat_map(|i| {
+                    let v = (level * ops::sin(ops::TAU * 997.0 * i as f64 / rate as f64)) as f32;
+                    [v, v]
+                })
+                .collect(),
+        )
+    }
+
+    fn mix_of(rate: i64, samples: Vec<f32>) -> Mix {
         let source = Arc::new(Source {
             rate,
             channels: 2,
@@ -1098,6 +1104,24 @@ mod tests {
         let (sought, heard, played) = sought_and_played(tone(rate, 4, 1.0), 2 * rate + 37);
         assert_eq!(heard, played);
         assert!(sought.own.get(1).is_some());
+    }
+
+    #[test]
+    fn a_seek_in_a_mix_its_limiter_cuts_only_between_samples_still_hears_what_a_play_does() {
+        let rate = 48_000;
+        let quarter_rate = (0..4 * rate as usize)
+            .flat_map(|i| {
+                let swell = 0.6 + 0.2 * ops::sin(ops::TAU * 3.0 * i as f64 / rate as f64);
+                let v = (if i % 4 < 2 { swell } else { -swell }) as f32;
+                [v, v]
+            })
+            .collect();
+        let (sought, heard, played) = sought_and_played(mix_of(rate, quarter_rate), 2 * rate + 37);
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_some(),
+            "a mix whose samples sit under the ceiling but whose true peak is over it skipped to its target"
+        );
     }
 
     #[test]
