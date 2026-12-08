@@ -260,7 +260,7 @@ mod wind;
 pub use buoyancy::{floats, Buoyancy};
 pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
-pub use character::{Character, FIELDS as CHARACTER_FIELDS};
+pub use character::{Character, OnLeave, FIELDS as CHARACTER_FIELDS};
 pub use dims::Flat;
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};

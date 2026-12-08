@@ -22,3 +22,7 @@ serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 [dev-dependencies]
 # Issue #4394: the font folder's reader for the tests that shape text.
 deep-fonts = { path = "../deep-fonts" }
+
+[[test]]
+name = "acceptance_2139_mips"
+path = "../../tests/acceptance/2139/mips.rs"

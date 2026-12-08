@@ -123,6 +123,15 @@ pub fn first_party() -> Vec<Layout> {
             field: |b, o| nav_field(b, o, 3),
         },
         Layout {
+            name: "nav.graph@4",
+            max_bytes: PACK_MAX_BYTES,
+            doc: NAV4_DOC,
+            program: |p| nav_graph(4, p.trusts_link_count),
+            twins: || nav_twins(4),
+            fixtures: || vec![nav_level(4)],
+            field: |b, o| nav_field(b, o, 4),
+        },
+        Layout {
             name: "static.shapes@1",
             max_bytes: PACK_MAX_BYTES,
             doc: SHAPES_DOC,
@@ -237,6 +246,8 @@ const NAV2_DOC: &str = "nav.graph@1's bytes with version 2 and tags and typed li
 
 const NAV3_DOC: &str = "nav.graph@2's bytes with version 3 and gap links. links[i].kind u8 also takes 4 (gap). A gap link's links[i].presses u8, the fewest jumps that reach, 1 or more, takes the first byte of nav.graph@2's reserved field (link offset 18) and is 0 on every other link; links[i].reserved u8 at 19 = 0.";
 
+const NAV4_DOC: &str = "nav.graph@3's bytes with version 4 and ride links. links[i].kind u8 also takes 5 (ride), a one-way link across a kinematic platform that a piece's logic opens; a ride link's links[i].shape u32 names its platform by the ride's place in the navigate job's links.ride, as a wall link's names its box, and is 0 on every link but a wall or ride link.";
+
 fn nav_graph(version: u32, trusts: bool) -> String {
     let v2 = version >= 2;
     let (extra, link) = if v2 { (4, 24) } else { (0, 16) };
@@ -340,7 +351,7 @@ fn nav_graph(version: u32, trusts: bool) -> String {
       (then (return (i64.const 68))))\n"
         );
     }
-    let reserved = if version == 3 {
+    let reserved = if version >= 3 {
         format!(
             "        (if (i32.load8_u offset=19 {P}) (then {r}))
         (local.set $v (i32.load8_u offset=18 {P}))
@@ -360,8 +371,13 @@ fn nav_graph(version: u32, trusts: bool) -> String {
         (if (i32.gt_u (local.get $kind) (i32.const {last})) (then {k}))
         (local.set $v (i32.load8_u offset=17 {P}))
         (if (select (i32.gt_u (local.get $v) (i32.const 5)) (i32.ne (local.get $v) (i32.const 0)) (i32.eq (local.get $kind) (i32.const 3))) (then {f}))
-{reserved}        (if (i32.and (i32.ne (local.get $kind) (i32.const 3)) (i32.ne (i32.load offset=20 {P}) (i32.const 0))) (then {s}))\n",
-            last = if version == 3 { 4 } else { 3 },
+{reserved}        (if (i32.and (i32.and (i32.ne (local.get $kind) (i32.const 3)) (i32.ne (local.get $kind) (i32.const {named}))) (i32.ne (i32.load offset=20 {P}) (i32.const 0))) (then {s}))\n",
+            last = match version {
+                4 => 5,
+                3 => 4,
+                _ => 3,
+            },
+            named = if version == 4 { 5 } else { 3 },
             k = bad(&at_p(16)),
             f = bad(&at_p(17)),
             s = bad(&at_p(20)),
@@ -483,7 +499,7 @@ fn nav_field(b: &[u8], off: u64, version: u32) -> String {
         12..=15 => "rise",
         16 => "kind",
         17 => "face",
-        18 if version == 3 => "presses",
+        18 if version >= 3 => "presses",
         18 | 19 => "reserved",
         _ => "shape",
     };
@@ -536,8 +552,9 @@ pub fn nav_level(version: u32) -> Vec<u8> {
         (1, 0, 2.0, -0.5, 0, 0, 0),
         (1, 2, 2.0, 1.5, 3, 4, 9),
         (2, 0, 6.0, -2.0, 4, 0, 0),
+        (2, 1, 2.0, -1.5, 5, 0, 1),
     ];
-    let links = &links[..if version == 3 { 4 } else { 3 }];
+    let links = &links[..nav_links(version)];
     u32s(&mut w, nodes.len() as u32);
     u32s(&mut w, links.len() as u32);
     if v2 {
@@ -576,10 +593,18 @@ pub fn nav_level(version: u32) -> Vec<u8> {
 /// The level with each malformed field nav.graph's validators must refuse: a link past the node
 /// count, a link count past the bytes, a non-finite floor, a polygon of 0 vertices (and in
 /// nav.graph@2 a tag bit past the tags and a wall face past 5, and in nav.graph@3 a kind past gap).
+fn nav_links(version: u32) -> usize {
+    match version {
+        4 => 5,
+        3 => 4,
+        _ => 3,
+    }
+}
+
 fn nav_twins(version: u32) -> Vec<Vec<u8>> {
     let level = nav_level(version);
     let hdr = if version >= 2 { 76 + 64 } else { 72 };
-    let count = if version == 3 { 4 } else { 3 };
+    let count = nav_links(version);
     let links_at = level.len() - count * if version >= 2 { 24 } else { 16 };
     let set = |at: usize, v: u32| {
         let mut b = level.clone();
@@ -602,6 +627,12 @@ fn nav_twins(version: u32) -> Vec<Vec<u8>> {
         let mut b = level.clone();
         b[links_at + 3 * 24 + 16] = 5;
         out.push(b);
+    }
+    if version == 4 {
+        let mut b = level.clone();
+        b[links_at + 4 * 24 + 16] = 6;
+        out.push(b);
+        out.push(set(links_at + 3 * 24 + 20, 1));
     }
     out
 }

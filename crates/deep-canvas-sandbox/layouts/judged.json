@@ -49,7 +49,7 @@
     ]
   },
   "nav.graph@2": {
-    "program": "ae3f7b4293dab680cab275bc0ec5d0d2114d94426cdec70980dda45280c23a89",
+    "program": "5174446cb47e8a376cd77224dc1ec334c4c6b197af3427c2e3ca23dcbfcd9fce",
     "twins": [
       {
         "asset": "e2d030d9efcd3bf2ea096db49f0881607b1c2011ca704ca600ca2958cb86c256",
@@ -91,7 +91,7 @@
     ]
   },
   "nav.graph@3": {
-    "program": "8b48484b136cae74b6b6e872d22c3535f38e67d095d79703728fa7f7a33ca6da",
+    "program": "6eeaf895f90a3bc328ce9241b554b1ee8a4899471c6972c395ea384a5b770596",
     "twins": [
       {
         "asset": "6fbf4373919d864abe3f6b1ac752222eee1b4e776d721c7fab7f1dea1be911a3",
@@ -132,6 +132,58 @@
     "fixtures": [
       {
         "asset": "519e95177e957a37c348adc90acc7556580b47571b2577accacb4bc522b3b506",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
+  "nav.graph@4": {
+    "program": "70d6d597fc88045b9e15608819bd6719eb8d08dee64cba549073bd604e2840e4",
+    "twins": [
+      {
+        "asset": "0c7a015d0cc5b3adbf66639b215df6ecdb97965824fde70d7e1ec3fac6f9685c",
+        "valid": false,
+        "offset": 312
+      },
+      {
+        "asset": "76f1264d046569d6fc60c65a65c48e987bb4b7ab8f479afb0a226e89869ceed6",
+        "valid": false,
+        "offset": 68
+      },
+      {
+        "asset": "25a0918d1fd1e92ae973eab6cb49754f83e8b3fe115670d960a79c96677d0caa",
+        "valid": false,
+        "offset": 140
+      },
+      {
+        "asset": "83e5b8f935a5eec97e7efb61e4c0df5653b0a6af3e1c8acfc471267d50b0431d",
+        "valid": false,
+        "offset": 144
+      },
+      {
+        "asset": "c7cc9610398422f7e9d3b11bd49bc7e313b664e33745c42322400109542cd4a8",
+        "valid": false,
+        "offset": 196
+      },
+      {
+        "asset": "a7e8f7c9afebd3d28822281d7863a0be4030b06ac2fba3ecc475addb57f0b59f",
+        "valid": false,
+        "offset": 373
+      },
+      {
+        "asset": "b06ce61a6858dd867ee2be7654e09382a3846c1086207f25835d9ba6e20b7df7",
+        "valid": false,
+        "offset": 420
+      },
+      {
+        "asset": "f7463798c46b75470dbb34fd249af5df0a3a4008e9b476f41296da5db0492b22",
+        "valid": false,
+        "offset": 400
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "6b80eef365bcb88a80e8673d160b1c74f2278b5f960717526cc9d4cbcac6c4bb",
         "valid": true,
         "offset": null
       }

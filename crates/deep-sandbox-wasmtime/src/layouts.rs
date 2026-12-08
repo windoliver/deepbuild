@@ -160,6 +160,19 @@ mod tests {
                 ],
             ),
             (
+                "nav.graph@4",
+                vec![
+                    "links[0].b",
+                    "header.link_count",
+                    "nodes[0].floor",
+                    "nodes[0].vertex_count",
+                    "nodes[0].tags",
+                    "links[2].face",
+                    "links[4].kind",
+                    "links[3].shape",
+                ],
+            ),
+            (
                 "static.shapes@1",
                 vec!["header.shape_count", "shapes[0].kind", "shapes[1].id"],
             ),

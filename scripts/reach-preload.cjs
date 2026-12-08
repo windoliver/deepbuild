@@ -1,7 +1,7 @@
 // The recorder's preload (#3065, scripts/reach.mjs record): every node process of a recorded test file notes itself
-// and the words of each command it starts in the file DEEP_REACH names, and hands the recording on to its children
+// and each command it starts, one line its words in order, in the file DEEP_REACH names, and hands the recording on to its children
 // whatever environment the test gives them, so a hub started with a cleaned environment is still seen. The recorder
-// keeps only the words that name a workspace binary; none reaches the record. A node process stopped by a signal
+// keeps only the binaries and crates they name; no word reaches the record. A node process stopped by a signal
 // writes no coverage, so on SIGTERM, SIGINT and SIGHUP, where the program listens for none of its own, it writes its
 // coverage first and then ends by the signal as it would have: a program that signals itself runs on until that is done.
 const cp = require('node:child_process');
@@ -19,9 +19,8 @@ const write = (lines) => { try { appendFileSync(KEEP.DEEP_REACH, lines.map((line
 // or a setup file, reaches no row.
 if (!(process.execArgv.includes('--test') && !process.env.NODE_TEST_CONTEXT)) write([`pid ${process.pid}-${threadId}`]);
 
-// A command's words: the program, and each word of its arguments, since a shell, env, sandbox-exec or the lease
-// starts what its arguments name.
-const note = (words) => write(words.filter((word) => typeof word === 'string').flatMap((word) => word.split(/[^\w@.\/+-]+/)).filter(Boolean));
+// A command: the program and its arguments in order, since a shell, env, sandbox-exec or the lease starts what they name.
+const note = (words) => write([JSON.stringify(words.filter((word) => typeof word === 'string'))]);
 // The child's environment with the recording in it.
 function carried(env) {
   const options = env.NODE_OPTIONS ?? '';
@@ -30,7 +29,7 @@ function carried(env) {
 
 const spawn = cp.ChildProcess.prototype.spawn;
 cp.ChildProcess.prototype.spawn = function (settings) {
-  note([settings.file, ...settings.args ?? []]);
+  note([settings.file, ...settings.args?.slice(1) ?? []]);
   if (Array.isArray(settings.envPairs)) {
     const env = carried(Object.fromEntries(settings.envPairs.map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)])));
     settings.envPairs = Object.entries(env).map(([key, value]) => `${key}=${value}`);

@@ -23,7 +23,7 @@ fn main() {
     println!("nalgebra converts to and from glam 0.33");
 
     let upstream = [
-        r#"Inter-Medium #0: [("Inter", true)] Inter-Medium Normal 500 Normal monospaced=false"#,
+        r#"InterVariable #0: [("Inter Variable", true)] InterVariable Normal 400 Normal monospaced=false"#,
         r#"JetBrainsMono-Regular #0: [("JetBrains Mono", true)] JetBrainsMono-Regular Normal 400 Normal monospaced=true"#,
         r#"NotoSansSC-Regular #0: [("Noto Sans SC", true), ("Noto Sans SC", false)] NotoSansSC-Regular Normal 400 Normal monospaced=false"#,
         r#"NewCMMath-Regular #0: [("NewComputerModern Math", true)] NewCMMath-Regular Normal 400 Normal monospaced=false"#,
