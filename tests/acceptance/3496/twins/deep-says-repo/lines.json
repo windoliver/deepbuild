@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/list.ts": [
+    {
+      "find": [
+        "  const level = o.detail || activePlant() === 'deep-repo-headings' ? 'repo' : 'project';"
+      ],
+      "wrong": [
+        "  const level = 'repo';"
+      ]
+    }
+  ]
+}
