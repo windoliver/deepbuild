@@ -98,6 +98,7 @@ pub enum Plant {
     WalkerPressesOnce,
     WalkerJitterByStep,
     RoamerWritesPosition,
+    ShaperIgnoresOuter,
 }
 
 impl Plant {
@@ -153,6 +154,7 @@ impl Plant {
             "walker-presses-once" => Some(Plant::WalkerPressesOnce),
             "walker-jitter-by-step" => Some(Plant::WalkerJitterByStep),
             "roamer-writes-position" => Some(Plant::RoamerWritesPosition),
+            "shaper-ignores-outer" => Some(Plant::ShaperIgnoresOuter),
             _ => None,
         }
     }
