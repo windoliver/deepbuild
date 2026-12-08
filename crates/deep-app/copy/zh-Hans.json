@@ -1119,6 +1119,10 @@
     "text": "没有中枢",
     "source": "266e51e7470e609f37f753d6f8739e23b20d4dda261aa1d75138f8792a0a8284"
   },
+  "list.added_to_project": {
+    "text": "已加入项目",
+    "source": "0668b6bceb30081be3845e082885957012a5b8c6878ef8b0252a5ca7d973d8ef"
+  },
   "list.agent_stopped": {
     "text": "智能体已停止",
     "source": "e36b1d8b94c964d156d2b24a7d8177e36bb493bfa59cdafa06d69f9736d731e0"
@@ -1274,6 +1278,18 @@
   "plain.check_unexpected": {
     "text": "有一项检查没有得到预期的结果。",
     "source": "35ad5ae582a43bbd72c289d483f15def15f50508ae9dc4c0a3fa2616ae58419c"
+  },
+  "plain.hub_refused": {
+    "text": "中枢拒绝了它。什么都没有改变，你可以再试一次。",
+    "source": "74d4448bcf4f6d4379df14dfdcc1f10211f44654a9ef1c35bd51c80ef432ef97"
+  },
+  "plain.hub_unreachable": {
+    "text": "中枢没有响应。等它恢复后再试一次。",
+    "source": "44aec5c38c579340bca8270a7c5d424acb74970a3585cecb419f6173a1c3d552"
+  },
+  "plain.hub_unreadable": {
+    "text": "无法读取中枢的回答。再试一次，如果再次发生，请重启中枢。",
+    "source": "eb010ced57a7e4fd6107ce6db205ad92aeae6f5ebccc20a0e57fb37d3f80f92d"
   },
   "plain.waits_for_answer": {
     "text": "它在等你的回答。",
@@ -2167,6 +2183,10 @@
   "words.new_project": {
     "text": "新项目",
     "source": "a41eb2bf7245d3bcca0c66f7b9a2c8b30a6cf975fc4bed8297811b2777956280"
+  },
+  "words.not_steered": {
+    "text": "你的话没有送到会话：{0}",
+    "source": "f367c6d1a30b92d318e22b2b78987314bde32dabfd86a38ea3251b69969ca429"
   },
   "words.nothing_drafted": {
     "text": "没有起草任何更改。",

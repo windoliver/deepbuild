@@ -1,0 +1,204 @@
+use std::collections::BTreeMap;
+
+use deep_canvas_physics::backend::{Backend, Input, Targets};
+use deep_canvas_physics::caps::RAPIER3D;
+use deep_canvas_physics::doc::{number_fields, resolved, World};
+use deep_canvas_physics::reading::yaw;
+use deep_logic::driver::{Course, Worlds};
+use deep_logic::world::Given;
+use deep_physics_rapier::Rapier;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+
+const FLICKS: f64 = 705_600_000.0;
+
+fn refused(what: String) -> Value {
+    json!({"ok": false, "code": "bad_input", "what": what})
+}
+
+pub struct Physics {
+    id: String,
+    reads: Vec<(String, String)>,
+    world: World,
+    rapier: Rapier,
+    h: i64,
+    next: i64,
+    pending: BTreeMap<i64, Vec<Input>>,
+}
+
+fn world_of<'a>(document: &'a Value, body: &str) -> Result<(&'a String, &'a Value), Value> {
+    document
+        .get("worlds")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .find(|(_, w)| w.pointer(&format!("/bodies/{body}")).is_some())
+        .ok_or_else(|| {
+            refused(format!(
+                "the vehicle form's body {body} is in none of the document's worlds"
+            ))
+        })
+}
+
+pub fn course(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Option<Course>, Value> {
+    let (Some(form), Some(driver)) = (play.get("vehicle"), bot.and_then(|b| b.get("driver"))) else {
+        return Ok(None);
+    };
+    let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
+    let line = driver.get("line").and_then(Value::as_str).unwrap_or_default();
+    let item = document.pointer(&format!("/items/{line}"));
+    let kind = item.and_then(|i| i.get("kind")).and_then(Value::as_str);
+    if kind != Some("curve@1") {
+        return Err(refused(format!(
+            "the driver bot's line {line} is {}, not a curve@1",
+            kind.map_or("no item of the document".to_string(), |k| format!("a {k}"))
+        )));
+    }
+    let sampled = deep_canvas_scene3d::curve::sample(&item.expect("a curve")["params"])
+        .map_err(|why| refused(format!("the driver bot's line {line}: {why}")))?;
+    let (_, w) = world_of(document, body)?;
+    let world = checked(w)?;
+    let vehicle = world
+        .bodies
+        .get(body)
+        .and_then(|b| b.vehicle.as_ref())
+        .ok_or_else(|| not_vehicle(form, w))?;
+    let grip = vehicle.wheels.values().map(|w| w.grip).fold(f64::INFINITY, f64::min);
+    let g = world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt();
+    Ok(Some(Course {
+        line: sampled.points,
+        closed: sampled.closed,
+        wheelbase: vehicle.wheelbase(),
+        grip,
+        g,
+    }))
+}
+
+fn not_vehicle(form: &Value, w: &Value) -> Value {
+    let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
+    let kind = w
+        .pointer(&format!("/bodies/{body}/kind"))
+        .and_then(Value::as_str)
+        .unwrap_or("bodiless");
+    refused(format!(
+        "the vehicle form's body {body} is a {kind} body, not a vehicle body"
+    ))
+}
+
+fn checked(w: &Value) -> Result<World, Value> {
+    deep_canvas_physics::check::check(w, &RAPIER3D, &deep_canvas_physics::roles::TABLE).map_err(|r| {
+        refused(format!("the vehicle form's world is refused: {r:?}"))
+    })
+}
+
+fn vehicle_reads(id: &str, document: &Value) -> Vec<(String, String)> {
+    let mut one = json!({"worlds": {}});
+    one["worlds"][id] = document["worlds"][id].clone();
+    deep_logic::play::world_reads(&one)
+        .into_iter()
+        .filter_map(|name| {
+            let mut parts = name.splitn(3, '.').skip(1);
+            let (from, read) = (parts.next()?, parts.next()?);
+            deep_logic::play::VEHICLE_READS
+                .contains(&read)
+                .then(|| (from.to_string(), read.to_string()))
+        })
+        .collect()
+}
+
+impl Physics {
+    pub fn fields(&self, document: &Value, piece: &mut Value) {
+        let items = document.get("items").and_then(Value::as_object);
+        for (item, i) in items.into_iter().flatten() {
+            let Some(list) = i.pointer(&format!("/params/fires/{}", self.id)).and_then(Value::as_array) else {
+                continue;
+            };
+            let inputs: serde_json::Map<String, Value> = list
+                .iter()
+                .filter_map(Value::as_str)
+                .filter_map(|input| {
+                    let kind = &self.world.inputs.get(input)?.kind;
+                    Some((input.to_string(), json!(number_fields(kind))))
+                })
+                .collect();
+            if let Some(params) = piece.pointer_mut(&format!("/items/{item}/params")) {
+                params["fires"][self.id.as_str()] = Value::Object(inputs);
+            }
+        }
+    }
+
+    pub fn of(document: &Value, play: &Value) -> Result<Option<Physics>, Value> {
+        let Some(form) = play.get("vehicle") else {
+            return Ok(None);
+        };
+        let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
+        let (id, w) = world_of(document, body)?;
+        let world = checked(w)?;
+        if world.bodies.get(body).and_then(|b| b.vehicle.as_ref()).is_none() {
+            return Err(not_vehicle(form, w));
+        }
+        let mut rapier = Rapier::default();
+        rapier
+            .build(&world)
+            .map_err(|r| refused(format!("the vehicle form's world {id} doesn't build: {r:?}")))?;
+        Ok(Some(Physics {
+            id: id.clone(),
+            reads: vehicle_reads(id, document),
+            h: (FLICKS / world.step_rate).round() as i64,
+            world,
+            rapier,
+            next: 0,
+            pending: BTreeMap::new(),
+        }))
+    }
+
+    fn reading(&self, t: i64) -> Vec<(String, i64, Given)> {
+        let bodies = self.rapier.read().bodies;
+        let reads = self.reads.iter().filter_map(|(from, read)| {
+            let b = bodies.iter().find(|b| &b.id == from)?;
+            let given = match read.as_str() {
+                "pos" => Given::Vector(b.pos.to_vec()),
+                "yaw" => Given::Number(yaw(b.rot)),
+                _ => Given::Number(b.linear.iter().map(|v| v * v).sum::<f64>().sqrt()),
+            };
+            Some((format!("{}.{from}.{read}", self.id), t, given))
+        });
+        reads.collect()
+    }
+}
+
+impl Worlds for Physics {
+    fn step_to(&mut self, t: i64, fired: &[Value]) -> Result<Vec<(String, i64, Given)>, Value> {
+        for f in fired.iter().filter(|f| f["world"] == json!(self.id)) {
+            let name = f["input"].as_str().unwrap_or_default();
+            let Some(input) = self.world.inputs.get(name) else {
+                continue;
+            };
+            let at = (f["t"].as_i64().unwrap_or(0).max(0) + self.h - 1) / self.h;
+            let data = resolved(input, &f["data"], &format!("inputs/{name}/data"))
+                .map_err(|r| refused(format!("{name}: {r:?}")))?;
+            for target in &input.targets {
+                self.pending.entry(at).or_default().push(Input {
+                    kind: input.kind.clone(),
+                    target: target.clone(),
+                    data: Value::Object(data.clone()),
+                });
+            }
+        }
+        let mut last = (self.next == 0 && t == 0).then_some(-1);
+        while self.next * self.h < t {
+            let inputs = self.pending.remove(&self.next).unwrap_or_default();
+            self.rapier
+                .step(&inputs, &Targets::default())
+                .map_err(|r| refused(format!("world {} at step {}: {r:?}", self.id, self.next)))?;
+            last = Some(self.next * self.h);
+            self.next += 1;
+        }
+        Ok(last.map(|t| self.reading(t)).unwrap_or_default())
+    }
+
+    fn hash(&self) -> String {
+        let state = format!("{:?}{:?}", self.rapier.canonical(), self.rapier.vehicles());
+        format!("{:x}", Sha256::digest(state.as_bytes()))
+    }
+}

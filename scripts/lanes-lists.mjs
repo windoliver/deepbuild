@@ -671,6 +671,9 @@ export const redrafted = Object.fromEntries([
   ['tests/acceptance/1461-redraft-1843a/moves.test.ts', 'tests/acceptance/1461-redraft-1843b/'],
   ['tests/acceptance/1331/carry.test.ts', 'tests/acceptance/1331-redraft-1018a/'],
   ['tests/acceptance/1809/shown.test.ts', 'tests/acceptance/1809/redraft-ac4/'],
+  ['tests/acceptance/4440/focused.test.ts', 'tests/acceptance/4440/redraft-ac4-focused/'],
+  ['tests/acceptance/4440/menubar.test.ts', 'tests/acceptance/4440/redraft-ac3-menubar/'],
+  ['tests/acceptance/4440/phone.test.ts', 'tests/acceptance/4440/redraft-ac4-phone/'],
 ]);
 byHand.push(...Object.keys(redrafted).filter((path) => /\.test\.m?[jt]s$/.test(path) && !byHand.includes(path)));
 alone.push(...['103', '365', '262', '761', '1098', '417', '149', '124', '1427', '311', '1018', '166', '268', '465', '968'].map((n) => `tests/acceptance/${n}-redraft-1830/`), 'tests/acceptance/1830/ac2-timing.test.ts');
@@ -798,6 +801,9 @@ redrafted['tests/acceptance/4446/refusals.test.ts'] = 'tests/acceptance/4446-red
 redrafted['tests/acceptance/4398/alias.rs'] = 'tests/acceptance/4398-redraft-amended/';
 redrafted['tests/acceptance/4240/inertia.rs'] = 'tests/acceptance/4240-redraft-fields/';
 for (const draft of ['2139', '2139-redraft-a', '2139-redraft-b']) redrafted[`tests/acceptance/${draft}/seek.rs`] = 'tests/acceptance/2139-redraft-c/';
+redrafted['tests/acceptance/4393/ac2-bytecode.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
+redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
+redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
 
 alone.push('tests/acceptance/981/');
@@ -1342,6 +1348,10 @@ const redrafted4382 = {
 };
 Object.assign(redrafted, redrafted4382);
 byHand.push('tests/acceptance/2661/ac6-canvas-record.test.mjs');
+redrafted['tests/acceptance/3978/ac2-step-time.test.ts'] = 'tests/acceptance/3978-redraft-6dbf5b22/';
+byHand.push('tests/acceptance/3978/ac2-step-time.test.ts');
 redrafted['tests/acceptance/1992/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
 redrafted['tests/acceptance/1992-redraft-ac5/castle-guard.test.ts'] = 'tests/acceptance/1992-redraft-4914/';
 byHand.push('tests/acceptance/1992/castle-guard.test.ts', 'tests/acceptance/1992-redraft-ac5/castle-guard.test.ts');
+redrafted['tests/acceptance/399/kit.test.ts'] = 'tests/acceptance/399-redraft-5089/';
+byHand.push('tests/acceptance/399/kit.test.ts');

@@ -5,6 +5,7 @@
 //! outlines then draw at full size, depth-tested against the core's depth target.
 
 use deep_gpu::alloc::outside;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
@@ -266,17 +267,17 @@ impl Low {
         };
         let upscaled = texture("surface upscaled", size, UPSCALED, usage | storage);
         // An sRGB view can't be storage.
-        let up_srgb = upscaled.create_view(&wgpu::TextureViewDescriptor {
+        let up_srgb = upscaled.counted_view(&wgpu::TextureViewDescriptor {
             format: Some(UPSCALED.add_srgb_suffix()),
             usage: Some(usage),
             ..Default::default()
         });
-        let view = low.create_view(&Default::default());
-        let linear = low.create_view(&wgpu::TextureViewDescriptor {
+        let view = low.counted_view(&Default::default());
+        let linear = low.counted_view(&wgpu::TextureViewDescriptor {
             format: Some(FORMAT.add_srgb_suffix()),
             ..Default::default()
         });
-        let up_view = upscaled.create_view(&Default::default());
+        let up_view = upscaled.counted_view(&Default::default());
         let source = |v: &wgpu::TextureView| {
             bind_group(
                 d,

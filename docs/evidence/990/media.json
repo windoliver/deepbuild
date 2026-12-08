@@ -1,0 +1,26 @@
+[
+  {
+    "name": "linux-row-after.png",
+    "bytes": 37872,
+    "sha256": "ecf6de1118cf6cc0f345b0059719fdea963367e2a313d5f6f91a5530acfb28dd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "linux-row-before-5eea1a1a.png",
+    "bytes": 38912,
+    "sha256": "bc66cf0da3d024952047da95d171980d9807879b108c325c9ab19edae3ead4f7",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mac-f21d8970-composition-at-cursor.png",
+    "bytes": 92593,
+    "sha256": "143993728f66982c9fa0339be09ba5f6c2a19512b7aebb65a593c0adf96510b1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mac-f21d8970-session-row-readings.png",
+    "bytes": 45633,
+    "sha256": "fd2309456f4e67a641c229c9f1b70bafbdbfec1884d055794e9425280e64ad5a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

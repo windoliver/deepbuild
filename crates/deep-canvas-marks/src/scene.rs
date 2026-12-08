@@ -1597,7 +1597,7 @@ fn four(v: Option<&Value>) -> Option<[f64; 4]> {
 }
 
 /// The most dashes one path draws (Paint: "at most 10,000 dashes per path").
-const MAX_DASHES: u64 = 10_000;
+pub(crate) const MAX_DASHES: u64 = 10_000;
 
 /// An `opacity` at `path`: 1 when left out, and within 0..1.
 fn opacity(v: Option<&Value>, path: &str) -> Result<f64, Refused> {
@@ -2226,27 +2226,6 @@ fn column_values(
         return refuse("out_of_range", path);
     }
     Ok(Some(values))
-}
-
-/// Each anchor's arc length along `verbs`, by the segments between them.
-fn anchor_lengths(verbs: &[Verb], count: usize) -> Vec<f64> {
-    let mut at = Vec::with_capacity(count);
-    let mut s = 0.0;
-    at.push(0.0);
-    for sub in pathops::subs_of(verbs) {
-        for (i, seg) in sub.segs.iter().enumerate() {
-            let closing = sub.closed && i + 1 == sub.segs.len() && seg.end() == sub.segs[0].start();
-            s += seg.length();
-            if !closing {
-                at.push(s);
-            }
-        }
-    }
-    at.truncate(count);
-    while at.len() < count {
-        at.push(s);
-    }
-    at
 }
 
 /// The outlined group `id` draws inside, if any, with whether a sibling under it carries `name`.
@@ -4612,6 +4591,8 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
     Some(LAYOUT_SHAPER.with(|shaper| shaper.borrow_mut().shape(&s)))
 }
 
+mod anchors;
+use anchors::anchor_lengths;
 mod format;
 pub use format::{Format, Marks, Notation};
 mod kinds;

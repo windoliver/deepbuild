@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1916/ac2-import-on.test.ts › AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed › AC2 #1916.6c477da2 the chest converted from .obj to .glb through the runner is binary glTF 2.0 holding the chest, and a free outside importer's headless import of it is done with its report and log stored and its counts the file's own",
+      "note": "",
+      "reason": "retired by #1916: the first draft's ac2-import-on.test.ts gives the chest's .obj to a runner tool by path, and a tool that runs off the machine takes files only by hash from the evidence store, never by path (#1924; technical-design: files that leave the machine), so the hub refuses the convert before it reaches the runner and no right program can pass; tests/acceptance/1916-redraft-a/ and tests/acceptance/1916-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1916-redraft-a and 1916-redraft-b, 2026-12-07)",
+      "redraft": "tests/acceptance/1916-redraft-a/ac2-converted-imports.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1916/ac2-import-on.test.ts › AC2 #1916.6c477da2 with the asset-tools plug-in on, a converted .glb's outside imports run headless and are parsed › AC2 #1916.6c477da2 an import whose log holds an ERROR line, whose report is one triangle short, or whose report lists an error fails asset.import naming that line, the count with both values, or that error",
+      "note": "",
+      "reason": "retired by #1916: the first draft's ac2-import-on.test.ts gives the chest's .obj to a runner tool by path, and a tool that runs off the machine takes files only by hash from the evidence store, never by path (#1924; technical-design: files that leave the machine), so the hub refuses the convert before it reaches the runner and no right program can pass; tests/acceptance/1916-redraft-a/ and tests/acceptance/1916-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1916-redraft-a and 1916-redraft-b, 2026-12-07)",
+      "redraft": "tests/acceptance/1916-redraft-b/ac2-imports.test.ts"
+    }
+  ]
+}

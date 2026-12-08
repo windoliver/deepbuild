@@ -417,3 +417,22 @@ fn a_scrubbed_view_shows_the_revision_current_then_and_compare_names_what_change
     );
     assert_eq!(r[16]["revisions"].as_array().map(Vec::len), Some(3));
 }
+
+#[test]
+fn a_screen_line_whose_scale_is_not_a_number_is_bad_input_and_writes_nothing() {
+    let startup = startup();
+    let dir = std::env::temp_dir().join(format!("deep-2133-scale-{}", std::process::id()));
+    let out = dir.join("screen.png");
+    for scale in [json!("2"), json!(null), json!(true)] {
+        let line = json!({"evidence": dir.join("evidence"), "window": [800, 450],
+            "panels": {"main": {"rect": [0, 0, 800, 450]}}, "calls": [], "out": out, "scale": scale});
+        let reply = answer("screen", &startup, &line.to_string());
+        assert_eq!(
+            reply,
+            json!({"ok": false, "code": "bad_input"}),
+            "scale {scale}"
+        );
+        assert!(!out.exists(), "scale {scale} wrote a PNG");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
