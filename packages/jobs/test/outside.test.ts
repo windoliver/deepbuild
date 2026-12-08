@@ -143,6 +143,15 @@ describe('the outside jobs\' output checks read the files themselves', () => {
       'the receipt\'s dropped doesn\'t list subsurface, which the source sets and glTF can\'t hold',
     ]);
   });
+  it('convert.glb from MaterialX names an image the material uses that no side file holds, and an extension factor the bake lost', () => {
+    const good = baked([231, 124, 89]);
+    const textured = Buffer.from(MTLX.toString().replace('<input name="base_color" type="color3" value="0.8, 0.2, 0.1" />', '<input name="base_color" type="color3" nodegraph="NG_wood" output="out" />')
+      .replace('<standard_surface', '<nodegraph name="NG_wood"><image name="wood" type="color3"><input name="file" type="filename" value="wood.png" /></image><output name="out" type="color3" nodename="wood" /></nodegraph>\n  <standard_surface'));
+    expect(convertHolds({ ...MTLX_PARAMS, side: ['wood.png'] }, { file: textured, side: [Buffer.alloc(0)], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual([]);
+    expect(convertHolds(MTLX_PARAMS, { file: textured, side: [], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual(['the material M_red names the image wood.png, which no side file holds']);
+    const glassy = Buffer.from(MTLX.toString().replace('<input name="subsurface"', '<input name="specular_IOR" type="float" value="1.8" />\n    <input name="subsurface"'));
+    expect(convertHolds(MTLX_PARAMS, { file: glassy, side: [], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual(['material 0: KHR_materials_ior\'s ior is 1.5, where the source\'s translation gives 1.8']);
+  });
   it('preview.video reads the video track\'s size, and bake.occlusion.map refuses a colour tag', () => {
     expect(videoHolds({ size: [640, 360] }, mp4(640, 360))).toEqual([]);
     expect(videoHolds({ size: [640, 360] }, mp4(320, 180))).toEqual(['the video is 320 × 180, not size 640 × 360']);

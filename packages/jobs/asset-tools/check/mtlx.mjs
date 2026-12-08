@@ -46,7 +46,22 @@ function shaderOf(mtlx, name) {
   const link = material.children.find((i) => i.tag === 'input' && i.attrs.name === 'surfaceshader');
   const shader = link && top.find((e) => e.attrs.name === link.attrs.nodename);
   if (!shader) throw Error(`the material ${name} names no surface shader node at the document's top level`);
-  return shader;
+  return { shader, images: imagesOf(shader, top) };
+}
+
+function imagesOf(node, top, seen = new Set()) {
+  if (!node || seen.has(node)) return [];
+  seen.add(node);
+  const prefix = (el) => (el ? el.attrs.fileprefix ?? prefix(el.parent) : '');
+  return node.children.filter((c) => c.tag === 'input').flatMap((input) => {
+    const files = input.attrs.type === 'filename' && input.attrs.value ? [`${prefix(input)}${input.attrs.value}`] : [];
+    const graph = input.attrs.nodegraph ? top.find((e) => e.tag === 'nodegraph' && e.attrs.name === input.attrs.nodegraph) : undefined;
+    const scope = graph ? graph.children : node.parent?.tag === 'nodegraph' ? node.parent.children : top;
+    const out = graph && graph.children.find((o) => o.tag === 'output' && o.attrs.name === (input.attrs.output ?? 'out'));
+    const upstream = input.attrs.nodename ? scope.find((e) => e.attrs.name === input.attrs.nodename) : out ? graph.children.find((e) => e.attrs.name === out.attrs.nodename) : undefined;
+    const outer = input.attrs.interfacename && node.parent?.tag === 'nodegraph' ? node.parent.children.find((e) => e.tag === 'input' && e.attrs.name === input.attrs.interfacename) : undefined;
+    return [...files, ...imagesOf(upstream, top, seen), ...(outer ? imagesOf({ children: [outer], parent: node.parent.parent }, top, seen) : [])];
+  });
 }
 
 function valuesOf(shader) {
@@ -85,7 +100,25 @@ function expectedFromStandardSurface(constant, set) {
   }
   if (known('emission', 'emission_color')) want.emissive = v('emission_color').map((c) => c * v('emission'));
   if (known('opacity')) want.alpha = v('opacity').reduce((s, c, i) => s + c * LUMA[i], 0);
+  if (known('specular_IOR')) want.ior = v('specular_IOR');
+  if (known('transmission')) want.transmission = v('transmission');
+  if (known('coat', 'coat_color', 'coat_roughness') && v('coat_color').reduce((s, c) => s + c, 0) === 0) Object.assign(want, { clearcoat: v('coat'), clearcoat_roughness: v('coat_roughness') });
   return want;
+}
+
+const EXTENSIONS = [
+  ['ior', 'KHR_materials_ior', 'ior', 1.5],
+  ['transmission', 'KHR_materials_transmission', 'transmissionFactor', 0],
+  ['clearcoat', 'KHR_materials_clearcoat', 'clearcoatFactor', 0],
+  ['clearcoat_roughness', 'KHR_materials_clearcoat', 'clearcoatRoughnessFactor', 0],
+];
+
+function extensionsFound(material, want) {
+  const asked = EXTENSIONS.filter(([n]) => want[n] !== undefined && (n !== 'clearcoat_roughness' || want.clearcoat > 0));
+  return asked.flatMap(([n, ext, field, none]) => {
+    const has = material.extensions?.[ext]?.[field] ?? none;
+    return Math.abs(has - want[n]) > 1e-4 ? [`${ext}'s ${field} is ${+has.toFixed(4)}, where the source's translation gives ${+want[n].toFixed(4)}`] : [];
+  });
 }
 
 function expectedFromGltfPbr(constant, set) {
@@ -154,7 +187,7 @@ function materialFound(json, bin, material, want) {
   const strength = material.extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1;
   const ef = material.emissiveFactor ?? [0, 0, 0];
   if (em && want.emissive) want.emissive.forEach((w, i) => compare(found, `emission ${RGB[i]}`, 'emissive map', 'sRGB', em, i, ef[i] * strength, w));
-  return found;
+  return [...found, ...extensionsFound(material, want)];
 }
 
 function withoutUv0(glb, what) {
@@ -170,7 +203,10 @@ export function materialHolds(params, inputs, out, receiptBytes) {
     try { found.push(...withoutUv0(readGlb(bytes), `the onto mesh ${typeof params.onto === 'string' && onto.length === 1 ? params.onto : i}`)); } catch (e) { found.push(`the onto mesh ${i} can't be read: ${e.message}`); }
   });
   let shader;
-  try { shader = shaderOf(inputs.file ?? [], String(params.material ?? '')); } catch (e) { return [...found, `the source can't be read: ${e.message}`]; }
+  let images;
+  try { ({ shader, images } = shaderOf(inputs.file ?? [], String(params.material ?? ''))); } catch (e) { return [...found, `the source can't be read: ${e.message}`]; }
+  const side = new Set(Array.isArray(params.side) ? params.side.map(String) : []);
+  for (const uri of new Set(images)) if (!side.has(uri)) found.push(`the material ${params.material} names the image ${uri}, which no side file holds`);
   const { constant, set } = valuesOf(shader);
   if (shader.tag !== 'standard_surface' && shader.tag !== 'gltf_pbr') return [...found, `the material ${params.material}'s shader is ${shader.tag}, which no translation to glTF's metallic-roughness model reads`];
   const want = shader.tag === 'standard_surface' ? expectedFromStandardSurface(constant, set) : expectedFromGltfPbr(constant, set);
