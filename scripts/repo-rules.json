@@ -358,6 +358,18 @@
     },
     "crates/deep-replica/Cargo.toml": {
       "dependencies": {
+        "deep-canvas-physics": {
+          "spec": "* path=../deep-canvas-physics",
+          "why": "Issue #923: the replica's play checks the vehicle form's world and resolves the logic item's fires into its inputs."
+        },
+        "deep-physics-rapier": {
+          "spec": "* path=../deep-physics-rapier",
+          "why": "Issue #923: the replica's play steps the vehicle form's world beside the logic, as the app does."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #923: the driver bot's line is a curve@1 sampled as the canvas samples it."
+        },
         "deep-app": {
           "spec": "* path=../deep-app",
           "why": "Issue #338: the app the replica is a headless copy of; its shell, views and fixture projection."

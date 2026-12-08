@@ -72,7 +72,7 @@ export function unprobed(played: Played[], result: CheckResult): string[] {
   return result.testsRun === probes.length ? lacks : [...lacks, `counting its ${probes.length} probes: it counted ${result.testsRun}`];
 }
 /** A bot as a play runs it: without the authorship, bands and expectations a check's input adds (#184, #555). */
-export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect')) : bot);
+export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect' && k !== 'laps')) : bot);
 /**
  * #832: what a passed catalog.dominance run lacks: each pair's with-run, at hash(seed, i) with the first bot, and each
  * row's without-run at that seed with the row's offers off, each played with values and its track among the evidence,

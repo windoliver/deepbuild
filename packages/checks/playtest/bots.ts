@@ -8,8 +8,11 @@ import type { Bot, Lowered } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 const GRID = ['legal', 'explorer', 'descender'] as const;
-export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer'] as const;
-const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'kiter'] as const;
+export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'driver'] as const;
+const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'kiter', 'driver'] as const;
+const NOT_VEHICLE = [...GRID, 'model', 'jumper', 'walker', 'roamer', 'kiter', 'fighter'] as const;
+
+const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.space ? 'the space form' : play.side ? 'the side form' : play['field'] ? 'the field form' : 'no board form');
 
 /** The bot's own name in messages: its kind. */
 export function kindOf(bot: Bot): string {
@@ -18,7 +21,7 @@ export function kindOf(bot: Bot): string {
 
 /** The bot as a replica runs it: without the input's bands, expectations and authorship. */
 export function lower(bot: Bot): Lowered {
-  const { by: _by, share: _share, expect: _expect, ...run } = bot;
+  const { by: _by, share: _share, expect: _expect, laps: _laps, ...run } = bot;
   return run as Lowered;
 }
 
@@ -27,6 +30,9 @@ export function lower(bot: Bot): Lowered {
  * model bot that can't ask as the design spells it, or a descender's `action` the interface doesn't declare.
  */
 export function refusal(bot: Bot, play: PlayIface | undefined): string | undefined {
+  const onVehicle = play?.vehicle && NOT_VEHICLE.find((k) => k in bot);
+  if (onVehicle) return `the ${onVehicle} bot plays another form of the play interface, and this one declares the vehicle form`;
+  if ('driver' in bot && play && !play.vehicle) return `the driver bot plays the vehicle form of the play interface, and this one declares ${formOf(play)}`;
   const walks = play?.side && OTHER_FORMS.find((k) => k in bot);
   if (walks) return `the ${walks} bot plays another form of the play interface, not the side form`;
   if ('jumper' in bot && play && !play.side) return `the jumper bot plays the side form of the play interface, and this one declares ${play['space'] ? 'the space form' : 'no side form'}`;

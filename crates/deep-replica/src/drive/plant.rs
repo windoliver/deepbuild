@@ -98,6 +98,9 @@ pub enum Plant {
     WalkerPressesOnce,
     WalkerJitterByStep,
     RoamerWritesPosition,
+    DriverWorldSteer,
+    DriverIgnoresCurvature,
+    DriverIgnoresGripUse,
 }
 
 impl Plant {
@@ -153,6 +156,9 @@ impl Plant {
             "walker-presses-once" => Some(Plant::WalkerPressesOnce),
             "walker-jitter-by-step" => Some(Plant::WalkerJitterByStep),
             "roamer-writes-position" => Some(Plant::RoamerWritesPosition),
+            "driver-world-steer" => Some(Plant::DriverWorldSteer),
+            "driver-ignores-curvature" => Some(Plant::DriverIgnoresCurvature),
+            "driver-ignores-grip-use" => Some(Plant::DriverIgnoresGripUse),
             _ => None,
         }
     }
