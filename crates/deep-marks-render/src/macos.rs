@@ -31,8 +31,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use deep_canvas_marks::dirty::{self, Class, Dirty};
-use deep_canvas_marks::layout::Kept;
 use deep_canvas_marks::key::{sha256_hex, ContentKey, KeyBuilder};
+use deep_canvas_marks::layout::Kept;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::{self, Mesh};
 use deep_canvas_marks::scene::{
@@ -1478,13 +1478,25 @@ impl Renderer {
         }
         let mut changes: Vec<(String, Class)> = Vec::new();
         let last = &session.last_items;
-        let parent = |id: &str| items.get(id).or_else(|| last.get(id))?.get("parent")?.as_str();
+        let parent = |id: &str| {
+            items
+                .get(id)
+                .or_else(|| last.get(id))?
+                .get("parent")?
+                .as_str()
+        };
         let marked = |id: &str, class: Class, changes: &mut Vec<(String, Class)>| {
             changes.push((id.to_string(), class));
             let up = std::iter::successors(parent(id), |p| parent(p));
-            changes.extend(up.take(items.len() + last.len()).map(|p| (p.to_string(), class)));
+            changes.extend(
+                up.take(items.len() + last.len())
+                    .map(|p| (p.to_string(), class)),
+            );
         };
-        for id in items.keys().chain(last.keys().filter(|id| !items.contains_key(*id))) {
+        for id in items
+            .keys()
+            .chain(last.keys().filter(|id| !items.contains_key(*id)))
+        {
             let (old, new) = (last.get(id), items.get(id));
             let within = if new.is_some() { &items } else { last };
             let dirty = &mut session.dirty;
@@ -1555,7 +1567,10 @@ impl Renderer {
                 }
             }
         }
-        let shown_gone = session.last_texts.keys().filter(|id| !texts.contains_key(*id));
+        let shown_gone = session
+            .last_texts
+            .keys()
+            .filter(|id| !texts.contains_key(*id));
         for id in texts.keys().chain(shown_gone) {
             if texts.get(id) != session.last_texts.get(id) {
                 session.dirty.stamp(&items, id, Class::Reading);
