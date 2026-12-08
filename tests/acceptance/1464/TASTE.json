@@ -1,0 +1,9 @@
+{
+  "issue": 1464,
+  "criterion": "AC11",
+  "verdict": null,
+  "who": null,
+  "when": null,
+  "files": {},
+  "note": "No call recorded yet. A person fills this in once, on the report and contact sheet one clean run of quiet.test.ts wrote to $DA1464_SCREENS: verdict looks_right or looks_wrong (whether the limits are right), who, when, and files with the SHA-256 of contact-sheet.png and report.json."
+}
