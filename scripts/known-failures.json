@@ -470,6 +470,12 @@
       "reason": "retired by a blind redraft: the first draft's fixture writer puts a UniformScaleTranslateMap as two Vec3d (translation, scale), where OpenVDB's ScaleTranslateMap::read reads six (translation, scale, voxel size, inverse scale, inverse scale squared, inverse twice scale), so every later byte is read four Vec3d early and no conforming reader finds the grid's tree; tests/acceptance/479-redraft-ac4/ is AC4's test over a fixture written with the full map. With the four missing Vec3d inserted, the first draft's own sphere converts to 17,071 voxels against 17,157 and a centre of exactly (12, 3, -7).",
       "approval": "none in words: proposed in PR for #479 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/479-redraft-ac4/"
+    },
+    {
+      "id": "tests/acceptance/272/ac04-shapes.test.ts › #272.e0699554 shapes: true writes the world's static shapes as static.shapes@1, the same bytes on both triples, which its validator checks › #272.e0699554 a world with a static mesh shape fails the job with shapes: true, naming the shape",
+      "note": "",
+      "reason": "retired by #927: a world holding a static mesh shape no longer fails the navigate job with shapes: true; the job voxelizes the mesh's triangles and writes static.shapes@2, which carries mesh and convex shapes with their triangles and points, and static.shapes@1 stays byte for byte for a world with no built or mesh shape. tests/acceptance/927/ac05-sources.test.ts holds the test for the new behavior. It still runs and reads as LISTED.",
+      "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)"
     }
   ]
 }

@@ -308,6 +308,7 @@ impl Run {
                     }
                 }
             }
+            failures.extend(self.thread_failures(call));
             Ok(failures)
         })();
         Some(match ran {
