@@ -1,0 +1,4 @@
+export function importHolds(file: Uint8Array, report: Uint8Array, log: Uint8Array): string[];
+export function convertHolds(params: Record<string, unknown>, outputs: Record<string, Uint8Array>): string[];
+export function videoHolds(params: Record<string, unknown>, video: Uint8Array): string[];
+export function occlusionHolds(params: Record<string, unknown>, png: Uint8Array): string[];
