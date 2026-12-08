@@ -505,6 +505,12 @@
       "reason": "retired by #4075's blind redraft: the first draft finds a merge-base media file's row by its file name, and the criterion asks for a row whose commit holds the same bytes; four docs/evidence/190 screenshots are listed under names without a studied product's name, which the public-text lane refuses, so their rows hold the same bytes under other names; tests/acceptance/4075-redraft-rows/tree.test.mjs is its test and passes on the work. It still runs and reads as LISTED.",
       "approval": "#4075, the owner's ruling on 2026-12-07 to send criterion 4's row test to a blind redraft that reads rows by bytes",
       "redraft": "tests/acceptance/4075-redraft-rows/"
+    },
+    {
+      "id": "tests/acceptance/272/ac04-shapes.test.ts › #272.e0699554 shapes: true writes the world's static shapes as static.shapes@1, the same bytes on both triples, which its validator checks › #272.e0699554 a world with a static mesh shape fails the job with shapes: true, naming the shape",
+      "note": "",
+      "reason": "retired by #927: a world holding a static mesh shape no longer fails the navigate job with shapes: true; the job voxelizes the mesh's triangles and writes static.shapes@2, which carries mesh and convex shapes with their triangles and points, and static.shapes@1 stays byte for byte for a world with no built or mesh shape. tests/acceptance/927/ac05-sources.test.ts holds the test for the new behavior. It still runs and reads as LISTED.",
+      "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)"
     }
   ]
 }
