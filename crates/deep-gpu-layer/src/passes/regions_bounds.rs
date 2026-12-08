@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Out};
@@ -24,7 +25,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     let frame = gpu::uniform(device, &frame_bytes());
     let regions = gpu::storage(device, &region_bytes());
     let depth = open_ground(device);
-    let depth_view = depth.create_view(&Default::default());
+    let depth_view = depth.counted_view(&Default::default());
     let found = gpu::storage(device, &gpu::bytes_of_u32(&unfound()));
     gpu::dispatch(
         device,

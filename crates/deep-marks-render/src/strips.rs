@@ -1,6 +1,7 @@
 // Copyright 2026 the Vello Authors
 // SPDX-License-Identifier: Apache-2.0 OR MIT
 
+use deep_gpu::counted::CountedView as _;
 use std::ops::{Range, RangeInclusive};
 use std::sync::Arc;
 
@@ -580,7 +581,7 @@ struct Grown {
 }
 
 impl Grown {
-    fn new(device: &wgpu::Device, usage: wgpu::BufferUsages) -> Self {
+    fn new(device: &deep_gpu::counted::Wgpu, usage: wgpu::BufferUsages) -> Self {
         Grown {
             buffer: buffer(device, 256, usage),
             usage,
@@ -589,7 +590,7 @@ impl Grown {
 
     fn write(
         &mut self,
-        device: &wgpu::Device,
+        device: &deep_gpu::counted::Wgpu,
         belt: &mut wgpu::util::StagingBelt,
         encoder: &mut wgpu::CommandEncoder,
         bytes: &[u8],
@@ -608,7 +609,7 @@ impl Grown {
     }
 }
 
-fn buffer(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
+fn buffer(device: &deep_gpu::counted::Wgpu, size: u64, usage: wgpu::BufferUsages) -> wgpu::Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("strips"),
         size,
@@ -618,7 +619,7 @@ fn buffer(device: &wgpu::Device, size: u64, usage: wgpu::BufferUsages) -> wgpu::
 }
 
 fn texture(
-    device: &wgpu::Device,
+    device: &deep_gpu::counted::Wgpu,
     [w, h]: [u32; 2],
     format: wgpu::TextureFormat,
     usage: wgpu::TextureUsages,
@@ -663,7 +664,7 @@ pub(crate) struct Fine {
 }
 
 impl Fine {
-    pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub(crate) fn new(device: &deep_gpu::counted::Wgpu, format: wgpu::TextureFormat) -> Self {
         let layer = if device
             .features()
             .contains(wgpu::Features::FLOAT32_BLENDABLE)
@@ -766,7 +767,7 @@ impl Fine {
             wgpu::TextureFormat::Rgba8Unorm,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         Fine {
             format,
             layouts: [shared, images],
@@ -779,7 +780,7 @@ impl Fine {
             paints: Grown::new(device, usage),
             luts: Grown::new(device, usage),
             rects: Grown::new(device, usage),
-            belt: wgpu::util::StagingBelt::new(device.clone(), 1 << 20),
+            belt: wgpu::util::StagingBelt::new(wgpu::Device::clone(device), 1 << 20),
             shared: None,
             size: [0, 0],
             layers: Vec::new(),
@@ -805,13 +806,13 @@ impl Fine {
             })
     }
 
-    fn layer(&mut self, device: &wgpu::Device, depth: usize) -> wgpu::TextureView {
+    fn layer(&mut self, device: &deep_gpu::counted::Wgpu, depth: usize) -> wgpu::TextureView {
         while self.layers.len() <= depth {
             let usage = wgpu::TextureUsages::RENDER_ATTACHMENT
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC;
             let t = texture(device, self.size, self.layer, usage);
-            let v = t.create_view(&Default::default());
+            let v = t.counted_view(&Default::default());
             self.layers.push((t, v));
         }
         self.layers[depth].1.clone()
@@ -819,7 +820,7 @@ impl Fine {
 
     fn images(
         &self,
-        device: &wgpu::Device,
+        device: &deep_gpu::counted::Wgpu,
         image: &wgpu::TextureView,
         backdrop: &wgpu::TextureView,
         mask: &wgpu::TextureView,
@@ -838,7 +839,7 @@ impl Fine {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn render(
         &mut self,
-        device: &wgpu::Device,
+        device: &deep_gpu::counted::Wgpu,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         rec: &Recorder,
@@ -852,7 +853,7 @@ impl Fine {
             self.masks.clear();
             let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
             let t = texture(device, size, self.layer, usage);
-            let v = t.create_view(&Default::default());
+            let v = t.counted_view(&Default::default());
             self.backdrop = Some((t, v));
         }
         let view = [size[0] as f32, size[1] as f32, 0.0, 0.0];
@@ -911,7 +912,7 @@ impl Fine {
         while self.masks.len() < count {
             let usage = wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST;
             let t = texture(device, size, wgpu::TextureFormat::R8Unorm, usage);
-            let v = t.create_view(&Default::default());
+            let v = t.counted_view(&Default::default());
             self.masks.push((t, v));
         }
         for (i, (t, _)) in self.masks.iter().take(count).enumerate() {

@@ -180,6 +180,8 @@ export interface Deep {
         options?: {
             readings?: Array<string>;
             codes?: Array<string>;
+            params?: {
+            };
         };
     }): Promise<unknown>;
     registerDevice(params: {

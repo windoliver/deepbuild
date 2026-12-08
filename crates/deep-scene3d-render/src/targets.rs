@@ -5,6 +5,7 @@
 //! in px from the evaluations at t ± s/2 (4 B a pixel), and emission, the emitted radiance of what
 //! shows, before bloom (8 B a pixel). Both are same machine.
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use crate::{pipeline, target, texture2d, DEPTH};
@@ -106,7 +107,7 @@ fn made(
             | wgpu::TextureUsages::TEXTURE_BINDING
             | wgpu::TextureUsages::COPY_SRC,
     );
-    let view = texture.create_view(&Default::default());
+    let view = texture.counted_view(&Default::default());
     Target { texture, view }
 }
 

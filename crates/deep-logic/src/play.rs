@@ -49,6 +49,7 @@ pub struct Plants {
     pub walker: crate::walker::Plants,
     pub walker_in_piece: bool,
     pub roamer_writes_position: bool,
+    pub fighter: crate::fighter::Plants,
 }
 
 /// A document's logic items as one piece, as the logic module checks one: its seed, its budget
@@ -650,6 +651,19 @@ pub fn play(
         })
         .transpose()?
         .flatten();
+    let mut fighter = bot
+        .map(|b| {
+            crate::fighter::Fighter::of(
+                b,
+                iface.as_ref(),
+                call.get("play"),
+                &piece,
+                seed,
+                plants.fighter,
+            )
+        })
+        .transpose()?
+        .flatten();
     let mut roamer = bot
         .map(|b| {
             crate::roamer::Roamer::of(
@@ -909,6 +923,9 @@ pub fn play(
             let mut acts = Vec::new();
             if let Some(w) = space_walker.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(w.act(k, &world, iface));
+            }
+            if let Some(f) = fighter.as_mut().filter(|_| k + 1 < until) {
+                acts.extend(f.act(k, &world, iface));
             }
             if let Some(r) = roamer.as_mut().filter(|_| k + 1 < until) {
                 acts.extend(r.act(k, &mut world, iface));

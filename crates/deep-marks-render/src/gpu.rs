@@ -9,6 +9,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use deep_canvas_marks::scene::{Drawn, Scope};
+use deep_gpu::counted::CountedView as _;
 use deep_marks_vello::Canvas;
 use glifo::GlyphPrepCache;
 use serde_json::Value;
@@ -91,7 +92,7 @@ fn passes(record: &Value) -> bool {
 
 struct Gpu<'a> {
     rec: &'a mut Recorder,
-    device: &'a wgpu::Device,
+    device: &'a deep_gpu::counted::Wgpu,
     encoder: &'a mut wgpu::CommandEncoder,
     uploaded: &'a mut Vec<Uploaded>,
     uploads: &'a mut u64,
@@ -290,13 +291,13 @@ impl Gpu<'_> {
                 size,
             );
             *self.uploads += 1;
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.uploaded.push((p.clone(), texture, view, true));
         }
     }
 }
 
-fn device_texture(device: &wgpu::Device, size: wgpu::Extent3d) -> wgpu::Texture {
+fn device_texture(device: &deep_gpu::counted::Wgpu, size: wgpu::Extent3d) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("2d image"),
         size,
@@ -397,7 +398,7 @@ pub struct Vello2d {
 }
 
 impl Vello2d {
-    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+    pub fn new(device: &deep_gpu::counted::Wgpu, format: wgpu::TextureFormat) -> Self {
         Vello2d {
             rec: Recorder::new(),
             fine: Fine::new(device, format),
@@ -461,7 +462,7 @@ impl Vello2d {
     #[allow(clippy::too_many_arguments)]
     pub fn draw<'d>(
         &mut self,
-        device: &wgpu::Device,
+        device: &deep_gpu::counted::Wgpu,
         queue: &wgpu::Queue,
         encoder: &mut wgpu::CommandEncoder,
         marks: impl IntoIterator<Item = &'d Drawn> + Clone,
@@ -547,7 +548,7 @@ impl Vello2d {
     /// `marks` drawn by [`Vello2d::draw`] into a texture of its own, read back as straight RGBA.
     pub fn picture(
         &mut self,
-        device: &wgpu::Device,
+        device: &deep_gpu::counted::Wgpu,
         queue: &wgpu::Queue,
         marks: &[&Drawn],
         size: [u32; 2],
@@ -568,7 +569,7 @@ impl Vello2d {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let mut encoder = device.create_command_encoder(&Default::default());
         self.draw(
             device,
@@ -585,7 +586,7 @@ impl Vello2d {
 
 /// `texture` read back as straight RGBA after `encoder`'s work.
 pub fn read_back(
-    device: &wgpu::Device,
+    device: &deep_gpu::counted::Wgpu,
     queue: &wgpu::Queue,
     mut encoder: wgpu::CommandEncoder,
     texture: &wgpu::Texture,

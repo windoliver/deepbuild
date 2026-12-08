@@ -14,6 +14,7 @@
 //! `pinned`, each under the memory's rules; [`lay`] lays a graph out by its layout's `algo`.
 
 mod flow;
+mod incremental;
 pub mod labels;
 pub mod layouts;
 pub mod module;
@@ -23,6 +24,8 @@ pub mod view;
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{json, Map, Value};
+
+pub use incremental::{Edit, Incremental};
 
 /// Why a graph or a layout can't be read or kept, as a refusal code and what it names.
 #[derive(Clone, Debug, PartialEq)]
@@ -923,7 +926,7 @@ fn kept(
 /// The fewest moves across a rank that keep its order and spacing: each box keeps where it wants
 /// to start unless a neighbour overlaps it, and boxes that overlap shift together to the mean of
 /// where they want to be (pool-adjacent-violators, so the squared moves are least).
-fn settle(row: &[usize], cross: &mut [f64], across: &dyn Fn(usize) -> f64, gap: f64) {
+pub(crate) fn settle(row: &[usize], cross: &mut [f64], across: &dyn Fn(usize) -> f64, gap: f64) {
     // Each block: its first slot, its slot count, and its start's least-squares place.
     let mut blocks: Vec<(usize, usize, f64)> = Vec::new();
     let mut offset = vec![0.0; row.len()];
