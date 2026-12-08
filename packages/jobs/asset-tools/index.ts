@@ -252,7 +252,7 @@ async function cadJob(deep: any): Promise<void> {
 
 const AXES = ['x', '-x', 'y', '-y', 'z', '-z'];
 const CONVERT = object({
-  from: { enum: ['fbx', 'obj', 'stl', 'ply', 'gltf', 'dae', 'kmz', '3ds', '3mf', 'amf', 'wrl', 'md2', 'ldr', 'mpd', 'bvh', 'abc', 'mtlx'] },
+  from: { enum: ['fbx', 'obj', 'stl', 'ply', 'gltf', 'dae', 'kmz', '3ds', '3mf', 'amf', 'wrl', 'md2', 'ldr', 'mpd', 'bvh', 'abc', 'mtlx', 'lwo', 'mdd', 'vtk'] },
   to: { enum: ['glb', 'fbx'] },
   up: { enum: ['y', 'z'] },
   forward: { enum: AXES },
