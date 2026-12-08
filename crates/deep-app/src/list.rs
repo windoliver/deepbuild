@@ -1056,7 +1056,7 @@ mod tests {
         let Item::Row(folded) = &items[7] else {
             panic!()
         };
-        assert_eq!(folded.title, "2 quiet sessions");
+        assert_eq!(folded.title, "2 quiet agents");
         assert_eq!(folded.address.to_string(), "project/shop");
     }
 
