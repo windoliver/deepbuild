@@ -1,0 +1,6 @@
+new1 joins rank 4 under v03x10 · visited 25 of 289 nodes · moved 24 untouched (8.3%) · rerouted 97 of 529 edges · 0.031 ms · kept: true
+edge g1: v05x02 → v06x20 · visited 0 of 289 nodes · moved 0 untouched (0.0%) · rerouted 1 of 530 edges · 0.001 ms · kept: true
+new2 joins rank 7 between v06x15 and v08x05 · visited 25 of 290 nodes · moved 24 untouched (8.3%) · rerouted 98 of 532 edges · 0.012 ms · kept: true
+edge g2: v01x23 → v02x04 · visited 0 of 290 nodes · moved 0 untouched (0.0%) · rerouted 1 of 533 edges · 0.009 ms · kept: true
+new3 joins rank 9 under v08x18 · visited 25 of 291 nodes · moved 24 untouched (8.3%) · rerouted 97 of 534 edges · 0.017 ms · kept: true
+new4 joins rank 0 above v01x20 · visited 25 of 292 nodes · moved 24 untouched (8.2%) · rerouted 49 of 535 edges · 0.015 ms · kept: true

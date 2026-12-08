@@ -74,7 +74,7 @@
   "crates/deep-scene3d-render/src/sea.wgsl": 15,
   "crates/deep-scene3d-render/src/set.rs": 48,
   "crates/deep-scene3d-render/src/shader_layout.rs": 9,
-  "crates/deep-scene3d-render/src/shadow.rs": 73,
+  "crates/deep-scene3d-render/src/shadow.rs": 71,
   "crates/deep-scene3d-render/src/sss.rs": 40,
   "crates/deep-scene3d-render/src/status.rs": 38,
   "crates/deep-scene3d-render/src/status.wgsl": 26,
