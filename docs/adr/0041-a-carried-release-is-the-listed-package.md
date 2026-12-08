@@ -10,7 +10,7 @@ A path crate whose manifest is `vendor/<its name>/Cargo.toml` and that `lint/can
 
 - **The scope rule was written for our own code.** It bans what a release may do behind an audit: a build predicate, `debug_assert!`, `unsafe`, a macro. icu_segmenter 2.3.0 was listed as "no float math" before #2434 carried it for three hunks, and carrying it turned 395 lines of the release into findings and its listing into a stale one. It was swept in, not meant: the lint takes any package with no source in cargo's metadata for ours.
 - **Clippy can't take the tree as a root.** The tree sits under the workspace's folder and is no member, so `cargo clippy --manifest-path` refuses it and the lint read `BLOCKED`. Excluding it would have clippy build the release alone with every feature on, for findings no one here can fix.
-- **A carried tree's changes are rows.** `scripts/vendor-rebase.mjs check`, in the same lane, compares each folder under `vendor/` with its pinned release: every changed file has a row in `vendor/gpui-pre-apple/upstream/README.md`, every hunk the mark. For icu_segmenter that is one file, `src/complex/lstm/matrix.rs`, three hunks.
+- **A carried tree's changes are rows.** `scripts/vendor-rebase.mjs check`, in the same lane, compares each folder under `vendor/` with its pinned release: every changed file has a row in `vendor/README.md`, every hunk the mark. For icu_segmenter that is one file, `src/complex/lstm/matrix.rs`, three hunks.
 
 ## What it gives up
 

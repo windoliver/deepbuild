@@ -1,0 +1,16 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1482/counts.test.ts › #1482 the count journeys on the 1,000-row list › AC11 a planted list that builds a row out of view fails, naming the count",
+      "note": "",
+      "reason": "retired with its criterion's draft: once #4382 criterion 3 redraws a notified row in place, hovering builds no list rows, so a plant that builds a row out of view on hover has no frame to show it in; tests/acceptance/1482-redraft-4382-hover/counts.test.ts judges the plant on wheeling and a title change, frames that build the list",
+      "approval": "#4382, the blind-redraft route (AGENTS.md Proof); the merge of the PR that adds this entry approves it"
+    },
+    {
+      "id": "tests/acceptance/1482/hover.test.ts › #1482 the hover journey over the 1,000-row list, judged from its own report › AC5 a reader that only counts repainted views passes that plant, and fails AC5's test",
+      "note": "",
+      "reason": "retired with its criterion's draft: once #4382 criterion 3 repaints only the two changed rows, a counting reader sees the root-notify plant's extra views and reads FAIL by count, so asserting it reads PASS holds only on the old shell; tests/acceptance/1482-redraft-4382-hover/hover.test.ts asserts the counting reader names no view, which fails AC5 either way",
+      "approval": "#4382, the blind-redraft route (AGENTS.md Proof); the merge of the PR that adds this entry approves it"
+    }
+  ]
+}

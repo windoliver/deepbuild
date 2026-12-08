@@ -53,6 +53,7 @@ pub const PLANTED: [&str; 44] = [
     "acceleration_over_frame",
     "acceleration_across_launch",
     "island_occurrences_in_finish_order",
+    "nav_reach_drop_both_ways",
 ];
 
 /// #2098's planted wind noise: the sin of the place and the seed, where the shipped

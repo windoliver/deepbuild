@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/2659/dirty.test.mjs › #2659.c7555f79 with one item's channel moving between two frames, only that item's nodes and the document's run on the second",
+      "note": "",
+      "reason": "retired by #2659 AC5's blind redraft: the first draft asks that held animated items run no node when t moves, but on the merge base every motion.channels node reads t, whose value enters its key, so every animated item runs each frame and the test fails there too, against the criterion's \"as today\". tests/acceptance/2659-redraft-ac5/ edits one item between two frames at the same t, passes on the base and on the work, and fails on the planted module (DISPUTE.md). It still runs and reads as LISTED.",
+      "approval": "#2659, sent to a blind redraft in its session (2026-12-07) because the first draft can't pass on the base, approved by the merge",
+      "redraft": "tests/acceptance/2659-redraft-ac5/"
+    },
+    {
+      "id": "tests/acceptance/2659/dirty.test.mjs › #2659.c7555f79 the planted module whose shared evaluation marks every item changed fails the dirty-class test, naming the nodes it ran",
+      "note": "",
+      "reason": "retired by #2659 AC5's blind redraft with its pair: its scenario runs every animated item on the base already, so a plant that marks every item changed can't be told from the shipped program there; the redraft's planted test, under deep-show run --planted shared_evaluation_marks_every_item_changed, must name a node it ran for every still rect. It still runs and reads as LISTED.",
+      "approval": "#2659, sent to a blind redraft in its session (2026-12-07) because the first draft can't pass on the base, approved by the merge",
+      "redraft": "tests/acceptance/2659-redraft-ac5/"
+    }
+  ]
+}
