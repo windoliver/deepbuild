@@ -304,6 +304,17 @@ function locked(act) {
     }
   }
 }
+function checkout() {
+  try {
+    const top = spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8', timeout: 2_000 }).stdout?.trim();
+    if (!top) return undefined;
+    const path = realpathSync(top);
+    const home = [homedir(), userInfo().homedir].filter(existsSync).map((one) => realpathSync(one)).filter((one) => path === one || path.startsWith(`${one}/`)).sort((a, b) => b.length - a.length)[0];
+    return home ? `~${path.slice(home.length)}` : path;
+  } catch {
+    return undefined;
+  }
+}
 function log(entry) {
   appendFileSync(join(folder(), 'log'), `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
 }
@@ -471,6 +482,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
   });
   if (request.pass) return { class: cls, token: process.env.DEEP_THROTTLE, pass: true };
   if (request.granted) return { class: cls, id: request.granted.id, token: `${cls}:${request.granted.id}`, pass: false };
+  const place = request.nested ? {} : { checkout: checkout() };
   // A turn has no wait limit: its run was admitted (#3221).
   if (request.class === 'turn') deadline = Infinity;
   // An admitted build's or plain test's grant, while it waits for its turn (#3549, #3694).
@@ -527,7 +539,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       if (pending.class === 'turn') {
         const entry = { id: request.id, class: 'turn', run: pending.run, pid, start: request.start, nested: true, at: now, lent: 0 };
         table.grants.push(entry);
-        log({ event: 'turn', id: entry.id, run: entry.run, pid });
+        log({ event: 'turn', id: entry.id, run: entry.run, pid, ...admission && !admission.nested && { ...place, waited: now - admission.at } });
         return entry;
       }
       const taken = new Set(table.grants.filter((other) => other.class === cls).map((other) => other.index));
@@ -538,7 +550,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       table.grants.push(entry);
       const load = loadavg()[0], cores = cpus().length;
       // A top-level request's entry says how long it waited since it asked, in milliseconds (#3549).
-      log({ event: 'granted', class: cls, grant: entry.nested ? 'nested' : 'top-level', id: entry.id, pid, index, load, cores, ...stall !== undefined ? { stall } : { wait }, ...!entry.nested && { waited: now - asked }, ...entry.run && { run: true }, ...cls === 'test' ? { readings: seen } : {} });
+      log({ event: 'granted', class: cls, grant: entry.nested ? 'nested' : 'top-level', id: entry.id, pid, index, load, cores, ...stall !== undefined ? { stall } : { wait }, ...!entry.nested && { ...place, waited: now - asked }, ...entry.run && { run: true }, ...cls === 'test' ? { readings: seen } : {} });
       if (!one) return entry;
       // The admitted build or test asks for its turn, the one job of its run, in the same write.
       const turn = { id: randomBytes(8).toString('hex'), class: 'turn', run: entry.id, pid, start: entry.start, nested: true, seq: (table.seq += 1) };
@@ -556,7 +568,7 @@ export function acquire(cls, { wait = 30, stall, window = false, run, turns = tr
       // The request is out of the table, so a log line a full disk refuses changes nothing.
       const asking = build() ?? request;
       try {
-        log({ event: 'timeout', class: cls, id: asking.id, pid, ...stall !== undefined ? { stall } : { wait }, ...!asking.nested && { waited: Date.now() - asked }, ...blocked.length ? { blockers: blocked } : {} });
+        log({ event: 'timeout', class: cls, id: asking.id, pid, ...stall !== undefined ? { stall } : { wait }, ...!asking.nested && { ...place, waited: Date.now() - asked }, ...blocked.length ? { blockers: blocked } : {} });
       } catch (error) {
         if (error.code !== 'ENOSPC') throw error;
       }

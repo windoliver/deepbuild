@@ -304,6 +304,7 @@
   "kinds.yes": "yes",
   "lib.hub_older": "Hub is older",
   "lib.no_hub": "No hub",
+  "list.added_to_project": "Added to the project",
   "list.agent_stopped": "agent stopped",
   "list.answered": "answered",
   "list.doing_ago": "{0} · {1} ago",
