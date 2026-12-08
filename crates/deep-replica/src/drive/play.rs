@@ -128,6 +128,15 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             jitter_by_step: plant == Some(Plant::JumperJitterByStep),
         },
         jumper_in_piece: plant == Some(Plant::JumperInPiece),
+        walker: deep_logic::walker::Plants {
+            world_axes: plant == Some(Plant::WalkerWorldStick),
+            never_replans: plant == Some(Plant::WalkerNeverReplans),
+            ignores_listing: plant == Some(Plant::WalkerIgnoresListing),
+            presses_once: plant == Some(Plant::WalkerPressesOnce),
+            jitter_by_step: plant == Some(Plant::WalkerJitterByStep),
+        },
+        walker_in_piece: plant == Some(Plant::WalkerInPiece),
+        roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),
     };
     // #1048: a play with `probe` plays the run's track once and tests entries in throwaway copies
     // of its states (`deep_logic::probe`).

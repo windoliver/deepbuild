@@ -19,6 +19,9 @@ pub const MOTION_PASS: &str = "scene3d.motion";
 const VELOCITY: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Float;
 const TILES: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const HALF_MAX: f64 = 65504.0;
+// wide-target: #4815's planted twin, reached only through `deep-gpu --planted`, holds the velocity and tiles
+// at the four 32-bit floats the half float targets replaced, so the check on their bytes has a wrong program to fail
+const FOUR_F32: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Planted {
@@ -32,10 +35,7 @@ impl Planted {
     fn formats(self) -> (wgpu::TextureFormat, wgpu::TextureFormat) {
         match self {
             Planted::None => (VELOCITY, TILES),
-            Planted::FourF32 => (
-                wgpu::TextureFormat::Rgba32Float,
-                wgpu::TextureFormat::Rgba32Float,
-            ),
+            Planted::FourF32 => (FOUR_F32, FOUR_F32),
             Planted::EightBit => (wgpu::TextureFormat::Rgba8Unorm, TILES),
         }
     }

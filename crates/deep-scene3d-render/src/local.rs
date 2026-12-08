@@ -150,7 +150,7 @@ pub fn hash_caster(s: &Solid, h: &mut impl Hasher) {
     for v in s.model.iter().flatten() {
         v.to_bits().hash(h);
     }
-    s.mask.map(|m| (m.level, m.lower)).hash(h);
+    s.mask.map(|m| (m.level, m.lower, m.pair)).hash(h);
     if let Some(m) = &s.material {
         (m.alpha_mode as u8, m.lobes.transmission > 0.0, m.casts).hash(h);
     }

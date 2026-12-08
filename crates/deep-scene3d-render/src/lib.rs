@@ -794,7 +794,7 @@ fn leveled(scene: &Scene) -> bool {
 /// less detailed band, bits 0 to 6 the blend level.
 fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
     mask.map_or(0, |m| {
-        256 | if m.lower { 128 } else { 0 } | m.level.min(127)
+        512 * u32::from(m.pair) | 256 | if m.lower { 128 } else { 0 } | m.level.min(127)
     })
 }
 /// Whether a solid draws see-through after a depth pass of its own: its item's adjust opacity is
@@ -2966,7 +2966,7 @@ impl Renderer {
                 for v in s.model.iter().flatten() {
                     v.to_bits().hash(&mut h);
                 }
-                s.mask.map(|m| (m.level, m.lower)).hash(&mut h);
+                s.mask.map(|m| (m.level, m.lower, m.pair)).hash(&mut h);
             }
             sun_caster.hash(&mut h);
             // The planes that cut its casters (#424): moving one draws the map again.
@@ -7943,6 +7943,7 @@ impl Renderer {
         let code = mask_code(Some(deep_canvas_scene3d::lod::Mask {
             level,
             lower: false,
+            pair: false,
         }));
         let dump = MaskDump {
             key,
@@ -8193,28 +8194,14 @@ impl Renderer {
     pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
         let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
-        let half = read_texture(device, texture, t.size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, t.size)
     }
 
     /// #971: the image the look's local tone map resolved from that one, which the output pass
     /// read in its place, laid out the same; `None` in a frame with no local tone map.
     pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
         let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
-        let half = read_texture(device, texture, size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, size)
     }
 
     /// The frame's linear target as little-endian f32 RGBA and its object-ID target as each
@@ -8257,7 +8244,7 @@ impl Renderer {
     /// #166: view3d's `reflection` target, f32 RGBA, rows top-down: each mirror part's lookup.
     pub fn read_reflection(&self, device: &Device) -> Option<Vec<u8>> {
         let r = self.reflection.as_ref()?;
-        read_texture(device, &r.0, r.2, 16)
+        read_half(device, &r.0, r.2)
     }
 
     /// #268: view3d's `foam` target, f32 a pixel, rows top-down: the water's foam share.
@@ -8270,7 +8257,7 @@ impl Renderer {
     /// normal, (0, 0, 0) where no water is drawn.
     pub fn read_normal(&self, device: &Device) -> Option<Vec<u8>> {
         let n = self.normal.as_ref()?;
-        let raw = read_texture(device, &n.0, n.2, 16)?;
+        let raw = read_half(device, &n.0, n.2)?;
         Some(
             raw.as_chunks::<16>()
                 .0
@@ -8369,6 +8356,17 @@ impl Renderer {
     pub fn depth_grows_nearer(&self) -> bool {
         !self.planted.forward_z
     }
+}
+
+pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    let half = read_texture(device, t, size, 8)?;
+    Some(
+        half.as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
+            .collect(),
+    )
 }
 
 /// The sky's draw: its pipeline and the solids' four bind groups.

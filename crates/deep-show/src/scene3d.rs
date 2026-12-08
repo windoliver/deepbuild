@@ -260,6 +260,15 @@ pub struct Frame3d {
     pub finish: Finish,
 }
 
+pub struct Layers {
+    pub size: [u32; 2],
+    pub toned: Vec<u8>,
+    pub color: Vec<u8>,
+    pub depth: Vec<u8>,
+    pub normal: Vec<u8>,
+    pub ids: Vec<u8>,
+}
+
 pub struct Gpu3 {
     gpu: Arc<Gpu>,
     touched: std::sync::atomic::AtomicBool,
@@ -463,6 +472,23 @@ impl Gpu3 {
     pub fn draw_scene(&mut self, frame: &Frame3d, depth: bool) -> Option<(Vec<u8>, Targets)> {
         let bytes = self.draw(frame)?;
         Some((bytes, self.targets(frame.staged.scene.size, depth)?))
+    }
+
+    pub fn draw_layers(&mut self, mut frame: Frame3d) -> Option<Layers> {
+        frame.staged.want.normal = true;
+        let toned = self.draw(&frame)?;
+        let (r, d) = (&self.renderer, &self.device);
+        let normal = r.read_geometry_normal(d)?;
+        Some(Layers {
+            size: r.internal_size(frame.staged.scene.size),
+            toned,
+            color: r.read_pre_tone(d)?,
+            depth: r.read_depth(d)?,
+            normal: (normal.as_chunks::<16>().0.iter())
+                .flat_map(|p| p[..12].to_vec())
+                .collect(),
+            ids: r.read_ids(d)?,
+        })
     }
 
     /// The targets `scene`'s geometry leaves, drawn for them alone: its IDs, never its picture.

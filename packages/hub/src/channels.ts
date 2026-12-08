@@ -124,6 +124,7 @@ export class Channels {
   private readonly channels = new Map<string, Channel>();
   /** Threads you saw on any channel, and when an ask first went out on a channel its route names first. */
   private readonly seen = new Set<string>();
+  private focused = false;
   private readonly firstAt = new Map<string, number>();
   private readonly notices: Item[] = [];
   private asks: ChannelAsk[] = [];
@@ -208,6 +209,10 @@ export class Channels {
   private keepHeard(heard: string): void {
     this.keep().prepare('INSERT INTO heard (heard, seen, first_at) VALUES (?, ?, ?) ON CONFLICT (heard) DO UPDATE SET seen = excluded.seen, first_at = excluded.first_at')
       .run(heard, this.seen.has(heard) ? 1 : 0, this.firstAt.get(heard) ?? null);
+  }
+
+  focus(focused: boolean): void {
+    this.focused = focused;
   }
 
   /** Your account on a channel, linked once the OS confirmed you: its answers count for "I did it", taste and choice. */
@@ -326,6 +331,7 @@ export class Channels {
         continue;
       }
       if (!LIVE.has(ask.status)) continue;
+      if (c.kind === 'device' && !thread?.tried && this.focused && this.deps.plant !== 'phone-while-focused') continue;
       if (thread?.sent || (this.reaches(c.name, ask) && this.routed(c, ask, now))) out.push(this.render(c, ask));
     }
     return out.filter((item) => {

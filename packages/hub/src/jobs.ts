@@ -297,7 +297,7 @@ export class Jobs {
     const pinned = held.tools.find((t) => t.tool === tool);
     if (typeof tool === 'string' && PINNED.test(tool) && !pinned && held.descriptor.runner) {
       return this.blocked(`runner ${kind} ${tool}`, {
-        cause: `${kind} runs ${tool} only through the private runner, and no runner plug-in that holds ${tool} is installed; nothing was sent`,
+        cause: `${kind} runs ${tool} only through the private runner, and no runner plug-in that holds ${tool} is installed`,
         question: `${tool} can't run for ${kind}: it runs only through the private runner, and none that holds it is installed. Install the runner?`,
         steps: [`Install the private runner's plug-in, kept outside the public repo, with ${tool} for ${kind}`, `Run the job on ${tool} again`],
         where: 'the private runner, outside the public repo', why: `${kind} runs an outside tool only through the private runner`, proves: `deep_job listing ${tool} for ${kind}`,
@@ -593,7 +593,7 @@ export class Jobs {
     } finally {
       this.d.row(job, false);
     }
-    const outputs = pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs);
+    const outputs = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true; });
     const absent = outputs.filter((n) => !wrote[n]);
     if (absent.length) return { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') };
     for (const c of chained) {

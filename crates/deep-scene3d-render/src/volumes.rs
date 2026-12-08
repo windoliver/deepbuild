@@ -22,8 +22,12 @@ pub const PLANTED: [&str; 3] = [
     "froxel_nearest_cell",
     "froxel_nearest_slice",
 ];
+// wide-target: the lookup takes a slice's spread as m.y / m.z - centre²; a half float rounds m.x, m.y
+// and m.z by up to 4.9e-4 each, so near a slice's far edge that difference moves by up to 2.9e-3, twice one
+// piece's own spread of 1 / 768, and a band of light behind a surface spreads in front of it (#478's
+// partition, ADR 0082 on the fog slice lookup)
 const CELLS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
-const READ: wgpu::TextureFormat = wgpu::TextureFormat::Rgba32Float;
+const READ: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const FOG: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 const SUM: &str = include_str!("froxel_sum.wgsl");
 
@@ -720,7 +724,7 @@ impl Pass {
 
     pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
-        crate::read_level(device, &t.shafts, 0, t.size, 16)
+        crate::read_half(device, &t.shafts, t.size)
     }
 
     pub fn fog_points(
