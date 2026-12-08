@@ -277,7 +277,7 @@ pub struct Window {
     pub(crate) focus: Option<FocusId>,
     focus_counts: Arc<FocusCounts>,
     pending_keys: Vec<Keystroke>,
-    next_frame: Vec<FrameCallback>,
+    pub(super) next_frame: Vec<FrameCallback>,
     animating: bool,
     active: bool,
     drawn_with_active: std::cell::Cell<bool>,
@@ -553,10 +553,6 @@ impl Window {
 
     pub fn on_next_frame(&mut self, f: impl FnOnce(&mut Window, &mut App) + 'static) {
         self.next_frame.push(Box::new(f));
-    }
-
-    pub(crate) fn wants_next_frame(&self) -> bool {
-        !self.next_frame.is_empty()
     }
 
     fn run_next_frame(&mut self, cx: &mut App) {

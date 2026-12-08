@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: focused.test.ts builds deep-drive plain and with env-plants with cargo into the checkout's target/ through ../helpers.ts, and starts a real hub in a temp home that runs deep-hook from target/, as #1463's world does", "timed": [], "slow": ["focused.test.ts"] }

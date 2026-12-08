@@ -13,3 +13,11 @@ publish = false
 [dependencies]
 deep-canvas-graph = { path = "../deep-canvas-graph" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+
+[[test]]
+name = "acceptance_4432_layout"
+path = "../../tests/acceptance/4432/layout.rs"
+
+[[test]]
+name = "acceptance_4432_labels"
+path = "../../tests/acceptance/4432/labels.rs"

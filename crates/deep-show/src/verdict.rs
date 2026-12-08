@@ -42,6 +42,7 @@ const HONEST: &str = "honest_numbers";
 const DETERMINISM: &str = "document.determinism";
 /// The core's check of pack kinds' rules (#202).
 const KIND_RULES: &str = "kind_rules";
+const PLUGIN_CHECK_KINDS: [(&str, &str); 1] = [("asset.import", "deepbuild/asset-tools")];
 
 /// The verdicts a claim can get, worst first: the claim's is the worst of its requirements'.
 const WORST_FIRST: [&str; 5] = ["INVALID", "BLOCKED", "FAIL", "INCONCLUSIVE", "PASS"];
@@ -883,6 +884,8 @@ impl<'a> Hub<'a> {
             let mut b = json!({"code": "module_missing", "kind": kind, "ids": []});
             if let Some(m) = sealed.module_of_check(&kind) {
                 b["module"] = json!(m);
+            } else if let Some((_, p)) = PLUGIN_CHECK_KINDS.iter().find(|(k, _)| *k == kind) {
+                b["plugin"] = json!(p);
             }
             return done(row, "BLOCKED", vec![b]);
         }

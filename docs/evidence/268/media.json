@@ -1,0 +1,38 @@
+[
+  {
+    "name": "deck-shade.png",
+    "bytes": 40085,
+    "sha256": "8e80a9eacf49f46b233a366d9e0ce2fdde4427d68bbbcea57891b1aae96beef0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "extra-pile-close.png",
+    "bytes": 457983,
+    "sha256": "3ec6200a43237c626f758359fe1ea231435c17a7035bb394c71088a17388a387",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "extra-quay-calm.png",
+    "bytes": 155167,
+    "sha256": "d714cbef681ea395bf4381f6f250ce62bf9a30b38766dc6f722b722eaa52aaa3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "extra-quay-uncalmed.png",
+    "bytes": 192297,
+    "sha256": "9cdafd35d415848450d2b137b35f34bac5d86f325fc375915a4874760e37e693",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pile-foam.png",
+    "bytes": 551440,
+    "sha256": "23315218fb21d844f0e036c82ef9292686ceb0b669b76e2d42dfba0f5b722e68",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "quay-calm.png",
+    "bytes": 223810,
+    "sha256": "58933e1266284fdd0b178eae92aef37e1924629cd5e647c6dc2f4fdaccef9c67",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "visual-check/before-after.png",
+    "bytes": 16069,
+    "sha256": "56d55debb92e00e9851f0ca537241c243f5bf4414c5d09d9550a6e99d0531203",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "visual-check/head-frame-271-slot.png",
+    "bytes": 15103,
+    "sha256": "7704ef9eea99e7642a1b32c8f7eb3b902528002c92d3b4c1d1601a739dd16d1e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "visual-check/head-frame-390-window.png",
+    "bytes": 15104,
+    "sha256": "ac05dfbd6bced5717464c210d65267d2ccb12e0598e2b55636713a459e371112",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "visual-check/main-frame-271-slot.png",
+    "bytes": 15103,
+    "sha256": "7704ef9eea99e7642a1b32c8f7eb3b902528002c92d3b4c1d1601a739dd16d1e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "visual-check/main-frame-390-window.png",
+    "bytes": 15104,
+    "sha256": "ac05dfbd6bced5717464c210d65267d2ccb12e0598e2b55636713a459e371112",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

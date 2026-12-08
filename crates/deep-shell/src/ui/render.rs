@@ -3,8 +3,8 @@ use std::ops::Range;
 use std::sync::{mpsc, Arc, Weak};
 use std::time::Instant;
 
+use deep_gpu::counted::{CountedView as _, Wgpu};
 use deep_text::{Atlas, PAGE};
-use wgpu::util::DeviceExt;
 
 use super::color::{Hsla, Rgba};
 use super::geometry::{Bounds, Pixels};
@@ -132,7 +132,7 @@ fn rgba(c: Hsla) -> [f32; 4] {
 }
 
 pub struct Renderer {
-    device: wgpu::Device,
+    device: Wgpu,
     queue: wgpu::Queue,
     quads: wgpu::RenderPipeline,
     clears: wgpu::RenderPipeline,
@@ -149,7 +149,7 @@ pub struct Renderer {
     images: HashMap<(u64, usize), (Weak<RenderImage>, wgpu::BindGroup, Held)>,
     surfaces: HashMap<u64, wgpu::BindGroup>,
     surface_pipelines: [wgpu::RenderPipeline; 2],
-    completions: mpsc::Sender<()>,
+    completions: Completions,
     _glyphs: Held,
     pub glyphs_left_out: u64,
     chrome: super::chrome_render::Passes,
@@ -159,12 +159,47 @@ pub struct Renderer {
     copy_after: Option<(wgpu::Texture, wgpu::Texture)>,
 }
 
+struct Completions {
+    wake: Option<mpsc::Sender<()>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Completions {
+    fn start(device: &wgpu::Device) -> Completions {
+        let (wake, woken) = mpsc::channel::<()>();
+        let polled = device.clone();
+        let thread = std::thread::Builder::new()
+            .name("deep-shell completions".into())
+            .spawn(move || {
+                while woken.recv().is_ok() {
+                    let _ = deep_gpu::wait::poll(&polled, "deep-shell completions");
+                }
+            })
+            .ok();
+        Completions {
+            wake: Some(wake),
+            thread,
+        }
+    }
+
+    fn wake(&self) {
+        if let Some(wake) = &self.wake {
+            let _ = wake.send(());
+        }
+    }
+}
+
+impl Drop for Completions {
+    fn drop(&mut self) {
+        self.wake.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
 impl Renderer {
-    pub fn new(
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        format: wgpu::TextureFormat,
-    ) -> Renderer {
+    pub fn new(device: &Wgpu, queue: &wgpu::Queue, format: wgpu::TextureFormat) -> Renderer {
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("deep-shell ui"),
             source: wgpu::ShaderSource::Wgsl(include_str!("ui.wgsl").into()),
@@ -227,7 +262,7 @@ impl Renderer {
             label: Some("deep-shell ui picture"),
             entries: &[entry(0, texture(wgpu::TextureViewDimension::D2))],
         });
-        let atlas_view = atlas.create_view(&wgpu::TextureViewDescriptor {
+        let atlas_view = atlas.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
@@ -316,15 +351,7 @@ impl Renderer {
                 "deep-shell ui surfaces divided",
             ),
         ];
-        let (completions, completed) = mpsc::channel::<()>();
-        let polled = device.clone();
-        let _ = std::thread::Builder::new()
-            .name("deep-shell completions".into())
-            .spawn(move || {
-                while completed.recv().is_ok() {
-                    let _ = deep_gpu::wait::poll(&polled, "deep-shell completions");
-                }
-            });
+        let completions = Completions::start(device);
         let path_attributes =
             wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x4, 2 => Float32x4];
         let paths = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -378,7 +405,7 @@ impl Renderer {
         let blank = picture_group(
             device,
             &picture_layout,
-            &blank_texture.create_view(&Default::default()),
+            &blank_texture.counted_view(&Default::default()),
         );
         Renderer {
             device: device.clone(),
@@ -413,7 +440,7 @@ impl Renderer {
         }
     }
 
-    pub fn device(&self) -> &wgpu::Device {
+    pub fn device(&self) -> &Wgpu {
         &self.device
     }
 
@@ -455,7 +482,7 @@ impl Renderer {
         let group = picture_group(
             &self.device,
             &self.picture_layout,
-            &texture.create_view(&Default::default()),
+            &texture.counted_view(&Default::default()),
         );
         let held = Held::texture(
             Holder::Images,
@@ -844,7 +871,7 @@ impl Renderer {
                 gpu_surfaces::report(Event::Completed { frame, gpu_ns });
             }
         });
-        let _ = self.completions.send(());
+        self.completions.wake();
         self.scratch = scratch;
     }
 
@@ -1017,7 +1044,7 @@ pub struct Offscreen {
 }
 
 impl Offscreen {
-    pub fn on(device: &wgpu::Device, queue: &wgpu::Queue, size: [u32; 2]) -> Offscreen {
+    pub fn on(device: &Wgpu, queue: &wgpu::Queue, size: [u32; 2]) -> Offscreen {
         let format = wgpu::TextureFormat::Rgba8Unorm;
         Offscreen {
             renderer: Renderer::new(device, queue, format),
@@ -1038,7 +1065,11 @@ impl Offscreen {
             ..Default::default()
         }))
         .map_err(|e| format!("no device: {e}"))?;
-        Ok(Offscreen::on(&device, &queue, size))
+        Ok(Offscreen::on(
+            &Wgpu::new(device, Arc::default()),
+            &queue,
+            size,
+        ))
     }
 
     pub fn size(&self) -> [u32; 2] {
@@ -1058,7 +1089,7 @@ impl Offscreen {
 
     pub fn render(&mut self, scene: &[Primitive], scale: f32, atlas: &Atlas, clear: Hsla) {
         self.renderer.upload_atlas(atlas);
-        let view = self.texture.create_view(&Default::default());
+        let view = self.texture.counted_view(&Default::default());
         self.renderer
             .draw(&view, self.size, scale, scene, None, clear);
     }
@@ -1072,7 +1103,7 @@ impl Offscreen {
         clear: Hsla,
     ) {
         self.renderer.upload_atlas(atlas);
-        let view = self.texture.create_view(&Default::default());
+        let view = self.texture.counted_view(&Default::default());
         self.renderer
             .draw(&view, self.size, scale, scene, Some(damage), clear);
     }
@@ -1125,11 +1156,7 @@ impl Offscreen {
     }
 }
 
-fn offscreen_texture(
-    device: &wgpu::Device,
-    size: [u32; 2],
-    format: wgpu::TextureFormat,
-) -> wgpu::Texture {
+fn offscreen_texture(device: &Wgpu, size: [u32; 2], format: wgpu::TextureFormat) -> wgpu::Texture {
     device.create_texture(&wgpu::TextureDescriptor {
         label: Some("deep-shell offscreen"),
         size: wgpu::Extent3d {

@@ -1,0 +1,26 @@
+[
+  {
+    "name": "fence-after.png",
+    "bytes": 132550,
+    "sha256": "d4b64ce5fe262e8a74853cfea28b8eae8975219e1e710d80e806af66d196db22",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fence-before.png",
+    "bytes": 118897,
+    "sha256": "ce1a2eb9f1a61f3ad6698ddf3193077a133884c198117fe43f4093b472310dba",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "leaf-after.png",
+    "bytes": 25971,
+    "sha256": "8198c685e35e7dd5a3823553c8b059874876ebe70867c5181541635452c349ed",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "leaf-before.png",
+    "bytes": 23741,
+    "sha256": "0ca0e079f17d6daf71182b23420045d1d66a83e6b76218ada2dcd1e9f61e9b17",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

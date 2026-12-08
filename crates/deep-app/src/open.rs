@@ -98,6 +98,45 @@ pub fn set_shell(regions: &Entity<Regions>, window: AnyWindowHandle, cx: &mut Ap
     let selection = selection(cx);
     selection.regions = Some(regions.downgrade());
     selection.window = Some(window);
+    selection.shown = Shown::default();
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Door {
+    Count,
+    Dock,
+    Launch,
+}
+
+impl Door {
+    pub fn name(self) -> &'static str {
+        match self {
+            Door::Count => "count",
+            Door::Dock => "dock",
+            Door::Launch => "launch",
+        }
+    }
+}
+
+pub fn window_open(cx: &App) -> bool {
+    window(cx).is_some_and(|window| cx.windows().contains(&window))
+}
+
+pub fn through(door: Door, reopen: &dyn Fn(&mut App), cx: &mut App) {
+    if crate::plain::planted("stays-windowless") && !window_open(cx) {
+        return;
+    }
+    cx.activate(true);
+    let shown = window(cx).is_some_and(|window| {
+        window
+            .update(cx, |_, window, _| window.activate_window())
+            .is_ok()
+    });
+    if !shown {
+        reopen(cx);
+    } else if door == Door::Count && current(cx) != opening() {
+        next(cx);
+    }
 }
 
 /// How an installed view's page mounts.

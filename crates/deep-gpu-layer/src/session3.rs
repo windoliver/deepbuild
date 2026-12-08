@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use crate::worker::{Scene3Session, Worker, SLOTS, WORKERS};
 use crate::{effects, refused, App, Planted};
 
-pub(crate) const PLANTED: [&str; 9] = [
+pub(crate) const PLANTED: [&str; 12] = [
     "shafts_ignore_shadow",
     "shafts_offset_from_frames_drawn",
     "probe_key_influence_only",
@@ -32,6 +32,9 @@ pub(crate) const PLANTED: [&str; 9] = [
     crate::particles::light_fn::BY_MAX,
     "cull_ignores_offset_max",
     "ids_without_offset",
+    "texture_per_frame",
+    "sampler_per_frame",
+    "view_per_frame",
 ];
 
 pub use deep_scene3d_render::status::lock;
@@ -265,6 +268,9 @@ pub(crate) fn msaa_planted(p: Option<Planted>) -> Planted3 {
         bind_group_per_item: p == Some(Planted::BindGroupPerItem),
         uploads_every_transform: p == Some(Planted::UploadsEveryTransform),
         warms_per_item: p == Some(Planted::WarmsPerItem),
+        texture_per_frame: p == Some(Planted::Named(PLANTED[9])),
+        sampler_per_frame: p == Some(Planted::Named(PLANTED[10])),
+        view_per_frame: p == Some(Planted::Named(PLANTED[11])),
         ..Default::default()
     }
 }
@@ -925,8 +931,6 @@ pub fn draw_on(
                 |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
-                // A post stage that moves with t (stepped or timed operators, particles, film
-                // effects) draws every frame, its scene and look the last one's or not (#252).
                 .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);
