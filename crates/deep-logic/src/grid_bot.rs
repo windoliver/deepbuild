@@ -280,14 +280,27 @@ impl Iface {
         if let Some(side) = play.get("side") {
             names.extend(side_names(side, piece, side_pos_takes_vec3)?);
         }
+        let forms: Vec<&str> = ["grid", "space", "vehicle"]
+            .into_iter()
+            .filter(|k| play.get(*k).is_some())
+            .collect();
+        if forms.len() > 1 {
+            return Err(missing(
+                &forms.join(", "),
+                format!("the interface declares the {} forms, and it takes one", forms.join(" and ")),
+            ));
+        }
         if let Some(space) = play.get("space") {
-            if play.get("grid").is_some() {
-                return Err(missing(
-                    "grid, space",
-                    "the interface declares both the grid form and the space form, and it takes one".into(),
+            names.extend(space_names(space, piece)?);
+        }
+        if let Some(vehicle) = play.get("vehicle") {
+            names.extend(space_names(vehicle, piece)?);
+            if let Some(v) = vehicle.pointer("/units/speed") {
+                names.push((
+                    "units.speed".into(),
+                    resolve(piece, "units.speed", v, Want::Each(Ty::F64))?,
                 ));
             }
-            names.extend(space_names(space, piece)?);
         }
         let legal = |k: &str| play.pointer(&format!("/legal/{k}"));
         let rows = play

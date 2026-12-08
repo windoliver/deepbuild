@@ -373,6 +373,7 @@ fn node_of(doc: &Value, node: &Value) -> Result<usize, Fault> {
 /// The node's mesh, every triangle primitive in turn.
 pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
     let (doc, bin) = split(bytes)?;
+    admits_required_extensions(&doc)?;
     let n = node_of(&doc, node)?;
     let mesh_i = doc
         .pointer(&format!("/nodes/{n}/mesh"))
@@ -915,6 +916,29 @@ fn wrap_name(v: Option<&Value>) -> &'static str {
 /// each texture).
 const READ: [&str; 2] = ["KHR_materials_emissive_strength", "KHR_materials_unlit"];
 
+const READ_BESIDE_MATERIALS: [&str; 4] = [
+    "KHR_texture_transform",
+    "KHR_texture_basisu",
+    "KHR_mesh_quantization",
+    "KHR_lights_punctual",
+];
+
+fn admits_required_extensions(doc: &Value) -> Result<(), Fault> {
+    let unread = doc
+        .get("extensionsRequired")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|e| !READ.contains(e) && !LOBES.contains(e) && !READ_BESIDE_MATERIALS.contains(e));
+    match unread {
+        Some(e) => Err(bad(&format!(
+            "extension_required: the file requires {e}, which the import doesn't read; convert it in with the convert job, whose pinned tool decodes it"
+        ))),
+        None => Ok(()),
+    }
+}
+
 /// #428's planted `drops_dispersion`, reachable only through `deep-gpu --planted`: the import
 /// leaves KHR_materials_dispersion in `dropped`, and its materials draw dispersion 0
 /// ([`crate::scene::Scene::plant_drops_dispersion`]).
@@ -1018,7 +1042,7 @@ pub fn node_materials(bytes: &[u8], node: &Value) -> bool {
 }
 
 pub fn code(fault: &str) -> &'static str {
-    ["mode_unread", "node_two_parents"]
+    ["mode_unread", "node_two_parents", "extension_required"]
         .into_iter()
         .find(|code| fault.contains(&format!(": {code}: ")))
         .unwrap_or("out_of_range")
@@ -1086,6 +1110,7 @@ pub fn import(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Imported, Fault> {
     let (doc, bin) = split(bytes)?;
+    admits_required_extensions(&doc)?;
     let list = |k: &str| {
         doc.get(k)
             .and_then(Value::as_array)

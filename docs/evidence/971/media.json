@@ -1,0 +1,20 @@
+[
+  {
+    "name": "temple-local.png",
+    "bytes": 427552,
+    "sha256": "e331ae9d40f812c3409bc25af67371e29806bec9d52bd8ee15da1637bc3ba227",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "temple-plain.png",
+    "bytes": 208953,
+    "sha256": "aa25aca3b9001bf75f2e0c288f5bb07eedf20b29fb508addfb19b31af2fbf34c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "walls-edge.png",
+    "bytes": 1420515,
+    "sha256": "61feaa8b72a3a8da045ceb3472e764a66d83d51932c7f77c05053afafd9896ce",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

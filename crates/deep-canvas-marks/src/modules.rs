@@ -346,7 +346,7 @@ fn register_text(r: &mut Registrar) {
     r.code(
         "format_notation",
         "A bound value's format in a notation the text module doesn't write.",
-        "Use the notation fixed, compact, percent or duration.",
+        "Use the notation fixed, compact, percent, duration or clock.",
         false,
     );
     r.fixture("counter", counter_board(), Some(counter_record()))
@@ -1300,6 +1300,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
             "text.animated",
             "look.palette",
             "marks2d.item",
+            "view(locale)",
         ],
         &["marks2d.frame"],
     )
@@ -1426,7 +1427,7 @@ fn register_marks2d_with(r: &mut Registrar, planted: relations::Planted) {
     r.code(
         "bad_axis",
         "An axis with no scale, or on a side it can't take.",
-        "Name the axis's scale, and a side of bottom, top, left or right.",
+        "Name the axis's scale, and a side of bottom, top, left, right or zero.",
         false,
     );
     r.fixture("board", marks_board(), None).sidecar(json!({
@@ -1859,10 +1860,9 @@ pub(crate) fn frame(v: &mut View<'_>) -> Result<(), OpError> {
     let empty = Map::new();
     let doc = doc.as_object().unwrap_or(&empty);
     // A text on a mark set's anchor reads rows its own operator doesn't see.
-    let locale = doc.get("locale").and_then(Value::as_str).unwrap_or("en");
     for (id, item) in items.iter().filter(|(_, i)| scene::reads_anchor(i)) {
         if let Some(shown) =
-            scene::text_at(doc, &items, id, item, &record, locale).map_err(refused)?
+            scene::text_at(doc, &items, id, item, &record, v.locale()?).map_err(refused)?
         {
             bound.insert(id.clone(), shown);
         }

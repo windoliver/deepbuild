@@ -1,0 +1,32 @@
+[
+  {
+    "name": "0-precondition.png",
+    "bytes": 91908,
+    "sha256": "816197b64f838d0b6745fda8550a3e274f5fe841b9f24886a1be5128d8ab6676",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "1-home-a-starts-with-its-home.png",
+    "bytes": 233708,
+    "sha256": "2e9466bc061c3c14a1cc7242de3410914562bef10d34bae54b9955889f7dd5cc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "2-home-b-refused.png",
+    "bytes": 108478,
+    "sha256": "4bfd7ec4a320ef49acc6ef96c98e06bfd30d7256882b6ae50c5bd45b26a6dc04",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "3-own-job-kickstarted.png",
+    "bytes": 216208,
+    "sha256": "231afb40c4f6b4987386994497cefebc94977232c90647765dfc19c6e7a1391f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "4-cleanup.png",
+    "bytes": 124922,
+    "sha256": "1371b84d852a58c30a12405e6db414cacce5ffd8973230346c51ee2820c27504",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

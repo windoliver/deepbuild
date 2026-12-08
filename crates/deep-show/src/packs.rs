@@ -38,6 +38,12 @@ pub struct Offer<'o> {
 /// `recipes` entry's file inlined.
 pub(crate) fn load(id: &str, dir: &Path) -> Result<Value, Vec<Issue>> {
     deep_canvas::document::packs::manifest_of(id, &|file| {
+        let inside = Path::new(file)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+        if !inside {
+            return Err(format!("`{file}` is not a path inside the pack's folder"));
+        }
         fs::read(dir.join(file)).map_err(|e| e.to_string())
     })
 }
@@ -685,5 +691,52 @@ impl crate::hub::Hub<'_> {
             }
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder_beside_a_pack_json(recipe: &str, asset: &str) -> (PathBuf, PathBuf) {
+        let root = std::env::temp_dir().join(format!(
+            "deep-show-pack-outside-{}-{}",
+            std::process::id(),
+            recipe.len() + asset.len()
+        ));
+        let pack = root.join("pack");
+        fs::create_dir_all(&pack).expect("the pack's folder");
+        let outside = br#"{"steps": []}"#;
+        fs::write(root.join("pack.json"), outside).expect("a file outside the pack");
+        let sha = deep_canvas::schedule::sha256_hex(outside);
+        let manifest = json!({"name": "outside", "version": "1.0.0", "license": "CC0-1.0",
+            "description": "A pack naming files outside its folder.",
+            "recipes": {"x@1": recipe},
+            "assets": [{"path": asset, "sha256": sha, "size": outside.len(), "license": "CC0-1.0"}]});
+        fs::write(pack.join("pack.json"), manifest.to_string()).expect("the manifest");
+        (root, pack)
+    }
+
+    #[test]
+    fn a_recipe_file_outside_the_pack_folder_is_refused_unresolved() {
+        let (root, pack) = folder_beside_a_pack_json("../pack.json", "inside.bin");
+        fs::write(pack.join("inside.bin"), br#"{"steps": []}"#).expect("the asset");
+        let issues = load("owner/outside", &pack).expect_err("refused");
+        let _ = fs::remove_dir_all(root);
+        assert_eq!(
+            (issues[0].code, issues[0].path.as_str()),
+            ("ref_unresolved", "recipes/x@1")
+        );
+    }
+
+    #[test]
+    fn an_asset_path_outside_the_pack_folder_is_refused_unresolved() {
+        let (root, pack) = folder_beside_a_pack_json("pack.json", "../pack.json");
+        let issues = load("owner/outside", &pack).expect_err("refused");
+        let _ = fs::remove_dir_all(root);
+        assert_eq!(
+            (issues[0].code, issues[0].path.as_str()),
+            ("ref_unresolved", "assets/0")
+        );
     }
 }
