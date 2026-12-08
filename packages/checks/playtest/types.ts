@@ -10,7 +10,8 @@ export interface LogicBot { program: string; reads?: string[]; plays: Record<str
  * The first-party bots that play a play interface's grid (#555): the legal bot, seeded or greedy on `legal.score`;
  * the explorer; and the descender, which takes `action` at the nearest exit. Each acts at most once every `every` steps.
  */
-export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams };
+export type FirstParty = { legal: { pick?: 'seeded' | 'greedy'; every?: number } } | { explorer: { every?: number } } | { descender: { action: string; every?: number } } | { jumper: { to: string[]; every?: number; skill?: { jitter?: number } } } | { walker: { to: string[]; every?: number; max_turn?: number; skill?: { jitter?: number } } } | { roamer: RoamerParams } | { fighter: FighterParams };
+export interface FighterParams { to: string[]; reaction?: number; error?: number; max_turn?: number; fire_cone?: number; cadence?: number; fov?: number; range?: number }
 export interface RoamerParams {
   cell_m: number;
   band_m: number;

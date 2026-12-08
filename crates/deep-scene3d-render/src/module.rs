@@ -8,6 +8,7 @@ use crate::{
 };
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
 use deep_gpu::render::{Determinism, Keep, Pass, RenderModule, Resolution, Target};
@@ -125,6 +126,7 @@ pub struct Counts {
     pub offset_clamped: Vec<(String, f64)>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
+    pub key_shadow_draws: u32,
     /// How many environment cubes the renderer has prefiltered (#422).
     pub env_builds: u32,
     pub env_prefilters: u32,
@@ -750,7 +752,7 @@ pub fn draw_offscreen_texture(
     renderer.prepare(device, scene, look);
     let mut encoder = device.device.create_command_encoder(&Default::default());
     renderer.core.lens.open.clone_from(&look.lens);
-    let slot = texture.create_view(&Default::default());
+    let slot = texture.counted_view(&Default::default());
     for (_, job) in crate::targets::lens::jobs(renderer, device, &slot, size, post, None) {
         job(&mut encoder);
     }

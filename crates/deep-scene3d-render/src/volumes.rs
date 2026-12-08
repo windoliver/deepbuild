@@ -2,7 +2,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::sky::Fog;
 use deep_canvas_scene3d::volume::{Cloud, Froxels, Kind, Shape, Volume, MOST};
-use deep_gpu::counted::Written;
+use deep_gpu::counted::{CountedView as _, Written};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -436,7 +436,7 @@ impl Pass {
             wgpu::TextureFormat::Depth32Float,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         Pass {
             own_layout,
             out_layout,
@@ -505,7 +505,7 @@ impl Pass {
                     CELLS,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 )
-                .create_view(&Default::default())
+                .counted_view(&Default::default())
             };
             let (view, moments) = (made(), made());
             let sum_bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -616,7 +616,7 @@ impl Pass {
                 CELLS,
                 read,
             )
-            .create_view(&Default::default());
+            .counted_view(&Default::default());
             let out_texture = |format| {
                 let t = texture2d(
                     d,
@@ -625,7 +625,7 @@ impl Pass {
                     format,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let v = t.create_view(&Default::default());
+                let v = t.counted_view(&Default::default());
                 (t, v)
             };
             let (shafts, shafts_view) = out_texture(READ);

@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { runKit } from '@deepbuild/conformance';
 import register from '../playtest/index.ts';
+import { refusal } from '../playtest/bots.ts';
 import { pieces, playtestKit, reachKit, reachPieces } from '../playtest/kit.ts';
 import { goalTest, outOfRange, ruleTest } from '../playtest/iface.ts';
 import { outcomeOf, rulesRead } from '../playtest/judge.ts';
@@ -168,11 +169,28 @@ describe('the playtest kit', () => {
 describe('the playtest plug-in\'s registrations', () => {
   it('registers each check kind with its own codes, together every code its manifest declares, access.game with the six access codes', () => {
     const kinds = new Map<string, string[]>();
-    const deep: Parameters<typeof register>[0] = { registerCheck: (type, _runner, options) => void kinds.set(type, options.codes), canvas: { play: () => Promise.reject(Error('no play')) }, source: { ask: () => Promise.reject(Error('no ask')) } };
+    const params = new Map<string, object | undefined>();
+    const deep: Parameters<typeof register>[0] = { registerCheck: (type, _runner, options) => { kinds.set(type, options.codes); params.set(type, options.params); }, canvas: { play: () => Promise.reject(Error('no play')) }, source: { ask: () => Promise.reject(Error('no ask')) } };
     register(deep);
     const manifest = JSON.parse(readFileSync(new URL('../playtest/deepbuild.json', import.meta.url), 'utf8')) as { checks: string[]; codes: string[] };
     expect([...kinds.keys()].sort()).toEqual([...manifest.checks].sort());
     expect(kinds.get('access.game')).toEqual(['access.rebind', 'access.hold', 'access.caption', 'access.text', 'access.color', 'access.motion']);
     expect([...new Set([...kinds.values()].flat())].sort()).toEqual([...manifest.codes].sort());
+    const declared = params.get('playtest') as { bots: { fighter: Record<string, object> }; play: { space: Record<string, object> } };
+    expect([declared.bots.fighter['reaction'], declared.bots.fighter['error'], declared.bots.fighter['fire_cone']]).toEqual([
+      { type: 'number', default: 0.3, unit: 's' }, { type: 'number', default: 2, unit: '°' }, { type: 'number', default: 2, unit: '°' },
+    ]);
+    expect([declared.play.space['combat.sight.shapes'], declared.play.space['units.pitch']]).toEqual([{ type: 'asset' }, { type: 'name' }]);
+  });
+});
+
+describe('the fighter\'s refusals', () => {
+  const space = (combat: object) => ({ space: { units: { pos: 'arena.pos' }, nav: 'nav', regions: { post: { min: [-1, 0, -1], max: [1, 1, 1] } }, move: 'move', turn: 'turn', rate: 0.01, combat } }) as never;
+  const bot = { fighter: { to: ['post'] } } as never;
+
+  it('refuses a space form whose combat declares fire but no sight, or a sight with no shapes, naming the missing field', () => {
+    expect(refusal(bot, space({ fire: 'fire' }))).toBe('the fighter bot fires and sees through the space form\'s combat.sight, and this interface declares none');
+    expect(refusal(bot, space({ fire: 'fire', sight: { eye: 1.6 } }))).toBe('the fighter bot fires and sees through the space form\'s combat.sight.shapes, and this interface declares none');
+    expect(refusal(bot, space({ fire: 'fire', sight: { shapes: 'shapes' } }))).toBeUndefined();
   });
 });

@@ -18,6 +18,7 @@ use deep_canvas_effects::table::{Def, COMPUTE, MATERIAL, PASS, TABLE, VERSION};
 use deep_effects_render::compile::{compile_with, Compiled};
 use deep_effects_render::reference;
 use deep_effects_render::runner::{Frame, Runner};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use serde_json::{json, Map, Value};
 
@@ -919,7 +920,7 @@ fn gpu(
     }
     let views: Vec<wgpu::TextureView> = textures
         .iter()
-        .map(|t| t.create_view(&Default::default()))
+        .map(|t| t.counted_view(&Default::default()))
         .collect();
     let view_refs: Vec<&wgpu::TextureView> = views.iter().collect();
     let mut buffers = Vec::new();
@@ -976,7 +977,7 @@ fn gpu(
     } else {
         runner.encode(
             &mut enc,
-            &target.create_view(&Default::default()),
+            &target.counted_view(&Default::default()),
             &(g0, g1),
             None,
         );

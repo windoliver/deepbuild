@@ -40,6 +40,11 @@ static FIRST_EXPIRED: OnceLock<Expired> = OnceLock::new();
 static EXPIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static POLLS_NEVER_FINISH: AtomicBool = AtomicBool::new(false);
 static SLOTS_NEVER_FREE: AtomicBool = AtomicBool::new(false);
+static COUNTS_IN_POLL_ALONE: AtomicBool = AtomicBool::new(false);
+
+pub fn plant_counts_in_poll_alone() {
+    COUNTS_IN_POLL_ALONE.store(true, Ordering::Relaxed);
+}
 
 pub fn plant_polls_never_finish() {
     POLLS_NEVER_FINISH.store(true, Ordering::Relaxed);
@@ -92,6 +97,9 @@ fn poll_for(
 ) -> Result<(), Expired> {
     if let Some(first) = first_expired() {
         return Err(first);
+    }
+    if submission_index.is_none() || !COUNTS_IN_POLL_ALONE.load(Ordering::Relaxed) {
+        crate::counted::count_wait(device);
     }
     if POLLS_NEVER_FINISH.load(Ordering::Relaxed) {
         thread::sleep(POLL_LIMIT);

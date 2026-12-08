@@ -12,8 +12,21 @@ use crate::graph::{blend_in, frame_color, LITERAL_FIELDS};
 
 const HALF_MAX: f64 = 65504.0;
 
-/// The step IDs that read the frame's color at their own pixel: a `load@1` at a `pixel@1` step,
-/// or a `sample@1` at a `screen_uv@1` step at lod 0.
+fn core_target(input: &Value) -> bool {
+    input["from"]["texture"]["target"]["op"] == "core"
+        && matches!(input["type"].as_str(), Some("texture" | "depth"))
+}
+
+fn reads_item_seed(input: &Value) -> bool {
+    input["from"] == "seed" || input["from"].get("seed").is_some()
+}
+
+pub fn seed_param(k: usize) -> String {
+    format!("fused.seed.{k}")
+}
+
+/// The step IDs that read the frame's color at their own pixel (a `load@1` at a `pixel@1` step, a
+/// `sample@1` at a `screen_uv@1` step at lod 0); `None` if any read leaves a core target's pixel.
 fn own_pixel_reads(g: &Value) -> Option<BTreeSet<String>> {
     let steps = g["steps"].as_object()?;
     let inputs = g["inputs"].as_object()?;
@@ -31,22 +44,21 @@ fn own_pixel_reads(g: &Value) -> Option<BTreeSet<String>> {
             "sample@1" => op_of(&a["uv"]) == Some("screen_uv@1") && a["lod"].as_f64() == Some(0.0),
             _ => continue,
         };
-        let color = a["tex"]
-            .as_str()
-            .and_then(|t| inputs.get(t))
-            .is_some_and(frame_color);
-        if !(reads && color) {
+        let tex = a["tex"].as_str().and_then(|t| inputs.get(t))?;
+        if !(reads && core_target(tex)) {
             return None;
         }
-        out.insert(id.clone());
+        if frame_color(tex) {
+            out.insert(id.clone());
+        }
     }
     Some(out)
 }
 
-/// Whether a pass operator's graph may fuse: `fuse` not `none`; every texture it reads is the
-/// frame's color at its own pixel; its inputs are values (a param, a channel, a role or the
-/// time), never the item's seed or another target; no step that reads a neighbourhood, carries a
-/// body, calls a function or draws seeded noise; and it writes only its color.
+/// Whether a pass operator's graph may fuse: `fuse` not `none`; every texture it reads is a core
+/// target at its own pixel; its other inputs are values (a param, a channel, a role, the time or
+/// the item's seed); no step that reads a neighbourhood, carries a body or calls a function; and
+/// it writes only its color.
 pub fn pixel_wise(g: &Value) -> bool {
     if g["kind"] != "pass" || g["fuse"] == "none" || g.get("source").is_some() {
         return false;
@@ -59,7 +71,8 @@ pub fn pixel_wise(g: &Value) -> bool {
         .is_some_and(|o| o.keys().all(|k| k == "color" || k == "blend") && o.contains_key("color"));
     let inputs_ok = g["inputs"].as_object().is_some_and(|ins| {
         ins.values().all(|i| {
-            frame_color(i)
+            core_target(i)
+                || reads_item_seed(i)
                 || ["param", "channel", "role"]
                     .iter()
                     .any(|k| i["from"].get(*k).is_some())
@@ -69,11 +82,8 @@ pub fn pixel_wise(g: &Value) -> bool {
     let steps_ok = g["steps"].as_object().is_some_and(|steps| {
         steps.values().all(|s| {
             let op = s["op"].as_str().unwrap_or("");
-            let seeded = ["noise", "fbm", "cells", "voronoi", "ridge", "brick"]
-                .iter()
-                .any(|p| op.starts_with(p));
             let neighbour = matches!(op, "ddx@1" | "ddy@1" | "fwidth@1" | "iterate@1" | "use@1");
-            !seeded && !neighbour && s["args"].get("body").is_none()
+            !neighbour && s["args"].get("body").is_none()
         })
     });
     outputs_ok && inputs_ok && steps_ok && own_pixel_reads(g).is_some()
@@ -120,9 +130,9 @@ pub fn prefix(k: usize) -> String {
 }
 
 /// One pass of `members` (item ID, graph), in order, each with its blend in its steps: member k's
-/// reads of the frame's color at its own pixel become member k − 1's output; every other step
-/// and input keeps its member's prefix, and a param input reads `<prefix><param>`. Its cost is
-/// the members' summed. `None` unless every adjacent pair [`joins`].
+/// reads of the frame's color at its own pixel become member k − 1's output; every other step,
+/// input and param keeps its member's prefix, its seed reads [`seed_param`]. Its cost is the
+/// members' summed. `None` unless every adjacent pair [`joins`].
 pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
     if members.len() < 2 || members.windows(2).any(|w| !joins(&w[0].1, &w[1].1)) {
         return None;
@@ -174,13 +184,19 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
                 continue;
             }
             let mut i = i.clone();
-            if let Some(param) = i["from"]["param"].as_str().map(str::to_string) {
+            if reads_item_seed(&i) {
+                i = seed_input(k);
+            } else if let Some(param) = i["from"]["param"].as_str().map(str::to_string) {
                 i["from"]["param"] = json!(format!("{p}{param}"));
             }
             inputs.insert(format!("{p}{name}"), i);
         }
         for (id, s) in own_steps {
             if replaced.contains_key(id) {
+                continue;
+            }
+            if s["op"] == "seed@1" {
+                inputs.insert(format!("{p}{id}"), seed_input(k));
                 continue;
             }
             let mut s = s.clone();
@@ -215,6 +231,10 @@ pub fn fuse(members: &[(String, Value)]) -> Option<Value> {
         fused["resolution"] = r.clone();
     }
     Some(fused)
+}
+
+fn seed_input(k: usize) -> Value {
+    json!({"type": "u32", "from": {"param": seed_param(k)}, "default": 0})
 }
 
 /// The runs a chain of pass graphs, in their order, fuses into: indices into `chain`, each run one
@@ -584,6 +604,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn grain(id: &str) -> Value {
+        let mut g = pass(
+            id,
+            json!({
+                "uv": {"op": "screen_uv@1", "args": {}},
+                "q": {"op": "mul@1", "args": {"a": "uv", "b": 37.0}},
+                "n": {"op": "noise@1", "args": {"p": "q", "seed": "s"}},
+                "res": {"op": "add@1", "args": {"a": "rgb", "b": "n"}},
+            }),
+            "full",
+        );
+        g["inputs"]["s"] = json!({"type": "u32", "from": "seed"});
+        g
+    }
+
+    fn run_seeded(g: &Value, img: &Image, seed: u32, params: &BTreeMap<String, Value>) -> Image {
+        let c = read_and_check(g).unwrap_or_else(|e| panic!("{}: {e:?}", g["id"]));
+        let env = Env {
+            t: 0.0,
+            seed,
+            clip: [0.0; 16],
+            inverse_clip: [0.0; 16],
+            eye: [0.0; 4],
+            inputs: interp::inputs(&c, params, &BTreeMap::new()),
+            textures: BTreeMap::from([("src".to_string(), img)]),
+            normals: [[0.0; 3]; 3],
+        };
+        interp::pass(&c, &env, [img.w, img.h]).expect("runs")
+    }
+
+    #[test]
+    fn fused_noise_passes_each_draw_with_their_own_item_seed() {
+        let img = frame();
+        let none = BTreeMap::new();
+        let (a, b) = (grain("a"), grain("b"));
+        let unfused = run_seeded(&b, &run_seeded(&a, &img, 11, &none), 12, &none);
+        let shared = run_seeded(&b, &run_seeded(&a, &img, 11, &none), 11, &none);
+        let fused = fuse(&[("a".into(), a), ("b".into(), b)]).expect("seeded passes join");
+        let params = BTreeMap::from([(seed_param(0), json!(11)), (seed_param(1), json!(12))]);
+        let one = run_seeded(&fused, &img, 11, &params);
+        let mut apart = 0.0f64;
+        for ((f, u), s) in one.px.iter().zip(&unfused.px).zip(&shared.px) {
+            for i in 0..4 {
+                assert!((f[i] - u[i]).abs() < 1e-9, "channel {i}: {f:?} vs {u:?}");
+                apart = apart.max((s[i] - u[i]).abs());
+            }
+        }
+        assert!(apart > 1e-3, "the two seeds draw different noise");
     }
 
     #[test]
