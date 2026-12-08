@@ -143,9 +143,9 @@ fn as_box(b: B) -> [Iv; 2] {
 
 #[derive(Clone, Debug)]
 enum Map2 {
-    Formula { x: Box<Formula>, y: Box<Formula> },
+    Formula { x: Formula, y: Formula },
     Linear([[f64; 2]; 2]),
-    Complex(Box<Formula>),
+    Complex(Formula),
     Identity,
 }
 
@@ -324,14 +324,14 @@ impl Warp {
             let p = format!("{form_path}/complex/f");
             let f = text(c.get("f"), &p)?;
             feed += &format!("complex {f};");
-            Map2::Complex(Box::new(Formula::compile(f, &vars, &["z"], &p)?))
+            Map2::Complex(Formula::compile(f, &vars, &["z"], &p)?)
         } else if formula {
             let (px, py) = (format!("{form_path}/x"), format!("{form_path}/y"));
             let (x, y) = (text(form.get("x"), &px)?, text(form.get("y"), &py)?);
             feed += &format!("map {x}; {y};");
             Map2::Formula {
-                x: Box::new(Formula::compile(x, &vars, &["x", "y"], &px)?),
-                y: Box::new(Formula::compile(y, &vars, &["x", "y"], &py)?),
+                x: Formula::compile(x, &vars, &["x", "y"], &px)?,
+                y: Formula::compile(y, &vars, &["x", "y"], &py)?,
             }
         } else {
             Map2::Identity
