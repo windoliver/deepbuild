@@ -29,11 +29,11 @@ mod motion;
 mod opener;
 mod plant;
 mod play;
-mod vehicle;
 mod png_file;
 mod record_copy;
 mod said;
 mod see;
+mod vehicle;
 
 use std::{
     cell::{Cell, RefCell},
@@ -56,10 +56,8 @@ use image::RgbaImage;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
 
-use crate::{
-    shell::open_shell_with,
-    snapshot::{from_observed, Node},
-};
+use crate::shell::open_shell_with;
+use crate::snapshot::{from_observed, Node};
 use glyphs::Glyphs;
 use launch_flag::launch_flag;
 use locate::{contains, Frame, Miss, Target};
