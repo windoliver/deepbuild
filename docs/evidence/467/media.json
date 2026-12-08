@@ -1,0 +1,50 @@
+[
+  {
+    "name": "parallax-bands.apng",
+    "bytes": 216902,
+    "sha256": "c5a45815d4de63ffef50e3c0721e8d6223296ed9ce8885085bb89d7bb01ad617",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "parallax-clouds.png",
+    "bytes": 13454,
+    "sha256": "2aa78577da512b60b9f53c973b404ccfadbd9d461764b1515b32025eb9e55831",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "text-bevel.png",
+    "bytes": 14687,
+    "sha256": "0d6b54425c380790ea17cd08fbd083c6b2610f646f0cf5c32816121f691d1cd6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "text-drop.png",
+    "bytes": 12824,
+    "sha256": "49cf6915e349d5391c2a935d650530896f6e061cbff75563d9f577738c6bb6f5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "text-glow.png",
+    "bytes": 15780,
+    "sha256": "83f2dd9fe8f3d9f64778ec1a94e74d529e0e5eb4b6dfff0079b2984739e876ab",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "text-inner-shade.png",
+    "bytes": 16084,
+    "sha256": "3466b7e9e0f84d448a7248c12b158b89f30d61664a11f3b5105fc68abb2c1dd5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "text-satin.png",
+    "bytes": 11678,
+    "sha256": "aa7110073a841848e3de8124a111f731c5f933864f39e995a4757aef8d33934e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "y-sort.png",
+    "bytes": 7801,
+    "sha256": "c19ac6996011b0e6b04caba281f3d41a0b0bd263ca30037267e78d6f2b245aa2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

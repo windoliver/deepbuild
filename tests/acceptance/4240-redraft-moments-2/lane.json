@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: moments.rs is a Rust file wired into deep-canvas-physics's lib as a child test module of lib.rs, built and run by cargo test -p deep-canvas-physics --lib acceptance_4240_redraft_moments_2; no file here is a vitest file, so none is listed timed or slow" }

@@ -541,7 +541,9 @@ impl crate::Renderer {
         }
         crate::cycle::hash_turns(scene, &mut h);
         crate::local::hash_cut(scene, &mut h);
-        (scene.cutaway.as_ref()).map(|c| c.shadows_whole).hash(&mut h);
+        (scene.cutaway.as_ref())
+            .map(|c| c.shadows_whole)
+            .hash(&mut h);
         h.finish()
     }
 
