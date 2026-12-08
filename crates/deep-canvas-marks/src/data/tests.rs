@@ -352,3 +352,56 @@ fn a_scale_that_follows_the_periods_of_a_set_with_no_rows_is_refused() {
         ("bad_scale", "items/ys/params/domain")
     );
 }
+
+#[test]
+fn a_dashed_line_whose_length_is_nan_draws_nothing_and_an_infinite_one_is_refused() {
+    let dash = [6.0, 4.0];
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [f64::NAN, 0.0]], &dash, "d"),
+        Ok(String::new())
+    );
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [f64::INFINITY, 0.0]], &dash, "d")
+            .unwrap_err()
+            .code,
+        "out_of_range"
+    );
+}
+
+#[test]
+fn a_nan_segment_does_not_lift_the_dash_limit_from_the_rest_of_the_line() {
+    let dash = [1e-6, 1e-6];
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [0.03, 0.0], [f64::NAN, 0.0]], &dash, "d")
+            .unwrap_err()
+            .code,
+        "out_of_range"
+    );
+    let inf = f64::INFINITY;
+    assert_eq!(
+        dashed(
+            &[[0.0, 0.0], [1.0, 0.0], [inf, 0.0], [inf, 0.0]],
+            &dash,
+            "d"
+        )
+        .unwrap_err()
+        .code,
+        "out_of_range"
+    );
+}
+
+#[test]
+fn a_dash_list_whose_sum_overflows_keeps_the_dash_limit() {
+    let mut dash = vec![1e-6; 30_000];
+    dash.extend([1.7e308, 1.7e308]);
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [1.0, 0.0]], &dash, "d")
+            .unwrap_err()
+            .code,
+        "out_of_range"
+    );
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [480.0, 0.0]], &[6.0, 4.0], "d").map(|d| d.matches('M').count()),
+        Ok(48)
+    );
+}

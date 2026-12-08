@@ -18,7 +18,10 @@ export const PARAMS = {
     fighter: {
       to: regions, reaction: n(0.3, 's'), error: n(2, '°'), max_turn: n(30, '°'), fire_cone: n(2, '°'), cadence: n(0.1, 's'), fov: n(90, '°'), range: n(50, 'm'),
     },
+    driver: { line: { type: 'curve@1', required: true }, look_ahead: n(6, 'm'), grip_use: { type: 'number', default: 0.8, range: [0, 1] }, wander: n(0, 'm') },
   },
+  goals: { gates: { gates: regions, laps: { type: 'integer', default: 1 }, unit: { type: 'integer', default: 'self' } } },
+  bands: { laps: { type: '{goal: {best: [s, s], share: [min, max]}}' } },
   play: {
     space: {
       'units.pos': { type: 'name', required: true }, 'units.yaw': { type: 'name' }, 'units.pitch': { type: 'name' }, 'units.alive': { type: 'name' },
@@ -27,6 +30,12 @@ export const PARAMS = {
       turn: { type: 'action', required: true }, rate: { ...n(undefined, '°/unit'), required: true },
       'links.jump': { type: 'string' }, 'links.wall': { type: 'string' }, 'links.open': { type: 'name' },
       'combat.fire': { type: 'action' }, 'combat.sight.shapes': { type: 'asset' }, 'combat.sight.eye': n(1.6, 'm'), 'combat.sight.centre': n(0.9, 'm'),
+    },
+    vehicle: {
+      'units.pos': { type: 'name', required: true }, 'units.yaw': { type: 'name' }, 'units.speed': { type: 'name' }, 'units.alive': { type: 'name' },
+      'units.self': { type: 'integer', default: 0 }, body: { type: 'body', required: true }, regions: { type: '{name: {min: vec3, max: vec3}}' },
+      throttle: { type: 'action', required: true }, brake: { type: 'action', required: true }, steer: { type: 'action', required: true },
+      steer_full: { ...n(undefined, '°'), required: true }, reset: { type: 'action' },
     },
   },
 };

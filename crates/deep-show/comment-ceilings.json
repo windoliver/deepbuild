@@ -102,7 +102,7 @@
   "crates/deep-show/src/kit/instance.rs": 25,
   "crates/deep-show/src/kit/interface.rs": 16,
   "crates/deep-show/src/kit/laws.rs": 15,
-  "crates/deep-show/src/kit/lease.rs": 48,
+  "crates/deep-show/src/kit/lease.rs": 47,
   "crates/deep-show/src/kit/ledger.rs": 16,
   "crates/deep-show/src/kit/manifest.rs": 33,
   "crates/deep-show/src/kit/migration.rs": 29,

@@ -55,6 +55,7 @@ mod lights_bind;
 pub mod local;
 pub mod local_tone;
 pub mod maps;
+mod mask_code;
 mod mesh;
 pub mod mirror;
 mod module;
@@ -83,6 +84,7 @@ mod tone;
 pub mod volumes;
 pub mod water;
 use band_masks::mask_dump_source;
+use mask_code::mask_code;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -791,13 +793,6 @@ fn leveled(scene: &Scene) -> bool {
         .any(|s| s.lod.is_some())
 }
 
-/// A band's mask as the shader reads it above the record's rank (#425): bit 8 masked, bit 7 the
-/// less detailed band, bits 0 to 6 the blend level.
-fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
-    mask.map_or(0, |m| {
-        (512 * u32::from(m.pair)) | 256 | if m.lower { 128 } else { 0 } | m.level.min(127)
-    })
-}
 /// Whether a solid draws see-through after a depth pass of its own: its item's adjust opacity is
 /// below 1 (#424; Object: adjust).
 fn faded(s: &Solid) -> bool {
@@ -6865,15 +6860,16 @@ impl Renderer {
         let c = &self.cascaded;
         if let Some((_, layers)) = &c.texture {
             for &i in &c.stale {
-                let job = self.depth_job(
-                    CASCADE_PASS.into(),
-                    layers[i].clone(),
-                    c.frames[i].1.clone(),
-                    c.casters.as_ref(),
-                    Some(cull::CASCADES + i),
-                    None,
-                )
-                .0;
+                let job = self
+                    .depth_job(
+                        CASCADE_PASS.into(),
+                        layers[i].clone(),
+                        c.frames[i].1.clone(),
+                        c.casters.as_ref(),
+                        Some(cull::CASCADES + i),
+                        None,
+                    )
+                    .0;
                 jobs.push((CASCADE_PASS.to_string(), job));
                 let draws = self.colored_draws(c.casters.as_ref());
                 if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
@@ -6891,7 +6887,9 @@ impl Renderer {
                 let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
                 let tile = tile.zip(self.locals.clearing());
                 let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
-                let job = self.depth_job(label, view, frame, Some(&m.casters), None, tile).0;
+                let job = self
+                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
+                    .0;
                 jobs.push((local::PASS.to_string(), job));
             }
         }

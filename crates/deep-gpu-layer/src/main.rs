@@ -18,6 +18,7 @@ use deep_fonts as _;
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
+mod backend_name;
 mod blur;
 mod budget;
 mod buffer_call;
@@ -49,6 +50,7 @@ mod hdr;
 mod hidden;
 mod host;
 use deep_groups_render::indexed;
+mod collection_lod;
 mod insets;
 mod interp_suite;
 mod kept;
@@ -60,6 +62,7 @@ mod look_ops;
 mod marks2d;
 mod marks2d_call;
 mod material_at;
+mod merge;
 mod op_transition;
 mod opframe;
 mod others;
@@ -83,8 +86,6 @@ mod seam;
 mod serve;
 mod session3;
 mod shader_layout;
-mod collection_lod;
-mod merge;
 mod simplify;
 mod spawn;
 mod status;
@@ -1221,15 +1222,6 @@ impl App {
             self.window = Some(Win::open(&mut self.cx, size).map_err(|e| refused("no_window", e))?);
         }
         Ok(self.window.as_ref().expect("opened above"))
-    }
-
-    fn backend_name(&self) -> &'static str {
-        match self.backend {
-            Backend::Noop => "noop",
-            Backend::Gpu if cfg!(target_os = "macos") => "metal",
-            Backend::Gpu if cfg!(windows) => "dx12",
-            Backend::Gpu => "gpu",
-        }
     }
 
     fn surface(&mut self) -> Value {

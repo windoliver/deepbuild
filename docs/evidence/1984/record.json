@@ -1,0 +1,361 @@
+{
+  "record": [
+    {
+      "id": "fbx",
+      "title": "FBX, centimetres, Z up",
+      "source": "tower-cm-zup.fbx",
+      "tool": "fbx-convert@2020.3.7",
+      "params": {
+        "from": "fbx",
+        "to": "glb"
+      },
+      "side": [],
+      "frame": "source: x 60 cm, y 40 cm, z 90 cm up",
+      "status": "done",
+      "source_sha256": "f731b925012b7534cb2817122d7c38d05807bdeb0513e8b133b64eceb7d671b6",
+      "mesh_sha256": "204ed7aebe02bcc42144f24274e870e1424e4162681b7c777ef6da5a5fc13768",
+      "license": {
+        "name": "CC-BY-4.0 #1984 evidence fixtures",
+        "allows": [
+          "export",
+          "report"
+        ]
+      },
+      "made_by": {
+        "tool": "fbx-convert",
+        "version": "2020.3.7",
+        "input": {
+          "side": [],
+          "onto": [],
+          "library": [],
+          "file": "f731b925012b7534cb2817122d7c38d05807bdeb0513e8b133b64eceb7d671b6"
+        }
+      },
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.30000001192092896,
+          0,
+          -0.20000000298023224
+        ],
+        "max": [
+          0.30000001192092896,
+          0.8999999761581421,
+          0.20000000298023224
+        ]
+      },
+      "required": [],
+      "images": 0,
+      "triangles": 24
+    },
+    {
+      "id": "obj",
+      "title": "OBJ with its MTL and texture",
+      "source": "chest.obj",
+      "tool": "mesh-import@5.3.0",
+      "params": {
+        "from": "obj",
+        "to": "glb",
+        "side": [
+          "chest.mtl",
+          "textures/wood.png"
+        ]
+      },
+      "side": [
+        "chest.mtl",
+        "wood.png"
+      ],
+      "frame": "source: metres, Y up, checker texture as a side file",
+      "status": "done",
+      "source_sha256": "97869ffda54859ceef7cce0fb204627b74d033234d021a0f1fedf94ab586f8a9",
+      "mesh_sha256": "3f659e87d6829eb347de31f35cb52fa41e4b4741d153d28d3335d1fa90b308ce",
+      "license": {
+        "name": "CC-BY-4.0 #1984 evidence fixtures",
+        "allows": [
+          "export",
+          "report"
+        ]
+      },
+      "made_by": {
+        "tool": "mesh-import",
+        "version": "5.3.0",
+        "input": {
+          "side": [
+            "3cafc128ffeeb365cbf074354231da97d2280828baa216026abc4ed362c62974",
+            "8d09eec687acbc8e859bf9a7bd82efab87e4271fa7e83defb399221265be04cd"
+          ],
+          "onto": [],
+          "library": [],
+          "file": "97869ffda54859ceef7cce0fb204627b74d033234d021a0f1fedf94ab586f8a9"
+        }
+      },
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.4000000059604645,
+          -3.358971412126266e-8,
+          -0.2500000335897141
+        ],
+        "max": [
+          0.4000000059604645,
+          0.5500001194080157,
+          0.2500001074870868
+        ]
+      },
+      "required": [],
+      "images": 1,
+      "triangles": 12
+    },
+    {
+      "id": "stl",
+      "title": "STL, millimetres, Z up",
+      "source": "bracket-mm.stl",
+      "tool": "mesh-import@5.3.0",
+      "params": {
+        "from": "stl",
+        "to": "glb"
+      },
+      "side": [],
+      "frame": "source: 240 × 160 × 45 mm, Z up",
+      "status": "done",
+      "source_sha256": "dccf7b01c6e2a8acb45c801fa86bc5bf0b8108f679dbe73a8ec6984f41210f0d",
+      "mesh_sha256": "e8e8aa4b522676efb51f825a8114c74969cab84d1886c32d9e0f5198cbb1b11d",
+      "license": {
+        "name": "CC-BY-4.0 #1984 evidence fixtures",
+        "allows": [
+          "export",
+          "report"
+        ]
+      },
+      "made_by": {
+        "tool": "mesh-import",
+        "version": "5.3.0",
+        "input": {
+          "side": [],
+          "onto": [],
+          "library": [],
+          "file": "dccf7b01c6e2a8acb45c801fa86bc5bf0b8108f679dbe73a8ec6984f41210f0d"
+        }
+      },
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.12000000569969416,
+          0,
+          -0.0800000037997961
+        ],
+        "max": [
+          0.12000000569969416,
+          0.04500000213738531,
+          0.0800000037997961
+        ]
+      },
+      "required": [],
+      "images": 0,
+      "triangles": 12
+    },
+    {
+      "id": "ply",
+      "title": "PLY scan",
+      "source": "scan.ply",
+      "tool": "mesh-import@5.3.0",
+      "params": {
+        "from": "ply",
+        "to": "glb"
+      },
+      "side": [],
+      "frame": "source: metres, Y up",
+      "status": "done",
+      "source_sha256": "f34eafe0ea34abc77ae0eeef56434847c0bf6bab60a1d1c1d3b08057ef4a82fa",
+      "mesh_sha256": "9fa8d0b3278e2927b417f75b0153ec7e294d00ef829074a3ddd7ffbd8c439128",
+      "license": {
+        "name": "CC-BY-4.0 #1984 evidence fixtures",
+        "allows": [
+          "export",
+          "report"
+        ]
+      },
+      "made_by": {
+        "tool": "mesh-import",
+        "version": "5.3.0",
+        "input": {
+          "side": [],
+          "onto": [],
+          "library": [],
+          "file": "f34eafe0ea34abc77ae0eeef56434847c0bf6bab60a1d1c1d3b08057ef4a82fa"
+        }
+      },
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -0.3100000023841858,
+          -0.030000057103756743,
+          -0.4100000488236749
+        ],
+        "max": [
+          0.44999998807907104,
+          0.6600001444618407,
+          0.40000005567324226
+        ]
+      },
+      "required": [],
+      "images": 0,
+      "triangles": 6
+    },
+    {
+      "id": "draco",
+      "title": "Draco .glb",
+      "source": "terrace-draco.glb",
+      "tool": "gltf-decode@1.0.0",
+      "params": {
+        "from": "gltf",
+        "to": "glb"
+      },
+      "side": [],
+      "frame": "source requires KHR_draco_mesh_compression",
+      "status": "done",
+      "source_sha256": "b2d76e34100a15968876cc2220397f700bc9af30d59eb47357658f3827c1b8cc",
+      "mesh_sha256": "a1c0a5f5d9aa973acc0fc244ced09b1636a8537c5fbc57b1dd14300d28792752",
+      "license": {
+        "name": "CC-BY-4.0 #1984 evidence fixtures",
+        "allows": [
+          "export",
+          "report"
+        ]
+      },
+      "made_by": {
+        "tool": "gltf-decode",
+        "version": "1.0.0",
+        "input": {
+          "side": [],
+          "onto": [],
+          "library": [],
+          "file": "b2d76e34100a15968876cc2220397f700bc9af30d59eb47357658f3827c1b8cc"
+        }
+      },
+      "validator": {
+        "errors": 0,
+        "warnings": 0
+      },
+      "bounds": {
+        "min": [
+          -1,
+          0.0000017138536350103095,
+          -0.699999988079071
+        ],
+        "max": [
+          1,
+          0.34978190064430237,
+          0.7000977396965027
+        ]
+      },
+      "required": [],
+      "images": 0,
+      "triangles": 768
+    },
+    {
+      "id": "meshopt",
+      "title": "meshopt .glb with KTX2 images",
+      "source": "grid-meshopt-ktx2.glb",
+      "tool": "gltf-decode@1.0.0",
+      "params": {
+        "from": "gltf",
+        "to": "glb"
+      },
+      "side": [],
+      "frame": "source requires EXT_meshopt_compression, KHR_mesh_quantization, KHR_texture_basisu",
+      "status": "done",
+      "source_sha256": "9242b886df2a516e6bc5a6020e0cce1a61241e1e887df478d7f8fee0d3529b23",
+      "mesh_sha256": "6160e04e6ff614d412fcabcfa41ae313bf42c25e40b6dfea7677a66520590951",
+      "license": {
+        "name": "CC-BY-4.0 #1984 evidence fixtures",
+        "allows": [
+          "export",
+          "report"
+        ]
+      },
+      "made_by": {
+        "tool": "gltf-decode",
+        "version": "1.0.0",
+        "input": {
+          "side": [],
+          "onto": [],
+          "library": [],
+          "file": "9242b886df2a516e6bc5a6020e0cce1a61241e1e887df478d7f8fee0d3529b23"
+        }
+      },
+      "validator": {
+        "errors": 0,
+        "warnings": 2
+      },
+      "bounds": {
+        "min": [
+          -0.8,
+          0.000001224181162065574,
+          -0.8
+        ],
+        "max": [
+          0.8,
+          0.2500050389366362,
+          0.8
+        ]
+      },
+      "required": [
+        "KHR_mesh_quantization",
+        "KHR_texture_basisu"
+      ],
+      "images": 1,
+      "triangles": 800
+    }
+  ],
+  "refused": [
+    {
+      "id": "fbx",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "obj",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "stl",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "ply",
+      "codes": [
+        "out_of_range"
+      ]
+    },
+    {
+      "id": "draco",
+      "codes": [
+        "extension_required"
+      ]
+    },
+    {
+      "id": "meshopt",
+      "codes": [
+        "extension_required"
+      ]
+    }
+  ]
+}
