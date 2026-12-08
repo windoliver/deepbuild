@@ -5,7 +5,7 @@ Each was given only the files and their original sources (the saved ledgers, the
 `.claude.json`, git history), not the author's conclusions, and worked read-only. Each round was a fresh agent. Every
 finding was fixed before the next round.
 
-Screens checked: [screens/run5-turn-a.png](screens/run5-turn-a.png), [screens/run5-turn-b.png](screens/run5-turn-b.png),
+Screens checked: [screens/run5-turn-a.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1632/screens/run5-turn-a.png?raw=true), [screens/run5-turn-b.png](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/1632/screens/run5-turn-b.png?raw=true),
 their `.txt` captures, and [screens/run4-turn-b-before-fix.txt](screens/run4-turn-b-before-fix.txt).
 
 | Round | Verdict | Found, then fixed |
