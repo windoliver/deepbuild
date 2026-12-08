@@ -1,0 +1,80 @@
+import net from 'node:net';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, it } from 'vitest';
+import { Pushes } from '../src/pushes.js';
+import { withHub } from './hub.js';
+
+type Obj = Record<string, unknown>;
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+const grid = (text: string[], revision: number): Obj => ({
+  revision, cols: 20, fg: '#ffffff', bg: '#000000', cursor: { x: 0, y: text.length - 1 }, text,
+  runs: text.map((row) => (row ? [[0, row.length, '#ffffff', '#000000']] : [])), glyphs: text.map((row) => [...row].map((g, col) => ({ col, g }))),
+});
+
+function stand(cells: () => Obj, agents: () => Obj = () => ({})) {
+  const pushed: { sub: string; frame: Obj }[] = [];
+  const played: ((call: Obj) => void)[] = [];
+  const pushes = new Pushes({
+    agents, watched: () => ({ read: [], run: [] }), cells: async () => cells(),
+    played: (listener) => played.push(listener), push: (sub, json) => pushed.push({ sub, frame: JSON.parse(json) as Obj }),
+  });
+  return { pushes, pushed, play: (call: Obj) => { for (const listener of played) listener(call); } };
+}
+
+it('a terminal subscription pushes only the rows a played call changed, and nothing for a read', async () => {
+  let now = grid(['$', '', ''], 1);
+  const hub = stand(() => now);
+  expect(await hub.pushes.subscribeTerminal('app:1', 's1')).toEqual({ subscribed: true, cells: now });
+  now = grid(['$ ls', 'README.md', ''], 2);
+  hub.play({ call: 'cells', session: 's1', tab: 'terminal' });
+  await sleep(10);
+  expect(hub.pushed, 'a read changes no grid and pushes nothing').toEqual([]);
+  hub.play({ call: 'terminal_open', terminal: 't1' });
+  await sleep(10);
+  expect(hub.pushed).toEqual([{ sub: 'app:1', frame: { cells: {
+    revision: 2, cursor: { x: 0, y: 2 },
+    rows: [0, 1].map((y) => ({ y, text: (now.text as string[])[y], runs: (now.runs as unknown[])[y], glyphs: (now.glyphs as unknown[])[y] })),
+  } } }]);
+  hub.play({ call: 'terminal_open', terminal: 't1' });
+  await sleep(10);
+  expect(hub.pushed, 'a grid that stayed pushes nothing').toHaveLength(1);
+  hub.pushes.unsubscribe('app:1');
+  now = grid(['$ pwd', '', ''], 3);
+  hub.play({ call: 'terminal_open', terminal: 't1' });
+  await sleep(10);
+  expect(hub.pushed, 'an ended subscription is pushed nothing').toHaveLength(1);
+});
+
+it('an agents subscription pushes only the keys of the model that changed', () => {
+  let model: Obj = { agents: [{ id: 'claude-code' }], servers: [], skills: [], syncs: [] };
+  const hub = stand(() => ({}), () => model);
+  expect(hub.pushes.subscribeAgents('app:2')).toEqual({ subscribed: true, agents: model });
+  hub.pushes.agentsMoved();
+  expect(hub.pushed, 'no change pushes nothing').toEqual([]);
+  model = { ...model, servers: [{ name: 'probe' }] };
+  hub.pushes.agentsMoved();
+  expect(hub.pushed).toEqual([{ sub: 'app:2', frame: { agents: { servers: [{ name: 'probe' }] } } }]);
+});
+
+it("the real hub pushes the app a server written into the agents' folder, on the subscribe call's id", async () => {
+  await withHub(async (root) => {
+    const sock = net.connect(join(root, 'hub.sock'));
+    let buf = '';
+    const lines: Obj[] = [];
+    sock.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { lines.push(JSON.parse(buf.slice(0, i)) as Obj); buf = buf.slice(i + 1); } });
+    const until = async <T>(f: () => T | undefined): Promise<T> => { for (let i = 0; i < 300; i++) { const v = f(); if (v) return v; await sleep(50); } throw Error('no answer from the hub'); };
+    await until(() => lines[0]);
+    sock.write(`${JSON.stringify({ v: 1, hello: 'app', token: readFileSync(join(root, 'app', 'hub.token'), 'utf8').trim() })}\n`);
+    await until(() => lines.find((l) => l.role));
+    sock.write(`${JSON.stringify({ v: 1, id: 'agents', method: 'agents.subscribe', params: {} })}\n`);
+    const reply = await until(() => lines.find((l) => l.id === 'agents' && 'result' in l));
+    expect(reply.result).toMatchObject({ subscribed: true, agents: { servers: [] } });
+    mkdirSync(join(root, 'agents'), { recursive: true });
+    writeFileSync(join(root, 'agents', 'servers.json'), JSON.stringify({ probe: { spec: { transport: 'stdio' } } }));
+    const push = await until(() => lines.find((l) => l.id === 'agents' && 'agents' in l));
+    expect(push.agents, 'only the servers changed').toEqual({ servers: [{ name: 'probe', spec: { transport: 'stdio' } }] });
+    sock.destroy();
+  });
+}, 60_000);

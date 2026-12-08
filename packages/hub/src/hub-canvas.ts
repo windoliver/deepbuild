@@ -192,6 +192,10 @@ export class HubCanvas {
     else this.unshown.add(doc);
   }
 
+  onPlayed(listener: (call: Obj) => void): void {
+    this.canvas().played.add(listener);
+  }
+
   private canvas(): Canvas {
     return (this.canvasCore ??= new Canvas(this.options.root.evidence, (replyId) => void this.recordCoreEnded(replyId)));
   }

@@ -1,0 +1,101 @@
+import { FileWatch } from './file-watch.js';
+import type { Obj } from './hub-shared.js';
+
+export interface PushSources {
+  agents: () => Obj;
+  watched: () => { read: string[]; run: string[] };
+  cells: (session: string) => Promise<Obj>;
+  played: (listener: (call: Obj) => void) => void;
+  push: (sub: string, json: string) => void;
+}
+
+const READS = new Set(['cells', 'cell', 'updates', 'tab', 'revisions', 'find', 'module', 'messages', 'stream_read']);
+const ROWS = ['text', 'runs', 'glyphs'];
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+const listOf = (grid: Obj, key: string): unknown[] => (Array.isArray(grid[key]) ? grid[key] : []);
+
+export function changedKeys(before: Obj, after: Obj, skip: readonly string[] = []): Obj {
+  const changed: Obj = {};
+  for (const [key, value] of Object.entries(after)) if (!skip.includes(key) && !same(before[key], value)) changed[key] = value;
+  for (const key of Object.keys(before)) if (!skip.includes(key) && !(key in after)) changed[key] = null;
+  return changed;
+}
+
+export function changedCells(before: Obj, after: Obj): Obj | undefined {
+  const reshaped = ROWS.some((key) => listOf(before, key).length !== listOf(after, key).length);
+  const changed = changedKeys(before, after, reshaped ? ['rows'] : ['rows', ...ROWS]);
+  const rows = reshaped ? [] : listOf(after, 'text').flatMap((_, y) => (ROWS.every((key) => same(listOf(before, key)[y], listOf(after, key)[y])) ? [] : [{ y, ...Object.fromEntries(ROWS.map((key) => [key, listOf(after, key)[y]])) }]));
+  if (!rows.length && !Object.keys(changed).length) return undefined;
+  return { revision: after.revision, cursor: after.cursor, ...changed, rows };
+}
+
+export class Pushes {
+  private readonly agents = new Map<string, Obj>();
+  private readonly terminals = new Map<string, { session: string; grid: Obj }>();
+  private readonly files = new FileWatch(() => this.agentsMoved());
+  private listening = false;
+  private moving: Promise<void> | undefined;
+  private again = false;
+
+  constructor(private readonly o: PushSources) {}
+
+  subscribeAgents(sub: string): Obj {
+    const model = this.o.agents();
+    this.agents.set(sub, model);
+    const { read, run } = this.o.watched();
+    this.files.set(read, run);
+    return { subscribed: true, agents: model };
+  }
+
+  async subscribeTerminal(sub: string, session: string): Promise<Obj> {
+    if (!this.listening) {
+      this.listening = true;
+      this.o.played((call) => { if (!READS.has(String(call.call))) this.terminalsMoved(); });
+    }
+    this.terminals.delete(sub);
+    const grid = await this.o.cells(session);
+    this.terminals.set(sub, { session, grid });
+    return { subscribed: true, cells: grid };
+  }
+
+  unsubscribe(sub: string): void {
+    this.agents.delete(sub);
+    this.terminals.delete(sub);
+    if (!this.agents.size) this.files.close();
+  }
+
+  agentsMoved(): void {
+    if (!this.agents.size) return;
+    const now = this.o.agents();
+    for (const [sub, was] of this.agents) {
+      this.agents.set(sub, now);
+      const changed = changedKeys(was, now);
+      if (Object.keys(changed).length) this.o.push(sub, JSON.stringify({ agents: changed }));
+    }
+  }
+
+  private terminalsMoved(): void {
+    if (!this.terminals.size) return;
+    if (this.moving) {
+      this.again = true;
+      return;
+    }
+    this.moving = this.readTerminals().finally(() => {
+      this.moving = undefined;
+      if (this.again) {
+        this.again = false;
+        this.terminalsMoved();
+      }
+    });
+  }
+
+  private async readTerminals(): Promise<void> {
+    for (const [sub, held] of [...this.terminals]) {
+      const grid = await this.o.cells(held.session).catch(() => undefined);
+      if (!grid || this.terminals.get(sub) !== held) continue;
+      const cells = changedCells(held.grid, grid);
+      held.grid = grid;
+      if (cells) this.o.push(sub, JSON.stringify({ cells }));
+    }
+  }
+}

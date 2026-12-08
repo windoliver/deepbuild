@@ -32,6 +32,8 @@ mod tail;
 pub use tail::take_events_scanned;
 pub use tail::Tail;
 mod opening;
+mod pushed;
+pub use pushed::{model as pushed_model, pushed_at, seed, subscribe, terminal_key};
 
 /// Once a session holds this many open asks, its further asks fold into one exception.
 pub const FOLD_AFTER: usize = 5;
@@ -586,6 +588,7 @@ impl RecordReader {
             self.owed = self.folds;
         }
         client.call("stream.subscribe", json!({ "after": self.view.log_pos }))?;
+        pushed::subscribe_again(&mut client);
         self.client = Some(client);
         self.send_report();
         // A read without rows has nothing to draw first, so its record folds now.
@@ -601,6 +604,7 @@ impl RecordReader {
             self.client = None;
             return self.connect();
         }
+        pushed::arrived(&line);
         let Some(event) = line.get("event") else {
             return Ok(());
         };
@@ -813,7 +817,7 @@ pub fn sync(cx: &mut deep_shell::ui::App) {
     let at = standing();
     let touched = take_touched();
     let moved = live(cx).update(cx, |shown, cx| {
-        let moved = shown.at != at;
+        let moved = pushed::take_moved() | (shown.at != at);
         if moved {
             // Events alone moved it, if the start, the bound values and the fold stand as they stood.
             let events =

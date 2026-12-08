@@ -30,6 +30,7 @@ use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text}
 mod context_menu;
 mod decided_page;
 mod layout;
+mod pushes;
 mod read;
 mod regions;
 mod terminal;
@@ -37,6 +38,7 @@ use decided_page::decided_page;
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
+pub use terminal::drawn_terminal;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -58,10 +60,7 @@ pub const SHIPPED_VIEWS: [&str; 3] = ["needs-you", "sidebar", "session"];
 pub(crate) const CUT_TO: usize = 24;
 /// The panel the hub's canvas core knows a session's page by.
 pub(crate) const SESSION_PAGE: &str = "session-page";
-/// How often an open terminal tab reads its grid again.
 const TERMINAL_TICK: Duration = Duration::from_millis(250);
-/// How often the Agents page reads the hub's model again.
-const AGENTS_TICK: Duration = Duration::from_secs(2);
 /// In no shipped build (#1457). What a replica's fixture panels read through `deepbuild.needs_you`, and its virtual clock: the inbox projection at
 /// a log position. The replica, the live capture and the registry checks set it before opening the shell. No view
 /// reads it: every view draws the record through the one reader, with the same tree in the app and in a replica
@@ -244,9 +243,7 @@ struct TerminalTab {
     /// #1498: the cells the core's selection holds, each row's `[from, row, to]`, and whether your press is down.
     outline: Vec<[u16; 3]>,
     pressing: bool,
-    /// Whether its grid is polled now: only while it is shown (#2661).
-    polled: bool,
-    _poll: Option<Task<()>>,
+    read_at: Option<u64>,
 }
 
 /// One shipped view, drawn as a panel.
@@ -267,9 +264,8 @@ pub struct Shipped {
     pub(crate) agents: Option<serde_json::Value>,
     pub(crate) reviewing: Option<String>,
     pub(crate) diff_open: std::collections::BTreeSet<usize>,
-    /// Whether the Agents page's model is polled now: only while the page is shown (#2661).
-    agents_polled: bool,
-    _agents_poll: Option<Task<()>>,
+    agents_read_at: Option<u64>,
+    pushes_seen: u64,
     /// When the soonest age the view shows next reads differently, and the timer that draws it then (#1546).
     age_tick: Option<(u64, Task<()>)>,
     /// The list as drawn, by the one rule for when rows move (#1461), and whether the pointer is over it.
@@ -545,8 +541,8 @@ impl Shipped {
             agents: None,
             reviewing: None,
             diff_open: Default::default(),
-            agents_polled: false,
-            _agents_poll: None,
+            agents_read_at: None,
+            pushes_seen: 0,
             age_tick: None,
             kept: crate::list::Kept::default(),
             hovered: false,
@@ -975,6 +971,10 @@ impl Shipped {
 
     /// The record moved: a view draws again, but a session's page for the events of its own session alone (#1482).
     fn record_moved(&mut self, cx: &mut Context<Self>) {
+        if self.take_pushed() {
+            cx.notify();
+            return;
+        }
         if self.kind == Kind::Session && !crate::plain::planted("page-redraws-every-session") {
             if let Some(session) = crate::open::opened_session(cx) {
                 if !crate::record::moved_for(&session, cx) {
@@ -1056,6 +1056,7 @@ impl Shipped {
     /// Reads the Agents page's model; a changed one draws.
     fn read_agents(&mut self, cx: &mut Context<Self>) {
         let page = crate::record::call("agents.read", json!({}));
+        crate::record::seed("agents".to_owned(), page.as_ref());
         if page.is_some() && page != self.agents {
             self.agents = page;
             cx.notify();
@@ -1081,11 +1082,10 @@ impl Shipped {
             words,
             outline: Vec::new(),
             pressing: false,
-            polled: false,
-            _poll: None,
+            read_at: Some(crate::open::shows(cx)),
         });
         self.read_terminal(cx);
-        self.poll_terminal(false, cx);
+        self.planted_poll("terminal-poll-250ms", cx);
     }
 
     /// Whether the view's page is drawn: in a window of its own, or as the shell's page region (#2661).
@@ -1093,28 +1093,6 @@ impl Shipped {
         self.popped
             || (crate::open::shown_region(cx) == Some(crate::open::Region::Shipped(self.kind))
                 && crate::open::popped(cx) != Some(self.kind))
-    }
-
-    /// Polls the Agents page's model while the page is shown (#2661): right after the frame that shows it, then each
-    /// [`AGENTS_TICK`], until the first tick it isn't shown. The next draw that shows it starts it again.
-    fn poll_agents(&mut self, cx: &mut Context<Self>) {
-        if self.kind != Kind::Agents || self.agents_polled || !self.page_shown(cx) {
-            return;
-        }
-        self.agents_polled = true;
-        self._agents_poll = Some(cx.spawn(async move |this, cx| loop {
-            let shown = this.update(cx, |this, cx| {
-                this.agents_polled = this.page_shown(cx);
-                if this.agents_polled {
-                    this.read_agents(cx);
-                }
-                this.agents_polled
-            });
-            if !matches!(shown, Ok(true)) {
-                return;
-            }
-            cx.background_executor().timer(AGENTS_TICK).await;
-        }));
     }
 
     /// Whether the open Terminal tab is drawn: its session's page is shown (#2661).
@@ -1125,37 +1103,6 @@ impl Shipped {
                 .terminal
                 .as_ref()
                 .is_some_and(|tab| session.as_deref() == Some(tab.session.as_str()))
-    }
-
-    /// Polls the open Terminal tab's grid while it is shown (#2661), as [`Shipped::poll_agents`] polls: each
-    /// [`TERMINAL_TICK`], at once when `now`, after the frame that shows it.
-    fn poll_terminal(&mut self, now: bool, cx: &mut Context<Self>) {
-        let shown = self.terminal_shown(cx);
-        let Some(tab) = self.terminal.as_mut().filter(|tab| shown && !tab.polled) else {
-            return;
-        };
-        tab.polled = true;
-        tab._poll = Some(cx.spawn(async move |this, cx| {
-            if !now {
-                cx.background_executor().timer(TERMINAL_TICK).await;
-            }
-            loop {
-                let shown = this.update(cx, |this, cx| {
-                    let shown = this.terminal_shown(cx);
-                    if let Some(tab) = this.terminal.as_mut() {
-                        tab.polled = shown;
-                    }
-                    if shown {
-                        this.read_terminal(cx);
-                    }
-                    shown
-                });
-                if !matches!(shown, Ok(true)) {
-                    return;
-                }
-                cx.background_executor().timer(TERMINAL_TICK).await;
-            }
-        }));
     }
 
     /// #1498: your pointer on the terminal tab's grid, to the core ([`crate::select::grid`]).
@@ -1187,9 +1134,13 @@ impl Shipped {
             return;
         };
         let call = json!({"call": {"call": "cells", "session": tab.session, "tab": "terminal"}});
-        let screen = crate::record::call("canvas.user", call)
-            .as_ref()
-            .and_then(cells::Screen::from_reply);
+        let reply = crate::record::call("canvas.user", call);
+        crate::record::subscribe(
+            "terminal.subscribe",
+            json!({ "session": tab.session, "tab": "terminal" }),
+        );
+        crate::record::seed(crate::record::terminal_key(&tab.session), reply.as_ref());
+        let screen = reply.as_ref().and_then(cells::Screen::from_reply);
         let revision = |screen: &Option<cells::Screen>| screen.as_ref().map(|s| s.revision);
         if revision(&screen) != revision(&tab.screen) {
             tab.screen = screen;
@@ -1915,9 +1866,9 @@ impl Render for Shipped {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         // The ages this frame writes, from here on, set the view's next tick (#1546).
         states::ages_written();
-        // A page shown again reads the hub once now, and polls it while it stays shown (#2661).
-        self.poll_agents(cx);
-        self.poll_terminal(true, cx);
+        // A page shown again reads the hub once now, and the hub pushes what changes while it stays shown (#2661, #5014).
+        self.read_shown_agents(cx);
+        self.read_shown_terminal(cx);
         let chrome = chrome::of(window);
         // While setup hasn't finished, the count says so, never a number of asks (#1002).
         let unfinished = crate::setup::count();

@@ -94,6 +94,8 @@ pub const NEEDS: &[&str] = &[
     "card.used",
     "memory.list",
     "view.crashed",
+    "agents.subscribe",
+    "terminal.subscribe",
 ];
 /// The keys of the one step that fixes each side being older.
 const HUB_FIX: &str = "hub.hub_fix";
