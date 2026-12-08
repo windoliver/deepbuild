@@ -480,4 +480,121 @@ mod tests {
         assert!(!returned, "take returned within one second: {reply}");
         assert_eq!(reply["gpu"], json!(false), "{reply}");
     }
+
+    #[cfg(unix)]
+    #[test]
+    fn waiters_after_a_killed_holder_never_both_hold_the_file() {
+        use std::io::{BufRead as _, Read as _};
+        const NAME: &str =
+            "kit::lease::tests::waiters_after_a_killed_holder_never_both_hold_the_file";
+        if let (Some(dir), Some(at)) = (
+            std::env::var_os("DEEP_3929_WAITER_DIR"),
+            std::env::var("DEEP_3929_WAITER_AT").ok(),
+        ) {
+            let at = std::time::UNIX_EPOCH + Duration::from_nanos(at.parse().expect("a start"));
+            while std::time::SystemTime::now() < at {}
+            let held = file_in(
+                Path::new(&dir),
+                Some(Instant::now() + Duration::from_millis(20)),
+            );
+            println!("WAITER {}", matches!(held, Held::File { .. }));
+            let _ = std::io::stdin().read_to_end(&mut Vec::new());
+            drop(held);
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("deep-3929-race-{}", std::process::id()));
+        let mut gone = std::process::Command::new("true")
+            .spawn()
+            .expect("a holder");
+        let dead = gone.id();
+        gone.wait().expect("the holder ends");
+        for round in 0..60 {
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).expect("the lease folder");
+            std::fs::write(dir.join("lease"), dead.to_string()).expect("the killed holder's lease");
+            let at = std::time::SystemTime::now() + Duration::from_millis(1500);
+            let at = at
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("now")
+                .as_nanos();
+            let mut waiters: Vec<_> = (0..8)
+                .map(|_| {
+                    std::process::Command::new(std::env::current_exe().expect("this test"))
+                        .args(["--exact", "--nocapture", NAME])
+                        .env("DEEP_3929_WAITER_DIR", &dir)
+                        .env("DEEP_3929_WAITER_AT", at.to_string())
+                        .stdin(std::process::Stdio::piped())
+                        .stdout(std::process::Stdio::piped())
+                        .spawn()
+                        .expect("a waiter")
+                })
+                .collect();
+            let said: Vec<String> = waiters
+                .iter_mut()
+                .map(|w| {
+                    std::io::BufReader::new(w.stdout.as_mut().expect("its output"))
+                        .lines()
+                        .map_while(Result::ok)
+                        .find(|l| l.starts_with("WAITER "))
+                        .unwrap_or_default()
+                })
+                .collect();
+            for mut w in waiters {
+                drop(w.stdin.take());
+                let _ = w.wait();
+            }
+            let holders = said.iter().filter(|l| *l == "WAITER true").count();
+            assert!(
+                said.iter().all(|l| l.starts_with("WAITER ")),
+                "round {round}: a waiter said nothing: {said:?}"
+            );
+            assert!(
+                holders <= 1,
+                "round {round}: {holders} waiters hold the file lease at once"
+            );
+            assert_eq!(
+                holders, 1,
+                "round {round}: no waiter took the killed holder's lease"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_hub_that_does_not_answer_never_leaves_the_file_as_the_lease() {
+        if let Some(home) = std::env::var_os("DEEP_3929_SILENT_HUB_HOME") {
+            let lease = GpuLease::take(
+                Mode::Exclusive,
+                "deep-show test",
+                Some(Duration::from_secs(2)),
+                None,
+            );
+            let reply = lease.reply();
+            let file = PathBuf::from(home).join(".cache/deepbuild-gpu/lease");
+            assert!(!file.exists(), "the file was taken beside the hub: {reply}");
+            assert!(
+                !lease.held(),
+                "the lease was held with the hub silent: {reply}"
+            );
+            assert_eq!(reply["gpu"], json!(false), "{reply}");
+            return;
+        }
+        let home = std::env::temp_dir().join(format!("deep-3929-hub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(home.join(".deepbuild")).expect("the hub's folder");
+        std::fs::write(home.join(".deepbuild/control.token"), "token").expect("the hub's token");
+        let child = std::process::Command::new(std::env::current_exe().expect("this test"))
+            .args(["--exact", "--nocapture"])
+            .arg("kit::lease::tests::a_hub_that_does_not_answer_never_leaves_the_file_as_the_lease")
+            .env("DEEP_3929_SILENT_HUB_HOME", &home)
+            .env("HOME", &home)
+            .output()
+            .expect("the child");
+        let said = String::from_utf8_lossy(&child.stdout).to_string()
+            + &String::from_utf8_lossy(&child.stderr);
+        let _ = std::fs::remove_dir_all(&home);
+        assert!(child.status.success(), "{}: {said}", child.status);
+        assert!(said.contains("1 passed"), "the take ran: {said}");
+    }
 }
