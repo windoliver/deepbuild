@@ -6,9 +6,10 @@ import { plateCells, plateGraph, plateSource, readPlate } from './terrain.mjs';
 import { KIND, settledLinks, typedLinks } from './links.mjs';
 import { settledTags, tagger } from './tags.mjs';
 import { shapesBytes } from './shapes.mjs';
+import { tiledOutputs } from './tiles.mjs';
 
 const EPS = 1e-6;
-const PLANTS = ['skip_erosion', 'skip_climb', 'skip_slope', 'raster_list_order_strict', 'land_mask_all_classes', 'drop_both_ways', 'skip_landing_clearance', 'wall_face_of_top', 'links_under_nav1', 'no_air_jump', 'near_drop_any_distance', 'near_drop_ignores_floor_below', 'inside_plan_only', 'copy_box_moved'];
+const PLANTS = ['skip_erosion', 'skip_climb', 'skip_slope', 'raster_list_order_strict', 'land_mask_all_classes', 'drop_both_ways', 'skip_landing_clearance', 'wall_face_of_top', 'links_under_nav1', 'no_air_jump', 'near_drop_any_distance', 'near_drop_ignores_floor_below', 'inside_plan_only', 'copy_box_moved', 'no_opposite_edge_portals', 'tile_keyed_by_level', 'cross_tile_links_dropped'];
 
 export function settled(params, spacing) {
   const radius = params.capsule.radius;
@@ -52,7 +53,9 @@ function bakeWorld(params, doc, plant) {
   const bare = cells(floors, grid, plant === 'skip_climb' ? Infinity : grid.climb);
   if (!bare.nodes.length) throw new Refused('the world has no cell this capsule can stand on');
   const shapes = params.shapes ? { shapes: shapesBytes(solids, source, plant) } : {};
-  if (!p.links && !tags) return { graph: p.form === 'grid' ? gridBytes(bare, p, source, grid.h) : meshBytes(rectangles(bare), p, source, grid.h), ...shapes };
+  if (params.tiled && p.form !== 'grid') throw new Refused('tiled bakes the grid form only; give form: "grid"');
+  const tiles = (g, version, names) => (params.tiled ? tiledOutputs(g, p, grid.h, version, names, params.tiled.tile_size ?? 16, source, plant) : {});
+  if (!p.links && !tags) return { graph: p.form === 'grid' ? gridBytes(bare, p, source, grid.h) : meshBytes(rectangles(bare), p, source, grid.h), ...shapes, ...tiles(bare, 1, []) };
   const version = p.links?.jump?.arc ? 3 : 2;
   const { g, polys } = tags ? tagged(bare, grid, pre, p, tags, plant) : { g: bare, polys: (m) => m };
   const names = tags ? tags.map((t) => t.name) : [];
@@ -60,13 +63,13 @@ function bakeWorld(params, doc, plant) {
   const all = { ...g, links: p.links ? typedLinks(g, grid, floors, solids, p, p.links, gravity, plant) : g.links.map((l) => ({ ...l, kind: KIND.walk })) };
   const graph = p.form === 'grid' ? gridBytes(all, p, source, grid.h, version, names) : meshBytes(polys(meshTyped(rectangles(g), all.links)), p, source, grid.h, version, names);
   if (plant === 'links_under_nav1') graph.writeUInt32LE(1, 4);
-  return { graph, ...shapes };
+  return { graph, ...shapes, ...tiles(all, version, names) };
 }
 
 function bakePlate(params, doc, plant) {
   const plate = readPlate(doc);
   const p = settled(params, plate.spacing);
-  if (p.links || params.tags || params.shapes) throw new Refused('links, tags and shapes bake from a world\'s static shapes, and a terrain plate has none');
+  if (p.links || params.tags || params.shapes || params.tiled) throw new Refused('links, tags, shapes and tiles bake from a world\'s static shapes, and a terrain plate has none');
   if (p.form !== 'grid') throw new Refused('a terrain plate bakes the grid form only; give form: "grid"');
   const source = plateSource(plate);
   const floors = plateCells(plate, p.cell);
