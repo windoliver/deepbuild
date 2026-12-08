@@ -2,18 +2,18 @@
 
 Recorded on this Mac (Mac17,10, M5 Max) at this PR's head, under the owner's delegation. The jobs have no screen of their own. So each picture shows the converted .glb that a real hub stored, drawn by `deep-gpu run` (`view3d`, the canvas's own renderer, on this Mac's GPU), next to what the hub, the validator and the canvas answered.
 
-![All six](pictures/all.png)
+![All six](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/all.png?raw=true)
 
-[orbit.mp4](pictures/orbit.mp4): all six, the camera orbiting each for 4 s at 30 fps.
+[orbit.mp4](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/orbit.mp4?raw=true): all six, the camera orbiting each for 4 s at 30 fps.
 
 | Picture | Source | Tool on the private runner | What it shows |
 |---|---|---|---|
-| [fbx.png](pictures/fbx.png) | binary FBX, centimetres, Z up: an L of 60 × 40 × 90 cm | `fbx-convert@2020.3.7`, built on the FBX writer's own SDK | bounds [−0.3, 0, −0.2] .. [0.3, 0.9, 0.2] m: the 90 cm side is now +Y |
-| [obj.png](pictures/obj.png) | OBJ + `chest.mtl` + `textures/wood.png` as side files | `mesh-import@5.3.0`, an upstream modeling suite run headless | the texture is in the .glb (1 image), drawn on the chest |
-| [stl.png](pictures/stl.png) | STL, millimetres, Z up: 240 × 160 × 45 mm | `mesh-import@5.3.0` | bounds 0.24 × 0.045 × 0.16 m, lying flat |
-| [ply.png](pictures/ply.png) | ASCII PLY scan | `mesh-import@5.3.0` | the scan as it came, in metres with +Y up |
-| [draco.png](pictures/draco.png) | .glb requiring `KHR_draco_mesh_compression` | `gltf-decode@1.0.0` (draco3d 1.5.9) | the output requires no extension |
-| [meshopt.png](pictures/meshopt.png) | .glb requiring `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_basisu` | `gltf-decode@1.0.0` (meshoptimizer 1.3.0) | the output keeps only what the probe reads (quantization, the KTX2 image), which is drawn |
+| [fbx.png](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/fbx.png?raw=true) | binary FBX, centimetres, Z up: an L of 60 × 40 × 90 cm | `fbx-convert@2020.3.7`, built on the FBX writer's own SDK | bounds [−0.3, 0, −0.2] .. [0.3, 0.9, 0.2] m: the 90 cm side is now +Y |
+| [obj.png](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/obj.png?raw=true) | OBJ + `chest.mtl` + `textures/wood.png` as side files | `mesh-import@5.3.0`, an upstream modeling suite run headless | the texture is in the .glb (1 image), drawn on the chest |
+| [stl.png](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/stl.png?raw=true) | STL, millimetres, Z up: 240 × 160 × 45 mm | `mesh-import@5.3.0` | bounds 0.24 × 0.045 × 0.16 m, lying flat |
+| [ply.png](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/ply.png?raw=true) | ASCII PLY scan | `mesh-import@5.3.0` | the scan as it came, in metres with +Y up |
+| [draco.png](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/draco.png?raw=true) | .glb requiring `KHR_draco_mesh_compression` | `gltf-decode@1.0.0` (draco3d 1.5.9) | the output requires no extension |
+| [meshopt.png](https://github.com/windoliver/deepbuild/blob/1dd40ad06a66033116e361d65cf9477624fc6047/docs/evidence/1984/pictures/meshopt.png?raw=true) | .glb requiring `EXT_meshopt_compression`, `KHR_mesh_quantization`, `KHR_texture_basisu` | `gltf-decode@1.0.0` (meshoptimizer 1.3.0) | the output keeps only what the probe reads (quantization, the KTX2 image), which is drawn |
 
 Each card's facts are the run's (`record.json`):
 - Every convert answered `done`.

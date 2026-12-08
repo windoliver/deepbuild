@@ -1,0 +1,26 @@
+[
+  {
+    "name": "axes-vector-title-az030.png",
+    "bytes": 41354,
+    "sha256": "023a38b133a1f528d14a18db82d4cb16c7492a1e6e114ad18bed8840fed81b28",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "axes-vector-title-az120.png",
+    "bytes": 42030,
+    "sha256": "bf88629094eac19452faafaf53194c506d6b46e1552960c62408fd2c3655384b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "axes-vector-title-az210.png",
+    "bytes": 42034,
+    "sha256": "d0473774c2b3f7bfa678ef9999f6c9a64196b25bce2b0558114ca08a129304dd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "axes-vector-title-az300.png",
+    "bytes": 40908,
+    "sha256": "3484b2e9c6ce84f5019cba27956faadaac15a180820a93dbf3d085371d1f5cbf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
