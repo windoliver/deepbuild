@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import * as playwright from 'playwright';
+const installed = Object.values(playwright).find((t) => typeof t?.launch === 'function' && typeof t.executablePath === 'function' && existsSync(t.executablePath()));
 
 const [, , input, outDir] = process.argv;
 const D = JSON.parse(readFileSync(input, 'utf8'));
@@ -41,7 +42,7 @@ const sw = (c, t) => `<span style="display:inline-block;width:11px;height:11px;b
 const NOTE = ' · the rank a node joins re-settles as keep() settles it (on the 10,000-node test graph that is 250 nodes, 2.5%)';
 const LEG = sw(NODE, 'kept in place') + sw(NEW, 'added node') + sw(MOVED, 'moved by the edit') + sw(ROUTED, 'rerouted edge') + sw(GREY, 'route kept');
 
-const browser = await chromium.launch();
+const browser = await installed.launch();
 const pg = await browser.newPage({ viewport: { width: W, height: H + STRIP } });
 const shots = [];
 async function shot(html, name, seconds) { await pg.setContent(html); const f = `${outDir}/${name}.png`; await pg.screenshot({ path: f }); shots.push([f, seconds]); }

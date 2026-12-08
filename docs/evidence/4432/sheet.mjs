@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import * as playwright from 'playwright';
+const installed = Object.values(playwright).find((t) => typeof t?.launch === 'function' && typeof t.executablePath === 'function' && existsSync(t.executablePath()));
 const [, , dir, out] = process.argv;
 const rows = JSON.parse(readFileSync(`${dir}/rows.json`, 'utf8'));
 const PICK = [['crowdDoc', 1, '30 labels crowded round a status mark: placed ones avoid it, the rest fold'], ['fadeDoc', 1.5, '60 labels at zoom 1.5'], ['gridDoc', 1, '50 labels on a grid'], ['routeDoc', 2, 'a routed graph and its label at zoom 2'], ['cardsDoc', 1, 'six card frames as a layered graph in two groups']];
@@ -20,5 +21,5 @@ img{max-width:730px;max-height:480px;border:1px solid #d0d7de;display:block}.ok{
 <h1>#4432: the renderer draws graphs and labels exactly as before</h1>
 <p class="sub">deep-canvas-render raster and labels, built at the merge base and at this branch, on #399's own documents. ${same} of ${rows.length / 2} outputs are byte-identical (6 documents × zoom 1, 1.5, 2, plus a 10-stop zoom path of label placements each).</p>
 ${body}</body></html>`;
-const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1550, height: 900 } });
+const b = await installed.launch(); const p = await b.newPage({ viewport: { width: 1550, height: 900 } });
 await p.setContent(html); await p.screenshot({ path: out, fullPage: true }); await b.close();
