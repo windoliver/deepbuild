@@ -16,6 +16,7 @@ mod call_fields;
 mod caption_design;
 mod capture;
 use call_fields::{eval_rows, rect, strings};
+use shipped_panels::shipped_panels;
 mod clip;
 mod clock;
 mod costs;
@@ -100,6 +101,7 @@ mod seams;
 mod serve;
 mod shaper;
 mod shared;
+mod shipped_panels;
 mod sizes;
 mod snapshot;
 mod spatial;
@@ -2249,21 +2251,6 @@ fn assemble(set: BuildSet, held: Vec<Module>) -> Registry {
         registry = registry.with(module);
     }
     registry
-}
-
-/// The app's shipped panels, by the IDs its inventory lists (#882): the shipped plug-ins whose
-/// sound the device gate holds (#498).
-fn shipped_panels() -> Vec<&'static str> {
-    static IDS: std::sync::OnceLock<Vec<&'static str>> = std::sync::OnceLock::new();
-    IDS.get_or_init(|| {
-        let inventory: Value = serde_json::from_str(include_str!("../../deep-app/inventory.json"))
-            .expect("the app's inventory is JSON");
-        (inventory["panels"].as_array().into_iter().flatten())
-            .filter_map(|p| p["panel"].as_str())
-            .map(|id| &*Box::leak(id.to_string().into_boxed_str()))
-            .collect()
-    })
-    .clone()
 }
 
 /// Every shipped canvas module's manifest, for the `module` call's dependencies (#402).

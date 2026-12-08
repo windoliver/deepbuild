@@ -749,7 +749,8 @@
           "text.run",
           "text.animated",
           "look.palette",
-          "marks2d.item"
+          "marks2d.item",
+          "view(locale)"
         ],
         "writes": [
           "marks2d.frame"
