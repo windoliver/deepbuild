@@ -6147,6 +6147,8 @@ For: you and reviewers watching a film in the app's panel or in the web player
 
 **Lands:** R1 start, span, series and stagger for the line; R6 the rest
 
+`anim.layer@1` stacks ordered base, additive, multiply and mix animation layers with bone/path masks, mute and solo, evaluated purely at `t`.
+
 #### Placement: order-free mix
 
 For: films with characters (a walk and a wave mixed by a control's weight), figures where a slider blends two poses, and two writers placing clips on one item
