@@ -1362,18 +1362,33 @@ impl Reader {
         (bodies, softs): (&BTreeMap<String, Body>, &[&String]),
         groups: &[String],
     ) -> Option<Force> {
-        let f = &self.obj(v, p, &["kind", "region", "applies_to", "strength"]);
+        const OWN: [&str; 4] = ["kind", "region", "applies_to", "strength"];
+        let (own, inline) = match v.as_object() {
+            Some(o) if o.get("kind").is_some_and(Value::is_string) => {
+                let (own, inline): (Map<String, Value>, Map<String, Value>) = o
+                    .clone()
+                    .into_iter()
+                    .partition(|(key, _)| OWN.contains(&key.as_str()));
+                (Value::Object(own), Value::Object(inline))
+            }
+            _ => (v.clone(), Value::Null),
+        };
+        let f = &self.obj(&own, p, &OWN);
         let k = f.get("kind").unwrap_or(&Value::Null);
         // A kind is written `{name: {fields}}` or `{kind: name, ...fields}` as other kinds are.
         let (name, fields) = match k {
-            Value::String(s) => (s.as_str(), &Value::Null),
+            Value::String(s) => (s.as_str(), &inline),
             Value::Object(o) if o.len() == 1 => {
                 let (n, f) = o.iter().next().expect("one");
                 (n.as_str(), f)
             }
             _ => ("", &Value::Null),
         };
-        let kp = join(p, "kind");
+        let kp = if inline.is_object() {
+            p.to_string()
+        } else {
+            join(p, "kind")
+        };
         // #2371: a medium or a point written as a string is the channel path it reads.
         let mut channel = None;
         let kind = match name {
