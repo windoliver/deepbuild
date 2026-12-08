@@ -114,12 +114,13 @@ pub fn lod_px(doc: &serde_json::Map<String, Value>) -> f64 {
         .map_or(LOD_PX, |v| v.min(LOD_PX))
 }
 
-/// A solid's mask inside a band margin: the blend level, and whether it is the less detailed
-/// band's draw.
+/// A solid's mask inside a band margin: the blend level, whether it is the less detailed
+/// band's draw, and whether it is a collection's pair, keyed by the pixel alone (#438).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Mask {
     pub level: u32,
     pub lower: bool,
+    pub pair: bool,
 }
 
 /// An item's `lod` field (`{bands: [{below_px, show, params}], margin = 0.1}`), or none.
@@ -401,6 +402,7 @@ pub fn resolve(scene: &mut Scene, choices: &[Choice]) {
                 let mask = c.blend.filter(|_| two).map(|level| Mask {
                     level,
                     lower: k == 1,
+                    pair: false,
                 });
                 if let Some(mut d) = drawn(&camera, &s, &lod, *show, c.level) {
                     d.mask = mask;

@@ -11,6 +11,7 @@ use deep_canvas_scene3d::scene::Scene;
 use deep_effects_render::frame::{self as fx, Effects};
 use deep_gpu::device::Backend;
 use deep_gpu::encode::Pool;
+use deep_gpu::stamps::resolve_after_passes;
 use deep_gpu::surface::Path;
 use deep_gpu::view::{Config, Ui, View};
 use deep_scene3d_render::status::{self, SharedStage, Stage};
@@ -100,6 +101,10 @@ pub(crate) fn planted3(p: Option<Planted>) -> Planted3 {
         volumes: match p {
             Some(Planted::Named(name)) => deep_scene3d_render::volumes::Planted::of(name),
             _ => deep_scene3d_render::volumes::Planted::default(),
+        },
+        data_volume: match p {
+            Some(Planted::Named(name)) => deep_scene3d_render::data_volume::Planted::of(name),
+            _ => deep_scene3d_render::data_volume::Planted::default(),
         },
         mirror: deep_scene3d_render::mirror::Planted {
             halves_twice: p == Some(Planted::MirrorHalvesTwice),
@@ -920,6 +925,7 @@ pub fn draw_on(
                 |(drawn, was, _): &(Arc<Scene>, Look3, usize)| **drawn == *scene && *was == look;
             if let Some(&(_, _, slot)) = (s.last.as_ref())
                 .filter(|last| !read_targets && !read_moved && delay == 0 && same(last))
+                .filter(|_| !lock(&fx2).moves())
             {
                 return still(s, slot, profiler2.is_some(), noop);
             }
@@ -977,9 +983,10 @@ pub fn draw_on(
             // The frame's GPU time, as its passes' timestamp queries measured it.
             let timing = profiler2.as_ref().map(|p| {
                 let mut p = lock(p);
-                let mut enc = device.device.create_command_encoder(&Default::default());
-                p.resolve_queries(&mut enc);
-                device.queue.submit([enc.finish()]);
+                let wait = "session3::draw_on";
+                resolve_after_passes(&device.device, &device.queue, wait, |enc| {
+                    p.resolve_queries(enc)
+                });
                 let _ = p.end_frame();
                 let _ = deep_gpu::wait::poll(&device.device, "session3::draw_on");
                 p.process_finished_frame(device.queue.get_timestamp_period())

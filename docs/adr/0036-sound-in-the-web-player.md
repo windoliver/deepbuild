@@ -5,7 +5,7 @@ Status: accepted (#294). The design states the rules these serve under Export: w
 ## The Opus decoder
 
 - **Opus decodes through `opuscule`, where #503 took `opus-rs`.** `crates/deep-codecs/src/audio.rs`, `opus`. `opus-rs` holds code written for one processor: fused multiply-adds and its own sums on arm64, other ones on x86, plain loops on wasm32. So the decode worker on arm64 and a wasm32 build gave different samples for one file: on three 4 s fixtures at 128, 32 and 16 kbit/s, 158,471 of 385,920, 232,436 of 385,920 and 81,685 of 192,960 samples differed, by −138.5 dBFS at most. `opuscule` is a port of the reference decoder's float form with no such code, built without std so its math is libm's, and the two builds agreed on every sample of all three. Against the reference decode of the 128 kbit/s fixture it sits at −105.6 dBFS, where `opus-rs` sat at −136.5 and #503's bound is −90.
-- **Carrying `opus-rs` with its own kernels switched off was the other way, and it is past the carried-patch budgets.** About 250 conditions in 10 files would change, where a file may gain 40 lines (`vendor/gpui-pre-apple/upstream/README.md`).
+- **Carrying `opus-rs` with its own kernels switched off was the other way, and it is past the carried-patch budgets.** About 250 conditions in 10 files would change, where a file may gain 40 lines (`vendor/README.md`).
 - **The planted other build rounds each Opus sample to 16 bits.** `crates/deep-codecs/src/lib.rs`, `decode`, `opus_other_arithmetic`; `crates/deep-show/src/export/web_sound.rs`, `COARSE_HELD`. One crate can't be linked in two builds, so the wrong program keeps the decoder and gives what the reference's integer output gives, which differs from the float within the first packet.
 
 ## One decode at export

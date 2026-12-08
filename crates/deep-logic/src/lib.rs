@@ -48,6 +48,8 @@ pub mod separation;
 pub mod services;
 pub mod shell;
 pub mod track;
+pub mod roamer;
+pub mod walker;
 pub mod world;
 
 use std::collections::{BTreeMap, BTreeSet};

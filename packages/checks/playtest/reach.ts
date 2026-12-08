@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto';
 import type { CheckResult, Failure } from '@deepbuild/conformance';
 import { lower, refusal } from './bots.ts';
-import { SIDE_REFUSES, declared, goalTest, linksOf, lockRefusal, type Name, type PlayIface } from './iface.ts';
+import { SIDE_REFUSES, SPACE_REFUSES, declared, goalTest, linksOf, lockRefusal, type Name, type PlayIface } from './iface.ts';
 import { ended, failure, runSeed, said } from './run.ts';
 import type { Play, PlayAnswer, PlaytestInput } from './types.ts';
 
@@ -423,6 +423,7 @@ export async function runReach(reach: ReachInput, input: PlaytestInput, play: Pl
   const found: ReachFound = { floors: [], coverage: {}, distinct: {}, flow: [], skipped: [], search_ms: 0 };
   const stop = (f: Failure): CheckResult & { reach: ReachFound } => ({ ...ended([f]), reach: found });
   if (input.play?.side) return stop(failure('play', `refused before any run: grid.reach ${SIDE_REFUSES}`, false));
+  if (input.play?.space) return stop(failure('play', `refused before any run: grid.reach ${SPACE_REFUSES}`, false));
   const unable = differRefusal(reach, input) ?? needsRefusal(reach);
   if (unable) return stop(failure('grid.reach', `refused before any run: ${unable}`, false));
   const iface = input.play;

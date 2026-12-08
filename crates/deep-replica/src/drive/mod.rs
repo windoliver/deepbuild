@@ -215,6 +215,7 @@ struct Replica {
     now: u64,
     events: Vec<Value>,
     notifier: Notifier,
+    focused: bool,
     /// Your hub, kept only by the planted replica that answers in it.
     hub: Option<(PathBuf, String)>,
     /// The last target acted on with a locator, which keys and words go to.
@@ -291,7 +292,7 @@ impl Replica {
         )?;
         let hub_state = word(
             "hub",
-            &["answering", "stopped", "slow", "refusing"],
+            &["answering", "stopped", "slow", "refusing", "failing"],
             "answering",
         )?;
         // Issue #1349: the folder that stands for the app's Contents/Resources/runtime, whose bin/deep Set up runs.
@@ -318,6 +319,16 @@ impl Replica {
             }
         };
         let replaces = word("replaces", &["needs-you", ""], "")?;
+        let focused = match &args["focused"] {
+            Value::Null => false,
+            Value::Bool(focused) => *focused,
+            other => {
+                return Err(fail(
+                    "refused",
+                    format!("launch.focused is true or false, not {other}"),
+                ))
+            }
+        };
         let theme = word("theme", &["light", "dark"], "light")?;
         let clock = word("clock", &["virtual", "real"], "virtual")?;
         // #1546: "every" draws every view each frame; "dirty" only the frames GPUI says the window needs.
@@ -802,6 +813,7 @@ impl Replica {
             now,
             events,
             notifier,
+            focused,
             hub,
             focus: None,
             device,
@@ -975,7 +987,7 @@ impl Replica {
         let now = self.now + self.clock.t * 1000 / FLICKS;
         self.watch_hub(now);
         // What the replica's copy of the hub recorded reaches the app's reader as the hub's stream would (#1462).
-        for mut event in self.hub_copy.take_pending() {
+        for mut event in self.hub_copy.take_pending(now) {
             let log_pos = deep_app::record::with_view(|view| view.log_pos).unwrap_or(0) + 1;
             event["log_pos"] = json!(log_pos);
             event["ts"] = json!(now);
@@ -1655,13 +1667,13 @@ impl Replica {
         }
     }
 
-    /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped` or `slow` (#1461); then a frame.
+    /// `hub`: how the hub the app reads answers from now on, `answering`, `stopped`, `slow`, `refusing` or `failing`.
     fn hub(&mut self, call: &Value) -> Result<Value, Fail> {
         let state = call["hub"]["state"].as_str().unwrap_or_default();
-        if !["answering", "stopped", "slow", "refusing"].contains(&state) {
+        if !["answering", "stopped", "slow", "refusing", "failing"].contains(&state) {
             return Err(fail(
                 "refused",
-                format!("hub.state is answering, stopped, slow or refusing, not {state:?}"),
+                format!("hub.state is answering, stopped, slow, refusing or failing, not {state:?}"),
             ));
         }
         self.hub_state = state.to_owned();
@@ -1675,7 +1687,7 @@ impl Replica {
         if self.hub_state == "slow" {
             return;
         }
-        let answering = ["answering", "refusing"].contains(&self.hub_state.as_str());
+        let answering = ["answering", "refusing", "failing"].contains(&self.hub_state.as_str());
         self.watch.tick(now, || answering);
         let reach = deep_app::notify::Reach {
             hub_down: self.watch.down(),
@@ -2019,6 +2031,7 @@ fn add_text(node: &mut Node, text: String, bounds: [i64; 4]) {
             name: Some(text),
             value: None,
             id: None,
+            ax_index: None,
             bounds,
             children: Vec::new(),
         }),

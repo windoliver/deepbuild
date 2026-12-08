@@ -1,0 +1,366 @@
+Executing test case 'tests/create/colorspaces_png.json'...
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_default.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_default.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_1_8.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_2_4.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_1_0.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_1_0.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT709.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT601_EBU.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT601_SMPTE.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_CIEXYZ.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_ACES.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_NTSC1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_PAL525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_unknown.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_unknown.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB_gamma_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_default.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_default.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_1_8.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_2_4.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_1_0.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_1_0.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT709.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT709.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT601_EBU.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT601_SMPTE.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT2020.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_CIEXYZ.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_ACES.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_NTSC1953.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_PAL525.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_unknown.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_unknown.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB_gamma_cHRM.ktx2
+Subcase summary:
+  Passed:  44
+  Skipped: 0
+  Failed:  0
+  Total:   44
+
+Executing test case 'tests/create/colorspaces_assign_tf_linear.json'...
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_default.png output/create/colorspaces_assign_tf_linear/output_default.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_sRGB.png output/create/colorspaces_assign_tf_linear/output_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_assign_tf_linear/output_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_1_8.png output/create/colorspaces_assign_tf_linear/output_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_2_2.png output/create/colorspaces_assign_tf_linear/output_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_2_4.png output/create/colorspaces_assign_tf_linear/output_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_1_0.png output/create/colorspaces_assign_tf_linear/output_gamma_1_0.ktx2
+Subcase summary:
+  Passed:  7
+  Skipped: 0
+  Failed:  0
+  Total:   7
+
+Executing test case 'tests/create/colorspaces_assign_tf_srgb.json'...
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_default.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_default.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_sRGB.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_1_8.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_2_2.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_2_4.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_1_0.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_1_0.ktx2
+Subcase summary:
+  Passed:  7
+  Skipped: 0
+  Failed:  0
+  Total:   7
+
+Executing test case 'tests/create/colorspaces_assign_primaries_png.json'...
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_AdobeRGB.ktx2
+Subcase summary:
+  Passed:  144
+  Skipped: 0
+  Failed:  0
+  Total:   144
+
+Executing test case 'tests/validate/error_6304_InvalidColorSpaceGLTFBU.json'...
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+Subcase summary:
+  Passed:  64
+  Skipped: 0
+  Failed:  0
+  Total:   64
+  Stricter-than-CTS stdout check (exact text equality, not part of the CTS verdict): all identical
+
+Executing test case 'tests/validate/error_3101_InvalidSupercompressionGLTFBU.json'...
+  ktx validate --testrun   input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun   input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun  --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun  --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun  --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun  --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+Subcase summary:
+  Passed:  16
+  Skipped: 0
+  Failed:  0
+  Total:   16
+  Stricter-than-CTS stdout check (exact text equality, not part of the CTS verdict): all identical
+
+Executing test case 'tests/validate/error_3102_InvalidTextureTypeGLTFBU.json'...
+  ktx validate --testrun   input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun   input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun   input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun  --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun  --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun  --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun  --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun  --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun  --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun  --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun  --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun  --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun --gltf-basisu  input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun --gltf-basisu --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun --gltf-basisu --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+Subcase summary:
+  Passed:  24
+  Skipped: 0
+  Failed:  0
+  Total:   24
+  Stricter-than-CTS stdout check (exact text equality, not part of the CTS verdict): all identical
+
+Case | Subcases | Passed | Failed | Verdict | stdout exact-equality
+tests/create/colorspaces_png.json | 44 | 44 | 0 | PASS | n/a
+tests/create/colorspaces_assign_tf_linear.json | 7 | 7 | 0 | PASS | n/a
+tests/create/colorspaces_assign_tf_srgb.json | 7 | 7 | 0 | PASS | n/a
+tests/create/colorspaces_assign_primaries_png.json | 144 | 144 | 0 | PASS | n/a
+tests/validate/error_6304_InvalidColorSpaceGLTFBU.json | 64 | 64 | 0 | PASS | all identical
+tests/validate/error_3101_InvalidSupercompressionGLTFBU.json | 16 | 16 | 0 | PASS | all identical
+tests/validate/error_3102_InvalidTextureTypeGLTFBU.json | 24 | 24 | 0 | PASS | all identical

@@ -258,7 +258,7 @@ fn read_back(
     queue.submit([encoder.finish()]);
     let slice = buffer.slice(..);
     slice.map_async(wgpu::MapMode::Read, |_| {});
-    device.poll(wgpu::PollType::wait_indefinitely()).ok()?;
+    deep_gpu::wait::poll(device, "deep-shell window read-back").ok()?;
     let mut bgra: Vec<u8> = {
         let data = slice.get_mapped_range().ok()?;
         data.chunks_exact(row as usize)
@@ -599,7 +599,7 @@ impl Shell {
                 let waker = self
                     .app
                     .borrow_mut()
-                    .update_window(id, |w, _| w.wants_next_frame())
+                    .update_window(id, |w, _| !w.next_frame.is_empty())
                     .unwrap_or(false);
                 if (waker || !super::frame_link::ignores_schedule_frame()) && link.resume() {
                     restarted.push(id);

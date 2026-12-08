@@ -390,6 +390,7 @@ impl<'a> Hub<'a> {
         }
         let targets = session.targets(&self.sched);
         let scratch;
+        let evaluations = deep_canvas_motion::program::evaluated();
         let started = Instant::now();
         let evaluated: &DocSession = if e.clean {
             scratch = session.clean(&mut self.sched, t, &view, perturb.flatten());
@@ -399,6 +400,7 @@ impl<'a> Hub<'a> {
             session
         };
         let frame_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let evaluations = deep_canvas_motion::program::evaluated() - evaluations;
         let mut nodes: Vec<Value> = evaluated
             .nodes(&self.sched)
             .into_iter()
@@ -436,6 +438,7 @@ impl<'a> Hub<'a> {
             "threads": evaluated.threads(),
             "frame_ms": frame_ms,
             "nodes": nodes,
+            "evaluations": evaluations,
             "targets": targets.iter().map(|t| json!({"target": t.name(), "term": t.term()})).collect::<Vec<_>>(),
             "steps": report.steps.iter().map(|s| json!({"module": s.module, "t": s.t, "count": s.count, "read": s.read})).collect::<Vec<_>>(),
             "issues": report.issues.iter().map(issue_json).collect::<Vec<_>>(),

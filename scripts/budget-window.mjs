@@ -20,6 +20,7 @@ process.env.RUSTC_WRAPPER = '';
 const manifest = 'benchmarks/budgets.json';
 const folder = join(homedir(), '.deepbuild', 'budget-window');
 const mark = join(folder, 'mark');
+const chosen = process.env.DEEP_WINDOW_COMMITS?.split(/[\s,]+/).filter(Boolean) ?? null;
 // A criterion's ID, as the trace lane's criterionId reads it: the first eight hex digits of the SHA-256 of its text,
 // trimmed, white space collapsed. A task of the budgets names the criteria it proves by these (#1874).
 const criterionId = (number, text) => `#${number}.${createHash('sha256').update(text.trim().replace(/\s+/g, ' ')).digest('hex').slice(0, 8)}`;
@@ -157,11 +158,12 @@ const fallsOf = ({ id, sides }) => (sides?.base ? ['p50Ms', 'p95Ms', 'peakBytes'
   return Number.isFinite(base) && Number.isFinite(change) && change < 0.5 * base ? [{ id, metric, base, change }] : [];
 });
 
-function measured(commit) {
+function measured(commit, head) {
   const { change, base } = sides(commit);
   let tests, named = new Set(), notReached = [], lowered = [], noCeiling = null, slack = [], noWork = null, falls = [];
   try {
-    const current = budgetsAt(change), established = budgetsAt(base), approved = approvedItems(root, base, change);
+    const own = budgetsAt(base), current = budgetsAt(head ?? change), approved = approvedItems(root, base, change);
+    const established = head && own ? { ...current, tasks: current.tasks.filter(({ id }) => own.tasks.some((task) => task.id === id)) } : own;
     // A limit only moves down (#2665): a commit may lower one, and a raise, a removal, a wider margin or a new command
     // passes only by an approved proposal on its commits. Its tasks are judged by the merge base's numbers either way.
     const moved = validateBudgets(current, established, approved);
@@ -247,17 +249,29 @@ try {
 const tip = git('rev-parse', 'origin/main');
 const from = existsSync(mark) ? readFileSync(mark, 'utf8').trim() : null;
 opened = { lane: 'budget-window', grant: process.env.DEEP_WINDOW ?? null, ...JSON.parse(process.env.DEEP_WINDOW_DRAIN ?? '{}'), start: new Date().toISOString(), machine: fingerprint(), cores: cpus().length, loadStart: loadavg()[0], from, tip, commits: [], records: {}, rows: [], unreached: [] };
-if (!from) {
+const line = chosen && git('rev-list', '--first-parent', '--reverse', tip).split('\n').filter(Boolean);
+const picked = chosen && chosen.map((name) => {
+  try {
+    return git('rev-parse', '--verify', '--quiet', `${name}^{commit}`);
+  } catch {
+    return name;
+  }
+});
+const off = picked && picked.filter((commit) => !line.includes(commit));
+if (off?.length || picked?.length === 0) blocked(`DEEP_WINDOW_COMMITS names ${off?.join(', ') || 'no commit'}, not a commit on origin/main's first-parent line`, 'Name merged commits of origin/main, by their merge commits; nothing was measured and the mark is where it was.');
+if (!from && !chosen) {
   writeFileSync(mark, tip);
   closeWindow('PASS', `the first window on this machine marks ${tip}`);
   console.log(`PASS budget-window: the first window on this machine marks ${tip}; the commits after it are measured`);
   process.exit(0);
 }
-const commits = git('rev-list', '--first-parent', '--reverse', `${from}..${tip}`).split('\n').filter(Boolean);
+const commits = picked ? line.filter((commit) => picked.includes(commit)) : git('rev-list', '--first-parent', '--reverse', `${from}..${tip}`).split('\n').filter(Boolean);
+opened.chosen = picked;
 const issues = new Map(commits.map((commit) => [commit, issuesOf(commit)]));
+const laterThan = (commit, at) => (picked ? line.slice(line.indexOf(commit) + 1) : commits.slice(at + 1));
 const held = new Set(), states = [];
 for (const [at, commit] of commits.entries()) {
-  const record = measured(commit);
+  const record = measured(commit, picked ? tip : undefined);
   // A holder that died took the window with it, so what ran after is no measurement. The mark stays.
   if (!inWindow()) blocked(`the window closed while measuring ${commit}`, outside);
   const tree = git('rev-parse', `${record.change}^{tree}`);
@@ -280,11 +294,11 @@ for (const [at, commit] of commits.entries()) {
     if (record.state === 'FAIL') miss(record, issues.get(commit));
     if (record.state !== 'PASS') for (const number of issues.get(commit)) held.add(number);
     // An issue another commit still has to answer for stays open, in this window or by its record.
-    else for (const issue of read) if (!held.has(issue.number) && !commits.slice(at + 1).some((later) => issues.get(later).includes(issue.number))) close(record, issue);
+    else for (const issue of read) if (!held.has(issue.number) && !laterThan(commit, at).some((later) => (issues.get(later) ?? issuesOf(later)).includes(issue.number))) close(record, issue);
   } catch (error) {
     blocked(`${commit}'s issue wasn't settled: ${error.message}`, 'Sign in to gh; the next window measures this commit again.');
   }
-  writeFileSync(mark, commit);
+  if (!picked) writeFileSync(mark, commit);
 }
 closeWindow(worst(states) ?? 'PASS');
 console.log(`PASS budget-window: ${commits.length} commits measured up to ${tip}`);
