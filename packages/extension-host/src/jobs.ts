@@ -172,7 +172,7 @@ function unlisted(fixture: string, rows: Record<string, Record<string, Record<st
       const held = doc !== null && typeof doc === 'object' ? (doc as Record<string, unknown>)[field] : undefined;
       const list = (Array.isArray(held) ? held : []).filter((x): x is Record<string, JsonValue> => x !== null && typeof x === 'object' && !Array.isArray(x));
       for (const e of entries) {
-        const n = list.filter((x) => Object.entries(e).every(([k, v]) => x[k] !== undefined && canonicalize(x[k]!) === canonicalize(v))).length;
+        const n = list.filter((x) => Object.entries(e).every(([k, v]) => x[k] !== undefined && Buffer.from(canonicalize(x[k]!)).equals(Buffer.from(canonicalize(v))))).length;
         if (n !== 1) found.push(`at the fixture ${fixture}: its ${output}'s ${field} holds ${n} rows for ${JSON.stringify(e)}, where the fixture's own list of the source's entries expects one`);
       }
     }
