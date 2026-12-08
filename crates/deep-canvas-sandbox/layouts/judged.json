@@ -137,6 +137,33 @@
       }
     ]
   },
+  "static.shapes@1": {
+    "program": "4532a159600d876068e2e33d92b30e58e0a5ad4fc67a5aa58f763938c95546c6",
+    "twins": [
+      {
+        "asset": "232d3635666ebc7a74c4841dd496b2a5dcc1fb40d7dda70e5023f75bb6136563",
+        "valid": false,
+        "offset": 40
+      },
+      {
+        "asset": "96a8d1f15841d7dbe996b9f2c7829c872e48ec30cfb6fd10c8d14191a1278701",
+        "valid": false,
+        "offset": 76
+      },
+      {
+        "asset": "33cff8cda8cdfeb0f078d057eae3592ea1ff08cad8727bc6dcb8ed42815c0253",
+        "valid": false,
+        "offset": 120
+      }
+    ],
+    "fixtures": [
+      {
+        "asset": "28fb524de6e044faa0968d921cfba3582e51630fca88e1fbb42d25d7bb537754",
+        "valid": true,
+        "offset": null
+      }
+    ]
+  },
   "pages@1": {
     "program": "a9db9ac7e18feafbb4daa721d7d88cfdf1eea72367634b3518784ea27ef704ef",
     "twins": [

@@ -13,7 +13,7 @@ interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: 
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
   schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
-  outputs: Record<string, { media?: string }>;
+  outputs: Record<string, { media?: string; when?: string }>;
   key: string[];
   output_checks: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
@@ -146,6 +146,11 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const keeps = (v: unknown): boolean => isPlain(v) && Object.values(v).every((rule) => isPlain(rule) && Object.values(rule).every((values) => Array.isArray(values) && values.every((x) => typeof x === 'string')));
   if (!Object.values(k.schema.inputs).every((i) => i.keep === undefined || keeps(i.keep))) throw Error(`the job kind ${kind}'s input keep is {map: {field: [values]}}: the members of each map it keeps`);
   if (!isPlain(k.outputs) || !Object.keys(k.outputs).length) throw Error(`the job kind ${kind} declares no outputs`);
+  const flags = isPlain(k.schema.params.properties) ? (k.schema.params.properties as Record<string, Schema>) : {};
+  for (const [name, o] of Object.entries(k.outputs)) {
+    const when = isPlain(o) ? o.when : undefined;
+    if (when !== undefined && (typeof when !== 'string' || flags[when]?.type !== 'boolean')) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true, and ${JSON.stringify(when)} names none`);
+  }
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);
   if (!Array.isArray(k.key) || KEY_PARTS.some((p) => !k.key!.includes(p)) || k.key.some((p) => !KEY_PARTS.includes(p))) throw Error(`the job kind ${kind}'s key is hash(tool@version, params, input hashes): its key lists tool, params and inputs`);

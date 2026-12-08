@@ -1,0 +1,33 @@
+Base run of tests/acceptance/1635 at 974eb6fc0 ("Merge pull request #4941"), Mac17,10, machine load about 40.
+
+Command:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1635 --testTimeout=7200000 --hookTimeout=7200000 \
+    ac1-radiance.test.ts ac2-openexr.test.ts ac3-gain-map.test.ts ac4-ktx2.test.ts ac5-rgb9e5.test.ts ac8-fuzz.test.ts ac10-dwaa-bounds.test.ts
+
+Output, whole:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+  exit 3
+
+Result: INCONCLUSIVE. No test ran at the base: the throttle gave no test grant in its 60-minute wait, and the suite was
+not run bare. No file has a recorded base failure yet.
+
+Not run at the base on purpose, since their surfaces do not exist there:
+
+- ac6-cube.test.ts: tool/env.rs calls deep_scene3d_render::env::cube, which the base does not have, so the env tool
+  does not compile.
+- ac7-sun-sky.test.ts: needs the same env tool. Its key-sun test (a Radiance file through the base's hdr::decode and
+  hdr::sun) could pass at the base, since the base already reads Radiance; the four-format tests could not, since
+  the base worker reads none of these formats and env::hdr reads only Radiance.
+- ac9-exr-export.test.ts: deep-show's export answers unknown_target for any target but those the registry holds, and
+  `exr` is not one (crates/deep-show/src/export/run.rs).
+
+Expected at the base, by reading it, not by a run: the decode worker's format() reads no Radiance, OpenEXR or HDR
+KTX2 file and no ISO 21496-1 metadata, so every probe and decode of those fixtures is refused
+{code: "unreadable", why: "not a format the worker reads"} (a gain-map JPEG probes as a plain JPEG with no
+max_luminance and no warning). ac1, ac2, ac3, ac5 and ac10 then fail at their first decode or refusal check; ac4's
+decode fails the same way and its transcode answers no bc6h format; ac8 fails on its first fixture, refused while
+unmutated, and on the 65,536² header, refused unreadable rather than over_cap at max_decoded_bytes. The planted-twin
+tests fail at the base too, since the base has none of the planted names and so nothing fails for the named reason.

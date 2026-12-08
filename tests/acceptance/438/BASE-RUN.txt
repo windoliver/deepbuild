@@ -1,0 +1,266 @@
+#438 acceptance suite rerun at the base d80cb4477 (main) after the projection fix (README: Readings, Projection, fixed
+on a fact of the base): pxPerMetreAt now reads fov across the wider side, as the base's camera does. Same deep-gpu
+debug build as BASE-FAILURE.txt, run once:
+  node scripts/throttle.mjs test --wait 60 -- env NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/438 --no-file-parallelism
+Result: 11 failed, 1 passed (12), the same tests as BASE-FAILURE.txt with the same failure messages (compared line by
+line, durations set aside): the readings that need no implementation read as before. pxPerMetreAt's callers (AC4's
+camera distance, AC2's pinhole bounds) are reached only after a call the base lacks (a test tool's reply, the merge
+call), so the base cannot read the change itself. AC5's first picture was written and deleted by hand again.
+
+Log, home folders as ~ and temporary folders as <tmp>, stack frames dropped:
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-438-03eba2/agent-aaf191715533050e6/tests/acceptance/438
+
+     × AC3 #438.02977eb0 members a and b (equal positions and indices, other UVs) and c and d (other vertex colors) give a merge proxy whose decoded attributes are each member's own, drawing as the members do 1279ms
+     × AC3 #438.02977eb0 the planted twin merge_shares_by_positions gives b the first one's UVs and fails, naming TEXCOORD_0 and member b 14ms
+     × AC4 #438.0e774ada through a test simplify tool that reports half each level's error, lod_errors equal the measured distances and a view at lod_px 1 draws the finer level the measure calls for 2102ms
+     × AC4 #438.0e774ada a level whose measured error exceeds the job's max_error is refused, naming the level and both errors 2756ms
+     × AC4 #438.0e774ada the planted twin probe_copies_reported_errors lets the coarse level draw too near and fails, naming the item 12ms
+     × AC2 #438.69e3e6aa below its projected size the wall draws its merge proxy, blended by size within its margin, and one view gives one blend however it is reached 39ms
+     × AC2 #438.69e3e6aa when member w2 moves the proxy goes stale and the members draw until the merge job reruns 35ms
+     × AC2 #438.69e3e6aa the planted twin collection_proxy_ignores_member_edit keeps drawing the old proxy and fails, naming the stale proxy 13ms
+     × AC5 #438.465a11ad the run writes a LOD proxy and a collection proxy at several projected sizes, a merge proxy and a proxy blending as the camera moves away, and the owner's recorded call on exactly those says they look right 947ms
+     × AC1 #438.0422de39 the fixture's planted level whose error falls below the one before is refused, naming the level 185ms
+     × AC1 #438.0422de39 the planted twin simplify_keeps_falling_level, which emits the falling level, fails the refusal check naming level 2 18ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 11 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-levels-by-error.test.ts > AC1 #438.0422de39 levels: auto gives growing errors and falling triangle counts; a falling level is refused > AC1 #438.0422de39 the fixture's planted level whose error falls below the one before is refused, naming the level
+AssertionError: the planted falling level:
+  the job emitted level 2, whose error falls below level 1's, instead of refusing it: lod_errors [0,0.0015438587870448828,0.0034513717982918024], reply {"sha256":"d26f12d52e15c02c40d0554dd505d19f52adf06f709b7734080a432449cc78e1","levels":[{"triangles":5120},{"triangles":2560},{"triangles":1280}],"lod_errors":[0,0.0015438587870448828,0.0034513717982918024],"measured_m":[0,0.004422229492354784,0.011572096274267104]}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the job emitted level 2, whose error falls below level 1's, instead of refusing it: lod_errors [0,0.0015438587870448828,0.0034513717982918024], reply {\"sha256\":\"d26f12d52e15c02c40d0554dd505d19f52adf06f709b7734080a432449cc78e1\",\"levels\":[{\"triangles\":5120},{\"triangles\":2560},{\"triangles\":1280}],\"lod_errors\":[0,0.0015438587870448828,0.0034513717982918024],\"measured_m\":[0,0.004422229492354784,0.011572096274267104]}",
++ ]
+
+     47|
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| export function failsNaming(failures: readonly string[], names: readon…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/11]⎯
+
+ FAIL  ac1-levels-by-error.test.ts > AC1 #438.0422de39 levels: auto gives growing errors and falling triangle counts; a falling level is refused > AC1 #438.0422de39 the planted twin simplify_keeps_falling_level, which emits the falling level, fails the refusal check naming level 2
+AssertionError: deep-gpu run --planted simplify_keeps_falling_level exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+    122|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    123|   const stdout = run.stdout ?? '';
+    124|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    125|   const lines = stdout.split('\n').filter((l) => l !== '');
+    126|   expect(lines.length, `${name}: one output line per input line`).toBe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/11]⎯
+
+ FAIL  ac2-collection-proxy.test.ts > AC2 #438.69e3e6aa a collection proxy replaces its members by projected size and goes stale with them > AC2 #438.69e3e6aa below its projected size the wall draws its merge proxy, blended by size within its margin, and one view gives one blend however it is reached
+AssertionError: the merge job on the wall (lift 0) was answered, not refused: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+    133| export function answered(reply: JsonObject, what: string): JsonObject {
+    134|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    135|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    136|   return reply;
+    137| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/11]⎯
+
+ FAIL  ac2-collection-proxy.test.ts > AC2 #438.69e3e6aa a collection proxy replaces its members by projected size and goes stale with them > AC2 #438.69e3e6aa when member w2 moves the proxy goes stale and the members draw until the merge job reruns
+AssertionError: the merge job on the wall (lift 0) was answered, not refused: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+    133| export function answered(reply: JsonObject, what: string): JsonObject {
+    134|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    135|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    136|   return reply;
+    137| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/11]⎯
+
+ FAIL  ac2-collection-proxy.test.ts > AC2 #438.69e3e6aa a collection proxy replaces its members by projected size and goes stale with them > AC2 #438.69e3e6aa the planted twin collection_proxy_ignores_member_edit keeps drawing the old proxy and fails, naming the stale proxy
+AssertionError: deep-gpu run --planted collection_proxy_ignores_member_edit exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+    122|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    123|   const stdout = run.stdout ?? '';
+    124|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    125|   const lines = stdout.split('\n').filter((l) => l !== '');
+    126|   expect(lines.length, `${name}: one output line per input line`).toBe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/11]⎯
+
+ FAIL  ac3-merge-attributes.test.ts > AC3 #438.02977eb0 a merge proxy keeps every attribute its members draw with > AC3 #438.02977eb0 members a and b (equal positions and indices, other UVs) and c and d (other vertex colors) give a merge proxy whose decoded attributes are each member's own, drawing as the members do
+AssertionError: the merge job on the plates was answered, not refused: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+    133| export function answered(reply: JsonObject, what: string): JsonObject {
+    134|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    135|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    136|   return reply;
+    137| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/11]⎯
+
+ FAIL  ac3-merge-attributes.test.ts > AC3 #438.02977eb0 a merge proxy keeps every attribute its members draw with > AC3 #438.02977eb0 the planted twin merge_shares_by_positions gives b the first one's UVs and fails, naming TEXCOORD_0 and member b
+AssertionError: deep-gpu run --planted merge_shares_by_positions exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+    122|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    123|   const stdout = run.stdout ?? '';
+    124|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    125|   const lines = stdout.split('\n').filter((l) => l !== '');
+    126|   expect(lines.length, `${name}: one output line per input line`).toBe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/11]⎯
+
+ FAIL  ac4-measured-errors.test.ts > AC4 #438.0e774ada lod_errors are measured, never the simplifier's own report > AC4 #438.0e774ada through a test simplify tool that reports half each level's error, lod_errors equal the measured distances and a view at lod_px 1 draws the finer level the measure calls for
+AssertionError: lod_errors against the measured two-sided distances:
+  the reply keeps 0 of test_halves_reported_error's reported errors for 10 levels (reported_errors): {"sha256":"5ea1639e9b34dd11d32280afbc9a18d88a5bbdccc60661747158bbfcad817cfb","levels":[{"triangles":5120},{"triangles":2560},{"triangles":1280},{"triangles":640},{"triangles":320},{"triangles":160},{"triangles":80},{"triangles":40},{"triangles":20},{"triangles":10}],"lod_errors":[0,0.0015438587870448828,0.0034513717982918024,0.005676149390637875,0.01106006745249033,0.018584687262773514,0.0318075492978096,0.07448522746562958,0.13628104329109192,0.2677481770515442],"measured_m":[0,0.004422229492354784,0.011572096274267104,0.021809232831692844,0.03851962818606611,0.05565185901975727,0.09093067258041819,0.27270203715437397,0.40060632009748437,0.6926540012987543]}
+  level 1: lod_errors 0.0015438587870448828 is 0.747 times its measured two-sided distance to full detail 0.002066 (fraction of the bounds), not the measure
+  level 2: lod_errors 0.0034513717982918024 is 0.615 times its measured two-sided distance to full detail 0.005614 (fraction of the bounds), not the measure
+  level 3: lod_errors 0.005676149390637875 is 0.528 times its measured two-sided distance to full detail 0.01076 (fraction of the bounds), not the measure
+  level 4: lod_errors 0.01106006745249033 is 0.595 times its measured two-sided distance to full detail 0.01860 (fraction of the bounds), not the measure
+  level 5: lod_errors 0.018584687262773514 is 0.677 times its measured two-sided distance to full detail 0.02745 (fraction of the bounds), not the measure
+  level 6: lod_errors 0.0318075492978096 is 0.709 times its measured two-sided distance to full detail 0.04485 (fraction of the bounds), not the measure
+  level 7: lod_errors 0.07448522746562958 is 0.554 times its measured two-sided distance to full detail 0.1345 (fraction of the bounds), not the measure
+  level 8: lod_errors 0.13628104329109192 is 0.690 times its measured two-sided distance to full detail 0.1976 (fraction of the bounds), not the measure
+  level 9: lod_errors 0.2677481770515442 is 0.784 times its measured two-sided distance to full detail 0.3417 (fraction of the bounds), not the measure: expected [ …(10) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the reply keeps 0 of test_halves_reported_error's reported errors for 10 levels (reported_errors): {\"sha256\":\"5ea1639e9b34dd11d32280afbc9a18d88a5bbdccc60661747158bbfcad817cfb\",\"levels\":[{\"triangles\":5120},{\"triangles\":2560},{\"triangles\":1280},{\"triangles\":640},{\"triangles\":320},{\"triangles\":160},{\"triangles\":80},{\"triangles\":40},{\"triangles\":20},{\"triangles\":10}],\"lod_errors\":[0,0.0015438587870448828,0.0034513717982918024,0.005676149390637875,0.01106006745249033,0.018584687262773514,0.0318075492978096,0.07448522746562958,0.13628104329109192,0.2677481770515442],\"measured_m\":[0,0.004422229492354784,0.011572096274267104,0.021809232831692844,0.03851962818606611,0.05565185901975727,0.09093067258041819,0.27270203715437397,0.40060632009748437,0.6926540012987543]}",
++   "level 1: lod_errors 0.0015438587870448828 is 0.747 times its measured two-sided distance to full detail 0.002066 (fraction of the bounds), not the measure",
++   "level 2: lod_errors 0.0034513717982918024 is 0.615 times its measured two-sided distance to full detail 0.005614 (fraction of the bounds), not the measure",
++   "level 3: lod_errors 0.005676149390637875 is 0.528 times its measured two-sided distance to full detail 0.01076 (fraction of the bounds), not the measure",
++   "level 4: lod_errors 0.01106006745249033 is 0.595 times its measured two-sided distance to full detail 0.01860 (fraction of the bounds), not the measure",
++   "level 5: lod_errors 0.018584687262773514 is 0.677 times its measured two-sided distance to full detail 0.02745 (fraction of the bounds), not the measure",
++   "level 6: lod_errors 0.0318075492978096 is 0.709 times its measured two-sided distance to full detail 0.04485 (fraction of the bounds), not the measure",
++   "level 7: lod_errors 0.07448522746562958 is 0.554 times its measured two-sided distance to full detail 0.1345 (fraction of the bounds), not the measure",
++   "level 8: lod_errors 0.13628104329109192 is 0.690 times its measured two-sided distance to full detail 0.1976 (fraction of the bounds), not the measure",
++   "level 9: lod_errors 0.2677481770515442 is 0.784 times its measured two-sided distance to full detail 0.3417 (fraction of the bounds), not the measure",
++ ]
+
+     47|
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| export function failsNaming(failures: readonly string[], names: readon…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/11]⎯
+
+ FAIL  ac4-measured-errors.test.ts > AC4 #438.0e774ada lod_errors are measured, never the simplifier's own report > AC4 #438.0e774ada a level whose measured error exceeds the job's max_error is refused, naming the level and both errors
+AssertionError: the level past max_error:
+  level 2, measured 0.005614 over max_error 0.004211 with test_halves_reported_error reporting undefined, was not refused: {"sha256":"d26f12d52e15c02c40d0554dd505d19f52adf06f709b7734080a432449cc78e1","levels":[{"triangles":5120},{"triangles":2560},{"triangles":1280}],"lod_errors":[0,0.0015438587870448828,0.0034513717982918024],"measured_m":[0,0.004422229492354784,0.011572096274267104]}: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "level 2, measured 0.005614 over max_error 0.004211 with test_halves_reported_error reporting undefined, was not refused: {\"sha256\":\"d26f12d52e15c02c40d0554dd505d19f52adf06f709b7734080a432449cc78e1\",\"levels\":[{\"triangles\":5120},{\"triangles\":2560},{\"triangles\":1280}],\"lod_errors\":[0,0.0015438587870448828,0.0034513717982918024],\"measured_m\":[0,0.004422229492354784,0.011572096274267104]}",
++ ]
+
+     47|
+     48| export function none(failures: readonly string[], what: string): void {
+     49|   expect(failures, `${what}:\n  ${failures.slice(0, 40).join('\n  ')}`…
+       |                                                                         ^
+     50| }
+     51| export function failsNaming(failures: readonly string[], names: readon…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/11]⎯
+
+ FAIL  ac4-measured-errors.test.ts > AC4 #438.0e774ada lod_errors are measured, never the simplifier's own report > AC4 #438.0e774ada the planted twin probe_copies_reported_errors lets the coarse level draw too near and fails, naming the item
+AssertionError: deep-gpu run --planted probe_copies_reported_errors exited 0 (no signal); stdout: {"ok":false,"code":"bad_input"}
+; stderr: : expected 2 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 2
+
+    122|   expect(timedOut, `${name} finished within its timeout`).toBe(false);
+    123|   const stdout = run.stdout ?? '';
+    124|   expect(run.status, `${name} exited 0 (${run.signal ?? 'no signal'});…
+       |                                                                                                                                                       ^
+    125|   const lines = stdout.split('\n').filter((l) => l !== '');
+    126|   expect(lines.length, `${name}: one output line per input line`).toBe…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/11]⎯
+
+ FAIL  ac5-taste.test.ts > AC5 #438.465a11ad the screenshots, the recording and the one taste call on them > AC5 #438.465a11ad the run writes a LOD proxy and a collection proxy at several projected sizes, a merge proxy and a proxy blending as the camera moves away, and the owner's recorded call on exactly those says they look right
+AssertionError: the merge job on the wall was answered, not refused: {"code":"bad_input","reason":"unknown call"}: expected 'bad_input' to be undefined
+
+- Expected:
+undefined
+
++ Received:
+"bad_input"
+
+    133| export function answered(reply: JsonObject, what: string): JsonObject {
+    134|   if (reply['code'] === 'unsupported_platform') inconclusive(`${what} …
+    135|   expect(reply['code'], `${what} was answered, not refused: ${shown(re…
+       |                                                                               ^
+    136|   return reply;
+    137| }
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/11]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  11 failed | 1 passed (12)
+   Start at  13:19:39
+   Duration  10.51s (tests 99%, transform 1%, import 1%)
+
+    Isolate  5 workers spawned · ~132ms startup each (spawn + environment, per file)
+
+

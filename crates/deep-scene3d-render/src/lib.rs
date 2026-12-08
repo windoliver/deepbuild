@@ -793,7 +793,7 @@ fn leveled(scene: &Scene) -> bool {
 /// less detailed band, bits 0 to 6 the blend level.
 fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
     mask.map_or(0, |m| {
-        256 | if m.lower { 128 } else { 0 } | m.level.min(127)
+        512 * u32::from(m.pair) | 256 | if m.lower { 128 } else { 0 } | m.level.min(127)
     })
 }
 /// Whether a solid draws see-through after a depth pass of its own: its item's adjust opacity is
@@ -1317,6 +1317,8 @@ struct Shadow {
     view: Option<wgpu::TextureView>,
     /// This frame's light clip matrix, column-major.
     clip: Option<[f64; 16]>,
+    key: u64,
+    drawn: Option<u64>,
 }
 
 /// One culled list as its cull last wrote it (#484): its instancer, view and batch, and the kept
@@ -2532,6 +2534,8 @@ impl Renderer {
                 mask_maps: [None, None],
                 view: None,
                 clip: None,
+                key: 0,
+                drawn: None,
             },
             camera: ([0.0; 16], [0.0; 3], 0.1),
             forward: [0.0, 0.0, -1.0],
@@ -2964,7 +2968,7 @@ impl Renderer {
                 for v in s.model.iter().flatten() {
                     v.to_bits().hash(&mut h);
                 }
-                s.mask.map(|m| (m.level, m.lower)).hash(&mut h);
+                s.mask.map(|m| (m.level, m.lower, m.pair)).hash(&mut h);
             }
             sun_caster.hash(&mut h);
             // The planes that cut its casters (#424): moving one draws the map again.
@@ -5158,6 +5162,9 @@ impl Renderer {
             .as_ref()
             .filter(|s| s.shadow && !cascaded)
             .and_then(|s| shadow::light_clip(scene, s.toward, 0.0));
+        if let (Some(clip), Some(sun)) = (self.shadow.clip, &scene.sun) {
+            self.shadow.key = self.key_map_key(scene, sun.toward, &clip);
+        }
         let scoring = web_time::Instant::now();
         let policy = scene
             .light_cut
@@ -5183,6 +5190,7 @@ impl Renderer {
         if self.log.warming {
             self.cascaded.keys = [None; 4];
             self.locals.forget();
+            self.shadow.drawn = None;
         }
         let mut dropped = shadowed.dropped;
         dropped.sort();
@@ -6683,24 +6691,6 @@ impl Renderer {
     }
 
     /// The key light's shadow map, made the first time a frame draws it.
-    fn shadow_view(&mut self, device: &Device) -> wgpu::TextureView {
-        self.shadow
-            .view
-            .get_or_insert_with(|| {
-                texture2d(
-                    &device.device,
-                    SHADOW_PASS,
-                    [shadow::SIZE; 2],
-                    shadow::FORMAT,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::COPY_SRC,
-                )
-                .create_view(&Default::default())
-            })
-            .clone()
-    }
-
     /// Every caster's draw: its mesh, its instances and their range, in batch order.
     #[allow(clippy::type_complexity)]
     /// What a shadow map draws: `only`, when set, culls to those casters on the CPU (Light:
@@ -6811,20 +6801,6 @@ impl Renderer {
         draws
     }
 
-    fn shadow_job(&mut self, device: &Device) -> Option<Job> {
-        self.shadow.clip?;
-        let view = self.shadow_view(device);
-        let bind = self.shadow.bind.clone();
-        Some(self.depth_job(
-            SHADOW_PASS.into(),
-            view,
-            bind,
-            None,
-            Some(cull::KEY_MAP),
-            None,
-        ))
-    }
-
     /// The casters drawn depth-only into `view` under the light frame `bind` holds; with `tile`,
     /// into a shadow tile's place and side in an atlas, cleared first by its pipeline (#2034).
     fn depth_job(
@@ -6835,7 +6811,7 @@ impl Renderer {
         only: Option<&BTreeSet<String>>,
         cull_view: Option<usize>,
         tile: Option<([u32; 3], wgpu::RenderPipeline)>,
-    ) -> Job {
+    ) -> (Job, u32) {
         // A cull's list holds no owners, so a caster set picks its elements from the instances;
         // a local map has no cull of its own and draws all it holds.
         let culled = cull_view.filter(|_| only.is_none());
@@ -6846,7 +6822,8 @@ impl Renderer {
         let pipeline = self.shadow.pipeline[local].clone();
         let mask_pipeline = self.shadow.mask[local].clone();
         let profiler = self.profiler.clone();
-        Box::new(move |encoder| {
+        let count = (draws.len() + rows.len()) as u32;
+        let job: Job = Box::new(move |encoder| {
             timed(&profiler, &label, encoder, |encoder, timestamp_writes| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some(&label),
@@ -6900,7 +6877,8 @@ impl Renderer {
                     }
                 }
             });
-        })
+        });
+        (job, count)
     }
 
     /// One depth pass per stale cascade, each into its own layer (#422).
@@ -6919,7 +6897,8 @@ impl Renderer {
                     c.casters.as_ref(),
                     Some(cull::CASCADES + i),
                     None,
-                );
+                )
+                .0;
                 jobs.push((CASCADE_PASS.to_string(), job));
                 let draws = self.colored_draws(c.casters.as_ref());
                 if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
@@ -6937,7 +6916,7 @@ impl Renderer {
                 let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
                 let tile = tile.zip(self.locals.clearing());
                 let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
-                let job = self.depth_job(label, view, frame, Some(&m.casters), None, tile);
+                let job = self.depth_job(label, view, frame, Some(&m.casters), None, tile).0;
                 jobs.push((local::PASS.to_string(), job));
             }
         }
@@ -6959,6 +6938,7 @@ impl Renderer {
             _ => {
                 // A frame no post module reads the key light's map in lets go of it.
                 self.shadow.view = None;
+                self.shadow.drawn = None;
                 None
             }
         };
@@ -7943,6 +7923,7 @@ impl Renderer {
         let code = mask_code(Some(deep_canvas_scene3d::lod::Mask {
             level,
             lower: false,
+            pair: false,
         }));
         let dump = MaskDump {
             key,
@@ -8193,28 +8174,14 @@ impl Renderer {
     pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
         let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
-        let half = read_texture(device, texture, t.size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, t.size)
     }
 
     /// #971: the image the look's local tone map resolved from that one, which the output pass
     /// read in its place, laid out the same; `None` in a frame with no local tone map.
     pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
         let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
-        let half = read_texture(device, texture, size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, size)
     }
 
     /// The frame's linear target as little-endian f32 RGBA and its object-ID target as each
@@ -8257,7 +8224,7 @@ impl Renderer {
     /// #166: view3d's `reflection` target, f32 RGBA, rows top-down: each mirror part's lookup.
     pub fn read_reflection(&self, device: &Device) -> Option<Vec<u8>> {
         let r = self.reflection.as_ref()?;
-        read_texture(device, &r.0, r.2, 16)
+        read_half(device, &r.0, r.2)
     }
 
     /// #268: view3d's `foam` target, f32 a pixel, rows top-down: the water's foam share.
@@ -8270,7 +8237,7 @@ impl Renderer {
     /// normal, (0, 0, 0) where no water is drawn.
     pub fn read_normal(&self, device: &Device) -> Option<Vec<u8>> {
         let n = self.normal.as_ref()?;
-        let raw = read_texture(device, &n.0, n.2, 16)?;
+        let raw = read_half(device, &n.0, n.2)?;
         Some(
             raw.as_chunks::<16>()
                 .0
@@ -8369,6 +8336,17 @@ impl Renderer {
     pub fn depth_grows_nearer(&self) -> bool {
         !self.planted.forward_z
     }
+}
+
+pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    let half = read_texture(device, t, size, 8)?;
+    Some(
+        half.as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
+            .collect(),
+    )
 }
 
 /// The sky's draw: its pipeline and the solids' four bind groups.
