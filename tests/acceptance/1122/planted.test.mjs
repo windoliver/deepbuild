@@ -75,7 +75,7 @@ test('#1122.b0863068 a planted bug in deep-hook\'s macOS args_of makes the merge
     box.env.RUST_TEST_THREADS = '1';
     // The workspace, cut to deep-hook and the one crate it depends on, with the lock cargo keeps for those two.
     const session = worktree(box, {
-      copy: ['crates/deep-hook', 'crates/deep-contracts', 'crates/deep-local-socket', 'adapters/claude-code.facts.json', 'adapters/mcp-servers.facts.json', 'Cargo.lock', 'rust-toolchain.toml'],
+      copy: ['crates/deep-hook', 'crates/deep-contracts', 'crates/deep-local-socket', 'adapters/claude-code.facts.json', 'adapters/mcp-servers.facts.json', 'Cargo.lock', 'rust-toolchain.toml', 'crates/deep-typeset', 'crates/deep-math-layout', 'packages/jobs/typeset/tool/fonts'],
       prepare(cwd) {
         const manifest = readFileSync(join(CHECKOUT, 'Cargo.toml'), 'utf8');
         assert.match(manifest, /^members = \[.*\]$/m, 'the workspace lists its members on one line');
