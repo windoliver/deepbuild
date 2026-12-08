@@ -32,10 +32,16 @@ impl Rapier {
                 None => return Vec::new(),
             },
         };
-        let meet = |c: &Collider, met: Option<RayIntersection>| -> Option<(f32, Vector, Vector)> {
+        let meet = |h: ColliderHandle,
+                    c: &Collider,
+                    met: Option<RayIntersection>|
+         -> Option<(f32, Vector, Vector)> {
             match &cast {
                 Err((ray, max)) => {
                     let i = match met {
+                        _ if !self.exact.is_empty() && self.exact.contains(&h) => {
+                            crate::exact_ray::exact_ray(c.shape(), c.position(), ray, *max)?
+                        }
                         Some(i) => i,
                         None => c
                             .shape()
@@ -96,7 +102,7 @@ impl Rapier {
         let mut hits: Vec<Hit> = candidates
             .into_iter()
             .filter_map(|(h, c, met)| {
-                let (distance, point, normal) = meet(c, met)?;
+                let (distance, point, normal) = meet(h, c, met)?;
                 let f = |v: Vector| [v.x, v.y, v.z].map(f64::from);
                 Some(Hit {
                     shape: self.uses.get(&h)?.clone(),

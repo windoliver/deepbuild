@@ -6,6 +6,7 @@ pub(super) const MODULE_CHECK_KINDS: &[(&str, &str)] = &[
     ("physics.audit", "physics"),
     ("physics.query", "physics"),
     ("nav.reach", "physics"),
+    ("physics.agree", "physics"),
     ("logic.determinism", "logic"),
     ("logic.budget", "logic"),
     ("logic.layout", "logic"),

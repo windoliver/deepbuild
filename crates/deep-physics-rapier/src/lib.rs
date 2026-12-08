@@ -40,9 +40,11 @@ mod character;
 mod cone;
 mod delta;
 mod dim2;
+mod exact_ray;
 mod follow;
 mod forces;
 pub mod fp;
+mod glb;
 mod hits;
 mod inputs;
 mod joints;
@@ -55,6 +57,7 @@ pub mod planted;
 mod resolved;
 pub mod runner;
 pub mod scene;
+pub mod shapes;
 mod soft;
 pub mod source;
 mod vehicle;
@@ -236,6 +239,7 @@ pub struct Rapier {
     world_body: Option<RigidBodyHandle>,
     /// Each collider's shape use.
     uses: std::collections::HashMap<ColliderHandle, ShapeRef>,
+    exact: std::collections::HashSet<ColliderHandle>,
     step: u64,
     /// The planted twin (#2009 Proof): restore skips the version comparison.
     pub restore_any_version: bool,
@@ -952,6 +956,7 @@ impl Backend for Rapier {
         self.world_body = None;
         self.bodies.clear();
         self.uses.clear();
+        self.exact.clear();
         self.breakable.clear();
         self.joints.clear();
         self.motors.clear();
@@ -1108,6 +1113,7 @@ impl Backend for Rapier {
                     c = c.density(0.0);
                 }
                 let ch = self.world.insert_collider(c, Some(h));
+                self.exact.extend(w.sourced.contains(&b.shapes[index].shape).then_some(ch));
                 self.uses.insert(
                     ch,
                     ShapeRef {
@@ -1551,13 +1557,7 @@ impl Backend for Rapier {
         if let Some(l) = &self.lanes {
             return l.ray(from, dir, max);
         }
-        let ray = Ray::new(v3(from), v3(dir));
-        self.world
-            .colliders
-            .iter()
-            .filter_map(|(_, c)| c.shape().cast_ray(c.position(), &ray, max as f32, true))
-            .min_by(f32::total_cmp)
-            .map(f64::from)
+        self.ray_hit(from, dir, max)
     }
 }
 
