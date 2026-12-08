@@ -389,3 +389,19 @@ fn a_nan_segment_does_not_lift_the_dash_limit_from_the_rest_of_the_line() {
         "out_of_range"
     );
 }
+
+#[test]
+fn a_dash_list_whose_sum_overflows_keeps_the_dash_limit() {
+    let mut dash = vec![1e-6; 30_000];
+    dash.extend([1.7e308, 1.7e308]);
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [1.0, 0.0]], &dash, "d")
+            .unwrap_err()
+            .code,
+        "out_of_range"
+    );
+    assert_eq!(
+        dashed(&[[0.0, 0.0], [480.0, 0.0]], &[6.0, 4.0], "d").map(|d| d.matches('M').count()),
+        Ok(48)
+    );
+}
