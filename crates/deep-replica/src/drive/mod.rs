@@ -215,6 +215,7 @@ struct Replica {
     now: u64,
     events: Vec<Value>,
     notifier: Notifier,
+    focused: bool,
     /// Your hub, kept only by the planted replica that answers in it.
     hub: Option<(PathBuf, String)>,
     /// The last target acted on with a locator, which keys and words go to.
@@ -318,6 +319,16 @@ impl Replica {
             }
         };
         let replaces = word("replaces", &["needs-you", ""], "")?;
+        let focused = match &args["focused"] {
+            Value::Null => false,
+            Value::Bool(focused) => *focused,
+            other => {
+                return Err(fail(
+                    "refused",
+                    format!("launch.focused is true or false, not {other}"),
+                ))
+            }
+        };
         let theme = word("theme", &["light", "dark"], "light")?;
         let clock = word("clock", &["virtual", "real"], "virtual")?;
         // #1546: "every" draws every view each frame; "dirty" only the frames GPUI says the window needs.
@@ -802,6 +813,7 @@ impl Replica {
             now,
             events,
             notifier,
+            focused,
             hub,
             focus: None,
             device,

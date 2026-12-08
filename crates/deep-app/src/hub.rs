@@ -67,6 +67,7 @@ pub const NEEDS: &[&str] = &[
     crate::record::CALLS[2],
     crate::record::CALLS[3],
     "notifications.report",
+    "app.focus",
     "views.shown",
     "views.hidden",
     "row.read",
