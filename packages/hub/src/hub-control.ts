@@ -183,7 +183,7 @@ export class HubControl {
 
   private readonly pushes = new Pushes({
     agents: () => this.options.services.agents.read(), watched: () => this.options.services.agents.watched(), push: (sub, json) => this.options.push(sub, json),
-    cells: (session) => this.options.services.canvasSide.canvasCall({ call: 'cells', session, tab: 'terminal' }), played: (listener) => this.options.services.canvasSide.onPlayed(listener),
+    cells: (session) => this.options.services.canvasSide.canvasCall({ call: 'cells', session, tab: 'terminal' }), played: (listener) => this.options.services.canvasSide.onPlayed(listener), feed: (session) => this.options.services.canvasSide.feedOf(session),
   });
 
   unsubscribe(sub: string): void { this.pushes.unsubscribe(sub); }

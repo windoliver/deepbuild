@@ -6,11 +6,14 @@ export interface PushSources {
   watched: () => { read: string[]; run: string[] };
   cells: (session: string) => Promise<Obj>;
   played: (listener: (call: Obj) => void) => void;
+  feed: (session: string) => number;
   push: (sub: string, json: string) => void;
 }
 
 const READS = new Set(['cells', 'cell', 'updates', 'tab', 'revisions', 'find', 'module', 'messages', 'stream_read']);
 const ROWS = ['text', 'runs', 'glyphs'];
+const FEED_TICK_MS = 250;
+const FEED_READS = 240;
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 const listOf = (grid: Obj, key: string): unknown[] => (Array.isArray(grid[key]) ? grid[key] : []);
 
@@ -32,6 +35,7 @@ export function changedCells(before: Obj, after: Obj): Obj | undefined {
 export class Pushes {
   private readonly agents = new Map<string, Obj>();
   private readonly terminals = new Map<string, { session: string; grid: Obj }>();
+  private readonly feedReads = new Map<string, number>();
   private readonly files = new FileWatch(() => this.agentsMoved());
   private listening = false;
   private moving: Promise<void> | undefined;
@@ -55,6 +59,7 @@ export class Pushes {
     this.terminals.delete(sub);
     const grid = await this.o.cells(session);
     this.terminals.set(sub, { session, grid });
+    if (this.o.feed(session) > Number(grid.revision)) this.feedLater();
     return { subscribed: true, cells: grid };
   }
 
@@ -90,12 +95,25 @@ export class Pushes {
   }
 
   private async readTerminals(): Promise<void> {
+    let feeding = false;
     for (const [sub, held] of [...this.terminals]) {
       const grid = await this.o.cells(held.session).catch(() => undefined);
       if (!grid || this.terminals.get(sub) !== held) continue;
       const cells = changedCells(held.grid, grid);
       held.grid = grid;
       if (cells) this.o.push(sub, JSON.stringify({ cells }));
+      const reads = this.feedReads.get(held.session) ?? 0;
+      const fed = Number(grid.revision) >= this.o.feed(held.session) && !cells;
+      if (fed || reads >= FEED_READS) this.feedReads.delete(held.session);
+      else {
+        this.feedReads.set(held.session, reads + 1);
+        feeding = true;
+      }
     }
+    if (feeding) this.feedLater();
+  }
+
+  private feedLater(): void {
+    setTimeout(() => this.terminalsMoved(), FEED_TICK_MS).unref();
   }
 }

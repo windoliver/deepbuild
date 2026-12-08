@@ -328,6 +328,10 @@ impl HubClient {
     }
 
     /// One method call: its result, or the hub's refusal.
+    pub fn last_id(&self) -> String {
+        format!("app#{}", self.ids)
+    }
+
     pub fn call(&mut self, method: &str, params: Value) -> Result<Value, HubError> {
         self.ids += 1;
         let id = format!("app#{}", self.ids);

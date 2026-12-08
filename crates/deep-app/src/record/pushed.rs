@@ -7,7 +7,7 @@ use crate::hub::HubClient;
 
 #[derive(Default)]
 struct Pushed {
-    subscriptions: Vec<(&'static str, Value)>,
+    subscriptions: Vec<(&'static str, Value, Option<String>)>,
     models: HashMap<String, Value>,
     at: u64,
     moved: bool,
@@ -51,10 +51,12 @@ fn patch(model: &mut Value, frame: &Value) {
 pub(super) fn arrived(line: &Value) {
     PUSHED.with(|pushed| {
         let mut pushed = pushed.borrow_mut();
+        let id = line.get("id").and_then(Value::as_str);
         let keys: Vec<(String, &'static str)> = pushed
             .subscriptions
             .iter()
-            .filter_map(|(method, params)| key_of(method, params))
+            .filter(|(_, _, held)| held.is_some() && held.as_deref() == id)
+            .filter_map(|(method, params, _)| key_of(method, params))
             .filter(|(_, frame)| line.get(*frame).is_some())
             .collect();
         for (key, frame) in keys {
@@ -73,12 +75,39 @@ fn seed_from(method: &str, params: &Value, reply: &Value) {
     }
 }
 
+fn held(method: &'static str, params: &Value, id: Option<String>) {
+    PUSHED.with(|pushed| {
+        let mut pushed = pushed.borrow_mut();
+        pushed.subscriptions.retain(|(held, _, _)| *held != method);
+        pushed.subscriptions.push((method, params.clone(), id));
+    });
+}
+
 pub(super) fn subscribe_again(client: &mut HubClient) {
-    for (method, params) in PUSHED.with(|pushed| pushed.borrow().subscriptions.clone()) {
-        if let Ok(reply) = client.call(method, params.clone()) {
+    let subscriptions = PUSHED.with(|pushed| pushed.borrow().subscriptions.clone());
+    for (method, params, _) in subscriptions {
+        let reply = client.call(method, params.clone()).ok();
+        held(method, &params, reply.as_ref().map(|_| client.last_id()));
+        if let Some(reply) = reply {
             seed_from(method, &params, &reply);
+            PUSHED.with(|pushed| {
+                let mut pushed = pushed.borrow_mut();
+                pushed.at += 1;
+                pushed.moved = true;
+            });
         }
     }
+}
+
+fn call_with_id(method: &str, params: Value) -> Option<(Value, String)> {
+    super::READER.with(|cell| match cell.borrow_mut().as_mut() {
+        Some(super::Source::Hub(reader)) => {
+            let client = reader.client.as_mut()?;
+            let reply = client.call(method, params).ok()?;
+            Some((reply, client.last_id()))
+        }
+        _ => None,
+    })
 }
 
 pub(super) fn take_moved() -> bool {
@@ -86,14 +115,16 @@ pub(super) fn take_moved() -> bool {
 }
 
 pub fn subscribe(method: &'static str, params: Value) {
-    let new = PUSHED.with(|pushed| {
-        let subscriptions = &mut pushed.borrow_mut().subscriptions;
-        let new = !subscriptions.contains(&(method, params.clone()));
-        subscriptions.retain(|(held, _)| *held != method);
-        subscriptions.push((method, params.clone()));
-        new
+    let live = PUSHED.with(|pushed| {
+        (pushed.borrow().subscriptions.iter())
+            .any(|(held, given, id)| *held == method && *given == params && id.is_some())
     });
-    if let Some(reply) = new.then(|| super::call(method, params.clone())).flatten() {
+    if live {
+        return;
+    }
+    let reply = call_with_id(method, params.clone());
+    held(method, &params, reply.as_ref().map(|(_, id)| id.clone()));
+    if let Some((reply, _)) = reply {
         seed_from(method, &params, &reply);
     }
 }

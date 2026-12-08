@@ -1133,12 +1133,12 @@ impl Shipped {
         let Some(tab) = self.terminal.as_mut() else {
             return;
         };
-        let call = json!({"call": {"call": "cells", "session": tab.session, "tab": "terminal"}});
-        let reply = crate::record::call("canvas.user", call);
         crate::record::subscribe(
             "terminal.subscribe",
             json!({ "session": tab.session, "tab": "terminal" }),
         );
+        let call = json!({"call": {"call": "cells", "session": tab.session, "tab": "terminal"}});
+        let reply = crate::record::call("canvas.user", call);
         crate::record::seed(crate::record::terminal_key(&tab.session), reply.as_ref());
         let screen = reply.as_ref().and_then(cells::Screen::from_reply);
         let revision = |screen: &Option<cells::Screen>| screen.as_ref().map(|s| s.revision);

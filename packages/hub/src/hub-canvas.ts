@@ -192,6 +192,10 @@ export class HubCanvas {
     else this.unshown.add(doc);
   }
 
+  feedOf(session: string): number {
+    return this.canvasCore?.feeds.get(session) ?? 0;
+  }
+
   onPlayed(listener: (call: Obj) => void): void {
     this.canvas().played.add(listener);
   }

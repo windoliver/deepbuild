@@ -13,12 +13,12 @@ const grid = (text: string[], revision: number): Obj => ({
   runs: text.map((row) => (row ? [[0, row.length, '#ffffff', '#000000']] : [])), glyphs: text.map((row) => [...row].map((g, col) => ({ col, g }))),
 });
 
-function stand(cells: () => Obj, agents: () => Obj = () => ({})) {
+function stand(cells: () => Obj, agents: () => Obj = () => ({}), feed = 0) {
   const pushed: { sub: string; frame: Obj }[] = [];
   const played: ((call: Obj) => void)[] = [];
   const pushes = new Pushes({
     agents, watched: () => ({ read: [], run: [] }), cells: async () => cells(),
-    played: (listener) => played.push(listener), push: (sub, json) => pushed.push({ sub, frame: JSON.parse(json) as Obj }),
+    played: (listener) => played.push(listener), feed: () => feed, push: (sub, json) => pushed.push({ sub, frame: JSON.parse(json) as Obj }),
   });
   return { pushes, pushed, play: (call: Obj) => { for (const listener of played) listener(call); } };
 }
@@ -45,6 +45,18 @@ it('a terminal subscription pushes only the rows a played call changed, and noth
   hub.play({ call: 'terminal_open', terminal: 't1' });
   await sleep(10);
   expect(hub.pushed, 'an ended subscription is pushed nothing').toHaveLength(1);
+});
+
+it('a session whose feed is not all played is read again by the hub until it is, and each read that moved is pushed', async () => {
+  const lines = ['$ make', 'built a', 'built b'];
+  let reads = 0;
+  const hub = stand(() => { reads += 1; return grid(lines.slice(0, Math.min(reads, 3)).concat(Array(3).fill('')).slice(0, 3), Math.min(reads, 3)); }, () => ({}), 3);
+  await hub.pushes.subscribeTerminal('app:3', 's3');
+  await sleep(1500);
+  expect(hub.pushed.map((p) => (p.frame.cells as Obj).revision), 'the chunks dated after the subscribe reach the app with no call from it').toEqual([2, 3]);
+  const settled = reads;
+  await sleep(600);
+  expect(reads, 'a fed terminal is read no more').toBe(settled);
 });
 
 it('an agents subscription pushes only the keys of the model that changed', () => {
