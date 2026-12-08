@@ -525,8 +525,8 @@
     {
       "id": "tests/acceptance/4379/ac4-rigid-checkpoint.test.ts › #4379.c0ff1c74 a rigid world's checkpoint is 5x smaller and 5x faster than full-world bincode 1 + base64/JSON › #4379.c0ff1c74 a 200-box pile's checkpoint is at least 5x smaller and its roundtrip at least 5x faster than the merge base's, restoring the same state",
       "note": "",
-      "reason": "retired by #4379: the owner amended its fourth criterion on 2026-12-08 from a 5x faster roundtrip to one at most 2x the merge base's, and tests/acceptance/4379-redraft-ac4/checkpoint.test.ts is its test; the faster codec is #5129. It still runs and reads as LISTED.",
-      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Keep size, file speed (Recommended)\")",
+      "reason": "retired by #4379: the owner amended its fourth criterion twice on 2026-12-08, from a 5x faster roundtrip to one at most 2x the merge base's, then to at least 3.5x smaller on a moving pile with a roundtrip at most 4x the merge base's, and tests/acceptance/4379-redraft-ac4/checkpoint.test.ts is its test; 5x and the faster codec are #5129. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answers on the session's question cards on 2026-12-08 (\"Keep size, file speed (Recommended)\", then \"Amend to measured (Recommended)\")",
       "redraft": "tests/acceptance/4379-redraft-ac4/checkpoint.test.ts"
     }
   ]
