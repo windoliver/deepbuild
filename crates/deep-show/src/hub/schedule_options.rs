@@ -31,7 +31,7 @@ pub(super) fn schedule_options(scenario: &Scenario, startup: &Startup) -> Option
         planted,
         timing: None,
         pool: Some(Arc::new(Workers::at(Priority::Frame))),
-        threads: scenario.threads,
+        threads: scenario.threads.or_else(deep_threads::cap),
         hash: scenario.hash,
     }
 }
