@@ -227,3 +227,11 @@ path = "../../tests/acceptance/4429/static_orbit.rs"
 [[test]]
 name = "acceptance_4429_redraft_ac2_orbit"
 path = "../../tests/acceptance/4429-redraft-ac2-orbit/orbit.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc"
+path = "../../tests/acceptance/1562/prepare_alloc.rs"
+
+[[test]]
+name = "acceptance_1562_prepare_alloc_twin"
+path = "../../tests/acceptance/1562/prepare_alloc_twin.rs"

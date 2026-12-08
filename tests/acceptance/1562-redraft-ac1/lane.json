@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary and GPU: seek-play.test.ts builds deep-gpu with cargo and draws 3D frames on the machine's GPU in about 48 deep-gpu processes", "timed": [], "slow": ["seek-play.test.ts"] }
