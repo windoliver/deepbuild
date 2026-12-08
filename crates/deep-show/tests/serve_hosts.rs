@@ -4,12 +4,12 @@ use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
 struct Served {
-    serve: Child,
+    serve: Option<Child>,
     to_serve: Option<ChildStdin>,
     replies: Receiver<String>,
 }
@@ -31,7 +31,7 @@ impl Served {
             }
         });
         let mut served = Served {
-            serve,
+            serve: Some(serve),
             to_serve,
             replies,
         };
@@ -65,23 +65,29 @@ impl Served {
 
     fn close_and_wait(mut self) {
         self.to_serve.take();
-        let until = Instant::now() + Duration::from_secs(20);
-        while Instant::now() < until {
-            if let Ok(Some(_)) = self.serve.try_wait() {
-                return;
-            }
-            thread::sleep(Duration::from_millis(50));
+        let mut serve = self.serve.take().expect("serve");
+        let pid = serve.id() as libc::pid_t;
+        let (exited, exit) = mpsc::channel();
+        thread::spawn(move || {
+            let _ = exited.send(serve.wait());
+        });
+        if exit.recv_timeout(Duration::from_secs(20)).is_err() {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+            panic!("serve did not exit within 20 s of its input closing");
         }
-        let _ = self.serve.kill();
-        let _ = self.serve.wait();
-        panic!("serve did not exit within 20 s of its input closing");
+    }
+
+    fn host_gone(&mut self) -> Option<Value> {
+        self.call(json!({"call": "cells", "terminal": "T1"}), 2)
     }
 }
 
 impl Drop for Served {
     fn drop(&mut self) {
-        let _ = self.serve.kill();
-        let _ = self.serve.wait();
+        if let Some(serve) = self.serve.as_mut() {
+            let _ = serve.kill();
+            let _ = serve.wait();
+        }
     }
 }
 
@@ -92,14 +98,7 @@ fn pid_of(reply: &Value, part: &str) -> libc::pid_t {
 }
 
 fn still_running(pid: libc::pid_t) -> bool {
-    let until = Instant::now() + Duration::from_secs(2);
-    while Instant::now() < until {
-        if unsafe { libc::kill(pid, 0) } != 0 {
-            return false;
-        }
-        thread::sleep(Duration::from_millis(50));
-    }
-    true
+    unsafe { libc::kill(pid, 0) == 0 }
 }
 
 #[test]
@@ -108,14 +107,10 @@ fn a_query_to_a_terminal_whose_host_was_killed_answers_host_gone_at_once() {
     let opened = served.open("sleep 120");
     assert_eq!(opened["opened"], true, "{opened}");
     unsafe { libc::kill(pid_of(&opened, "host"), libc::SIGKILL) };
-    thread::sleep(Duration::from_millis(200));
-    let asked = Instant::now();
-    let reply = served.call(json!({"call": "cells", "terminal": "T1"}), 2);
     assert_eq!(
-        reply,
+        served.host_gone(),
         Some(json!({"code": "host_gone"})),
-        "no host_gone within 2 s ({:?})",
-        asked.elapsed()
+        "no host_gone within 2 s"
     );
     served.close_and_wait();
     assert!(
@@ -154,7 +149,7 @@ fn a_terminal_whose_host_was_killed_opens_again_and_its_first_program_ends() {
     let first = served.open("trap '' HUP; sleep 120");
     assert_eq!(first["opened"], true, "{first}");
     unsafe { libc::kill(pid_of(&first, "host"), libc::SIGKILL) };
-    thread::sleep(Duration::from_millis(200));
+    assert_eq!(served.host_gone(), Some(json!({"code": "host_gone"})));
     let again = served.open("sleep 120");
     assert_eq!(
         again["opened"], true,
