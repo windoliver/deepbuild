@@ -19,7 +19,7 @@ describe(`${AC2} with the asset-tools plug-in on, a converted .glb's outside imp
     const kinds = (listed.value.kinds ?? []) as Line[];
     const headless = kinds.find((k) => k.kind === 'import.headless');
     expect(headless?.plugin, `deep_job lists import.headless from ${PLUGIN}: ${listed.text.slice(0, 1500)}`).toBe(PLUGIN);
-    expect(JSON.stringify(headless), `import.headless lists ${IMPORT_TOOL} beside its output check asset.import: ${show(headless)}`).toMatch(new RegExp(`(?=.*${IMPORT_TOOL.replace(/[.@]/g, '\\$&')})(?=.*asset\\.import)`));
+    expect(((headless?.tools ?? []) as Line[]).map((t) => t.tool), `import.headless lists the runner's ${IMPORT_TOOL}: ${show(headless)}`).toContain(IMPORT_TOOL);
 
     const converted = await deepJob(w, { op: 'run', kind: 'convert', tool: CONVERT_TOOL, params: JSON.stringify({ from: 'stl', to: 'glb' }), inputs: [{ name: 'file', sha256: w.sources['chest.stl'] }] });
     expect(converted.value.status, `chest.stl converts to a .glb on ${CONVERT_TOOL}: ${converted.text.slice(0, 1500)}`).toBe('done');

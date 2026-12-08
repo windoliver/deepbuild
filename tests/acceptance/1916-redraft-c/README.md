@@ -1,6 +1,6 @@
 # Blind redraft C of #1916 AC2: asset.import BLOCKED with its plug-in off, parsed with it on, against a planted canvas build
 
-Written blind by a job that saw only issue #1916, its design sections and the base commit `6a7effecc9`. The first draft (`tests/acceptance/1916/`) and redrafts A and B were not read. Those drafts planted a convert tool whose params schema took every format and that answered OBJ alone; since #1985, `convert` holds a qualification fixture per format with the `rows` its receipt must list, a tool runs at `deep install` on each fixture its own params schema takes, so their install was refused. This redraft plants a convert tool that declares the one format it reads (STL) and answers that format's fixture truthfully. The implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to another blind redraft (design: Dogfooding).
+Written blind by a job that saw only issue #1916, its design sections and the base commit `6a7effecc9`, then run at `33ab8f9383`, which fixes one line of the qualification `rows` matcher (at `6a7effecc9` it compared canonical bytes by identity, so no tool could list a fixture's rows). The first draft (`tests/acceptance/1916/`) and redrafts A and B were not read. Those drafts planted a convert tool whose params schema took every format and that answered OBJ alone; since #1985, `convert` holds a qualification fixture per format with the `rows` its receipt must list, a tool runs at `deep install` on each fixture its own params schema takes, so their install was refused. This redraft plants a convert tool that declares the one format it reads (STL) and answers that format's fixture truthfully. The implementing agent doesn't edit these files (AGENTS.md, Proof); a dispute goes to another blind redraft (design: Dogfooding).
 
 ## What was read
 
@@ -19,6 +19,7 @@ Written blind by a job that saw only issue #1916, its design sections and the ba
 | File | Holds |
 |---|---|
 | `helpers.ts` | the `deep-show` build (through `scripts/lease`, into `$CARGO_TARGET_DIR` or the checkout's `target`) and its `run`; the hub world (temp HOME, your file seeded in the evidence store with a license, `deep hub run`, `deep mcp`, `deep install` of asset-tools and of the stand-in runner's plug-in), `deep_job`, every process stopped by its PID |
+| `BASE-RUN.txt`, `TWINS-RUN.txt` | both tests passing at `33ab8f9383`; the check-input test failing on the planted build, naming `asset.import` |
 | `runner.mjs` | the stand-in private runner on 127.0.0.1: `stl-in@1.0.0` (ASCII STL to .glb, mm to m, +Z up to +Y up, one node named by the solid, a receipt with one `kept` `object` row), `glb-import@1.0.0` (reads the .glb's own meshes, triangles, materials, skins and animations into the report) and `glb-import-drops-one@1.0.0` (the same, one triangle short) |
 
 ## Run them
