@@ -183,6 +183,7 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
             ignores_listing: plant == Some(Plant::WalkerIgnoresListing),
             presses_once: plant == Some(Plant::WalkerPressesOnce),
             jitter_by_step: plant == Some(Plant::WalkerJitterByStep),
+            boards_closed: plant == Some(Plant::WalkerBoardsClosedRide),
         },
         walker_in_piece: plant == Some(Plant::WalkerInPiece),
         roamer_writes_position: plant == Some(Plant::RoamerWritesPosition),

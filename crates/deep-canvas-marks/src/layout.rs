@@ -241,7 +241,11 @@ impl<'a, 'b> Doc<'a, 'b> {
             let item = self.items.get(id);
             let field = |k: &str| item.and_then(|i| i.get(k)).and_then(Value::as_str);
             let params = self.params(id);
-            (field("order"), params.get("position").and_then(Value::as_str)).hash(&mut h);
+            (
+                field("order"),
+                params.get("position").and_then(Value::as_str),
+            )
+                .hash(&mut h);
         }
         h.finish()
     }
@@ -666,7 +670,6 @@ impl<'d> Tree<'_, '_, 'd, '_, '_> {
         Ok(())
     }
 
-
     /// A grid's flow: each flow child's cell in order, by row or by column, reversed on an axis,
     /// with its row's and its column's alignment.
     fn place(
@@ -738,9 +741,8 @@ fn in_cell(
     align_rows: &[Option<AlignItems>],
     align_cols: &[Option<AlignItems>],
 ) {
-    let line_of = |i: usize| -> GridPlacement<String> {
-        line(i16::try_from(i + 1).unwrap_or(i16::MAX))
-    };
+    let line_of =
+        |i: usize| -> GridPlacement<String> { line(i16::try_from(i + 1).unwrap_or(i16::MAX)) };
     style.grid_row = Line {
         start: line_of(row),
         end: span(1),
@@ -965,7 +967,14 @@ impl Kept {
             let node = tree.node(id, None)?;
             compute(tree.taffy, node, id)?;
             let at = root_origin(items, id)?;
-            read(tree.taffy, tree.kept, id, (at, [0.; 2]), None, &mut self.boxes);
+            read(
+                tree.taffy,
+                tree.kept,
+                id,
+                (at, [0.; 2]),
+                None,
+                &mut self.boxes,
+            );
             self.roots.insert(u64::from(node), id.clone());
         }
         self.whole = true;

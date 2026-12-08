@@ -24,6 +24,8 @@ const MOST_APART: f64 = 0.02;
 const GAME_CONTROLLER: &str = "game_controller";
 const ACCELERATED: &str = "accelerated";
 
+type Locked = ([f64; 2], [f64; 2], Vec<[f64; 2]>);
+
 fn summed(record: &Value, speed: &str) -> Option<f64> {
     let p = record
         .pointer(&format!("/sweeps/{speed}/game_controller"))?
@@ -219,23 +221,25 @@ mod macos {
         user: *mut c_void,
     ) -> *mut c_void {
         if kind == MOUSE_MOVED && !user.is_null() {
-            let read = unsafe { &mut *(user as *mut Vec<[f64; 2]>) };
+            let read = unsafe { &mut (*(user as *mut Moves)).0 };
             let field = |f| unsafe { CGEventGetIntegerValueField(event, f) } as f64;
             read.push([field(DELTA_X), field(DELTA_Y)]);
         }
         event
     }
 
+    struct Moves(Vec<[f64; 2]>);
+
     struct Tap {
         port: *mut c_void,
         source: *mut c_void,
-        read: Box<Vec<[f64; 2]>>,
+        read: Box<Moves>,
     }
 
     impl Tap {
         fn listen() -> Option<Tap> {
-            let mut read = Box::new(Vec::new());
-            let user = &mut *read as *mut Vec<[f64; 2]> as *mut c_void;
+            let mut read = Box::new(Moves(Vec::new()));
+            let user = &mut *read as *mut Moves as *mut c_void;
             unsafe {
                 let mask = 1u64 << MOUSE_MOVED;
                 let port =
@@ -260,7 +264,7 @@ mod macos {
                 CFRelease(self.source);
                 CFRelease(self.port);
             }
-            std::mem::take(&mut *self.read)
+            std::mem::take(&mut self.read.0)
         }
     }
 
@@ -291,7 +295,7 @@ mod macos {
     pub(super) fn lock(
         motions: &[(i64, [f64; 2])],
         attached: bool,
-    ) -> Result<([f64; 2], [f64; 2], Vec<[f64; 2]>), &'static str> {
+    ) -> Result<super::Locked, &'static str> {
         unsafe {
             let session = CGSessionCopyCurrentDictionary();
             if session.is_null() {
@@ -331,10 +335,7 @@ mod macos {
 
 #[cfg(not(target_os = "macos"))]
 mod macos {
-    pub(super) fn lock(
-        _: &[(i64, [f64; 2])],
-        _: bool,
-    ) -> Result<([f64; 2], [f64; 2], Vec<[f64; 2]>), &'static str> {
+    pub(super) fn lock(_: &[(i64, [f64; 2])], _: bool) -> Result<super::Locked, &'static str> {
         Err("no_window_server")
     }
 }
