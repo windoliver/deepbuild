@@ -456,6 +456,9 @@ impl DocOps {
             let alone = !o.structural && !o.stepped && o.iterates.is_empty();
             let full = a.checked.op.size == Size::Full;
             if loads && alone && full && !o.members.iter().any(|(m, _)| named.contains(m)) {
+                // wide-target: an unfused pass's output rounds nothing a fused chain doesn't (#432): a half float rounds
+                // each pass by up to 4.88e-4 of its value, so two passes take 9.77e-4 of it, all but the one
+                // 10-bit code (1 / 1023) #432's fusion test allows between fused and unfused on pre_tone
                 self.ops[k].format = wgpu::TextureFormat::Rgba32Float;
             }
         }

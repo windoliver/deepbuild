@@ -243,6 +243,11 @@ pub(crate) fn play(
     );
     // Level of detail and the light cut, chosen from each frame's view (#425).
     let mut selection = crate::lod::Selection::new(app.planted);
+    selection.collections = crate::collection_lod::Collections::of(
+        &args.doc,
+        &args.assets,
+        app.planted == Some(Planted::CollectionProxyIgnoresMemberEdit),
+    )?;
     // #1381: the compute passes drawing began before this frame, and every horizon table a frame
     // has drawn, held so a table baked anew is never one seen before.
     let mut passes_before = deep_gpu::counted::compute_passes();
@@ -1682,7 +1687,10 @@ pub(crate) fn play(
                 });
             }
             if args.lod {
-                row.put("lod", crate::lod::rows(&choices));
+                row.put(
+                    "lod",
+                    crate::lod::rows(&choices, &selection.collection_rows),
+                );
             }
             passes_before = deep_gpu::counted::compute_passes();
             view3d_reply::ground_reports(

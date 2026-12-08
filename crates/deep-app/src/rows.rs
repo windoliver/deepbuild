@@ -857,6 +857,8 @@ pub(crate) fn needs_you_heading(
     .group("needs-you-heading")
     .child(
         div()
+            .min_w_0()
+            .ml(sizes().space(2))
             .flex()
             .items_center()
             .gap(sizes().space(1))
@@ -871,9 +873,10 @@ pub(crate) fn needs_you_heading(
                     .aria_label(name)
                     .aria_value(empty.value())
                     .min_h(sizes().space(4))
+                    .min_w_0()
                     .flex()
                     .items_center()
-                    .children(drawn),
+                    .children(drawn.map(|drawn| div().min_w_0().truncate().child(drawn))),
             )
             .children((!popped).then(|| {
                 // An icon of the set at a row's size (#1592), drawn on hover and named in the tree at rest.
@@ -931,6 +934,15 @@ pub(crate) fn empty_line(
         .child(div().flex_1().min_w_0().truncate().child(words))
 }
 
+pub(crate) fn hub_down_line(
+    now: u64,
+    chrome: &chrome::Chrome,
+) -> Option<ObservedElement<Stateful<Div>>> {
+    let empty = empty_now();
+    (matches!(empty, crate::empties::Empty::Unreachable { .. }) && !title_carries_count())
+        .then(|| empty_line("page-hub-down", "", empty, now, chrome))
+}
+
 /// The empty a place is in now (#1461): the hub said down, the record not read yet, or read.
 pub(crate) fn empty_now() -> crate::empties::Empty {
     let reach = crate::notify::reach();
@@ -938,6 +950,11 @@ pub(crate) fn empty_now() -> crate::empties::Empty {
     // #1461's planted app draws not read yet as couldn't read.
     if empty == crate::empties::Empty::Reading && crate::plain::planted("empties-alike") {
         return crate::empties::Empty::Unreachable { since: None };
+    }
+    if matches!(empty, crate::empties::Empty::Unreachable { .. })
+        && crate::plain::planted("stage-calm-while-hub-down")
+    {
+        return crate::empties::Empty::Nothing;
     }
     empty
 }
@@ -955,17 +972,18 @@ pub(crate) fn page_title(
         .w_full()
         .flex_none()
         // #1808's planted narrow window shows no count on its page.
-        .when(
-            narrow() && !crate::plain::planted("narrow-no-count"),
-            |row| {
-                row.flex()
-                    .items_center()
-                    .gap(s.space(2))
-                    .child(count_back(chrome))
-                    .children(crate::said::new_beside())
-            },
-        )
+        .when(title_carries_count(), |row| {
+            row.flex()
+                .items_center()
+                .gap(s.space(2))
+                .child(count_back(chrome))
+                .children(crate::said::new_beside())
+        })
         .child(div().flex_1().min_w_0().child(inner))
+}
+
+fn title_carries_count() -> bool {
+    narrow() && !crate::plain::planted("narrow-no-count")
 }
 
 /// Needs you's count on a narrow window's page (#1808): its number, or what the count says while there's none to give,

@@ -91,6 +91,13 @@ pub enum Plant {
     JumperInPiece,
     JumperJitterByStep,
     PanelKeyTwice,
+    WalkerWorldStick,
+    WalkerNeverReplans,
+    WalkerInPiece,
+    WalkerIgnoresListing,
+    WalkerPressesOnce,
+    WalkerJitterByStep,
+    RoamerWritesPosition,
 }
 
 impl Plant {
@@ -139,6 +146,13 @@ impl Plant {
             "jumper-in-piece" => Some(Plant::JumperInPiece),
             "jumper-jitter-by-step" => Some(Plant::JumperJitterByStep),
             "panel-key-twice" => Some(Plant::PanelKeyTwice),
+            "walker-world-stick" => Some(Plant::WalkerWorldStick),
+            "walker-never-replans" => Some(Plant::WalkerNeverReplans),
+            "walker-in-piece" => Some(Plant::WalkerInPiece),
+            "walker-ignores-listing" => Some(Plant::WalkerIgnoresListing),
+            "walker-presses-once" => Some(Plant::WalkerPressesOnce),
+            "walker-jitter-by-step" => Some(Plant::WalkerJitterByStep),
+            "roamer-writes-position" => Some(Plant::RoamerWritesPosition),
             _ => None,
         }
     }

@@ -16,7 +16,7 @@
   "crates/deep-scene3d-render/src/diag.wgsl": 22,
   "crates/deep-scene3d-render/src/dof.rs": 21,
   "crates/deep-scene3d-render/src/dof.wgsl": 48,
-  "crates/deep-scene3d-render/src/env.rs": 52,
+  "crates/deep-scene3d-render/src/env.rs": 51,
   "crates/deep-scene3d-render/src/env.wgsl": 13,
   "crates/deep-scene3d-render/src/exposure.rs": 18,
   "crates/deep-scene3d-render/src/exposure.wgsl": 9,
