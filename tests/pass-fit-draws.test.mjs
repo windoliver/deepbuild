@@ -1,59 +1,47 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sceneDoc } from '../benchmarks/effects-scene.mjs';
-import { fitDraws, frameShares, withDraws } from '../benchmarks/pass-fit.mjs';
+import { fitDraws, frameShares } from '../benchmarks/pass-fit.mjs';
 
 const VERTEX_NS = 5;
 const GRIDS = [72, 512, 2048, 4608];
 const linear = (items) => 2000 * items;
-const falling = (items) => 30_000 * Math.sqrt(items);
 const BASE_NS = 50_000;
-const draws = (itemNs, vertexNs = VERTEX_NS, fixed = BASE_NS) => {
+const draws = (itemNs, vertexNs = VERTEX_NS) => {
   const ns = (items, vertices) => BASE_NS + itemNs(items) + vertexNs * items * vertices;
   const at = (items, vertices) => ({ items, vertices, ns: ns(items, vertices) });
-  return { ns, readings: { grids: GRIDS.map((n) => at(n, 24)), coarse: at(8, 45), fine: at(8, 33153), fixed } };
+  return { ns, readings: { grids: GRIDS.map((n) => at(n, 24)), coarse: at(8, 45), fine: at(8, 33153) } };
 };
-const priced = (fit, { fixed }, items) => fixed + fit.ns_floor + items * (fit.ns_per_item + fit.ns_per_vertex * 24);
+const pricedFrom = (fit, from, items) => from.ns + (items - from.items) * (fit.ns_per_item + fit.ns_per_vertex * 24);
 
 test('a pass\'s per-item and per-vertex terms are fitted apart, so more items are not charged as more vertices', () => {
   const { ns, readings } = draws(linear);
   const fit = fitDraws(readings);
   assert.ok(Math.abs(fit.ns_per_item / 2000 - 1) < 0.01, `ns_per_item ${fit.ns_per_item}, planted 2000`);
   assert.ok(Math.abs(fit.ns_per_vertex / VERTEX_NS - 1) < 0.01, `ns_per_vertex ${fit.ns_per_vertex}, planted ${VERTEX_NS}`);
-  assert.equal(fit.ns_floor, 0);
   const separateItems = fit.ns_per_item * 4000 + fit.ns_per_vertex * 4000 * 24;
   assert.ok(Math.abs(separateItems / (ns(4000, 24) - ns(0, 24)) - 1) < 0.01, `4,000 boxes priced at ${separateItems} ns`);
 });
 
-test('when an item costs less as their count rises, no count outside the last step is priced under its frame time, none inside it by more than 2%, and 4,000 items are not priced past it by more than a small share', () => {
-  const { ns, readings } = draws(falling);
+test('when an item costs less as their count rises, no count past the 2,048-box reading is priced under its frame time but within the last step, none there by more than 2%, and 4,608 not past it by more than 5%', () => {
+  const { ns, readings } = draws((items) => 30_000 * Math.sqrt(items));
   const fit = fitDraws(readings);
-  const share = (items) => (2048 < items && items < 4608 ? 0.98 : 0.999);
-  for (let items = 1; items <= 6000; items += 7) assert.ok(priced(fit, readings, items) >= ns(items, 24) * share(items), `${items} boxes priced ${priced(fit, readings, items)} under ${ns(items, 24)}`);
-  assert.ok(priced(fit, readings, 4000) <= ns(4000, 24) * 1.05, `4,000 boxes priced ${priced(fit, readings, 4000)} against ${ns(4000, 24)}`);
-});
-
-test('every grid is priced at or over its frame time from the written terms, when the fitted fixed cost reads under the measured base and the terms do not round evenly', () => {
-  const { readings } = draws((items) => 2000.04 * items, 4.994, BASE_NS - 100_000 / 3);
-  const fit = fitDraws(readings);
-  for (const grid of readings.grids) assert.ok(priced(fit, readings, grid.items) >= grid.ns, `${grid.items} boxes priced ${priced(fit, readings, grid.items)} under ${grid.ns}`);
-});
-
-test('the geometry floor is priced against every pass\'s written fixed and pixel terms at the draw size, past a traffic step', () => {
-  const size = [3024, 1964];
-  const pixels = (mb) => mb * 1e3;
-  const geometry = { ns_per_pass: 20_000, rw_bytes_per_px: 20, us_per_mb: 0.5, step_mb: 100, us_per_mb_above: 2 };
-  const output = { ns_per_pass: 10_000, rw_bytes_per_px: 12, us_per_mb: 1, step_mb: 0, us_per_mb_above: 1 };
-  const fixed = 30_000 + pixels((3024 * 1964 * 20) / 1e6) * 2 + pixels((3024 * 1964 * 12) / 1e6) * 1;
-  const { readings } = draws((items) => 2000 * items, VERTEX_NS, 0);
-  const { fixed: _, ...rest } = readings;
-  const shifted = { ...rest, grids: rest.grids.map((g) => ({ ...g, ns: g.ns - BASE_NS + fixed + 7_000 })) };
-  const fit = withDraws({ 'scene3d.geometry': geometry, 'scene3d.output': output }, ['scene3d.geometry', 'scene3d.output'], shifted, size);
-  const floor = fit.ns_per_pass - geometry.ns_per_pass;
-  for (const grid of shifted.grids) {
-    const price = priced({ ...fit, ns_floor: floor }, { fixed }, grid.items);
-    assert.ok(price >= grid.ns && price <= grid.ns * 1.001, `${grid.items} boxes priced ${price} against ${grid.ns}`);
+  const from = readings.grids.at(-2);
+  for (let items = 2048; items <= 9000; items += 7) {
+    const share = items < 4608 ? 0.98 : 0.999;
+    assert.ok(pricedFrom(fit, from, items) >= ns(items, 24) * share, `${items} boxes priced ${pricedFrom(fit, from, items)} under ${ns(items, 24)}`);
   }
+  assert.ok(pricedFrom(fit, from, 4608) <= ns(4608, 24) * 1.05, `4,608 boxes priced ${pricedFrom(fit, from, 4608)} against ${ns(4608, 24)}`);
+});
+
+test('when the vertex term charges a box more than its step, the item term is zero and the step is still covered from the 2,048-box reading, with terms that do not round evenly', () => {
+  const { readings } = draws((items) => 300.04 * items, 24.613);
+  const fit = fitDraws({ ...readings, grids: readings.grids.map((g) => ({ ...g, ns: g.ns - 20 * g.items * 24 })) });
+  assert.equal(fit.ns_per_item, 0);
+  const { readings: odd } = draws((items) => 2000.04 * items);
+  const oddFit = fitDraws(odd);
+  const [from, last] = odd.grids.slice(-2);
+  assert.ok(pricedFrom(oddFit, from, last.items) >= last.ns, `${last.items} boxes priced ${pricedFrom(oddFit, from, last.items)} under ${last.ns}`);
 });
 
 test('a draw reading without a frame time refuses the fit instead of dropping its terms', () => {

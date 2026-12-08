@@ -16,7 +16,7 @@ import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
 import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, sceneDoc, unlayered } from './effects-scene.mjs';
-import { costsFit, drawReading as at, fitPass, frameShares, withDraws } from './pass-fit.mjs';
+import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
 import { DRAWS_SIZE, PASS_SIZES, passTerms } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
@@ -193,7 +193,7 @@ workloads['map-deepest-level'] = () => {
 // The cost model's micro-benchmark (issue #379): every operator the shipped build seals, timed by an optimized
 // `deep-show`'s `costs` call over generated boards (issue #855: the release build, whose profile and toolchain the
 // file records, since the cost model reads no file a debug build measured), and scene3d's two passes timed by their timestamps on the device through
-// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, 72 to 4,608 boxes in the 8-box scene's row, narrowed so their count is all that changes, and eight balls at two tessellations, all three at 3024 × 1964, the largest reference display an export view fits in its 300 MB, whose frame GPU times fit the per-item and per-vertex terms apart, charged on scene3d.geometry with a floor that lifts the item line over every grid; scene3d.output is charged the frame's time past geometry's, since its interval holds geometry's. It prints the measured terms beside the declared ones
+// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, 72 to 4,608 boxes in the 8-box scene's row, narrowed so their count is all that changes, and eight balls at two tessellations, all three at 3024 × 1964, the largest reference display an export view fits in its 300 MB, whose frame GPU times fit the per-item and per-vertex terms apart, charged on scene3d.geometry from the step between the two largest grids; scene3d.output is charged the frame's time past geometry's, since its interval holds geometry's. It prints the measured terms beside the declared ones
 // with this machine's fingerprint; `--write` on a reference Mac makes them the build's coefficients
 // (crates/deep-canvas/costs.json). Off macOS the passes keep their declared terms.
 const COSTS = join(root, 'crates', 'deep-canvas', 'costs.json');
@@ -301,7 +301,7 @@ workloads.costs = () => {
         const { ns_per_pass } = fitPass({ px: 256 * 256, ns: sized[0].times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
         terms[pass] = { ns_per_pass, bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
       }
-      if (scene3d.length > 0) terms['scene3d.geometry'] = withDraws(terms, scene3d, { grids: grids.map((g) => at(g, g.boxes, BOX_VERTICES)), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)) }, DRAWS_SIZE);
+      if (scene3d.length > 0) Object.assign(terms['scene3d.geometry'], fitDraws({ grids: grids.map((g) => at(g, g.boxes, BOX_VERTICES)), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)) }));
       if (!passesOnly) {
         const fx = (size) => ({ size, name: `Effects ${size.join(' × ')}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
         const fxSized = PASS_SIZES.map(fx);

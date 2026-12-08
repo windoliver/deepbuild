@@ -27,26 +27,13 @@ export const drawReading = (scene, items, vertices) => ({ items, vertices, ns: s
 
 export const frameShares = (times) => ({ ...times, 'scene3d.output': Math.max(times.frame - times['scene3d.geometry'], 0) });
 
-const pixelsNs = ({ rw_bytes_per_px = 0, us_per_mb = 0, step_mb = 0, us_per_mb_above = 0 }, px) => {
-  const mb = (px * rw_bytes_per_px) / 1e6;
-  return mb * (step_mb > 0 && mb >= step_mb ? us_per_mb_above : us_per_mb) * 1e3;
-};
-
-export function fitDraws({ grids, coarse, fine, fixed }) {
+export function fitDraws({ grids, coarse, fine }) {
   const readings = [...grids, coarse, fine];
   if (!readings.every(({ ns }) => ns > 0)) throw Error(`a draw reading has no frame GPU time: ${JSON.stringify(readings)}`);
   const ns_per_vertex = Number(((fine.ns - coarse.ns) / (fine.items * (fine.vertices - coarse.vertices))).toFixed(2));
-  const items = grids.map((g) => ({ n: g.items, ns: g.ns - ns_per_vertex * g.items * g.vertices }));
-  const [few, many] = items.slice(-2);
-  const ns_per_item = Number(((many.ns - few.ns) / (many.n - few.n)).toFixed(1));
-  const floor = Math.max(...items.map(({ n, ns }) => ns - ns_per_item * n));
-  const fit = { ns_per_item, ns_per_vertex, ns_floor: Math.max(Math.ceil(floor - fixed), 0) };
-  if (!(fit.ns_per_item > 0 && fit.ns_per_vertex > 0)) throw Error(`the draw fit is not positive: ${JSON.stringify({ fit, readings })}`);
+  const [few, many] = grids.slice(-2);
+  const step = (many.ns - few.ns) / (many.items - few.items);
+  const fit = { ns_per_item: Math.ceil(Math.max(step - ns_per_vertex * many.vertices, 0) * 10) / 10, ns_per_vertex };
+  if (!(step > 0 && fit.ns_per_vertex > 0)) throw Error(`the draw fit is not positive: ${JSON.stringify({ fit, readings })}`);
   return fit;
-}
-
-export function withDraws(terms, passes, readings, [w, h]) {
-  const fixed = passes.reduce((ns, pass) => ns + terms[pass].ns_per_pass + pixelsNs(terms[pass], w * h), 0);
-  const { ns_floor, ...draws } = fitDraws({ ...readings, fixed });
-  return { ...terms['scene3d.geometry'], ns_per_pass: terms['scene3d.geometry'].ns_per_pass + ns_floor, ...draws };
 }
