@@ -1,7 +1,7 @@
 {
   "core": {
     "version": "0.0.0",
-    "digest": "bcdfe11279aad7a63db1de17524c06bee9d35c6824351eab0892d14ddd85393a",
+    "digest": "76160751e6a26c486d3e24fd59218b7944b1b1cb6060947fcd14cd51b59b9344",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -257,7 +257,7 @@
   },
   "physics": {
     "version": "1.0.0",
-    "digest": "84abb0c4a7235de3f14adcb51e3c96415a0ca292bc29a266a6cbc3ad087e15a8",
+    "digest": "80d261f8e2824066e3d7b29a73a623e3ef5654d802bc2b2ab91f018477e641f2",
     "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
@@ -310,7 +310,7 @@
   },
   "sandbox": {
     "version": "1.0.0",
-    "digest": "5b3b44d47cd528b7f5fce36f7b2c974959a262af3a3c2d203d1ef9e972a56a59",
+    "digest": "a95f03fae7a13a2100b7ab5b5d7185f4766fed1d84ab8449c0ff53494d865f6f",
     "verdict": "PASS",
     "parts": {
       "clean_rebuild": "PASS",
