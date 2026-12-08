@@ -2,7 +2,7 @@
 // spool write runs beside it. It has no libtest harness (Cargo.toml), so its tests run in turn, their disk loads never
 // adding up, and a run that proves nothing can say so: libtest knows only ok, FAILED and ignored-before-running, and
 // the lanes read a `test result: INCONCLUSIVE` line as INCONCLUSIVE (scripts/lanes.mjs, cargoResults).
-// What the first test writes: for each of up to 60 calls, up to eight files of 512 MB at once, each write synced, in /tmp/dh315-busy-<pid>,
+// What the first test writes: for each of up to 60 calls, up to sixteen files of 512 MB at once, each write synced, in /tmp/dh315-busy-<pid>,
 // each over its own last, which it removes unless it panics. What the second writes: four files of 1 GB at once in /tmp/dh315-bound-<pid>, up
 // to four times, each time in place of the last four, which it removes unless it panics.
 use std::process::Command;
@@ -69,7 +69,7 @@ fn main() {
 
 fn a_hook_whose_spooled_line_is_still_syncing_exits_within_50_ms() -> Outcome {
     use std::io::{BufRead, BufReader, Write};
-    // Each call waits for 512 MB writers to slow a probe sync tenfold and past the hook's 25 ms, so now and then a
+    // Each call waits for 512 MB writers to slow a probe sync tenfold and past 100 ms, twice the bound, so now and then a
     // spooled line's sync outlasts deep-hook's spool deadline. Those calls must still end within 50 ms. On macOS a
     // process can't finish exiting while one of its threads is in a sync, and under this load one long sleep wakes up
     // to 10 ms late; either holds the hook past 50 ms. A disk this busy can also hold any one call in the kernel, which
@@ -82,14 +82,14 @@ fn a_hook_whose_spooled_line_is_still_syncing_exits_within_50_ms() -> Outcome {
     let payload = r#"{"session_id":"s","cwd":"/tmp","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"ls"}}"#;
     let mut quiet: Vec<_> = (0..5).map(|_| probe_sync(&home)).collect();
     quiet.sort();
-    let busy_enough = (quiet[2] * 10).max(std::time::Duration::from_millis(25));
+    let busy_enough = (quiet[2] * 10).max(std::time::Duration::from_millis(100));
     let (mut late, mut refused, mut short) = (Vec::new(), 0, 0);
     for _ in 0..60 {
         if late.len() == 5 {
             break;
         }
         let mut writers = Vec::new();
-        while writers.len() < 8 {
+        while writers.len() < 16 {
             // 1048576, as GNU dd refuses 1m; with oflag=sync the disk, not only its cache, is busy while the hook runs.
             writers.push(
                 Command::new("dd")
@@ -103,7 +103,7 @@ fn a_hook_whose_spooled_line_is_still_syncing_exits_within_50_ms() -> Outcome {
             if probe_sync(&home) >= busy_enough {
                 break;
             }
-            short += usize::from(writers.len() == 8);
+            short += usize::from(writers.len() == 16);
         }
         let start = std::time::Instant::now();
         let mut child = Command::new(env!("CARGO_BIN_EXE_deep-hook"))
@@ -145,7 +145,7 @@ fn a_hook_whose_spooled_line_is_still_syncing_exits_within_50_ms() -> Outcome {
             String::new()
         };
         let slow = if short > 0 {
-            format!("; eight writers left a probe sync under {busy_enough:?} in {short} calls")
+            format!("; sixteen writers left a probe sync under {busy_enough:?} in {short} calls")
         } else {
             String::new()
         };
