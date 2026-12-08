@@ -1335,3 +1335,5 @@ const redrafted4382 = {
 };
 Object.assign(redrafted, redrafted4382);
 byHand.push('tests/acceptance/2661/ac6-canvas-record.test.mjs');
+redrafted['tests/acceptance/3978/ac2-step-time.test.ts'] = 'tests/acceptance/3978-redraft-6dbf5b22/';
+byHand.push('tests/acceptance/3978/ac2-step-time.test.ts');
