@@ -1304,7 +1304,7 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), starts: 0, deadlines: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), checkParams: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
@@ -1783,6 +1783,15 @@ class Host implements ExtensionHost {
             throw Error(refusal);
           }
           ext.checkCodes.set(type, [...(codes as string[])]);
+        }
+        const params = (args[1] as { params?: unknown } | undefined)?.params;
+        if (params !== undefined) {
+          if (!isPlain(params)) {
+            const refusal = `deep.registerCheck: ${type} declares its params as one object`;
+            ext.refusals.push(refusal);
+            throw Error(refusal);
+          }
+          ext.checkParams.set(type, structuredClone(params));
         }
         return null;
       }
@@ -2804,10 +2813,11 @@ class Host implements ExtensionHost {
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
     return (this.startedAll && !this.loading.size) || loaded >= total ? undefined : { loaded, total };
   }
-  async checks(): Promise<{ kind: string; extension: string; codes?: string[] }[]> {
+  async checks(): Promise<{ kind: string; extension: string; codes?: string[]; params?: Record<string, unknown> }[]> {
     return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => {
       const codes = ext.checkCodes.get(kind);
-      return { kind, extension: ext.entry.id, ...(codes ? { codes } : {}) };
+      const params = ext.checkParams.get(kind);
+      return { kind, extension: ext.entry.id, ...(codes ? { codes } : {}), ...(params ? { params } : {}) };
     }));
   }
   async environment(name: string): Promise<RuntimeEnvironment> {

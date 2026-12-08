@@ -15,6 +15,7 @@ import { runReach, type ReachInput } from './reach.ts';
 import { runPlaytest } from './run.ts';
 import { runShell, type ShellInput, type ShellPlay } from './shell.ts';
 import type { Play, PlaytestInput } from './types.ts';
+import { PARAMS } from './params.ts';
 
 /** The plug-in's model source (#1048): a model bot's asks go through the hub as calls of it. */
 export const MODEL_SOURCE = 'ext.playtest.model';
@@ -41,7 +42,7 @@ export function playtestSource(input: PlaytestInput): 'own' | 'definition' {
 
 interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput }
 interface Deep {
-  registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>, options: { codes: Code[] }): void;
+  registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
   canvas: { play: Play };
   source: { ask(name: string, request: { provider: string; prompt: string }): Promise<{ status: number | null; body: string }> };
 }
@@ -58,7 +59,7 @@ export default function register(deep: Deep): void {
   deep.registerCheck('playtest', async (spec) => {
     if (!spec.play) return nothing('playtest', 'the check gives no playtest input in its spec\'s play');
     return runPlaytest(spec.play, play, ask);
-  }, { codes: ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range'] });
+  }, { codes: ['playtest.not_live', 'playtest.stuck', 'playtest.goal_missed', 'playtest.trap', 'playtest.over_budget', 'playtest.replay', 'playtest.band', 'playtest.expect', 'playtest.always', 'playtest.order', 'playtest.soak', 'playtest.fell', 'playtest.trapped', 'playtest.unreached', 'play.missing', 'play.out_of_range'], params: PARAMS });
   // #1048: rules.legal reads the runs of the playtest it names, whose input its spec's play gives.
   deep.registerCheck('rules.legal', async (spec) => {
     if (!spec.legal) return nothing('rules.legal', 'the check gives no rules.legal input in its spec\'s legal');

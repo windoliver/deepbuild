@@ -83,6 +83,24 @@ fn angle(a: V3, b: V3) -> f64 {
         .to_degrees()
 }
 
+fn aim(d: V3, error: (f64, f64), pitched: bool) -> (f64, f64) {
+    let pitch = if pitched {
+        d[1].atan2(d[0].hypot(d[2])).to_degrees() + error.1
+    } else {
+        0.0
+    };
+    (d[0].atan2(d[2]).to_degrees() + error.0, pitch)
+}
+
+fn look(from: (f64, f64), to: (f64, f64), max_turn: f64, rate: f64) -> [i32; 2] {
+    let turn_yaw = wrap(to.0 - from.0).clamp(-max_turn, max_turn);
+    let turn_pitch = (to.1 - from.1).clamp(-max_turn, max_turn);
+    [
+        (-turn_yaw / rate).round() as i32,
+        (-turn_pitch / rate).round() as i32,
+    ]
+}
+
 pub fn aim_error(seed: u64, n: i64, sd: f64) -> (f64, f64) {
     let draw = |part: u8| {
         let mut b = [seed.to_le_bytes(), n.to_le_bytes()].concat();
@@ -290,22 +308,8 @@ impl Fighter {
         let (e_yaw, e_pitch) = *self
             .drawn
             .get_or_insert_with(|| aim_error(self.seed, n, self.error));
-        let aim_yaw = d[0].atan2(d[2]).to_degrees() + e_yaw;
-        let aim_pitch = if self.pitched {
-            d[1].atan2(d[0].hypot(d[2])).to_degrees() + e_pitch
-        } else {
-            0.0
-        };
-        let turn_yaw = wrap(aim_yaw - yaw).clamp(-self.max_turn, self.max_turn);
-        let turn_pitch = if self.pitched {
-            (aim_pitch - pitch).clamp(-self.max_turn, self.max_turn)
-        } else {
-            0.0
-        };
-        let units = [
-            (-turn_yaw / self.rate).round() as i32,
-            (-turn_pitch / self.rate).round() as i32,
-        ];
+        let (aim_yaw, aim_pitch) = aim(d, (e_yaw, e_pitch), self.pitched);
+        let units = look((yaw, pitch), (aim_yaw, aim_pitch), self.max_turn, self.rate);
         if units != [0, 0] && listed(self.turns) {
             out.push((
                 self.turns,
@@ -328,5 +332,24 @@ impl Fighter {
             self.last_fire = Some(k);
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{aim, look};
+
+    #[test]
+    fn an_enemy_above_the_eye_pitches_the_look_up_with_a_negative_dy_and_an_unpitched_form_sends_none(
+    ) {
+        let above = [0.0, 3.0, 4.0];
+        let pitched = aim(above, (0.0, 0.0), true);
+        assert!((pitched.1 - 36.8699).abs() < 1e-3, "{pitched:?}");
+        assert_eq!(look((0.0, 0.0), pitched, 90.0, 0.1), [0, -369]);
+        assert_eq!(
+            look((0.0, 0.0), aim(above, (0.0, 0.0), false), 90.0, 0.1),
+            [0, 0]
+        );
+        assert_eq!(look((0.0, 50.0), pitched, 10.0, 0.1), [0, 100]);
     }
 }
