@@ -31,6 +31,7 @@ mod bytes;
 mod cache;
 mod canonical_in;
 pub mod core_ops;
+mod doc_key;
 mod outside;
 mod perturb;
 mod pool;
@@ -40,6 +41,8 @@ mod retained;
 mod steps;
 mod tree;
 mod view;
+
+use doc_key::{doc_key, item_leaf, tree_doc_key, tree_parts};
 
 pub use pool::{ordered, Pool};
 
@@ -2963,68 +2966,6 @@ fn semver_text<'b>(v: &crate::registry::Semver, buf: &'b mut [u8; 64]) -> &'b [u
 /// An item's key: the hash of its canonical bytes.
 fn item_key(v: HashVersion, item: &Value) -> Key {
     Hasher::of(v, "self").bytes(&canonical(item)).finish()
-}
-
-/// The document's key, without its ID, which is where it lives, not what it holds (the ID goes
-/// back in its place after), with `hash@2`'s parts of it. `hash@1` hashes the whole document's
-/// canonical bytes; `hash@2` its envelope's key, then the item count and the root of the tree
-/// over each item's ID and key in plan order, so the items, already keyed, aren't encoded twice
-/// and a changed item rekeys the document by its path in the tree (#896).
-fn doc_key(v: HashVersion, doc: &mut Value, items: &[Item]) -> (Key, KeyTree, Key) {
-    if v == HashVersion::V2 {
-        return tree_parts(doc, items);
-    }
-    let id = doc.as_object_mut().and_then(|map| {
-        let at = map.keys().position(|k| k == "id")?;
-        Some((at, map.shift_remove("id")?))
-    });
-    let key = Hasher::of(v, "document").bytes(&canonical(doc)).finish();
-    if let (Some((at, id)), Some(map)) = (id, doc.as_object_mut()) {
-        map.shift_insert(at, "id".into(), id);
-    }
-    (Key::default(), KeyTree::default(), key)
-}
-
-/// `hash@2`'s document key with its envelope's key and its items' tree.
-fn tree_parts(doc: &Value, items: &[Item]) -> (Key, KeyTree, Key) {
-    let envelope = envelope_key(doc);
-    let tree = KeyTree::new(items.iter().map(item_leaf).collect());
-    let key = tree_doc_key(&envelope, &tree);
-    (envelope, tree, key)
-}
-
-/// `hash@2`'s envelope key: the document's members but its ID and items, in name order.
-fn envelope_key(doc: &Value) -> Key {
-    let mut h = Hasher::of(HashVersion::V2, "envelope");
-    if let Some(map) = doc.as_object() {
-        let mut members: Vec<(&String, &Value)> = map
-            .iter()
-            .filter(|(k, _)| *k != "id" && *k != "items")
-            .collect();
-        members.sort_by(|a, b| a.0.cmp(b.0));
-        for (k, value) in members {
-            h.text(k).bytes(&canonical(value));
-        }
-    }
-    h.finish()
-}
-
-/// An item's leaf in the document's tree: its ID and key.
-fn item_leaf(item: &Item) -> Key {
-    Hasher::of(HashVersion::V2, "item")
-        .text(&item.id)
-        .key(&item.key)
-        .finish()
-}
-
-/// `hash@2`'s document key from its envelope's key and its items' tree.
-fn tree_doc_key(envelope: &Key, items: &KeyTree) -> Key {
-    Hasher::of(HashVersion::V2, "document")
-        .key(envelope)
-        .text("items")
-        .int(items.len() as i64)
-        .key(&items.root())
-        .finish()
 }
 
 /// Whether two values are equal and write their keys in the same order: `==` on a map ignores
