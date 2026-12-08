@@ -1,0 +1,50 @@
+[
+  {
+    "name": "khronos-alpha-blend-mode.png",
+    "bytes": 93798,
+    "sha256": "71110e877920ed68453486e6208a9f964c0d6785822954eebe7a7c828d6deeeb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "khronos-negative-scale.png",
+    "bytes": 84575,
+    "sha256": "3f4d20e0dde050aeb23a572993ecf1c333d71d98aa3781d37039e1af4500ca1c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "khronos-texture-coordinate.png",
+    "bytes": 41771,
+    "sha256": "1db0ccf3f39cda8b5f5edbd1dcab8fec9a19ca3b16a2918fdbb4f40150f97a1c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "khronos-texture-encoding.png",
+    "bytes": 80324,
+    "sha256": "55fe0b20476b4003977de73bec9106efc7172c3bb7ebb68d5f86c294c4e5e5ac",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "khronos-texture-settings.png",
+    "bytes": 99821,
+    "sha256": "69ff86d60040fb2c384aa7c919e12290097017e8f083a80e6528491d09bfb6bd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "khronos-texture-transform.png",
+    "bytes": 81636,
+    "sha256": "d8d38e67bd7702d879298906a20148b77b5bb7fbece9f7f941470864da070f9c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ktx2-asset.png",
+    "bytes": 4887,
+    "sha256": "0bc23c7fca33c7ee8ea88b1268c27eb5c16b5bb22aad5f6d750d3f3b2feca112",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "stripes-floor.png",
+    "bytes": 630612,
+    "sha256": "d47d29f414225b07bdbdd493a96f5ff78e1e1501da4f01229b97c35723e2916e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
