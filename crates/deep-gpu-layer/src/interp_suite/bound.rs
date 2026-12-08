@@ -1141,11 +1141,17 @@ pub fn apply(
             }
             _ => one(Sc::F32, R::TOP),
         },
-        "to_hsl" => {
-            let c = as_l(g("rgb"), Sc::F32, 3).v;
+        "to_hsl" | "from_hsl" => {
+            let port = if name == "to_hsl" { "rgb" } else { "hsl" };
+            let c = as_l(g(port), Sc::F32, 3).v;
+            let convert = if name == "to_hsl" {
+                deep_canvas::steps::to_hsl
+            } else {
+                deep_canvas::steps::from_hsl
+            };
             let lanes = match (c[0].exact(), c[1].exact(), c[2].exact()) {
                 (Some(r), Some(gr), Some(b)) => {
-                    deep_canvas::steps::to_hsl([r, gr, b]).map(|v| fw(R::x(v), 64.0, 1.0, 1e-6))
+                    convert([r, gr, b]).map(|v| fw(R::x(v), 64.0, 1.0, 1e-6))
                 }
                 _ => [R::TOP; 3],
             };
@@ -1511,6 +1517,29 @@ impl<'a> Prog<'a> {
             }
             let o = slot(&mut self.slots, id);
             let ty = c.types.get(id).cloned().unwrap_or(Ty::F32);
+            if name == "cells" {
+                let dims = match args.iter().find(|(q, _, _)| *q == "p") {
+                    Some((_, _, Ty::V(_, n))) => *n as usize,
+                    _ => 2,
+                };
+                for (port, w) in [
+                    ("f1", W::N(Sc::F32, L::one(R::new(0.0, 4.0)))),
+                    ("f2", W::N(Sc::F32, L::one(R::new(0.0, R::TOP.hi)))),
+                    ("id", W::N(Sc::U32, L::one(full(Sc::U32)))),
+                    (
+                        "center",
+                        W::N(
+                            Sc::F32,
+                            L {
+                                v: [R::TOP; 4],
+                                n: dims,
+                            },
+                        ),
+                    ),
+                ] {
+                    base.insert(slot(&mut self.slots, &key(id, Some(port))), w);
+                }
+            }
             if name == "const" {
                 let v = s.fields.get("value").cloned().unwrap_or(Value::Null);
                 base.insert(o, exact_val(&typed_literal(&v, &ty), &mut self.arrays));
