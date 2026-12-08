@@ -8,8 +8,8 @@ import type { Bot, Lowered } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 const GRID = ['legal', 'explorer', 'descender'] as const;
-export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'driver'] as const;
-const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'kiter', 'driver'] as const;
+export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'fighter', 'driver'] as const;
+const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'fighter', 'kiter', 'driver'] as const;
 const NOT_VEHICLE = [...GRID, 'model', 'jumper', 'walker', 'roamer', 'kiter', 'fighter'] as const;
 
 const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.space ? 'the space form' : play.side ? 'the side form' : play['field'] ? 'the field form' : 'no board form');
@@ -42,6 +42,13 @@ export function refusal(bot: Bot, play: PlayIface | undefined): string | undefin
   if (grid) return `the ${grid} bot plays the grid form of the play interface, and this one declares the space form`;
   if ('walker' in bot && play && !play.space) return `the walker bot plays the space form of the play interface, and this one declares ${play.grid ? 'the grid form' : 'no space form'}`;
   if ('roamer' in bot && play && !play.space) return `the roamer bot plays the space form of the play interface, and this one declares ${play.grid ? 'the grid form' : 'no space form'}`;
+  if ('fighter' in bot && play && !play.space) return `the fighter bot plays the space form of the play interface, and this one declares ${play.grid ? 'the grid form' : play['field'] ? 'the field form' : 'no space form'}`;
+  if ('fighter' in bot && play?.space) {
+    const missing = (['fire', 'sight'] as const).find((k) => play.space!.combat?.[k] === undefined) ?? (play.space.combat?.sight?.shapes === undefined ? 'sight.shapes' : undefined);
+    if (missing) return `the fighter bot fires and sees through the space form's combat.${missing}, and this interface declares none`;
+    const off = bot.fighter.to.find((r) => !play.space!.regions?.[r]);
+    if (off) return `the fighter bot goes to the region ${off}, which the space form doesn't declare`;
+  }
   const nowhere = 'walker' in bot && play?.space && bot.walker.to.find((r) => !play.space!.regions?.[r]);
   if (nowhere) return `the walker bot goes to the region ${nowhere}, which the space form doesn't declare`;
   const kind = kindOf(bot);

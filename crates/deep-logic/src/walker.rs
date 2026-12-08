@@ -475,7 +475,22 @@ impl Walker {
         out
     }
 
-    fn send(&self, out: &mut Vec<(usize, Option<Given>)>, w: [i32; 2]) {
+    pub(crate) fn moves(&self) -> usize {
+        self.moves
+    }
+
+    pub(crate) fn turns(&self) -> usize {
+        self.turns
+    }
+
+    pub(crate) fn look_rate(&self) -> Option<f64> {
+        match self.turn {
+            Turn::Look { rate } => Some(rate),
+            Turn::Stick { .. } => None,
+        }
+    }
+
+    pub(crate) fn send(&self, out: &mut Vec<(usize, Option<Given>)>, w: [i32; 2]) {
         out.push((self.moves, Some(Given::Action { tag: 1, of: u32::from(self.move_right), values: w })));
     }
 }

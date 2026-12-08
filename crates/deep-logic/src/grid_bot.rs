@@ -224,11 +224,12 @@ fn space_names(space: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value>
             Want::Each(Ty::Vec3),
         )?,
     )];
-    if let Some(v) = unit("yaw") {
-        names.push((
-            "units.yaw".into(),
-            resolve(piece, "units.yaw", v, Want::Each(Ty::F64))?,
-        ));
+    for k in ["yaw", "pitch"] {
+        if let Some(v) = unit(k) {
+            let label = format!("units.{k}");
+            let at = resolve(piece, &label, v, Want::Each(Ty::F64))?;
+            names.push((label, at));
+        }
     }
     for k in ["alive", "side", "hp"] {
         if let Some(v) = unit(k) {

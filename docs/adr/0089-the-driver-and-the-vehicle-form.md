@@ -1,4 +1,4 @@
-# 0088: the driver and the vehicle form
+# 0089: the driver and the vehicle form
 
 Status: accepted (#923). The design states the vehicle form under Play interface `game.play@1` and the driver under Check input: playtest (`docs/canvas-primitives.md`, As built #923); the decisions below are the ones written nowhere else.
 

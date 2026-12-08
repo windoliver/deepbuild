@@ -101,6 +101,10 @@ pub enum Plant {
     DriverWorldSteer,
     DriverIgnoresCurvature,
     DriverIgnoresGripUse,
+    FighterSkipsSight,
+    FighterReactionInSteps,
+    FighterErrorByStep,
+    FighterIgnoresListing,
     ShaperIgnoresOuter,
 }
 
@@ -160,6 +164,10 @@ impl Plant {
             "driver-world-steer" => Some(Plant::DriverWorldSteer),
             "driver-ignores-curvature" => Some(Plant::DriverIgnoresCurvature),
             "driver-ignores-grip-use" => Some(Plant::DriverIgnoresGripUse),
+            "fighter-skips-sight" => Some(Plant::FighterSkipsSight),
+            "fighter-reaction-in-steps" => Some(Plant::FighterReactionInSteps),
+            "fighter-error-by-step" => Some(Plant::FighterErrorByStep),
+            "fighter-ignores-listing" => Some(Plant::FighterIgnoresListing),
             "shaper-ignores-outer" => Some(Plant::ShaperIgnoresOuter),
             _ => None,
         }
