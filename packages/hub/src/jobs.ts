@@ -593,7 +593,7 @@ export class Jobs {
     } finally {
       this.d.row(job, false);
     }
-    const outputs = pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs);
+    const outputs = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true; });
     const absent = outputs.filter((n) => !wrote[n]);
     if (absent.length) return { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') };
     for (const c of chained) {

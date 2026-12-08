@@ -793,7 +793,7 @@ fn leveled(scene: &Scene) -> bool {
 /// less detailed band, bits 0 to 6 the blend level.
 fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
     mask.map_or(0, |m| {
-        256 | if m.lower { 128 } else { 0 } | m.level.min(127)
+        512 * u32::from(m.pair) | 256 | if m.lower { 128 } else { 0 } | m.level.min(127)
     })
 }
 /// Whether a solid draws see-through after a depth pass of its own: its item's adjust opacity is
@@ -2964,7 +2964,7 @@ impl Renderer {
                 for v in s.model.iter().flatten() {
                     v.to_bits().hash(&mut h);
                 }
-                s.mask.map(|m| (m.level, m.lower)).hash(&mut h);
+                s.mask.map(|m| (m.level, m.lower, m.pair)).hash(&mut h);
             }
             sun_caster.hash(&mut h);
             // The planes that cut its casters (#424): moving one draws the map again.
@@ -7943,6 +7943,7 @@ impl Renderer {
         let code = mask_code(Some(deep_canvas_scene3d::lod::Mask {
             level,
             lower: false,
+            pair: false,
         }));
         let dump = MaskDump {
             key,

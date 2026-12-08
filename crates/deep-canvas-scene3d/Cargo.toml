@@ -21,6 +21,8 @@ deep-canvas = { path = "../deep-canvas" }
 deep-canvas-drawn = { path = "../deep-canvas-drawn" }
 deep-canvas-marks = { path = "../deep-canvas-marks" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
+# #1635: a sky in any HDR format the probe reads, through its decoder's exact paths, for sun_from.
+deep-hdr = { path = "../deep-hdr" }
 deep-text = { path = "../deep-text" }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 # Issue #419: a fixture world's step hashes.

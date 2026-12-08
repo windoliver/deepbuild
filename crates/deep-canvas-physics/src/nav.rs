@@ -10,9 +10,11 @@ use crate::doc::{Pose, Rot, Shape, World};
 mod bake;
 mod level;
 mod paths;
+mod shapes;
 pub use bake::Bake;
 pub use level::level_source;
 pub use paths::{walk, Crossing, Index, Off};
+pub use shapes::level_named;
 
 pub const KINDS: [&str; 5] = ["walk", "jump", "drop", "wall", "gap"];
 const WALL: usize = 3;
@@ -173,7 +175,8 @@ pub fn listed() -> Value {
         "at": "[step] = every step either overlay changes", "walker": "body ID (optional)",
         "kinds": format!("[{}] = [{}]", KINDS.join(" | "), FOLLOWED.join(", ")),
         "link_overlay": "array path (optional; an i32 a link, nonzero where the link is open)",
-        "return": "bool = false", "needs": "[{start, goal, through: [item ID]}] = []"}})
+        "return": "bool = false", "level": "{asset: asset ID (static.shapes@1), logic: logic ID} (optional)",
+        "needs": "[{start, goal, through: [item ID]}] = []"}})
 }
 
 pub fn graph_source(g: &Graph) -> String {
