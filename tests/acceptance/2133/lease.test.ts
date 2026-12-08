@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { mkdirSync, readFileSync, statSync, watch, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { REPO, killIfAlive, scenario, scratch, useShow } from './helpers.ts';
 
@@ -16,33 +16,51 @@ function leaseFileIn(home: string, content: string): string {
   return path;
 }
 
-const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+function deadline(ms: number): { passed: Promise<void>; clear: () => void } {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // deadline: bounds a wait for a lease file or a kit's answer, so a kit that never takes the lease, or one that rightly never answers, ends the wait
+  const passed = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); });
+  return { passed, clear: () => { clearTimeout(timer); } };
+}
 
-function startKit(home: string): { pid: number; replied: () => boolean } {
+function startKit(home: string): { pid: number; replied: () => boolean; answered: Promise<void> } {
   const child = spawn(show(), ['run'], { cwd: REPO, env: { ...process.env, HOME: home } });
   started.push(child.pid!);
   let replied = false;
-  child.stdout.on('data', () => { replied = true; });
+  const answered = new Promise<void>((resolve) => {
+    child.stdout.on('data', () => { replied = true; resolve(); });
+    child.on('exit', () => { resolve(); });
+    child.on('error', () => { resolve(); });
+  });
   child.stdin.end(`${JSON.stringify(scenario(scratch('evidence'), [{ call: 'kit', backends: ['gpu'] }]))}\n`);
-  return { pid: child.pid!, replied: () => replied };
+  return { pid: child.pid!, replied: () => replied, answered };
 }
 
 async function msUntilKitTakesFreeLease(): Promise<number> {
   const home = scratch('home');
   const path = join(home, '.cache', 'deepbuild-gpu', 'lease');
+  mkdirSync(dirname(path), { recursive: true });
+  const exists = (): boolean => statSync(path, { throwIfNoEntry: false }) !== undefined;
+  let watcher: ReturnType<typeof watch> | undefined;
+  const appeared = new Promise<void>((resolve) => {
+    watcher = watch(dirname(path), (_event, name) => { if (String(name) === 'lease' && exists()) resolve(); });
+  });
   const from = Date.now();
   startKit(home);
-  while (statSync(path, { throwIfNoEntry: false }) === undefined) {
-    expect(Date.now() - from, 'a kit takes a free lease within 120 s').toBeLessThan(120_000);
-    await sleep(20);
-  }
+  const limit = deadline(120_000);
+  if (!exists()) await Promise.race([appeared, limit.passed]);
+  limit.clear();
+  watcher?.close();
+  expect(exists(), 'a kit takes a free lease within 120 s').toBe(true);
   return Date.now() - from;
 }
 
 async function kitForOneSecond(home: string): Promise<{ pid: number; replied: boolean }> {
   const reach = await msUntilKitTakesFreeLease();
   const kit = startKit(home);
-  await sleep(reach + 1_000);
+  const limit = deadline(reach + 1_000);
+  await Promise.race([kit.answered, limit.passed]);
+  limit.clear();
   return { pid: kit.pid, replied: kit.replied() };
 }
 

@@ -102,6 +102,7 @@ export class Serve {
     const queued = this.pending.shift();
     if (queued !== undefined) return Promise.resolve(JSON.parse(queued) as JsonObject);
     return new Promise((resolve) => {
+      // deadline: cleared by serve's next reply line, so a reply that never comes becomes null
       const timer = setTimeout(() => { this.waiter = null; resolve(null); }, timeoutMs);
       this.waiter = (line) => { clearTimeout(timer); resolve(JSON.parse(line) as JsonObject); };
     });

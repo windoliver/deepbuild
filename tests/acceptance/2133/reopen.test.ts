@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Serve, killIfAlive, openCall, pidAlive, pidsOf, useShow } from './helpers.ts';
 
@@ -9,6 +10,17 @@ afterEach(() => {
   killIfAlive(pids.splice(0));
 });
 
+async function allExitedWithinOneSecond(pids: number[]): Promise<void> {
+  const watches = pids.map((pid) => spawn('tail', ['-s', '0.05', `--pid=${pid}`, '-f', '/dev/null'], { stdio: 'ignore' }));
+  const ended = watches.map((w) => new Promise<void>((resolve) => { w.on('exit', () => resolve()); w.on('error', () => resolve()); }));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  // deadline: bounds the wait for every PID from the replies to exit after serve exits, so one that outlives serve ends the wait and is judged alive
+  const passed = new Promise<void>((resolve) => { timer = setTimeout(resolve, 1_000); });
+  await Promise.race([Promise.all(ended), passed]);
+  clearTimeout(timer);
+  for (const w of watches) w.kill();
+}
+
 async function openTwiceThenClose(second: string): Promise<{ first: Record<string, unknown> | null; again: Record<string, unknown> | null; alive: number[] }> {
   const serve = new Serve(show());
   serves.push(serve);
@@ -19,7 +31,7 @@ async function openTwiceThenClose(second: string): Promise<{ first: Record<strin
   pids.push(...started);
   serve.child.stdin.end();
   await serve.exited;
-  await new Promise((r) => setTimeout(r, 1_000));
+  await allExitedWithinOneSecond(started);
   return { first, again, alive: started.filter(pidAlive) };
 }
 
