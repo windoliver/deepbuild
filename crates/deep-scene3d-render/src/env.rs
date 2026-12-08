@@ -809,9 +809,22 @@ pub fn key(sky: &Sky, from: &Source, size: u32) -> u64 {
     h.finish()
 }
 
-/// A Radiance HDR (RGBE, flat or run-length encoded, `-Y h +X w`) as linear radiance.
 pub fn hdr(bytes: &[u8]) -> Option<Equirect> {
-    deep_canvas_scene3d::hdr::decode(bytes).map(|(size, rgb)| Equirect { size, rgb })
+    deep_hdr::decode(bytes, &deep_hdr::Limits::default())
+        .ok()
+        .map(|image| Equirect {
+            size: image.size,
+            rgb: image.rgb,
+        })
+}
+
+pub fn cube(faces: &[&[u8]; 6]) -> Result<Equirect, String> {
+    deep_hdr::cube(*faces, &deep_hdr::Limits::default())
+        .map(|image| Equirect {
+            size: image.size,
+            rgb: image.rgb,
+        })
+        .map_err(|refused| refused["refused"].to_string())
 }
 
 #[cfg(test)]

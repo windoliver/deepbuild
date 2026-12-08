@@ -13,6 +13,15 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const str = (description?: string, pattern?: string): Schema => ({ type: 'string', ...(pattern ? { pattern } : {}), ...(description ? { description } : {}) });
 const maybe = (schema: Schema): Schema => ({ ...schema, type: [schema.type as string, 'null'] });
 const object = (properties: Record<string, Schema>): Schema => ({ type: 'object', properties, required: Object.keys(properties), additionalProperties: false });
+const jobInput = (depth: number): Schema => object({
+  name: str('The input, as the kind names it.'),
+  sha256: maybe(str('The file whose bytes it is, by its SHA-256 in the evidence store; a tool that runs off the machine takes files only this way.', '^[0-9a-f]{64}$')),
+  path: maybe(str('The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it.')),
+  ...(depth > 0 ? {
+    job: maybe({ ...object({ kind: str('The job kind whose output it is.'), tool: str('Its tool, pinned by name@version.'), params: maybe(str('Its params as JSON text; null for its defaults.')), inputs: maybe({ type: 'array', items: jobInput(depth - 1), description: 'Its inputs, in this same form.' }) }), description: 'Another job whose output it is, run first or taken from the cache; when that job doesn\'t pass, this one is BLOCKED on it and starts nothing. Null when sha256 or path names it.' }),
+    output: maybe(str('The output of job it is, as that job\'s kind names it; null without job.')),
+  } : {}),
+});
 const HANDLE = (scheme: string) => `^${scheme}:[0-9A-Za-z]+$`;
 /** One of `values`, or null: a nullable enum lists null. */
 const oneOf = (values: string[], description?: string): Schema => ({ type: ['string', 'null'], enum: [...values, null], ...(description ? { description } : {}) });
@@ -198,7 +207,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     kind: maybe(str('run: the job kind, as the list names it.')),
     tool: maybe(str('run: the tool, pinned by name@version as the list names it.')),
     params: maybe(str('run: the kind\'s params as JSON text; null for its defaults.')),
-    inputs: maybe({ type: 'array', items: object({ name: str('The input, as the kind names it.'), sha256: maybe(str('The file whose bytes it is, by its SHA-256 in the evidence store; a tool that runs off the machine takes files only this way.', '^[0-9a-f]{64}$')), path: maybe(str('The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it.')) }), description: 'run: each input the kind takes, once.' }),
+    inputs: maybe({ type: 'array', items: jobInput(3), description: 'run: each input the kind takes, once.' }),
     library: maybe(str('fetch: the library a row came from, as its from names it.')),
     id: maybe(str('fetch: the row\'s id.')),
     pack: maybe(str('fetch: an installed pack pinned as owner/name@version, instead of library.')),

@@ -20,6 +20,7 @@ use deep_canvas_motion::shots::{Edge, Region, Transition};
 use deep_canvas_scene3d::look::Look3;
 use deep_canvas_scene3d::scene::{Camera, Shape};
 use deep_gpu::counted::{Queue, Wgpu};
+use deep_gpu::stamps::resolve_after_passes;
 use serde_json::{json, Map, Value};
 
 use crate::refused;
@@ -1396,9 +1397,8 @@ pub fn mix_read_back(
     )?;
     let mut ms = None;
     if let Some(t) = timer.as_mut() {
-        let mut enc = device.create_command_encoder(&Default::default());
-        t.resolve_queries(&mut enc);
-        queue.submit([enc.finish()]);
+        let wait = "regions::mix_read_back";
+        resolve_after_passes(device, queue, wait, |enc| t.resolve_queries(enc));
         let _ = t.end_frame();
         let _ = deep_gpu::wait::poll(device, "regions::mix_read_back");
         while let Some(results) = t.process_finished_frame(queue.get_timestamp_period()) {

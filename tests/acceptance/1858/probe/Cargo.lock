@@ -893,8 +893,6 @@ dependencies = [
 [[package]]
 name = "taffy"
 version = "0.14.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "639627c87f43b9181c811f40a6296409e093a17bc761214cba3c15df74f86b99"
 dependencies = [
  "arrayvec",
  "serde",
@@ -1113,10 +1111,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
 
 [[patch.unused]]
-name = "accesskit_macos"
-version = "0.26.3"
-
-[[patch.unused]]
 name = "fontdb"
 version = "0.23.0"
 
@@ -1125,24 +1119,8 @@ name = "glamx"
 version = "0.3.1"
 
 [[patch.unused]]
-name = "gpui-fast"
-version = "0.1.19"
-
-[[patch.unused]]
-name = "gpui-pre"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-apple"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-macos"
-version = "0.3.14"
-
-[[patch.unused]]
-name = "gpui-pre-windows"
-version = "0.3.14"
+name = "mikktspace"
+version = "0.3.0"
 
 [[patch.unused]]
 name = "nalgebra"
@@ -1163,10 +1141,6 @@ version = "0.36.1"
 [[patch.unused]]
 name = "rapier3d"
 version = "0.36.1"
-
-[[patch.unused]]
-name = "resvg"
-version = "0.45.1"
 
 [[patch.unused]]
 name = "symphonia-codec-vorbis"

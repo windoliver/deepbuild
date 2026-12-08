@@ -75,7 +75,7 @@ pub fn compile_planted(
             Some(deep_effects_source::lower(op, &text, &planted.source)?.op)
         }
     };
-    let read = graph::read(lowered.as_ref().unwrap_or(op))?;
+    let read = graph::read_blended(lowered.as_ref().unwrap_or(op))?;
     let checked = check::check_with(&read, planted)?;
     let source = lowered.as_ref().unwrap_or(op);
     let plain = source.get("stepped").is_none()
@@ -83,7 +83,7 @@ pub fn compile_planted(
         && source.get("ambient").is_none()
         && !source.to_string().contains("\"iterate@1\"");
     let checked = match plain {
-        true => graph::read(&deep_canvas_effects::source::canonical_op(source))
+        true => graph::read_blended(&deep_canvas_effects::source::canonical_op(source))
             .and_then(|o| check::check_with(&o, planted))
             .unwrap_or(checked),
         false => checked,
@@ -112,4 +112,28 @@ pub fn compile_planted(
 
 pub fn compile(op: &Value) -> Result<Compiled, Vec<Issue>> {
     compile_with(op, &BTreeMap::new(), Options::default())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use deep_canvas_effects::graph::Class;
+    use serde_json::json;
+
+    #[test]
+    fn a_constant_pass_declared_exact_that_adds_reads_the_frame_and_stays_exact() {
+        let g = json!({
+            "id": "red", "kind": "pass", "origin": "composed", "about": "adds red",
+            "inputs": {}, "determinism": "exact", "resolution": "full", "cost": {"ns_per_px": 0.1},
+            "steps": {"out": {"op": "const@1", "args": {"value": [0.6, 0.0, 0.0, 0.0], "type": "vec4"}}},
+            "outputs": {"color": "out", "blend": "add"},
+        });
+        let c = compile(&g).unwrap_or_else(|e| panic!("{e:?}"));
+        assert_eq!(c.checked.class, Class::Exact);
+        assert_eq!(
+            c.checked.textures.len(),
+            1,
+            "it reads the frame's color to add onto"
+        );
+    }
 }

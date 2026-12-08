@@ -2084,6 +2084,43 @@
     }
   },
   {
+    "source": "job.reencode",
+    "kind": "authority",
+    "fixture": {
+      "ask": {
+        "kind": "authority",
+        "may_answer": "trusted_path",
+        "question": "Re-encode the texture 4b2d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d, which gen-a@1.0.0 generated under terms that forbid altering identifiers it embeds, with ktx@4.4.2 for texture.encode?",
+        "options": [
+          {
+            "id": "reencode",
+            "label": "Re-encode it",
+            "decision": "allow"
+          },
+          {
+            "id": "decline",
+            "label": "Don't re-encode it",
+            "decision": "deny"
+          }
+        ],
+        "recommended": null,
+        "deadline": 1760186251123,
+        "fallback": "you",
+        "default": "decline",
+        "provisional": false,
+        "owner": "you",
+        "key": "8c1e3a5f7b9d2c4e6a8f0b1d3c5e7a9f2b4d6c8e0a1f3b5d7c9e2a4f6b8d0c1e",
+        "pinned_to": {
+          "kind": "evidence",
+          "ref": "4b2d6f8a0c1e3b5d7f9a2c4e6b8d0f1a3c5e7b9d2f4a6c8e0b1d3f5a7c9e2b4d"
+        }
+      },
+      "at_deadline": {
+        "decision": "deny"
+      }
+    }
+  },
+  {
     "source": "job.unblock",
     "kind": "unblock",
     "fixture": {
