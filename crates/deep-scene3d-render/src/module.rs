@@ -126,6 +126,7 @@ pub struct Counts {
     pub offset_clamped: Vec<(String, f64)>,
     /// The key sun's cascades drawn this frame, by index; a cached one isn't (#422).
     pub cascades_drawn: Vec<u32>,
+    pub key_shadow_draws: u32,
     /// How many environment cubes the renderer has prefiltered (#422).
     pub env_builds: u32,
     pub env_prefilters: u32,

@@ -144,3 +144,41 @@ Error: Invariant ZeroFullMapClones is violated.
 ## DirtyAndLayoutCost.skip-text.cfg
 Error: Invariant RetainedMatchesFresh is violated.
 363 states generated, 322 distinct states found, 254 states left on queue.
+
+# TLC on RenderShadowAndFusionCost.tla, 2026-12-07 UTC, openjdk version "21.0.13.1" 2026-11-17 LTS, tla2tools 2.19.
+# Each config ran once: $JAVA -cp $TLA2TOOLS tlc2.TLC -workers 2 -config <cfg> RenderShadowAndFusionCost.tla
+
+## RenderShadowAndFusionCost.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:07.
+Model checking completed. No error has been found.
+10064 states generated, 10038 distinct states found, 0 states left on queue.
+
+## RenderShadowAndFusionCost.vec.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:09.
+Error: Invariant ZeroShadowClipHeapAllocs is violated.
+8 states generated, 8 distinct states found, 4 states left on queue.
+
+## RenderShadowAndFusionCost.redraw.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:10.
+Error: Invariant StaticShadowCachedOnCameraOnly is violated.
+11 states generated, 11 distinct states found, 3 states left on queue.
+
+## RenderShadowAndFusionCost.stale.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:11.
+Error: Invariant ShadowMapMatchesScene is violated.
+13 states generated, 13 distinct states found, 5 states left on queue.
+
+## RenderShadowAndFusionCost.base.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:12.
+Error: Invariant FusedPostChain is violated.
+71 states generated, 45 distinct states found, 1 states left on queue.
+
+## RenderShadowAndFusionCost.drop-seed.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:13.
+Error: Invariant EachMemberKeepsItsSeed is violated.
+56 states generated, 37 distinct states found, 15 states left on queue.
+
+## RenderShadowAndFusionCost.misread-depth.cfg
+Finished computing initial states: 3 distinct states generated at 2026-12-07 11:36:14.
+Error: Invariant DepthReadsDepth is violated.
+74 states generated, 48 distinct states found, 1 states left on queue.

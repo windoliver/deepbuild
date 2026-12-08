@@ -604,7 +604,7 @@ impl Shell {
                 let waker = self
                     .app
                     .borrow_mut()
-                    .update_window(id, |w, _| w.wants_next_frame())
+                    .update_window(id, |w, _| !w.next_frame.is_empty())
                     .unwrap_or(false);
                 if (waker || !super::frame_link::ignores_schedule_frame()) && link.resume() {
                     restarted.push(id);
