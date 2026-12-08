@@ -239,11 +239,11 @@ ${queryInit(1, 1, ROUTES_AT, CAP)}
     (if (i32.le_s (local.get $r) (i32.const 0)) (then (return)))
     (i32.store ${i32(funnelAt.wcount)} (call $funnel ${i32(GRAPH)} ${i32(RECORDS_AT)} (local.get $r) ${i32(funnelAt.ways)} ${i32(WAYS)})))
   ${pointsData([[L.from, L.to]])})`);
-const middle = [L.corner[0] + L.radius, 0, L.corner[1]];
+const middle = [L.corner[0] + L.radius * Math.SQRT1_2, 0, L.corner[1] - L.radius * Math.SQRT1_2];
 const funnelFixture = fixture('funnel', {
   item: item(funnelProgram, funnelWrites, lGraph.sha), track: [], steps: 1,
   expect: { arrays: { 0: { ways: [...L.from, ...middle, ...L.to, 0, 0, 0], wcount: [3] } }, tolerance: { abs: 1e-9, rel: 0 } },
-  answer: 'An L corridor of 0.1 m cells, 1 m wide, with a capsule of radius 0.4 m, from (0.55, 0.55) to (2.55, 2.55): the funnel turns once, at the shared edge z = 1 between the two legs, 0.4 m along it from the inner corner (2, 1), so its waypoints are the start, (2.4, 0, 1) and the goal.',
+  answer: 'An L corridor of 0.1 m cells, 1 m wide, with a capsule of radius 0.4 m, from (0.55, 0.55) to (2.55, 2.55): the funnel turns once, 0.4 m from the inner corner (2, 1) on the diagonal into the leg it leaves, since the upper leg ends at that corner and the lower one runs on, so its waypoints are the start, (2 + 0.4/√2, 0, 1 − 0.4/√2) and the goal.',
 });
 
 const STRAIGHT = [[0, 0, 0], [10, 0, 0]];

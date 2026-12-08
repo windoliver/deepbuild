@@ -32,9 +32,9 @@
           0.55,
           0,
           0.55,
-          2.4,
+          2.282842712474619,
           0,
-          1,
+          0.7171572875253809,
           2.55,
           0,
           2.55,
@@ -52,5 +52,5 @@
       "rel": 0
     }
   },
-  "answer": "An L corridor of 0.1 m cells, 1 m wide, with a capsule of radius 0.4 m, from (0.55, 0.55) to (2.55, 2.55): the funnel turns once, at the shared edge z = 1 between the two legs, 0.4 m along it from the inner corner (2, 1), so its waypoints are the start, (2.4, 0, 1) and the goal."
+  "answer": "An L corridor of 0.1 m cells, 1 m wide, with a capsule of radius 0.4 m, from (0.55, 0.55) to (2.55, 2.55): the funnel turns once, 0.4 m from the inner corner (2, 1) on the diagonal into the leg it leaves, since the upper leg ends at that corner and the lower one runs on, so its waypoints are the start, (2 + 0.4/√2, 0, 1 − 0.4/√2) and the goal."
 }

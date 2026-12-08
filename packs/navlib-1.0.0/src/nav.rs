@@ -1094,7 +1094,7 @@ fn pick(k: &Ask, from: u32, x: i32, z: i32, y: f64) -> i32 {
         let (cx, cz) = cell_of(g, i);
         if cx == x && cz == z {
             let up = abs(floor(g, i) - y);
-            if !blocked(k.overlay, i) && up <= g.climb && (best.0 < 0 || up < best.1) {
+            if !blocked(k.overlay, i) && 2.0 * up <= g.climb && (best.0 < 0 || up < best.1) {
                 best = (i as i32, up);
             }
         } else if g.sorted {
@@ -1400,6 +1400,67 @@ fn shrunk(d: (f64, f64), p: [f64; 3], q: [f64; 3], radius: f64) -> Portal {
 }
 
 #[inline(always)]
+fn corner_end(
+    at: [f64; 3],
+    u: (f64, f64),
+    n: (f64, f64),
+    radius: f64,
+    side: f64,
+    deep: f64,
+) -> [f64; 3] {
+    if side == 0.0 {
+        return [at[0] + u.0 * radius, at[1], at[2] + u.1 * radius];
+    }
+    let a = radius * core::f64::consts::FRAC_1_SQRT_2;
+    let off = side * if a < deep { a } else { deep };
+    [
+        at[0] + u.0 * a + n.0 * off,
+        at[1],
+        at[2] + u.1 * a + n.1 * off,
+    ]
+}
+
+#[inline(always)]
+fn cornered(
+    d: (f64, f64),
+    p: [f64; 3],
+    q: [f64; 3],
+    radius: f64,
+    sides: (f64, f64),
+    deep: (f64, f64),
+) -> Portal {
+    let (ex, ez) = (q[0] - p[0], q[2] - p[2]);
+    let len = (ex * ex + ez * ez).sqrt();
+    if len <= 2.0 * radius {
+        return shrunk(d, p, q, radius);
+    }
+    let u = (ex / len, ez / len);
+    let w = (d.0 * d.0 + d.1 * d.1).sqrt();
+    let n = (d.0 / w, d.1 / w);
+    let da = if sides.0 > 0.0 { deep.1 } else { deep.0 };
+    let db = if sides.1 > 0.0 { deep.1 } else { deep.0 };
+    let a = corner_end(p, u, n, radius, sides.0, da);
+    let b = corner_end(q, (-u.0, -u.1), n, radius, sides.1, db);
+    let (mx, mz) = ((p[0] + q[0]) / 2.0, (p[2] + q[2]) / 2.0);
+    if cross2(d.0, d.1, p[0] - mx, p[2] - mz) > 0.0 {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
+#[inline(always)]
+fn side_of(a_ends: bool, b_ends: bool) -> f64 {
+    if a_ends == b_ends {
+        0.0
+    } else if a_ends {
+        1.0
+    } else {
+        -1.0
+    }
+}
+
+#[inline(always)]
 fn mesh_portal(g: &Graph, from: u32, to: u32) -> Portal {
     let (ka, kb) = (vertex_count(g, from), vertex_count(g, to));
     let mut best = (0.0, [0.0; 3], [0.0; 3]);
@@ -1516,7 +1577,7 @@ impl Portals {
         let (cur, next) = (self.cur, rect(k, to.0, to.1, y));
         let c = k.g.cell;
         let (dx, dz) = (to.0 - from.0, to.1 - from.1);
-        let (p, q) = if dz != 0 {
+        let (p, q, sides, deep) = if dz != 0 {
             let (o0, o1) = (
                 if cur[0] > next[0] { cur[0] } else { next[0] },
                 if cur[1] < next[1] { cur[1] } else { next[1] },
@@ -1532,7 +1593,21 @@ impl Portals {
                 hi += 1;
             }
             let line = (if dz > 0 { to.1 } else { from.1 }) as f64 * c;
-            ([lo as f64 * c, y, line], [hi as f64 * c, y, line])
+            let sides = (
+                side_of(lo <= cur[0], lo <= next[0]),
+                side_of(hi >= cur[1], hi >= next[1]),
+            );
+            let deep = if dz > 0 {
+                (line - cur[2] as f64 * c, next[3] as f64 * c - line)
+            } else {
+                (cur[3] as f64 * c - line, line - next[2] as f64 * c)
+            };
+            (
+                [lo as f64 * c, y, line],
+                [hi as f64 * c, y, line],
+                sides,
+                deep,
+            )
         } else {
             let (o0, o1) = (
                 if cur[2] > next[2] { cur[2] } else { next[2] },
@@ -1549,10 +1624,31 @@ impl Portals {
                 hi += 1;
             }
             let line = (if dx > 0 { to.0 } else { from.0 }) as f64 * c;
-            ([line, y, lo as f64 * c], [line, y, hi as f64 * c])
+            let sides = (
+                side_of(lo <= cur[2], lo <= next[2]),
+                side_of(hi >= cur[3], hi >= next[3]),
+            );
+            let deep = if dx > 0 {
+                (line - cur[0] as f64 * c, next[1] as f64 * c - line)
+            } else {
+                (cur[1] as f64 * c - line, line - next[0] as f64 * c)
+            };
+            (
+                [line, y, lo as f64 * c],
+                [line, y, hi as f64 * c],
+                sides,
+                deep,
+            )
         };
         self.cur = next;
-        self.put(shrunk((dx as f64, dz as f64), p, q, k.g.radius));
+        self.put(cornered(
+            (dx as f64, dz as f64),
+            p,
+            q,
+            k.g.radius,
+            sides,
+            deep,
+        ));
     }
 
     #[inline(always)]
