@@ -1,0 +1,26 @@
+[
+  {
+    "name": "both-before-after.png",
+    "bytes": 11391,
+    "sha256": "0e190f838ed2308000833b9794c608975eb47b379e9c6bc40417674e3a9eab9f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "fade-before-after.png",
+    "bytes": 11391,
+    "sha256": "0e190f838ed2308000833b9794c608975eb47b379e9c6bc40417674e3a9eab9f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "op-before-after.png",
+    "bytes": 11413,
+    "sha256": "152e70286d5827043727a46123ce2a9b92cad6a56f3bc017a3bc785e338ef226",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "planted-before-after.png",
+    "bytes": 20431,
+    "sha256": "0c4243aedeb016ef330236dfc9aa627fcf225bff723b1222de0d17a824d98b6f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
