@@ -25,7 +25,7 @@ export function physicsOn(calls: JsonObject[], plant?: Plant): JsonObject[] {
   delete env[PLANT_ENV];
   if (plant) env[PLANT_ENV] = plant;
   const what = `deep-physics${plant ? ` with ${PLANT_ENV}=${plant}` : ''}`;
-  const run = spawnSync(physicsBin(), [], { cwd: REPO, env, input: `${calls.map((c) => JSON.stringify(c)).join('\n')}\n`, encoding: 'utf8', maxBuffer: 1 << 31, timeout: TIMEOUT - 300_000, killSignal: 'SIGKILL' });
+  const run = spawnSync(physicsBin(), [], { cwd: REPO, env, input: `${calls.map((c) => JSON.stringify(c)).join('\n')}\n`, encoding: 'utf8', maxBuffer: 2 ** 31, timeout: TIMEOUT - 300_000, killSignal: 'SIGKILL' });
   expect((run.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT' ? 'timed out' : '', `${what} finished in time`).toBe('');
   expect(run.status, `${what} exits 0; stderr: ${(run.stderr ?? '').slice(-1500)}`).toBe(0);
   const lines = (run.stdout ?? '').split('\n').filter((l) => l !== '');
