@@ -2,7 +2,7 @@
 // spool write runs beside it. It has no libtest harness (Cargo.toml), so its tests run in turn, their disk loads never
 // adding up, and a run that proves nothing can say so: libtest knows only ok, FAILED and ignored-before-running, and
 // the lanes read a `test result: INCONCLUSIVE` line as INCONCLUSIVE (scripts/lanes.mjs, cargoResults).
-// What the first test writes: for each of up to 60 calls, up to eight files of 512 MB at once in /tmp/dh315-busy-<pid>,
+// What the first test writes: for each of up to 60 calls, up to eight files of 512 MB at once, each write synced, in /tmp/dh315-busy-<pid>,
 // each over its own last, which it removes unless it panics. What the second writes: four files of 1 GB at once in /tmp/dh315-bound-<pid>, up
 // to four times, each time in place of the last four, which it removes unless it panics.
 use std::process::Command;
@@ -90,10 +90,10 @@ fn a_hook_whose_spooled_line_is_still_syncing_exits_within_50_ms() -> Outcome {
         }
         let mut writers = Vec::new();
         while writers.len() < 8 {
-            // 1048576 rather than 1m: GNU dd refuses 1m, and BSD dd reads both.
+            // 1048576, as GNU dd refuses 1m; with oflag=sync the disk, not only its cache, is busy while the hook runs.
             writers.push(
                 Command::new("dd")
-                    .args(["if=/dev/zero", "bs=1048576", "count=512"])
+                    .args(["if=/dev/zero", "bs=1048576", "count=512", "oflag=sync"])
                     .arg(format!("of={}/busy-{}.bin", home.display(), writers.len()))
                     .stderr(std::process::Stdio::null())
                     .spawn()
