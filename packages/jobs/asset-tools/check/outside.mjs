@@ -1,4 +1,6 @@
 import { filesNamed, materialHolds } from './mtlx.mjs';
+import { accessorValues, bvhHolds } from './bvh.mjs';
+import { fbxClipHolds } from './fbx-time.mjs';
 
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
@@ -172,6 +174,8 @@ export function convertHolds(params, inputs, outputs) {
   let glb;
   try { glb = readGlb(outputs.mesh ?? []); } catch (e) { return [`the mesh output can't be read: ${e.message}`]; }
   const found = bufferMissing(glb.json, glb.bin);
+  if (params.from === 'bvh') found.push(...bvhHolds(params, inputs.file, glb));
+  if (params.from === 'fbx') found.push(...fbxClipHolds(inputs.file, glb, (i) => accessorValues(glb.json, glb.bin, i).map((row) => row[0])));
   for (const e of (glb.json.extensionsRequired ?? []).filter((x) => !READ_BY_PROBE.has(x))) found.push(`extension_required: the mesh output requires ${e}, which the probe doesn't read; a convert writes a .glb whose every required extension the probe reads`);
   if (params.from === 'mtlx') found.push(...materialHolds(params, inputs, glb, outputs.receipt));
   const held = outputImages(glb.json, glb.bin);
