@@ -18,6 +18,7 @@ use deep_fonts as _;
 #[cfg(feature = "test-meter")]
 mod allocations;
 mod axes;
+mod backend_name;
 mod blur;
 mod budget;
 mod buffer_call;
@@ -49,6 +50,7 @@ mod hdr;
 mod hidden;
 mod host;
 use deep_groups_render::indexed;
+mod collection_lod;
 mod insets;
 mod interp_suite;
 mod kept;
@@ -60,6 +62,7 @@ mod look_ops;
 mod marks2d;
 mod marks2d_call;
 mod material_at;
+mod merge;
 mod op_transition;
 mod opframe;
 mod others;
@@ -673,6 +676,10 @@ pub enum Planted {
     /// holds the step before its own; a pixel takes its cell's role before the rebuild.
     GridKeepsPreviousStep,
     GridRoleBeforeRebuild,
+    SimplifyKeepsFallingLevel,
+    ProbeCopiesReportedErrors,
+    MergeSharesByPositions,
+    CollectionProxyIgnoresMemberEdit,
 }
 
 impl Planted {
@@ -888,6 +895,10 @@ impl Planted {
             "shifts_fill_two_codes" => Planted::ShiftsFillTwoCodes,
             "grid_keeps_previous_step" => Planted::GridKeepsPreviousStep,
             "grid_role_before_rebuild" => Planted::GridRoleBeforeRebuild,
+            "simplify_keeps_falling_level" => Planted::SimplifyKeepsFallingLevel,
+            "probe_copies_reported_errors" => Planted::ProbeCopiesReportedErrors,
+            "merge_shares_by_positions" => Planted::MergeSharesByPositions,
+            "collection_proxy_ignores_member_edit" => Planted::CollectionProxyIgnoresMemberEdit,
             "shifts_glyph_quads" => Planted::ShiftsGlyphQuads,
             "ignores_spike" => Planted::IgnoresSpike,
             "sectors_source_over" => Planted::SectorsSourceOver,
@@ -1116,6 +1127,8 @@ impl Planted {
                     named
                         .chain(particles::PLANTED)
                         .chain(frames::PLANTED)
+                        .chain(budget::PLANTED)
+                        .chain(liveview::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
@@ -1124,6 +1137,8 @@ impl Planted {
                         .chain([deep_canvas_scene3d::atmosphere::PLANTED])
                         .chain([deep_canvas_scene3d::volume::PLANTED_BACKGROUND_FOG])
                         .chain(deep_scene3d_render::volumes::PLANTED)
+                        .chain(deep_scene3d_render::data_volume::PLANTED)
+                        .chain([deep_canvas_scene3d::volume::PLANTED_WINDOW_UNMEASURED])
                         .chain(deep_canvas_scene3d::logic_mesh::PLANTED)
                         .chain(deep_canvas_scene3d::cycle::PLANTED)
                         .chain(deep_canvas_scene3d::icons::PLANTED)
@@ -1207,15 +1222,6 @@ impl App {
             self.window = Some(Win::open(&mut self.cx, size).map_err(|e| refused("no_window", e))?);
         }
         Ok(self.window.as_ref().expect("opened above"))
-    }
-
-    fn backend_name(&self) -> &'static str {
-        match self.backend {
-            Backend::Noop => "noop",
-            Backend::Gpu if cfg!(target_os = "macos") => "metal",
-            Backend::Gpu if cfg!(windows) => "dx12",
-            Backend::Gpu => "gpu",
-        }
     }
 
     fn surface(&mut self) -> Value {

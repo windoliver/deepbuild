@@ -1,4 +1,5 @@
 use super::*;
+use deep_gpu::counted::CountedView as _;
 
 impl DocOps {
     pub fn empty() -> DocOps {
@@ -456,6 +457,9 @@ impl DocOps {
             let alone = !o.structural && !o.stepped && o.iterates.is_empty();
             let full = a.checked.op.size == Size::Full;
             if loads && alone && full && !o.members.iter().any(|(m, _)| named.contains(m)) {
+                // wide-target: an unfused pass's output rounds nothing a fused chain doesn't (#432): a half float rounds
+                // each pass by up to 4.88e-4 of its value, so two passes take 9.77e-4 of it, all but the one
+                // 10-bit code (1 / 1023) #432's fusion test allows between fused and unfused on pre_tone
                 self.ops[k].format = wgpu::TextureFormat::Rgba32Float;
             }
         }
@@ -585,7 +589,7 @@ impl DocOps {
             let t = Self::texture(device, "operator target", size, format);
             self.targets.insert(key.clone(), (size, t));
         }
-        self.targets[&key].1.create_view(&Default::default())
+        self.targets[&key].1.counted_view(&Default::default())
     }
 
     pub(super) fn blit_runner(&mut self, device: &Device) -> Arc<Runner> {
@@ -711,7 +715,7 @@ impl DocOps {
                 if let Some(v) = self.collections.get(&(op.clone(), output.clone())) {
                     v.clone()
                 } else if let Some(t) = self.textures.get(&(op.clone(), output.clone())) {
-                    t.tex.create_view(&Default::default())
+                    t.tex.counted_view(&Default::default())
                 } else if let Some(v) = iterated.get(op) {
                     v.clone()
                 } else if let Some(v) = passes.get(op) {
@@ -743,7 +747,7 @@ impl DocOps {
             };
             let (tex, _) = crate::reference::upload(device, kind, img);
             self.images
-                .insert((sha, kind), tex.create_view(&Default::default()));
+                .insert((sha, kind), tex.counted_view(&Default::default()));
         }
     }
 
@@ -917,6 +921,10 @@ impl DocOps {
                     // A fused pass reads each member's params under its member's prefix.
                     for (j, (m, _)) in op_members.iter().enumerate() {
                         let p = deep_canvas_effects::fusion::prefix(j);
+                        own_params.insert(
+                            deep_canvas_effects::fusion::seed_param(j),
+                            json!(item_seed(self.doc_seed, m)),
+                        );
                         own_params.extend(
                             self.params
                                 .get(m)
@@ -1009,7 +1017,7 @@ impl DocOps {
                                     [0.0; 4],
                                 ))));
                             }
-                            views.push(t.tex.create_view(&wgpu::TextureViewDescriptor {
+                            views.push(t.tex.counted_view(&wgpu::TextureViewDescriptor {
                                 base_mip_level: 0,
                                 mip_level_count: Some(1),
                                 ..Default::default()

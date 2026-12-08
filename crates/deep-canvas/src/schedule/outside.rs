@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 
-use super::{Key, Session};
+use super::{canonical, HashVersion, Hasher, Key, Outside, Session};
 
 impl Session {
     pub fn set_readings(&mut self, readings: BTreeMap<String, Value>) {
@@ -41,4 +41,20 @@ pub(super) fn sources_of(doc: &Value) -> BTreeSet<String> {
         .filter_map(|b| b.get("source").and_then(Value::as_str))
         .map(str::to_string)
         .collect()
+}
+
+impl Outside {
+    pub(super) fn key(&self, v: HashVersion, named: impl Fn(&str) -> bool) -> Key {
+        let mut h = Hasher::of(v, "outside");
+        for (handle, v) in self.readings.iter().filter(|(handle, _)| named(handle)) {
+            h.text(handle).bytes(&canonical(v));
+        }
+        for (name, c) in &self.columns {
+            h.text(name).bytes(&c.sha256);
+        }
+        for handle in self.decoded.keys() {
+            h.text(handle);
+        }
+        h.finish()
+    }
 }

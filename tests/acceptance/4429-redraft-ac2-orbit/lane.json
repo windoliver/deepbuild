@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: orbit.rs is a cargo test of deep-scene3d-render that builds the crate and draws a 10,000-solid scene on the noop device for 17 frames; no criterion it covers names a time", "timed": [], "slow": [] }

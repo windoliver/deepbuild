@@ -2,12 +2,15 @@
 //! with its extra (the round a claim was sent back in, the checks' expected time, when a quiet session was last
 //! seen), and draws the look's status-map entry and glyph for it. The state comes from the record alone.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::OnceLock;
 
 use serde_json::Value;
 
 use crate::copy;
+
+mod rows;
+use rows::ListRows;
 
 /// How many times a claim is sent back before it becomes one ask (Stalled claims).
 pub const SEND_BACKS: u64 = 3;
@@ -581,7 +584,8 @@ pub struct Table {
     started: HashMap<String, String>,
     /// The list's rows the hub built (#1463), by ID: each one's place in the list and the row, as its newest
     /// row.set gives them.
-    rows: HashMap<String, (String, Value)>,
+    rows: ListRows,
+    holds: Vec<(String, u64)>,
     /// Whether the record holds any row.set: a record from before the hub built rows keeps the app's own reading.
     listed: bool,
     /// Each session's project, from the first event that names one (#1462): the list's heading it goes under.
@@ -688,6 +692,7 @@ impl Table {
             return;
         }
         if let Some(handle) = about(event) {
+            self.rows.touch(handle);
             let reading = self.readings.entry(handle.to_owned()).or_default();
             let done = reading.done();
             reading.read(event, handle);
@@ -708,6 +713,9 @@ impl Table {
             }
         }
         let kind = event["kind"].as_str().unwrap_or_default();
+        if kind == "ask.created" {
+            self.rows.touch(&handle(event));
+        }
         if kind == "ask.created" && !self.readings.get(&handle(event)).is_some_and(Reading::done) {
             self.asks.push(event.clone());
         }
@@ -750,6 +758,9 @@ impl Table {
                 .flatten()
                 .filter_map(|item| item["ask"].as_str().map(str::to_owned))
                 .collect();
+            for ask in &asks {
+                self.rows.touch(ask);
+            }
             if asks.len() > 1 {
                 for ask in &asks {
                     self.batches.insert(ask.clone(), asks.clone());
@@ -782,9 +793,22 @@ impl Table {
                 let handed = |reading: &Reading| reading.closed == Some("ask.handed");
                 if data["listed"] == true && !self.readings.get(id).is_some_and(handed) {
                     let order = data["order"].as_str().unwrap_or_default().to_owned();
-                    self.rows.insert(id.to_owned(), (order, data.clone()));
+                    self.rows.set(id, order, data.clone());
                 } else {
                     self.rows.remove(id);
+                }
+            }
+        }
+        if ["approval.held", "approval.started", "approval.withdrawn"].contains(&kind)
+            && event["writer"] == "core"
+        {
+            if let Some(handle) = event["subject"].as_str() {
+                self.holds.retain(|(held, _)| held != handle);
+                if let Some(until) = (kind == "approval.held")
+                    .then(|| event["data"]["until"].as_u64())
+                    .flatten()
+                {
+                    self.holds.push((handle.to_owned(), until));
                 }
             }
         }
@@ -810,6 +834,9 @@ impl Table {
         if !self.sessions.contains_key(session) {
             self.order.push(session.to_owned());
         }
+        if event["writer"] == "hook" {
+            self.rows.touch(&format!("session:{session}"));
+        }
         self.sessions
             .entry(session.to_owned())
             .or_default()
@@ -825,12 +852,22 @@ impl Table {
         };
         for (at, row) in rows.iter().enumerate() {
             if let Some(id) = row["id"].as_str() {
-                table
-                    .rows
-                    .insert(id.to_owned(), (format!("{at:010}"), row.clone()));
+                table.rows.set(id, format!("{at:010}"), row.clone());
             }
         }
         table
+    }
+
+    pub fn moved(&self) -> (u64, u64) {
+        self.rows.moved()
+    }
+
+    pub fn moved_since(&self, at: (u64, u64)) -> Option<HashSet<&str>> {
+        self.rows.moved_since(at)
+    }
+
+    pub fn holds(&self) -> &[(String, u64)] {
+        &self.holds
     }
 
     /// Whether the record holds the list's rows (#1463), so every view reads them and not its own reading.
@@ -840,13 +877,15 @@ impl Table {
 
     /// The list's rows (#1463), in the list's one order: by each row's order key's bytes, then by ID.
     pub fn list(&self) -> Vec<&Value> {
-        let mut rows: Vec<(&String, &String, &Value)> = self
-            .rows
-            .iter()
-            .map(|(id, (order, row))| (order, id, row))
-            .collect();
-        rows.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
-        rows.into_iter().map(|(.., row)| row).collect()
+        self.rows.ids().filter_map(|id| self.row_of(id)).collect()
+    }
+
+    pub fn touch(&mut self, id: &str) {
+        self.rows.touch(id);
+    }
+
+    pub fn listed_ids(&self) -> impl Iterator<Item = &str> {
+        self.rows.ids()
     }
 
     /// The hub's count of a session's open asks (#2018): the list's ask rows that are its, where the hub built the
@@ -1022,6 +1061,15 @@ impl Table {
             .iter()
             .map(|session| (session.clone(), self.title(session), self.state(session)))
             .collect()
+    }
+
+    pub fn open_ask(&self, handle: &str) -> Option<&Value> {
+        let id = handle.strip_prefix("ask:")?;
+        self.asks
+            .iter()
+            .rev()
+            .find(|ask| ask["id"].as_str().unwrap_or_default() == id)
+            .filter(|_| self.is_open(handle))
     }
 
     /// The open asks, oldest first; of one session when `session` names one.

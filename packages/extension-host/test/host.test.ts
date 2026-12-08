@@ -128,6 +128,37 @@ describe('#933 the codes a check kind reports', () => {
   }, 60_000);
 });
 
+describe('#5097 the params a check kind declares', () => {
+  const declaring = (params: object): string => pkgOf('test/declared', [
+    'export default function (deep: any): void {',
+    `  deep.registerCheck('ext.declared.a', () => ${PASSES}, { params: ${JSON.stringify(params)} });`,
+    '}',
+    '',
+  ].join('\n'), { checks: ['ext.declared.a'] });
+  const listed = async (params: object): Promise<unknown> => {
+    const h = await host();
+    const p = await h.install({ from: declaring(params), builtBy: null });
+    expect((await h.check(p)).passed).toBe(true);
+    expect((await h.load(p)).status).toBe('loaded');
+    return h.checks();
+  };
+
+  it('a check kind lists the params it declared, and a field its schema gains is listed with it', async () => {
+    const first = { bots: { fighter: { reaction: { type: 'number', default: 0.3 } } } };
+    const grown = { bots: { fighter: { ...first.bots.fighter, burst: { type: 'integer', default: 3 } } } };
+    expect(await listed(first)).toEqual([{ kind: 'ext.declared.a', extension: 'test/declared', params: first }]);
+    expect(await listed(grown)).toEqual([{ kind: 'ext.declared.a', extension: 'test/declared', params: grown }]);
+  }, 60_000);
+
+  it('params that aren\'t one object are refused, naming the kind', async () => {
+    const h = await host();
+    const p = await h.install({ from: declaring([1, 2] as unknown as object), builtBy: null });
+    const checked = await h.check(p);
+    expect(checked.passed).toBe(false);
+    expect(checked.reasons.join('; ')).toMatch(/ext\.declared\.a declares its params as one object/);
+  }, 60_000);
+});
+
 describe('#348 where a package loads', () => {
   it('a package an agent built loads in the sandbox even when its bytes are a release package\'s; the same bytes written by no agent load in the hub', async () => {
     const folder = stuck(PASSES);

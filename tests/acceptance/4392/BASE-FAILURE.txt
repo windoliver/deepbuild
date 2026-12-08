@@ -1,0 +1,30 @@
+#4392 acceptance suite at base 2787cb642: NOT RUN (no build grant)
+
+Two tries of `scripts/lease cargo build --locked --bin deep-gpu --message-format=json` (CARGO_TARGET_DIR this
+tree's own target/, toolchain ~/.rustup/toolchains/1.99.1-aarch64-apple-darwin) waited for the throttle's build grant,
+30 minutes and then 60 minutes (DEEP_LEASE_WAIT=60), and exited 3 with no grant both times:
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked --bin deep-gpu
+  --message-format=json` runs under the throttle's grant with no lease
+  exit 3
+
+Nothing was built, so `fusion.rs` has not been compiled and no test has run, at the base or anywhere. The type-check
+passed: `node node_modules/typescript/bin/tsc -p tests/acceptance/4392/tsconfig.json` exited 0.
+
+Expected at the base, read from its code (not observed):
+
+- AC1 `ac1_the_chain_over_add_multiply_screen_replace_fuses_into_one_run`: fails at its assert_eq. `fusion::joins`
+  requires `blend(a) == "replace"`, so `fusion::runs` gives [[0], [1], [2], [3], [4]]: a split at every non-replace
+  pass, as the issue says.
+- AC4 `ac4_each_non_replace_pass_followed_by_a_pixel_wise_pass_fuses_into_one_run`: fails, naming over, add,
+  multiply and screen, each `then replace: [[0], [1]]`.
+- AC2 CPU `ac2_each_blend_then_a_second_pass_fused_matches_the_two_passes_unfused_on_the_cpu_reference`: panics at
+  "fusion::fuse gives one graph for over then replace" (`fuse` returns None when a pair doesn't join).
+- AC3 `ac3_every_fused_graph_of_non_replace_passes_is_finite_and_compiles`: fails, listing all 21 chains with
+  "fusion::fuse gives no graph".
+- AC2 GPU (`fusion-gpu.test.ts`): fails. The fused document's `live` pass report holds two passes, [tint] and [grade],
+  not one; and the renderer writes every pass operator with no hardware blend (runner.rs, `blend: None`), so the
+  unfused chain with each blend draws as the replace chain and the 4/255 guard fails for all four blends.
+
+The first run of this suite, at the base or on the change, owes this file its readings; if `fusion.rs` doesn't compile
+there against the base's libraries, that is this job's error and goes to a redraft.

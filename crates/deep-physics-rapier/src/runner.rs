@@ -78,6 +78,7 @@ pub struct Run {
     table: &'static [Row],
     /// #1918 criterion 5's twin: the list keeps each step's rows as the backend reads them.
     engine_order: bool,
+    finish_order: bool,
     /// #1919's twins: physics.query asks Rapier's spatial queries past `query()`, and reports
     /// `machines: any` whatever its golden's standing.
     bypass: bool,
@@ -121,6 +122,7 @@ pub struct Run {
     through: deep_canvas_physics::through::Planted,
     module: deep_canvas_physics::Planted,
     acceleration: deep_canvas_physics::reading::Planted,
+    drops_both_ways: bool,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
     views: std::cell::RefCell<BTreeMap<String, live::View>>,
@@ -356,6 +358,8 @@ struct Trace {
     values: BTreeMap<String, Vec<Vec<f64>>>,
     /// The occurrence list, each step's rows sorted (#1918).
     occurrences: Vec<occurrence::Row>,
+    islands: Option<Vec<Vec<String>>>,
+    threads: (usize, u32),
     /// The list as #2011's shape uses, for `bake` with `occurrences: true`.
     shaped: Vec<Value>,
     /// #524: each soft body's particles, every `every` steps, as `{addresses, positions}`.
@@ -383,6 +387,14 @@ fn reads(plan: &Plan, steps: u64) -> Value {
     plan.scene
         .filter(|s| !s.reads_nothing())
         .map_or_else(|| json!([]), |s| s.key_reads(steps))
+}
+
+fn threads(call: &Value) -> Option<usize> {
+    let n = match call.get("threads") {
+        None => 1,
+        Some(v) => usize::try_from(v.as_u64().filter(|n| *n >= 1)?).ok()?,
+    };
+    Some(if cfg!(target_arch = "wasm32") { 1 } else { n })
 }
 
 /// The refusing reply to a world's or a scene's refusals.
@@ -455,6 +467,7 @@ impl Run {
             key_without_carried: false,
             table: &roles::TABLE,
             engine_order: false,
+            finish_order: false,
             bypass: false,
             machines_any: false,
             declared_masses_only: false,
@@ -483,6 +496,7 @@ impl Run {
             through: deep_canvas_physics::through::Planted::None,
             module: deep_canvas_physics::Planted::default(),
             acceleration: deep_canvas_physics::reading::Planted::None,
+            drops_both_ways: false,
             #[cfg(not(target_arch = "wasm32"))]
             views: std::cell::RefCell::default(),
         };
@@ -497,6 +511,9 @@ impl Run {
             Some("restore_ignores_version") => run.restore_any_version = true,
             Some("role_table_pickup_solid") => run.table = &roles::PLANTED_SOLID_PICKUP,
             Some("occurrences_in_engine_order") => run.engine_order = true,
+            Some("island_occurrences_in_finish_order") => {
+                (run.engine_order, run.finish_order) = (true, true);
+            }
             Some("query_bypasses_backend") => run.bypass = true,
             Some("query_machines_any") => run.machines_any = true,
             Some("checkpoint_poses_only") => run.restore = Restore::PosesOnly,
@@ -526,6 +543,7 @@ impl Run {
             Some("take_reads_twice") => run.reads_twice = true,
             Some("motor_cap_held_at_stall") => run.falls = Falls::HeldAtStall,
             Some("motor_cap_never_past_stall") => run.falls = Falls::NeverPastStall,
+            Some("nav_reach_drop_both_ways") => run.drops_both_ways = true,
             Some(name)
                 if !speed_planted(name, &mut run)
                     && !kit::planted(name, &mut run)
@@ -774,6 +792,9 @@ impl Run {
                 .map_or(&[][..], Vec::as_slice);
             motor::step(b, w, motors, inputs, &targets)
                 .map_err(|r| Stop::Refused(json!({"ok": false, "issues": [issue(&r)]})))?;
+            if let Some(islands) = &mut t.islands {
+                islands.push(b.islands());
+            }
             if self.engine_order {
                 t.occurrences
                     .extend(b.occurrences().into_iter().map(|raw| occurrence::Row {
@@ -804,6 +825,8 @@ impl Run {
         let (rate, frame) = rate(call)?;
         let (w, mut b) = self.build(world)?;
         let bad = || json!({"ok": false, "code": "bad_input"});
+        b.threads = threads(call).ok_or_else(bad)?;
+        b.finish_order = self.finish_order;
         let (bodies, particles) = series(call, &b, &w).ok_or_else(bad)?;
         let mut t = Trace {
             bodies,
@@ -821,12 +844,14 @@ impl Run {
                 &b.joints(),
             )),
             overlaps: b.overlaps(&w),
+            islands: Some(Vec::new()),
             ..Trace::default()
         };
         self.run(&mut b, &w, plan, &mut t).map_err(|s| match s {
             Stop::Refused(v) => v,
             Stop::Register(step, what) => json!({"ok": false, "code": "physics.fp_control", "step": step, "register": fp::REGISTER, "what": what}),
         })?;
+        t.threads = (b.threads, b.threads_used());
         let (key, record) = self.record(world, &w, plan, (&rate, frame), &mut t);
         if let Some(dir) = call.get("store") {
             keep(

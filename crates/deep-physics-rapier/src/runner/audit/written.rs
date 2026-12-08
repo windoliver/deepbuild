@@ -9,6 +9,23 @@ use crate::Rapier;
 
 impl Rapier {
     pub(crate) fn written(&self, w: &World, max: f64, only: Option<&str>) -> Vec<Written> {
+        let mut deepest: BTreeMap<(&str, &str), (f64, [f64; 3])> = BTreeMap::new();
+        for r in self.parts() {
+            r.deepest_written(w, only, &mut deepest);
+        }
+        deepest
+            .into_iter()
+            .filter(|(_, (d, _))| *d > max)
+            .map(|((a, b), (d, n))| overlap::written(w, a, b, d, n))
+            .collect()
+    }
+
+    fn deepest_written<'a>(
+        &'a self,
+        w: &World,
+        only: Option<&str>,
+        deepest: &mut BTreeMap<(&'a str, &'a str), (f64, [f64; 3])>,
+    ) {
         let counted = |id: &str| {
             w.bodies
                 .get(id)
@@ -31,7 +48,6 @@ impl Rapier {
                 .then(p.3.cmp(q.3))
                 .then(p.2 .0.cmp(&q.2 .0))
         });
-        let mut deepest: BTreeMap<(&str, &str), (f64, [f64; 3])> = BTreeMap::new();
         for (i, (_, end, h1, a)) in boxes.iter().enumerate() {
             for (start, _, h2, b) in &boxes[i + 1..] {
                 if *start > *end {
@@ -71,11 +87,6 @@ impl Rapier {
                 }
             }
         }
-        deepest
-            .into_iter()
-            .filter(|(_, (d, _))| *d > max)
-            .map(|((a, b), (d, n))| overlap::written(w, a, b, d, n))
-            .collect()
     }
 }
 

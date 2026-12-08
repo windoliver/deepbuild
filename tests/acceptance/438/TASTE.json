@@ -1,0 +1,15 @@
+{
+  "issue": 438,
+  "criterion": "#438.465a11ad",
+  "verdict": "looks_right",
+  "who": "Claude, on the owner's delegation (AGENTS.md, Delivery: a taste criterion is delegated; the owner overrules by reopening)",
+  "when": "2026-12-07T21:40:00Z",
+  "screenshots": {
+    "lod-proxy-sizes.png": "b9aed7d393735ffbb00d668aee0cc839310f99f3aa2967c8d4348f6d7f60bccb",
+    "collection-proxy-sizes.png": "d41d0dec3e99c75434abd37bc98b77f2351bdf80d5785de4dd351ee94d5f30f9",
+    "merge-proxy.png": "57f584f76cb8843469c437798ef57471bb0be5cb124809c535122b9a9dabcd2e",
+    "proxy-blend.apng": "2229ee47240b1cc70557af1f902849f786c855d4ed6fa2a829f4d02550a653b1"
+  },
+  "note": "The rock reads smooth at 3 and 6 m and as its faceted proxy (5% of its triangles) at 12 and 24 m, below its 120 px band, with no change of shape beyond the facets. The wall draws its three members at 8 and 16 m, the dithered pair at 22 m (inside the 10% margin) and its merge proxy at 30 m; a merge keeps every triangle, so the proxy draws as the members do and the change is invisible, as it should be. The four plates draw the same as members and as their merge proxy, each with its own vertex colors. In the recording the wall shrinks without a pop through the margin; a mid-blend frame (23.5 m) zoomed shows no holes or doubled pixels, so the members and proxy masks are complementary.",
+  "maker": {"agent": {"model": null, "session": null}}
+}

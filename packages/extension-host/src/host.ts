@@ -145,7 +145,7 @@ const PANEL_KIT = 'panel@1';
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
 const BAND_LAST_LOOK = 8;
-const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && b['share'] !== undefined);
+const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
 /** How long one run of a work source has (#66). */
 const WORK_RUN_MS = 30 * 60_000;
 const CHANNEL = 'channel@1';
@@ -240,7 +240,7 @@ class Host implements ExtensionHost {
   /** The content keys each running check's `deep.canvas.read` calls returned, by the package running it (#411). */
   private readonly canvasKeys = new Map<string, { ext: Ext; keys: string[] }>();
   /** Each running check's input and the plays its `deep.canvas.play` calls made, by the package running it (#184). */
-  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: boolean }>();
+  private readonly plays = new Map<Ext, { input: PlayInput | undefined; played: Played[]; tracks: Set<string>; shell?: boolean; feel?: 'side.feel' | 'controls.agree' }>();
   /** The packages you approved run-as-you for, by ID. */
   private runAsYou: Record<string, boolean>;
   private readonly terminals: Terminals;
@@ -1304,7 +1304,7 @@ class Host implements ExtensionHost {
     return {
       entry, project: entry.project && (existsSync(entry.project) ? realpathSync(entry.project) : entry.project), folder, manifest, digest, place, mode, run: place === 'sandbox' ? `run:${ulid(this.options.now())}` : null, kinds: [], environments: [], jobKinds: new Map(), jobTools: [], subscribed: new Set(), routes: new Set(), ports: new Map(),
       released: released && place === 'hub', live: false, actions: new Map(), provides: new Set(), uses: new Map(), detached: false, reads: new Set(), refuseReads: new Set(), scopes: new Map(), callOf: new Map(), stores: new Map(), edgeReads: new Map(),
-      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), starts: 0, deadlines: new Map(),
+      adapters: new Set(), channels: new Map(), stateSources: [], models: new Map(), leased: [], refusals: [], hubBound: this.hubBound(entry, folder, digest), sources: new Map(), views: new Map(), commands: new Map(), panels: new Map(), checkReads: new Map(), checkCodes: new Map(), checkParams: new Map(), starts: 0, deadlines: new Map(),
       environmentStarts: new Set(), environmentStops: new Set(), calling: 0,
     };
   }
@@ -1724,7 +1724,7 @@ class Host implements ExtensionHost {
         const given = typeof input.seed === 'number' && (seed === input.seed || Array.from({ length: runs }, (_, i) => runSeed(input.seed as number, i)).includes(seed as number));
         if (!given && this.options.plant !== 'plays-any-seed') throw Error(`deep.canvas.play: seed ${String(seed)} isn't one ${id}'s check input gives`);
         const bots = Array.isArray(input.bots) ? input.bots.map((b) => canonical(botOf(b))) : [];
-        if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
+        if (r.bot !== undefined && !bots.includes(canonical(botOf(r.bot))) && !(running.feel && feelProbe(r.bot, input.play, running.feel))) throw Error(`deep.canvas.play: the bot ${canonical(r.bot).slice(0, 200)} isn't one ${id}'s check input gives`);
         // #555, #1046: the play interface and the subject a run reads are the check input's, never ones the runner passes.
         holdToInput(id, r, input);
         // #851: a shell's journey, device, size, level policy, pause and budget are the shell.journeys input's.
@@ -1783,6 +1783,15 @@ class Host implements ExtensionHost {
             throw Error(refusal);
           }
           ext.checkCodes.set(type, [...(codes as string[])]);
+        }
+        const params = (args[1] as { params?: unknown } | undefined)?.params;
+        if (params !== undefined) {
+          if (!isPlain(params)) {
+            const refusal = `deep.registerCheck: ${type} declares its params as one object`;
+            ext.refusals.push(refusal);
+            throw Error(refusal);
+          }
+          ext.checkParams.set(type, structuredClone(params));
         }
         return null;
       }
@@ -2804,10 +2813,11 @@ class Host implements ExtensionHost {
     const total = Math.max(Object.keys(this.entries).length, loaded + this.loading.size);
     return (this.startedAll && !this.loading.size) || loaded >= total ? undefined : { loaded, total };
   }
-  async checks(): Promise<{ kind: string; extension: string; codes?: string[] }[]> {
+  async checks(): Promise<{ kind: string; extension: string; codes?: string[]; params?: Record<string, unknown> }[]> {
     return [...this.exts.values()].flatMap((ext) => ext.kinds.map((kind) => {
       const codes = ext.checkCodes.get(kind);
-      return { kind, extension: ext.entry.id, ...(codes ? { codes } : {}) };
+      const params = ext.checkParams.get(kind);
+      return { kind, extension: ext.entry.id, ...(codes ? { codes } : {}), ...(params ? { params } : {}) };
     }));
   }
   async environment(name: string): Promise<RuntimeEnvironment> {
@@ -2901,7 +2911,7 @@ class Host implements ExtensionHost {
       const input = playInput(spec as CheckSpec & { play?: unknown });
       // #851: a shell.journeys input names its devices, sizes or journeys, which a playtest's never does.
       const shellInput = isPlain(input) && ['journeys', 'devices', 'sizes'].some((k) => k in input);
-      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, feel: kind === 'side.feel' });
+      this.plays.set(ext, { input, played: [], tracks: new Set(), shell: shellInput, ...(kind === 'side.feel' || kind === 'controls.agree' ? { feel: kind } : {}) });
       const result = await this.checkRun(ext, ctx, (context) => this.ask(ext, ctx.deadline, kind, 'run', { type: kind, spec, ctx: context, scope }));
       const read = this.canvasKeys.get(scope)?.keys ?? [];
       const { isCheckResult } = await import('@deepbuild/conformance');

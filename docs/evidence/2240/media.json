@@ -1,0 +1,20 @@
+[
+  {
+    "name": "bar.apng",
+    "bytes": 832787,
+    "sha256": "a58ea4ef5b068bcc1c2d2ba170d8aa2fed9849cb8181da4d31e13129e5891ad3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "box.apng",
+    "bytes": 136422,
+    "sha256": "0d70149f6ebe56c24dc695aa494fe173992764bf53ae5dfc2c2a1a0cc1d4cc4a",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "stills.png",
+    "bytes": 54026,
+    "sha256": "a2f27d7211ce4ac9410ae80bcb9f2281aed78be810f633d5a1ea843b568f11ff",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const TABLE = 'vendor/README.md';
@@ -180,6 +180,19 @@ function nodeList(path) {
   return [...(run.stdout ?? '').matchAll(/^# Subtest: (.+)$/gm)].map(([, name]) => name);
 }
 
+function rustTargets(crate, path) {
+  const run = spawnSync('cargo', ['metadata', '--locked', '--no-deps', '--format-version', '1'], { cwd: crate, encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (run.status !== 0) return null;
+  const file = resolve(path);
+  const targets = JSON.parse(run.stdout).packages.flatMap(({ name: from, targets: each }) => each.map((target) => ({ ...target, from, src_path: resolve(target.src_path), folder: `${dirname(resolve(target.src_path))}/` })));
+  const rooted = targets.filter(({ src_path: root }) => root === file);
+  const nearest = targets.filter(({ folder }) => file.startsWith(folder)).reduce((best, { folder }) => (folder.length > best.length ? folder : best), '');
+  const holding = rooted.length ? rooted : targets.filter(({ folder }) => folder === nearest);
+  if (!holding.length) return null;
+  const from = holding[0].from;
+  return ['-p', from, ...holding.filter((target) => target.from === from).flatMap(({ kind: [kind], name }) => (['bin', 'test', 'bench', 'example'].includes(kind) ? [`--${kind}`, name] : ['--lib']))];
+}
+
 /** The names a test file's suite lists, each as `named` joins it, or null when its runner can't list them. */
 const lists = new Map();
 function suiteList(path) {
@@ -192,8 +205,9 @@ function suiteList(path) {
   } else if (path.endsWith('.rs')) {
     let crate = dirname(path);
     while (crate !== '.' && !existsSync(join(crate, 'Cargo.toml'))) crate = dirname(crate);
-    const run = spawnSync('cargo', ['test', '--locked', '-q', '--', '--list'], { cwd: crate, encoding: 'utf8', timeout: 1_800_000, maxBuffer: 1 << 26 });
-    names = run.status === 0 ? [...run.stdout.matchAll(/^(.+): test$/gm)].map(([, name]) => name) : null;
+    const targets = rustTargets(crate, path);
+    const run = targets && spawnSync('cargo', ['test', '--locked', '-q', ...targets, '--', '--list'], { cwd: crate, encoding: 'utf8', timeout: 1_800_000, maxBuffer: 1 << 26 });
+    names = run?.status === 0 ? [...run.stdout.matchAll(/^(.+): test$/gm)].map(([, name]) => name) : null;
   }
   lists.set(path, names);
   return names;

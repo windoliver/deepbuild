@@ -18,6 +18,7 @@ use deep_canvas_marks::scene::{Blend, Drawn, Effect, Fill, GroupPass, Mark, Matt
 use deep_effects_render::compile::compile_with;
 use deep_effects_render::docops::{item_seed, DocOps, Profiled};
 use deep_effects_render::runner::{Frame, LINEAR};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_marks_render::gpu::{Options, Vello2d};
 use deep_scene3d_render::status::{Guard, Stage};
@@ -569,7 +570,7 @@ impl Groups {
         };
         // Coverage is read filtered, so it goes through a filterable copy.
         let source = self.take(device, x.size, LINEAR);
-        let drawn_view = full.create_view(&Default::default());
+        let drawn_view = full.counted_view(&Default::default());
         let copy = Mix {
             mode: REPLACE,
             ..Mix::over(&drawn_view, x.size)
@@ -578,7 +579,7 @@ impl Groups {
         self.passes_on(device).blit(
             device,
             page,
-            &source.create_view(&Default::default()),
+            &source.counted_view(&Default::default()),
             &texture,
         );
         if read.mips {
@@ -590,7 +591,7 @@ impl Groups {
             chain.record(&mut encoder);
             device.queue.submit([encoder.finish()]);
         }
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         deep_gpu::spans::done_with(&view);
         let texels: u64 = (0..levels)
             .map(|l| u64::from((size[0] >> l).max(1)) * u64::from((size[1] >> l).max(1)))
@@ -649,7 +650,7 @@ impl Groups {
         } else {
             Some(self.collection(x, &m.resist, "coverage")?)
         };
-        let resist_view = resist.as_ref().map(|t| t.create_view(&Default::default()));
+        let resist_view = resist.as_ref().map(|t| t.counted_view(&Default::default()));
         let out = self.take(x.device, x.size, ACC);
         let rect = px(bounds, m.grow() + radius + 1.0, x.size);
         let linear = x.space == Space::Linear;
@@ -665,7 +666,7 @@ impl Groups {
             &out,
             rect,
         );
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         deep_gpu::spans::done_with(&view);
         let mix = Mix {
             rect,
@@ -704,7 +705,7 @@ impl Groups {
             Some(i) => {
                 let t = self.free.swap_remove(i);
                 let mut encoder = device.device.create_command_encoder(&Default::default());
-                let view = t.create_view(&Default::default());
+                let view = t.counted_view(&Default::default());
                 let _ = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("group target clear"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -746,7 +747,7 @@ impl Groups {
         // The pass reads the copy only inside its rect, so only that is copied.
         let copy = self.take_as(device, size, into.format(), false);
         encoder.copy_texture_to_texture(from(into, x, y), from(&copy, x, y), whole([w, h]));
-        let back = copy.create_view(&Default::default());
+        let back = copy.counted_view(&Default::default());
         let flags = u32::from(m.decode)
             | (u32::from(m.cover.is_some() && m.matte == 0) << 1)
             | m.matte
@@ -761,7 +762,7 @@ impl Groups {
         words.resize(32, 0);
         let cover = m.cover.unwrap_or(m.source);
         let group = bound(d, &self.layout, &words, [&back, m.source, cover]);
-        let view = into.create_view(&Default::default());
+        let view = into.counted_view(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("group composite"),
@@ -843,7 +844,7 @@ impl Groups {
     ) -> Result<(), Value> {
         let d = &x.device.device;
         let picture = self.take(x.device, x.size, x.vello.format());
-        let view = picture.create_view(&Default::default());
+        let view = picture.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         x.vello.draw(
             d,
@@ -918,7 +919,7 @@ impl Groups {
             let x1 = (lx + lw).min(laid[0] + laid[2]).max(x0);
             let y1 = (ly + lh).min(laid[1] + laid[3]).max(y0);
             let picture = self.take(x.device, x.size, x.vello.format());
-            let view = picture.create_view(&Default::default());
+            let view = picture.counted_view(&Default::default());
             // The pass lays the lit pixels over a copy of the layer, which it reads only there.
             let lit = [x0, y0, x1 - x0, y1 - y0];
             let back = self.take_as(x.device, x.size, ACC, false);
@@ -938,7 +939,7 @@ impl Groups {
             }
             x.device.queue.submit([encoder.finish()]);
             let device = x.device;
-            let behind = back.create_view(&Default::default());
+            let behind = back.counted_view(&Default::default());
             self.lightfx
                 .get_or_insert_with(|| crate::lightfx::LightFx::new(device, ACC))
                 .run(
@@ -953,7 +954,7 @@ impl Groups {
                     lit,
                     into,
                 );
-            deep_gpu::spans::done_with(&into.create_view(&Default::default()));
+            deep_gpu::spans::done_with(&into.counted_view(&Default::default()));
             self.give(&picture);
             self.give(&back);
             return Ok(());
@@ -972,7 +973,7 @@ impl Groups {
         let drawn = self.marks(x, &inside, &children);
         x.around.pop();
         drawn?;
-        let view = children.create_view(&Default::default());
+        let view = children.counted_view(&Default::default());
         if let Some(m) = effect.as_deref().and_then(|e| e.medium.clone()) {
             self.medium(x, item, &m, bounds, &view, into)?;
             self.give(&children);
@@ -1010,7 +1011,7 @@ impl Groups {
                         opposite,
                         &out,
                     );
-                deep_gpu::spans::done_with(&out.create_view(&Default::default()));
+                deep_gpu::spans::done_with(&out.counted_view(&Default::default()));
                 Some((out, rect))
             }
             None => None,
@@ -1045,12 +1046,12 @@ impl Groups {
         let (shown, cover, rect) = match effect.as_deref() {
             Some(e) if e.light.is_some() => {
                 let (out, grow) = lit.as_ref().expect("lit above");
-                (out.create_view(&Default::default()), false, *grow)
+                (out.counted_view(&Default::default()), false, *grow)
             }
             Some(e) if e.paint.is_some() => {
                 let (out, _) = painted.as_ref().expect("painted above");
                 let grow = e.paint.as_ref().map_or(0.0, |p| f64::from(p.margin()));
-                (out.create_view(&Default::default()), false, grow)
+                (out.counted_view(&Default::default()), false, grow)
             }
             Some(e) if e.backdrop => {
                 let layer = self.flattened(x, into);
@@ -1151,8 +1152,8 @@ impl Groups {
         let cover = self.take(x.device, x.size, ACC);
         self.marks(x, source, &cover)?;
         let (view, coverage) = (
-            children.create_view(&Default::default()),
-            cover.create_view(&Default::default()),
+            children.counted_view(&Default::default()),
+            cover.counted_view(&Default::default()),
         );
         let inverted = matches!(mode, MatteMode::AlphaInverted | MatteMode::LumaInverted);
         let alpha = matches!(mode, MatteMode::Alpha | MatteMode::AlphaInverted);
@@ -1180,15 +1181,15 @@ impl Groups {
     /// the planted other writers under them.
     fn flattened(&mut self, x: &Run<'_>, into: &wgpu::Texture) -> wgpu::TextureView {
         if x.around.is_empty() && x.other.is_none() {
-            return into.create_view(&Default::default());
+            return into.counted_view(&Default::default());
         }
         let flat = self.take(x.device, x.size, ACC);
         for t in x.other.iter().chain(&x.around).chain([into]) {
-            let source = t.create_view(&Default::default());
+            let source = t.counted_view(&Default::default());
             let mix = Mix::over(&source, x.size);
             self.composite(x.device, &flat, mix, x.size);
         }
-        flat.create_view(&Default::default())
+        flat.counted_view(&Default::default())
     }
 
     /// `view` read back as f32 bytes.

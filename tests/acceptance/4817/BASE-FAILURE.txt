@@ -1,0 +1,57 @@
+#4817 blind suite at the base, in a checkout with only this folder added.
+The checkout's HEAD was 9e0446088 when run (origin/main had moved past a6fed84d0); git diff a6fed84d0 9e0446088 touches
+no Cargo.toml, Cargo.lock, .cargo/, vendor/, tests/acceptance/375/, crates/deep-shell/tests/ or
+crates/deep-canvas-marks/src/layout.rs, so every reading here is a6fed84d0's.
+Mac18,1, macOS 27.2.1, node 22.22.1. Nothing is built; nothing is timed.
+
+Command:
+  node --test tests/acceptance/4817/build.test.mjs tests/acceptance/4817/check.test.mjs tests/acceptance/4817/layout.test.mjs
+
+8 tests: 3 passed, 5 failed, 5 s.
+
+build.test.mjs
+  #4817.13ab612d cargo metadata --filter-platform aarch64-apple-darwin for this tree lists one taffy and no
+      objc2 0.5, block2 0.5, objc-sys or objc2-* 0.2 crate                                          PASS
+    This criterion already holds on this base. #4382 (between the issue's 705300a61 and this base) removed the
+    toolkit forks and vendor/accesskit_macos: cargo metadata for aarch64-apple-darwin lists taffy 0.14.0 only (asked
+    by deep-canvas-marks and deep-shell) and objc2 0.6.5, block2 0.6.2 and objc2-* 0.3.2 only.
+  #4817.13ab612d the same reading of the issue's merge base names two taffy and the nine crates of the older
+      bindings generation                                                                          PASS (twin)
+    At 705300a61 (git archive, cargo metadata --offline --locked) the judge names taffy 0.14.0 and 0.15.1 and
+    block2 0.5.1, objc-sys 0.3.5, objc2 0.5.3, objc2-app-kit, -core-data, -core-image, -foundation, -metal and
+    -quartz-core 0.2.2: the issue's "two and nine".
+  #4817.56b948fa this tree builds at most 467 crates from outside crates/ for aarch64-apple-darwin (the merge
+      base a6fed84d0 builds 477), and scripts/crate-copies.mjs prints that count                    FAIL
+    AssertionError: #4817.56b948fa: aarch64-apple-darwin builds 477 crates from outside crates/; the merge base
+    a6fed84d0 builds 477, so at most 467 are allowed
+    (The same count gives 892 at 705300a61, the issue's number. The ten crates the Layout and Bindings items would
+    remove are already gone at this base, so the ten must come from other copies.)
+
+check.test.mjs
+  #4817.68b33721 the check passes this tree: it exits 0 with a PASS crate-copies line and no FAIL line   FAIL
+    AssertionError: #4817.68b33721: the check scripts/crate-copies.mjs (README: the check) does not exist
+  #4817.68b33721 with crates/deep-canvas-marks/Cargo.toml planted to ask for the older version of a crate the
+      build holds twice for outside crates only, the check fails naming the crate, both versions and the
+      manifest                                                                                     FAIL
+    AssertionError: #4817.68b33721: the check scripts/crate-copies.mjs (README: the check) does not exist
+  #4817.6ff9f11e with taffy, which the build holds once, on the list at the merge base and in the tree, the
+      check fails naming taffy                                                                     FAIL
+    AssertionError: #4817.6ff9f11e: the check scripts/crate-copies.mjs (README: the check) does not exist
+  #4817.6ff9f11e with an entry the tree needs taken off the merge base's list, the check fails the tree's list
+      naming that entry                                                                            FAIL
+    AssertionError: #4817.6ff9f11e: the check scripts/crate-copies.mjs (README: the check) does not exist
+
+layout.test.mjs
+  #4817.4344b29e no layout fixture or accessibility test is re-recorded: tests/acceptance/375/, deep-shell's
+      access and text_layout tests and the tests of deep-canvas-marks' layout are the merge base's  PASS
+    Passes on the base by construction (the tree is its own merge base). It fails a change that rewrites any of
+    those files. The criterion's main half, the suites' results on the change against the base, needs a
+    build-backed run (README: Left for a build-backed run).
+
+The harness was also run, outside this checkout, against a stand-in check (a throwaway scripts/crate-copies.mjs
+and list written by this job, aarch64-apple-darwin only, not part of this suite): all four check.test.mjs tests
+passed (2 min 16 s; the planted crate was block-buffer, 0.10.4 beside 0.12.1).
+Three mutants of that stand-in each fail their test: no shrink rule fails "an entry the tree needs taken off the
+merge base's list" (foldhash, PASS printed); no held-twice rule fails "taffy … the check fails naming taffy"; askers
+named by crate name, not manifest path, fails the planted-manifest test (no line names
+crates/deep-canvas-marks/Cargo.toml).

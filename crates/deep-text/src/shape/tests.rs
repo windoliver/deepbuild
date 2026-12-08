@@ -8,14 +8,6 @@ thread_local! {
     pub(super) static FULL_PATH: Cell<bool> = const { Cell::new(false) };
 }
 
-fn from_font_folder(file: &str) -> Option<&'static [u8]> {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("fonts")
-        .join(file);
-    let bytes = std::fs::read(path).ok()?;
-    Some(Box::leak(bytes.into_boxed_slice()))
-}
-
 struct Seeded(u64);
 
 impl Seeded {
@@ -111,7 +103,7 @@ fn exact(run: &Shaped) -> String {
 
 #[test]
 fn every_spec_shapes_as_the_full_path_shapes_it() {
-    crate::fonts::set_reader(from_font_folder, || 0.);
+    crate::fonts::set_reader(deep_fonts::read, || 0.);
     let mut shaper = Shaper::new();
     let mut seeded = Seeded(0x9e37_79b9_7f4a_7c15);
     let mut alone = 0;

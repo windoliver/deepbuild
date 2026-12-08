@@ -1,0 +1,36 @@
+One run of each file at the base 578ef4044d05fbe44341054574df9ed4af59f8f9 (main, also the merge base), Dec 7, on a
+Mac17,10 (Apple M5 Max, 18 cores), one-minute load about 7 to 25, every build and test under node scripts/throttle.mjs
+with PATH=/opt/homebrew/opt/rustup/bin:~/.cargo/bin:$PATH and CARGO_TARGET_DIR=<worktree>/target. ../4393/ was the
+first draft's files from fb15beef9, unpacked beside this folder and not committed here.
+
+== ac2-speed.test.mjs  #4393.25f94f3b  (414 s)
+
+  FAIL  scalar bytecode is at least 1.8x and eval_batch at least 6x faster than the AST walker over 100,000 vertices
+        BLOCKED: the change probe (deep_canvas::expr from crates/deep-canvas, with eval_batch) does not build:
+        error[E0599]: no method named `eval_batch` found for reference `&Expr` in the current scope --> main.rs:63:10
+  PASS  the merge base's AST walker timed against itself misses the 1.8x and 6x speedups in all five runs
+        scalar 0.9965, 1.0007, 0.9997, 0.9889, 1.0029; batch 1.0162, 1.0199, 1.0073, 0.9979, 1.0018
+        (both lines 1/1.8 = 0.5556 and 1/6 = 0.1667); idle 10434, 10884, 11110, 10676, 10764 thousandths of a core
+
+== ac3-speedup.test.mjs  #4393.9031447c  (141 s, after the release builds)
+
+  cargo build --locked --release -p deep-replica --bin deep-replica --features chrome-fixture exits 101 at the base:
+  crates/deep-replica/src/chrome.rs, `clear` on an Option (154), `save` on Screenshot (163), mismatched types (211).
+  The same breakage of main the first draft found at 01c5af53e; it blocks only the chrome-fx stage.
+
+  FAIL  each stage's time at DEEP_THREADS = the machine's cores is at most a quarter of its time at DEEP_THREADS = 1
+        FAIL deep-show scene3d build, 10,000 items: 1.0084, 1.0401, 0.9547, 1.0275, 1.0156 against 0.25 (one thread
+          about 3.7 to 5.4 s, 18 threads about 3.6 to 4.4 s); idle 12762, 13311, 14021, 14017, 13819 thousandths of a
+          core; loads 7.9→8.0, 8.0→7.7, 7.7→7.8, 7.8→7.5, 7.5→7.3; judgeLimit: "all five runs are over 0.25 by more
+          than the 34.2% margin". The machine read fit, so this is a FAIL, not a reading.
+        BLOCKED deep-replica --chrome-fx-check: its release build failed
+  FAIL  a pool held to one thread whatever DEEP_THREADS says, read as each stage at DEEP_THREADS = 1 timed against
+        itself, misses the 4x in all five runs
+        deep-show scene3d build: 0.9665, 1.0166, 1.0178, 1.0422, 0.9640, all over 0.25; idle 13940 to 14145.
+        The test fails only on the BLOCKED chrome-fx stage.
+  FAIL  at DEEP_THREADS = 4 no stage keeps more than 4 cores busy
+        deep-show scene3d build: 1.005, 1.008, 1.003 cores busy, within 4.4; fails only on the BLOCKED chrome-fx stage.
+  FAIL  a planted pool that takes every core whatever DEEP_THREADS says (DEEP_THREADS_PLANT=ignores_core_cap) fails
+        the core-cap test
+        The base has no plant: scene3d 1.003, 1.008, 1.008 cores busy, so the planted pool "kept within 4 cores in
+        every run".

@@ -1,0 +1,44 @@
+Base: 5e6b5d89b (detached). Node 24. npm ci; scripts/lease npm run build --workspaces; scripts/lease cargo build --locked -p deep-hook -p deep-evidence. Private runner at ~/.deepbuild/private-runner, holding fbx-convert@2020.3.7.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1984-redraft-b --no-file-parallelism --testTimeout=3600000
+
+The base fails this sentence on the license alone. The hub starts, asset-tools installs and lists convert, the private runner starts and holds fbx-convert@2020.3.7, and its plug-in installs. The convert of crate.fbx is done; the stored .glb passes the Khronos validator with 0 errors and its world bounds equal the source's in metres with +Y up within 1e-6 relative (both assertions before the last one passed). The first test then fails: the done answer's outputs.mesh carries sha256 and made_by but no license, so the source's license is not on the asset.
+
+The second test passes at the base: the truncated crate-cut.fbx is failed by the tool, its reason names the file's sha256, no output is kept and no .glb is added to the evidence store. That half of the sentence already holds at the base.
+
+--- run output ---
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1984-271ee3/agent-ac812765f3522479f/tests/acceptance/1984-redraft-b
+
+ ❯ ac1-fbx-convert.test.ts (2 tests | 1 failed) 7525ms
+   ❯ AC1 #1984.72736549 an FBX in centimetres with Z up converts through the FBX writer's own tool to a .glb in metres with +Y up, and a truncated FBX fails (2)
+     × AC1 #1984.72736549 an FBX in centimetres with Z up converts to a .glb the Khronos validator passes with no errors, its bounds the source's in metres with +Y up within 1e-6 relative, with the source's license 7337ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-fbx-convert.test.ts > AC1 #1984.72736549 an FBX in centimetres with Z up converts through the FBX writer's own tool to a .glb in metres with +Y up, and a truncated FBX fails > AC1 #1984.72736549 an FBX in centimetres with Z up converts to a .glb the Khronos validator passes with no errors, its bounds the source's in metres with +Y up within 1e-6 relative, with the source's license
+AssertionError: the .glb carries crate.fbx's license {"name":"CC-BY-4.0","allows":["export","report"]} ({"mesh":{"sha256":"5bc9757dafc9b065638d9d107f803f9683510067b12797a9d6187408f951f181","made_by":{"tool":"fbx-convert","version":"2020.3.7","input":{"onto":[],"library":[],"file":"b0131de6da2eb36afc0ae9d9293964c5c6c5d9623f11e23f553af1e9c5acdb66"}}},"receipt":{"sha256":"65748224a26ad3bfc21cba17553c31db1fb2064496468f7d0d10dc658034cb6e","made_by":{"tool":"fbx-convert","version":"2020.3.7","input":{"onto":[],"library":[],"file":"b0131de6da2eb36afc0ae9d9293964c5c6c5d9623f11e23f553af1e9c5acdb66"}}}}): expected undefined to deeply equal { name: 'CC-BY-4.0', …(1) }
+
+- Expected:
+{
+  "allows": [
+    "export",
+    "report",
+  ],
+  "name": "CC-BY-4.0",
+}
+
++ Received:
+undefined
+
+ ❯ ac1-fbx-convert.test.ts:63:118
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  20:27:00
+   Duration  7.80s (tests 99%, transform 1%)
+
+exit 1
