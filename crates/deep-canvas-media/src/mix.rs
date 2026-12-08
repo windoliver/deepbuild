@@ -1103,24 +1103,32 @@ mod tests {
     #[test]
     fn a_seek_in_a_mix_just_over_the_limiters_bound_renders_from_the_start() {
         let rate = 48_000;
-        let end = Player::new(Arc::new(tone(rate, 1, 1.0)), Planted::default()).end;
+        let at = 2 * rate + 37;
+        let quick = |level: f64| {
+            Player::new(Arc::new(tone(rate, 4, level)), Planted::default())
+                .quiet_start(at)
+                .is_some()
+        };
         let (mut quiet, mut loud) = (0.0, 2.0);
-        for _ in 0..60 {
+        for _ in 0..40 {
             let mid = 0.5 * (quiet + loud);
-            if end.never_cuts(mid) {
+            if quick(mid) {
                 quiet = mid;
             } else {
                 loud = mid;
             }
         }
-        let at_one = match &tone(rate, 1, 1.0).strips[0].source.samples {
-            crate::held::Samples::Floats(f) => {
-                f.iter().fold(0.0f64, |m, x| m.max(f64::from(x.abs())))
-            }
-            _ => unreachable!(),
-        };
-        let level = loud * 1.001 / at_one;
-        let (sought, heard, played) = sought_and_played(tone(rate, 4, level), 2 * rate + 37);
+        assert!(
+            quiet > 0.5,
+            "a tone at {quiet} is the loudest a quick seek takes"
+        );
+        let (sought, heard, played) = sought_and_played(tone(rate, 4, quiet), at);
+        assert_eq!(heard, played);
+        assert!(
+            sought.own.get(1).is_none(),
+            "a mix just under the bound rendered from the start"
+        );
+        let (sought, heard, played) = sought_and_played(tone(rate, 4, loud * 1.001), at);
         assert!(heard.iter().any(|x| *x != 0.0));
         assert_eq!(heard, played);
         assert!(

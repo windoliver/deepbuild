@@ -1,4 +1,5 @@
 use super::*;
+use crate::analysis::loudness::TAPS;
 
 impl Gain {
     fn most(&self) -> f64 {
@@ -26,9 +27,9 @@ impl Player {
             && self.added.is_empty()
             && self.power.is_none()
             && self.mix.strips.iter().all(|s| {
-                s.emitter
-                    .as_ref()
-                    .is_none_or(|e| e.air.is_none() && e.distance.reference >= 0.0)
+                s.emitter.as_ref().is_none_or(|e| {
+                    e.air.is_none() && e.distance.reference >= 0.0 && e.cone.outer_gain >= 0.0
+                })
             })
             && self.mix.buses.iter().all(|b| b.duck.is_none());
         if !plain {
@@ -59,26 +60,63 @@ impl Player {
         })
     }
 
+    fn reach(&self, s: &Strip) -> f64 {
+        let mix = &self.mix;
+        let src = &s.source;
+        let step = mix.step();
+        let whole = |v: i64| v.rem_euclid(step) == 0;
+        let on_frames = s.ramp.is_none()
+            && s.rate.0 == s.rate.1
+            && s.rate.0 > 0
+            && src.rate == mix.rate
+            && FLICKS % mix.rate == 0
+            && whole(s.start)
+            && whole(s.r#in)
+            && src.loop_region.is_none_or(|(a, b)| whole(a) && whole(b));
+        if !on_frames {
+            return src.most() * self.end.spread();
+        }
+        let frames = src.frames();
+        let (ls, le) = src
+            .loop_region
+            .map_or((0, frames), |(a, b)| (a / step, b / step));
+        let looped = s.looped && le > ls;
+        let head = if looped { le } else { frames };
+        let tail = if looped {
+            (le - ls) * (TAPS as i64 / (le - ls) + 2)
+        } else {
+            0
+        };
+        let path = move |i: i64| {
+            src.frame(if i < head {
+                i
+            } else {
+                ls + (i - head) % (le - ls)
+            })
+        };
+        let along = |pick: fn((f32, f32)) -> f32| {
+            self.end
+                .reach((0..head + tail).map(move |i| f64::from(pick(path(i)))))
+        };
+        if src.channels == 1 {
+            along(|f| f.0)
+        } else if s.emitter.is_some() {
+            along(|f| (f.0 + f.1) * 0.5)
+        } else {
+            along(|f| f.0).max(along(|f| f.1))
+        }
+    }
+
     fn loudest_mix(&self) -> f64 {
         let mix = &self.mix;
         let mut into = vec![0.0f64; mix.buses.len()];
-        let mut seen: Vec<(*const Source, f64)> = Vec::new();
         for s in &mix.strips {
-            let at = Arc::as_ptr(&s.source);
-            let most = match seen.iter().find(|(p, _)| *p == at) {
-                Some((_, m)) => *m,
-                None => {
-                    let m = s.source.most();
-                    seen.push((at, m));
-                    m
-                }
-            };
             let pan = match &s.emitter {
-                Some(e) => e.cone.outer_gain.abs().max(1.0),
+                Some(e) => e.cone.outer_gain.max(1.0),
                 None if s.source.channels > 1 && s.pan != 0.0 => 2.0,
                 None => 1.0,
             };
-            into[s.bus] += most * s.gain.most() * pan;
+            into[s.bus] += self.reach(s) * s.gain.most() * pan;
         }
         for &b in &mix.order {
             let bus = &mix.buses[b];
