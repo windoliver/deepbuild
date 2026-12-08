@@ -60,7 +60,7 @@ fn asked_in(glyph: &Glyph, family: &str) -> String {
         family => family,
     };
     let face = deep_text::face_of(&glyph.font).map(|face| face.family);
-    if face.is_some_and(|face| face == asked || face == deep_text::fonts::shaped_in(asked)) {
+    if face.is_some_and(|face| face == asked) {
         family.to_owned()
     } else {
         String::new()
