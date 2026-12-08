@@ -149,6 +149,22 @@ export const CODES = {
     meaning: 'A side controller\'s time to run speed, time to stop, coyote window or jump buffer, read in steps from probes of the piece, is more than a step from the locked feel\'s, or one press gave two jumps.',
     fix: 'Open the probe at the step named: step the x speed by the feel\'s rates, count each window as round(seconds × rate) steps, and spend the press and the window when a jump fires.',
   },
+  'controls.inert': {
+    meaning: 'Held at full range for the brief\'s hold, a declared action moved, turned, raised or climbed the self unit less than 10% of what the locked brief says, net of a run with no input.',
+    fix: 'Bind the action named to what the brief says it does: read its control\'s entry where the unit moves.',
+  },
+  'controls.axis': {
+    meaning: 'A move\'s displacement, net of a run with no input and in the unit\'s own frame at the run\'s start, lies outside the brief\'s cone of the expected direction.',
+    fix: 'Map the stick\'s x to the unit\'s right and its y along its heading (x on the side form), not swapped and not in world axes.',
+  },
+  'controls.sign': {
+    meaning: 'A declared action turns or moves the self unit against the sign the locked brief gives its direction.',
+    fix: 'Flip the sign the piece reads the action\'s axis with, so +1 turns and moves the way the brief says.',
+  },
+  'controls.rate': {
+    meaning: 'A declared action\'s speed, turn rate, jump height or climb speed, net of a run with no input, lies outside the locked brief\'s tolerance or below its least height.',
+    fix: 'Scale what the piece does with the action to the brief\'s figure, and keep a stick\'s outer edge at full tilt.',
+  },
   'access.rebind': {
     meaning: 'An action of a control can\'t be rebound: its control\'s bindings is none, or no settings row writes bindings.<action>.',
     fix: 'Give the control a bindings slot and the shell\'s settings screen a row that sets bindings.<action> for the action named.',

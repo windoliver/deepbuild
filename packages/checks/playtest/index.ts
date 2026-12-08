@@ -5,6 +5,7 @@
 // the spec's `play`, comes from the brief or definition, so the working agent can't change it or pick a lucky seed.
 import type { CheckResult } from '@deepbuild/conformance';
 import { runAccess, type AccessInput } from './access.ts';
+import { runAgree, type AgreeInput } from './agree.ts';
 import type { Code } from './codes.ts';
 import { runFeel, type FeelInput } from './feel.ts';
 import { lockRefusal, lockedSide, type PlayIface } from './iface.ts';
@@ -40,7 +41,7 @@ export function playtestSource(input: PlaytestInput): 'own' | 'definition' {
   return input.bots.length > 0 && input.bots.every((b) => b.by === 'agent') ? 'own' : 'definition';
 }
 
-interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput }
+interface Spec { play?: PlaytestInput; legal?: LegalInput; edges?: EdgesInput; reach?: ReachInput; feel?: FeelInput; agree?: AgreeInput; brief?: { agree?: AgreeInput } }
 interface Deep {
   registerCheck(type: string, runner: (spec: Spec) => Promise<CheckResult>, options: { codes: Code[]; params?: object }): void;
   canvas: { play: Play };
@@ -90,6 +91,11 @@ export default function register(deep: Deep): void {
     if (!spec.play) return { ...nothing('side.feel', `BLOCKED: the playtest ${spec.feel.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
     return runFeel(spec.play, play);
   }, { codes: ['side.feel', 'play.missing'] });
+  deep.registerCheck('controls.agree', async (spec) => {
+    if (!spec.agree) return nothing('controls.agree', 'the check gives no controls.agree input in its spec\'s agree');
+    if (!spec.play) return { ...nothing('controls.agree', `BLOCKED: the playtest ${spec.agree.playtest} it names is unrun: its spec gives no playtest input in play`), outcome: 'missing' };
+    return runAgree(spec.agree, spec.brief?.agree, spec.play, play);
+  }, { codes: ['controls.inert', 'controls.axis', 'controls.sign', 'controls.rate', 'play.missing'] });
   deep.registerCheck('access.game', async (spec) => {
     if (!spec.play) return nothing('access.game', 'the check gives no access.game input in its spec\'s play');
     return runAccess(spec.play as AccessInput, play);
