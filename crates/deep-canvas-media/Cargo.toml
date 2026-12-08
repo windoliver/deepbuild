@@ -23,17 +23,5 @@ wide = "1.7.1"
 deep-fonts = { path = "../deep-fonts" }
 
 [[test]]
-name = "acceptance_2139_seek"
-path = "../../tests/acceptance/2139/seek.rs"
-
-[[test]]
-name = "acceptance_2139_redraft_a_seek"
-path = "../../tests/acceptance/2139-redraft-a/seek.rs"
-
-[[test]]
-name = "acceptance_2139_redraft_b_seek"
-path = "../../tests/acceptance/2139-redraft-b/seek.rs"
-
-[[test]]
 name = "acceptance_2139_redraft_c_seek"
 path = "../../tests/acceptance/2139-redraft-c/seek.rs"
