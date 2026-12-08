@@ -748,14 +748,17 @@ mod notifications {
         for event in record::take_unseen() {
             notifier.saw(&event, now);
         }
-        // The session whose page is open in the key window posts nothing (#326, #1845): the window says its ask
-        // (#3232), as it opens or, when nothing was posted for it, as it comes due.
-        let (looking_at, asked) = cx.update(|cx| {
+        // While the window is key, whatever page it shows, an ask posts nothing (#326, #1845, #4440): the window says
+        // it (#3232), as it opens or, when nothing was posted for it, as it comes due.
+        let (looking_at, asked, focused) = cx.update(|cx| {
             (
                 deep_app::open::looking_at(cx),
                 deep_app::said::take_asked(cx),
+                deep_app::open::is_key(cx),
             )
         });
+        notifier.focused(focused);
+        record::report_focus(focused);
         for ask in asked {
             notifier.said(ask);
         }

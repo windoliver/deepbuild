@@ -39,6 +39,7 @@ impl Run {
             key_without_carried: self.key_without_carried,
             table: self.table,
             engine_order: self.engine_order,
+            finish_order: self.finish_order,
             bypass: self.bypass,
             machines_any: self.machines_any,
             build: self.build.clone(),
