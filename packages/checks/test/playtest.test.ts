@@ -181,6 +181,11 @@ describe('the playtest plug-in\'s registrations', () => {
       { type: 'number', default: 0.3, unit: 's' }, { type: 'number', default: 2, unit: '°' }, { type: 'number', default: 2, unit: '°' },
     ]);
     expect([declared.play.space['combat.sight.shapes'], declared.play.space['units.pitch']]).toEqual([{ type: 'asset' }, { type: 'name' }]);
+    const vehicle = params.get('playtest') as { bots: { driver: Record<string, object> }; play: { vehicle: Record<string, object> }; goals: { gates: Record<string, object> }; bands: { laps: object } };
+    expect([vehicle.bots.driver['line'], vehicle.bots.driver['look_ahead'], vehicle.play.vehicle['steer_full'], vehicle.goals.gates['laps']]).toEqual([
+      { type: 'curve@1', required: true }, { type: 'number', default: 6, unit: 'm' }, { type: 'number', unit: '°', required: true }, { type: 'integer', default: 1 },
+    ]);
+    expect(vehicle.bands.laps).toEqual({ type: '{goal: {best: [s, s], share: [min, max]}}' });
   });
 });
 

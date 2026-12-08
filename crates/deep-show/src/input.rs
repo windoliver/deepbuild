@@ -882,6 +882,7 @@ impl Hub<'_> {
         t: i64,
         size: Option<[u16; 2]>,
     ) -> Result<Value, Value> {
+        self.renderer.videos = self.videos_at(doc, t, true).1;
         let drawn = self
             .renderer
             .prepare(

@@ -1,0 +1,20 @@
+[
+  {
+    "name": "av.png",
+    "bytes": 41982,
+    "sha256": "fcc3a18c7990d5c55129ee6b46e4ea85e1d51facc412d48586ff1dc9167fc405",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ob.png",
+    "bytes": 43739,
+    "sha256": "4ff21b99842332923a534bff98a90596f91e99638cc2c1fda33dc398427fdb77",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "ring.png",
+    "bytes": 33650,
+    "sha256": "d3158e3c2c147da0e299c6aee086e17c333b9e1743bc34257b1b9f84d4385090",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

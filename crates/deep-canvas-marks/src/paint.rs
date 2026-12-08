@@ -673,13 +673,13 @@ pub struct Profile {
 
 impl Profile {
     /// The width at `s` u along a stroke `total` u long whose paint width is `base`.
-    pub fn width(&self, base: f64, s: f64, total: f64) -> f64 {
+    pub fn width(&self, base: f64, s: f64, total: f64, ends_subpath: bool) -> f64 {
         let mut w = if self.points.is_empty() {
             base
         } else {
             let pts = &self.points;
             let i = pts
-                .partition_point(|(at, _)| *at <= s)
+                .partition_point(|(at, _)| if ends_subpath { *at < s } else { *at <= s })
                 .clamp(1, pts.len() - 1);
             let (s0, w0) = pts[i - 1];
             let (s1, w1) = pts[i];

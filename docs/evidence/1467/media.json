@@ -1,0 +1,50 @@
+[
+  {
+    "name": "initials.png",
+    "bytes": 142425,
+    "sha256": "99a0fee20d1acb65dc21e4a030246f01ca7349804e16532551888e0fb4341b0e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "mid-word.png",
+    "bytes": 91893,
+    "sha256": "29a19c2bfcb511e5aa408e527798896f4cb52148a836aa90806e01671712c1f1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "one-letter.png",
+    "bytes": 44075,
+    "sha256": "d4acf903b5139210474d88b2c626e00c26f643c3c51bd46c2085b082f7dd63e2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "too-many-typos.png",
+    "bytes": 42349,
+    "sha256": "931f612a962e3c0aacfe09ba5993e697dd7c0283add931036f4a99d151ebc8a0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "typing-sesions.gif",
+    "bytes": 73465,
+    "sha256": "1a2af80a4d5817da63905121cd544383cf28614f8f8a9ea71b89245b5ee5eb0d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "typing-sesions.mp4",
+    "bytes": 64810,
+    "sha256": "9fdf24289dbb246fe3abcda8ba425b15b8db5aa4b4e17679aabdbfbab1296e38",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "typo.png",
+    "bytes": 47597,
+    "sha256": "551af1896f1835e87e54264df5621405a27924b6030f4f03cd15c19c8d057238",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "word-order.png",
+    "bytes": 53284,
+    "sha256": "bbb3134a5199538c11587ceab4512f872d6a328f869d166dc4a5fd3fda5804cf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

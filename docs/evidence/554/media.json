@@ -1,0 +1,20 @@
+[
+  {
+    "name": "app-join-after.png",
+    "bytes": 64021,
+    "sha256": "1cc1467fa7e9884aa2ae8d2b40c1378b07aeda0a8d0b2340bb03ce1d908f406e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "app-join-before.png",
+    "bytes": 27691,
+    "sha256": "cf7369af82271fb51629bc5518ad61cc3c6041874cdcf64c61bb21a9d9157f72",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "web-join-after.png",
+    "bytes": 39717,
+    "sha256": "22d9d70d4e71f8dacd3cc7fc63ac26c1b649816ada80336a623d52a72d8a3d8c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

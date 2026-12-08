@@ -1,0 +1,32 @@
+[
+  {
+    "name": "dark-pointer-bottom-right.png",
+    "bytes": 108197,
+    "sha256": "19bf77923148fe070b14ebd5e46d5e733c1c6217cd2065d751ac36af0a935ef9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "dark-pointer-top-left.png",
+    "bytes": 163852,
+    "sha256": "69b13a965bb725f531acd63c42cd2c5669ddbae9e3178945a488bde5658cb568",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "knob-slot.png",
+    "bytes": 40190,
+    "sha256": "eccf6214c7b16765e4a3b843ff8903b8fafa68a1be03b333a7f94e8c8e811e9d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shadow-pointer-a.png",
+    "bytes": 41192,
+    "sha256": "544ff5816d281c77414bc84fe30b47e107dc4c6d731130a67bb20e4882df59e1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "shadow-pointer-b.png",
+    "bytes": 40720,
+    "sha256": "6909a3ffa1cb66003f724a0e6259f08244451d0bbd7916208ae2dc10b4f3603e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
