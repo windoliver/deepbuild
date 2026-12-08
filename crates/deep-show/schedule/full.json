@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "76160751e6a26c486d3e24fd59218b7944b1b1cb6060947fcd14cd51b59b9344",
+  "set_digest": "73ce484bad5c74fd95753ab97a1ba1be634df0a2fffec900ecfaa9f7bafd18ec",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -422,7 +422,7 @@
       }
     },
     "physics@1": {
-      "digest": "80d261f8e2824066e3d7b29a73a623e3ef5654d802bc2b2ab91f018477e641f2",
+      "digest": "6af71ef6ef39b6c9f747f671bb8fcee9da740857be040d530c410607f7684fc3",
       "reference": "deep-physics-rapier",
       "kit": [
         "fixtures",
@@ -606,7 +606,7 @@
       }
     },
     "sandbox@1": {
-      "digest": "a95f03fae7a13a2100b7ab5b5d7185f4766fed1d84ab8449c0ff53494d865f6f",
+      "digest": "04374ad275ee5fa40320da19353dec5f5b05fc47db39e43008e71d60b867a8b7",
       "reference": "sandbox",
       "kit": [
         "fixtures",
