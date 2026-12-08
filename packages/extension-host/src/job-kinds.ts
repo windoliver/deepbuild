@@ -9,13 +9,17 @@ import { packageDigest } from './digest.js';
 
 type Texts = Record<string, string>;
 type FixtureFile = string | { base64: string };
-interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts }
+/** `rows` (#1985): per JSON output, per list field, the entries that list holds exactly once each, matched on the keys an entry names. */
+type Rows = Record<string, Record<string, Record<string, JsonValue>[]>>;
+interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts; rows?: Rows }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
   schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
   outputs: Record<string, { media?: string; when?: string }>;
   key: string[];
   output_checks: string[];
+  /** Checks of the params and inputs alone (#1985), run before any file is sent or a tool starts. */
+  input_checks?: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
   runner?: boolean;
@@ -155,6 +159,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);
   if (!Array.isArray(k.key) || KEY_PARTS.some((p) => !k.key!.includes(p)) || k.key.some((p) => !KEY_PARTS.includes(p))) throw Error(`the job kind ${kind}'s key is hash(tool@version, params, input hashes): its key lists tool, params and inputs`);
   if (!Array.isArray(k.output_checks) || !k.output_checks.every((c) => typeof c === 'string' && c)) throw Error(`the job kind ${kind} lists its output checks by check kind`);
+  if (k.input_checks !== undefined && !(Array.isArray(k.input_checks) && k.input_checks.every((c) => typeof c === 'string' && c))) throw Error(`the job kind ${kind} lists its input checks by check kind`);
   const core = isPlain(k.qualification) ? k.qualification.core : undefined;
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
@@ -162,6 +167,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
   for (const f of fixtures as Partial<JobFixture>[]) {
     if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !texts(f.expect)) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs (as text or {base64}) and expected outputs as text`);
+    if (f.rows !== undefined && !(isPlain(f.rows) && Object.values(f.rows).every((o) => isPlain(o) && Object.values(o).every((l) => Array.isArray(l) && l.every(isPlain))))) throw Error(`the job kind ${kind}'s qualification fixture ${f.name}'s rows are {output: {field: [entry]}}`);
     try {
       paramsOf(k.schema.params, f.params);
     } catch (e) {
