@@ -1,5 +1,7 @@
 #![allow(clippy::missing_safety_doc, clippy::too_many_arguments)]
 
+use core::cell::Cell;
+
 #[inline(always)]
 fn l8(a: u32) -> u32 {
     unsafe { *(a as usize as *const u8) as u32 }
@@ -220,10 +222,6 @@ fn link_b(g: &Graph, l: u32) -> u32 {
     l32(g.links + g.link_size * l + 4)
 }
 #[inline(always)]
-fn link_cost(g: &Graph, l: u32) -> f64 {
-    lf32(g.links + g.link_size * l + 8) as f64
-}
-#[inline(always)]
 fn link_kind(g: &Graph, l: u32) -> u32 {
     if g.v2 {
         l8(g.links + g.link_size * l + 16)
@@ -247,9 +245,121 @@ fn first_link(g: &Graph, a: u32, b: u32) -> u32 {
     lo
 }
 
+trait Order {
+    fn lt(&self, j: u32) -> bool;
+    fn far(&self, h: u32) -> u64;
+}
+
+struct CellAt<'a> {
+    g: &'a Graph,
+    x: i32,
+    z: i32,
+}
+
+impl Order for CellAt<'_> {
+    #[inline(always)]
+    fn lt(&self, j: u32) -> bool {
+        let (cx, cz) = cell_of(self.g, j);
+        cz < self.z || (cz == self.z && cx < self.x)
+    }
+    #[inline(always)]
+    fn far(&self, h: u32) -> u64 {
+        let last = self.g.n - 1;
+        let (cx, cz) = cell_of(self.g, if h > last { last } else { h });
+        ((cz - self.z).unsigned_abs() as u64) << 32 | (cx - self.x).unsigned_abs() as u64
+    }
+}
+
+struct LinkAt<'a> {
+    g: &'a Graph,
+    a: u32,
+    b: u32,
+}
+
+impl Order for LinkAt<'_> {
+    #[inline(always)]
+    fn lt(&self, j: u32) -> bool {
+        let (x, y) = (link_a(self.g, j), link_b(self.g, j));
+        x < self.a || (x == self.a && y < self.b)
+    }
+    #[inline(always)]
+    fn far(&self, h: u32) -> u64 {
+        let last = self.g.m - 1;
+        let x = link_a(self.g, if h > last { last } else { h });
+        x.abs_diff(self.a) as u64
+    }
+}
+
 #[inline(always)]
-fn has_link(g: &Graph, a: u32, b: u32, kind: u32) -> bool {
-    let mut l = first_link(g, a, b);
+fn gallop<O: Order>(n: u32, h: u32, o: &O) -> u32 {
+    let h = if h > n { n } else { h };
+    let (mut lo, mut hi);
+    let mut step = 1;
+    if h < n && o.lt(h) {
+        lo = h + 1;
+        loop {
+            let p = lo + step - 1;
+            if p >= n {
+                hi = n;
+                break;
+            }
+            if !o.lt(p) {
+                hi = p;
+                break;
+            }
+            lo = p + 1;
+            step *= 2;
+        }
+    } else {
+        hi = h;
+        loop {
+            if hi < step {
+                lo = 0;
+                break;
+            }
+            let p = hi - step;
+            if o.lt(p) {
+                lo = p + 1;
+                break;
+            }
+            hi = p;
+            step *= 2;
+        }
+    }
+    while lo < hi {
+        let mid = lo + (hi - lo) / 2;
+        if o.lt(mid) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    lo
+}
+
+struct Hints {
+    node: [Cell<u32>; 2],
+    link: [Cell<u32>; 2],
+}
+
+#[inline(always)]
+fn nearer<O: Order>(h: &[Cell<u32>; 2], o: &O) -> usize {
+    if o.far(h[1].get()) < o.far(h[0].get()) {
+        1
+    } else {
+        0
+    }
+}
+
+#[inline(always)]
+fn has_link(g: &Graph, hints: &Hints, a: u32, b: u32, kind: u32) -> bool {
+    if g.m == 0 {
+        return false;
+    }
+    let at = LinkAt { g, a, b };
+    let s = nearer(&hints.link, &at);
+    let mut l = gallop(g.m, hints.link[s].get(), &at);
+    hints.link[s].set(l);
     while l < g.m && link_a(g, l) == a && link_b(g, l) == b {
         if link_kind(g, l) == kind {
             return true;
@@ -319,13 +429,7 @@ fn gap_across(g: &Graph, i: u32, p: [f64; 3]) -> f64 {
         } else {
             (px * ex + pz * ez) / ee
         };
-        let t = if t < 0.0 {
-            0.0
-        } else if t > 1.0 {
-            1.0
-        } else {
-            t
-        };
+        let t = t.clamp(0.0, 1.0);
         let d = (px - t * ex) * (px - t * ex) + (pz - t * ez) * (pz - t * ez);
         if d < best {
             best = d;
@@ -351,20 +455,24 @@ fn cells_from(g: &Graph, x: i32, z: i32) -> u32 {
 }
 
 #[inline(always)]
+fn cell_key(p: u32) -> i64 {
+    (unsafe { (p as usize as *const u64).read_unaligned() } ^ 0x8000_0000) as i64
+}
+
+#[inline(always)]
 fn in_order(g: &Graph) -> bool {
     if g.mesh || g.n == 0 {
         return false;
     }
-    let end = g.nodes + g.n * g.node_size;
-    let (mut x, mut z) = (li(g.nodes + 4), li(g.nodes + 8));
-    let mut p = g.nodes + g.node_size;
+    let end = g.nodes + g.n * g.node_size + 4;
+    let mut last = cell_key(g.nodes + 4);
+    let mut p = g.nodes + g.node_size + 4;
     while p < end {
-        let (nx, nz) = (li(p + 4), li(p + 8));
-        if nz < z || (nz == z && nx < x) {
+        let k = cell_key(p);
+        if k < last {
             return false;
         }
-        x = nx;
-        z = nz;
+        last = k;
         p += g.node_size;
     }
     true
@@ -751,13 +859,7 @@ fn nearest_on(route: u32, from: u32, count: u32, p: [f64; 3]) -> (u32, f64, f64)
         } else {
             0.0
         };
-        let t = if t < 0.0 {
-            0.0
-        } else if t > 1.0 {
-            1.0
-        } else {
-            t
-        };
+        let t = t.clamp(0.0, 1.0);
         let d = distance(p, [a[0] + t * e[0], a[1] + t * e[1], a[2] + t * e[2]]);
         if d < best.2 {
             best = (j, t, d);
@@ -969,12 +1071,24 @@ struct Ask {
     kinds: u32,
     link_overlay: u32,
     to: [f64; 3],
+    hints: Hints,
+    rects: Rects,
 }
 
 #[inline(always)]
-fn open_cell(k: &Ask, x: i32, z: i32, y: f64) -> i32 {
+fn find_cell(k: &Ask, x: i32, z: i32) -> u32 {
     let g = &k.g;
-    let mut i = if g.sorted { cells_from(g, x, z) } else { 0 };
+    let at = CellAt { g, x, z };
+    let s = nearer(&k.hints.node, &at);
+    let i = gallop(g.n, k.hints.node[s].get(), &at);
+    k.hints.node[s].set(i);
+    i
+}
+
+#[inline(always)]
+fn pick(k: &Ask, from: u32, x: i32, z: i32, y: f64) -> i32 {
+    let g = &k.g;
+    let mut i = from;
     let mut best = (-1i32, 0.0);
     while i < g.n {
         let (cx, cz) = cell_of(g, i);
@@ -992,49 +1106,255 @@ fn open_cell(k: &Ask, x: i32, z: i32, y: f64) -> i32 {
 }
 
 #[inline(always)]
-fn joined(k: &Ask, x0: i32, z0: i32, x1: i32, z1: i32, y: f64) -> bool {
-    let (p, q) = (open_cell(k, x0, z0, y), open_cell(k, x1, z1, y));
-    p >= 0
-        && q >= 0
-        && has_link(&k.g, p as u32, q as u32, WALK)
-        && has_link(&k.g, q as u32, p as u32, WALK)
+fn open_cell(k: &Ask, x: i32, z: i32, y: f64) -> i32 {
+    pick(k, if k.g.sorted { find_cell(k, x, z) } else { 0 }, x, z, y)
+}
+
+#[derive(Clone, Copy)]
+struct Cur {
+    i: u32,
+    l: u32,
+    d: u32,
 }
 
 #[inline(always)]
-fn run(k: &Ask, x: i32, z: i32, y: f64) -> (i32, i32) {
+fn cur_at(k: &Ask, x: i32, z: i32) -> Cur {
+    Cur {
+        i: if k.g.sorted { find_cell(k, x, z) } else { 0 },
+        l: k.hints.link[0].get(),
+        d: 0,
+    }
+}
+
+#[inline(always)]
+fn open_near(k: &Ask, c: &mut Cur, x: i32, z: i32, y: f64) -> i32 {
+    let g = &k.g;
+    if !g.sorted {
+        return pick(k, 0, x, z, y);
+    }
+    let i = c.i;
+    if i + 1 < g.n {
+        let ((cx, cz), (nx, nz)) = (cell_of(g, i), cell_of(g, i + 1));
+        if cx == x && cz == z {
+            return pick(k, i, x, z, y);
+        }
+        if nx == x && nz == z && (cz < z || (cz == z && cx < x)) {
+            c.i = i + 1;
+            return pick(k, i + 1, x, z, y);
+        }
+    }
+    c.i = gallop(g.n, i, &CellAt { g, x, z });
+    pick(k, c.i, x, z, y)
+}
+
+#[inline(always)]
+fn links_of(g: &Graph, c: &mut Cur, a: u32) -> u32 {
+    let guess = c.l + c.d;
+    if c.d > 0
+        && guess <= g.m
+        && link_a(g, guess - 1) < a
+        && (guess == g.m || link_a(g, guess) >= a)
+    {
+        c.l = guess;
+        return guess;
+    }
+    let mut l = c.l;
+    let mut t = 0;
+    while t < 16 && l < g.m && link_a(g, l) < a {
+        l += 1;
+        t += 1;
+    }
+    if t == 16 || (l > 0 && link_a(g, l - 1) >= a) {
+        l = gallop(g.m, l, &LinkAt { g, a, b: 0 });
+    }
+    c.d = l.saturating_sub(c.l);
+    c.l = l;
+    l
+}
+
+#[inline(always)]
+fn walks_on(g: &Graph, l: &mut u32, a: u32, b: u32) -> bool {
+    while *l < g.m && link_a(g, *l) == a {
+        let to = link_b(g, *l);
+        if to > b {
+            return false;
+        }
+        if to == b && link_kind(g, *l) == WALK {
+            return true;
+        }
+        *l += 1;
+    }
+    false
+}
+
+#[inline(always)]
+fn walk_link(g: &Graph, l: u32, a: u32, b: u32, dx: i32, dz: i32) -> bool {
+    let raw = ((dz + 1) * 3 + dx + 1) as u32;
+    let at = l + raw - (raw > 4) as u32;
+    if at < g.m && link_a(g, at) == a && link_b(g, at) == b && link_kind(g, at) == WALK {
+        return true;
+    }
+    let mut from = l;
+    walks_on(g, &mut from, a, b)
+}
+
+#[inline(always)]
+fn joined_near(k: &Ask, c: &mut Cur, d: &mut Cur, a: (i32, i32), b: (i32, i32), y: f64) -> bool {
+    let g = &k.g;
+    let p = open_near(k, c, a.0, a.1, y);
+    if p < 0 {
+        return false;
+    }
+    let q = open_near(k, d, b.0, b.1, y);
+    if q < 0 {
+        return false;
+    }
+    let (p, q) = (p as u32, q as u32);
+    let (dx, dz) = (b.0 - a.0, b.1 - a.1);
+    walk_link(g, links_of(g, c, p), p, q, dx, dz) && walk_link(g, links_of(g, d, q), q, p, -dx, -dz)
+}
+
+#[inline(always)]
+fn run(k: &Ask, c: Cur, x: i32, z: i32, y: f64) -> (i32, i32) {
     let (mut x0, mut x1) = (x, x + 1);
-    while joined(k, x0 - 1, z, x0, z, y) {
+    let (mut a, mut b) = (c, c);
+    while joined_near(k, &mut a, &mut b, (x0 - 1, z), (x0, z), y) {
         x0 -= 1;
     }
-    while joined(k, x1 - 1, z, x1, z, y) {
+    let (mut a, mut b) = (c, c);
+    while joined_near(k, &mut a, &mut b, (x1 - 1, z), (x1, z), y) {
         x1 += 1;
     }
     (x0, x1)
 }
 
 #[inline(always)]
-fn rows_merge(k: &Ask, x0: i32, x1: i32, z: i32, z2: i32, y: f64) -> bool {
-    if open_cell(k, x0, z2, y) < 0 || run(k, x0, z2, y) != (x0, x1) {
-        return false;
+fn rows_merge(k: &Ask, row: Cur, x0: i32, x1: i32, z: i32, z2: i32, y: f64) -> Option<Cur> {
+    let g = &k.g;
+    let mut next = row;
+    let q = open_near(k, &mut next, x0, z2, y);
+    if q < 0 {
+        return None;
     }
+    let (mut a, mut b) = (next, next);
+    if joined_near(k, &mut a, &mut b, (x0 - 1, z2), (x0, z2), y) {
+        return None;
+    }
+    let (mut a, mut b) = (next, next);
+    if joined_near(k, &mut a, &mut b, (x1 - 1, z2), (x1, z2), y) {
+        return None;
+    }
+    let (mut up, mut here, mut ahead) = (row, next, next);
+    let (mut q, mut prev) = (q as u32, 0);
     let mut x = x0;
     while x < x1 {
-        if !joined(k, x, z, x, z2, y) {
-            return false;
+        let p = open_near(k, &mut up, x, z, y);
+        if p < 0 {
+            return None;
+        }
+        let p = p as u32;
+        if !walk_link(g, links_of(g, &mut up, p), p, q, 0, z2 - z) {
+            return None;
+        }
+        let r = if x + 1 < x1 {
+            let r = open_near(k, &mut ahead, x + 1, z2, y);
+            if r < 0 {
+                return None;
+            }
+            r as u32
+        } else {
+            u32::MAX
+        };
+        let l = links_of(g, &mut here, q);
+        if !walk_link(g, l, q, p, 0, z - z2)
+            || (x > x0 && !walk_link(g, l, q, prev, -1, 0))
+            || (r != u32::MAX && !walk_link(g, l, q, r, 1, 0))
+        {
+            return None;
+        }
+        if r != u32::MAX {
+            prev = q;
+            q = r;
         }
         x += 1;
     }
-    true
+    Some(next)
+}
+
+type Kept = Cell<((i32, i32, u64), [i32; 4])>;
+
+struct Rects {
+    a: Kept,
+    b: Kept,
+    c: Kept,
+    d: Kept,
+    e: Kept,
+    f: Kept,
+    g: Kept,
+    h: Kept,
 }
 
 #[inline(always)]
 fn rect(k: &Ask, x: i32, z: i32, y: f64) -> [i32; 4] {
-    let (x0, x1) = run(k, x, z, y);
+    let key = (x, z, y.to_bits());
+    let m = &k.rects;
+    let a = m.a.get();
+    if a.0 == key {
+        return a.1;
+    }
+    let b = m.b.get();
+    if b.0 == key {
+        return b.1;
+    }
+    let c = m.c.get();
+    if c.0 == key {
+        return c.1;
+    }
+    let d = m.d.get();
+    if d.0 == key {
+        return d.1;
+    }
+    let e = m.e.get();
+    if e.0 == key {
+        return e.1;
+    }
+    let f = m.f.get();
+    if f.0 == key {
+        return f.1;
+    }
+    let g = m.g.get();
+    if g.0 == key {
+        return g.1;
+    }
+    let h = m.h.get();
+    if h.0 == key {
+        return h.1;
+    }
+    let r = grow(k, x, z, y);
+    m.h.set(g);
+    m.g.set(f);
+    m.f.set(e);
+    m.e.set(d);
+    m.d.set(c);
+    m.c.set(b);
+    m.b.set(a);
+    m.a.set((key, r));
+    r
+}
+
+#[inline(always)]
+fn grow(k: &Ask, x: i32, z: i32, y: f64) -> [i32; 4] {
+    let start = cur_at(k, x, z);
+    let (x0, x1) = run(k, start, x, z, y);
     let (mut z0, mut z1) = (z, z + 1);
-    while rows_merge(k, x0, x1, z0, z0 - 1, y) {
+    let mut row = start;
+    while let Some(next) = rows_merge(k, row, x0, x1, z0, z0 - 1, y) {
+        row = next;
         z0 -= 1;
     }
-    while rows_merge(k, x0, x1, z1 - 1, z1, y) {
+    let mut row = start;
+    while let Some(next) = rows_merge(k, row, x0, x1, z1 - 1, z1, y) {
+        row = next;
         z1 += 1;
     }
     [x0, x1, z0, z1]
@@ -1135,7 +1455,10 @@ fn diagonal_via(k: &Ask, p: u32, q: u32, from: (i32, i32), to: (i32, i32), y: f6
             (from.0, to.1)
         };
         let c = open_cell(k, x, z, y);
-        if c >= 0 && has_link(&k.g, p, c as u32, WALK) && has_link(&k.g, c as u32, q, WALK) {
+        if c >= 0
+            && has_link(&k.g, &k.hints, p, c as u32, WALK)
+            && has_link(&k.g, &k.hints, c as u32, q, WALK)
+        {
             return c;
         }
         t += 1;
@@ -1199,10 +1522,13 @@ impl Portals {
                 if cur[1] < next[1] { cur[1] } else { next[1] },
             );
             let (mut lo, mut hi) = (from.0, from.0 + 1);
-            while lo > o0 && joined(k, lo - 1, from.1, lo - 1, to.1, y) {
+            let start = cur_at(k, from.0, from.1);
+            let (mut a, mut b) = (start, start);
+            while lo > o0 && joined_near(k, &mut a, &mut b, (lo - 1, from.1), (lo - 1, to.1), y) {
                 lo -= 1;
             }
-            while hi < o1 && joined(k, hi, from.1, hi, to.1, y) {
+            let (mut a, mut b) = (start, start);
+            while hi < o1 && joined_near(k, &mut a, &mut b, (hi, from.1), (hi, to.1), y) {
                 hi += 1;
             }
             let line = (if dz > 0 { to.1 } else { from.1 }) as f64 * c;
@@ -1213,10 +1539,13 @@ impl Portals {
                 if cur[3] < next[3] { cur[3] } else { next[3] },
             );
             let (mut lo, mut hi) = (from.1, from.1 + 1);
-            while lo > o0 && joined(k, from.0, lo - 1, to.0, lo - 1, y) {
+            let start = cur_at(k, from.0, from.1);
+            let (mut a, mut b) = (start, start);
+            while lo > o0 && joined_near(k, &mut a, &mut b, (from.0, lo - 1), (to.0, lo - 1), y) {
                 lo -= 1;
             }
-            while hi < o1 && joined(k, from.0, hi, to.0, hi, y) {
+            let (mut a, mut b) = (start, start);
+            while hi < o1 && joined_near(k, &mut a, &mut b, (from.0, hi), (to.0, hi), y) {
                 hi += 1;
             }
             let line = (if dx > 0 { to.0 } else { from.0 }) as f64 * c;
@@ -1381,6 +1710,20 @@ pub unsafe extern "C" fn funnel(graph_at: u32, q: u32, count: u32, out: u32, cap
         kinds: l32(q + Q_KINDS),
         link_overlay: l32(q + Q_LINK_OVERLAY),
         to: load3(q + 24),
+        hints: Hints {
+            node: [Cell::new(0), Cell::new(0)],
+            link: [Cell::new(0), Cell::new(0)],
+        },
+        rects: Rects {
+            a: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+            b: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+            c: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+            d: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+            e: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+            f: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+            g: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+            h: Cell::new(((i32::MIN, i32::MIN, 0), [0; 4])),
+        },
     };
     let mut w = Ways {
         at: out,
