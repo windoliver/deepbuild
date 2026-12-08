@@ -7,6 +7,7 @@
 
 use deep_canvas_scene3d::history::{self as rules, Appearance, History, Reactive};
 use deep_canvas_scene3d::scene::{Depth, Scene};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::surface::FORMAT;
 
@@ -239,7 +240,7 @@ impl Window {
             });
         let targets = (0..layers)
             .map(|l| {
-                color.create_view(&wgpu::TextureViewDescriptor {
+                color.counted_view(&wgpu::TextureViewDescriptor {
                     format: Some(COLOR),
                     dimension: Some(wgpu::TextureViewDimension::D2),
                     base_array_layer: l,
@@ -249,7 +250,7 @@ impl Window {
             })
             .collect();
         let array = |t: &wgpu::Texture, format| {
-            t.create_view(&wgpu::TextureViewDescriptor {
+            t.counted_view(&wgpu::TextureViewDescriptor {
                 format,
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
@@ -506,7 +507,7 @@ impl Window {
                 DEPTH,
                 wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             );
-            let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            let view = texture.counted_view(&wgpu::TextureViewDescriptor {
                 format: Some(DEPTH),
                 dimension: Some(wgpu::TextureViewDimension::D2),
                 ..Default::default()
