@@ -1,0 +1,25 @@
+Not run: stopped on hold.
+
+The suite's run at base commit 1dd40ad06a66033116e361d65cf9477624fc6047 (main, which already holds #4240) was
+started through the machine's throttle with
+
+  PATH=~/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH CARGO_TARGET_DIR=<tmp>/tA CARGO_INCREMENTAL=0 \
+    CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 30 -- \
+    cargo test --locked -p deep-physics-rapier --test acceptance_4240_redraft_moments
+
+got its grant, and was stopped by its own PIDs while still compiling (last line: Compiling deep-canvas-physics),
+when the coordinator asked for a quiet machine for a landing run. No test ran.
+
+Expected at the base: all six tests pass, which means each criterion's test passes on the real check and each
+twin's judge fails on its planted reader:
+
+  ac1_inertia_1_1_5_is_refused_naming_its_values_and_the_fix_1_1_2_while_lawful_triples_check_clean ... ok
+  ac1_twin_the_planted_reader_holding_each_moment_only_above_0_fails_the_refusal_test ... ok
+  ac2_one_part_in_a_million_over_checks_clean_and_ten_are_refused_in_each_order ... ok
+  ac2_twin_a_reader_bounding_only_the_last_moment_fails_the_bound_test ... ok
+  ac4_a_flat_worlds_body_with_any_inertia_above_0_checks_as_at_the_merge_base ... ok
+  ac4_twin_a_reader_holding_a_flat_inertia_to_the_solid_law_fails_the_flat_test ... ok
+
+with the twins' judges panicking on "#4240.e3edb12f: [1, 1, 5] must be refused at bodies/top/inertia",
+"#4240.88223d79: [1.0, 2.00001, 1.0] is refused" and "#4240.52abc841: a dimensions: 2 world's inertia 2.5 is
+refused only as not run in 2D yet".
