@@ -82,6 +82,14 @@ const NAVIGATE = object({
   bounds: object({ min: POINT, max: POINT }, ['min', 'max']),
   water: object({ level: { type: 'number' } }, ['level']),
   classes: { type: 'array', items: object({ name: { type: 'string', pattern: '^[a-z][a-z0-9_]*$' }, slope: { type: 'number', minimum: 0, maximum: 90 }, climb: METRES, depth: { type: 'array', items: { type: 'number' }, minItems: 2, maxItems: 2 }, slope_cost: { type: 'number', minimum: 0 } }, ['name', 'slope', 'climb', 'depth']) },
+  links: object({
+    jump: object({ rise: METRES, arc: object({ speed: { type: 'number', exclusiveMinimum: 0 }, height: { type: 'number', exclusiveMinimum: 0 }, air_jumps: { type: 'integer', minimum: 0, maximum: 255, default: 0 } }, ['speed', 'height']) }, ['rise']),
+    drop: object({ fall: METRES }, ['fall']),
+    wall: object({ on: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, uniqueItems: true }, rise: { type: 'array', items: METRES, minItems: 2, maxItems: 2 }, reach: METRES }, ['on', 'rise']),
+    span: METRES,
+  }, []),
+  tags: { type: 'object', propertyNames: { pattern: '^[a-z][a-z0-9_]{0,31}$' }, additionalProperties: object({ near_drop: METRES, inside: { type: 'array', items: object({ min: POINT, max: POINT }, ['min', 'max']), minItems: 1 } }, []) },
+  shapes: { type: 'boolean' },
 }, ['capsule', 'climb']);
 
 const fixture = (name: string): { base64: string } => ({ base64: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)).toString('base64') });
@@ -127,7 +135,7 @@ async function meshJobs(deep: any): Promise<void> {
         inputs: { from: fixture('walker.glb'), to: fixture('small.glb'), from_map: expected('walker.bone_map.json'), to_map: expected('small.bone_map.json') },
         expect: { receipt: expected('walker-to-small.retarget.json') },
       }] },
-    { kind: 'navigate', tool: 'deep-navigate@1.0.0', dir: 'nav', entry: 'run-navigate.mjs', triples: ['arm64-darwin', 'x64-linux'], params: NAVIGATE, inputs: { from: { media: 'application/json', keep: { bodies: { kind: ['static'] } } } }, outputs: { graph: { media: 'application/octet-stream' }, receipt: { media: 'application/json' } }, checks: [],
+    { kind: 'navigate', tool: 'deep-navigate@1.0.0', dir: 'nav', entry: 'run-navigate.mjs', triples: ['arm64-darwin', 'x64-linux'], params: NAVIGATE, inputs: { from: { media: 'application/json', keep: { bodies: { kind: ['static'] } } } }, outputs: { graph: { media: 'application/octet-stream' }, receipt: { media: 'application/json' }, shapes: { media: 'application/octet-stream', when: 'shapes' } }, checks: [],
       fixtures: ['grid', 'mesh'].map((form) => ({ name: `room-${form}`, params: { form, capsule: { radius: 0.3, height: 1.8 }, climb: 0.35, cell: 0.1 }, inputs: { from: expected('room.world.json') }, expect: { receipt: expected(`room-${form}.navigate.json`) } })) },
   ];
   for (const k of kinds) {

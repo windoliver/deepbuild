@@ -69,7 +69,7 @@
   "crates/deep-app/src/open.rs": 95,
   "crates/deep-app/src/panel_check.rs": 38,
   "crates/deep-app/src/panel_keys.rs": 32,
-  "crates/deep-app/src/panel_module.rs": 29,
+  "crates/deep-app/src/panel_module.rs": 27,
   "crates/deep-app/src/panel_rules.rs": 14,
   "crates/deep-app/src/panel_values.rs": 25,
   "crates/deep-app/src/pictures.rs": 40,
