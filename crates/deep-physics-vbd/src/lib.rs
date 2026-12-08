@@ -191,7 +191,15 @@ impl World {
                     (0.0, 0.0)
                 };
                 let rest = length(sub(self.x[a as usize], self.x[b as usize]));
-                self.springs.push(Spring { a, b, rest, k, c, kind, body });
+                self.springs.push(Spring {
+                    a,
+                    b,
+                    rest,
+                    k,
+                    c,
+                    kind,
+                    body,
+                });
                 self.stress.push(0.0);
                 self.torn.push(false);
             }
@@ -510,7 +518,10 @@ impl World {
         let moved = sub(moved, scale(c.surface_velocity, hs));
         let slip = madd(moved, c.normal, -dot(moved, c.normal));
         let grip = c.friction * lambda / length(slip).max(1e-4 * hs);
-        Some((madd(scale(c.normal, lambda), slip, -grip), Touch { k, grip }))
+        Some((
+            madd(scale(c.normal, lambda), slip, -grip),
+            Touch { k, grip },
+        ))
     }
 
     fn contact_stiffness(&self, own: f32, rigid: f32, hs: f32, h: f32) -> f32 {
@@ -739,11 +750,18 @@ impl Held {
 
     fn anchors_of(&self, i: u32) -> impl Iterator<Item = usize> + '_ {
         let (lo, hi) = (self.anchors_at[i as usize], self.anchors_at[i as usize + 1]);
-        self.anchors[lo as usize..hi as usize].iter().map(|k| *k as usize)
+        self.anchors[lo as usize..hi as usize]
+            .iter()
+            .map(|k| *k as usize)
     }
 
     fn contacts_of(&self, i: u32) -> impl Iterator<Item = usize> + '_ {
-        let (lo, hi) = (self.contacts_at[i as usize], self.contacts_at[i as usize + 1]);
-        self.contacts[lo as usize..hi as usize].iter().map(|k| *k as usize)
+        let (lo, hi) = (
+            self.contacts_at[i as usize],
+            self.contacts_at[i as usize + 1],
+        );
+        self.contacts[lo as usize..hi as usize]
+            .iter()
+            .map(|k| *k as usize)
     }
 }

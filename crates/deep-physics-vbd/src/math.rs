@@ -26,7 +26,11 @@ pub fn madd(a: V, b: V, s: f32) -> V {
 #[cfg(all(feature = "test-fused-multiply-add", target_arch = "aarch64"))]
 #[inline]
 pub fn madd(a: V, b: V, s: f32) -> V {
-    [b[0].mul_add(s, a[0]), b[1].mul_add(s, a[1]), b[2].mul_add(s, a[2])]
+    [
+        b[0].mul_add(s, a[0]),
+        b[1].mul_add(s, a[1]),
+        b[2].mul_add(s, a[2]),
+    ]
 }
 
 #[inline]

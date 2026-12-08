@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 
 use deep_canvas_physics::backend::{Canonical, SoftHeld, SoftState, PARTICLE_FIELDS};
 use deep_canvas_physics::doc::{Force, ForceKind, Rule, Soft, Stiffness, World};
-use deep_canvas_physics::wind::{self, Noise};
 use deep_canvas_physics::occurrence::{self, Payload, Raw};
+use deep_canvas_physics::wind::{self, Noise};
 use deep_physics_vbd as vbd;
 use rapier3d::parry::query::{DefaultQueryDispatcher, PersistentQueryDispatcher};
 use rapier3d::parry::shape::Triangle;
@@ -161,7 +161,11 @@ impl Softs {
         let dt = world.integration_parameters.dt;
         for (id, s) in &w.soft {
             let s = planted(s, twin);
-            let parts = [(&s.edges, s.stretch), (&s.shear_edges, s.shear), (&s.bend_edges, s.bend)];
+            let parts = [
+                (&s.edges, s.stretch),
+                (&s.shear_edges, s.shear),
+                (&s.bend_edges, s.bend),
+            ];
             for (edges, k) in parts {
                 if !edges.is_empty() {
                     self.stiffest = self.stiffest.max(k.hz);
@@ -173,7 +177,9 @@ impl Softs {
                 let i = pin.particle as usize;
                 let on = pin.body.as_ref().and_then(|b| handles.get(b));
                 match (on, pin.point) {
-                    (Some(b), Some(at)) => positions[i] = point(world.bodies[*b].position() * v3(at)),
+                    (Some(b), Some(at)) => {
+                        positions[i] = point(world.bodies[*b].position() * v3(at))
+                    }
                     (None, Some(at)) => positions[i] = point(v3(at)),
                     _ => {}
                 }
@@ -278,7 +284,9 @@ impl Softs {
                 iterations: ITERATIONS,
                 gravity: point(world.gravity),
             };
-            let r = self.solver.step(&settings, &anchors, &contacts, &self.blown);
+            let r = self
+                .solver
+                .step(&settings, &anchors, &contacts, &self.blown);
             for (h, j) in self.held.iter().zip(&r.anchors) {
                 let b = &mut world.bodies[h.body];
                 if b.is_dynamic() {
@@ -305,7 +313,12 @@ impl Softs {
         (need as u32).clamp(1, most)
     }
 
-    pub(crate) fn blow<'a>(&mut self, winds: impl Iterator<Item = &'a Force>, t: f64, noise: Noise) {
+    pub(crate) fn blow<'a>(
+        &mut self,
+        winds: impl Iterator<Item = &'a Force>,
+        t: f64,
+        noise: Noise,
+    ) {
         let s = &self.solver;
         self.blown = vec![[0.0; 3]; s.x.len()];
         for f in winds {
@@ -323,7 +336,10 @@ impl Softs {
                 if !crate::forces::within(&f.region, vector(centroid.map(|x| x as f32))) {
                     continue;
                 }
-                let (u, v) = ([0, 1, 2].map(|k| xb[k] - xa[k]), [0, 1, 2].map(|k| xc[k] - xa[k]));
+                let (u, v) = (
+                    [0, 1, 2].map(|k| xb[k] - xa[k]),
+                    [0, 1, 2].map(|k| xc[k] - xa[k]),
+                );
                 let n = [
                     u[1] * v[2] - u[2] * v[1],
                     u[2] * v[0] - u[0] * v[2],
@@ -342,8 +358,8 @@ impl Softs {
                 let each = coefficient * 0.5 * across / 3.0;
                 for i in [a, b, c] {
                     let w = f64::from(s.w[i]);
-                    for k in 0..3 {
-                        self.blown[i][k] += (each * n[k] * w) as f32;
+                    for (into, along) in self.blown[i].iter_mut().zip(n) {
+                        *into += (each * along * w) as f32;
                     }
                 }
             }
@@ -468,7 +484,11 @@ impl Softs {
     }
 
     fn holds(&self, particle: u32, body: Option<RigidBodyHandle>) -> bool {
-        body.is_some_and(|b| self.held.iter().any(|h| h.particle == particle && h.body == b))
+        body.is_some_and(|b| {
+            self.held
+                .iter()
+                .any(|h| h.particle == particle && h.body == b)
+        })
     }
 
     fn tears(&self, torn: &[u32]) -> Vec<Raw> {

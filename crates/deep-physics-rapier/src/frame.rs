@@ -17,7 +17,10 @@ pub(crate) fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, String> {
 pub(crate) fn world<T: Serialize>(value: &T, squeeze: bool) -> Vec<u8> {
     let plain = encode(value);
     let (how, body) = if squeeze {
-        (DEFLATED, miniz_oxide::deflate::compress_to_vec(&plain, LEVEL))
+        (
+            DEFLATED,
+            miniz_oxide::deflate::compress_to_vec(&plain, LEVEL),
+        )
     } else {
         (RAW, plain)
     };
@@ -39,7 +42,10 @@ pub(crate) fn world_of<T: DeserializeOwned>(bytes: &[u8]) -> Result<(T, &[u8]), 
         .ok_or("it ends before its world's length")?;
     let len = u32::from_le_bytes(*len) as usize;
     if rest.len() < len {
-        return Err(format!("its world needs {len} bytes and {} remain", rest.len()));
+        return Err(format!(
+            "its world needs {len} bytes and {} remain",
+            rest.len()
+        ));
     }
     let (body, rest) = rest.split_at(len);
     let value = match how {

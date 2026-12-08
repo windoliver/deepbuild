@@ -39,7 +39,9 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
     type Error = Error;
 
     fn deserialize_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Error> {
-        Err(Error("this format can't read a value of unknown type".into()))
+        Err(Error(
+            "this format can't read a value of unknown type".into(),
+        ))
     }
 
     fixed!(deserialize_i8: i8 => visit_i8, deserialize_i16: i16 => visit_i16, deserialize_i32: i32 => visit_i32,
@@ -57,7 +59,10 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
     }
 
     fn deserialize_char<V: Visitor<'de>>(self, v: V) -> Result<V::Value, Error> {
-        let first = *self.rest.first().ok_or_else(|| Error("no char left".into()))?;
+        let first = *self
+            .rest
+            .first()
+            .ok_or_else(|| Error("no char left".into()))?;
         let width = match first {
             0x00..=0x7f => 1,
             0xc0..=0xdf => 2,
@@ -65,7 +70,11 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
             _ => 4,
         };
         let text = std::str::from_utf8(self.take(width)?).map_err(|e| Error(e.to_string()))?;
-        v.visit_char(text.chars().next().ok_or_else(|| Error("an empty char".into()))?)
+        v.visit_char(
+            text.chars()
+                .next()
+                .ok_or_else(|| Error("an empty char".into()))?,
+        )
     }
 
     fn deserialize_str<V: Visitor<'de>>(self, v: V) -> Result<V::Value, Error> {
@@ -99,11 +108,19 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
         v.visit_unit()
     }
 
-    fn deserialize_unit_struct<V: Visitor<'de>>(self, _: &'static str, v: V) -> Result<V::Value, Error> {
+    fn deserialize_unit_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        v: V,
+    ) -> Result<V::Value, Error> {
         v.visit_unit()
     }
 
-    fn deserialize_newtype_struct<V: Visitor<'de>>(self, _: &'static str, v: V) -> Result<V::Value, Error> {
+    fn deserialize_newtype_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        v: V,
+    ) -> Result<V::Value, Error> {
         v.visit_newtype_struct(self)
     }
 
@@ -116,7 +133,12 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
         v.visit_seq(Items { reader: self, left })
     }
 
-    fn deserialize_tuple_struct<V: Visitor<'de>>(self, _: &'static str, left: usize, v: V) -> Result<V::Value, Error> {
+    fn deserialize_tuple_struct<V: Visitor<'de>>(
+        self,
+        _: &'static str,
+        left: usize,
+        v: V,
+    ) -> Result<V::Value, Error> {
         v.visit_seq(Items { reader: self, left })
     }
 
@@ -131,7 +153,10 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
         fields: &'static [&'static str],
         v: V,
     ) -> Result<V::Value, Error> {
-        v.visit_seq(Items { reader: self, left: fields.len() })
+        v.visit_seq(Items {
+            reader: self,
+            left: fields.len(),
+        })
     }
 
     fn deserialize_enum<V: Visitor<'de>>(
@@ -148,7 +173,9 @@ impl<'de> de::Deserializer<'de> for &mut Reader<'de> {
     }
 
     fn deserialize_ignored_any<V: Visitor<'de>>(self, _: V) -> Result<V::Value, Error> {
-        Err(Error("this format can't skip a value of unknown type".into()))
+        Err(Error(
+            "this format can't skip a value of unknown type".into(),
+        ))
     }
 
     fn is_human_readable(&self) -> bool {
@@ -164,7 +191,10 @@ struct Items<'r, 'de> {
 impl<'de> de::SeqAccess<'de> for Items<'_, 'de> {
     type Error = Error;
 
-    fn next_element_seed<T: DeserializeSeed<'de>>(&mut self, seed: T) -> Result<Option<T::Value>, Error> {
+    fn next_element_seed<T: DeserializeSeed<'de>>(
+        &mut self,
+        seed: T,
+    ) -> Result<Option<T::Value>, Error> {
         if self.left == 0 {
             return Ok(None);
         }
@@ -180,7 +210,10 @@ impl<'de> de::SeqAccess<'de> for Items<'_, 'de> {
 impl<'de> de::MapAccess<'de> for Items<'_, 'de> {
     type Error = Error;
 
-    fn next_key_seed<K: DeserializeSeed<'de>>(&mut self, seed: K) -> Result<Option<K::Value>, Error> {
+    fn next_key_seed<K: DeserializeSeed<'de>>(
+        &mut self,
+        seed: K,
+    ) -> Result<Option<K::Value>, Error> {
         if self.left == 0 {
             return Ok(None);
         }
@@ -223,7 +256,14 @@ impl<'de> de::VariantAccess<'de> for &mut Reader<'de> {
         v.visit_seq(Items { reader: self, left })
     }
 
-    fn struct_variant<V: Visitor<'de>>(self, fields: &'static [&'static str], v: V) -> Result<V::Value, Error> {
-        v.visit_seq(Items { reader: self, left: fields.len() })
+    fn struct_variant<V: Visitor<'de>>(
+        self,
+        fields: &'static [&'static str],
+        v: V,
+    ) -> Result<V::Value, Error> {
+        v.visit_seq(Items {
+            reader: self,
+            left: fields.len(),
+        })
     }
 }

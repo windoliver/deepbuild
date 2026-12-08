@@ -33,7 +33,9 @@ pub(crate) fn aero(w: &World) -> BTreeMap<String, Vec<Triangle>> {
         });
         (id.clone(), on.collect())
     };
-    let rigid = winds.flat_map(|f| &f.applies_to).filter(|id| w.bodies.contains_key(*id));
+    let rigid = winds
+        .flat_map(|f| &f.applies_to)
+        .filter(|id| w.bodies.contains_key(*id));
     rigid.map(faces).collect()
 }
 

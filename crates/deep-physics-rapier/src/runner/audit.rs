@@ -82,12 +82,8 @@ impl Rapier {
         }
         let mut deepest: Option<(f64, String, String)> = None;
         for r in self.parts() {
-            let name = |c: ColliderHandle| {
-                r.uses
-                    .get(&c)
-                    .map(|u| u.body.clone())
-                    .unwrap_or_default()
-            };
+            let name =
+                |c: ColliderHandle| r.uses.get(&c).map(|u| u.body.clone()).unwrap_or_default();
             for pair in r.world.narrow_phase.contact_pairs() {
                 for m in pair.manifolds() {
                     for pt in &m.points {

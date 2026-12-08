@@ -49,7 +49,8 @@ impl<'w> ser::Serializer for &mut Writer<'w> {
 
     fn serialize_char(self, v: char) -> Result<(), Error> {
         let mut buf = [0u8; 4];
-        self.out.extend_from_slice(v.encode_utf8(&mut buf).as_bytes());
+        self.out
+            .extend_from_slice(v.encode_utf8(&mut buf).as_bytes());
         Ok(())
     }
 
@@ -81,12 +82,21 @@ impl<'w> ser::Serializer for &mut Writer<'w> {
         Ok(())
     }
 
-    fn serialize_unit_variant(self, _: &'static str, index: u32, _: &'static str) -> Result<(), Error> {
+    fn serialize_unit_variant(
+        self,
+        _: &'static str,
+        index: u32,
+        _: &'static str,
+    ) -> Result<(), Error> {
         self.variant(index);
         Ok(())
     }
 
-    fn serialize_newtype_struct<T: Serialize + ?Sized>(self, _: &'static str, v: &T) -> Result<(), Error> {
+    fn serialize_newtype_struct<T: Serialize + ?Sized>(
+        self,
+        _: &'static str,
+        v: &T,
+    ) -> Result<(), Error> {
         v.serialize(self)
     }
 
@@ -114,7 +124,13 @@ impl<'w> ser::Serializer for &mut Writer<'w> {
         Ok(self)
     }
 
-    fn serialize_tuple_variant(self, _: &'static str, index: u32, _: &'static str, _: usize) -> Result<Self, Error> {
+    fn serialize_tuple_variant(
+        self,
+        _: &'static str,
+        index: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self, Error> {
         self.variant(index);
         Ok(self)
     }
@@ -128,7 +144,13 @@ impl<'w> ser::Serializer for &mut Writer<'w> {
         Ok(self)
     }
 
-    fn serialize_struct_variant(self, _: &'static str, index: u32, _: &'static str, _: usize) -> Result<Self, Error> {
+    fn serialize_struct_variant(
+        self,
+        _: &'static str,
+        index: u32,
+        _: &'static str,
+        _: usize,
+    ) -> Result<Self, Error> {
         self.variant(index);
         Ok(self)
     }
@@ -175,7 +197,11 @@ impl<'w> ser::SerializeMap for &mut Writer<'w> {
 impl<'w> ser::SerializeStruct for &mut Writer<'w> {
     type Ok = ();
     type Error = Error;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, _: &'static str, v: &T) -> Result<(), Error> {
+    fn serialize_field<T: Serialize + ?Sized>(
+        &mut self,
+        _: &'static str,
+        v: &T,
+    ) -> Result<(), Error> {
         v.serialize(&mut **self)
     }
     fn end(self) -> Result<(), Error> {
@@ -186,7 +212,11 @@ impl<'w> ser::SerializeStruct for &mut Writer<'w> {
 impl<'w> ser::SerializeStructVariant for &mut Writer<'w> {
     type Ok = ();
     type Error = Error;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, _: &'static str, v: &T) -> Result<(), Error> {
+    fn serialize_field<T: Serialize + ?Sized>(
+        &mut self,
+        _: &'static str,
+        v: &T,
+    ) -> Result<(), Error> {
         v.serialize(&mut **self)
     }
     fn end(self) -> Result<(), Error> {

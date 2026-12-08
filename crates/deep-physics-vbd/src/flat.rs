@@ -6,7 +6,11 @@ const MAGIC: &[u8; 4] = b"vbd1";
 pub enum Unread {
     Magic,
     Short,
-    Shape { particles: u32, springs: u32, bodies: u32 },
+    Shape {
+        particles: u32,
+        springs: u32,
+        bodies: u32,
+    },
 }
 
 impl std::fmt::Display for Unread {
@@ -30,7 +34,11 @@ impl World {
     pub fn flat_len(&self) -> usize {
         let n = self.x.len();
         let s = self.springs.len();
-        let stress = if tearing(self) { 4 * s + s.div_ceil(8) } else { 0 };
+        let stress = if tearing(self) {
+            4 * s + s.div_ceil(8)
+        } else {
+            0
+        };
         16 + 24 * n + stress + self.bodies.len().div_ceil(8)
     }
 
@@ -62,7 +70,11 @@ impl World {
         if (particles as usize, springs as usize, bodies as usize)
             != (self.x.len(), self.springs.len(), self.bodies.len())
         {
-            return Err(Unread::Shape { particles, springs, bodies });
+            return Err(Unread::Shape {
+                particles,
+                springs,
+                bodies,
+            });
         }
         let n = self.x.len();
         let (points, after) = split(rest, 24 * n)?;
