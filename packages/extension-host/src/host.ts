@@ -145,7 +145,7 @@ const PANEL_KIT = 'panel@1';
 /** How long a channel's send or read may take (#65): its provider calls are the hub's, each bounded by the hub. */
 const CHANNEL_MS = 30_000;
 const BAND_LAST_LOOK = 8;
-const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && b['share'] !== undefined);
+const banded = (input: PlayInput): boolean => Array.isArray(input.bots) && input.bots.some((b) => isPlain(b) && (b['share'] !== undefined || b['laps'] !== undefined));
 /** How long one run of a work source has (#66). */
 const WORK_RUN_MS = 30 * 60_000;
 const CHANNEL = 'channel@1';

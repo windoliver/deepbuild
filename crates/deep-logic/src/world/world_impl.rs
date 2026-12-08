@@ -829,7 +829,7 @@ impl World {
                 Read::Seed => region[at..at + 8]
                     .copy_from_slice(&step_seed(piece.seed, &item.id, k).to_le_bytes()),
                 // #182: the last value the world's steps before this step's time recorded.
-                Read::World | Read::Count | Read::Centre => {
+                Read::World | Read::Count | Read::Centre | Read::Number => {
                     let list = self.track.get(&e.name).map_or(&[][..], Vec::as_slice);
                     let before = list.partition_point(|x| x.t < t);
                     let last = before.checked_sub(1).map(|i| &list[i].value);
