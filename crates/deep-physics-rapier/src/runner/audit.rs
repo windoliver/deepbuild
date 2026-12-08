@@ -86,7 +86,6 @@ impl Rapier {
                 r.uses
                     .get(&c)
                     .map(|u| u.body.clone())
-                    .or_else(|| r.soft.owner(&r.world, c).cloned())
                     .unwrap_or_default()
             };
             for pair in r.world.narrow_phase.contact_pairs() {

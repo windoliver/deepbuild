@@ -637,7 +637,7 @@ impl Lanes {
                 (l.bodies.clone(), uses, joints, l.world_body, l.carry.clone(), l.state_bytes())
             })
             .collect();
-        bincode::serialize(&lanes).expect("the lanes serialize")
+        crate::frame::encode(&lanes)
     }
 
     pub(crate) fn restore(&mut self, whole: &Rapier, cp: &Checkpoint) -> Result<(), Box<Refusal>> {
@@ -649,7 +649,7 @@ impl Lanes {
             (Vec<u128>, Vec<u128>),
             Vec<u8>,
         );
-        let unread = |e: bincode::Error| {
+        let unread = |e: String| {
             Box::new(crate::refusal(
                 crate::CHECKPOINT_REFUSED,
                 "checkpoint/state".into(),
@@ -657,7 +657,7 @@ impl Lanes {
                 format!("the checkpoint's lanes don't load: {e}; nothing was loaded"),
             ))
         };
-        let lanes: Vec<Lane> = bincode::deserialize(&cp.state).map_err(unread)?;
+        let lanes: Vec<Lane> = crate::frame::decode(&cp.state).map_err(unread)?;
         let mut owner = BTreeMap::new();
         for (l, lane) in lanes.iter().enumerate() {
             for (id, _) in &lane.0 {
