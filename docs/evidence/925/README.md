@@ -1,6 +1,6 @@
 # #925: nav.lib@1 pictures and video
 
-`pictures/` holds views drawn from real outputs:
+The pictures and the video live on `refs/evidence/925`, listed in `media.json` (#4075); `pictures/` holds the two scripts that draw them from real outputs:
 - deep-logic bakes of logic items that call `nav.lib@1` through the shipped `nav.astar@1.0.0`, a planted library, or the library as it stood at 94c7613ed3, before the corner fix;
 - deep-physics `nav.reach` replies to those bakes.
 
@@ -22,7 +22,7 @@ Before these were judged, the video showed `off_route` reading true on 55 of the
 
 The library before the corner fix is read from 94c7613ed3 by `git show`, so `scenes.ts` needs this repository's history. Rendering opens the pages through `tests/acceptance/49/browser.ts` and needs `ffmpeg` on the PATH.
 
-To redraw them, copy `pictures/scenes.ts` to `target/evidence-925/gen.test.ts` and run it, then render:
+`render.mjs` writes each file into its output folder; `node scripts/evidence-media.mjs push 925 <file>...` puts a redrawn one on the ref. To redraw them, copy `pictures/scenes.ts` to `target/evidence-925/gen.test.ts` and run it, then render:
 
 ```bash
 node node_modules/vitest/vitest.mjs run --root target/evidence-925
