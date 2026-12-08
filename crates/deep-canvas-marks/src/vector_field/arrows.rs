@@ -373,12 +373,12 @@ pub(super) fn arrows_of(
             let Some(text) = c.and_then(|c| c.get("expression")).and_then(Value::as_str) else {
                 return refused("bad_doc", at("color/expression"));
             };
-            ColorBy::Expression(Comp3::compile(
+            ColorBy::Expression(Box::new(Comp3::compile(
                 text,
                 field.dim(),
                 vars,
                 &at("color/expression"),
-            )?)
+            )?))
         }
         Some(_) => return refused("bad_doc", at("color/by")),
     };
