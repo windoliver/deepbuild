@@ -1035,7 +1035,7 @@ impl Shipped {
             Some((on, at)) if on == id => at,
             _ => now_ms(),
         };
-        if !self.kept.takes_press(id, at) {
+        if !window.pressed_by_name() && !self.kept.takes_press(id, at) {
             return;
         }
         self.rows = SidebarRows {

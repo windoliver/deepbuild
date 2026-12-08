@@ -1097,10 +1097,10 @@ impl Shell {
                     else {
                         return;
                     };
-                    let center = node.bounds.center();
                     match request.action {
                         accesskit::Action::Click => {
-                            window.simulate_click(center, Modifiers::none(), cx)
+                            let node = node.clone();
+                            window.press_access_node(&node, cx)
                         }
                         accesskit::Action::Focus => {
                             if let Some(focus) = node.focus {
