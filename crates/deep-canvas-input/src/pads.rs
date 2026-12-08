@@ -84,7 +84,7 @@ impl Stick {
     }
 
     fn around(&self, raw: [f64; 2]) -> [i32; 2] {
-        let length = raw[0].hypot(raw[1]);
+        let length = deep_canvas::ops::hypot(raw[0], raw[1]);
         if length <= self.dead_zone {
             return [0, 0];
         }

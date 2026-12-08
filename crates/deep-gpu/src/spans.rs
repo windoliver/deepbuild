@@ -320,7 +320,7 @@ fn union(spans: &mut [[f64; 2]]) -> f64 {
 mod tests {
     use super::{done_with, union, Spans};
     use crate::counted::CountedView as _;
-    use crate::device::{Backend, Device, Gpu};
+    use crate::device::{open_gpu_or_blocked, Device};
     use crate::stamps::Stamps;
 
     /// Spans that overlap count once, and a gap between two counts in neither.
@@ -453,13 +453,12 @@ mod tests {
     /// that pass back can't fill the gap and hide a span that counts it.
     #[test]
     fn a_span_holds_its_submission_and_not_the_gap_after_it() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
-        if dev.timestamps.period_ns.is_none() {
-            return;
-        }
+        assert!(
+            dev.timestamps.period_ns.is_some(),
+            "BLOCKED: the GPU device gives no timestamp queries to time a span with"
+        );
         let query = || Stamps::new(&dev.device, "span trial", 2);
         let (heavy, light) = (query(), query());
         let witnesses = [query(), query()];
