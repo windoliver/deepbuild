@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { AC2, TIMEOUT, deepShow, documentScenario, show, showRun, tempDir } from './helpers.ts';
 
 const FEATURES = process.env.DEEP_1916D_SHOW_FEATURES ?? 'full';
-const DOC = 'doc:01JB1916D00000000000000001';
+const DOC = 'sheet-1916d';
 const CLAIM = 'claim:01JB1916D00000000000000001';
 const REQUIREMENT = 'req:01JB1916D00000000000000001';
 const BOARD = {
