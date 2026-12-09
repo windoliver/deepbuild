@@ -31,9 +31,13 @@ mod tail;
 #[cfg(feature = "fixtures")]
 pub use tail::take_events_scanned;
 pub use tail::Tail;
+mod mark_read;
 mod opening;
+pub use mark_read::mark_read;
 mod pushed;
+mod reports;
 pub use pushed::{model as pushed_model, pushed_at, seed, subscribe, terminal_key};
+pub use reports::{report_focus, report_setting};
 
 /// Once a session holds this many open asks, its further asks fold into one exception.
 pub const FOLD_AFTER: usize = 5;
@@ -448,7 +452,7 @@ impl RecordReader {
     fn report_focus(&mut self, focused: bool) {
         if self.focused != Some(focused) {
             self.focused = Some(focused);
-            focus_reporter().send(focused).ok();
+            reports::focus_reporter().send(focused).ok();
         }
     }
 
@@ -944,59 +948,6 @@ pub fn read(timeout: Duration) -> bool {
     }
 }
 
-fn focus_reporter() -> &'static std::sync::mpsc::Sender<bool> {
-    static REPORTER: std::sync::OnceLock<std::sync::mpsc::Sender<bool>> =
-        std::sync::OnceLock::new();
-    REPORTER.get_or_init(|| {
-        let (sender, focus) = std::sync::mpsc::channel::<bool>();
-        std::thread::Builder::new()
-            .name("deep-app-focus".into())
-            .spawn(move || {
-                for focused in focus {
-                    if let Err(error) =
-                        crate::hub::call_app("app.focus", json!({ "focused": focused }))
-                    {
-                        eprintln!(
-                            "deep-app: whether the window is key didn't reach the hub: {error:?}"
-                        );
-                    }
-                }
-            })
-            .expect("a thread for the window's focus reports");
-        sender
-    })
-}
-
-pub fn report_focus(focused: bool) {
-    if let Some(local) = crate::hub::local() {
-        thread_local! {
-            static SENT: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-        }
-        if SENT.with(|sent| sent.replace(Some(focused))) != Some(focused) {
-            let _ = local("app.focus", &json!({ "focused": focused }));
-        }
-        return;
-    }
-    READER.with(|cell| {
-        if let Some(Source::Hub(reader)) = cell.borrow_mut().as_mut() {
-            reader.report_focus(focused);
-        }
-    });
-}
-
-/// Tells the hub the app's notification setting.
-pub fn report_setting(setting: &'static str) {
-    if let Some(local) = crate::hub::local() {
-        let _ = local("notifications.report", &json!({ "setting": setting }));
-        return;
-    }
-    READER.with(|cell| {
-        if let Some(Source::Hub(reader)) = cell.borrow_mut().as_mut() {
-            reader.report(setting);
-        }
-    });
-}
-
 /// How the replica's record answers reads from now on.
 pub fn set_local_hub(hub: LocalHub) {
     READER.with(|cell| {
@@ -1048,41 +999,6 @@ fn open_asks_left(inbox: &Value) -> Option<String> {
         .as_str()
         .filter(|_| last_open)
         .map(str::to_owned)
-}
-
-/// A row's page was open a second while you were present (#1461): the hub marks it read in every reader, off the main
-/// thread. A replica's record marks it as the hub would, with the same `row.set`.
-pub fn mark_read(id: &str) {
-    // A replica's copy of the hub records the read itself (#1462).
-    if let Some(local) = crate::hub::local() {
-        let _ = local("row.read", &serde_json::json!({ "id": id }));
-        return;
-    }
-    let local = READER.with(|cell| matches!(cell.borrow().as_ref(), Some(Source::Local(..))));
-    if local {
-        let row = with_view(|view| view.table().row_of(id).cloned()).flatten();
-        if let Some(mut row) = row {
-            row["unread"] = Value::Bool(false);
-            row["listed"] = Value::Bool(true);
-            let order = with_view(|view| view.table().order_of(id)).flatten();
-            if let Some(order) = order {
-                row["order"] = Value::String(order);
-            }
-            let at = with_view(|view| view.log_pos).unwrap_or(0) + 1;
-            feed(
-                serde_json::json!({"kind": "row.set", "writer": "core", "log_pos": at, "data": row}),
-            );
-        }
-        return;
-    }
-    let id = id.to_owned();
-    std::thread::spawn(move || {
-        let marked = crate::hub::HubClient::app()
-            .and_then(|mut hub| hub.call("row.read", serde_json::json!({ "id": id })));
-        if let Err(error) = marked {
-            eprintln!("deep-app: {id} isn't marked read: {error:?}");
-        }
-    });
 }
 
 /// The record's events up to the one reader's `log_pos`, oldest first, for a view that needs its history: read from
