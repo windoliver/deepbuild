@@ -1,3 +1,4 @@
+import { filesNamed, materialHolds } from './mtlx.mjs';
 import { accessorValues, bvhHolds } from './bvh.mjs';
 import { fbxClipHolds } from './fbx-time.mjs';
 
@@ -176,6 +177,7 @@ export function convertHolds(params, inputs, outputs) {
   if (params.from === 'bvh') found.push(...bvhHolds(params, inputs.file, glb));
   if (params.from === 'fbx') found.push(...fbxClipHolds(inputs.file, glb, (i) => accessorValues(glb.json, glb.bin, i).map((row) => row[0])));
   for (const e of (glb.json.extensionsRequired ?? []).filter((x) => !READ_BY_PROBE.has(x))) found.push(`extension_required: the mesh output requires ${e}, which the probe doesn't read; a convert writes a .glb whose every required extension the probe reads`);
+  if (params.from === 'mtlx') found.push(...materialHolds(params, inputs, glb, outputs.receipt));
   const held = outputImages(glb.json, glb.bin);
   for (const image of sourceImages(params, inputs, found)) {
     if (image.bytes && !held.some((b) => b.equals(image.bytes))) found.push(`the source's image ${image.name} isn't in the mesh output: no image there holds its bytes`);
@@ -262,6 +264,7 @@ function namedSideFiles(params, inputs) {
     for (const b of json.buffers ?? []) if (b.uri !== undefined) named.push({ what: 'buffer', uri: String(b.uri) });
     for (const i of json.images ?? []) if (i.uri !== undefined) named.push({ what: 'image', uri: String(i.uri) });
   }
+  if (params.from === 'mtlx') named.push(...filesNamed(inputs.file ?? []));
   if (params.from === 'obj') {
     const lines = (b) => Buffer.from(b).toString('utf8').split(/\r?\n/).map((l) => l.trim());
     for (const line of lines(inputs.file ?? []).filter((l) => /^mtllib\s/.test(l))) {
