@@ -1,4 +1,5 @@
 [
+{"list":"anim.layer@1.blend","closed":"determinism","reopens_if":"a layer needs to combine with the layers below it by a rule none of the four is","instead":"a driver on the path, after the layers"},
 {"list":"arch.bay_frame@1.column.sides","closed":"determinism","reopens_if":"a column needs a section neither round nor eight-sided, such as a square post","instead":"a `slab@1` or `extrude@1` item on the grid point"},
 {"list":"arch.bracket@1.on","closed":"determinism","reopens_if":"a bracket set needs to stand somewhere other than a column head or the beam between two","instead":"nothing"},
 {"list":"arch.opening@1.hinge","closed":"determinism","reopens_if":"never: a hinged door hangs on its left or its right","instead":"nothing"},
