@@ -105,6 +105,14 @@ fn to_json(order: &[String], arrays: &Arrays) -> Map<String, Value> {
         .collect()
 }
 
+fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
+    let prefix = format!("{id}.");
+    item["params"]["program"].is_null()
+        && doc["occurrences"]
+            .as_object()
+            .is_some_and(|o| o.keys().any(|k| k.starts_with(&prefix)))
+}
+
 /// Each logic item of `doc` stepped from step 0 through the step the last of `frames` (in the
 /// order drawn, at `fps`) reads, its program read from `assets`: the arrays it wrote, each step's
 /// changes with the ranges the logic module hands over. The planted line reads each array its
@@ -119,6 +127,7 @@ pub(crate) fn bake(
     let until = (last * FLICKS_PER_SECOND / fps.max(1)) as i64;
     let items: Map<String, Value> = (doc["items"].as_object().into_iter().flatten())
         .filter(|(_, i)| i["kind"] == "logic@1")
+        .filter(|(id, i)| !recorded(doc, id, i))
         .map(|(id, i)| {
             (
                 id.clone(),

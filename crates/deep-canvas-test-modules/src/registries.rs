@@ -72,6 +72,7 @@ fn fits(_doc: &Value, input: &Value) -> Vec<(String, Raised)> {
     vec![(
         String::new(),
         Raised {
+            actual: None,
             code: "test_mark_unfit",
             severity: "error",
             path: "entry".into(),
@@ -217,6 +218,7 @@ fn mode_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "test_mode_unknown",
         severity: "error",
         path: format!("items/{id}/params/mode"),

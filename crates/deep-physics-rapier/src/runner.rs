@@ -367,7 +367,7 @@ struct Trace {
     particles: Map<String, Value>,
     /// #191: the lint physics.fast_body over the run.
     fast: deep_canvas_physics::fast::FastBodies,
-    limits: Vec<Value>,
+    written: Vec<Value>,
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
@@ -839,10 +839,7 @@ impl Run {
                 self.module,
                 frame,
             ),
-            limits: deep_canvas_physics::limits::issues(&deep_canvas_physics::limits::past(
-                &w,
-                &b.joints(),
-            )),
+            written: b.written_issues(&w),
             islands: Some(Vec::new()),
             ..Trace::default()
         };
@@ -1274,7 +1271,7 @@ impl Run {
                 deep_canvas_physics::query::Reading {
                     value,
                     step,
-                    ids: Vec::new(),
+                    ..Default::default()
                 }
             }
             "occurrences" => {
@@ -1353,19 +1350,7 @@ impl Run {
                 } else {
                     b.query(&q, groups)
                 };
-                let mut ids: Vec<String> = Vec::new();
-                for hit in &hits {
-                    if !ids.contains(&hit.shape.body) {
-                        ids.push(hit.shape.body.clone());
-                    }
-                }
-                // A ray's or a sweep's value is its nearest hit's distance, an overlap's its count.
-                let value = if kind == "overlap" {
-                    Some(ids.len() as f64)
-                } else {
-                    hits.first().map(|x| x.distance)
-                };
-                deep_canvas_physics::query::Reading { value, step, ids }
+                deep_canvas_physics::query::of_hits(kind, &hits, step)
             }
         };
         let machines = if self.machines_any {
@@ -1384,7 +1369,7 @@ impl Run {
             );
         };
         let t = reading.step as i64 * h;
-        let result = json!({"value": reading.value, "step": reading.step, "t": t, "ids": reading.ids, "machines": machines});
+        let result = json!({"value": reading.value, "step": reading.step, "t": t, "ids": reading.ids, "uses": reading.uses, "machines": machines});
         let what = format!(
             "{kind} read {} at step {} (t = {t} flicks){}; expected {want} within {tolerance}",
             reading.value.map_or("nothing".into(), |v| v.to_string()),

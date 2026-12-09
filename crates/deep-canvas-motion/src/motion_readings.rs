@@ -826,6 +826,7 @@ pub fn issues(lowered: &Value, input: &Value) -> Vec<(String, deep_canvas::regis
     let raised = |i: Value| {
         let text = |name: &str| i[name].as_str().unwrap_or_default().to_string();
         let raised = deep_canvas::registry::Raised {
+            actual: None,
             code: MISSED,
             severity: "error",
             path: text("path"),

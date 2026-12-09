@@ -1,0 +1,5 @@
+[2026-12-09T00:49:22.183Z] verdict INVALID [".deepbuild/done.yaml: missing a key DeepBuild reads in place of `changes` on check serve at line 5, owner you",".deepbuild/checks/notes.sh: has no run on the merge base, so nothing proves the fix","vllm: runs still to come","serve: runs still to come"]
+vllm: inherited: also fails on the merge base: machine: dev.deepbuild.dh1947-vllm restart
+vllm: endpoint: http://127.0.0.1:18947/v1 on mac-gpu answered GET /models 11 s after the restart, serving Qwen/Qwen3-0.6B
+["machine: dev.deepbuild.dh1947-vllm restart (mac-gpu:dev.deepbuild.dh1947-vllm:1): dev.deepbuild.dh1947-vllm on mac-gpu didn't survive a restart: 2 s after it, it is undefined (undefined)"]
+["machine: dev.deepbuild.dh1947-vllm restart (mac-gpu:dev.deepbuild.dh1947-vllm:1): dev.deepbuild.dh1947-vllm on mac-gpu didn't survive a restart: 2 s after it, it is undefined (undefined)"]
