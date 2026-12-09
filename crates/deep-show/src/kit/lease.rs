@@ -429,7 +429,15 @@ impl Hub {
             json!({"v": 1, "hello": "cli", "token": self.token, "peer": peer})
         )
         .map_err(silent)?;
-        while next()?.get("role").is_none() {}
+        loop {
+            let line = next()?;
+            if line.get("role").is_some() {
+                break;
+            }
+            if let Some(error) = line.get("error") {
+                return Err(Fail::Refused(error.clone()));
+            }
+        }
         writeln!(
             out,
             "{}",
