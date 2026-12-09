@@ -105,10 +105,6 @@ fn to_json(order: &[String], arrays: &Arrays) -> Map<String, Value> {
         .collect()
 }
 
-/// Each logic item of `doc` stepped from step 0 through the step the last of `frames` (in the
-/// order drawn, at `fps`) reads, its program read from `assets`: the arrays it wrote, each step's
-/// changes with the ranges the logic module hands over. The planted line reads each array its
-/// points read a step late.
 fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
     let prefix = format!("{id}.");
     item["params"]["program"].is_null()
@@ -117,6 +113,10 @@ fn recorded(doc: &Value, id: &str, item: &Value) -> bool {
             .is_some_and(|o| o.keys().any(|k| k.starts_with(&prefix)))
 }
 
+/// Each logic item of `doc` stepped from step 0 through the step the last of `frames` (in the
+/// order drawn, at `fps`) reads, its program read from `assets`: the arrays it wrote, each step's
+/// changes with the ranges the logic module hands over. The planted line reads each array its
+/// points read a step late.
 pub(crate) fn bake(
     doc: &mut Value,
     assets: &BTreeMap<String, PathBuf>,
