@@ -288,6 +288,12 @@ impl Logic {
         self.plant = plant;
     }
 
+    pub fn worlds_ring(&mut self, full: bool, skips_wake: bool) {
+        if let Some(w) = self.worlds.as_mut() {
+            w.ring(full, skips_wake);
+        }
+    }
+
     fn row(&self, step: i64, t: i64) -> Value {
         let row = self.rec.rows().get(&step).map(|r| &r.0);
         let mut hash = Map::new();
@@ -626,6 +632,19 @@ impl Stepper for Logic {
             out.push(("physics".to_string(), std::mem::take(&mut w.ns)));
         }
         out
+    }
+
+    fn awake(&self) -> Value {
+        self.worlds
+            .as_ref()
+            .map_or_else(|| json!({}), |w| w.awake())
+    }
+
+    fn saved(&self) -> Vec<Value> {
+        self.worlds
+            .as_ref()
+            .map(|w| w.saved.clone())
+            .unwrap_or_default()
     }
 
     fn written(&self) -> Vec<(String, u64)> {

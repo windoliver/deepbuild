@@ -90,6 +90,12 @@ pub trait Stepper {
     fn written(&self) -> Vec<(String, u64)> {
         Vec::new()
     }
+    fn awake(&self) -> Value {
+        json!({})
+    }
+    fn saved(&self) -> Vec<Value> {
+        Vec::new()
+    }
     /// #551: what the canvas modules made at each step they ran: occurrences, step hashes and
     /// checkpoints, by step, which a replaced step's never stay in.
     fn made(&mut self) -> BTreeMap<i64, Value> {
@@ -1361,6 +1367,10 @@ impl<S: Stepper> Copy<S> {
         out.insert("rollbacks".into(), json!(self.roll.rollbacks.len()));
         self.roll_report(&mut out);
         out.insert("hashes".into(), json!(hashes));
+        let saved = self.sim.saved();
+        if !saved.is_empty() {
+            out.insert("rollback_checkpoints".into(), json!(saved));
+        }
         out.insert("waits".into(), json!(waits));
         out.insert("notices".into(), json!(notices));
         out.insert("overlay".into(), self.overlay(self.now));

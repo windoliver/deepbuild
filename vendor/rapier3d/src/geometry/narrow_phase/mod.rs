@@ -419,6 +419,13 @@ impl Default for NarrowPhase {
 }
 
 impl NarrowPhase {
+    /// DeepBuild patch (windoliver/deepbuild#4039): the solver index arrays a filtered rollback checkpoint compares.
+    pub fn solver_indices(&self) -> (impl Iterator<Item = [u32; 3]> + '_, &[u128]) {
+        let graph = self.graph_indices.entries().iter();
+        let words = |(g, c): &(u32, ColliderGraphIndices)| [*g, c.contact_graph_index.index() as u32, c.intersection_graph_index.index() as u32];
+        (graph.map(words), &self.body_solver_color_masks)
+    }
+
     /// Creates a new empty narrow-phase.
     pub fn new() -> Self {
         Self::with_query_dispatcher(DefaultQueryDispatcher)
