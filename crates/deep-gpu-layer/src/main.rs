@@ -1148,6 +1148,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
+                        .chain(envelope::OPENS_PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
