@@ -1,3 +1,4 @@
+import { alembicEntries, sequenceHolds } from './abc.mjs';
 import { filesNamed, materialHolds } from './mtlx.mjs';
 import { accessorValues, bvhHolds } from './bvh.mjs';
 import { fbxClipHolds } from './fbx-time.mjs';
@@ -177,6 +178,7 @@ export function convertHolds(params, inputs, outputs) {
   if (params.from === 'bvh') found.push(...bvhHolds(params, inputs.file, glb));
   if (params.from === 'fbx') found.push(...fbxClipHolds(inputs.file, glb, (i) => accessorValues(glb.json, glb.bin, i).map((row) => row[0])));
   for (const e of (glb.json.extensionsRequired ?? []).filter((x) => !READ_BY_PROBE.has(x))) found.push(`extension_required: the mesh output requires ${e}, which the probe doesn't read; a convert writes a .glb whose every required extension the probe reads`);
+  if (params.from === 'abc') found.push(...sequenceHolds(inputs.file ?? [], glb));
   if (params.from === 'mtlx') found.push(...materialHolds(params, inputs, glb, outputs.receipt));
   const held = outputImages(glb.json, glb.bin);
   for (const image of sourceImages(params, inputs, found)) {
@@ -391,6 +393,7 @@ function gltfEntries(json) {
 
 function sourceEntries(params, inputs) {
   if (params.from === 'gltf') return gltfEntries(readGltf(inputs.file ?? []).json);
+  if (params.from === 'abc') return alembicEntries(inputs.file ?? []);
   if (params.from !== 'obj') return [];
   const side = new Map((Array.isArray(params.side) ? params.side : []).map((uri, i) => [String(uri), inputs.side?.[i]]).filter(([, b]) => b !== undefined));
   const lines = (b) => Buffer.from(b).toString('utf8').split(/\r?\n/).map((l) => l.trim());
