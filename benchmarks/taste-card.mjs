@@ -11,7 +11,8 @@ import { fingerprint, idleMark, idleSince, judgeLimit } from '../scripts/benchma
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const TASK = 'taste-card-first-paint';
 const DRIVE = join(ROOT, 'target', 'debug', 'deep-drive');
-const FIRST_PAINT_MS = 1500;
+const FIRST_PAINT_MS = 50;
+const IDLE_WINDOW_MS = 110;
 const RUNS = 5;
 const SIDE = 512;
 const NOW = 1_800_000_000_000;
@@ -108,7 +109,9 @@ async function measure() {
       const t0 = performance.now();
       await replica.call({ call: 'open', open: { address: `ask/${card.id}` } });
       await replica.call({ call: 'wait_for', wait_for: { state: 'visible' }, locator: { id: `picture:${card.sha}` }, timeout: 60_000 });
-      runs.push({ first_paint_ms: performance.now() - t0, loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) });
+      const first_paint_ms = performance.now() - t0;
+      await new Promise((done) => setTimeout(done, Math.max(0, IDLE_WINDOW_MS - (performance.now() - mark.at))));
+      runs.push({ first_paint_ms, loadStart, loadEnd: loadavg()[0], idle: idleSince(mark) });
     }
     await replica.end();
     console.log(JSON.stringify({ task: TASK, fingerprint: { ...fingerprint(), build: { profile: 'debug' } }, runs: runs.slice(1) }));
