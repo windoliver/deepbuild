@@ -1,11 +1,21 @@
-Base 1591327f0e, no implementation of #1947. NOT RUN: no test grant within the 30-minute wait.
+Base 1591327f0e, no implementation of #1947.
 
-Built first: npm ci, npm run build --workspaces (under scripts/lease),
-cargo build --locked -p deep-hook -p deep-evidence (under scripts/lease). The Lima VM deep-fedora was running.
-
+Run 1 (this job): NOT RUN, no test grant within the 30-minute wait.
 $ NO_COLOR=1 node scripts/throttle.mjs test --wait 30 -- node node_modules/vitest/vitest.mjs run tests/acceptance/1947-redraft-a/vllm.test.ts --testTimeout=600000
 INCONCLUSIVE no grant: no test grant came within 30 min
-  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+exit 3
+
+Run 2 (the coordinator, granted, on deep-fedora; its output isn't held here): both tests failed for a fault of the
+suite's world, not of the criterion. The session's deep_run of serve passed claim: null with no claim made yet, and the
+base's runCheck (packages/hub/src/mcp-operations.ts) refuses that with not_found "Run a check for a claim this session
+made: claim first with deep_claim." So serve never set vLLM up and every later read failed on that.
+
+Fix in this commit: the agent claims the prompt's task with deep_claim before its deep_run, and deep_run names that
+claim. The claim judged is still the one the stop makes on the prompt's task.
+
+Run 3 (this job, after the fix): NOT RUN, no test grant within the 20-minute wait.
+$ NO_COLOR=1 node scripts/throttle.mjs test --wait 20 -- node node_modules/vitest/vitest.mjs run tests/acceptance/1947-redraft-a/vllm.test.ts --testTimeout=600000
+INCONCLUSIVE no grant: no test grant came within 20 min
 exit 3
 
 $ node node_modules/typescript/bin/tsc -p tests/acceptance/1947-redraft-a/tsconfig.json

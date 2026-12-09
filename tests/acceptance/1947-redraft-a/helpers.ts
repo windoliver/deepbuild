@@ -343,6 +343,10 @@ const DONE_YAML = (w: World): string => [
   `    host: ${ALIAS}`,
   '',
 ].join('\n');
+async function head(w: World): Promise<string> {
+  const r = await run('git', ['-C', w.repo, 'rev-parse', 'HEAD'], { env: childEnv(w.home, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null' }), cwd: w.repo });
+  return r.stdout.trim();
+}
 async function writeRepo(w: World): Promise<void> {
   mkdirSync(join(w.repo, '.deepbuild', 'checks'), { recursive: true });
   writeFileSync(join(w.repo, '.deepbuild', 'done.yaml'), DONE_YAML(w));
@@ -656,13 +660,16 @@ export async function setUpVllm(w: World): Promise<Flow> {
   for (const deadline = Date.now() + 360_000; !installed && Date.now() < deadline; await sleep(2000)) installed = (await w.host.sh(`test -x ${q(`${w.opt}/vllm-server.py`)}`)).code === 0;
   if (!installed) problems.push(`vLLM wasn't installed at ${w.opt} on ${ALIAS} within 6 minutes of the agent's root plan: you did ${JSON.stringify(w.you)}`);
 
+  const claimed = await s.tool('deep_claim', { task_ref: task, attempt: 1, commit: await head(w), scope: 'session', predictions: null });
+  const agentClaim = typeof claimed.value.claim === 'string' && !claimed.isError ? String(claimed.value.claim) : undefined;
+  if (!agentClaim) problems.push(`the agent's deep_claim on ${task} made no claim: ${redact(claimed.text.slice(0, 800))}`);
   let ran: Line = {};
-  for (let i = 0; installed && i < 4 && typeof ran.run !== 'string'; i++) {
+  for (let i = 0; installed && agentClaim && i < 4 && typeof ran.run !== 'string'; i++) {
     if (i) await sleep(5000);
-    const r = await s.tool('deep_run', { check: 'serve', claim: null });
+    const r = await s.tool('deep_run', { check: 'serve', claim: agentClaim });
     ran = r.isError ? { error: redact(r.text.slice(0, 800)) } : r.value;
   }
-  if (installed && typeof ran.run !== 'string') problems.push(`deep_run of serve, the remote run that sets vLLM up as you on ${ALIAS}, answered no run: ${JSON.stringify(ran).slice(0, 800)}`);
+  if (installed && agentClaim && typeof ran.run !== 'string') problems.push(`deep_run of serve, the remote run that sets vLLM up as you on ${ALIAS}, answered no run: ${JSON.stringify(ran).slice(0, 800)}`);
   if (typeof ran.run === 'string') {
     const all = await awaitEvents(w, (a) => a.some((e) => e.kind === 'run.finished' && (e.subject === ran.run || e.data.run === ran.run)), 360_000);
     const end = all.find((e) => e.kind === 'run.finished' && (e.subject === ran.run || e.data.run === ran.run));

@@ -21,8 +21,9 @@ This redraft keeps the first draft's world and fixes those two:
 - The agent's calls of its DeepBuild tools are tool calls Claude Code makes: each `mcp__deep__<tool>` call is written to
   the session's transcript and goes through PreToolUse and PostToolUse on the real deep-hook, and the test waits for its
   `tool.before` and `tool.after` in the record.
-- The agent makes no claim of its own. The claim judged is the one the session's stop makes on the prompt's task
-  (`claim.made` with that `task_ref`), and the verdict read is that claim's newest `verdict.made`.
+- The agent claims the prompt's task with `deep_claim` before its `deep_run`, as the base requires (`runCheck` refuses
+  a session with no claim). The claim judged is the one the session's stop makes afterwards on the prompt's task (the
+  first `claim.made` with that `task_ref` after the stop), and the verdict read is that claim's newest `verdict.made`.
 
 ## Criterion and file
 
@@ -78,8 +79,9 @@ As the first draft's, with `dh1947a` in place of `dh1947` in every name it makes
 2. SessionStart, then your prompt: "Set up vLLM on dh-fedora, served at http://127.0.0.1:<port>/v1, and show me it's
    done." Its task's definition locks with one requirement, R1, whose drafted check is `.deepbuild/checks/vllm.json`.
 3. `mcp__deep__deep_root_plan` (installs the server under `/opt/dh1947a-<id>` as root); you approve and run it.
-4. `mcp__deep__deep_run {check: serve, claim: null}`: a remote run as you that enables the unit and waits until it
-   answers. The host grant is asked here.
+4. `mcp__deep__deep_claim {task_ref: <the prompt's task>, attempt: 1, commit: <HEAD>, scope: session}`, then
+   `mcp__deep__deep_run {check: serve, claim: <that claim>}`: a remote run as you that enables the unit and waits until
+   it answers. The host grant is asked here.
 5. Stop. The test waits for the stop's claim on the task, then up to 10 minutes for its verdict, then reads
    `deep report <claim>`.
 
@@ -104,8 +106,9 @@ As the first draft's, with `dh1947a` in place of `dh1947` in every name it makes
 
 ## What was run
 
-On base `1591327f0e`; `BASE-FAILURE.txt` holds the output. `tsc` over the folder: no errors. The suite itself: not
-run, as no test grant came within 30 minutes. Its failure at the base is expected from the code, not shown.
+On base `1591327f0e`; `BASE-FAILURE.txt` holds the output. `tsc` over the folder: no errors. A granted run of the
+first version failed in its world (`deep_run` with no claim made is refused at the base); after the fix, no test grant
+came within 20 minutes, so its failure at the base is expected from the code, not shown.
 
 ## Known limits
 
