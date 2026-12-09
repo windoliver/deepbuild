@@ -1,0 +1,14 @@
+[
+  {
+    "name": "hand-run-1825-openings.png",
+    "bytes": 439548,
+    "sha256": "bafc5e0fb2e6142cb62ee607680babccc06df0cd986dfee980bdb4e9a18abbc1",
+    "commit": "b8031825f6d23481aa883e0a9819b51ac8f998a7"
+  },
+  {
+    "name": "hand-run-1825-zone-stair-kinds.png",
+    "bytes": 471875,
+    "sha256": "fb2882e2fa92043642fcb5f1e68ce030f24a00b8f6f8986896d0392e48e5d66b",
+    "commit": "b8031825f6d23481aa883e0a9819b51ac8f998a7"
+  }
+]
