@@ -850,9 +850,8 @@ impl Replica {
         #[cfg(feature = "env-plants")]
         deep_shell::ui::frame_counts::reuse_plainly(plant == Some(Plant::ReuseDropsAccessibility));
         replica.draw();
-        replica.draw();
+        replica.second_frame(dirty);
         if dirty {
-            replica.cx.draw_on_request();
             replica.dirty = Some(frames::Dirty::new(replica.live_tree()));
             let read = if read_back == "off" { "off" } else { "tiles" };
             replica.start_counts(arm.clone(), read, accessibility);
