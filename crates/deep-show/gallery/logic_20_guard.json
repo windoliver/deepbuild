@@ -10,7 +10,7 @@
   "items": {
     "cam": {"id": "cam", "kind": "camera@1", "name": "Camera", "order": "a0", "params": {"projection": "orthographic", "target": [160, 90, 0], "view_width": 320}},
     "stage": {"id": "stage", "kind": "rect@1", "name": "Stage", "order": "a01", "params": {"box": [0, 0, 320, 180], "paint": {"fill": {"role": "muted"}}}, "adjust": {"opacity": 0.3}},
-    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Send the intruder in, then make a noise to draw the guard."}},
+    "caption": {"id": "caption", "kind": "text@1", "name": "Caption", "order": "z1", "at": {"pos": [12, 156, 0]}, "params": {"font": "body", "size": 12, "box": {"w": 296, "h": 18}, "text": "Send the intruder in, then make a noise."}},
     "beat": {"id": "beat", "kind": "rect@1", "name": "Patrol", "order": "a1", "params": {"box": [44, 100, 92, 8], "paint": {"fill": {"role": "muted"}}}},
     "way": {"id": "way", "kind": "rect@1", "name": "Way in", "order": "a2", "params": {"box": [184, 44, 92, 8], "paint": {"fill": {"role": "muted"}}}},
     "caught": {"id": "caught", "kind": "rect@1", "name": "Caught", "order": "a3", "params": {"box": [284, 12, 24, 12], "paint": {"fill": {"role": "accent"}}}, "adjust": {"opacity": 0.2}},
