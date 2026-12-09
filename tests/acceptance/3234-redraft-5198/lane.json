@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build deep-drive with cargo (test-confirm, and env-plants for the plants) through #1101's driveBin into this checkout's target/ and copy it out, start real hubs, and draw taste asks' pages in deep-drive replicas at 960x640 and 1512x982, reading each sample's screenshot", "timed": [], "slow": ["column.test.ts", "fold.test.ts"] }
