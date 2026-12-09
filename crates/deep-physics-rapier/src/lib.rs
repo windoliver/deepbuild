@@ -788,7 +788,7 @@ impl Rapier {
     }
 
     fn state_bytes(&self) -> Vec<u8> {
-        self.state_bytes_of(frame::world(&self.world, self.breaks.all.is_empty()))
+        self.state_bytes_of(frame::rigid(&self.world, self.breaks.all.is_empty()))
     }
 
     fn seeded_state_bytes(&self) -> Vec<u8> {
@@ -805,7 +805,7 @@ impl Rapier {
                 seeded.broad_phase.set_aabb(&params, h, aabb);
             }
         }
-        self.state_bytes_of(frame::world(&seeded, self.breaks.all.is_empty()))
+        self.state_bytes_of(frame::rigid(&seeded, self.breaks.all.is_empty()))
     }
 
     fn state_bytes_of(&self, world: Vec<u8>) -> Vec<u8> {
@@ -1447,7 +1447,7 @@ impl Backend for Rapier {
             (f.step, f.last) = (cp.step, Vec::new());
             return Ok(());
         }
-        let (world, rest): (PhysicsWorld, _) = frame::world_of(&whole).map_err(unread)?;
+        let (world, rest): (PhysicsWorld, _) = frame::rigid_of(&whole).map_err(unread)?;
         self.world = world;
         let rest = self.vehicles.restore(rest);
         let rest = self.soft.restore(rest);

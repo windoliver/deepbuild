@@ -99,7 +99,7 @@ impl Rapier {
             Restore::Whole => {}
             Restore::PosesOnly => {
                 let (mut fresh, _): (PhysicsWorld, _) =
-                    crate::frame::world_of(&built.state).expect("the built world loads back");
+                    crate::frame::rigid_of(&built.state).expect("the built world loads back");
                 for (_, h) in &self.bodies {
                     let (from, to) = (&self.world.bodies[*h], &mut fresh.bodies[*h]);
                     to.set_position(*from.position(), true);
@@ -122,7 +122,7 @@ impl Rapier {
             }
             Restore::NoCoordinates => {
                 let (fresh, _): (PhysicsWorld, _) =
-                    crate::frame::world_of(&built.state).expect("the built world loads back");
+                    crate::frame::rigid_of(&built.state).expect("the built world loads back");
                 self.world.multibody_joints = fresh.multibody_joints;
             }
         }
