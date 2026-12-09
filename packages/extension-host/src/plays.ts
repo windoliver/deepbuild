@@ -59,11 +59,12 @@ export function lackOf(plays: Played[], input: PlayInput): string | undefined {
   if (elsewhere) return ` started from what its input gives: it started at step ${elsewhere.first}`;
   return plays.some((p) => p.values) ? undefined : '\'s values: its play read none';
 }
-export function feelProbe(bot: unknown, play: unknown): boolean {
+export function feelProbe(bot: unknown, play: unknown, kind: 'side.feel' | 'controls.agree'): boolean {
   const policy = isPlain(bot) && Object.keys(bot).length === 1 && isPlain(bot.policy) ? bot.policy : undefined;
-  const actions = isPlain(play) && isPlain(play.side) && isPlain(play.actions) ? play.actions : undefined;
+  const actions = isPlain(play) && (kind === 'controls.agree' || isPlain(play.side)) && isPlain(play.actions) ? play.actions : undefined;
   if (!policy || !actions || Object.keys(policy).length !== 1 || !isPlain(policy.keys)) return false;
-  const controls = ['move', 'jump'].map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
+  const named = kind === 'controls.agree' ? Object.keys(actions) : ['move', 'jump'];
+  const controls = named.map((name) => (isPlain(actions[name]) ? actions[name].control : undefined));
   return Object.keys(policy.keys).every((control) => controls.includes(control));
 }
 export function unprobed(played: Played[], result: CheckResult): string[] {
@@ -72,7 +73,7 @@ export function unprobed(played: Played[], result: CheckResult): string[] {
   return result.testsRun === probes.length ? lacks : [...lacks, `counting its ${probes.length} probes: it counted ${result.testsRun}`];
 }
 /** A bot as a play runs it: without the authorship, bands and expectations a check's input adds (#184, #555). */
-export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect')) : bot);
+export const botOf = (bot: unknown): unknown => (isPlain(bot) ? Object.fromEntries(Object.entries(bot).filter(([k]) => k !== 'by' && k !== 'share' && k !== 'expect' && k !== 'laps')) : bot);
 /**
  * #832: what a passed catalog.dominance run lacks: each pair's with-run, at hash(seed, i) with the first bot, and each
  * row's without-run at that seed with the row's offers off, each played with values and its track among the evidence,

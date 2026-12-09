@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use crate::counted::CountedView as _;
 use crate::counted::Wgpu;
 use crate::degradations::Pipelined as _;
 use crate::device::Device;
@@ -159,7 +160,7 @@ impl Query {
                 usage: wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
-            .create_view(&Default::default());
+            .counted_view(&Default::default());
         let sink = buffer("span mark sink", 16, wgpu::BufferUsages::STORAGE);
         Query {
             own: bind(d, &layout, &sink, &own),
@@ -318,7 +319,8 @@ fn union(spans: &mut [[f64; 2]]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::{done_with, union, Spans};
-    use crate::device::{Backend, Device, Gpu};
+    use crate::counted::CountedView as _;
+    use crate::device::{open_gpu_or_blocked, Device};
     use crate::stamps::Stamps;
 
     /// Spans that overlap count once, and a gap between two counts in neither.
@@ -394,7 +396,7 @@ mod tests {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         });
-        let view = target.create_view(&Default::default());
+        let view = target.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -451,13 +453,12 @@ mod tests {
     /// that pass back can't fill the gap and hide a span that counts it.
     #[test]
     fn a_span_holds_its_submission_and_not_the_gap_after_it() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
-        if dev.timestamps.period_ns.is_none() {
-            return;
-        }
+        assert!(
+            dev.timestamps.period_ns.is_some(),
+            "BLOCKED: the GPU device gives no timestamp queries to time a span with"
+        );
         let query = || Stamps::new(&dev.device, "span trial", 2);
         let (heavy, light) = (query(), query());
         let witnesses = [query(), query()];

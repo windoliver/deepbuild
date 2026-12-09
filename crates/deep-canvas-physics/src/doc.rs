@@ -218,6 +218,7 @@ pub struct World {
     pub step_p95: f64,
     pub groups: Vec<String>,
     pub shapes: BTreeMap<String, Shape>,
+    pub sourced: std::collections::BTreeSet<String>,
     /// #2098: a 2D world's shapes, which hold its bodies' in `shapes`' place.
     pub flat: BTreeMap<String, Flat>,
     pub bodies: BTreeMap<String, Body>,
@@ -232,6 +233,7 @@ pub struct World {
     /// In kinematic mode, what sets each driven joint's coordinate (#1918).
     pub solve: Option<Solve>,
     pub balances: Vec<Balance>,
+    pub parallel_islands: bool,
 }
 
 mod balance;
@@ -258,7 +260,7 @@ mod wind;
 pub use buoyancy::{floats, Buoyancy};
 pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
-pub use character::{Character, FIELDS as CHARACTER_FIELDS};
+pub use character::{Character, OnLeave, FIELDS as CHARACTER_FIELDS};
 pub use dims::Flat;
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
@@ -300,6 +302,7 @@ const WORLD_KEYS: &[&str] = &[
     "solve",
     "soft",
     "breakables",
+    "parallel_islands",
 ];
 const RULES: &[(&str, Rule)] = &[
     ("geometric", Rule::Geometric),
@@ -553,6 +556,7 @@ impl Reader {
         let capacity = self.capacity(m);
         let most = most_contact_hz(step_rate, substeps);
         let solver = self.solver(m.get("solver").unwrap_or(&Value::Null), most);
+        let parallel_islands = self.flag(m, "parallel_islands", "", true);
         let combine = &self.obj(
             m.get("combine").unwrap_or(&Value::Null),
             "combine",
@@ -593,8 +597,21 @@ impl Reader {
         );
         let groups = self.groups(m);
         let mut shapes = BTreeMap::new();
+        let mut sourced = std::collections::BTreeSet::new();
         for (id, v) in self.map(m, "shapes") {
             let p = format!("shapes/{id}");
+            if v.get("source").is_some() {
+                sourced.insert(id.clone());
+            }
+            if let Some(from) = v.get("from") {
+                self.refuse(
+                    "physics.unsupported",
+                    join(&p, "from"),
+                    from,
+                    format!("shape {id} is built from its source where its world meets its scene, and this world was read without it"),
+                );
+                continue;
+            }
             match self.shape2(v, &p) {
                 Some(f) => self.flats.extend(f.map(|f| (id.clone(), f))),
                 None => shapes.extend(self.shape(v, &p).map(|s| (id.clone(), s))),
@@ -655,6 +672,7 @@ impl Reader {
             step_p95,
             groups,
             shapes,
+            sourced,
             flat: std::mem::take(&mut self.flats),
             bodies,
             joints,
@@ -664,6 +682,7 @@ impl Reader {
             soft,
             breakables,
             solve,
+            parallel_islands,
         }
     }
 
@@ -773,6 +792,7 @@ impl Reader {
                 "rows",
                 "heights",
                 "scale",
+                "source",
             ],
         );
         let kind = s.get("kind").and_then(Value::as_str).unwrap_or("");

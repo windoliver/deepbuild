@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "6da51d17bb7e654f821b92909b8e61312ebb26285f8c44ab92a57f386ccbe019",
+  "set_digest": "fe0d214564023116238b86ee04db38fa7f9b0ff1d9e630ccd59260cf44d1b9a7",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -93,7 +93,7 @@
       }
     },
     "effects@1": {
-      "digest": "f44a8411f89f1c31902a72481f0951bea6eb4440cee90b8ff079ec0ae6f9884f",
+      "digest": "49c704fce93d119b184540aa795e7691fb6e733bca8174dee89d2fa25ce1694f",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -180,7 +180,7 @@
       }
     },
     "input@1": {
-      "digest": "66c0488a3ec2f0ad3cd1b690c99f8ce2c154524b8c28c2c9d29f1ee29a51703e",
+      "digest": "917e6c5c470b3dca4f0d14f40a86bcb165cfc0d0b88f52427f5cb3f096d34135",
       "reference": "input",
       "kit": [
         "fixtures",
@@ -422,7 +422,7 @@
       }
     },
     "physics@1": {
-      "digest": "cb0454f94fd253513335d98d4b8fda5292cd254fe65832b284f5b68e91e3c13d",
+      "digest": "0c3379a6a8d6e64687db4c6093a14a3c46d7f6dab51d0d1eee9f0b4cb1d2c737",
       "reference": "deep-physics-rapier",
       "kit": [
         "fixtures",
@@ -606,7 +606,7 @@
       }
     },
     "sandbox@1": {
-      "digest": "bd32c3498c4bda12b5727f5a64281cba439f562396351f71cbd29e6d23ee805d",
+      "digest": "0c842d5a3265e15ef7d3893257552fffcc42de57cf3cb546525e0f2c638ce0b7",
       "reference": "sandbox",
       "kit": [
         "fixtures",
@@ -646,7 +646,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "da3af66128b7843b6488ff25a2d31b0530b45605aef12b2647bfb613babe0edb",
+      "digest": "1ab3b92ba76837463712e1577bb7ec32568663343616bc1746372c1ffb82500d",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -1506,7 +1506,8 @@
           "text.run",
           "text.animated",
           "look.palette",
-          "marks2d.item"
+          "marks2d.item",
+          "view(locale)"
         ],
         "writes": [
           "marks2d.frame"

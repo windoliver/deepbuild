@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "r2",
-  "set_digest": "011a449e962e47427f6715494f77c2c4dea4e64209ec842bb22d292914468069",
+  "set_digest": "e3013296026ea1291584aaf471c411d29245bbfde93f26289f3939b7919906cb",
   "runtime_digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   "interfaces": {
     "cells@1": {
@@ -64,7 +64,7 @@
       }
     },
     "effects@1": {
-      "digest": "f44a8411f89f1c31902a72481f0951bea6eb4440cee90b8ff079ec0ae6f9884f",
+      "digest": "49c704fce93d119b184540aa795e7691fb6e733bca8174dee89d2fa25ce1694f",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -238,7 +238,7 @@
       }
     },
     "scene3d@1": {
-      "digest": "da3af66128b7843b6488ff25a2d31b0530b45605aef12b2647bfb613babe0edb",
+      "digest": "1ab3b92ba76837463712e1577bb7ec32568663343616bc1746372c1ffb82500d",
       "reference": "scene3d",
       "kit": [
         "fixtures",
@@ -1056,7 +1056,8 @@
           "text.run",
           "text.animated",
           "look.palette",
-          "marks2d.item"
+          "marks2d.item",
+          "view(locale)"
         ],
         "writes": [
           "marks2d.frame"

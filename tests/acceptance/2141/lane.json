@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds tests/acceptance/2141/probe with cargo into target/acceptance-2141 against this checkout's deep-gpu, deep-marks-vello and deep-text, and ac1-structural-test also builds and runs cargo test -p deep-gpu --lib with the Vulkan drivers hidden", "timed": [], "slow": ["ac1-structural-test.test.mjs"] }

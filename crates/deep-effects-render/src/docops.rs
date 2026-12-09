@@ -125,6 +125,10 @@ impl Pool {
         (key, runner)
     }
 
+    pub fn forget(&mut self, key: u128) {
+        self.runners.remove(&key);
+    }
+
     /// How many operator pipelines it holds.
     pub fn len(&self) -> usize {
         self.runners.len()
@@ -285,14 +289,23 @@ pub fn feeders(doc: &Value) -> BTreeSet<String> {
 }
 
 pub fn marks(doc: &Value) -> Vec<(String, f64)> {
-    let mut out = item_marks(doc);
-    out.extend(fused_marks(doc));
+    let mut fused = fused_marks(doc);
+    let mut out = Vec::new();
+    for (mark, ns) in item_marks(doc) {
+        let item = item_of_mark(&mark).unwrap_or_default();
+        out.extend(
+            fused
+                .extract_if(.., |(first, ..)| first == item)
+                .map(|(_, run, run_ns)| (run, run_ns)),
+        );
+        out.push((mark, ns));
+    }
     out
 }
 
-/// The marks the document's fused passes run under (#432: pass fusion), each with its members'
-/// summed cost: its pass items in chain order, fused as [`DocOps`] fuses them.
-fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
+/// The marks the document's fused passes run under (#432: pass fusion), each with its run's first
+/// member and its members' summed cost: pass items in chain order, fused as [`DocOps`] does.
+fn fused_marks(doc: &Value) -> Vec<(String, String, f64)> {
     let in_groups: BTreeSet<&str> = doc["items"]
         .as_object()
         .into_iter()
@@ -325,7 +338,11 @@ fn fused_marks(doc: &Value) -> Vec<(String, f64)> {
                 .iter()
                 .map(|&k| chain[k].1["cost"]["ns_per_px"].as_f64().unwrap_or(0.0))
                 .sum();
-            (mark_of(&names.join("+")).to_string(), ns)
+            (
+                names[0].to_string(),
+                mark_of(&names.join("+")).to_string(),
+                ns,
+            )
         })
         .collect()
 }

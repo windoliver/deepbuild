@@ -9,13 +9,15 @@ import { packageDigest } from './digest.js';
 
 type Texts = Record<string, string>;
 type FixtureFile = string | { base64: string };
-interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts }
+type Rows = Record<string, Record<string, Record<string, JsonValue>[]>>;
+interface JobFixture { name: string; params: Record<string, JsonValue>; inputs: Record<string, FixtureFile | FixtureFile[]>; expect: Texts; rows?: Rows }
 export interface JobKind {
   /** Each input by name; one declared `many` (#154) takes zero or more files, in order, all of them in the key. */
   schema: { params: Schema; inputs: Record<string, { media?: string; many?: boolean; keep?: Keep; reencode?: boolean }>; tables?: string };
-  outputs: Record<string, { media?: string }>;
+  outputs: Record<string, { media?: string; when?: string }>;
   key: string[];
   output_checks: string[];
+  input_checks?: string[];
   /** `core` (#518) names the canvas core's call that qualifies a tool of a kind whose input arrives while it runs, as `encode`'s does. */
   qualification: { fixtures: JobFixture[]; core?: string };
   runner?: boolean;
@@ -133,7 +135,7 @@ export function paramsOf(schema: Schema, value: unknown): Record<string, JsonVal
 
 /** Whether a tool's own params schema holds `params`, a kind's canonical ones (#3035): a fixture runs on the tools that take its params. */
 export function takes(schema: Schema, params: Record<string, JsonValue>): boolean {
-  return registry([{ name: 'params', schema: checkable(schema) as Schema }]).validate('params', params).ok;
+  return registry([{ name: 'params', schema: checkable({ additionalProperties: true, ...schema }) as Schema }]).validate('params', params).ok;
 }
 
 /** A kind as `deep.registerJob` declares it, or an Error naming what isn't so. */
@@ -146,10 +148,16 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const keeps = (v: unknown): boolean => isPlain(v) && Object.values(v).every((rule) => isPlain(rule) && Object.values(rule).every((values) => Array.isArray(values) && values.every((x) => typeof x === 'string')));
   if (!Object.values(k.schema.inputs).every((i) => i.keep === undefined || keeps(i.keep))) throw Error(`the job kind ${kind}'s input keep is {map: {field: [values]}}: the members of each map it keeps`);
   if (!isPlain(k.outputs) || !Object.keys(k.outputs).length) throw Error(`the job kind ${kind} declares no outputs`);
+  const flags = isPlain(k.schema.params.properties) ? (k.schema.params.properties as Record<string, Schema>) : {};
+  for (const [name, o] of Object.entries(k.outputs)) {
+    const when = isPlain(o) ? o.when : undefined;
+    if (when !== undefined && (typeof when !== 'string' || !['boolean', 'object'].includes(String(flags[when]?.type)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object of them is given, and ${JSON.stringify(when)} names none`);
+  }
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);
   if (!Array.isArray(k.key) || KEY_PARTS.some((p) => !k.key!.includes(p)) || k.key.some((p) => !KEY_PARTS.includes(p))) throw Error(`the job kind ${kind}'s key is hash(tool@version, params, input hashes): its key lists tool, params and inputs`);
   if (!Array.isArray(k.output_checks) || !k.output_checks.every((c) => typeof c === 'string' && c)) throw Error(`the job kind ${kind} lists its output checks by check kind`);
+  if (k.input_checks !== undefined && !(Array.isArray(k.input_checks) && k.input_checks.every((c) => typeof c === 'string' && c))) throw Error(`the job kind ${kind} lists its input checks by check kind`);
   const core = isPlain(k.qualification) ? k.qualification.core : undefined;
   if (core !== undefined && (typeof core !== 'string' || !core)) throw Error(`the job kind ${kind}'s qualification.core names the canvas core's call that qualifies a tool`);
   if (k.runner !== undefined && typeof k.runner !== 'boolean') throw Error(`the job kind ${kind}'s runner is true for a kind whose tools run only through the private runner`);
@@ -157,6 +165,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   if (!fixtures.length && core === undefined && !k.runner) throw Error(`the job kind ${kind} declares no qualification fixtures`);
   for (const f of fixtures as Partial<JobFixture>[]) {
     if (!isPlain(f) || typeof f.name !== 'string' || !fixtureFiles(f.inputs) || !texts(f.expect)) throw Error(`the job kind ${kind}'s qualification fixture ${JSON.stringify((f as { name?: unknown })?.name)} names no inputs (as text or {base64}) and expected outputs as text`);
+    if (f.rows !== undefined && !(isPlain(f.rows) && Object.values(f.rows).every((o) => isPlain(o) && Object.values(o).every((l) => Array.isArray(l) && l.every(isPlain))))) throw Error(`the job kind ${kind}'s qualification fixture ${f.name}'s rows are {output: {field: [entry]}}`);
     try {
       paramsOf(k.schema.params, f.params);
     } catch (e) {

@@ -20,6 +20,8 @@ use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
 mod changes;
+mod missing;
+use missing::{missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -42,6 +44,7 @@ const HONEST: &str = "honest_numbers";
 const DETERMINISM: &str = "document.determinism";
 /// The core's check of pack kinds' rules (#202).
 const KIND_RULES: &str = "kind_rules";
+const PLUGIN_CHECK_KINDS: [(&str, &str); 1] = [("asset.import", "deepbuild/asset-tools")];
 
 /// The verdicts a claim can get, worst first: the claim's is the worst of its requirements'.
 const WORST_FIRST: [&str; 5] = ["INVALID", "BLOCKED", "FAIL", "INCONCLUSIVE", "PASS"];
@@ -86,18 +89,6 @@ pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
     ids.sort();
     ids.dedup();
     ids
-}
-
-/// The check's `pack_missing` notices: a pack version the document names and this build lacks.
-fn missing_packs(notices: &[Notice]) -> impl Iterator<Item = &Notice> {
-    notices.iter().filter(|n| n.code == "pack_missing")
-}
-
-/// Why checks are BLOCKED, one row per missing pack version with its instances (#1958).
-fn missing_rows(notices: &[Notice]) -> Vec<Value> {
-    missing_packs(notices)
-        .map(|n| json!({"code": "pack_missing", "pack": n.actual["pack"], "version": n.actual["version"], "ids": n.ids}))
-        .collect()
 }
 
 /// `doc` without the items `skipped`: what the frame evaluates and draws, so the rest of a
@@ -883,6 +874,8 @@ impl<'a> Hub<'a> {
             let mut b = json!({"code": "module_missing", "kind": kind, "ids": []});
             if let Some(m) = sealed.module_of_check(&kind) {
                 b["module"] = json!(m);
+            } else if let Some((_, p)) = PLUGIN_CHECK_KINDS.iter().find(|(k, _)| *k == kind) {
+                b["plugin"] = json!(p);
             }
             return done(row, "BLOCKED", vec![b]);
         }

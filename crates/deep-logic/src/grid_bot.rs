@@ -112,6 +112,7 @@ enum Want {
     Vec2 {
         or_vec3: bool,
     },
+    Each(Ty),
 }
 
 pub(crate) fn missing(name: &str, what: String) -> Value {
@@ -137,6 +138,7 @@ fn resolve(piece: &Piece, name: &str, v: &Value, want: Want) -> Result<At, Value
             w.ty == Ty::I32 && count.map_or(w.count % every == 0 && w.count > 0, |c| w.count == c)
         }
         Want::Vec2 { or_vec3 } => w.ty == Ty::Vec2 || (or_vec3 && w.ty == Ty::Vec3),
+        Want::Each(ty) => w.ty == ty,
     };
     if !ok {
         let need = match want {
@@ -144,6 +146,7 @@ fn resolve(piece: &Piece, name: &str, v: &Value, want: Want) -> Result<At, Value
             Want::I32 { count: Some(c), .. } => format!("{c} i32"),
             Want::I32 { every, .. } => format!("i32 in groups of {every}"),
             Want::Vec2 { .. } => "a vec2 a unit".to_string(),
+            Want::Each(ty) => format!("a {} a unit", ty.name()),
         };
         return Err(missing(
             name,
@@ -210,6 +213,44 @@ fn side_names(
     Ok(names)
 }
 
+fn space_names(space: &Value, piece: &Piece) -> Result<Vec<(String, At)>, Value> {
+    let unit = |k: &str| space.pointer(&format!("/units/{k}"));
+    let mut names = vec![(
+        "units.pos".to_string(),
+        resolve(
+            piece,
+            "units.pos",
+            unit("pos").unwrap_or(&Value::Null),
+            Want::Each(Ty::Vec3),
+        )?,
+    )];
+    for k in ["yaw", "pitch"] {
+        if let Some(v) = unit(k) {
+            let label = format!("units.{k}");
+            let at = resolve(piece, &label, v, Want::Each(Ty::F64))?;
+            names.push((label, at));
+        }
+    }
+    for k in ["alive", "side", "hp"] {
+        if let Some(v) = unit(k) {
+            let label = format!("units.{k}");
+            let at = resolve(piece, &label, v, Want::Number)?;
+            names.push((label, at));
+        }
+    }
+    if let Some(v) = space.pointer("/links/open") {
+        let open = Want::I32 {
+            count: None,
+            every: 1,
+        };
+        names.push((
+            "links.open".into(),
+            resolve(piece, "links.open", v, open)?,
+        ));
+    }
+    Ok(names)
+}
+
 impl Iface {
     /// The interface `play` resolved against `piece`, or `play.missing` naming the first declared
     /// name the piece publishes no array of the right type for.
@@ -238,6 +279,28 @@ impl Iface {
         }
         if let Some(side) = play.get("side") {
             names.extend(side_names(side, piece, side_pos_takes_vec3)?);
+        }
+        let forms: Vec<&str> = ["grid", "space", "vehicle"]
+            .into_iter()
+            .filter(|k| play.get(*k).is_some())
+            .collect();
+        if forms.len() > 1 {
+            return Err(missing(
+                &forms.join(", "),
+                format!("the interface declares the {} forms, and it takes one", forms.join(" and ")),
+            ));
+        }
+        if let Some(space) = play.get("space") {
+            names.extend(space_names(space, piece)?);
+        }
+        if let Some(vehicle) = play.get("vehicle") {
+            names.extend(space_names(vehicle, piece)?);
+            if let Some(v) = vehicle.pointer("/units/speed") {
+                names.push((
+                    "units.speed".into(),
+                    resolve(piece, "units.speed", v, Want::Each(Ty::F64))?,
+                ));
+            }
         }
         let legal = |k: &str| play.pointer(&format!("/legal/{k}"));
         let rows = play
@@ -373,6 +436,16 @@ impl Iface {
             .iter()
             .find(|(l, _)| l == label)
             .map(|(_, at)| at.item)
+    }
+
+    pub(crate) fn array(&self, world: &World, label: &str) -> Option<Vec<Value>> {
+        let at = &self.names.iter().find(|(l, _)| l == label)?.1;
+        world.array(at.item, &at.array)
+    }
+
+    pub(crate) fn place(&self, label: &str) -> Option<(usize, &str)> {
+        let at = &self.names.iter().find(|(l, _)| l == label)?.1;
+        Some((at.item, at.array.as_str()))
     }
 
     pub(crate) fn unit(&self, world: &World, label: &str, row: usize) -> Option<Value> {

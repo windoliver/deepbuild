@@ -1,0 +1,18 @@
+The two root plans of the proof, run by you in your own terminal with your sudo password (no password is in this text).
+
+Setup, ask:01M9C5NT629SGFW800JFFN2RMV:
+deep: running ask:01M9C5NT629SGFW800JFFN2RMV on mac-gpu as root. Type your sudo password only at sudo's own prompt.
+[sudo] password for <user> on mac-gpu:
+deep: <user>'s group is shared, so this run's copy in /var/lib/deepbuild/ran/01M9C5NY6K3DFFRF2QHWSEA3D2 is readable by root and <user> alone
+iogpu.wired_limit_mb: 0 -> 40960
+Metal may now wire up to 40960 MB
+deep: run:01M9C5NY6K3DFFRF2QHWSEA3D2 ran ask:01M9C5NT629SGFW800JFFN2RMV on mac-gpu as root and exited 0; its output is kept as evidence 8571d3b85fe1.
+
+Removal, ask:01M9C5W6BGM05TBB4X7XZDNT7E:
+deep: running ask:01M9C5W6BGM05TBB4X7XZDNT7E on mac-gpu as root. Type your sudo password only at sudo's own prompt.
+[sudo] password for <user> on mac-gpu:
+deep: <user>'s group is shared, so this run's copy in /var/lib/deepbuild/ran/01M9C5WGNCCKSJSHCQK4QBVTTA is readable by root and <user> alone
+deep-undo       undone  0
+deep: run:01M9C5WGNCCKSJSHCQK4QBVTTA ran ask:01M9C5W6BGM05TBB4X7XZDNT7E on mac-gpu as root and exited 0; its output is kept as evidence 5cdfbfa9d1ca.
+
+After removal, on mac-gpu: iogpu.wired_limit_mb = 0, no ~/Library/LaunchAgents/dev.deepbuild.dh1947-vllm.plist, no ~/dh1947-proof, nothing listening on 127.0.0.1:18947.

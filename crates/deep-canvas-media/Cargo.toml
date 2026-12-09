@@ -21,3 +21,7 @@ wide = "1.7.1"
 [dev-dependencies]
 # Issue #4394: the font folder's reader for the tests that shape text.
 deep-fonts = { path = "../deep-fonts" }
+
+[[test]]
+name = "acceptance_2139_redraft_c_seek"
+path = "../../tests/acceptance/2139-redraft-c/seek.rs"

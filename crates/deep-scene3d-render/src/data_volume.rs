@@ -4,7 +4,7 @@ use bytemuck::{Pod, Zeroable};
 use deep_canvas::color::{linear_to_oklab, LinearRgb};
 use deep_canvas_scene3d::scene::Scene;
 use deep_canvas_scene3d::volume::{Data, Grid, Kind, Volume};
-use deep_gpu::counted::Written;
+use deep_gpu::counted::{CountedView as _, Written};
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 use deep_gpu::encode::Job;
@@ -212,7 +212,7 @@ impl Pass {
             },
             size,
         );
-        texture.create_view(&Default::default())
+        texture.counted_view(&Default::default())
     }
 
     pub(crate) fn prepare(

@@ -112,7 +112,6 @@ impl Staged {
     }
 }
 
-/// [`Staged::moves`] for the settings `s` and the document `doc` whose operators the stage runs.
 fn moves(s: &Settings, doc: Option<&Value>) -> bool {
     let items = doc.and_then(|d| d["items"].as_object()).into_iter();
     let mut operators = items
@@ -123,13 +122,17 @@ fn moves(s: &Settings, doc: Option<&Value>) -> bool {
         || operators.any(|o| {
             let timed =
                 |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
-            o.stepped.is_some() || o.inputs.values().any(timed)
+            o.stepped.is_some() || o.inputs.values().any(timed) || reads_t(&o.steps)
         })
 }
 
+fn reads_t(steps: &std::collections::BTreeMap<String, graph::Step>) -> bool {
+    steps
+        .values()
+        .any(|s| s.op == "t@1" || s.body.as_ref().is_some_and(|b| reads_t(&b.steps)))
+}
+
 impl Effects {
-    /// Whether the post stage, as staged for the next frame, moves with t ([`Staged::moves`]): a
-    /// frame whose scene and look are the last one's still draws again when it does.
     pub fn moves(&self) -> bool {
         moves(&self.settings, self.op_doc.as_ref().map(|(d, ..)| d))
     }

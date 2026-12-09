@@ -27,6 +27,9 @@ use crate::states::{closes, handle, Table};
 
 mod hub_watch;
 pub use hub_watch::HubWatch;
+mod report;
+use report::focus_reporter;
+pub use report::{report_focus, report_setting};
 mod tail;
 #[cfg(feature = "fixtures")]
 pub use tail::take_events_scanned;
@@ -422,6 +425,7 @@ pub struct RecordReader {
     view: View,
     /// The notification setting the hub should hold.
     setting: Option<&'static str>,
+    focused: Option<bool>,
     /// Whether each new read also folds the record before it, for the window's views.
     folds: bool,
     /// Whether the record before the newest read is still to be folded (#2026).
@@ -442,11 +446,23 @@ impl RecordReader {
         }
     }
 
+    fn report_focus(&mut self, focused: bool) {
+        if self.focused != Some(focused) {
+            self.focused = Some(focused);
+            focus_reporter().send(focused).ok();
+        }
+    }
+
     fn send_report(&mut self) {
         if let (Some(client), Some(setting)) = (self.client.as_mut(), self.setting) {
             let reported = client.call("notifications.report", json!({ "setting": setting }));
             if let Err(error) = reported {
                 eprintln!("deep-app: the notification setting didn't reach the hub: {error:?}");
+            }
+        }
+        if let (Some(client), Some(focused)) = (self.client.as_mut(), self.focused) {
+            if let Err(error) = client.call("app.focus", json!({ "focused": focused })) {
+                eprintln!("deep-app: whether the window is key didn't reach the hub: {error:?}");
             }
         }
     }
@@ -925,19 +941,6 @@ pub fn read(timeout: Duration) -> bool {
             false
         }
     }
-}
-
-/// Tells the hub the app's notification setting.
-pub fn report_setting(setting: &'static str) {
-    if let Some(local) = crate::hub::local() {
-        let _ = local("notifications.report", &json!({ "setting": setting }));
-        return;
-    }
-    READER.with(|cell| {
-        if let Some(Source::Hub(reader)) = cell.borrow_mut().as_mut() {
-            reader.report(setting);
-        }
-    });
 }
 
 /// How the replica's record answers reads from now on.

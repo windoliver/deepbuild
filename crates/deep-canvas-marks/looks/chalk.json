@@ -109,7 +109,7 @@
   "fonts": {
     "body": {
       "family": "Inter",
-      "file": "Inter-Regular.ttf",
+      "file": "InterVariable.ttf",
       "license": "OFL-1.1",
       "embed": true,
       "single_line": false

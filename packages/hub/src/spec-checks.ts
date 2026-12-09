@@ -12,12 +12,13 @@ import type { McpOperationsPort } from './hub-ports.js';
 import { isObj } from './hub-shared.js';
 import { blocked, cantRun, specEntries, unreadSpec } from './release.js';
 import { type approvedSpec, SPEC } from './approved-spec.js';
-import { checksIn, docChecksIn } from './spec-entries.js';
+import type { CheckSpec } from '@deepbuild/conformance';
+import { checksIn, docChecksIn, kindChecksIn } from './spec-entries.js';
 
 /** The top-level keys a reader takes: the gate's own, teardowns' `resources`, the stack's `environment`, the `asks` settings and deep-hook's `heavy_commands`. */
 const TOP = new Set(['claims', 'checks', 'outside', 'release', 'switches', 'resources', 'environment', 'asks', 'heavy_commands']);
 /** The keys a reader takes on a check entry: a command's, and a document check's (#1723). */
-const ON_CHECK = new Set(['type', 'run', 'deadline', 'host', 'runs', 'accept', 'min_tests', 'kind', 'doc', 'input', 'memory_mb']);
+const ON_CHECK = new Set(['type', 'run', 'deadline', 'host', 'runs', 'accept', 'min_tests', 'kind', 'doc', 'input', 'memory_mb', 'service', 'endpoint', 'benchmark', 'listening', 'disk', 'file', 'settings', 'changes']);
 
 /** Each key of the spec's text that no reader takes, at its top or on a check entry, with the line it is written at. */
 function unreadKeys(text: string): { key: string; line: number; check?: string }[] {
@@ -39,7 +40,7 @@ function unreadKeys(text: string): { key: string; line: number; check?: string }
  * beside them as the spec's own check, missing a key the hub reads, and a count it can't read on the check that writes it.
  * `text` is the spec's text that `spec` was read from: the approved revision's (#1864), never the worktree's.
  */
-export function specChecks(text: string, spec: unknown, checks: ReturnType<McpOperationsPort['checksOf']>, docs: Map<string, DocCheck>): ClaimCheck[] {
+export function specChecks(text: string, spec: unknown, checks: ReturnType<McpOperationsPort['checksOf']>, docs: Map<string, DocCheck>, kinds: Map<string, CheckSpec> = new Map()): ClaimCheck[] {
   const unread = unreadKeys(text);
   const done = isObj(spec) && isObj(spec.claims) && isObj(spec.claims.done) && Array.isArray(spec.claims.done.checks) ? spec.claims.done.checks.map(String) : [...new Set([...checks.keys(), ...docs.keys(), ...specEntries(spec)])];
   return [
@@ -48,6 +49,8 @@ export function specChecks(text: string, spec: unknown, checks: ReturnType<McpOp
       const check = checks.get(name);
       const doc = docs.get(name);
       if (!check && doc) return [{ check: name, approved: null, command: docCommand(doc, undefined), covers: [], depth: 'unit', on_base: 'passes', asserts: [], source: 'spec', document: doc.doc }];
+      const kind = kinds.get(name);
+      if (!check && kind) return [{ check: name, approved: null, command: `${kind.kind} check ${name} on ${String((kind as { host?: unknown }).host)}`, covers: [], depth: 'integration', on_base: 'passes', asserts: [], source: 'spec' }];
       if (!check) return [cantRun(spec, name)];
       const deadline = check.deadline === undefined ? undefined : duration(check.deadline as JsonValue);
       // `runs`, or the count `accept` computes (design: Run counts, exactly); a count it can't read is yours to write.
@@ -70,5 +73,5 @@ export function specChecks(text: string, spec: unknown, checks: ReturnType<McpOp
 
 /** The repo's spec checks (#322) from the approved revision of its spec (#1864). */
 export function approvedChecks(a: Awaited<ReturnType<typeof approvedSpec>>): ClaimCheck[] {
-  return a.text === undefined ? [] : !a.parsed ? unreadSpec(a.text) : specChecks(a.text, a.spec, checksIn(a.spec), docChecksIn(a.spec));
+  return a.text === undefined ? [] : !a.parsed ? unreadSpec(a.text) : specChecks(a.text, a.spec, checksIn(a.spec), docChecksIn(a.spec), kindChecksIn(a.spec));
 }

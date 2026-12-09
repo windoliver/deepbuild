@@ -160,6 +160,40 @@ fn operator_entry(name: &'static str) -> Entry {
     }
 }
 
+const PAINT_FIELDS: [(&str, &str); 5] = [
+    ("onto", "[item ID]"),
+    ("density", "px per m"),
+    ("size", "2048 | 4096"),
+    ("stamps", "{list: <logic>.occurrences, kind}"),
+    ("shapes", "[shape name]"),
+];
+
+fn paint_entry() -> Entry {
+    Entry {
+        family: "paint",
+        name: "layer",
+        versions: vec![Version {
+            major: 1,
+            minor: 0,
+            params: PAINT_FIELDS
+                .iter()
+                .map(|&(field, form)| Param {
+                    name: field,
+                    ty: ParamType::Json(form),
+                    unit: "",
+                    default: Value::Null,
+                    min: None,
+                    max: None,
+                    minor: 0,
+                    module: "",
+                    operator: "",
+                })
+                .collect(),
+        }],
+        migrations: Vec::new(),
+    }
+}
+
 /// An operator item as the operator check reads it: its ID, its kind and its params' fields.
 pub fn operator_of(id: &str, item: &Value) -> Option<Value> {
     let kind = OPERATOR_KINDS
@@ -175,6 +209,7 @@ pub fn operator_of(id: &str, item: &Value) -> Option<Value> {
 
 fn raised(code: &'static str, path: String, what: String) -> Raised {
     Raised {
+        actual: None,
         code,
         severity: "error",
         path,
@@ -988,6 +1023,20 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     r.rule("particles", particles_rule);
     // #508: effect@1's film kinds, each number ranged, refused naming its field.
     r.rule("effect", effect_rule);
+    r.kind(paint_entry(), &[], "")
+        .described("A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.");
+    r.rule("paint.layer", crate::paint::rule);
+    r.bytes("paint.layer", crate::paint::bytes_of);
+    for (code, meaning, fix) in [
+        ("paint.onto", "A paint layer's onto names something other than mark.box@1 items.", "Name the boxes whose faces the layer covers."),
+        ("paint.density", "A paint layer's density isn't a number of px per m above 0.", "Give a density above 0."),
+        ("paint.size", "A paint layer's size is neither 2048 nor 4096.", "Set size to 2048 or 4096."),
+        ("paint.stamps", "A paint layer's stamps don't name a logic item's occurrences and a kind.", "Set stamps to {list: <logic>.occurrences, kind}."),
+        ("paint.shapes", "A paint layer names a shape that is neither shipped nor in the document's shapes, or one whose radius keys aren't ages rising.", "Name blob, band, drip, speck or a shape the document's shapes holds."),
+        ("paint.shape_shrinks", "A paint shape's coverage shrinks as a stamp ages, so a fold in one pass would differ from play.", "Give the shape radius keys that never fall."),
+    ] {
+        r.code(code, meaning, fix, false);
+    }
     for (code, meaning) in [
         ("not_exact", "An operator declared exact computes as less, or a check that holds on any machine reads an operator that isn't exact."),
         ("operator_budget_class", "The document's budget class doesn't run this operator's kind."),
@@ -1449,6 +1498,15 @@ mod tests {
         // A shipped pass that reads other targets can't run on a group's.
         let shipped = pass_graph("outline.select@1", None, &Map::new(), &[]);
         assert_eq!(shipped.err(), Some("operator_kind_rule"));
+    }
+
+    #[test]
+    fn a_groups_pass_reading_an_image_by_hash_is_refused_before_it_draws() {
+        let sha = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+        let item = json!({"kind": "gpu.pass@1", "params": {"inputs": {
+            "picture": {"type": "texture", "from": {"texture": sha}}}}});
+        let graph = pass_graph("p", Some(&item), &Map::new(), &[]);
+        assert_eq!(graph.err(), Some("operator_kind_rule"));
     }
 
     #[test]
