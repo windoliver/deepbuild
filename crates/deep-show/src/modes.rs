@@ -405,7 +405,7 @@ impl Hub<'_> {
             "pick_hierarchy" => pick_hierarchy(doc, show.t, args.depth.unwrap_or(usize::MAX))?,
             "probes" => self.probes(&scene),
             "sound_sources" => sound_sources(doc, show.t)?,
-            "physics_shapes" => physics_shapes(doc, show.t)?,
+            "physics_shapes" => physics_shapes(doc, show.t, &self.scenario.evidence)?,
             "deviation" => {
                 let (read_out, per_vertex, top) =
                     self.deviation(&scene, args, planted(Planted::DeviationOneWay))?;
@@ -1240,8 +1240,8 @@ fn outline(
 
 /// #1919: each body's collision shapes at its pose at t, as the physics module evaluates its world
 /// in the scene: a row per shape use, and its outline.
-fn physics_shapes(doc: &Value, t: i64) -> Result<Read, Value> {
-    let worlds = crate::physics::poses_at(doc, t).map_err(|e| {
+fn physics_shapes(doc: &Value, t: i64, evidence: &std::path::Path) -> Result<Read, Value> {
+    let worlds = crate::physics::poses_at(doc, t, evidence).map_err(|e| {
         json!({"outcome": "refused", "code": "physics_refused", "mode": "physics_shapes", "what": e,
                "snapshots": [], "drawn": []})
     })?;
@@ -1272,8 +1272,12 @@ mod tests {
         let world = json!({"kind": "physics.world@1", "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 0, "particles": 0},
             "shapes": {"ball": {"kind": "sphere", "radius": 0.5}}, "contact_materials": {"m": {"density": 100}},
             "bodies": {"ball": {"kind": "dynamic", "pose": {"pos": [0, 10, 0]}, "shapes": [{"shape": "ball", "contact_material": "m"}]}}});
-        let read =
-            physics_shapes(&json!({"worlds": {"lab": world}}), 705_600_000 / 2).expect("drawn");
+        let read = physics_shapes(
+            &json!({"worlds": {"lab": world}}),
+            705_600_000 / 2,
+            std::path::Path::new("."),
+        )
+        .expect("drawn");
         let y = read.rows[0]["pos"][1].as_f64().expect("a position");
         assert!(
             (y - (10.0 - 0.5 * 9.81 * 0.25)).abs() < 0.05,
@@ -1286,6 +1290,36 @@ mod tests {
                 .iter()
                 .all(|(a, b)| off(*a) < 1e-9 && off(*b) < 1e-9),
             "on the ball at t"
+        );
+    }
+
+    #[test]
+    fn physics_shapes_draws_a_mesh_built_from_an_item_where_the_item_stands() {
+        let world = json!({"kind": "physics.world@1", "capacity": {"bodies": 1, "shapes": 1, "joints": 0, "contacts": 0, "particles": 0},
+            "shapes": {"slab": {"kind": "mesh", "from": {"item": "prism"}}}, "contact_materials": {"m": {"density": 100}},
+            "bodies": {"slab": {"kind": "static", "shapes": [{"shape": "slab", "contact_material": "m"}]}}});
+        let prism = json!({"id": "prism", "name": "prism", "order": "a001", "kind": "extrude@1",
+            "params": {"outline": [[-0.4, -0.4], [0.4, -0.4], [0.4, 0.4], [-0.4, 0.4]], "depth": 0.5}, "at": {"pos": [-3, 0.25, 0]}});
+        let doc = json!({"format": 1, "profile": "scene", "title": "Slab", "size": [320, 180],
+            "transport": {"span": "1s", "frame_rate": [50, 1]}, "items": {"prism": prism}, "worlds": {"lab": world}});
+        let read = physics_shapes(&doc, 0, std::path::Path::new(".")).expect("drawn");
+        assert_eq!(read.rows.len(), 1, "one row for the slab: {:?}", read.rows);
+        assert!(read.lines.len() >= 12, "the prism's edges at least");
+        let ends: Vec<V3> = read.lines.iter().flat_map(|(a, b)| [*a, *b]).collect();
+        let span = |k: usize| {
+            let v = ends.iter().map(|p| p[k]);
+            (
+                v.clone().fold(f64::MAX, f64::min),
+                v.fold(f64::MIN, f64::max),
+            )
+        };
+        let near = |(lo, hi): (f64, f64), (a, b): (f64, f64)| {
+            (lo - a).abs() < 1e-6 && (hi - b).abs() < 1e-6
+        };
+        let spans = [span(0), span(1), span(2)];
+        assert!(
+            near(spans[0], (-3.4, -2.6)) && near(spans[1], (-0.15, 0.65)),
+            "drawn where the prism stands: {spans:?}"
         );
     }
 }

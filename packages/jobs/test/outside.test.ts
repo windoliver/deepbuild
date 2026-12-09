@@ -80,6 +80,41 @@ function png16(width: number, height: number, rgb: number[]): Buffer {
   for (let y = 0; y < height; y++) for (let k = 0; k < width * 3; k++) raw.writeUInt16BE(rgb[y * width * 3 + k], y * (1 + width * 6) + 1 + k * 2);
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
+const MTLX = Buffer.from(`<?xml version="1.0"?>
+<materialx version="1.39">
+  <standard_surface name="SR_red" type="surfaceshader">
+    <input name="base_color" type="color3" value="0.8, 0.2, 0.1" />
+    <input name="metalness" type="float" value="1" />
+    <input name="specular_roughness" type="float" value="0.3" />
+    <input name="subsurface" type="float" value="0.5" />
+  </standard_surface>
+  <surfacematerial name="M_red" type="material">
+    <input name="surfaceshader" type="surfaceshader" nodename="SR_red" />
+  </surfacematerial>
+</materialx>
+`);
+function baked(base: number[], uv0 = true): Buffer {
+  const solid = (rgba: number[]) => encodeRgba(2, 2, new Uint8Array(Array.from({ length: 4 }, () => rgba).flat()));
+  const maps = [solid([...base, 255]), solid([255, 77, 255, 255])];
+  const position = Buffer.from(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]).buffer);
+  const uv = Buffer.from(new Float32Array([0, 0, 1, 0, 0, 1]).buffer);
+  const parts = [position, ...(uv0 ? [uv] : []), ...maps];
+  let at = 0;
+  const bufferViews = parts.map((b) => { const v = { buffer: 0, byteOffset: at, byteLength: b.length }; at += b.length; return v; });
+  const n = parts.length;
+  return glbOf({
+    asset: { version: '2.0' },
+    meshes: [{ name: 'Sphere', primitives: [{ attributes: { POSITION: 0, ...(uv0 ? { TEXCOORD_0: 1 } : {}) }, material: 0 }] }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3' }, ...(uv0 ? [{ bufferView: 1, componentType: 5126, count: 3, type: 'VEC2' }] : [])],
+    materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicRoughnessTexture: { index: 1 } } }],
+    textures: [{ source: 0 }, { source: 1 }],
+    images: [{ bufferView: n - 2, mimeType: 'image/png' }, { bufferView: n - 1, mimeType: 'image/png' }],
+    bufferViews,
+    buffers: [{ byteLength: at }],
+  }, Buffer.concat(parts));
+}
+const MTLX_PARAMS = { from: 'mtlx', to: 'glb', material: 'M_red', onto: 'a'.repeat(64) };
+const DROPPED = json({ dropped: [{ name: 'subsurface', why: 'no glTF input' }] });
 
 describe('the outside jobs\' output checks read the files themselves', () => {
   it('asset.import passes an import whose report counts what the file holds, and names an error line, a reported error and a count that differs', () => {
@@ -158,6 +193,36 @@ describe('the outside jobs\' output checks read the files themselves', () => {
     expect(convertHolds({ from: 'gltf', to: 'glb' }, { file: draco, side: [] }, { mesh: draco })).toEqual([
       'extension_required: the mesh output requires KHR_draco_mesh_compression, which the probe doesn\'t read; a convert writes a .glb whose every required extension the probe reads',
     ]);
+  });
+  it('convert.glb from MaterialX reads the base color map as sRGB and roughness as linear, naming a map one 8-bit step off', () => {
+    const sRgb = baked([231, 124, 89]);
+    expect(convertHolds(MTLX_PARAMS, { file: MTLX, side: [], onto: [sRgb] }, { mesh: sRgb, receipt: DROPPED })).toEqual([]);
+    const linear = baked([204, 51, 26]);
+    const found = convertHolds(MTLX_PARAMS, { file: MTLX, side: [], onto: [sRgb] }, { mesh: linear, receipt: DROPPED });
+    expect(found[0]).toBe('material 0: the base color map (image 0) reads base color red as 0.604 at texel (0, 0), where the material\'s base color red is 0.800 in linear: more than one 8-bit step of its sRGB encoding off');
+    expect(found).toHaveLength(3);
+  });
+  it('convert.glb from MaterialX names an onto mesh without uv0 and a dropped input the receipt leaves out', () => {
+    const good = baked([231, 124, 89]);
+    expect(convertHolds(MTLX_PARAMS, { file: MTLX, side: [], onto: [baked([231, 124, 89], false)] }, { mesh: good, receipt: json({ dropped: [] }) })).toEqual([
+      `the onto mesh ${'a'.repeat(64)}: the mesh "Sphere" has no uv0 (TEXCOORD_0) on its primitive 0, so no map can be baked onto it`,
+      'the receipt\'s dropped doesn\'t list subsurface, which the source sets and glTF can\'t hold',
+    ]);
+  });
+  it('convert.glb from MaterialX names an image the material uses that no side file holds, and an extension factor the bake lost', () => {
+    const good = baked([231, 124, 89]);
+    const textured = Buffer.from(MTLX.toString().replace('<input name="base_color" type="color3" value="0.8, 0.2, 0.1" />', '<input name="base_color" type="color3" nodegraph="NG_wood" output="out" />')
+      .replace('<standard_surface', '<nodegraph name="NG_wood"><image name="wood" type="color3"><input name="file" type="filename" value="wood.png" /></image><output name="out" type="color3" nodename="wood" /></nodegraph>\n  <standard_surface'));
+    expect(convertHolds({ ...MTLX_PARAMS, side: ['wood.png'] }, { file: textured, side: [Buffer.alloc(0)], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual([]);
+    expect(convertHolds(MTLX_PARAMS, { file: textured, side: [], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual(['the material M_red names the image wood.png, which no side file holds']);
+    const glassy = Buffer.from(MTLX.toString().replace('<input name="subsurface"', '<input name="specular_IOR" type="float" value="1.8" />\n    <input name="subsurface"'));
+    expect(convertHolds(MTLX_PARAMS, { file: glassy, side: [], onto: [good] }, { mesh: good, receipt: DROPPED })).toEqual(['material 0: KHR_materials_ior\'s ior is 1.5, where the source\'s translation gives 1.8']);
+  });
+  it('convert.side names each image and included document a MaterialX source reaches outside its folder', () => {
+    const named = (files: string[]) => Buffer.from(MTLX.toString().replace('<standard_surface', `<xi:include href="${files[0]}" />\n  <nodegraph name="NG" fileprefix="${files[1]}"><image name="i" type="color3"><input name="file" type="filename" value="${files[2]}" /></image></nodegraph>\n  <standard_surface`));
+    expect(sideHolds({ from: 'mtlx', side: ['textures/wood.png'] }, { file: named(['lib/base.mtlx', 'textures/', 'wood.png']), side: [] })).toEqual([]);
+    const found = sideHolds({ from: 'mtlx' }, { file: named(['../lib.mtlx', '/Users/', 'secret.png']), side: [] });
+    expect(found.map((f) => f.split(',')[0])).toEqual(['the source names the included document ../lib.mtlx', 'the source names the image /Users/secret.png']);
   });
   it('convert.side names each side file a source reaches outside its folder, and passes one inside it', () => {
     const gltf = (uris: string[]) => json({ asset: { version: '2.0' }, images: uris.map((uri) => ({ uri })) });
