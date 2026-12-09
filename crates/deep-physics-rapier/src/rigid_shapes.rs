@@ -44,7 +44,7 @@ pub(crate) fn shared(shapes: &BTreeMap<String, Shape>, shape: &Shape) -> Option<
         Shape::Mesh {
             vertices,
             triangles,
-        } => SharedShape::trimesh(pts(vertices), triangles.clone()).ok()?,
+        } => crate::seam::mesh(pts(vertices), triangles.clone())?,
         Shape::Heightfield {
             cols,
             rows,
@@ -57,7 +57,7 @@ pub(crate) fn shared(shapes: &BTreeMap<String, Shape>, shape: &Shape) -> Option<
                     zx[r + c * rows] = heights[r * cols + c] as f32;
                 }
             }
-            SharedShape::heightfield(Array2::new(*rows, *cols, zx), v3(*scale))
+            crate::seam::field(Array2::new(*rows, *cols, zx), v3(*scale))
         }
         Shape::Compound { children } => SharedShape::compound(
             children
