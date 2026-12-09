@@ -811,6 +811,11 @@ impl Card {
 
     fn row(&self, index: usize, row: &Row, chrome: &Chrome, cx: &mut Context<Self>) -> AnyElement {
         use crate::views::{control, Control};
+        if matches!(row, Row::Text(text) if text == crate::copy::text(crate::arming::HOLD_STILL))
+            && crate::plain::planted("quiet-card-no-hold-still")
+        {
+            return div().into_any_element();
+        }
         // A row of the batched taste card (#1345): one group per call, keyed by its ask, each line a label in it.
         if let Row::Call {
             ask, lines, armed, ..
@@ -884,6 +889,9 @@ impl Card {
                 .child(label)
                 .into_any_element();
         };
+        let alike = crate::plain::planted("quiet-card-controls-alike")
+            && matches!(target, Target::Option(_) | Target::Step(_) | Target::Send);
+        let kind = if alike { Control::Plain } else { kind };
         // No border: the focus ring's room is always kept, and shows on the focused control alone, which an assistive
         // client reads as focused.
         let focused = self.at == Some(target);
@@ -918,6 +926,7 @@ impl Card {
                 .chain(left)
                 .collect();
             return control(id, kind, choice.label.clone(), chrome)
+                .when(alike, |control| control.bg(transparent_black()))
                 .when_some(state, |control, state| control.aria_value(state))
                 .border(sizes().ring)
                 .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
@@ -949,6 +958,7 @@ impl Card {
                 .child(key)
         });
         control(id, kind, label, chrome)
+            .when(alike, |control| control.bg(transparent_black()))
             .when_some(state, |control, state| control.aria_value(state))
             .border(sizes().ring)
             .border_color(chrome.focus.opacity(if focused { 1. } else { 0. }))
@@ -1179,7 +1189,7 @@ impl Card {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let listed = self.controller.as_ref()?.listed();
-        if listed.is_empty() {
+        if listed.is_empty() || crate::plain::planted("quiet-card-no-evidence") {
             return None;
         }
         let ratio = window.scale_factor();

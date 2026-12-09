@@ -398,8 +398,14 @@ impl Model {
                         continue;
                     }
                     let Some(plan) = plan else { continue };
-                    // The diff's digest, short, as a commit is named.
-                    diffs.push(text(&plan["data"]["diff"]).chars().take(12).collect());
+                    diffs.extend(
+                        plan["data"]["steps"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .flat_map(|step| step["changes"].as_array().into_iter().flatten())
+                            .map(text),
+                    );
                     steps.extend(plan["data"]["steps"].as_array().into_iter().flatten().map(
                         |step| Step {
                             member: index,

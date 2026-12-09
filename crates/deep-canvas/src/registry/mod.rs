@@ -30,6 +30,9 @@ mod rules;
 mod semver;
 mod shapes;
 
+mod kind_shape;
+use kind_shape::kind_shape_fault;
+
 mod frames;
 pub use frames::{Frame, ItemPass, LightQuery, LightSums, Reduce, Reducing};
 
@@ -421,6 +424,7 @@ pub struct Raised {
     pub path: String,
     pub what: String,
     pub fix_ops: Option<Vec<Value>>,
+    pub actual: Option<Value>,
 }
 
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
@@ -429,6 +433,8 @@ pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
+
+pub type Bytes = fn(&Value) -> f64;
 
 /// The vertices an item of a kind builds, counted from `(document, item ID, item)` without
 /// building it (#1801: the cost model's per-vertex terms); `None` when its params don't say.
@@ -669,6 +675,7 @@ pub struct Registrar {
     pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
+    pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
@@ -827,6 +834,11 @@ impl Registrar {
     /// The CPU cost of an item of the kind `family.name`.
     pub fn cost(&mut self, kind: &str, cost: Cost) -> &mut Self {
         self.costs.push((kind.into(), cost));
+        self
+    }
+
+    pub fn bytes(&mut self, kind: &str, bytes: Bytes) -> &mut Self {
+        self.bytes.push((kind.into(), bytes));
         self
     }
 
@@ -1536,6 +1548,15 @@ impl Sealed {
         out["params"] = params(item.get("params").unwrap_or(&Value::Null));
         out["kind"] = json!(to);
         Some(out)
+    }
+
+    pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
+        self.modules
+            .iter()
+            .flat_map(|m| m.shapes.bytes.iter())
+            .filter(|(k, _)| k == full)
+            .map(|(_, c)| *c)
+            .collect()
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.
@@ -3294,72 +3315,6 @@ fn may_depend(
         ));
     }
     Ok(())
-}
-
-/// What a module's kind entry breaks of the kind registry's contract beyond its majors, if
-/// anything: a param named twice in one version; a migration that is not one major up between
-/// two of its versions, is listed twice, or renames a param its source lacks or to one its
-/// target lacks; a first major the steps do not reach the build's major from; or a kind drawn
-/// as a rect without the `box` the core draws it from.
-fn kind_shape_fault(entry: &Entry, draws_as: &str) -> Option<String> {
-    for v in &entry.versions {
-        let mut seen = BTreeSet::new();
-        if let Some(p) = v.params.iter().find(|p| !seen.insert(p.name)) {
-            return Some(format!(
-                "names param `{}` twice at major {}",
-                p.name, v.major
-            ));
-        }
-    }
-    let mut steps = BTreeSet::new();
-    for m in &entry.migrations {
-        let (Some(from), Some(to)) = (entry.version(m.from), entry.version(m.to)) else {
-            return Some(format!(
-                "migrates {}→{}, majors it does not have",
-                m.from, m.to
-            ));
-        };
-        if m.to != m.from + 1 {
-            return Some(format!(
-                "migrates {}→{}; a migration is one major up",
-                m.from, m.to
-            ));
-        }
-        if !steps.insert((m.from, m.to)) {
-            return Some(format!("migrates {}→{} twice", m.from, m.to));
-        }
-        if let Some(r) = m.renames.iter().find(|r| from.param(r.from).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming `{}`, which major {} lacks",
-                m.from, m.to, r.from, m.from
-            ));
-        }
-        if let Some(r) = m.renames.iter().find(|r| to.param(r.to).is_none()) {
-            return Some(format!(
-                "migrates {}→{} renaming to `{}`, which major {} lacks",
-                m.from, m.to, r.to, m.to
-            ));
-        }
-    }
-    let first = entry.versions[0].major;
-    if entry.steps_from(first).is_none() {
-        return Some(format!(
-            "has no migration path from major {first} to {}",
-            entry.current().major
-        ));
-    }
-    if draws_as == "rect@1" {
-        if let Some(v) = entry.versions.iter().find(|v| {
-            v.param("box")
-                .is_none_or(|p| !matches!(p.ty, crate::kinds::ParamType::Json(_)))
-        }) {
-            return Some(format!(
-                "draws as `rect@1` and has no `box` param of type Json at major {}",
-                v.major
-            ));
-        }
-    }
-    None
 }
 
 /// The missing optional dependency that owns `name` (an array or table named `<module>.<x>`),
