@@ -1458,6 +1458,8 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
+                "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
+                "check_beside_patch" => Planted::CheckBesidePatch,
                 other => terminal::planted(other)?,
             }),
         },
@@ -2543,10 +2545,8 @@ fn main() {
             Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(None),
             Err(_) => None,
         };
-        canvas_side::serve(startup, next, |reply| {
-            let _ = writeln!(out, "{reply}");
-            let _ = out.flush();
-        });
+        drop(out);
+        canvas_side::serve(startup, next);
         return;
     }
     for line in lines {

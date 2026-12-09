@@ -1009,9 +1009,7 @@ impl<'a> Hub<'a> {
     /// #856: the shaped-run cache's runs of `text`: the times this process shaped each one's key,
     /// and the documents whose current revision draws it, each evaluated at its frame.
     pub fn shaped_runs(&mut self, text: &str) -> Value {
-        for shaping in deep_text::cache::take_log() {
-            *self.shapings.entry(shaping.key).or_default() += 1;
-        }
+        self.count_shapings();
         let mut drawn: Vec<(String, Arc<deep_text::Shaped>)> = Vec::new();
         for (doc, session) in self.sessions.iter_mut() {
             let view = session_view(session, &Map::new());
