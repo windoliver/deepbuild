@@ -394,6 +394,7 @@ fn logic_items(doc: &Value) -> impl Iterator<Item = (&String, &Value)> {
 fn needs_physics(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     let logic: Vec<&String> = logic_items(doc).map(|(id, _)| id).collect();
     let missing = |path: String, what: String| Raised {
+        actual: None,
         code: "module_missing",
         severity: "error",
         path,
@@ -871,6 +872,7 @@ fn provenance_report(doc: &Value, input: &Value) -> Report {
             _ => format!("{code}: {}", f["build_key"]),
         };
         let raised = Raised {
+            actual: None,
             code,
             severity: "error",
             path: format!("items/{item}"),
@@ -970,6 +972,7 @@ fn raised(kind: &'static str, failures: &[Value], piece: &Piece) -> Vec<(String,
                     .map_or_else(|| f.to_string(), Value::to_string)
             );
             let r = Raised {
+                actual: None,
                 code: kind,
                 severity: "error",
                 path: format!("items/{item}"),

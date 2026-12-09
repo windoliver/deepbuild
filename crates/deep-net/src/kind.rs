@@ -272,6 +272,7 @@ fn relay_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
     match host_of(&item["params"]["relay"]) {
         Ok(_) => Vec::new(),
         Err(what) => vec![Raised {
+            actual: None,
             code: "out_of_range",
             severity: "error",
             path: format!("items/{id}/params/relay"),
@@ -304,6 +305,7 @@ fn players_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/params/players"),
@@ -332,6 +334,7 @@ fn readings_rule(_: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/params/readings_from"),
@@ -407,6 +410,7 @@ fn rate_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         };
         if !lines_up {
             out.push(Raised {
+                actual: None,
                 code: "out_of_range",
                 severity: "error",
                 path,
