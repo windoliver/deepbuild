@@ -120,8 +120,7 @@ fn coefficients(k: Stiffness, times: f32) -> SpringCoefficients<Real> {
     SpringCoefficients::new(k.hz as f32 * times, k.damping_ratio as f32)
 }
 
-#[cfg(not(feature = "test-swap-soft-solver"))]
-fn combine(r: Rule) -> CoefficientCombineRule {
+pub(crate) fn combine(r: Rule) -> CoefficientCombineRule {
     match r {
         Rule::Geometric => CoefficientCombineRule::GeometricMean,
         Rule::Average => CoefficientCombineRule::Average,

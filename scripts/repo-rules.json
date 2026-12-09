@@ -634,6 +634,10 @@
           "spec": "0.0.0",
           "why": "Issue #20: the hub runs the transcript archive, a first-party extension on by default, once an hour on its record, evidence store and asks core."
         },
+        "@deepbuild/checks-host": {
+          "spec": "0.0.0",
+          "why": "Issue #1947: the hub holds the machine and setting check kinds, so a done.yaml check on a named host is judged at the stop and its readout reaches the receipt."
+        },
         "@deepbuild/github": {
           "spec": "0.0.0",
           "why": "Issue #46: the hub runs the github extension, first-party and on by default, which posts each verdict as a commit status and reads each push."
