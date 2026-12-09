@@ -36,9 +36,10 @@ describe(`${ID} convert.glb holds an LWO's triangles to the facing of their sour
     }
 
     armed = true;
+    const qualified = w.tools[PLANTED]!.wrote.length;
     const before = storedGlbs(w);
     const ran = await convertIn(w, PLANTED, SOURCE);
-    const wrote = w.tools[PLANTED]!.wrote.filter((x) => x.file.equals(cube));
+    const wrote = w.tools[PLANTED]!.wrote.slice(qualified).filter((x) => x.file.equals(cube));
     expect(wrote.length, `the planted ${PLANTED} ran on ${SOURCE} and wrote one .glb: ${ran.text.slice(0, 1500)}`).toBe(1);
     const twin = facingPerPolygon(cube, wrote[0]!.mesh);
     expect(twin.stray, 'the planted .glb lies on the same polygons').toEqual([]);
