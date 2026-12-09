@@ -155,6 +155,8 @@ function typed(out, l, version) {
   out.u32(l.shape ?? 0);
 }
 
+export const linkCost = (l, cell, h) => Math.sqrt((l.dx * cell) ** 2 + (l.dz * cell) ** 2 + (l.rise * h) ** 2) + (l.extra ?? 0) * h;
+
 export function gridBytes(g, p, source, h, version = 1, names = []) {
   const out = new Typed();
   header(out, 'grid', p, source, g.nodes.length, g.links.length, version, names);
@@ -162,7 +164,7 @@ export function gridBytes(g, p, source, h, version = 1, names = []) {
   for (const l of g.links) {
     out.u32(l.a);
     out.u32(l.b);
-    out.f32(Math.sqrt((l.dx * p.cell) ** 2 + (l.dz * p.cell) ** 2 + (l.rise * h) ** 2) + (l.extra ?? 0) * h);
+    out.f32(linkCost(l, p.cell, h));
     out.f32(l.rise * h);
     typed(out, l, version);
   }

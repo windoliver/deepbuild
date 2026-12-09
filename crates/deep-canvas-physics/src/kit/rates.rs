@@ -7,6 +7,7 @@ use super::walks::{self, Rule};
 use super::{counts_excluded, one, Fixture, Measure, Planted, Report, Tolerance};
 use crate::backend::Backend;
 use crate::caps::Caps;
+use deep_canvas::ops;
 
 pub const RATES: [f64; 4] = [60.0, 120.0, 240.0, 480.0];
 const FALL_WITHIN: f64 = 2e-5;
@@ -120,6 +121,11 @@ fn at(f: &Fixture, rate: f64) -> Result<Fixture, String> {
                 match &mut c.rule {
                     Rule::Climbs { by, .. } => *by = k(*by),
                     Rule::Peaks { rise, .. } => *rise = walks::jump_peak(G, 1.0, rate),
+                    Rule::Behind { from, .. } => *from = down(*from),
+                    Rule::Flies { from, up, rise, .. } => {
+                        *from = down(*from);
+                        *rise = walks::flight_peak(ops::sqrt(2.0 * G) + *up, G, rate);
+                    }
                     _ => {}
                 }
             }
