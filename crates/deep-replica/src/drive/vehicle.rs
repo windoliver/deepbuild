@@ -40,12 +40,20 @@ fn world_of<'a>(document: &'a Value, body: &str) -> Result<(&'a String, &'a Valu
         })
 }
 
-pub fn course(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Option<Course>, Value> {
-    let (Some(form), Some(driver)) = (play.get("vehicle"), bot.and_then(|b| b.get("driver"))) else {
+pub fn course(
+    document: &Value,
+    play: &Value,
+    bot: Option<&Value>,
+) -> Result<Option<Course>, Value> {
+    let (Some(form), Some(driver)) = (play.get("vehicle"), bot.and_then(|b| b.get("driver")))
+    else {
         return Ok(None);
     };
     let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
-    let line = driver.get("line").and_then(Value::as_str).unwrap_or_default();
+    let line = driver
+        .get("line")
+        .and_then(Value::as_str)
+        .unwrap_or_default();
     let item = document.pointer(&format!("/items/{line}"));
     let kind = item.and_then(|i| i.get("kind")).and_then(Value::as_str);
     if kind != Some("curve@1") {
@@ -63,7 +71,11 @@ pub fn course(document: &Value, play: &Value, bot: Option<&Value>) -> Result<Opt
         .get(body)
         .and_then(|b| b.vehicle.as_ref())
         .ok_or_else(|| not_vehicle(form, w))?;
-    let grip = vehicle.wheels.values().map(|w| w.grip).fold(f64::INFINITY, f64::min);
+    let grip = vehicle
+        .wheels
+        .values()
+        .map(|w| w.grip)
+        .fold(f64::INFINITY, f64::min);
     let g = world.gravity.iter().map(|x| x * x).sum::<f64>().sqrt();
     Ok(Some(Course {
         line: sampled.points,
@@ -86,9 +98,8 @@ fn not_vehicle(form: &Value, w: &Value) -> Value {
 }
 
 fn checked(w: &Value) -> Result<World, Value> {
-    deep_canvas_physics::check::check(w, &RAPIER3D, &deep_canvas_physics::roles::TABLE).map_err(|r| {
-        refused(format!("the vehicle form's world is refused: {r:?}"))
-    })
+    deep_canvas_physics::check::check(w, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
+        .map_err(|r| refused(format!("the vehicle form's world is refused: {r:?}")))
 }
 
 fn vehicle_reads(id: &str, document: &Value) -> Vec<(String, String)> {
@@ -110,7 +121,10 @@ impl Physics {
     pub fn fields(&self, document: &Value, piece: &mut Value) {
         let items = document.get("items").and_then(Value::as_object);
         for (item, i) in items.into_iter().flatten() {
-            let Some(list) = i.pointer(&format!("/params/fires/{}", self.id)).and_then(Value::as_array) else {
+            let Some(list) = i
+                .pointer(&format!("/params/fires/{}", self.id))
+                .and_then(Value::as_array)
+            else {
                 continue;
             };
             let inputs: serde_json::Map<String, Value> = list
@@ -134,13 +148,20 @@ impl Physics {
         let body = form.get("body").and_then(Value::as_str).unwrap_or_default();
         let (id, w) = world_of(document, body)?;
         let world = checked(w)?;
-        if world.bodies.get(body).and_then(|b| b.vehicle.as_ref()).is_none() {
+        if world
+            .bodies
+            .get(body)
+            .and_then(|b| b.vehicle.as_ref())
+            .is_none()
+        {
             return Err(not_vehicle(form, w));
         }
         let mut rapier = Rapier::default();
-        rapier
-            .build(&world)
-            .map_err(|r| refused(format!("the vehicle form's world {id} doesn't build: {r:?}")))?;
+        rapier.build(&world).map_err(|r| {
+            refused(format!(
+                "the vehicle form's world {id} doesn't build: {r:?}"
+            ))
+        })?;
         Ok(Some(Physics {
             id: id.clone(),
             reads: vehicle_reads(id, document),
