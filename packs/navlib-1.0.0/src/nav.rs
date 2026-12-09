@@ -871,14 +871,16 @@ fn nearest_on(route: u32, from: u32, count: u32, p: [f64; 3]) -> (u32, f64, f64)
 
 #[cfg(not(nav_follow_waits_for_arrival))]
 #[inline(always)]
-fn passed(route: u32, at: u32, count: u32, p: [f64; 3]) -> bool {
+fn passed(route: u32, at: u32, count: u32, p: [f64; 3], _: f64) -> bool {
+    let (a, w) = (load3(route + 24 * (at - 1)), load3(route + 24 * at));
+    let ahead = (0..3).map(|c| (p[c] - w[c]) * (w[c] - a[c])).sum::<f64>();
     let (j, t, _) = nearest_on(route, at - 1, count, p);
-    j > at || (j == at && t > 0.0)
+    ahead >= 0.0 || j > at || (j == at && t > 0.0)
 }
 #[cfg(nav_follow_waits_for_arrival)]
 #[inline(always)]
-fn passed(_: u32, _: u32, _: u32, _: [f64; 3]) -> bool {
-    false
+fn passed(route: u32, at: u32, _: u32, p: [f64; 3], arrival: f64) -> bool {
+    distance(p, load3(route + 24 * at)) <= arrival
 }
 
 #[cfg(not(any(nav_follow_never_reports, nav_follow_to_next_waypoint)))]
@@ -936,9 +938,7 @@ pub unsafe extern "C" fn follow(route: u32, count: u32, unit: u32, out: u32) -> 
     } else {
         next as u32
     };
-    while at < last
-        && (distance(p, load3(route + 24 * at)) <= arrival || passed(route, at, count, p))
-    {
+    while at < last && passed(route, at, count, p, arrival) {
         at += 1;
     }
     let w = load3(route + 24 * at);

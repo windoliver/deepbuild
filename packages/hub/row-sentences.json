@@ -19,6 +19,7 @@
     "waits_for_you_no_evidence": "waits for you: its result names no evidence",
     "moved_commit": "its result is for a saved change, and the work has changed since",
     "says_done": "it says done, and its checks have given no result yet",
+    "says_done_no_task": "it says done for {0}, which no task names, so its checks wait on a definition that never comes",
     "at_work": "at work",
     "task_queued": "its task is queued, and its agent hasn't started it",
     "claim_passed": "it said done, and its checks agree",
