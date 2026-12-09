@@ -8,6 +8,7 @@ pub mod counted;
 pub mod degradations;
 pub mod device;
 pub mod encode;
+pub mod failed;
 #[cfg(target_os = "macos")]
 pub mod export_slot;
 pub mod footprint;
