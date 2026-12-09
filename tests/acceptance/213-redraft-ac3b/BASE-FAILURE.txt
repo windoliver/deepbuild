@@ -1,0 +1,24 @@
+INCONCLUSIVE: not run at the base. No build grant came within the throttle's 120-minute wait, so deep-show was not
+built and the suite was not run; nothing was run bare.
+
+Base: 658b44f04 ("Merge pull request #2499 …"; #213 not implemented) with #213's first blind suite on top, in
+<checkout>, on macOS arm64. The build, the one step reached:
+
+  CARGO_TARGET_DIR=<checkout>/target PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs build --wait 120 -- sh scripts/lease cargo build --locked -p deep-show --bin deep-show
+
+  INCONCLUSIVE no grant: no build grant came within 120 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+  (exit 3)
+
+Not run, because it needs that build (its beforeAll would otherwise compile deep-show cold under a test grant):
+
+  CARGO_TARGET_DIR=<checkout>/target PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    node scripts/throttle.mjs test --wait 120 -- sh scripts/lease \
+    npx vitest run --root tests/acceptance/213-redraft-ac3b --testTimeout=600000 --no-file-parallelism
+
+Run: `npx tsc -p tests/acceptance/213-redraft-ac3b/tsconfig.json` exits 0.
+
+Where each test should fail at the base, from reading it, not observed: the base's logic module refuses an item's
+`services` ("services isn't built yet"), so the flood's document isn't presented and the first test fails at
+`presented`; the base's `logic` reply has no `handles`, so the second test fails at the first suite's handle probe.
