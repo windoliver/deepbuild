@@ -1,0 +1,50 @@
+{
+  "name": "clamp_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "9780d4c0cdd690f415453fe65ae3f6d22dd4374be4ef9e44ec2ecbdc01d57803",
+      "writes": {
+        "cut": {
+          "type": "i32",
+          "count": 1
+        },
+        "point": {
+          "type": "f64",
+          "count": 3
+        }
+      },
+      "assets": [
+        "263a0881279cb1dbcede65ed7a11d3a3bd059af07724d4bb93e9c6d56980063b"
+      ],
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "nav.astar@1.0.0",
+          "asset": "08e9954f5bc01efc2c56a6bdb8b20c07b294cd16fd9bba58ec8fc9a1d8f81e08"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 1,
+  "expect": {
+    "arrays": {
+      "0": {
+        "cut": [
+          0
+        ],
+        "point": [
+          1,
+          0,
+          7.3
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "nav.astar by its own name: a move inside the whole strip from (0.6, 0, 5) to (1.0, 0, 7.3) reaches its end."
+}
