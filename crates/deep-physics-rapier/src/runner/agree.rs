@@ -75,6 +75,7 @@ impl Run {
     pub(super) fn shaped(&self, call: &Value) -> Option<Value> {
         match call.get("call")?.as_str()? {
             "agree" => self.agree(call),
+            "active_edges" => self.active_edges(call),
             _ => self.built_shapes(call),
         }
     }
@@ -94,6 +95,22 @@ impl Run {
             .map(|r| (r.id.clone(), shapes::reply(r)))
             .collect();
         Some(json!({"ok": true, "world": world, "shapes": listed}))
+    }
+
+    fn active_edges(&self, call: &Value) -> Option<Value> {
+        let (doc, _) = match self.subject(call)? {
+            Ok(x) => x,
+            Err(e) => return Some(e),
+        };
+        let w = match super::laws::check(&doc, self) {
+            Ok(w) => w,
+            Err(e) => return Some(refused(&e)),
+        };
+        let reported = w.edges.iter().filter_map(|(id, rule)| {
+            let s = crate::shared(&w.shapes, &w.shapes[id])?;
+            Some((id.clone(), crate::active_edges::report(&s, rule)))
+        });
+        Some(json!({"ok": true, "shapes": reported.collect::<Map<String, Value>>()}))
     }
 
     pub(super) fn thread_failures(&self, call: &Value) -> Vec<Value> {
