@@ -1,0 +1,23 @@
+Base run of tests/acceptance/3979 at ec3024330ec59552574417197dd321e910ecceca: NOT RUN, no test grant.
+
+Command (twice, 18:42 and 18:47 PST, each waiting its full 60 minutes):
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 60 -- \
+    npx vitest run --root tests/acceptance/3979 --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Output of each, exit 3:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+No test ran, so no test is recorded as failing, BLOCKED or passing at the base. What was checked without a grant:
+npx tsc -p tests/acceptance/3979/tsconfig.json exits 0.
+
+Expected at the base, not observed: every test fails before any judged reading. Each program imports the function
+"physics.query_sync@1" "query", which crates/deep-canvas-sandbox/src/check.rs refuses ("the program imports the
+function physics.query_sync@1.query; a program imports nothing"), so the document holding it isn't presented, or its
+logic call refuses it; criterion 2's and 3's items also declare services the base doesn't know. The handle probes
+(ticker beside the gallery) run at the base. ac1's second test would fail on its first in-step run before reaching
+deep-physics' query_sync, wasm32 or the linux/amd64 lane. ac4's planted test would fail on the same refusal, not on
+its judge.
