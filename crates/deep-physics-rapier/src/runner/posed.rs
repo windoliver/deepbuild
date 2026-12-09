@@ -62,7 +62,7 @@ impl Run {
             Ok(baked) => baked,
             Err(e) => return bare(e),
         };
-        let issues = [t.fast.issues(), std::mem::take(&mut t.limits)].concat();
+        let issues = [t.fast.issues(), std::mem::take(&mut t.written)].concat();
         let mut reply = json!({"ok": true, "key": key, "bodies": t.bodies, "particles": t.particles,
                                "issues": issues,
                                "step_hashes": t.step_hashes, "outputs": record["outputs"],
