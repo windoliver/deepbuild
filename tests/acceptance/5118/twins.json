@@ -1,3 +1,3 @@
 {
-  "#5118.81643a3d": ["follow-breaks-925-rules"]
+  "#5118.81643a3d": ["follow-never-slows", "follow-never-reports", "follow-turns-back-at-corners"]
 }
