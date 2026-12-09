@@ -66,7 +66,7 @@ node node_modules/typescript/bin/tsc -p tests/acceptance/5148/tsconfig.json
 | Criterion | Test | Fails on |
 |---|---|---|
 | AC1 `#5148.7a4fb237` | `fit.test.ts` AC1: the clean run at 960x640 draws the picture whole at half its size or more for the arming interval, and the accepting option reads armed | the base, and `ask-page-fixed-lane` |
-| AC2 `#5148.de4526fe` | `fit.test.ts` AC2: the same run's lane, both options and the box end inside the window's right edge | the base (by its code, the lane ends at 1004 pt of 960; not yet observed) |
+| AC2 `#5148.de4526fe` | `fit.test.ts` AC2: the same run's lane, both options and the box end inside the window's right edge | the base (observed: the lane, both options and the box end at 1004 pt of 960) |
 | AC3 `#5148.2d7bfc46` | `fit.test.ts` AC3: a run with `ask-page-fixed-lane` fails AC1's judge, naming the picture's hash | a build that doesn't plant it (the page then draws the picture and arms) |
 
 AC1 and AC2 share one clean replica run; AC3 is one planted run.
@@ -80,10 +80,11 @@ AC1 and AC2 share one clean replica run; AC3 is one planted run.
 2. **Rule 14 against the base's layout.** The base puts the evidence beside a lane of fixed width; rule 14 gives the
    lane `min(720, page − 48)`, which at a 700-pt page leaves nothing beside it. The tests judge only what the criteria
    name, the picture drawn and armed and nothing past the right edge, not where the evidence goes.
-3. **#3234's `drawnIn` skips enclosing nodes with no size.** At the base the evidence column is 0 pt wide (the issue,
-   and `card.rs`'s `evidence` by reading), so it may read the base's 96-px draw as whole inside the window; the
-   half-size reading (1) and the card's own arming still fail it, so the base fails AC1 on scale and arming either
-   way.
+3. **#3234's `drawnIn` skips enclosing nodes with no size.** At the base the evidence column is 0 pt wide (the issue),
+   and the base run (BASE-FAILURE.txt) shows `drawnIn` reading the picture as drawn whole at half its size or more
+   inside that column: the tree's half-size judge doesn't fire at the base, and AC1 fails there on the card's own
+   arming alone ("1 of 1 not shown yet"). A page that draws the picture into a column of no size and arms its card
+   anyway would pass AC1; that is #3234's arming rule to catch, not this suite's.
 4. **"Arms after the arming interval"** is read as the accepting option armed within 3 s of the replica's clock after
    the page draws the picture's node. Whether a card arms too early is #3234's AC1, not judged here.
 5. **"No part of the lane"** is read as the lane node's own bounds, and the options' and the box's own bounds; a
