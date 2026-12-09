@@ -1,0 +1,50 @@
+Base run of tests/acceptance/3965/planted.test.ts at 63fc6484723e (origin/main, no implementation of #3965), in a detached
+checkout of that commit, deep-motion built from the base by the file's beforeAll (cargo build --locked --bin deep-motion):
+NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test -- npx vitest run --root tests/acceptance/3965 planted.test.ts --reporter=verbose
+
+Both tests (tagged #3965.82e756cc, criterion 4's ID by the sha256 rule of scripts/spine.mjs) fail, each on an AssertionError
+raised by an expect in this suite's own file (the line shown under each FAIL, ❯); none fails on loading, a build or a type
+error. On the base, deep-motion eval accepts the documents but evaluates no anim.layer@1 layer, so the bones stay at their
+bind pose: the unmuted replace layer moves no bone, and the masked wave moves no masked bone. The type-check,
+node node_modules/typescript/bin/tsc -p tests/acceptance/3965/tsconfig.json, exits 0; node scripts/comment-ratchet.mjs and
+node scripts/wait-ratchet.mjs PASS.
+
+Output:
+
+
+ RUN  v5.0.5 <repo>/tests/acceptance/3965
+
+ × planted.test.ts > #3965.82e756cc the planted wrong evaluators fail: a muted layer at epsilon weight, and a mask left unfiltered > #3965.82e756cc a muted replace layer turning every bone 90 degrees changes no bone byte over 120 sampled frames, though unmuted it moves every bone 327ms
+   → the unmuted layer moves hips on every frame: expected 0 to be greater than 0.01
+ × planted.test.ts > #3965.82e756cc the planted wrong evaluators fail: a muted layer at epsilon weight, and a mask left unfiltered > #3965.82e756cc an additive layer masked to spine/arms whose clip keys the legs leaves the leg bones as the layers below give them, byte for byte, while the masked bones move 75ms
+   → the masked wave moves spine: expected 0 to be greater than 0.01
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  planted.test.ts > #3965.82e756cc the planted wrong evaluators fail: a muted layer at epsilon weight, and a mask left unfiltered > #3965.82e756cc a muted replace layer turning every bone 90 degrees changes no bone byte over 120 sampled frames, though unmuted it moves every bone
+AssertionError: the unmuted layer moves hips on every frame: expected 0 to be greater than 0.01
+ ❯ planted.test.ts:33:161
+     31|     const b = accepted(removed!, TIMES, 'the stack without it');
+     32|     const c = accepted(unmuted!, TIMES, 'the stack with that layer unm…
+     33|     BONES.forEach((bone) => expect(Math.min(...c.map((f, i) => apart(p…
+       |                                                                                                                                                                 ^
+     34|     none(sameBytes(a, b, BONES, 'with the muted layer against without'…
+     35|     none(a.flatMap((f) => poseFailures(f, reference(secs(f.t), { walk:…
+ ❯ planted.test.ts:33:11
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  planted.test.ts > #3965.82e756cc the planted wrong evaluators fail: a muted layer at epsilon weight, and a mask left unfiltered > #3965.82e756cc an additive layer masked to spine/arms whose clip keys the legs leaves the leg bones as the layers below give them, byte for byte, while the masked bones move
+AssertionError: the masked wave moves spine: expected 0 to be greater than 0.01
+ ❯ planted.test.ts:49:92
+
+ ❯ planted.test.ts:49:12
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  16:43:01
+   Duration  3.10s (tests 98%, transform 1%, import 1%)
+
