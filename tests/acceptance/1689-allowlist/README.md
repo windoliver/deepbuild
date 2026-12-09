@@ -28,9 +28,11 @@ forms as counts.
 
 ## What each test proves
 
-- **every entry carries a reason, and every reason names an entry still listed**: the file holds a `reasons` object;
-  each key listed under any of the four forms has a non-empty string reason there; no reason is left for a key no form
-  lists. Fails on a list with an unreasoned entry or an orphan reason.
+- **every entry carries a reason, and every reason names an entry still listed**: first the lint's own test file passes
+  over the real hub, so the list agrees with the code; then the file holds a `reasons` object; each key listed under any
+  of the four forms has a non-empty string reason there; no reason is left for a key no form lists. Fails on a list with
+  an unreasoned entry or an orphan reason, and on a list (reasons and all) laid over code that still branches where the
+  list no longer allows it: on the merge base under the change's list, the lint names `kinds.ts` `of.agent === 'codex'`.
 - **the allowlist ends at the must-keep branches, and the lint still finds each**: the keys listed under the four forms
   are exactly the three must-keep branches the blind suites name, `core.ts` `agent === 'claude'` (the `claude` →
   `claude-code` alias fold, `tests/acceptance/1689-core/README.md`, "Must-keep branches") and `paseo-reading.ts`
@@ -40,7 +42,9 @@ forms as counts.
   a list that still holds a movable branch (on the base, `kinds.ts` `of.agent === 'codex'`) or one that drops a
   must-keep branch.
 
-Both fail on the base at their assertion, so the suite has no twin.
+Both fail on the base at their assertion, so the suite has no twin. The allowlist is under the test paths, so no twin
+may plant a wrong list; the first test runs the lint over the hub so that the change's list over the merge base's code
+fails it at its assertion.
 
 ## Not covered
 

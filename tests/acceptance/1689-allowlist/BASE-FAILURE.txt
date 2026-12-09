@@ -2,8 +2,8 @@ Base 7f4249e00, Node v24.22.0, run once:
 node scripts/throttle.mjs test --wait 30 -- node --test --test-concurrency=1 'tests/acceptance/1689-allowlist/*.test.mjs'
 exit 1
 
-✖ #1689.4556b56f AC3: every entry agent-name-branches.json lists carries a non-empty reason in that file, and every reason there names an entry still listed (1.063542ms)
-✖ #1689.4556b56f AC3: the allowlist ends at the must-keep branches named by tests/acceptance/1689-core/README.md (Must-keep branches) and tests/acceptance/1689-paseo-rest-2/README.md (Must keep), and the lint still finds each in the hub's code (0.95ms)
+✖ #1689.4556b56f AC3: every entry agent-name-branches.json lists carries a non-empty reason in that file, and every reason there names an entry still listed (422.751875ms)
+✖ #1689.4556b56f AC3: the allowlist ends at the must-keep branches named by tests/acceptance/1689-core/README.md (Must-keep branches) and tests/acceptance/1689-paseo-rest-2/README.md (Must keep), and the lint still finds each in the hub's code (0.758458ms)
 ℹ tests 2
 ℹ suites 0
 ℹ pass 0
@@ -11,19 +11,19 @@ exit 1
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 48.080333
+ℹ duration_ms 469.973375
 
 ✖ failing tests:
 
-test at tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:21:1
-✖ #1689.4556b56f AC3: every entry agent-name-branches.json lists carries a non-empty reason in that file, and every reason there names an entry still listed (1.063542ms)
+test at tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:25:1
+✖ #1689.4556b56f AC3: every entry agent-name-branches.json lists carries a non-empty reason in that file, and every reason there names an entry still listed (422.751875ms)
   AssertionError [ERR_ASSERTION]: tests/agent-name-branches.json holds no "reasons" object
   + actual - expected
   
   + 'undefined'
   - 'object'
   
-      at TestContext.<anonymous> (file:///<repo>/tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:25:10)
+      at TestContext.<anonymous> (file:///<repo>/tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:30:10)
       at Test.runInAsyncScope (node:async_hooks:227:14)
       at Test.run (node:internal/test_runner/test:1402:25)
       at Test.start (node:internal/test_runner/test:1262:17)
@@ -36,8 +36,8 @@ test at tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:21:1
     diff: 'simple'
   }
 
-test at tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:33:1
-✖ #1689.4556b56f AC3: the allowlist ends at the must-keep branches named by tests/acceptance/1689-core/README.md (Must-keep branches) and tests/acceptance/1689-paseo-rest-2/README.md (Must keep), and the lint still finds each in the hub's code (0.95ms)
+test at tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:38:1
+✖ #1689.4556b56f AC3: the allowlist ends at the must-keep branches named by tests/acceptance/1689-core/README.md (Must-keep branches) and tests/acceptance/1689-paseo-rest-2/README.md (Must keep), and the lint still finds each in the hub's code (0.758458ms)
   AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
   + actual - expected
   
@@ -48,7 +48,7 @@ test at tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:33:1
       "packages/hub/src/paseo-reading.ts coveredBy('paseo'"
     ]
   
-      at TestContext.<anonymous> (file:///<repo>/tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:35:10)
+      at TestContext.<anonymous> (file:///<repo>/tests/acceptance/1689-allowlist/ac3-allowlist.test.mjs:40:10)
       at Test.runInAsyncScope (node:async_hooks:227:14)
       at Test.run (node:internal/test_runner/test:1402:25)
       at Test.processPendingSubtests (node:internal/test_runner/test:974:18)

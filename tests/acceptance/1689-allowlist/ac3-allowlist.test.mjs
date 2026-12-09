@@ -15,10 +15,15 @@ const MUST_KEEP = [
 ];
 
 const withoutTestContext = () => Object.fromEntries(Object.entries(process.env).filter(([name]) => name !== 'NODE_TEST_CONTEXT'));
+const assertLintPassesOverHub = () => {
+  const lint = spawnSync(process.execPath, ['--test', 'tests/agent-name-branches.test.mjs'], { cwd: root, encoding: 'utf8', env: withoutTestContext() });
+  assert.equal(lint.status, 0, `the lint failed:\n${lint.stdout}${lint.stderr}`);
+};
 const readList = () => JSON.parse(readFileSync(join(root, LIST), 'utf8'));
 const listedEntries = (list) => FORMS.flatMap((form) => Object.keys(list[form] ?? {})).sort();
 
 test(`#1689.4556b56f AC3: every entry agent-name-branches.json lists carries a non-empty reason in that file, and every reason there names an entry still listed`, () => {
+  assertLintPassesOverHub();
   const list = readList();
   const entries = listedEntries(list);
   const reasons = list.reasons;
@@ -37,6 +42,5 @@ test(`#1689.4556b56f AC3: the allowlist ends at the must-keep branches named by 
     const [file, ...expression] = key.split(' ');
     assert.ok(readFileSync(join(root, file), 'utf8').includes(expression.join(' ')), `${file} no longer holds ${expression.join(' ')}`);
   }
-  const lint = spawnSync(process.execPath, ['--test', 'tests/agent-name-branches.test.mjs'], { cwd: root, encoding: 'utf8', env: withoutTestContext() });
-  assert.equal(lint.status, 0, `the lint failed:\n${lint.stdout}${lint.stderr}`);
+  assertLintPassesOverHub();
 });
