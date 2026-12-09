@@ -79,6 +79,7 @@ pub(super) fn declared(id: &str, params: &Map<String, Value>) -> Result<Declared
             "process",
             "separation",
             "circuit",
+            "behave",
             "source",
         ]
         .contains(&k.as_str())

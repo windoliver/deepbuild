@@ -1,0 +1,57 @@
+{
+  "name": "guard",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "afed66ee655049673d85beccde107d5e5fcc381ec983727629ec536f6485fda1",
+      "writes": {
+        "leaf": {
+          "type": "i32",
+          "count": 1
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "122f2f7eda7121d5b6bde280ec37293bc3fa9c49fce19cee32a0d9d7ba35372a"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 241,
+  "expect": {
+    "arrays": {
+      "59": {
+        "leaf": [
+          4
+        ]
+      },
+      "60": {
+        "leaf": [
+          3
+        ]
+      },
+      "239": {
+        "leaf": [
+          3
+        ]
+      },
+      "240": {
+        "leaf": [
+          4
+        ]
+      }
+    },
+    "tolerance": "exact",
+    "names": {
+      "leaf": "agent"
+    }
+  },
+  "answer": "A selector over guard(seen) → chase and a sequence of two patrol leaves that each succeed every 1.5 s, at 60 Hz, with seen raised at step 60 (1.0 s) and cleared at step 240 (4.0 s): the tick starts at the root each step, so the guard that turns true at step 60 ends the running patrol leaf at that step and chase (node 3) runs from 60 to 239; at 240 the guard fails and the sequence, ended while it wasn't reached, starts over at its first leaf (node 4)."
+}

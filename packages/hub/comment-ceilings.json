@@ -175,7 +175,7 @@
   "packages/hub/src/starts.ts": 152,
   "packages/hub/src/status.ts": 193,
   "packages/hub/src/stop-judging-options.ts": 1,
-  "packages/hub/src/stop-judging.ts": 317,
+  "packages/hub/src/stop-judging.ts": 316,
   "packages/hub/src/stop-reply.ts": 45,
   "packages/hub/src/teardowns.ts": 17,
   "packages/hub/src/terms.ts": 17,
