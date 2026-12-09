@@ -1,0 +1,26 @@
+[
+  {
+    "name": "warehouse-30min.png",
+    "bytes": 13491,
+    "sha256": "cf34a9fe5579658aea413ea3c16fcf8a3af3f20527e1150d1a988792c065ec59",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "warehouse-60min.png",
+    "bytes": 11215,
+    "sha256": "f0e4bc1babf300206160857647aee76beb3d00fc3735cd29d911c3bdef04bc89",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "warehouse-90min.png",
+    "bytes": 11452,
+    "sha256": "a8736fbbf031a14f97c52c371c806166061d2f710a21e0740d01b6deb3e74263",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "warehouse-running.apng",
+    "bytes": 1979824,
+    "sha256": "9f945757f3ec30bff383dd6ad7dad7a890ed920bfdf8d0ff404b5e073e541648",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

@@ -1,4 +1,3 @@
-
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseYaml } from './yaml.js';
@@ -32,7 +31,7 @@ import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
 import { auditIn, forgeAppIn, stackSlotsIn } from './root-config.js';
-import { recordedHome, saveTrust } from './codex-settings.js';
+import { keepsCodexSettings, recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
 import { addGuards, blocksCall, installedEntries } from './guards.js';
@@ -2215,7 +2214,7 @@ export class Core {
       // so a prompt whose hook arrives before this reply is done still carries them.
       if (own && (meta.fields?.source === 'compact' || meta.fields?.source === 'resume')) this.memory.ruleStateOf(meta.session).full = true;
       // What Codex says of our entries' trust, off this reply's path.
-      if (meta.agent === 'codex') void this.readCodexTrust(meta.cwd);
+      if (keepsCodexSettings(meta.agent)) void this.readCodexTrust(meta.cwd);
       // The worktree receives its build products first, beside the rest of the reply (#1017).
       const placed = this.products.sessionStart(meta.session, meta.cwd, meta.id).catch((error: unknown) => { process.stderr.write(`deep hub: products weren't placed in ${meta.cwd}: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; });
       const brief = await briefing(meta.cwd);

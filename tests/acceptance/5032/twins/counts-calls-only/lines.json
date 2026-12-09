@@ -1,0 +1,12 @@
+{
+  "scripts/issue-time.mjs": [
+    {
+      "find": [
+        "    if (to > since) spans.push({ from: since, to, cause, cwd: during });"
+      ],
+      "wrong": [
+        "    if (to > since) spans.push({ from: since, to, cause, cwd: state === 'calling' ? during : undefined });"
+      ]
+    }
+  ]
+}

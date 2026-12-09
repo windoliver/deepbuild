@@ -58,7 +58,11 @@ fn end_handle(
     e: &Option<String>,
 ) -> RigidBodyHandle {
     match e {
-        Some(b) => placed.get(b).copied().or_else(|| find(dst, b)).expect("a joint's body"),
+        Some(b) => placed
+            .get(b)
+            .copied()
+            .or_else(|| find(dst, b))
+            .expect("a joint's body"),
         None => match dst.world_body {
             Some(h) => h,
             None => {
@@ -137,7 +141,10 @@ fn islands_of(r: &Rapier, lane: usize) -> Vec<Island> {
         .filter(|(_, (_, h))| r.world.bodies[*h].is_dynamic())
         .map(|(i, (_, h))| (i, *h))
         .collect();
-    let most = dynamic.iter().map(|(_, h)| h.into_raw_parts().0 as usize).max();
+    let most = dynamic
+        .iter()
+        .map(|(_, h)| h.into_raw_parts().0 as usize)
+        .max();
     let mut slot = vec![usize::MAX; most.map_or(0, |m| m + 1)];
     for (k, (_, h)) in dynamic.iter().enumerate() {
         slot[h.into_raw_parts().0 as usize] = k;
@@ -148,7 +155,11 @@ fn islands_of(r: &Rapier, lane: usize) -> Vec<Island> {
     };
     let parent = |c: ColliderHandle| r.world.colliders.get(c).and_then(|c| c.parent());
     let mut sets = Sets::new(dynamic.len());
-    for p in r.world.contact_pairs().filter(|p| p.has_any_active_contact()) {
+    for p in r
+        .world
+        .contact_pairs()
+        .filter(|p| p.has_any_active_contact())
+    {
         if let (Some(a), Some(b)) = (at(parent(p.collider1)), at(parent(p.collider2))) {
             sets.join(a, b);
         }
@@ -187,7 +198,11 @@ fn islands_of(r: &Rapier, lane: usize) -> Vec<Island> {
 }
 
 fn active(islands: &[Island]) -> Vec<String> {
-    let mut out: Vec<String> = islands.iter().filter(|i| i.moving).map(|i| i.lowest.clone()).collect();
+    let mut out: Vec<String> = islands
+        .iter()
+        .filter(|i| i.moving)
+        .map(|i| i.lowest.clone())
+        .collect();
     out.sort_by(|a, b| by_id(a, b));
     out
 }
@@ -197,8 +212,11 @@ pub(crate) fn stepped(r: &Rapier) -> Vec<String> {
 }
 
 fn first_islands(whole: &Rapier, w: &World, dynamic: &[&String]) -> Vec<Vec<usize>> {
-    let index: BTreeMap<&str, usize> =
-        dynamic.iter().enumerate().map(|(k, id)| (id.as_str(), k)).collect();
+    let index: BTreeMap<&str, usize> = dynamic
+        .iter()
+        .enumerate()
+        .map(|(k, id)| (id.as_str(), k))
+        .collect();
     let mut sets = Sets::new(dynamic.len());
     for j in w.joints.values() {
         let end = |e: &deep_canvas_physics::doc::End| e.body.as_deref().and_then(|b| index.get(b));
@@ -278,7 +296,8 @@ impl Lanes {
             id.as_ref()
                 .is_none_or(|b| self.owner.get(b).is_none_or(|o| *o == l))
         };
-        sub.bodies.retain(|id, b| b.kind == BodyKind::Static || self.owner[id] == l);
+        sub.bodies
+            .retain(|id, b| b.kind == BodyKind::Static || self.owner[id] == l);
         sub.joints.retain(|_, j| mine(&j.a.body) && mine(&j.b.body));
         sub.outputs.clear();
         sub.parallel_islands = false;
@@ -319,7 +338,8 @@ impl Lanes {
                 .collect()
         } else {
             let finished = std::sync::Mutex::new(Vec::new());
-            let mut shares: Vec<Vec<(usize, &mut Rapier)>> = (0..threads).map(|_| Vec::new()).collect();
+            let mut shares: Vec<Vec<(usize, &mut Rapier)>> =
+                (0..threads).map(|_| Vec::new()).collect();
             for (l, lane) in self.lanes.iter_mut().enumerate() {
                 shares[l % threads].push((l, lane));
             }
@@ -330,7 +350,10 @@ impl Lanes {
                         for (l, lane) in share {
                             let r = lane.step(&routed[l], targets);
                             let islands = islands_of(lane, l);
-                            finished.lock().expect("a lane's result").push((l, r, islands));
+                            finished
+                                .lock()
+                                .expect("a lane's result")
+                                .push((l, r, islands));
                         }
                     });
                 }
@@ -365,7 +388,12 @@ impl Lanes {
     fn merge(&mut self, islands: Vec<Island>) {
         let mut by_x: Vec<usize> = (0..islands.len()).collect();
         by_x.sort_by(|a, b| {
-            islands[*a].aabb.mins.x.total_cmp(&islands[*b].aabb.mins.x).then(a.cmp(b))
+            islands[*a]
+                .aabb
+                .mins
+                .x
+                .total_cmp(&islands[*b].aabb.mins.x)
+                .then(a.cmp(b))
         });
         let mut sets = Sets::new(islands.len());
         for (n, &a) in by_x.iter().enumerate() {
@@ -404,13 +432,22 @@ impl Lanes {
         let mut ids: Vec<String> = handles.iter().map(|h| ids_of[h].clone()).collect();
         ids.sort_by(|a, b| by_id(a, b));
         let inside = |c: ColliderHandle| {
-            src.world.colliders.get(c).and_then(|c| c.parent()).is_some_and(|h| handles.contains(&h))
+            src.world
+                .colliders
+                .get(c)
+                .and_then(|c| c.parent())
+                .is_some_and(|h| handles.contains(&h))
         };
         let touching: Vec<(ShapeRef, ShapeRef)> = src
             .world
             .contact_pairs()
             .filter(|p| p.has_any_active_contact() && (inside(p.collider1) || inside(p.collider2)))
-            .filter_map(|p| Some((src.uses.get(&p.collider1)?.clone(), src.uses.get(&p.collider2)?.clone())))
+            .filter_map(|p| {
+                Some((
+                    src.uses.get(&p.collider1)?.clone(),
+                    src.uses.get(&p.collider2)?.clone(),
+                ))
+            })
             .collect();
         let sensing: Vec<(ShapeRef, ShapeRef)> = src
             .sensing_pairs()
@@ -423,24 +460,38 @@ impl Lanes {
             true => None,
             false => ids_of.get(&h).cloned(),
         };
-        let joints: Vec<(String, ImpulseJointHandle, JointKind)> = src
-            .joints
-            .iter()
-            .filter(|(_, h, _)| {
-                src.world.impulse_joints.get(*h).is_some_and(|j| handles.contains(&j.body1()) || handles.contains(&j.body2()))
-            })
-            .cloned()
-            .collect();
+        let joints: Vec<(String, ImpulseJointHandle, JointKind)> =
+            src.joints
+                .iter()
+                .filter(|(_, h, _)| {
+                    src.world.impulse_joints.get(*h).is_some_and(|j| {
+                        handles.contains(&j.body1()) || handles.contains(&j.body2())
+                    })
+                })
+                .cloned()
+                .collect();
         let mut carried_joints: Vec<(String, JointKind, GenericJoint, Ends)> = Vec::new();
         for (id, h, kind) in &joints {
-            let j = src.world.impulse_joints.get(*h).expect("a joint of the lane");
+            let j = src
+                .world
+                .impulse_joints
+                .get(*h)
+                .expect("a joint of the lane");
             let ends = (end_of(j.body1()), end_of(j.body2()));
-            let data = src.world.remove_impulse_joint(*h).expect("a joint of the lane");
+            let data = src
+                .world
+                .remove_impulse_joint(*h)
+                .expect("a joint of the lane");
             carried_joints.push((id.clone(), *kind, data, ends));
         }
         let gone = |id: &String| joints.iter().any(|(j, _, _)| j == id);
         let motors: Vec<_> = src.motors.iter().filter(|m| gone(&m.0)).cloned().collect();
-        let breakable: Vec<_> = src.breakable.iter().filter(|b| gone(&b.0)).cloned().collect();
+        let breakable: Vec<_> = src
+            .breakable
+            .iter()
+            .filter(|b| gone(&b.0))
+            .cloned()
+            .collect();
         src.joints.retain(|j| !gone(&j.0));
         src.motors.retain(|m| !gone(&m.0));
         src.breakable.retain(|b| !gone(&b.0));
@@ -452,13 +503,23 @@ impl Lanes {
                 .into_iter()
                 .map(|c| {
                     let r = src.uses.remove(&c).expect("a shape use");
-                    (src.world.remove_collider(c).expect("a collider of the lane"), r)
+                    (
+                        src.world
+                            .remove_collider(c)
+                            .expect("a collider of the lane"),
+                        r,
+                    )
                 })
                 .collect();
             let body = src.world.remove_body(h).expect("a body of the lane");
-            moved.push(Moved { id: id.clone(), body, colliders });
+            moved.push(Moved {
+                id: id.clone(),
+                body,
+                colliders,
+            });
         }
-        src.bodies.retain(|(id, _)| ids.binary_search_by(|x| by_id(x, id)).is_err());
+        src.bodies
+            .retain(|(id, _)| ids.binary_search_by(|x| by_id(x, id)).is_err());
         let mut placed = BTreeMap::new();
         for m in moved {
             let h = dst.world.insert_body(m.body);
@@ -471,7 +532,10 @@ impl Lanes {
         }
         dst.bodies.sort_by(|a, b| by_id(&a.0, &b.0));
         for (id, kind, data, (a, b)) in carried_joints {
-            let (h1, h2) = (end_handle(&mut dst, &placed, &a), end_handle(&mut dst, &placed, &b));
+            let (h1, h2) = (
+                end_handle(&mut dst, &placed, &a),
+                end_handle(&mut dst, &placed, &b),
+            );
             let h = dst.world.insert_impulse_joint(h1, h2, data);
             dst.joints.push((id.clone(), h, kind));
             for m in motors.iter().filter(|m| m.0 == id) {
@@ -490,11 +554,21 @@ impl Lanes {
             }
         }
         let collider = |r: &ShapeRef| {
-            let h = placed.get(&r.body).copied().or_else(|| find(&dst, &r.body))?;
-            dst.world.bodies[h].colliders().iter().copied().find(|c| dst.uses.get(c) == Some(r))
+            let h = placed
+                .get(&r.body)
+                .copied()
+                .or_else(|| find(&dst, &r.body))?;
+            dst.world.bodies[h]
+                .colliders()
+                .iter()
+                .copied()
+                .find(|c| dst.uses.get(c) == Some(r))
         };
         let keys = |pairs: &[(ShapeRef, ShapeRef)]| -> Vec<(ColliderHandle, ColliderHandle)> {
-            pairs.iter().filter_map(|(a, b)| Some((collider(a)?, collider(b)?))).collect()
+            pairs
+                .iter()
+                .filter_map(|(a, b)| Some((collider(a)?, collider(b)?)))
+                .collect()
         };
         let (t, s) = (keys(&touching), keys(&sensing));
         dst.carry_pairs(&t, &s);
@@ -628,13 +702,24 @@ impl Lanes {
             .iter()
             .map(|l| {
                 let uses: Vec<(ColliderHandle, String, usize)> = {
-                    let mut u: Vec<_> = l.uses.iter().map(|(c, r)| (*c, r.body.clone(), r.index)).collect();
+                    let mut u: Vec<_> = l
+                        .uses
+                        .iter()
+                        .map(|(c, r)| (*c, r.body.clone(), r.index))
+                        .collect();
                     u.sort_by_key(|x| x.0.into_raw_parts());
                     u
                 };
                 let joints: Vec<(String, ImpulseJointHandle)> =
                     l.joints.iter().map(|(id, h, _)| (id.clone(), *h)).collect();
-                (l.bodies.clone(), uses, joints, l.world_body, l.carry.clone(), l.state_bytes())
+                (
+                    l.bodies.clone(),
+                    uses,
+                    joints,
+                    l.world_body,
+                    l.carry.clone(),
+                    l.state_bytes(),
+                )
             })
             .collect();
         crate::frame::encode(&lanes)
@@ -661,7 +746,12 @@ impl Lanes {
         let mut owner = BTreeMap::new();
         for (l, lane) in lanes.iter().enumerate() {
             for (id, _) in &lane.0 {
-                if self.doc.bodies.get(id).is_some_and(|b| b.kind == BodyKind::Dynamic) {
+                if self
+                    .doc
+                    .bodies
+                    .get(id)
+                    .is_some_and(|b| b.kind == BodyKind::Dynamic)
+                {
                     owner.insert(id.clone(), l);
                 }
             }
@@ -671,20 +761,42 @@ impl Lanes {
         for (l, (bodies, uses, joints, world_body, carry, bytes)) in lanes.into_iter().enumerate() {
             let mut lane = self.lane(whole, l).map_err(|e| {
                 Box::new(e.into_iter().next().unwrap_or_else(|| {
-                    crate::refusal(crate::CHECKPOINT_REFUSED, "checkpoint/state".into(), serde_json::Value::Null, "a lane doesn't build".into())
+                    crate::refusal(
+                        crate::CHECKPOINT_REFUSED,
+                        "checkpoint/state".into(),
+                        serde_json::Value::Null,
+                        "a lane doesn't build".into(),
+                    )
                 }))
             })?;
-            let kinds: BTreeMap<String, JointKind> =
-                self.doc.joints.iter().map(|(id, j)| (id.clone(), j.kind)).collect();
-            lane.restore(&Checkpoint { state: bytes, ..cp.clone() })?;
+            let kinds: BTreeMap<String, JointKind> = self
+                .doc
+                .joints
+                .iter()
+                .map(|(id, j)| (id.clone(), j.kind))
+                .collect();
+            lane.restore(&Checkpoint {
+                state: bytes,
+                ..cp.clone()
+            })?;
             lane.bodies = bodies;
-            lane.uses = uses.into_iter().map(|(c, body, index)| (c, ShapeRef { body, index })).collect();
+            lane.uses = uses
+                .into_iter()
+                .map(|(c, body, index)| (c, ShapeRef { body, index }))
+                .collect();
             let handle = |id: &String| joints.iter().find(|j| &j.0 == id).map(|j| j.1);
             let motors = std::mem::take(&mut lane.motors).into_iter();
-            lane.motors = motors.filter_map(|(id, _, k, m)| Some((id.clone(), handle(&id)?, k, m))).collect();
+            lane.motors = motors
+                .filter_map(|(id, _, k, m)| Some((id.clone(), handle(&id)?, k, m)))
+                .collect();
             let breakable = std::mem::take(&mut lane.breakable).into_iter();
-            lane.breakable = breakable.filter_map(|(id, _, b)| Some((id.clone(), handle(&id)?, b))).collect();
-            lane.joints = joints.iter().map(|(id, h)| (id.clone(), *h, kinds[id])).collect();
+            lane.breakable = breakable
+                .filter_map(|(id, _, b)| Some((id.clone(), handle(&id)?, b)))
+                .collect();
+            lane.joints = joints
+                .iter()
+                .map(|(id, h)| (id.clone(), *h, kinds[id]))
+                .collect();
             lane.world_body = world_body;
             lane.carry = carry;
             built.push(lane);

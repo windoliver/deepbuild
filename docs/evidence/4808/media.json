@@ -1,0 +1,20 @@
+[
+  {
+    "name": "after-castle-sunset.png",
+    "bytes": 65947,
+    "sha256": "b1c3460174afffa264eb7cf1a78d060ef68a0117e30d0766f20755e62695c59e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "before-castle-sunset.png",
+    "bytes": 65860,
+    "sha256": "380b52a1466795b83e3a5c5ca99bc6904e23fbbd0ae184c38035656bc15ee406",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "far-ground-crop-before-after.png",
+    "bytes": 4292,
+    "sha256": "b0653ae8f04ad823dd6c2905365624458a62f834fae55e94cf95ed279a348ac3",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

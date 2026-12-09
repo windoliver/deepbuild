@@ -17,6 +17,7 @@ mod bare;
 mod check_kinds;
 mod closed_lists;
 pub mod core_lists;
+mod cycles;
 pub mod fields;
 mod implementation;
 mod known;
@@ -41,6 +42,7 @@ use serde_json::{json, Value};
 use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
+use cycles::cycle_among;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
 pub use report::{Report, ReportRun};
@@ -419,6 +421,7 @@ pub struct Raised {
     pub path: String,
     pub what: String,
     pub fix_ops: Option<Vec<Value>>,
+    pub actual: Option<Value>,
 }
 
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
@@ -427,6 +430,8 @@ pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
+
+pub type Bytes = fn(&Value) -> f64;
 
 /// The vertices an item of a kind builds, counted from `(document, item ID, item)` without
 /// building it (#1801: the cost model's per-vertex terms); `None` when its params don't say.
@@ -667,6 +672,7 @@ pub struct Registrar {
     pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
+    pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
@@ -825,6 +831,11 @@ impl Registrar {
     /// The CPU cost of an item of the kind `family.name`.
     pub fn cost(&mut self, kind: &str, cost: Cost) -> &mut Self {
         self.costs.push((kind.into(), cost));
+        self
+    }
+
+    pub fn bytes(&mut self, kind: &str, bytes: Bytes) -> &mut Self {
+        self.bytes.push((kind.into(), bytes));
         self
     }
 
@@ -1534,6 +1545,15 @@ impl Sealed {
         out["params"] = params(item.get("params").unwrap_or(&Value::Null));
         out["kind"] = json!(to);
         Some(out)
+    }
+
+    pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
+        self.modules
+            .iter()
+            .flat_map(|m| m.shapes.bytes.iter())
+            .filter(|(k, _)| k == full)
+            .map(|(_, c)| *c)
+            .collect()
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.
@@ -3378,41 +3398,6 @@ fn missing_owner<'a>(
         .iter()
         .any(|k| k.len() > owner.len() && name.starts_with(&format!("{k}.")));
     (!longer_known).then_some(owner)
-}
-
-/// The nodes on one cycle among `stuck` (nodes Kahn's order left behind, which includes
-/// those merely downstream of a cycle), walking `edges` from the smallest name.
-fn cycle_among<'a>(stuck: &[&'a str], edges: &BTreeMap<&str, Vec<&'a str>>) -> Vec<&'a str> {
-    fn walk<'a>(
-        at: &'a str,
-        stuck: &[&'a str],
-        edges: &BTreeMap<&str, Vec<&'a str>>,
-        stack: &mut Vec<&'a str>,
-        done: &mut BTreeSet<&'a str>,
-    ) -> Option<Vec<&'a str>> {
-        if let Some(start) = stack.iter().position(|s| *s == at) {
-            return Some(stack[start..].to_vec());
-        }
-        if done.contains(at) {
-            return None;
-        }
-        stack.push(at);
-        for to in edges.get(at).into_iter().flatten() {
-            if stuck.contains(to) {
-                if let Some(found) = walk(to, stuck, edges, stack, done) {
-                    return Some(found);
-                }
-            }
-        }
-        stack.pop();
-        done.insert(at);
-        None
-    }
-    let mut done = BTreeSet::new();
-    stuck
-        .iter()
-        .find_map(|start| walk(start, stuck, edges, &mut Vec::new(), &mut done))
-        .expect("a node Kahn's order left behind lies on or behind a cycle")
 }
 
 /// The position of a phase across the closed lists, check phases first.

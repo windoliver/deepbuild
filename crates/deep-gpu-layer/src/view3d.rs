@@ -84,12 +84,32 @@ pub(crate) fn play(
     // The frames the call draws and how each is reached (#173), the ones logic runs at first.
     let reached = history::order(args.from, args.frames, &args.seeks, &args.history, args.fps);
     let order: Vec<u64> = reached.iter().map(|(n, _)| *n).collect();
-    let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
     let packed = view3d_args::packed(&args.doc);
     let mut lowered_doc = if packed {
         Some(view3d_args::lowered(&args.doc, &packs)?)
     } else {
+        if crate::paint::painted(&args.doc) {
+            view3d_args::paint_checked(&args.doc, &packs)?;
+        }
         None
+    };
+    let mut paint = match app.backend {
+        Backend::Noop => None,
+        _ => crate::paint::Paint::open(&args.doc, &args.paint, app.planted)?,
+    };
+    let mut logic = crate::fed::bake(&mut args.doc, &args.assets, (&order, args.fps), app.planted)?;
+    if let Some(p) = &paint {
+        p.release(&mut args.doc);
+    }
+    let reached: Vec<(u64, history::Reach)> = match &paint {
+        Some(p) => reached
+            .into_iter()
+            .flat_map(|(n, r)| {
+                let fresh = matches!(r, history::Reach::Open | history::Reach::Seek);
+                std::iter::repeat_n((n, r), if fresh { p.chunks_at(n, args.fps) } else { 1 })
+            })
+            .collect(),
+        None => reached,
     };
     let noop = app.backend == Backend::Noop;
     if noop && !args.clicks.is_empty() {
@@ -242,12 +262,7 @@ pub(crate) fn play(
         app.planted == Some(Planted::InsetPremultipliedAsStraight),
     );
     // Level of detail and the light cut, chosen from each frame's view (#425).
-    let mut selection = crate::lod::Selection::new(app.planted);
-    selection.collections = crate::collection_lod::Collections::of(
-        &args.doc,
-        &args.assets,
-        app.planted == Some(Planted::CollectionProxyIgnoresMemberEdit),
-    )?;
+    let mut selection = crate::lod::Selection::of(app.planted, &args.doc, &args.assets)?;
     // #1381: the compute passes drawing began before this frame, and every horizon table a frame
     // has drawn, held so a table baked anew is never one seen before.
     let mut passes_before = deep_gpu::counted::compute_passes();
@@ -451,6 +466,21 @@ pub(crate) fn play(
             // document's decoded-image cap (#423), and its videos' frames at t there (#503).
             let (texels, made) = crate::textures::prepare(app, &composed, &scene, &map_paths)?;
             scene.texels = videos.at(app, &composed, n, &scene, texels)?;
+            if let Some(p) = paint.as_mut() {
+                let wants = args.capture.wants(n);
+                let at = crate::paint::At {
+                    n,
+                    t,
+                    fresh: matches!(reach, history::Reach::Open | history::Reach::Seek),
+                    jump: matches!(reach, history::Reach::Scrub | history::Reach::Release),
+                    read: wants,
+                    keys: args.read.clone(),
+                    pictures: wants && ["final", "scene"].iter().any(|k| args.targets.contains(*k)),
+                    window: app.window.is_some(),
+                    timings: args.timings,
+                };
+                p.frame(app, &at, &args.look, &mut scene, &mut row, out)?;
+            }
             let pointer = (args.viewer.iter())
                 .filter(|v| v.frame <= n && v.pointer.is_some())
                 .max_by_key(|v| v.frame)
@@ -1687,10 +1717,7 @@ pub(crate) fn play(
                 });
             }
             if args.lod {
-                row.put(
-                    "lod",
-                    crate::lod::rows(&choices, &selection.collection_rows),
-                );
+                row.put("lod", selection.rows(&choices));
             }
             passes_before = deep_gpu::counted::compute_passes();
             view3d_reply::ground_reports(

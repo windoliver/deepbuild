@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitEnv } from '@deepbuild/gate';
 import type { ReportChange } from './comment.js';
@@ -71,6 +71,13 @@ export async function changeOf(raw: Raw, claim: string, held: Held): Promise<Rep
   });
   const commit = v?.commit_sha ?? c.commit_sha ?? '';
   const outcome = oneOf(VERDICTS, v?.outcome, 'INCONCLUSIVE');
+  const readouts = new Map<string, string>();
+  for (const r of runs) for (const sha of strings(parsed(r.evidence))) if (kinds.get(sha) === 'check.readout' && r.check_id) readouts.set(r.check_id, sha);
+  const read: string[] = [];
+  for (const [check, sha] of readouts) {
+    const file = await held(sha);
+    if (file) read.push(...readFileSync(file.path, 'utf8').split('\n').filter(Boolean).map((line) => `${check}: ${line}`));
+  }
   return {
     change: `claim:${id}`, repo: c.worktree ? await originOf(c.worktree) : '', commit, verdict: outcome,
     openItems: open.map((o) => o.text),
@@ -79,6 +86,7 @@ export async function changeOf(raw: Raw, claim: string, held: Held): Promise<Rep
     receipt: [
       `${outcome} on ${commit || 'no commit'}${v ? '' : ': no verdict in the record yet'}`,
       ...strings(parsed(v?.reasons)),
+      ...read,
       ...requirements.map((r) => `${String(r.req ?? '')}: ${String(r.outcome ?? '')} by ${text(r.check) ?? 'no check'} (${String(r.oracle ?? '')})${text(r.smallest) ? `, smallest ${String(r.smallest)}` : ''}${text(r.points_to) ? ` at ${String(r.points_to)}` : ''}`),
     ],
   };

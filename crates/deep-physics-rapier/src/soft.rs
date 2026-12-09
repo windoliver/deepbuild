@@ -85,6 +85,16 @@ fn planted(s: &Soft, twin: Twin) -> Soft {
     out
 }
 
+pub(crate) fn combine(r: Rule) -> CoefficientCombineRule {
+    match r {
+        Rule::Geometric => CoefficientCombineRule::GeometricMean,
+        Rule::Average => CoefficientCombineRule::Average,
+        Rule::Min => CoefficientCombineRule::Min,
+        Rule::Max => CoefficientCombineRule::Max,
+        Rule::Multiply => CoefficientCombineRule::Multiply,
+    }
+}
+
 #[cfg(not(feature = "test-swap-soft-solver"))]
 fn stiffness(k: Stiffness, times: f32) -> vbd::Stiffness {
     vbd::Stiffness {
