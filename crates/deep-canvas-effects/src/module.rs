@@ -1024,6 +1024,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     // #508: effect@1's film kinds, each number ranged, refused naming its field.
     r.rule("effect", effect_rule);
     r.kind(paint_entry(), &[], "")
+        .refs(&[deep_canvas::refs::Decl::new("params/onto", deep_canvas::refs::Holds::Item, deep_canvas::refs::kind::TARGET)])
         .described("A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.");
     r.rule("paint.layer", crate::paint::rule);
     r.bytes("paint.layer", crate::paint::bytes_of);
@@ -1081,6 +1082,11 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     }
     r.fixture("shadowed-box", shadowed_box(), None)
         .sidecar(json!({"codes": [], "covers": {"kinds": ["light.sun@1"], "fields": ["light.sun@1/params/shadow"]}}));
+    for (codes, field, params, shapes) in planted_paint_layers() {
+        r.fixture(&format!("paint-{}", codes[0].trim_start_matches("paint.").replace('_', "-")), painted_box(params, shapes), None)
+            .planted()
+            .sidecar(json!({"codes": codes, "covers": {"kinds": ["paint.layer@1"], "fields": [format!("paint.layer@1/params/{field}")]}}));
+    }
     // #1940: effects.audit is the effects module's, so the loop module depends only on scene3d
     let codes = [
         audit::UNREAD,
@@ -1442,6 +1448,33 @@ fn shadowed_box() -> Value {
                     "params": {"illuminance": deep_canvas::ops::PI, "shadow": true}, "at": {"rot": [-55, -40, 0]}}
         }
     })
+}
+
+fn planted_paint_layers() -> Vec<(Vec<&'static str>, &'static str, Value, Option<Value>)> {
+    let base = json!({"onto": ["block"], "density": 80, "size": 2048, "stamps": {"list": "spray.occurrences", "kind": "splat"}});
+    let with = |field: &str, value: Value| {
+        let mut p = base.clone();
+        p[field] = value;
+        p
+    };
+    let fades = json!({"fades": {"radius": [[0, 0.3], [1, 0.3], [2, 0.1]]}});
+    vec![
+        (vec!["paint.onto"], "onto", with("onto", json!(["sun"])), None),
+        (vec!["paint.density"], "density", with("density", json!(0)), None),
+        (vec!["paint.size"], "size", with("size", json!(1000)), None),
+        (vec!["paint.stamps"], "stamps", with("stamps", json!({"list": "spray", "kind": "splat"})), None),
+        (vec!["paint.shapes"], "shapes", with("shapes", json!(["unshipped"])), None),
+        (vec!["paint.shape_shrinks", "unknown_field"], "shapes", with("shapes", json!(["fades"])), Some(fades)),
+    ]
+}
+
+fn painted_box(params: Value, shapes: Option<Value>) -> Value {
+    let mut doc = shadowed_box();
+    if let Some(s) = shapes {
+        doc["shapes"] = s;
+    }
+    doc["items"]["paint"] = json!({"id": "paint", "kind": "paint.layer@1", "name": "Paint", "order": "a4", "params": params});
+    doc
 }
 
 #[cfg(test)]
