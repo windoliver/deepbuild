@@ -11,6 +11,7 @@
 //! and `web/logic.mjs` is the web player's runtime for the same rewritten bytes.
 
 pub mod bake;
+mod behave;
 pub mod bindings;
 pub mod budget;
 pub mod carry;

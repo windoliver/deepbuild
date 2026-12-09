@@ -33,11 +33,14 @@ pub(crate) fn aero(w: &World) -> BTreeMap<String, Vec<Triangle>> {
         });
         (id.clone(), on.collect())
     };
-    winds.flat_map(|f| &f.applies_to).map(faces).collect()
+    let rigid = winds
+        .flat_map(|f| &f.applies_to)
+        .filter(|id| w.bodies.contains_key(*id));
+    rigid.map(faces).collect()
 }
 
 /// Whether `p` is inside a force's `region`; everywhere is, with none.
-fn within(region: &Option<Region>, p: Vector) -> bool {
+pub(crate) fn within(region: &Option<Region>, p: Vector) -> bool {
     match region {
         None => true,
         Some(Region::Box { center, half }) => {
@@ -157,7 +160,9 @@ impl Rapier {
                 .map(|rb| rb.translation())
                 .collect();
             for id in &f.applies_to {
-                let h = self.handle_of(id).expect("a body the world declares");
+                let Some(h) = self.handle_of(id) else {
+                    continue;
+                };
                 let rb = &mut self.world.bodies[h];
                 let p = rb.translation();
                 let inside = within(&f.region, p);
@@ -213,6 +218,9 @@ impl Rapier {
                 rb.add_force(force * f.strength as f32, true);
             }
         }
+        let winds = self.forces.iter().map(|(_, f)| f);
+        let winds = winds.filter(|f| matches!(f.kind, ForceKind::Wind(_)));
+        self.soft.blow(winds, t, noise);
         let floats: Vec<(Force, Buoyancy)> = self
             .forces
             .iter()

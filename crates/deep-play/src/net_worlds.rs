@@ -5,10 +5,10 @@
 //! physics checkpoints; a rollback restores it with the steps it had run, drops the rows of the
 //! steps it replaced and the entries from the step's start on, which join again as they run.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 
-use deep_canvas_physics::backend::Checkpoint;
 use deep_physics_rapier::runner::{Live, Run};
+use deep_physics_rapier::Recorder;
 use serde_json::{json, Value};
 
 struct One {
@@ -17,7 +17,7 @@ struct One {
     /// Its step, in flicks.
     h: i64,
     /// The rollback ring: at each match step, the world and the steps it had run.
-    ring: VecDeque<(i64, Checkpoint, u64)>,
+    ring: Option<Recorder>,
     /// Each world step's occurrence rows.
     rows: BTreeMap<u64, Vec<Value>>,
     /// #280: the bodies whose poses net.feel reads, and their positions after each world step,
@@ -41,6 +41,9 @@ pub struct Worlds {
     named: Vec<(String, usize, usize)>,
     /// #280: entries came since the worlds last derived their inputs from the track.
     stale: bool,
+    full: bool,
+    skips_wake: bool,
+    pub saved: Vec<Value>,
 }
 
 impl Worlds {
@@ -64,7 +67,7 @@ impl Worlds {
                 id: id.clone(),
                 h: live.step_flicks(),
                 live,
-                ring: VecDeque::new(),
+                ring: None,
                 rows: BTreeMap::new(),
                 bodies: Vec::new(),
                 poses: BTreeMap::new(),
@@ -79,6 +82,9 @@ impl Worlds {
             ns: 0,
             named: Vec::new(),
             stale: false,
+            full: false,
+            skips_wake: false,
+            saved: Vec::new(),
         }))
     }
 
@@ -130,12 +136,26 @@ impl Worlds {
         let mut w = Worlds::of(&self.doc, track)?;
         if let Some(w) = w.as_mut() {
             w.size = self.size;
+            w.ring(self.full, self.skips_wake);
         }
         Ok(w)
     }
 
     pub fn hold(&mut self, size: usize) {
         self.size = size;
+    }
+
+    pub fn ring(&mut self, full: bool, skips_wake: bool) {
+        (self.full, self.skips_wake) = (full, skips_wake);
+    }
+
+    pub fn awake(&self) -> Value {
+        let by: serde_json::Map<String, Value> = self
+            .worlds
+            .iter()
+            .map(|w| (w.id.clone(), json!(w.live.awake())))
+            .collect();
+        Value::Object(by)
     }
 
     /// An entry joins the track; the worlds derive their inputs from it before they next step.
@@ -170,16 +190,20 @@ impl Worlds {
     pub fn keep(&mut self, step: i64) {
         let before = deep_logic::budget::cpu_ns();
         for w in &mut self.worlds {
-            let c = w.live.checkpoint();
-            self.written += c.state.len() as u64;
-            w.ring.retain(|(k, _, _)| *k < step);
-            w.ring.push_back((step, c, w.live.steps));
-            while w.ring.len() > self.size.max(1) {
-                w.ring.pop_front();
-            }
+            let (size, full, skips) = (self.size, self.full, self.skips_wake);
+            let ring = w
+                .ring
+                .get_or_insert_with(|| Recorder::new(size, full, skips));
+            let s = w.live.keep(ring, step);
+            self.written += s.bytes;
+            self.saved.push(json!({
+                "world": w.id, "step": s.step, "bytes": s.bytes, "save_ms": s.save_ms,
+                "active_bodies": s.active_bodies, "state_changes": s.state_changes,
+                "active_contacts": s.active_contacts, "dirty_constraints": s.dirty_constraints,
+            }));
             // #280: a pose no rollback can reach again goes with the checkpoint before it.
-            if let Some((_, _, oldest)) = w.ring.front() {
-                let from = (*oldest as i64 - 1) * w.h;
+            if let Some(oldest) = ring.oldest() {
+                let from = (oldest as i64 - 1) * w.h;
                 w.poses = w.poses.split_off(&from);
             }
         }
@@ -192,11 +216,12 @@ impl Worlds {
             .retain(|e| e["t"].as_i64().is_some_and(|x| x < t));
         self.stale = true;
         for w in &mut self.worlds {
-            let Some(at) = w.ring.iter().position(|(k, _, _)| *k == step) else {
-                return Err(json!({"code": "past_window", "world": w.id, "step": step}));
+            let past = || json!({"code": "past_window", "world": w.id, "step": step});
+            let Some(ring) = w.ring.as_mut() else {
+                return Err(past());
             };
-            let (_, c, steps) = w.ring.drain(at..).next().expect("the checkpoint");
-            w.live.restore(&c, steps)?;
+            w.live.back(ring, step).ok_or_else(past)??;
+            let steps = w.live.steps;
             w.rows.retain(|k, _| *k <= steps);
             w.poses.retain(|t, _| *t <= steps as i64 * w.h);
         }

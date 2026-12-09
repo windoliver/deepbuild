@@ -9,7 +9,7 @@ import { basename, join } from 'node:path';
 import { duration, type Delivery } from '@deepbuild/asks';
 import { canonicalize, sha256Hex, type JsonValue } from '@deepbuild/contracts';
 import { scrubText } from '@deepbuild/evidence';
-import { claimsFor, endsEmpty, freshCount, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, validityReads, type PaidKind, type SessionLog, type StallRule } from '@deepbuild/gate';
+import { endsEmpty, freshCount, judgeStop, leftOpen, priceDefinition, toldToRun, unitless, validityGate, validityReads, type PaidKind, type SessionLog, type StallRule } from '@deepbuild/gate';
 import { type WindowReport } from '@deepbuild/runner';
 import { type Grant } from '@deepbuild/supervisor';
 import { recordVerdict, verdictHash, verdictLine, type Result, type Verdict } from '@deepbuild/verdicts';
@@ -25,6 +25,7 @@ import { mergedWithMain, releaseSpec, switchesOff } from './release.js';
 import { approvedChecks } from './spec-checks.js';
 import { priceIn } from './price-table.js';
 import { plantedKeeps } from './plant.js';
+import { isAnswer, stopRule } from './stop-rule.js';
 import { checksIn, docChecksIn, kindChecksIn, outsideOf } from './spec-entries.js';
 import { approveChange, approvedSpec, SPEC, specDrift } from './approved-spec.js';
 import { repoOf } from './shared-runs.js';
@@ -1464,19 +1465,10 @@ export class StopJudging {
    * after startup, a resume or /clear, or an answer, a turn begun by a prompt you typed that opened no task, with no
    * edit, write or ask in it. The planted wrong program reads every stop with tool calls as a claim.
    */
-  stopRule(count: Counter): boolean {
-    if (this.options.settings.plant === 'claim-on-tool-calls') return count.worked;
-    const planted = this.options.settings.plant === 'claims-nothing-on-work' ? { plant: this.options.settings.plant } : {};
-    const turn = { work: count.worked && !count.fresh, answer: this.isAnswer(count) };
-    return claimsFor({ source: 'stop', session: '', commit: '', asks: [{ task_ref: 'turn', touched: true }], turn }, planted).length > 0;
-  }
+  stopRule(count: Counter): boolean { return stopRule(this.options.settings.plant, count); }
 
   /** An answer: a turn begun by a prompt you typed that opened no task, with no edit, write or ask in it. */
-  isAnswer(count: Counter): boolean {
-    // The planted wrong program reads every turn a prompt began as an answer, whatever it did and whoever sent it.
-    if (this.options.settings.plant === 'skips-prompt-turns') return count.prompt !== undefined;
-    return count.prompt?.person === true && !count.prompt.opened && !count.changed;
-  }
+  isAnswer(count: Counter): boolean { return isAnswer(this.options.settings.plant, count); }
 
   /**
    * A session's counter, its messages numbered on from its last recorded one, so a restarted hub never reuses a
