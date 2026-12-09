@@ -1,0 +1,195 @@
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative as relativePath } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const RELEASE = '48.2';
+export const COMMIT = '11299982335beb974c1c63c45265184e759c0f41';
+export const ZIP_URL = `https://unicode.org/Public/cldr/${RELEASE}/cldr-common-${RELEASE}.zip`;
+export const ZIP_SHA256 = 'd2844f9dbf6124d11a7b047f5381a467902d82a673be3d658f4c0791ffa0b83b';
+const REPO = fileURLToPath(new URL('..', import.meta.url));
+export const TABLE = join(REPO, 'crates', 'deep-canvas-marks', 'cldr-1129998233', 'number-marks.tsv');
+export const COLUMNS = ['locale', 'decimal', 'group', 'primary', 'secondary', 'minimum_grouping', 'percent_before', 'percent_after', 'digits'];
+
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
+const INHERITED = '↑↑↑';
+const USABLE = '(?: draft="contributed")?';
+
+const entities = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+const unescape = (text) => text.replace(/&(#x[0-9a-fA-F]+|#[0-9]+|[a-z]+);/g, (all, name) =>
+  name.startsWith('#x') ? String.fromCodePoint(parseInt(name.slice(2), 16))
+    : name.startsWith('#') ? String.fromCodePoint(parseInt(name.slice(1), 10))
+      : entities[name] ?? all);
+
+const own = (block, tag) => {
+  const found = block?.match(new RegExp(`<${tag}${USABLE}>([^<]*)</${tag}>`));
+  const value = found && unescape(found[1]);
+  return value === null || value === INHERITED ? undefined : value;
+};
+
+const latn = (numbers, tag) => numbers.match(new RegExp(`<${tag} numberSystem="latn">([\\s\\S]*?)</${tag}>`))?.[1];
+
+const standardPattern = (block, kind) => {
+  const found = block?.match(new RegExp(`<${kind}FormatLength>\\s*<${kind}Format>\\s*<pattern${USABLE}>([^<]*)</pattern>`));
+  return found && found[1] !== INHERITED ? unescape(found[1]) : undefined;
+};
+
+export function numberData(xml) {
+  const numbers = xml.match(/<numbers>([\s\S]*?)<\/numbers>/)?.[1] ?? '';
+  const symbols = latn(numbers, 'symbols');
+  return {
+    digits: own(numbers, 'defaultNumberingSystem'),
+    minimumGrouping: own(numbers, 'minimumGroupingDigits'),
+    decimal: own(symbols, 'decimal'),
+    group: own(symbols, 'group'),
+    percentSign: own(symbols, 'percentSign'),
+    decimalPattern: standardPattern(latn(numbers, 'decimalFormats'), 'decimal'),
+    percentPattern: standardPattern(latn(numbers, 'percentFormats'), 'percent'),
+  };
+}
+
+export function parents(supplemental) {
+  const block = supplemental.match(/<parentLocales>([\s\S]*?)<\/parentLocales>/)?.[1] ?? '';
+  const out = new Map();
+  for (const [, attributes] of block.matchAll(/<parentLocale\b([^>]*)\/>/g)) {
+    const parent = attributes.match(/\bparent="([^"]*)"/)[1];
+    for (const locale of attributes.match(/\blocales="([^"]*)"/)[1].split(/\s+/).filter(Boolean)) out.set(locale, parent);
+  }
+  return out;
+}
+
+export function parentOf(locale, explicit) {
+  if (locale === 'root') return undefined;
+  if (explicit.has(locale)) return explicit.get(locale);
+  const cut = locale.lastIndexOf('_');
+  return cut < 0 ? 'root' : locale.slice(0, cut);
+}
+
+export function groupSizes(pattern) {
+  const number = pattern.split(';')[0].match(/[#0-9,.@]+/)?.[0] ?? '';
+  const parts = number.split('.')[0].split(',');
+  if (parts.length < 2) return [0, 0];
+  const primary = parts.at(-1).length;
+  return [primary, parts.length > 2 ? parts.at(-2).length : primary];
+}
+
+export function percentAround(pattern, sign) {
+  const positive = pattern.split(';')[0].replaceAll("'", '');
+  const number = positive.match(/[#0-9,.@]+/);
+  const fill = (text) => text.replaceAll('%', sign);
+  return [fill(positive.slice(0, number.index)), fill(positive.slice(number.index + number[0].length))];
+}
+
+export function rows(files, supplemental) {
+  const explicit = parents(supplemental);
+  const data = new Map([...files].map(([locale, xml]) => [locale, numberData(xml)]));
+  const resolved = (locale, field) => {
+    for (let at = locale; at !== undefined; at = parentOf(at, explicit)) {
+      const value = data.get(at)?.[field];
+      if (value !== undefined) return value;
+    }
+    throw new Error(`${locale}: no ${field} in its chain to the root`);
+  };
+  return [...data.keys()].sort().map((locale) => {
+    const field = (name) => resolved(locale, name);
+    const [primary, secondary] = groupSizes(field('decimalPattern'));
+    const [before, after] = percentAround(field('percentPattern'), field('percentSign'));
+    return [locale, field('decimal'), field('group'), primary, secondary, field('minimumGrouping'), before, after, field('digits')];
+  });
+}
+
+export function table(files, supplemental, sourcesSha256) {
+  const header = [
+    `# CLDR ${RELEASE} (commit ${COMMIT}): the number marks for Latin digits, generated by scripts/cldr-number-marks.mjs; do not edit`,
+    `# source ${ZIP_URL} sha256 ${ZIP_SHA256}`,
+    `# sources common/main/*.xml and common/supplemental/supplementalData.xml sha256 ${sourcesSha256}`,
+    `# ${COLUMNS.join('\t')}`,
+  ];
+  return `${[...header, ...rows(files, supplemental).map((row) => row.join('\t'))].join('\n')}\n`;
+}
+
+export function differences(expected, actual) {
+  const byLocale = (text) => new Map(text.split('\n').filter((line) => line && !line.startsWith('#')).map((line) => [line.split('\t')[0], line]));
+  const want = byLocale(expected);
+  const have = byLocale(actual);
+  const out = [];
+  if (expected.split('\n').filter((l) => l.startsWith('#')).join('\n') !== actual.split('\n').filter((l) => l.startsWith('#')).join('\n')) out.push('the header');
+  for (const locale of new Set([...want.keys(), ...have.keys()])) {
+    if (want.get(locale) !== have.get(locale)) out.push(locale);
+  }
+  return out;
+}
+
+function sources(zip) {
+  if (!existsSync(zip)) throw new Unobtainable(`${zip}: no such file`);
+  const bytes = readFileSync(zip);
+  const sha = sha256(bytes);
+  if (sha !== ZIP_SHA256) throw new Unobtainable(`${zip}: sha256 ${sha}, not the pinned ${ZIP_SHA256}`);
+  const dir = mkdtempSync(join(tmpdir(), 'cldr-number-marks-'));
+  try {
+    const unzipped = spawnSync('unzip', ['-q', zip, 'common/main/*.xml', 'common/supplemental/supplementalData.xml', '-d', dir], { encoding: 'utf8' });
+    if (unzipped.status !== 0) throw new Unobtainable(`unzip ${zip}: ${unzipped.error?.message ?? unzipped.stderr}`);
+    const main = join(dir, 'common', 'main');
+    const names = readdirSync(main).filter((n) => n.endsWith('.xml')).sort();
+    const files = new Map(names.map((n) => [n.slice(0, -4), readFileSync(join(main, n), 'utf8')]));
+    const supplemental = readFileSync(join(dir, 'common', 'supplemental', 'supplementalData.xml'), 'utf8');
+    const listed = [...names.map((n) => [`common/main/${n}`, files.get(n.slice(0, -4))]), ['common/supplemental/supplementalData.xml', supplemental]];
+    const sourcesSha256 = sha256(listed.map(([path, text]) => `${sha256(text)}  ${path}\n`).join(''));
+    return { files, supplemental, sourcesSha256 };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function fetched() {
+  const zip = join(tmpdir(), `cldr-common-${RELEASE}.zip`);
+  if (existsSync(zip) && sha256(readFileSync(zip)) === ZIP_SHA256) return zip;
+  const got = spawnSync('curl', ['-sfL', '-o', zip, ZIP_URL], { encoding: 'utf8' });
+  if (got.status !== 0) throw new Unobtainable(`curl ${ZIP_URL} exited ${got.status}: ${got.stderr}`);
+  return zip;
+}
+
+class Unobtainable extends Error {}
+
+export const PLANTED_ROW = 'cldr_table_de_row_edited';
+
+export function handEdited(text) {
+  return text.replace(/^de\t,\t\.\t/m, 'de\t,\t’\t');
+}
+
+function main(args) {
+  const mode = args.find((a) => a === '--write' || a === '--check');
+  const value = (flag) => (args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined);
+  const planted = value('--planted');
+  if (!mode || (planted !== undefined && planted !== PLANTED_ROW)) {
+    console.error(`usage: node scripts/cldr-number-marks.mjs --write|--check [--zip <cldr-common-${RELEASE}.zip>] [--planted ${PLANTED_ROW}]`);
+    process.exit(2);
+  }
+  let built;
+  try {
+    const { files, supplemental, sourcesSha256 } = sources(value('--zip') ?? fetched());
+    built = table(files, supplemental, sourcesSha256);
+  } catch (e) {
+    if (!(e instanceof Unobtainable)) throw e;
+    console.error(`BLOCKED: CLDR ${RELEASE}'s files could not be had: ${e.message}`);
+    process.exit(2);
+  }
+  const relative = relativePath(REPO, TABLE);
+  if (mode === '--write') {
+    writeFileSync(TABLE, built);
+    console.log(JSON.stringify({ table: relative, written: true, sha256: sha256(built) }));
+    return;
+  }
+  const checkedIn = readFileSync(TABLE, 'utf8');
+  const compared = planted ? handEdited(checkedIn) : checkedIn;
+  const same = compared === built;
+  const differs = differences(built, compared);
+  if (!same && differs.length === 0) differs.push('the row order or blank lines');
+  if (!same) console.error(`FAIL ${relative} differs from CLDR ${RELEASE} rebuilt: ${differs.join(', ')}`);
+  console.log(JSON.stringify({ table: relative, same, sha256: sha256(built), differs }));
+  process.exit(same ? 0 : 1);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main(process.argv.slice(2));
