@@ -1,7 +1,6 @@
 #![allow(clippy::missing_safety_doc, clippy::too_many_arguments)]
 
 use core::cell::Cell;
-use portals::{pull, Ways};
 
 #[inline(always)]
 fn l8(a: u32) -> u32 {
@@ -1365,7 +1364,7 @@ fn grow(k: &Ask, x: i32, z: i32, y: f64) -> [i32; 4] {
     [x0, x1, z0, z1]
 }
 
-mod portals;
+include!("portals.rs");
 
 #[no_mangle]
 pub unsafe extern "C" fn funnel(graph_at: u32, q: u32, count: u32, out: u32, cap: u32) -> i32 {

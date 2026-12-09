@@ -1,8 +1,3 @@
-use crate::{
-    abs, cell_of, centre, cur_at, floor, has_link, joined_near, l32, link_between, link_kind,
-    load3, open_cell, rect, store3, vertex, vertex_count, Ask, Graph, WALK,
-};
-
 #[inline(always)]
 fn holds(r: [i32; 4], x: i32, z: i32) -> bool {
     x >= r[0] && x < r[1] && z >= r[2] && z < r[3]
@@ -370,11 +365,11 @@ fn same(a: [f64; 3], b: [f64; 3]) -> bool {
     a[0] == b[0] && a[2] == b[2]
 }
 
-pub(crate) struct Ways {
-    pub(crate) at: u32,
-    pub(crate) count: u32,
-    pub(crate) cap: u32,
-    pub(crate) over: bool,
+struct Ways {
+    at: u32,
+    count: u32,
+    cap: u32,
+    over: bool,
 }
 
 impl Ways {
@@ -394,7 +389,7 @@ impl Ways {
 
 #[cfg(not(nav_funnel_skips_corner))]
 #[inline(always)]
-pub(crate) fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
+fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
     let mut gen = Portals::new(k);
     let mut apex = from;
     let (mut left, mut right) = (apex, apex);
@@ -432,7 +427,7 @@ pub(crate) fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
 }
 #[cfg(nav_funnel_skips_corner)]
 #[inline(always)]
-pub(crate) fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
+fn pull(k: &Ask, from: [f64; 3], w: &mut Ways) {
     w.push(from);
     w.push(k.to);
 }
