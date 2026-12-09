@@ -15,7 +15,8 @@ use std::collections::BTreeMap;
 
 use serde_json::{json, Map, Value};
 
-use crate::registry::{AppliesIn, Per, Sealed, SealedOp};
+use crate::registry::operators::AppliesIn;
+use crate::registry::{Per, Sealed, SealedOp};
 use crate::schedule::is_check_phase;
 
 /// The coefficients the reference Mac measured (`node benchmarks/canvas.mjs costs --write`).
