@@ -8,7 +8,6 @@
 //! view draws through frame history's window (#173, `history`).
 
 mod history;
-mod overlays;
 mod pixels;
 mod views;
 
@@ -718,7 +717,7 @@ pub(crate) fn play(
                 None
             };
             if let Some(win) = app.window.as_ref().filter(|_| args.window.is_some()) {
-                let pictures = overlays::overlay_pictures(&pictures, &composed, &scene)?;
+                let pictures = crate::insets::overlay_pictures(&pictures, &composed, &scene)?;
                 let mut p = win.paint.borrow_mut();
                 p.overlays.insert(n, pictures);
                 p.current = n;
