@@ -14,6 +14,8 @@ const otherId = 'tests/old.test.ts › still judged';
 const redraft = 'tests/old-redraft/old.test.ts';
 const retired = { id: retiredId, note: '', reason: 'retired by #9001: tests/old-redraft/old.test.ts is its test', approval: '#9001', redraft };
 const skipped = { id: skippedId, note: '', reason: 'gated on the opt-in variable DEEP_FIXTURE', approval: '#9002' };
+const ownerRetiredId = 'tests/old.test.ts › retired by the owner with no redraft';
+const ownerRetired = { id: ownerRetiredId, note: '', reason: 'retired by #9003 on the owner\'s decision: no test replaces it', approval: '#9003', retired: true };
 
 function tree(t, files) {
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'deep-retired-')));
@@ -45,6 +47,16 @@ test('a run of a test whose skips entry names no redraft, or of a test no entry 
   assert.equal(run.explained, false);
 });
 
+test('a test its skips entry marks retired with no redraft reads LISTED whether it fails or passes, and its failure explains the run', (t) => {
+  const cwd = tree(t, { 'scripts/known-failures.json': knownFailures([ownerRetired, skipped]) });
+  const failed = readRun({ failures: [{ id: ownerRetiredId, state: 'FAIL', message: 'expected 1 to be 0' }], passed: [otherId] }, 1, cwd, []);
+  assert.equal(stateOf(failed, ownerRetiredId), 'LISTED');
+  assert.equal(failed.explained, true);
+  const passed = readRun({ failures: [], passed: [ownerRetiredId, otherId] }, 0, cwd, []);
+  assert.equal(stateOf(passed, ownerRetiredId), 'LISTED');
+  assert.equal(stateOf(passed, otherId), 'PASS');
+});
+
 function check(t, files) {
   const cwd = tree(t, files);
   mkdirSync(join(cwd, 'scripts'), { recursive: true });
@@ -58,5 +70,14 @@ test('the known-failures check fails a retired entry whose redraft file the tree
   assert.equal(missing.status, 1, missing.stdout + missing.stderr);
   assert.match(missing.stdout, new RegExp(`^FAIL known-failures\\.json: skips ${retiredId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: its redraft ${redraft} is not in the tree`, 'm'));
   const held = check(t, { 'scripts/known-failures.json': knownFailures([retired]), 'tests/old.test.ts': source, [redraft]: source });
+  assert.equal(held.status, 0, held.stdout + held.stderr);
+});
+
+test('the known-failures check fails a skips entry whose retired is anything but true, naming it', (t) => {
+  const source = "import { test } from 'vitest';\ntest('retired by the owner with no redraft', () => {});\n";
+  const loose = check(t, { 'scripts/known-failures.json': knownFailures([{ ...ownerRetired, retired: 'yes' }]), 'tests/old.test.ts': source });
+  assert.equal(loose.status, 1, loose.stdout + loose.stderr);
+  assert.match(loose.stdout, new RegExp(`^FAIL known-failures\\.json: skips ${ownerRetiredId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: its retired is "yes", not true`, 'm'));
+  const held = check(t, { 'scripts/known-failures.json': knownFailures([ownerRetired]), 'tests/old.test.ts': source });
   assert.equal(held.status, 0, held.stdout + held.stderr);
 });
