@@ -1,0 +1,26 @@
+[
+  {
+    "name": "after-dark.png",
+    "bytes": 213466,
+    "sha256": "63f68bf58cc861bf02e7f94b968f8715dcf82427499c7581985d34bcbc86a8ef",
+    "commit": "986f84478a643dd08aeb4842a6f34d63a9c60628"
+  },
+  {
+    "name": "after-light.png",
+    "bytes": 214935,
+    "sha256": "ab72a22febd82034e2a088ed4f57647da490ee87cc4ad1e7cac5d9a0df5cf458",
+    "commit": "986f84478a643dd08aeb4842a6f34d63a9c60628"
+  },
+  {
+    "name": "before-dark.png",
+    "bytes": 203859,
+    "sha256": "b8cf820afdb00e182ab294e922c1bf36bb8f4aef7bb37de7f20aa0b2a94fa211",
+    "commit": "986f84478a643dd08aeb4842a6f34d63a9c60628"
+  },
+  {
+    "name": "before-light.png",
+    "bytes": 205875,
+    "sha256": "62e2273b4441c11aebdea4388dc7ce2a7bd058621039ddc747ede63c168f5104",
+    "commit": "986f84478a643dd08aeb4842a6f34d63a9c60628"
+  }
+]
