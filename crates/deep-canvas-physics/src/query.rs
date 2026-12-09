@@ -51,6 +51,27 @@ pub struct Reading {
     pub value: Option<f64>,
     pub step: u64,
     pub ids: Vec<String>,
+    pub uses: Vec<Value>,
+}
+
+pub fn of_hits(kind: &str, hits: &[crate::backend::Hit], step: u64) -> Reading {
+    let mut ids: Vec<String> = Vec::new();
+    for hit in hits {
+        if !ids.contains(&hit.shape.body) {
+            ids.push(hit.shape.body.clone());
+        }
+    }
+    let value = match kind {
+        "overlap" => Some(ids.len() as f64),
+        _ => hits.first().map(|x| x.distance),
+    };
+    let uses = hits.iter().map(|h| json!({"body": h.shape.body, "index": h.shape.index}));
+    Reading {
+        value,
+        step,
+        ids,
+        uses: uses.collect(),
+    }
 }
 
 /// An occurrences probe's measure over the rows it kept (`count` when absent): their count; the
@@ -61,13 +82,13 @@ pub fn measure(rows: &[&Value], m: Option<&Value>, step_flicks: i64) -> Option<R
     let at = |r: Option<&&Value>| Reading {
         value: r.map(|r| (step(Some(r)) as i64 * step_flicks) as f64),
         step: step(r),
-        ids: Vec::new(),
+        ..Reading::default()
     };
     Some(match m.map_or(Some("count"), Value::as_str) {
         Some("count") => Reading {
             value: Some(rows.len() as f64),
             step: step(rows.last()),
-            ids: Vec::new(),
+            ..Reading::default()
         },
         Some("first") => at(rows.first()),
         Some("last") => at(rows.last()),
@@ -96,6 +117,7 @@ pub fn measure(rows: &[&Value], m: Option<&Value>, step_flicks: i64) -> Option<R
                 value: None,
                 step: ids.last().map_or(0, |(s, _)| *s),
                 ids: ids.into_iter().map(|(_, id)| id).collect(),
+                uses: Vec::new(),
             }
         }
     })

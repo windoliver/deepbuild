@@ -11,11 +11,14 @@ const HEADER_ROWS: usize = 2;
 
 impl Card {
     pub(super) fn page_card(&mut self, chrome: &Chrome, cx: &mut Context<Self>) -> AnyElement {
-        let (above, last) = self
+        let (above, mut last) = self
             .controller
             .as_ref()
             .map(Controller::page_parts)
             .unwrap_or_default();
+        if crate::plain::planted("quiet-card-controls-alike") {
+            last.push(question::Row::Send);
+        }
         let mut above: Vec<AnyElement> = above
             .iter()
             .enumerate()

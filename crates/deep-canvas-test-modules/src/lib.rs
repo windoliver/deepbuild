@@ -734,6 +734,7 @@ fn title_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "title_too_long",
         severity: "error",
         path: format!("items/{id}/params/text"),
@@ -787,6 +788,7 @@ fn named_check(doc: &Value, _input: &Value) -> Vec<(String, Raised)> {
             out.push((
                 id.clone(),
                 Raised {
+                    actual: None,
                     code: "test.checks.todo",
                     severity: "error",
                     path: format!("items/{id}/name"),
@@ -798,6 +800,7 @@ fn named_check(doc: &Value, _input: &Value) -> Vec<(String, Raised)> {
             out.push((
                 id.clone(),
                 Raised {
+                    actual: None,
                     code: "test.checks.shout",
                     severity: "warning",
                     path: format!("items/{id}/name"),

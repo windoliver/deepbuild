@@ -185,6 +185,7 @@ pub fn issues(lowered: &Value, input: &Value) -> Vec<(String, Raised)> {
             None => b["reason"].as_str().unwrap_or("readings").to_string(),
         };
         let raised = Raised {
+            actual: None,
             code: UNREAD,
             severity: "error",
             path: format!("items/{id}"),
@@ -365,6 +366,7 @@ fn raise(
         .unwrap_or_default()
         .to_string();
     let r = Raised {
+        actual: None,
         code,
         severity: "error",
         path,
