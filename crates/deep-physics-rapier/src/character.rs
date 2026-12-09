@@ -9,11 +9,13 @@
 //! #2243: one moved later in that order meets the character bodies moved before it where they
 //! now are. Two stop at each other, each keeping its own offset, and neither moves the other.
 
-use deep_canvas_physics::backend::{Canonical, CharacterState, ShapeRef, CHARACTER_FIELDS};
-use deep_canvas_physics::doc::{BodyKind, Character, World};
+use deep_canvas_physics::backend::{
+    Canonical, CharacterState, ShapeRef, Targets, CHARACTER_FIELDS, PLATFORM_FIELDS,
+};
+use deep_canvas_physics::doc::{BodyKind, Character, OnLeave, World};
 use deep_canvas_physics::occurrence::{code, Payload, Raw};
 use rapier3d::control::{CharacterLength, KinematicCharacterController};
-use rapier3d::math::Pose;
+use rapier3d::math::{Pose, Rotation};
 use rapier3d::parry::query::ShapeCastOptions;
 use rapier3d::parry::query::{
     self as parry_query, DefaultQueryDispatcher, PersistentQueryDispatcher,
@@ -67,6 +69,7 @@ pub(crate) struct Walker {
     /// This step's jump or launch, and whether a place moved it.
     set: Option<f32>,
     placed: bool,
+    late: Option<(Pose, Vector)>,
 }
 
 fn vec_of(v: &Value, key: &str) -> Option<[f64; 3]> {
@@ -130,6 +133,7 @@ impl Rapier {
                 crouch: false,
                 set: None,
                 placed: false,
+                late: None,
             };
             walkers.push((b.priority, id.clone(), walker));
         }
@@ -155,6 +159,9 @@ impl Rapier {
             let (shape, at) = self.capsule(i);
             let (grounded, _, _) = self.probe(i, shape.as_ref(), &at);
             self.walkers[i].state.grounded = grounded;
+            self.walkers[i].state.stands_on = grounded
+                .then(|| self.ground(i, shape.as_ref(), &at))
+                .flatten();
         }
     }
 
@@ -466,6 +473,67 @@ impl Rapier {
         (grounded, steep, under)
     }
 
+    fn ground(&self, i: usize, shape: &dyn Shape, at: &Pose) -> Option<String> {
+        let c = &self.walkers[i].conf;
+        let walkable = c.walkable() as f32;
+        self.under(i, shape, at, c.ground_distance() as f32)
+            .into_iter()
+            .filter(|(_, _, _, n)| n.dot(self.up) >= walkable - 1.0e-6)
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .and_then(|(h, ..)| self.uses.get(&h).map(|u| u.body.clone()))
+            .filter(|id| {
+                self.handle_of(id)
+                    .is_some_and(|b| self.world.bodies[b].is_kinematic())
+            })
+    }
+
+    fn carrier(
+        &self,
+        i: usize,
+        t: &Targets,
+        turns: &BTreeMap<String, Rotation>,
+    ) -> Option<(Pose, Vector)> {
+        let wk = &self.walkers[i];
+        if !wk.conf.carry || !wk.state.grounded || self.twin == Twin::NoCarry {
+            return None;
+        }
+        let id = wk.state.stands_on.as_deref()?;
+        let pos = t.poses.get(id)?;
+        let rb = &self.world.bodies[self.handle_of(id)?];
+        if !rb.is_kinematic() {
+            return None;
+        }
+        let rot = turns.get(id).copied().unwrap_or(*rb.rotation());
+        let now = *rb.position();
+        Some((
+            Pose::from_parts(v3(*pos), rot) * now.inverse(),
+            now.translation,
+        ))
+    }
+
+    fn leave(&mut self, i: usize, v: Vector) -> f32 {
+        let up = self.up;
+        let wk = &mut self.walkers[i];
+        match wk.conf.on_leave {
+            OnLeave::AddVelocity => {
+                wk.state.carried = f3(v);
+                0.0
+            }
+            OnLeave::AddUpward => v.dot(up).max(0.0),
+            OnLeave::Keep => 0.0,
+        }
+    }
+
+    fn about_up(&self, q: Rotation) -> Rotation {
+        let along = self.up * Vector::new(q.x, q.y, q.z).dot(self.up);
+        let twist = Rotation::from_xyzw(along.x, along.y, along.z, q.w);
+        if twist.length_squared() > 0.0 {
+            twist.normalize()
+        } else {
+            Rotation::IDENTITY
+        }
+    }
+
     /// How far walker `i`'s `shape` at `at` drops, straight down, to stand `offset` and
     /// [`CLEAR`] off the nearest walkable surface under it within `reach`; none when there is none.
     fn settle(&self, i: usize, shape: &dyn Shape, at: &Pose, reach: f32) -> Option<f32> {
@@ -563,13 +631,17 @@ impl Rapier {
 
     /// Moves every character body one step (#182), writing the contacts each starts and stops.
     /// #2243: one moved later in the order meets the ones moved before it where they now are.
-    pub(crate) fn walk(&mut self) {
+    pub(crate) fn walk(&mut self, t: &Targets, turns: &BTreeMap<String, Rotation>) {
         let dt = self.world.integration_parameters.dt;
         if self.walkers.len() > 1 {
             self.stage();
         }
         for i in 0..self.walkers.len() {
-            let rows = self.walk_one(i, dt);
+            let mut carrier = self.carrier(i, t, turns);
+            if self.twin == Twin::CarryLate {
+                carrier = std::mem::replace(&mut self.walkers[i].late, carrier);
+            }
+            let rows = self.walk_one(i, dt, carrier);
             self.walked.extend(rows);
             // The planted wrapper leaves a moved character body's pose stale.
             if self.stage.is_some() && self.twin != Twin::StalePoses {
@@ -579,7 +651,7 @@ impl Rapier {
         self.stage = None;
     }
 
-    fn walk_one(&mut self, i: usize, dt: f32) -> Vec<Raw> {
+    fn walk_one(&mut self, i: usize, dt: f32, mut carrier: Option<(Pose, Vector)>) -> Vec<Raw> {
         let h = self.walkers[i].body;
         if !self.world.bodies[h].is_enabled() {
             return Vec::new();
@@ -587,10 +659,22 @@ impl Rapier {
         if std::mem::take(&mut self.walkers[i].placed) {
             let (shape, at) = self.capsule(i);
             let (grounded, _, _) = self.probe(i, shape.as_ref(), &at);
+            let on = self.ground(i, shape.as_ref(), &at);
             let wk = &mut self.walkers[i];
             wk.state.grounded = grounded && wk.state.vertical <= 0.0;
+            wk.state.stands_on = on.filter(|_| wk.state.grounded);
+            wk.state.carried = [0.0; 3];
             wk.state.sliding = false;
             return Vec::new();
+        }
+        let x = self.world.bodies[h].translation();
+        let platform = carrier.map(|(d, _)| (d.transform_point(x) - x) / dt);
+        if let Some(v) = platform.filter(|_| self.walkers[i].set.is_some_and(|s| s > 0.0)) {
+            let rise = self.leave(i, v);
+            if let Some(s) = &mut self.walkers[i].set {
+                *s += rise;
+            }
+            carrier = None;
         }
         let wk = &self.walkers[i];
         let mut vertical = match wk.set {
@@ -603,7 +687,9 @@ impl Rapier {
         }
         let wk = &self.walkers[i];
         let (shape, at) = self.capsule(i);
-        let mut want = v3(wk.state.wants.map(f64::from)) + self.up * vertical;
+        let mut want = v3(wk.state.wants.map(f64::from))
+            + self.up * vertical
+            + v3(wk.state.carried.map(f64::from));
         let pressed = self.pressed(i, &at, shape.as_ref(), want);
         // #2243: a walk into a character body it touches ends there, with no slide round it, so
         // two that meet come to rest: only its part along up is left, its fall or its jump.
@@ -663,11 +749,31 @@ impl Rapier {
         if vertical > 0.0 && ceiling && self.twin != Twin::KeepsUpward {
             vertical = 0.0;
         }
-        let to = self.world.bodies[h].translation() + moved;
-        self.world.bodies[h].set_next_kinematic_translation(to);
+        let to = x + moved;
+        match carrier {
+            Some((d, c)) => {
+                let yaw = self.about_up(d.rotation);
+                let to = if self.twin == Twin::CarryTangential {
+                    let (axis, angle) = d.rotation.to_axis_angle();
+                    to + (d.transform_point(c) - c) + (axis * angle).cross(to - c)
+                } else {
+                    d.transform_point(to)
+                };
+                let rb = &mut self.world.bodies[h];
+                let turned = yaw * *rb.rotation();
+                rb.set_next_kinematic_position(Pose::from_parts(to, turned.normalize()));
+            }
+            None => self.world.bodies[h].set_next_kinematic_translation(to),
+        }
         let end = Pose::from_translation(moved) * at;
         let (found, steep, under) = self.probe(i, shape.as_ref(), &end);
         let grounded = vertical <= 0.0 && found;
+        let on = grounded
+            .then(|| self.ground(i, shape.as_ref(), &end))
+            .flatten();
+        if let (false, Some(v)) = (grounded, platform.filter(|_| carrier.is_some())) {
+            vertical += self.leave(i, v);
+        }
         let sliding = !grounded && steep && moved.dot(self.up) < 0.0;
         let wk = &self.walkers[i];
         if wk.state.crouched
@@ -720,6 +826,10 @@ impl Rapier {
         wk.state.touching = now.into_keys().collect();
         wk.state.vertical = if grounded { 0.0 } else { vertical };
         wk.state.grounded = grounded;
+        wk.state.stands_on = on;
+        if grounded || (self.twin == Twin::LeaveOnce && carrier.is_none()) {
+            wk.state.carried = [0.0; 3];
+        }
         wk.state.sliding = sliding;
         wk.set = None;
         rows
@@ -735,7 +845,7 @@ impl Rapier {
         };
         self.walkers
             .iter()
-            .map(|w| {
+            .flat_map(|w| {
                 let s = &w.state;
                 let flag = |b: bool| if b { 1.0 } else { 0.0 };
                 let mut values = vec![
@@ -752,11 +862,23 @@ impl Rapier {
                     values.push(place(&t.body) as f32);
                     values.push(t.index as f32);
                 }
-                Canonical {
+                let own = Canonical {
                     id: s.id.clone(),
                     values,
                     names: &CHARACTER_FIELDS,
-                }
+                };
+                let carried = s.stands_on.is_some() || s.carried != [0.0; 3];
+                let platform = carried.then(|| Canonical {
+                    id: format!("{}#platform", s.id),
+                    values: vec![
+                        s.stands_on.as_deref().map_or(-1.0, |b| place(b) as f32),
+                        s.carried[0],
+                        s.carried[1],
+                        s.carried[2],
+                    ],
+                    names: &PLATFORM_FIELDS,
+                });
+                std::iter::once(own).chain(platform)
             })
             .collect()
     }
@@ -778,11 +900,22 @@ impl Rapier {
                 } else {
                     s.vertical
                 };
+                let stands_on = match self.twin {
+                    Twin::CheckpointWithoutStandsOn => None,
+                    _ => s.stands_on.as_deref(),
+                };
                 let touching: Vec<Value> =
                     s.touching.iter().map(|t| json!([t.body, t.index])).collect();
-                json!({"id": s.id, "wants": s.wants.map(f32::to_bits), "vertical": vertical.to_bits(),
-                       "grounded": s.grounded, "sliding": s.sliding, "crouched": s.crouched,
-                       "crouch": w.crouch, "touching": touching})
+                let mut v = json!({"id": s.id, "wants": s.wants.map(f32::to_bits), "vertical": vertical.to_bits(),
+                                   "grounded": s.grounded, "sliding": s.sliding, "crouched": s.crouched,
+                                   "crouch": w.crouch, "touching": touching});
+                if let Some(on) = stands_on {
+                    v["stands_on"] = json!(on);
+                }
+                if s.carried != [0.0; 3] {
+                    v["carried"] = json!(s.carried.map(f32::to_bits));
+                }
+                v
             })
             .collect();
         let body = serde_json::to_vec(&all).expect("character state serializes");
@@ -819,6 +952,17 @@ impl Rapier {
                 s.wants[k] = bits(x);
             }
             s.vertical = bits(&v["vertical"]);
+            s.stands_on = v["stands_on"].as_str().map(String::from);
+            s.carried = [0.0; 3];
+            for (k, x) in v["carried"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .enumerate()
+                .take(3)
+            {
+                s.carried[k] = bits(x);
+            }
             s.grounded = v["grounded"] == true;
             s.sliding = v["sliding"] == true;
             s.crouched = v["crouched"] == true;

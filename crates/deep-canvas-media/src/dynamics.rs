@@ -246,6 +246,40 @@ impl Limiter {
         }
     }
 
+    pub(crate) fn never_cuts(&self, loudest: f64) -> bool {
+        loudest * 1.01 <= self.ceiling
+    }
+
+    pub(crate) fn spread(&self) -> f64 {
+        self.phases
+            .iter()
+            .map(|taps| taps.iter().map(|t| t.abs()).sum::<f64>())
+            .fold(1.0, f64::max)
+    }
+
+    pub(crate) fn bound_of(&self, x: impl Iterator<Item = f64>) -> f64 {
+        let mut window = [0.0f64; TAPS];
+        let mut most = 0.0f64;
+        for v in x.chain(std::iter::repeat_n(0.0, TAPS)) {
+            window.rotate_left(1);
+            window[TAPS - 1] = v;
+            most = most.max(v.abs());
+            for taps in &self.phases {
+                let (mut up, mut down) = (0.0f64, 0.0f64);
+                for (h, w) in taps.iter().zip(&window) {
+                    let y = h * w;
+                    if y > 0.0 {
+                        up += y;
+                    } else {
+                        down -= y;
+                    }
+                }
+                most = most.max(up).max(down);
+            }
+        }
+        most
+    }
+
     /// The peak around sample k = n − 7: the sample and the points between k − 1 and k, read
     /// from the history x[k − 8 ..= k + 7].
     fn peak(&self) -> f64 {

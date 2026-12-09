@@ -1888,7 +1888,7 @@
        "run",
        "fetch"
       ],
-      "description": "list the job kinds, each with its qualified tools, their builds and each one's cost: {usd} a run, 0 when free; run a kind on one pinned tool, returning its outputs by hash with a receipt; fetch to bring one row's asset in, with its license, by its library and id."
+      "description": "list the job kinds, each with its params schema as installed, its qualified tools, their builds and each one's cost: {usd} a run, 0 when free; run a kind on one pinned tool, returning its outputs by hash with a receipt; fetch to bring one row's asset in, with its license, by its library and id."
      },
      "kind": {
       "type": [
@@ -1937,12 +1937,243 @@
           "null"
          ],
          "description": "The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it."
+        },
+        "job": {
+         "type": [
+          "object",
+          "null"
+         ],
+         "properties": {
+          "kind": {
+           "type": "string",
+           "description": "The job kind whose output it is."
+          },
+          "tool": {
+           "type": "string",
+           "description": "Its tool, pinned by name@version."
+          },
+          "params": {
+           "type": [
+            "string",
+            "null"
+           ],
+           "description": "Its params as JSON text; null for its defaults."
+          },
+          "inputs": {
+           "type": [
+            "array",
+            "null"
+           ],
+           "items": {
+            "type": "object",
+            "properties": {
+             "name": {
+              "type": "string",
+              "description": "The input, as the kind names it."
+             },
+             "sha256": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "pattern": "^[0-9a-f]{64}$",
+              "description": "The file whose bytes it is, by its SHA-256 in the evidence store; a tool that runs off the machine takes files only this way."
+             },
+             "path": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it."
+             },
+             "job": {
+              "type": [
+               "object",
+               "null"
+              ],
+              "properties": {
+               "kind": {
+                "type": "string",
+                "description": "The job kind whose output it is."
+               },
+               "tool": {
+                "type": "string",
+                "description": "Its tool, pinned by name@version."
+               },
+               "params": {
+                "type": [
+                 "string",
+                 "null"
+                ],
+                "description": "Its params as JSON text; null for its defaults."
+               },
+               "inputs": {
+                "type": [
+                 "array",
+                 "null"
+                ],
+                "items": {
+                 "type": "object",
+                 "properties": {
+                  "name": {
+                   "type": "string",
+                   "description": "The input, as the kind names it."
+                  },
+                  "sha256": {
+                   "type": [
+                    "string",
+                    "null"
+                   ],
+                   "pattern": "^[0-9a-f]{64}$",
+                   "description": "The file whose bytes it is, by its SHA-256 in the evidence store; a tool that runs off the machine takes files only this way."
+                  },
+                  "path": {
+                   "type": [
+                    "string",
+                    "null"
+                   ],
+                   "description": "The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it."
+                  },
+                  "job": {
+                   "type": [
+                    "object",
+                    "null"
+                   ],
+                   "properties": {
+                    "kind": {
+                     "type": "string",
+                     "description": "The job kind whose output it is."
+                    },
+                    "tool": {
+                     "type": "string",
+                     "description": "Its tool, pinned by name@version."
+                    },
+                    "params": {
+                     "type": [
+                      "string",
+                      "null"
+                     ],
+                     "description": "Its params as JSON text; null for its defaults."
+                    },
+                    "inputs": {
+                     "type": [
+                      "array",
+                      "null"
+                     ],
+                     "items": {
+                      "type": "object",
+                      "properties": {
+                       "name": {
+                        "type": "string",
+                        "description": "The input, as the kind names it."
+                       },
+                       "sha256": {
+                        "type": [
+                         "string",
+                         "null"
+                        ],
+                        "pattern": "^[0-9a-f]{64}$",
+                        "description": "The file whose bytes it is, by its SHA-256 in the evidence store; a tool that runs off the machine takes files only this way."
+                       },
+                       "path": {
+                        "type": [
+                         "string",
+                         "null"
+                        ],
+                        "description": "The file whose bytes it is, by absolute path, for a tool that runs on this machine; null when sha256 names it."
+                       }
+                      },
+                      "required": [
+                       "name",
+                       "sha256",
+                       "path"
+                      ],
+                      "additionalProperties": false
+                     },
+                     "description": "Its inputs, in this same form."
+                    }
+                   },
+                   "required": [
+                    "kind",
+                    "tool",
+                    "params",
+                    "inputs"
+                   ],
+                   "additionalProperties": false,
+                   "description": "Another job whose output it is, run first or taken from the cache; when that job doesn't pass, this one is BLOCKED on it and starts nothing. Null when sha256 or path names it."
+                  },
+                  "output": {
+                   "type": [
+                    "string",
+                    "null"
+                   ],
+                   "description": "The output of job it is, as that job's kind names it; null without job."
+                  }
+                 },
+                 "required": [
+                  "name",
+                  "sha256",
+                  "path",
+                  "job",
+                  "output"
+                 ],
+                 "additionalProperties": false
+                },
+                "description": "Its inputs, in this same form."
+               }
+              },
+              "required": [
+               "kind",
+               "tool",
+               "params",
+               "inputs"
+              ],
+              "additionalProperties": false,
+              "description": "Another job whose output it is, run first or taken from the cache; when that job doesn't pass, this one is BLOCKED on it and starts nothing. Null when sha256 or path names it."
+             },
+             "output": {
+              "type": [
+               "string",
+               "null"
+              ],
+              "description": "The output of job it is, as that job's kind names it; null without job."
+             }
+            },
+            "required": [
+             "name",
+             "sha256",
+             "path",
+             "job",
+             "output"
+            ],
+            "additionalProperties": false
+           },
+           "description": "Its inputs, in this same form."
+          }
+         },
+         "required": [
+          "kind",
+          "tool",
+          "params",
+          "inputs"
+         ],
+         "additionalProperties": false,
+         "description": "Another job whose output it is, run first or taken from the cache; when that job doesn't pass, this one is BLOCKED on it and starts nothing. Null when sha256 or path names it."
+        },
+        "output": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "The output of job it is, as that job's kind names it; null without job."
         }
        },
        "required": [
         "name",
         "sha256",
-        "path"
+        "path",
+        "job",
+        "output"
        ],
        "additionalProperties": false
       },

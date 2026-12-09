@@ -155,6 +155,8 @@ pub const CHARACTER_FIELDS: [&str; 8] = [
     "wants.x", "wants.y", "wants.z", "vertical", "grounded", "sliding", "crouched", "touching",
 ];
 
+pub const PLATFORM_FIELDS: [&str; 4] = ["stands_on", "carried.x", "carried.y", "carried.z"];
+
 /// #182: one character body's own state as a step left it (Body `body@1`: character: State).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct CharacterState {
@@ -168,6 +170,8 @@ pub struct CharacterState {
     pub crouched: bool,
     /// The shape uses its controller touched in its last step, sorted.
     pub touching: Vec<ShapeRef>,
+    pub stands_on: Option<String>,
+    pub carried: [f32; 3],
 }
 
 /// One body's, one particle's (`<soft>#<address>`), one vehicle body's own or one wheel's

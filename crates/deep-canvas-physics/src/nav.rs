@@ -16,8 +16,10 @@ pub use level::level_source;
 pub use paths::{walk, Crossing, Index, Off};
 pub use shapes::level_named;
 
-pub const KINDS: [&str; 5] = ["walk", "jump", "drop", "wall", "gap"];
+pub const KINDS: [&str; 6] = ["walk", "jump", "drop", "wall", "gap", "ride"];
 const WALL: usize = 3;
+const GAP: usize = 4;
+const RIDE: usize = 5;
 const FOLLOWED: [&str; 3] = ["walk", "jump", "drop"];
 const FACE_SLACK: f64 = 1e-9;
 
@@ -89,9 +91,9 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
         return Err("the graph's bytes don't start with the magic NAVG".to_string());
     }
     let version = b.u32()?;
-    if !(1..=3).contains(&version) {
+    if !(1..=4).contains(&version) {
         return Err(format!(
-            "the graph is nav.graph@{version}, and nav.reach reads nav.graph@1, nav.graph@2 and nav.graph@3"
+            "the graph is nav.graph@{version}, and nav.reach reads nav.graph@1 to nav.graph@4"
         ));
     }
     let form = u32::try_from(b.u32()?).unwrap_or(u32::MAX);
@@ -143,7 +145,11 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
         b.at = b.at.saturating_add(4);
         let typed = if version > 1 { b.take::<8>()? } else { [0; 8] };
         let kind = usize::from(typed[0]);
-        let kinds = if version == 3 { KINDS.len() } else { WALL + 1 };
+        let kinds = match version {
+            4 => RIDE + 1,
+            3 => GAP + 1,
+            _ => WALL + 1,
+        };
         if from >= nodes.len() || to >= nodes.len() || kind >= kinds {
             return Err(format!(
                 "link {i} of the graph names a node past its {} or a kind past {}",
@@ -173,8 +179,12 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
     })
 }
 
+fn gated(kind: usize) -> bool {
+    kind == WALL || kind == RIDE
+}
+
 pub fn listed() -> Value {
-    json!({"name": "nav.reach", "kind": "check", "reads": ["nav.graph@1", "nav.graph@2", "nav.graph@3"], "fields": {
+    json!({"name": "nav.reach", "kind": "check", "reads": ["nav.graph@1", "nav.graph@2", "nav.graph@3", "nav.graph@4"], "fields": {
         "graph": "asset ID", "world": "world ID | plate ID", "starts": "[point | item ID]", "goals": "[point | item ID]",
         "paths": "[array path] = []", "overlay": "array path (optional; an i32 a node, nonzero where the node is blocked)",
         "at": "[step] = every step either overlay changes", "walker": "body ID (optional)",
@@ -403,7 +413,7 @@ fn search(out: &Out, start: usize, followed: &[bool], closed: &[bool], open: &[b
         for &(b, i, kind) in &out.edges[out.at[at]..out.at[at + 1]] {
             let b = b as usize;
             let kind = kind as usize;
-            if followed[kind] && (kind != WALL || open[i as usize]) && !closed[b] && !s.reached[b] {
+            if followed[kind] && (!gated(kind) || open[i as usize]) && !closed[b] && !s.reached[b] {
                 s.reached[b] = true;
                 s.from[b] = Some((at as u32, i));
                 queue.push_back(b);
@@ -761,7 +771,7 @@ pub fn judge(
                 let hop = |a: usize, b: usize| {
                     out.edges[out.at[a]..out.at[a + 1]].iter().any(|&(to, i, kind)| {
                         let kind = kind as usize;
-                        to as usize == b && kind != 0 && followed[kind] && (kind != WALL || open[i as usize])
+                        to as usize == b && kind != 0 && followed[kind] && (!gated(kind) || open[i as usize])
                     })
                 };
                 let Some(c) = walk(g, &index, &points, &closed, sweep, &hop) else {

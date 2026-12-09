@@ -32,6 +32,7 @@ use deep_canvas_physics::roles::{self, Row};
 use deep_canvas_physics::track::{self, Entry};
 use serde_json::{json, Map, Value};
 
+mod agree;
 mod audit;
 mod bits;
 pub mod breaking;
@@ -898,6 +899,10 @@ impl Run {
 
     /// The reply to one call, or `None` for a call it doesn't take.
     pub fn answer(&self, call: &Value) -> Option<Value> {
+        crate::shapes::with_threads(threads(call).unwrap_or(1), || self.answered(call))
+    }
+
+    fn answered(&self, call: &Value) -> Option<Value> {
         let steps = || call.get("steps").and_then(Value::as_u64);
         let done = |r: Result<Value, Value>| Some(r.unwrap_or_else(|e| e));
         match call.get("call")?.as_str()? {
@@ -1091,6 +1096,7 @@ impl Run {
             "record" => self.recorded(call),
             "query" => self.query(call),
             "reach" => self.reach(call),
+            "built_shapes" | "agree" => self.shaped(call),
             #[cfg(feature = "test-count-calls")]
             "backend_calls" => {
                 let mut calls = Map::new();

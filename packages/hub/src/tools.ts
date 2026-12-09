@@ -203,7 +203,7 @@ const SCHEMAS: Readonly<Record<string, Schema>> = {
     language: oneOf(['rust'], 'bindings: the pinned language they are written in.'),
   }),
   deep_job: object({
-    op: { type: 'string', enum: ['list', 'run', 'fetch'], description: 'list the job kinds, each with its qualified tools, their builds and each one\'s cost: {usd} a run, 0 when free; run a kind on one pinned tool, returning its outputs by hash with a receipt; fetch to bring one row\'s asset in, with its license, by its library and id.' },
+    op: { type: 'string', enum: ['list', 'run', 'fetch'], description: 'list the job kinds, each with its params schema as installed, its qualified tools, their builds and each one\'s cost: {usd} a run, 0 when free; run a kind on one pinned tool, returning its outputs by hash with a receipt; fetch to bring one row\'s asset in, with its license, by its library and id.' },
     kind: maybe(str('run: the job kind, as the list names it.')),
     tool: maybe(str('run: the tool, pinned by name@version as the list names it.')),
     params: maybe(str('run: the kind\'s params as JSON text; null for its defaults.')),

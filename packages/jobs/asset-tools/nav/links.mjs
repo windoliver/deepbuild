@@ -2,7 +2,7 @@ import { Refused, rotate } from './world.mjs';
 
 const EPS = 1e-6;
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-export const KIND = { walk: 0, jump: 1, drop: 2, wall: 3, gap: 4 };
+export const KIND = { walk: 0, jump: 1, drop: 2, wall: 3, gap: 4, ride: 5 };
 const FACES = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
 
 const down = (m, h) => Math.floor(m / h + EPS);
@@ -152,13 +152,46 @@ function walls(g, grid, solids, p, links, plant) {
   return out;
 }
 
-export function typedLinks(g, grid, floors, solids, p, links, gravity, plant) {
+function nodeUnder(g, grid, p, [x, y, z]) {
+  let best = -1;
+  let bestAway = Infinity;
+  g.nodes.forEach((n, at) => {
+    if (Math.abs(n.floor * grid.h - y) > p.climb + grid.h + EPS) return;
+    const dx = Math.max(n.i * p.cell - x, 0, x - (n.i + 1) * p.cell);
+    const dz = Math.max(n.k * p.cell - z, 0, z - (n.k + 1) * p.cell);
+    const away = dx * dx + dz * dz;
+    if (away <= p.capsule.radius ** 2 + EPS && away < bestAway) [best, bestAway] = [at, away];
+  });
+  return best;
+}
+
+function rides(g, grid, p, links, bodies) {
+  const out = [];
+  links.ride.forEach((r, n) => {
+    const b = bodies?.[r.platform];
+    if (b?.kind !== 'kinematic' || typeof b.follow !== 'string') throw new Refused(`links.ride[${n}] rides ${r.platform}, which is no kinematic body with a follow channel`);
+    const [a, z] = r.ends.map((end, e) => {
+      const at = nodeUnder(g, grid, p, end);
+      if (at < 0) throw new Refused(`links.ride[${n}]'s end ${e} at ${JSON.stringify(end)} lies over no node of the graph`);
+      return at;
+    });
+    if (a === z) throw new Refused(`links.ride[${n}]'s two ends lie over one node, ${a}`);
+    for (const [from, to] of [[a, z], [z, a]]) {
+      const [s, t] = [g.nodes[from], g.nodes[to]];
+      out.push({ a: from, b: to, dx: t.i - s.i, dz: t.k - s.k, rise: t.floor - s.floor, kind: KIND.ride, shape: n });
+    }
+  });
+  return out;
+}
+
+export function typedLinks(g, grid, floors, solids, p, links, gravity, plant, bodies) {
   const index = new Map(g.nodes.map((n, at) => [`${n.col[0]},${n.col[1]},${n.floor}`, at]));
   const hop = hopper(grid, g.nodes, up(p.capsule.height, grid.h));
   const typed = [
     ...(links.jump || links.drop ? ledges(g, grid, floors, index, p, links, hop, plant) : []),
     ...(links.jump?.arc ? gaps(g, grid, floors, index, p, links, hop, gravity, plant) : []),
     ...(links.wall ? walls(g, grid, solids, p, links, plant) : []),
+    ...(links.ride?.length ? rides(g, grid, p, links, bodies) : []),
   ];
   const seen = new Set(g.links.map((l) => `${l.a},${l.b}`));
   const all = [...g.links.map((l) => ({ ...l, kind: KIND.walk })), ...typed.filter((l) => !seen.has(`${l.a},${l.b}`) && seen.add(`${l.a},${l.b}`))];

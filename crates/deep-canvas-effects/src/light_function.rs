@@ -205,7 +205,6 @@ pub struct Reading {
     pub t: f64,
     pub mean: [f64; 3],
     pub lumens: f64,
-    pub ms: f64,
 }
 
 pub fn reading(
@@ -216,7 +215,6 @@ pub fn reading(
     t: f64,
     images: &BTreeMap<String, &Image>,
 ) -> Result<Reading, String> {
-    let started = std::time::Instant::now();
     let (samples, weights) = shape.grid(GRID, GRID);
     let values = filters(c, light, t, images, &samples)?;
     let m = mean(&values, &weights);
@@ -225,7 +223,6 @@ pub fn reading(
         t,
         mean: m,
         lumens: power * luminance(m) / d,
-        ms: started.elapsed().as_secs_f64() * 1e3,
     })
 }
 
