@@ -68,6 +68,7 @@ from the checkout's root (it loads the scenarios through vite, as vitest does, s
 presented for it (`canvas_side.rs`, `answer`), so a writer layer whose document changed keeps a stale picture. AC4 to
 `core-keeps-pictures-across-a-look`, a core whose answer gives every writer layer of a document other than the one
 presented the picture it last had, as a cache that leaves out the look would. AC1 and AC2 fail on the merge base itself.
+Neither twin was built or run by this job: its two builds of them got no build grant in 30 minutes each (INCONCLUSIVE).
 
 ## Run them
 
