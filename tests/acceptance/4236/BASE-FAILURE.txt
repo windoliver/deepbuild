@@ -1,0 +1,379 @@
+The #4236 suite at its merge base 9e0446088 ("Merge pull request #5022 ..."; no implementation of #4236), on the Spark
+(Linux arm64, run i4236a, the session's Spark queue run: GO 2026-12-07T11:23:25Z, base step 12:05:55 to 12:05:57 UTC),
+Node 24.22.0, deep-physics built from the merge base's own tree on CPUs 0-3 before the step, as
+
+  cd <merge-base worktree> && cp -r <head>/tests/acceptance/4236 tests/acceptance/ && \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/4236 --no-file-parallelism --testTimeout=600000 \
+    --reporter=verbose --exclude **/ac6-budgets.test.ts --exclude **/*budget*.test.ts
+
+ac6-budgets.test.ts is a timed file for the reference Mac and was not run here.
+
+Result: Test Files 5 failed (5); Tests 13 failed (13). None passes, none is BLOCKED or INCONCLUSIVE. Every test fails at an
+assertion in its own judge, for its criterion's reason: the base names a written overlap at step 1 with the contact_hz fix,
+writes an energy failure for the height or speed the solver gives (criteria 1 and 2), gives no patch (1, 3's inactive
+cube), lists no physics.overlap in a bake (4), and gives no text fix at step 0 (5); criterion 3's passing worlds pass at the
+base, but each twin that should fail at step 0 fails only at step 1, and the resting cube fails the energy rule (62% of its
+own near-zero energy), so each test fails. The run's own output, colours stripped, follows.
+
+
+ RUN  v5.0.5 <merge-base worktree>/tests/acceptance/4236
+
+ × ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a compound body whose two shape uses overlap passes with no penetration failure at step 0 27ms
+   → the compound block: its twin that differs only there holds no penetration failure at step 0 naming block_a and block_b, so the audit's pass says nothing: [{"rule":"penetration","id":"block_a","ids":["block_a","block_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"}]: expected [ Array(1) ] to deeply equal []
+ × ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a hinge's two bodies overlapping at the hinge with collide_connected off pass with no penetration failure at step 0 15ms
+   → the hinged pair: its twin that differs only there holds no penetration failure at step 0 naming crate_a and crate_b, so the audit's pass says nothing: [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"crate_b","ids":null,"step":120,"measured":0.19386094787333694,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ Array(1) ] to deeply equal []
+ × ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a body resting inside a sensor passes with no penetration failure at step 0 13ms
+   → the cube inside the sensor: its twin that differs only there holds no penetration failure at step 0 naming cube and zone, so the audit's pass says nothing: [{"rule":"penetration","id":"cube","ids":["cube","zone"],"step":1,"measured":1,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":334,"measured":0.030850807906635688,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ Array(1) ] to deeply equal []
+ × ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 two bodies whose collision groups don't collide pass with no penetration failure at step 0 8ms
+   → the pair in groups that don't collide: its twin that differs only there holds no penetration failure at step 0 naming crate_a and crate_b, so the audit's pass says nothing: [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"}]: expected [ Array(1) ] to deeply equal []
+ × ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a 1 m cube resting on the floor as the solver holds it, under 1 mm deep, passes with no penetration failure at step 0 35ms
+   → the cube resting as the solver holds it: the audit's verdict is FAIL, not PASS: [{"rule":"energy","id":"cube","ids":null,"step":121,"measured":0.6247932931873947,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube resting as the solver holds it: its twin that differs only there holds no penetration failure at step 0 naming cube and floor, so the audit's pass says nothing: [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(2) ] to deeply equal []
+ × ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a cube written 0.2 m into the floor and declared inactive passes until its activate, and fails at that step, naming it 8ms
+   → the activated cube: its fix is not a patch, a list of ops: "Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"
+all failures: [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":61,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":181,"measured":0.3261515113147318,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ Array(1) ] to deeply equal []
+ × ac1-cube-in-floor.test.ts > #4236.3e1bd823 a 1 m cube written 0.2 m into a static floor fails the audit at step 0 with a patch > #4236.3e1bd823 the audit over 3 s holds one penetration failure, at step 0, naming cube and floor and 0.2 m within 1 mm, and no later penetration or energy failure 19ms
+   → the cube written 0.2 m into the floor: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.2 m into the floor: the penetration failure names step 1, not step 0
+all failures: [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(2) ] to deeply equal []
+ × ac1-cube-in-floor.test.ts > #4236.3e1bd823 a 1 m cube written 0.2 m into a static floor fails the audit at step 0 with a patch > #4236.3e1bd823 the failure's patch raises the cube's pose/pos 0.2 m along the floor's normal, after which the audit passes and the cube's centre moves less than 1 mm in 3 s 7ms
+   → the step-0 penetration failure's fix is a patch: its fix is not a patch, a list of ops: undefined; failure undefined: expected 'string' not to be 'string' // Object.is equality
+ × ac1-cube-in-floor.test.ts > #4236.3e1bd823 a 1 m cube written 0.2 m into a static floor fails the audit at step 0 with a patch > #4236.3e1bd823 written 0.2 m and 0.5 m in, the cube fails at step 0 naming each depth within 1 mm, with a patch that raises it by that depth 11ms
+   → the cube written 0.2 m in: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.2 m in: the penetration failure names step 1, not step 0
+the cube written 0.2 m in: its fix is not a patch, a list of ops: undefined
+the cube written 0.2 m in: all failures [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.5 m in: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999679424123126,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.5 m in: the penetration failure names step 1, not step 0
+the cube written 0.5 m in: its fix is not a patch, a list of ops: undefined
+the cube written 0.5 m in: all failures [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999679424123126,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(8) ] to deeply equal []
+ × ac4-lint.test.ts > #4236.4594be8e the lint physics.overlap in a bake's issues > #4236.4594be8e the first criterion's bake lists physics.overlap as a warning naming cube and floor, 0.2 m and the audit's patch, and its clean twin's bake lists none 27ms
+   → the bake's issues hold 0 physics.overlap issues, not one
+its severity is undefined, not warning
+its ids undefined don't name cube and floor
+its measured is undefined, not 0.2 m within 1 mm
+the audit's step-0 penetration failure carries no patch to compare with: undefined
+the physics.overlap issues: []: expected [ …(5) ] to deeply equal []
+ × ac2-two-cubes.test.ts > #4236.6c556072 two 1 m cubes on a floor written 0.5 m into each other fail once, at step 0 > #4236.6c556072 the audit over 3 s holds one penetration failure for the pair, at step 0, naming crate_a and crate_b and 0.5 m, with a patch that moves crate_b out 0.5 m, and no other failure naming either 14ms
+   → the two cubes: the penetration failure names step 1, not step 0
+the two cubes: its fix is not a patch, a list of ops: undefined
+the two cubes: all failures [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"}]: expected [ …(3) ] to deeply equal []
+ × ac2-two-cubes.test.ts > #4236.6c556072 two 1 m cubes on a floor written 0.5 m into each other fail once, at step 0 > #4236.6c556072 on the twin whose floor has friction 0, so the cubes keep the speed they part at, the audit still holds one failure for the pair and no energy failure for their parting 6ms
+   → the two cubes on a floor of friction 0: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"crate_b","ids":null,"step":120,"measured":0.7389402387728949,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the two cubes on a floor of friction 0: the penetration failure names step 1, not step 0
+the two cubes on a floor of friction 0: its fix is not a patch, a list of ops: undefined
+the two cubes on a floor of friction 0: all failures [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"crate_b","ids":null,"step":120,"measured":0.7389402387728949,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(4) ] to deeply equal []
+ × ac5-held-body.test.ts > #4236.6cca1fd9 a cube written into a body a hinge holds gets its fix as text > #4236.6cca1fd9 the cube written 0.2 m into the hinged lid fails at step 0 naming both and 0.2 m, its fix text with no patch that says a joint holds the lid 14ms
+   → the cube in the hinged lid: the penetration failure names step 1, not step 0
+its fix is undefined, not text
+all failures: [{"rule":"penetration","id":"cube","ids":["cube","lid"],"step":1,"measured":0.19999998807907104,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.8644940397281762,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(2) ] to deeply equal []
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 13 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-cube-in-floor.test.ts > #4236.3e1bd823 a 1 m cube written 0.2 m into a static floor fails the audit at step 0 with a patch > #4236.3e1bd823 the audit over 3 s holds one penetration failure, at step 0, naming cube and floor and 0.2 m within 1 mm, and no later penetration or energy failure
+AssertionError: the cube written 0.2 m into the floor: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.2 m into the floor: the penetration failure names step 1, not step 0
+all failures: [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the cube written 0.2 m into the floor: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":120,\"measured\":0.9999243242600603,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++   "the cube written 0.2 m into the floor: the penetration failure names step 1, not step 0",
++ ]
+
+ ❯ ac1-cube-in-floor.test.ts:16:90
+     14|     const a = auditOf(cubeInFloor(), THREE_SECONDS);
+     15|     const failures = oneOverlap(a, PAIR, DEPTH, 'the cube written 0.2 …
+     16|     expect(failures, `${failures.join('\n')}\nall failures: ${show(bri…
+       |                                                                                          ^
+     17|   }, TIMEOUT);
+     18|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/13]⎯
+
+ FAIL  ac1-cube-in-floor.test.ts > #4236.3e1bd823 a 1 m cube written 0.2 m into a static floor fails the audit at step 0 with a patch > #4236.3e1bd823 the failure's patch raises the cube's pose/pos 0.2 m along the floor's normal, after which the audit passes and the cube's centre moves less than 1 mm in 3 s
+AssertionError: the step-0 penetration failure's fix is a patch: its fix is not a patch, a list of ops: undefined; failure undefined: expected 'string' not to be 'string' // Object.is equality
+ ❯ ac1-cube-in-floor.test.ts:23:138
+     21|     const f = overlaps(auditOf(w, THREE_SECONDS)).find((x) => x['step'…
+     22|     const ops = patchOf(f);
+     23|     expect(typeof ops, `the step-0 penetration failure's fix is a patc…
+       |                                                                                                                                          ^
+     24|     const patch = ops as Exclude<typeof ops, string>;
+     25|     const failures = movedFailures(w, patch, CUBE, raise(DEPTH), 'the …
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/13]⎯
+
+ FAIL  ac1-cube-in-floor.test.ts > #4236.3e1bd823 a 1 m cube written 0.2 m into a static floor fails the audit at step 0 with a patch > #4236.3e1bd823 written 0.2 m and 0.5 m in, the cube fails at step 0 naming each depth within 1 mm, with a patch that raises it by that depth
+AssertionError: the cube written 0.2 m in: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.2 m in: the penetration failure names step 1, not step 0
+the cube written 0.2 m in: its fix is not a patch, a list of ops: undefined
+the cube written 0.2 m in: all failures [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.5 m in: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999679424123126,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube written 0.5 m in: the penetration failure names step 1, not step 0
+the cube written 0.5 m in: its fix is not a patch, a list of ops: undefined
+the cube written 0.5 m in: all failures [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999679424123126,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(8) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the cube written 0.2 m in: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":120,\"measured\":0.9999243242600603,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++   "the cube written 0.2 m in: the penetration failure names step 1, not step 0",
++   "the cube written 0.2 m in: its fix is not a patch, a list of ops: undefined",
++   "the cube written 0.2 m in: all failures [{\"rule\":\"penetration\",\"id\":\"cube\",\"ids\":[\"cube\",\"floor\"],\"step\":1,\"measured\":0.20000003278255463,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"},{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":120,\"measured\":0.9999243242600603,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++   "the cube written 0.5 m in: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":120,\"measured\":0.9999679424123126,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++   "the cube written 0.5 m in: the penetration failure names step 1, not step 0",
++   "the cube written 0.5 m in: its fix is not a patch, a list of ops: undefined",
++   "the cube written 0.5 m in: all failures [{\"rule\":\"penetration\",\"id\":\"cube\",\"ids\":[\"cube\",\"floor\"],\"step\":1,\"measured\":0.5,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"},{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":120,\"measured\":0.9999679424123126,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++ ]
+
+ ❯ ac1-cube-in-floor.test.ts:44:43
+     42|       return out.length ? [...out, `${what}: all failures ${show(brief…
+     43|     });
+     44|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     45|   }, TIMEOUT);
+     46| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/13]⎯
+
+ FAIL  ac2-two-cubes.test.ts > #4236.6c556072 two 1 m cubes on a floor written 0.5 m into each other fail once, at step 0 > #4236.6c556072 the audit over 3 s holds one penetration failure for the pair, at step 0, naming crate_a and crate_b and 0.5 m, with a patch that moves crate_b out 0.5 m, and no other failure naming either
+AssertionError: the two cubes: the penetration failure names step 1, not step 0
+the two cubes: its fix is not a patch, a list of ops: undefined
+the two cubes: all failures [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"}]: expected [ …(3) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the two cubes: the penetration failure names step 1, not step 0",
++   "the two cubes: its fix is not a patch, a list of ops: undefined",
++   "the two cubes: all failures [{\"rule\":\"penetration\",\"id\":\"crate_a\",\"ids\":[\"crate_a\",\"crate_b\"],\"step\":1,\"measured\":0.5,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"}]",
++ ]
+
+ ❯ ac2-two-cubes.test.ts:25:43
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/13]⎯
+
+ FAIL  ac2-two-cubes.test.ts > #4236.6c556072 two 1 m cubes on a floor written 0.5 m into each other fail once, at step 0 > #4236.6c556072 on the twin whose floor has friction 0, so the cubes keep the speed they part at, the audit still holds one failure for the pair and no energy failure for their parting
+AssertionError: the two cubes on a floor of friction 0: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{"rule":"energy","id":"crate_b","ids":null,"step":120,"measured":0.7389402387728949,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the two cubes on a floor of friction 0: the penetration failure names step 1, not step 0
+the two cubes on a floor of friction 0: its fix is not a patch, a list of ops: undefined
+the two cubes on a floor of friction 0: all failures [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"crate_b","ids":null,"step":120,"measured":0.7389402387728949,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(4) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the two cubes on a floor of friction 0: the audit holds failures beside the step-0 penetration one, the written overlap counted again: [{\"rule\":\"energy\",\"id\":\"crate_b\",\"ids\":null,\"step\":120,\"measured\":0.7389402387728949,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++   "the two cubes on a floor of friction 0: the penetration failure names step 1, not step 0",
++   "the two cubes on a floor of friction 0: its fix is not a patch, a list of ops: undefined",
++   "the two cubes on a floor of friction 0: all failures [{\"rule\":\"penetration\",\"id\":\"crate_a\",\"ids\":[\"crate_a\",\"crate_b\"],\"step\":1,\"measured\":0.5,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"},{\"rule\":\"energy\",\"id\":\"crate_b\",\"ids\":null,\"step\":120,\"measured\":0.7389402387728949,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++ ]
+
+ ❯ ac2-two-cubes.test.ts:30:43
+     28|   it(`${ID} on the twin whose floor has friction 0, so the cubes keep …
+     29|     const failures = judged(twoCubes('ice'), 'the two cubes on a floor…
+     30|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     31|   }, TIMEOUT);
+     32| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/13]⎯
+
+ FAIL  ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a compound body whose two shape uses overlap passes with no penetration failure at step 0
+AssertionError: the compound block: its twin that differs only there holds no penetration failure at step 0 naming block_a and block_b, so the audit's pass says nothing: [{"rule":"penetration","id":"block_a","ids":["block_a","block_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"}]: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the compound block: its twin that differs only there holds no penetration failure at step 0 naming block_a and block_b, so the audit's pass says nothing: [{\"rule\":\"penetration\",\"id\":\"block_a\",\"ids\":[\"block_a\",\"block_b\"],\"step\":1,\"measured\":0.5,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"}]",
++ ]
+
+ ❯ ac3-not-counted.test.ts:19:43
+     17|   it(`${ID} a compound body whose two shape uses overlap passes with n…
+     18|     const failures = passesWhereTwinFails(compoundBlock(), splitBlock(…
+     19|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     20|   }, TIMEOUT);
+     21|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/13]⎯
+
+ FAIL  ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a hinge's two bodies overlapping at the hinge with collide_connected off pass with no penetration failure at step 0
+AssertionError: the hinged pair: its twin that differs only there holds no penetration failure at step 0 naming crate_a and crate_b, so the audit's pass says nothing: [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"crate_b","ids":null,"step":120,"measured":0.19386094787333694,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the hinged pair: its twin that differs only there holds no penetration failure at step 0 naming crate_a and crate_b, so the audit's pass says nothing: [{\"rule\":\"penetration\",\"id\":\"crate_a\",\"ids\":[\"crate_a\",\"crate_b\"],\"step\":1,\"measured\":0.5,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"},{\"rule\":\"energy\",\"id\":\"crate_b\",\"ids\":null,\"step\":120,\"measured\":0.19386094787333694,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++ ]
+
+ ❯ ac3-not-counted.test.ts:24:43
+     22|   it(`${ID} a hinge's two bodies overlapping at the hinge with collide…
+     23|     const failures = passesWhereTwinFails(hingedPair(false), hingedPai…
+     24|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     25|   }, TIMEOUT);
+     26|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/13]⎯
+
+ FAIL  ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a body resting inside a sensor passes with no penetration failure at step 0
+AssertionError: the cube inside the sensor: its twin that differs only there holds no penetration failure at step 0 naming cube and zone, so the audit's pass says nothing: [{"rule":"penetration","id":"cube","ids":["cube","zone"],"step":1,"measured":1,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":334,"measured":0.030850807906635688,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the cube inside the sensor: its twin that differs only there holds no penetration failure at step 0 naming cube and zone, so the audit's pass says nothing: [{\"rule\":\"penetration\",\"id\":\"cube\",\"ids\":[\"cube\",\"zone\"],\"step\":1,\"measured\":1,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"},{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":334,\"measured\":0.030850807906635688,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++ ]
+
+ ❯ ac3-not-counted.test.ts:29:43
+     27|   it(`${ID} a body resting inside a sensor passes with no penetration …
+     28|     const failures = passesWhereTwinFails(cubeInZone(true), cubeInZone…
+     29|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     30|   }, TIMEOUT);
+     31|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/13]⎯
+
+ FAIL  ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 two bodies whose collision groups don't collide pass with no penetration failure at step 0
+AssertionError: the pair in groups that don't collide: its twin that differs only there holds no penetration failure at step 0 naming crate_a and crate_b, so the audit's pass says nothing: [{"rule":"penetration","id":"crate_a","ids":["crate_a","crate_b"],"step":1,"measured":0.5,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"}]: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the pair in groups that don't collide: its twin that differs only there holds no penetration failure at step 0 naming crate_a and crate_b, so the audit's pass says nothing: [{\"rule\":\"penetration\",\"id\":\"crate_a\",\"ids\":[\"crate_a\",\"crate_b\"],\"step\":1,\"measured\":0.5,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"}]",
++ ]
+
+ ❯ ac3-not-counted.test.ts:34:43
+     32|   it(`${ID} two bodies whose collision groups don't collide pass with …
+     33|     const failures = passesWhereTwinFails(groupedPair(true), groupedPa…
+     34|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     35|   }, TIMEOUT);
+     36|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/13]⎯
+
+ FAIL  ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a 1 m cube resting on the floor as the solver holds it, under 1 mm deep, passes with no penetration failure at step 0
+AssertionError: the cube resting as the solver holds it: the audit's verdict is FAIL, not PASS: [{"rule":"energy","id":"cube","ids":null,"step":121,"measured":0.6247932931873947,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]
+the cube resting as the solver holds it: its twin that differs only there holds no penetration failure at step 0 naming cube and floor, so the audit's pass says nothing: [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":1,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.9999243242600603,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the cube resting as the solver holds it: the audit's verdict is FAIL, not PASS: [{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":121,\"measured\":0.6247932931873947,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++   "the cube resting as the solver holds it: its twin that differs only there holds no penetration failure at step 0 naming cube and floor, so the audit's pass says nothing: [{\"rule\":\"penetration\",\"id\":\"cube\",\"ids\":[\"cube\",\"floor\"],\"step\":1,\"measured\":0.20000003278255463,\"fix\":\"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"},{\"rule\":\"energy\",\"id\":\"cube\",\"ids\":null,\"step\":120,\"measured\":0.9999243242600603,\"fix\":\"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps\"}]",
++ ]
+
+ ❯ ac3-not-counted.test.ts:44:43
+     42|     expect(0.5 - posOf(held, CUBE)[1] < MM, `the fixture: the solver h…
+     43|     const failures = passesWhereTwinFails(held, cubeInFloor(), [CUBE, …
+     44|     expect(failures, failures.join('\n')).toEqual([]);
+       |                                           ^
+     45|   }, TIMEOUT);
+     46|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/13]⎯
+
+ FAIL  ac3-not-counted.test.ts > #4236.9e94de37 pairs the reading doesn't count pass, and an inactive body is read when it is activated > #4236.9e94de37 a cube written 0.2 m into the floor and declared inactive passes until its activate, and fails at that step, naming it
+AssertionError: the activated cube: its fix is not a patch, a list of ops: "Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"
+all failures: [{"rule":"penetration","id":"cube","ids":["cube","floor"],"step":61,"measured":0.20000003278255463,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":181,"measured":0.3261515113147318,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ Array(1) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the activated cube: its fix is not a patch, a list of ops: \"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it\"",
++ ]
+
+ ❯ ac3-not-counted.test.ts:59:90
+     57|     if (typeof ops === 'string') failures.push(`the activated cube: ${…
+     58|     else failures.push(...movedFailures(w, ops, CUBE, [UP[0] * DEPTH, …
+     59|     expect(failures, `${failures.join('\n')}\nall failures: ${show(bri…
+       |                                                                                          ^
+     60|   }, TIMEOUT);
+     61| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/13]⎯
+
+ FAIL  ac4-lint.test.ts > #4236.4594be8e the lint physics.overlap in a bake's issues > #4236.4594be8e the first criterion's bake lists physics.overlap as a warning naming cube and floor, 0.2 m and the audit's patch, and its clean twin's bake lists none
+AssertionError: the bake's issues hold 0 physics.overlap issues, not one
+its severity is undefined, not warning
+its ids undefined don't name cube and floor
+its measured is undefined, not 0.2 m within 1 mm
+the audit's step-0 penetration failure carries no patch to compare with: undefined
+the physics.overlap issues: []: expected [ …(5) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the bake's issues hold 0 physics.overlap issues, not one",
++   "its severity is undefined, not warning",
++   "its ids undefined don't name cube and floor",
++   "its measured is undefined, not 0.2 m within 1 mm",
++   "the audit's step-0 penetration failure carries no patch to compare with: undefined",
++ ]
+
+ ❯ ac4-lint.test.ts:27:84
+     25|     const clean = issuesOf(bakeOf(cubeInFloor(0), BAKED, [CUBE])).filt…
+     26|     if (clean.length) failures.push(`the clean twin's bake, the cube w…
+     27|     expect(failures, `${failures.join('\n')}\nthe ${LINT} issues: ${sh…
+       |                                                                                    ^
+     28|   }, TIMEOUT);
+     29| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/13]⎯
+
+ FAIL  ac5-held-body.test.ts > #4236.6cca1fd9 a cube written into a body a hinge holds gets its fix as text > #4236.6cca1fd9 the cube written 0.2 m into the hinged lid fails at step 0 naming both and 0.2 m, its fix text with no patch that says a joint holds the lid
+AssertionError: the cube in the hinged lid: the penetration failure names step 1, not step 0
+its fix is undefined, not text
+all failures: [{"rule":"penetration","id":"cube","ids":["cube","lid"],"step":1,"measured":0.19999998807907104,"fix":"Raise the solver's contact_hz or the world's substeps, thicken the thinner shape, or slow what hits it"},{"rule":"energy","id":"cube","ids":null,"step":120,"measured":0.8644940397281762,"fix":"Find what adds energy without an input: a motor, a spring stiffer than the step resolves, or a contact that pushes apart; damp it or raise the substeps"}]: expected [ …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "the cube in the hinged lid: the penetration failure names step 1, not step 0",
++   "its fix is undefined, not text",
++ ]
+
+ ❯ ac5-held-body.test.ts:17:90
+     15|     if (typeof fix !== 'string') failures.push(`its fix is ${show(fix)…
+     16|     else if (!WHY.test(fix)) failures.push(`its fix doesn't say why no…
+     17|     expect(failures, `${failures.join('\n')}\nall failures: ${show(bri…
+       |                                                                                          ^
+     18|   }, TIMEOUT);
+     19| });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/13]⎯
+
+
+ Test Files  5 failed (5)
+      Tests  13 failed (13)
+   Start at  04:05:55
+   Duration  1.73s (tests 91%, transform 5%, import 3%, worker 1%)
+
