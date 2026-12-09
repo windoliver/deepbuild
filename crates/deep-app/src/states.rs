@@ -379,6 +379,7 @@ pub fn mark(state: &State, now: u64) -> String {
 /// The kinds that close an ask: each move of the contract's ask.machine@1 into a final state, so the app keeps no
 /// close list of its own (#2026).
 pub fn closing() -> &'static [String] {
+    // fixed: the kinds that close an ask, read from ask.machine@1 on first use
     static KINDS: OnceLock<Vec<String>> = OnceLock::new();
     KINDS.get_or_init(|| {
         let machine: Value = serde_json::from_str(include_str!(

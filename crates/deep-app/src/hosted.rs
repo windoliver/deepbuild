@@ -557,6 +557,7 @@ pub struct Hosted {
 }
 
 thread_local! {
+    // cache: entries one per panel view live at the last refresh or mounted since, bytes one weak handle each
     static LIVE: RefCell<Vec<WeakEntity<Hosted>>> = const { RefCell::new(Vec::new()) };
     static CLIPBOARD_AS_DECLARED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -1084,6 +1085,7 @@ struct Strikes {
 }
 
 thread_local! {
+    // cache: entries one per mounted panel folder that crashed, bytes its crash times in the last 10 minutes and a quarantine note
     static STRUCK: RefCell<HashMap<PathBuf, Strikes>> = RefCell::default();
 }
 

@@ -1395,6 +1395,7 @@ fn adapter(line: &Value) -> String {
         .and_then(Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| {
+            // fixed: this host's adapter fingerprint, hashed on first use
             static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
             HOST.get_or_init(|| {
                 let host = format!(

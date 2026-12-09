@@ -37,6 +37,7 @@ pub fn scene_plant(planted: Option<Planted>) -> Option<scene::Planted> {
 
 thread_local! {
     /// `--planted light_stale_list`: each lit group's light list as the frame before drew it.
+    // cache: entries one per lit group the planted list draws, bytes its light list each
     static BEFORE: RefCell<BTreeMap<String, Value>> = const { RefCell::new(BTreeMap::new()) };
 }
 

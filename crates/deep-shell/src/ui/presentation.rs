@@ -5,6 +5,7 @@ pub type Hook = Arc<dyn Fn(u64, f64) + Send + Sync>;
 
 static HOOK: RwLock<Option<Hook>> = RwLock::new(None);
 static LABEL: AtomicU64 = AtomicU64::new(0);
+// cache: entries one per labelled frame presented since the last take, bytes two u64 each
 static WAITS: Mutex<Vec<(u64, u64)>> = Mutex::new(Vec::new());
 
 pub fn take_waits() -> Vec<(u64, u64)> {

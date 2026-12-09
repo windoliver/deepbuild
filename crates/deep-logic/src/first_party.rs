@@ -322,6 +322,7 @@ const PACKS: &[(&str, Files)] = &[
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and
 /// the interfaces each declares.
 pub fn packs() -> &'static [Value] {
+    // fixed: the first-party packs' listings, read on first use
     static LISTED: OnceLock<Vec<Value>> = OnceLock::new();
     LISTED.get_or_init(|| {
         PACKS
@@ -341,6 +342,7 @@ pub fn packs() -> &'static [Value] {
 
 /// The first-party packs, parsed.
 pub fn parsed() -> &'static [Pack] {
+    // fixed: the first-party packs, parsed on first use
     static PARSED: OnceLock<Vec<Pack>> = OnceLock::new();
     PARSED.get_or_init(|| {
         packs()
@@ -352,6 +354,7 @@ pub fn parsed() -> &'static [Pack] {
 
 /// Every asset the first-party packs carry, by sha256, in base64.
 pub fn assets() -> &'static Map<String, Value> {
+    // fixed: the first-party packs' assets in base64, read on first use
     static ASSETS: OnceLock<Map<String, Value>> = OnceLock::new();
     ASSETS.get_or_init(|| {
         PACKS

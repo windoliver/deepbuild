@@ -716,6 +716,7 @@ pub enum LocalHub {
 
 thread_local! {
     /// The sessions the events applied since the last [`sync`] changed, and whether one of them names no session (#1482).
+    // cache: entries one per session the events since the last sync changed, bytes those sessions' IDs
     static TOUCHED: RefCell<(HashSet<String>, bool)> = RefCell::new((HashSet::new(), false));
 }
 
@@ -864,6 +865,7 @@ pub fn older() -> Option<String> {
 }
 
 thread_local! {
+    // cache: entries 1, bytes one older-hub screen's words
     static OLDER: RefCell<Option<String>> = const { RefCell::new(None) };
     static READER: RefCell<Option<Source>> = const { RefCell::new(None) };
 }

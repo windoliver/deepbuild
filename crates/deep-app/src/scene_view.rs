@@ -87,6 +87,7 @@ impl Session {
 }
 
 fn held() -> Result<&'static Sealed, Reason> {
+    // fixed: the sealed module registry, built on first use
     static HELD: OnceLock<Result<Sealed, String>> = OnceLock::new();
     let sealed = HELD.get_or_init(|| {
         let modules = [
@@ -109,6 +110,7 @@ fn held() -> Result<&'static Sealed, Reason> {
 }
 
 /// The app's one device for its GPU-layer views (GPU surface: `device: one per app`), opened with the first 3D layer.
+// fixed: the app's one GPU device or why it failed to open, opened with the first 3D layer
 static GPU: OnceLock<Result<Arc<Gpu>, String>> = OnceLock::new();
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {

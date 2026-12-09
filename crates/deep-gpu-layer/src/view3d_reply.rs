@@ -350,7 +350,7 @@ impl Row {
         &mut self,
         (gpu_ms, cpu_ms, passes): (f64, f64, &BTreeMap<String, f64>),
         declared: &[(&'static str, f64)],
-        effects_declared: &[(&'static str, f64)],
+        effects_declared: &[(Arc<str>, f64)],
         op_declared: Option<(String, f64)>,
     ) {
         self.0.insert("gpu_ms".into(), json!(gpu_ms));

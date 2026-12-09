@@ -838,6 +838,7 @@ thread_local! {
     /// The unread row whose page is open, by the one unread rule (#1461).
     static READER: std::cell::RefCell<crate::unread::Reader> = std::cell::RefCell::default();
     /// #1461's planted app that reads a row drawn in the list: when each unread row was first drawn.
+    // cache: entries one per unread row in the list, bytes those rows' IDs and first-drawn times
     static DRAWN: std::cell::RefCell<std::collections::HashMap<String, u64>> = std::cell::RefCell::default();
 }
 

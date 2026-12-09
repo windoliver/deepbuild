@@ -230,6 +230,7 @@ fn most_tested(w: &World, b: &Rapier) -> Value {
 thread_local! {
     /// The world a page times step by step (`time_build`, `deep_physics_step`, `deep_physics_note`, `time_end`): the
     /// world, its backend and the most-tested pair after each step so far.
+    // cache: entries 1, bytes one timed world and a note a step until time_end
     static TIMED: std::cell::RefCell<Option<(World, Rapier, Vec<Value>)>> = const { std::cell::RefCell::new(None) };
 }
 

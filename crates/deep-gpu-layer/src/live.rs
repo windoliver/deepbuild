@@ -886,9 +886,9 @@ struct ViewRow {
     reused: Option<bool>,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Default)]
 struct PassRow {
-    name: &'static str,
+    name: Arc<str>,
     session: Option<usize>,
     start_ns: f64,
     end_ns: f64,
@@ -1755,7 +1755,7 @@ impl Live {
                 .iter()
                 .zip(charges)
                 .filter(|(p, _)| {
-                    p.session == Some(s) && p.name == deep_canvas_test_modules::TEST_BURN
+                    p.session == Some(s) && *p.name == *deep_canvas_test_modules::TEST_BURN
                 })
                 .map(|(_, c)| *c)
                 .sum();
@@ -2220,7 +2220,7 @@ impl Live {
                     let session = self.find(&iv.session);
                     intervals[n] = [iv.start_ms, iv.end_ms];
                     self.passes.push(PassRow {
-                        name: "",
+                        name: Arc::default(),
                         session,
                         start_ns: iv.start_ms * 1e6,
                         end_ns: iv.end_ms * 1e6,
@@ -2241,7 +2241,7 @@ impl Live {
                     })
                     .fold(f64::INFINITY, f64::min);
                 for i in 0..timer.n {
-                    let m = timer.marks[i];
+                    let m = &timer.marks[i];
                     let (a, b) = if timed {
                         (
                             m.ticks[0] as f64 * period,
@@ -2257,13 +2257,13 @@ impl Live {
                         .sessions
                         .get(m.session)
                         .and_then(|ses| ses.view.as_ref())
-                        .and_then(|v| v.ops.pass_of(m.name))
+                        .and_then(|v| v.ops.pass_of(&m.name))
                     {
                         self.pass_ops
                             .insert(self.passes.len(), (key, members.to_vec()));
                     }
                     self.passes.push(PassRow {
-                        name: m.name,
+                        name: m.name.clone(),
                         session: Some(m.session),
                         start_ns: a,
                         end_ns: b,
@@ -2672,7 +2672,7 @@ impl Live {
                     .collect();
                 let missing: Vec<&str> = (self.passes[f.passes.0..f.passes.1].iter())
                     .filter(|p| p.missing)
-                    .map(|p| p.name)
+                    .map(|p| &*p.name)
                     .collect();
                 let mut o = json!({
                     "frame": f.frame, "gpu_ms": f.gpu_ms, "cpu_ms": f.cpu_ms,

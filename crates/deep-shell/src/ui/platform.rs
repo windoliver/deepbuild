@@ -1374,6 +1374,7 @@ mod open_urls {
     type Opened = Box<dyn FnMut(Vec<String>)>;
 
     thread_local! {
+        // fixed: the app's open-URLs handler, set once at its start
         static OPENED: RefCell<Option<Opened>> = const { RefCell::new(None) };
     }
 

@@ -402,6 +402,7 @@ fn used(uses: &Value) -> Option<PathBuf> {
 /// This process's start as `ps -o lstart=` prints it under LC_ALL=C, which the hub compares with
 /// its own reading to find the session above it; read once.
 fn started() -> &'static str {
+    // fixed: this process's start time, read on first use
     static STARTED: OnceLock<String> = OnceLock::new();
     STARTED.get_or_init(read_start)
 }

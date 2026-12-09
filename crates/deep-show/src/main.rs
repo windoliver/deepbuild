@@ -1732,6 +1732,7 @@ fn live(startup: &'static Startup, line: &str) -> Value {
             live::show(&mut hub)
         }
         Some(options) => match watch::parse(options, call) {
+            // fixed: the live run's scenario, from the one line it reads
             Some(options) => watch::run(Box::leak(Box::new(scenario)), startup, options),
             None => bad_input(),
         },
@@ -2488,6 +2489,7 @@ fn main() {
     let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
+        // fixed: the process's startup, sealed once before the first line
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),
         Err(err) => {
             let mut line = json!({

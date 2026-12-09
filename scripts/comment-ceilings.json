@@ -276,7 +276,7 @@
   "scripts/budget-table.mjs": 27,
   "scripts/budget-window.mjs": 50,
   "scripts/built-escapes.mjs": 31,
-  "scripts/cache-lint.mjs": 17,
+  "scripts/cache-lint.mjs": 16,
   "scripts/canvas-closures.mjs": 68,
   "scripts/canvas-kit.mjs": 5,
   "scripts/canvas-lint.mjs": 195,
