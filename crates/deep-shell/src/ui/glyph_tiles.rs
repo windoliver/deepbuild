@@ -16,6 +16,7 @@ pub struct GlyphTile {
     pub size: f32,
     pub family: String,
     pub weight: f32,
+    pub tabular: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -136,6 +137,7 @@ pub(crate) fn note(window: &mut Window, shaped: &Shaped, origin: Point<Pixels>, 
         .clone()
         .unwrap_or_else(|| Role::Body.family().to_owned());
     let weight = f32::from(style.weight());
+    let tabular = style.font_features.as_ref().is_some_and(|f| f.tabular());
     let mut tiles = Vec::new();
     for glyph in &shaped.glyphs {
         let (_, phase_x) = pen((origin.x.0 + glyph.x) * scale);
@@ -157,6 +159,7 @@ pub(crate) fn note(window: &mut Window, shaped: &Shaped, origin: Point<Pixels>, 
                     size: glyph.size,
                     family: asked_in(glyph, &family),
                     weight,
+                    tabular,
                 },
             ));
         }
@@ -169,6 +172,7 @@ pub(crate) fn note_label(
     sprites: impl Iterator<Item = ([u32; 3], [f32; 2], usize)>,
     family: &str,
     weight: f32,
+    tabular: bool,
 ) {
     if !watching() {
         return;
@@ -185,6 +189,7 @@ pub(crate) fn note_label(
                     size: glyph.size,
                     family: asked_in(glyph, family),
                     weight,
+                    tabular,
                 },
             ))
         })
