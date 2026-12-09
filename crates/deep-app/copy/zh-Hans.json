@@ -656,8 +656,8 @@
     "source": "fa270cb9d43f154ad1e3c76cc59b24a69197d6788e18daa122e046a276a98bab"
   },
   "hub.says_done_no_task": {
-    "text": "它说 {0} 已完成，但没有任务叫这个名字，所以它的检查在等一份永远不会来的完成定义",
-    "source": "d02ee960dd5da91963ef91600e32c8edfa3eb3758001eae2d4f41a0bf93ef3c0"
+    "text": "它说 {0} 已完成，但没有任务叫这个名字，所以它的检查在等一份永远不会来的定义",
+    "source": "7bc79ff64e067af27bd1b8fb19b900afa734de8b7c9d8a2c4f161f2b9ab0e5f3"
   },
   "hub.sent_back_round": {
     "text": "它的检查把它退回给了它的智能体，第 {0} 轮，共 {1} 轮",
