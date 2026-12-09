@@ -76,4 +76,4 @@ the first suite's `assemble`. `lane.json` runs it alone.
   difference from step 0, which follows no step, is the service's charge alone; step k − 1 asked (k − 1) mod 4 rays,
   each answered (a miss is answered with no hits).
 
-`BASE-FAILURE.txt` records the base run: INCONCLUSIVE, not run, since no build grant came within the throttle's wait.
+`BASE-FAILURE.txt` records the base run: both tests fail at an assertion, the flood's at `presented` (the base refuses `services`) and the meter's at the handle probe (no `handles`), none BLOCKED or INCONCLUSIVE.
