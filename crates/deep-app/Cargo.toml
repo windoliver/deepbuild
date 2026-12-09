@@ -296,4 +296,4 @@ harness = false
 # in tests/acceptance/5014; acceptance.test.mjs runs it with the env-plants feature its planted twins need.
 [[test]]
 name = "acceptance_5014"
-path = "../../tests/acceptance/5014/main.rs"
+path = "../../tests/acceptance/5014-redraft-lint/main.rs"
