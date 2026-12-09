@@ -311,6 +311,7 @@ const CONVERT_FIXTURES = [
   { name: 'lwo-cube', params: { from: 'lwo', to: 'glb' }, inputs: { file: at('cube.lwo') }, expect: {}, rows: contents(['object', 'cube'], ['material', 'Red'], ['material', 'Blue']) },
   { name: 'mdd-block', params: { from: 'mdd', to: 'glb', onto: sha('block.glb') }, inputs: { file: at('block.mdd'), onto: [fixture('block.glb')] }, expect: {}, rows: contents(['clip', 'mdd']) },
   { name: 'vtk-sheet', params: { from: 'vtk', to: 'glb' }, inputs: { file: at('sheet.vtk') }, expect: {}, rows: contents(['object', 'sheet']) },
+  { name: 'abc-cloth', params: { from: 'abc', to: 'glb' }, inputs: { file: at('cloth.abc') }, expect: {}, rows: contents(['object', '/cloth/clothShape'], ['object', '/strand'], ['object', '/dust']) },
   { name: 'dae-robot-arm', params: { from: 'dae', to: 'glb' }, inputs: { file: at('robot-arm.dae') }, expect: {}, rows: unheld('kinematics_model arm_kinematics', 'articulated_system arm_system', 'joint shoulder') },
   { name: 'kmz-crate', params: { from: 'kmz', to: 'glb' }, inputs: { file: at('crate.kmz') }, expect: {} },
   { name: '3mf-cube', params: { from: '3mf', to: 'glb' }, inputs: { file: at('cube.3mf') }, expect: {}, rows: unheld('print setting Metadata/print_profile.config') },

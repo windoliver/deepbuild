@@ -1,4 +1,7 @@
 import { readSource, sha256 } from './formats.mjs';
+import { createHash } from 'node:crypto';
+import { decodePixels, formatOf } from './pixels.mjs';
+import { alembicEntries, sequenceHolds } from './abc.mjs';
 import { filesNamed, materialHolds } from './mtlx.mjs';
 import { accessorValues, bvhHolds } from './bvh.mjs';
 import { fbxClipHolds } from './fbx-time.mjs';
@@ -120,6 +123,9 @@ function viewBytes(json, buffers, index) {
   return buffer?.subarray(view.byteOffset ?? 0, (view.byteOffset ?? 0) + view.byteLength);
 }
 
+const TEXTURE_SOURCES = ['EXT_texture_webp', 'EXT_texture_avif'];
+const sourceOf = (texture) => TEXTURE_SOURCES.map((e) => texture.extensions?.[e]?.source).find((s) => s !== undefined) ?? texture.source;
+
 function gltfImages(json, bin, side, found) {
   const sideFile = (uri, what) => {
     const held = side.get(uri) ?? side.get(decodeURIComponent(uri));
@@ -127,11 +133,16 @@ function gltfImages(json, bin, side, found) {
     return held;
   };
   const buffers = (json.buffers ?? []).map((b) => (b.uri === undefined ? bin : String(b.uri).startsWith('data:') ? dataUri(b.uri) : sideFile(b.uri, 'buffer')));
-  return (json.images ?? []).map((image, i) => {
+  const textures = json.textures ?? [];
+  const read = new Set(textures.map(sourceOf));
+  const fallback = new Set(textures.filter((t) => sourceOf(t) !== t.source).map((t) => t.source));
+  return (json.images ?? []).flatMap((image, i) => {
+    if (fallback.has(i) && !read.has(i)) return [];
     const name = image.uri && !String(image.uri).startsWith('data:') ? image.uri : `image ${i}`;
-    if (image.bufferView !== undefined) return { name, bytes: viewBytes(json, buffers, image.bufferView) };
-    if (String(image.uri ?? '').startsWith('data:')) return { name, bytes: dataUri(image.uri) };
-    return { name, bytes: sideFile(image.uri, 'image') };
+    const used = textures.flatMap((t, k) => (sourceOf(t) === i ? [k] : []));
+    if (image.bufferView !== undefined) return [{ name, bytes: viewBytes(json, buffers, image.bufferView), textures: used }];
+    if (String(image.uri ?? '').startsWith('data:')) return [{ name, bytes: dataUri(image.uri), textures: used }];
+    return [{ name, bytes: sideFile(image.uri, 'image'), textures: used }];
   });
 }
 
@@ -159,12 +170,43 @@ function sourceImages(params, inputs, found) {
   try {
     if (params.from === 'gltf') { const { json, bin } = readGltf(inputs.file ?? []); return gltfImages(json, bin, side, found); }
     if (params.from === 'obj') return objImages(inputs.file ?? [], side, found);
+    if (params.from === 'fbx') return [...side].map(([name, bytes]) => ({ name, bytes })).filter((image) => DECODED.has(formatOf(image.bytes, image.name)));
   } catch (e) { found.push(`the source can't be read: ${e.message}`); }
   return [];
 }
 
 function outputImages(json, bin) {
-  return (json.images ?? []).map((image) => (image.bufferView !== undefined ? viewBytes(json, [bin], image.bufferView) : String(image.uri ?? '').startsWith('data:') ? dataUri(image.uri) : undefined)).filter(Boolean);
+  return (json.images ?? []).map((image) => (image.bufferView !== undefined ? viewBytes(json, [bin], image.bufferView) : String(image.uri ?? '').startsWith('data:') ? dataUri(image.uri) : undefined));
+}
+
+const DECODED = new Set(['webp', 'avif', 'tga', 'tiff']);
+
+function unlike(bytes, source) {
+  if (!bytes) return 'is no image the .glb holds';
+  const format = formatOf(bytes);
+  if (format !== 'png') return format === 'other' ? 'is no PNG' : `is a ${format.toUpperCase()}, not a PNG`;
+  let png;
+  try { png = decodePixels(bytes); } catch (e) { return `can't be decoded: ${e.message}`; }
+  if (png.width !== source.width || png.height !== source.height) return `is ${png.width} × ${png.height}, where the source's is ${source.width} × ${source.height}`;
+  if (png.depth !== source.depth) return `is ${png.depth}-bit, where the source's is ${source.depth}-bit`;
+  const at = png.data.findIndex((v, k) => v !== source.data[k]);
+  return at < 0 ? '' : `differs from the source's at pixel (${(at >> 2) % png.width}, ${Math.floor((at >> 2) / png.width)})`;
+}
+
+function decodedHeld(image, json, held) {
+  const what = `the source's ${formatOf(image.bytes, image.name).toUpperCase()} image ${image.name} (sha256 ${createHash('sha256').update(image.bytes).digest('hex')})`;
+  let source;
+  try { source = decodePixels(image.bytes, image.name); } catch (e) { return [`${what} can't be decoded: ${e.message}`]; }
+  if (image.textures?.length) {
+    return image.textures.flatMap((k) => {
+      const index = json.textures?.[k]?.source;
+      const why = unlike(held[index], source);
+      return why ? [`${what} isn't the mesh output's texture ${k} as a PNG of its pixels: that texture's image ${index ?? '(none)'} ${why}`] : [];
+    });
+  }
+  const reasons = held.map((bytes, i) => [i, unlike(bytes, source)]);
+  if (reasons.some(([, why]) => !why)) return [];
+  return [`${what} isn't in the mesh output as a PNG of its pixels: ${reasons.map(([i, why]) => `image ${i} ${why}`).join('; ') || 'it holds no image'}`];
 }
 
 export function convertHolds(params, inputs, outputs) {
@@ -178,10 +220,13 @@ export function convertHolds(params, inputs, outputs) {
   if (params.from === 'bvh') found.push(...bvhHolds(params, inputs.file, glb));
   if (params.from === 'fbx') found.push(...fbxClipHolds(inputs.file, glb, (i) => accessorValues(glb.json, glb.bin, i).map((row) => row[0])));
   for (const e of (glb.json.extensionsRequired ?? []).filter((x) => !READ_BY_PROBE.has(x))) found.push(`extension_required: the mesh output requires ${e}, which the probe doesn't read; a convert writes a .glb whose every required extension the probe reads`);
+  if (params.from === 'abc') found.push(...sequenceHolds(inputs.file ?? [], glb));
   if (params.from === 'mtlx') found.push(...materialHolds(params, inputs, glb, outputs.receipt));
   const held = outputImages(glb.json, glb.bin);
   for (const image of sourceImages(params, inputs, found)) {
-    if (image.bytes && !held.some((b) => b.equals(image.bytes))) found.push(`the source's image ${image.name} isn't in the mesh output: no image there holds its bytes`);
+    if (!image.bytes) continue;
+    if (DECODED.has(formatOf(image.bytes, image.name))) found.push(...decodedHeld(image, glb.json, held));
+    else if (!held.some((b) => b?.equals(image.bytes))) found.push(`the source's image ${image.name} isn't in the mesh output: no image there holds its bytes`);
   }
   return [...found, ...formatHolds(params, inputs, glb, outputs.receipt)];
 }
@@ -423,6 +468,7 @@ function gltfEntries(json) {
 
 function sourceEntries(params, inputs) {
   if (params.from === 'gltf') return gltfEntries(readGltf(inputs.file ?? []).json);
+  if (params.from === 'abc') return alembicEntries(inputs.file ?? []);
   if (params.from !== 'obj') return [];
   const side = new Map((Array.isArray(params.side) ? params.side : []).map((uri, i) => [String(uri), inputs.side?.[i]]).filter(([, b]) => b !== undefined));
   const lines = (b) => Buffer.from(b).toString('utf8').split(/\r?\n/).map((l) => l.trim());
