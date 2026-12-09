@@ -1,0 +1,61 @@
+Base 28dcac2bbc, one run under node scripts/throttle.mjs test --wait 60, Dec 8 2026, Mac (arm64-darwin), the private runner at ~/.deepbuild/private-runner holding bvh-convert@1.0.0 and fbx-convert@2020.3.7.
+
+Results:
+- AC1 the planted bvh-hips-xyz@1.0.0: FAIL, as expected. The base's convert has no qualification fixture for from: bvh, so deep install refuses the planted tool ("takes the params of none of convert's qualification fixtures") and it can't join convert.
+- AC2 the planted fbx-at-24fps@1.0.0: FAIL, as expected. The planted tool qualifies on the base's fbx-crate fixture and joins convert; its .glb's clip Wave is keyed at k/24 s (those assertions hold), but the base's convert answers done, keeping the .glb, since no check reads the clip's frame rate.
+
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1988-7fed53/agent-a95c93b3e6764e808/tests/acceptance/1988-redraft-a
+
+ ❯ ac1-bvh-hips-order.test.ts (1 test | 1 failed) 6373ms
+   ❯ AC1 #1988.e6b479f7 a BVH's hips rotation is composed in the channel order the file lists (1)
+     × AC1 #1988.e6b479f7 a planted convert that multiplies the hips' rotations as Rx · Ry · Rz instead of the listed Rz · Rx · Ry points the spine along −X and fails, naming the joint and the frame 6202ms
+ ❯ ac2-fbx-clip-rate.test.ts (1 test | 1 failed) 9976ms
+   ❯ AC2 #1988.d5a8beb9 a skinned FBX's clip keeps its source's frame rate (1)
+     × AC2 #1988.d5a8beb9 a planted convert that bakes the clip at 24 fps from a 30 fps source fails, naming the clip 9751ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-bvh-hips-order.test.ts > AC1 #1988.e6b479f7 a BVH's hips rotation is composed in the channel order the file lists > AC1 #1988.e6b479f7 a planted convert that multiplies the hips' rotations as Rx · Ry · Rz instead of the listed Rz · Rx · Ry points the spine along −X and fails, naming the joint and the frame
+AssertionError: deep install of the planted bvh-hips-xyz@1.0.0, which reads from: bvh, joins convert: exit 1, stdout "Source: <tmp>/plugin-bvh-hips-xyz-1-0-0\n  test/bvh-hips-xyz@1.0.0, digest d1:6c8d9cd8eef352aacbc554597d0f29a28a0a6b936185176fe4468d8cf6786963, unsigned\nPermissions:\n  access: none\n  notices: none\n  actions: none\n  check kinds: none\n  provides: none\n  uses: none\n  replaces: none\n  conflicts with: none\n  runs on: none\n  hosts: none\n", stderr "REFUSED: test/bvh-hips-xyz's tool bvh-hips-xyz@1.0.0 takes the params of none of convert's qualification fixtures, so nothing qualifies it, and it doesn't join convert, so test/bvh-hips-xyz@1.0.0 isn't installed\n": expected 1 to be +0 // Object.is equality
+
+- Expected
++ Received
+
+- 0
++ 1
+
+ ❯ ac1-bvh-hips-order.test.ts:17:129
+     15|     const planted = plantedConvert({ tool: PLANTED, from: 'bvh', forwa…
+     16|     const installed = await installPlanted(w, planted);
+     17|     expect(installed.code, `deep install of the planted ${PLANTED}, wh…
+       |                                                                                                                                 ^
+     18|     expect(await convertTools(w), `deep_job lists ${PLANTED} as a tool…
+     19|     const before = storedGlbs(w);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac2-fbx-clip-rate.test.ts > AC2 #1988.d5a8beb9 a skinned FBX's clip keeps its source's frame rate > AC2 #1988.d5a8beb9 a planted convert that bakes the clip at 24 fps from a 30 fps source fails, naming the clip
+AssertionError: the convert on the planted fbx-at-24fps@1.0.0 fails: {"status":"done","outputs":{"mesh":{"sha256":"d65483b334e70dfa731952cf518a8a0ea92e696c829ab3794507f16d7fa40b28","made_by":{"tool":"fbx-at-24fps","version":"1.0.0","input":{"side":[],"onto":[],"library":[],"file":"40b131800145d7df29c2a342179a74e62006cd5c2ec6cf0a262718568ec2c8cb"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}},"receipt":{"sha256":"98d05646233502f86cfd1a0650c60b8cdc7c37221f57c0a2dd75ae7adfb7351c","made_by":{"tool":"fbx-at-24fps","version":"1.0.0","input":{"side":[],"onto":[],"library":[],"file":"40b131800145d7df29c2a342179a74e62006cd5c2ec6cf0a262718568ec2c8cb"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"fbx-at-24fps@1.0.0","key":"7da824e6874449c8d1ea75aaefaad188126de72b71d03f867e59004cfca16215","build":null,"cache":"miss","inputs":{"side":[],"onto":[],"library":[],"file":"40b131800145d7df29c2a342179a74e62006cd5c2ec6cf0a262718568ec2c8cb"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"40b131800145d7df29c2a342179a74e62006cd5c2ec6cf0a262718568ec2c8cb","host":"127.0.0.1:63223"}]}}: expected 'done' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "done"
+
+ ❯ ac2-fbx-clip-rate.test.ts:28:105
+     26|     expect(times.length, `the planted clip is keyed at ${PLANTED_FPS} …
+     27|     for (const [i, t] of times.entries()) expect(Math.abs(t - i / PLAN…
+     28|     expect(ran.value.status, `the convert on the planted ${PLANTED} fa…
+       |                                                                                                         ^
+     29|     expect(String(ran.value.reason ?? ''), `the failure names the clip…
+     30|     expect(ran.value.outputs, 'the failed convert keeps no output').to…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Start at  10:58:36
+   Duration  17.60s (tests 95%, transform 3%, import 2%)
+
+exit 1
