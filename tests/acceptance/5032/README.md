@@ -32,7 +32,7 @@ folder, removed after its file: a HOME of its own, a stand-in `gh` first on PATH
 
 ## Twins
 
-Whole replacement files under `twins/<name>/scripts/`, each a base copy with the feature implemented in the named wrong way:
+Each twin is its wrong lines in `twins/<name>/lines.json` against the change as main holds it (written by a blind redraft of the twins), making the feature wrong in the named way:
 
 - `writes-no-checkout` (throttle.mjs): the base throttle, no `checkout`.
 - `writes-real-home` (throttle.mjs): `checkout` is the repository's top folder with the home folder's real path.
