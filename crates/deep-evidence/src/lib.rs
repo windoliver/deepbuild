@@ -2,7 +2,7 @@ mod fields;
 pub mod scrub;
 mod text;
 
-use sha2::block_api::compress256;
+use sha2::digest::generic_array::GenericArray;
 
 pub const INITIAL: [u32; 8] = [
     0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
@@ -111,6 +111,12 @@ impl Sha256 {
             chunk.copy_from_slice(&word.to_be_bytes());
         }
         out
+    }
+}
+
+fn compress256(words: &mut [u32; 8], blocks: &[[u8; 64]]) {
+    for block in blocks {
+        sha2::compress256(words, std::slice::from_ref(GenericArray::from_slice(block)));
     }
 }
 

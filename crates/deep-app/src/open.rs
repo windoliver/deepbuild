@@ -365,11 +365,8 @@ pub(crate) fn how_closed(events: &[serde_json::Value], handle: &str) -> Option<[
     });
     let at = end["ts"]
         .as_u64()
-        .and_then(|ms| {
-            use chrono::TimeZone as _;
-            chrono::Local.timestamp_millis_opt(ms as i64).single()
-        })
-        .map(|at| copy::fill("open.at", &[&at.format("%H:%M")]))
+        .and_then(crate::states::clock_at)
+        .map(|at| copy::fill("open.at", &[&at]))
         .unwrap_or_default()
         + &crate::reached::answered_by(events, handle)
             .map_or_else(String::new, |by| copy::fill("open.by", &[&by]));

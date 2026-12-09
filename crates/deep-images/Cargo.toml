@@ -21,7 +21,7 @@ gif = "0.14"
 image-webp = "0.2"
 png = "0.18"
 # #4454: 0.11 hashes on the CPU's SHA-256 instructions wherever it finds them, where 0.10 needs `asm`.
-sha2 = "0.11"
+sha2 = { version = "0.10", features = ["asm"] }
 # #4370: a level's block sums four lanes at a time (NEON, AVX or SSE2), the same products and sums as
 # one at a time.
 wide = { version = "1", default-features = false }

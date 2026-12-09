@@ -505,9 +505,7 @@ impl Render for Region {
         }
         let tall = crate::chrome::sizes().hairline;
         let rows = lines.into_iter().map(|line| {
-            use chrono::TimeZone as _;
-            let at = chrono::Local.timestamp_millis_opt(line.at as i64).single();
-            let clock = at.map(|at| at.format("%H:%M").to_string());
+            let clock = crate::states::clock_at(line.at);
             crate::views::observed(ElementId::Name(format!("said:{}", line.seq).into()))
                 .role(Role::Label)
                 .aria_label(line.text)

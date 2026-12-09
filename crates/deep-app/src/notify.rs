@@ -633,7 +633,6 @@ fn ask_text(table: &Table, ask: &Value, now: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Local, TimeZone as _};
     use serde_json::json;
 
     fn view(events: &[Value]) -> View {
@@ -685,10 +684,7 @@ mod tests {
                    "data": {"deadline": again}}),
         ];
         let text = notification_text(&view(&events).table(), "s1", 2_000);
-        let want = Local
-            .timestamp_millis_opt(again as i64)
-            .unwrap()
-            .format("%H:%M");
+        let want = crate::states::clock_at(again).unwrap();
         assert!(
             text.ends_with(&format!("If you don't answer: No, at {want}.")),
             "{text}"
@@ -736,10 +732,7 @@ mod tests {
                            "data": {"span": moved - (raised + 3_600_000), "deadline": moved, "because": "notice"}});
         notifier.saw(&event, woke);
         let posted = notifier.due(&view(&[ask, shown, event]), woke + 1_000, None, false);
-        let want = Local
-            .timestamp_millis_opt(moved as i64)
-            .unwrap()
-            .format("%H:%M");
+        let want = crate::states::clock_at(moved).unwrap();
         assert_eq!(posted.len(), 1, "{posted:?}");
         assert!(
             posted[0]

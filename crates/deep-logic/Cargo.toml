@@ -23,7 +23,7 @@ addr2line = { version = "=0.26.1", default-features = false }
 gimli = { version = "=0.33.0", default-features = false, features = ["read", "std", "endian-reader"] }
 base64 = "0.22"
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-sha2 = "0.11"
+sha2 = { version = "0.10", features = ["asm"] }
 wat = "=1.258.3"
 web-time = "=1.1.0"
 
