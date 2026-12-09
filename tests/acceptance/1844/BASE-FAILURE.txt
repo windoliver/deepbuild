@@ -1,0 +1,51 @@
+#1844's acceptance tests on the base f982cff48a, with only this folder added, Dec 9 2026 (UTC), Node 24.22.0, toolchain
+1.99.1, on an 18-core Mac shared with other sessions (1-minute load 54 to 73 while the run waited). The workspaces were
+built from this checkout. Home folders are written ~, temp folders <tmp>.
+
+  CARGO_TARGET_DIR=<this checkout>/target node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1844 --no-file-parallelism --reporter=verbose --testTimeout=600000
+
+One run: about 23 min waiting for the test grant, then 770 s, most of it the one build grant and the builds of deep-hook,
+deep-drive and deep-app (env-plants) into this checkout's target. All five tests stopped BLOCKED: the Mac's screen was
+locked. A read right after the run said the same: {"screen":true,"ax":true,"locked":true} (Accessibility and Screen
+Recording granted, screen locked). So no criterion was read on the base, and nothing here passed.
+
+Per criterion:
+
+  AC1 #1844.9469992e BLOCKED (screen locked), and its plant test with it. Not proven to fail on the base. What the base
+      should read, from its code and not from a run: on the press, the card's receipt reads "Answered: Plain files"
+      (question.rs, the receipt's rows, copy question.answered) while the app's ask.answer is out; the socket holds it
+      4 s, so the watch reads "Answered" before the hub's reply, and the test fails naming the ask. After the refusal the
+      base drops the receipt (closed.rs, not_sent) and prints the hub's message (card/refusal.rs, card.not_sent_because),
+      so "says why" and "presented again" should hold on the base.
+  AC2 #1844.f596c612 BLOCKED (screen locked), and its plant test with it. Not proven to fail on the base. What the base
+      should read, from its code and not from a run: a plain answer's receipt draws Row::Undo (question.rs, the receipt's
+      rows), the node card-undo, so the test fails naming the ask; pressed, Undo resets the card and sends nothing
+      (question.rs, undo_answer: no ask.undo without a hold), so the card reads presented or armed while deep inbox
+      lists no open ask, which the test names as presenting the closed ask again.
+  AC3 #1844.9a1336bf BLOCKED (screen locked). With the screen unlocked it reads INCONCLUSIVE until TASTE.json holds a
+      call on that run's pictures; never PASS.
+
+The run, as vitest printed it, paths redacted:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1844-3f5338/<worktree>/tests/acceptance/1844
+
+ × shown.test.ts > #1844 AC3 #1844.9a1336bf > #1844.9a1336bf Shown to you: the real app's receipt after an answer and its card after a refused send, at the reference window, judged only by the recorded taste call 45155ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why and is presented again unarmed 722035ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask 0ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 the receipt of a plain answer, which the hub can't undo, has no Undo control in the tree 1400ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × undo.test.ts > #1844 AC2 #1844.f596c612 > #1844.f596c612 a planted card whose Undo presents a closed ask again (undo-presents-closed-ask) fails, naming the ask 0ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+
+ Each failure's stack ends in realWindowAccess (../1806/helpers.ts:257), from App.launch (../1806/helpers.ts:270) in
+ refused.test.ts and undo.test.ts, and directly in shown.test.ts:63.
+
+ Test Files  3 failed (3)
+      Tests  5 failed (5)
+   Duration  770.15s (tests 100%)
+
+To read the base for the criteria's own reasons, run the same command once in an unlocked session.

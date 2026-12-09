@@ -90,7 +90,7 @@ naming what's missing. What each read on the base is in `BASE-FAILURE.txt`.
    without the delay the base's "Answered" lasts one round trip and no outside reader could be sure to see it.
 2. **"Never reads Answered"** is read as the card's words: the title, description and value of every node inside
    `question-card`, but not the card node's own value, which is its state (#1459; the design's states have no "sending").
-   Read from the press until 16 s after the hub's reply.
+   Read from the press until about 15 s after the hub's reply.
 3. **"Says why"** is the hub's own reason on the ask's page (above, item 2). The base already prints the hub's whole
    message there after a refusal ("Your answer wasn't sent: … Answer again to send it.").
 4. **"Presented again unarmed"**: the first read, at least 150 ms after the hub's reply, whose page holds the reason reads
