@@ -35,7 +35,8 @@ export interface Side { name: 'this side' | 'merge base'; root: string; commit: 
 const git = (cwd: string, ...args: string[]): string => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 function sideAt(name: Side['name'], root: string, commit: string, deepHook: string): Side {
   const cli = join(root, 'packages/cli/dist/main.js');
-  for (const [what, path] of [['the deep CLI (npm run build --workspaces)', cli], ['deep-hook (cargo build -p deep-hook)', deepHook]] as const) {
+  const evidence = join(dirname(deepHook), 'deep-evidence');
+  for (const [what, path] of [['the deep CLI (npm run build --workspaces)', cli], ['deep-hook (cargo build -p deep-hook)', deepHook], ["the hub's deep-evidence (cargo build -p deep-evidence)", evidence]] as const) {
     if (!existsSync(path)) throw Error(`BLOCKED: ${name}: ${what} is not built at ${path}`);
   }
   const facts = JSON.parse(readFileSync(join(root, 'adapters/claude-code.facts.json'), 'utf8')) as { versions: string[] };
@@ -55,13 +56,13 @@ export function mergeBase(): string {
 }
 /**
  * The merge base, exported whole by `git archive` into this checkout's git-ignored target/ folder and built there as
- * the repo builds itself: `npm ci`, `npm run build --workspaces`, and `cargo build -p deep-hook` into its own target
+ * the repo builds itself: `npm ci`, `npm run build --workspaces`, and `cargo build -p deep-hook -p deep-evidence` into its own target
  * folder. Kept by commit, so a second run reuses it. A build that fails is BLOCKED, naming the step.
  */
 export function mergeBaseSide(sha: string): Side {
   const dir = join(REPO, 'target', 'acceptance-1018-ac6-base', sha.slice(0, 12));
   const done = join(dir, '.built');
-  if (!existsSync(done)) {
+  if (!existsSync(done) || !existsSync(join(dir, 'target/debug/deep-evidence'))) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const tar = `${dir}.tar`;
@@ -71,7 +72,7 @@ export function mergeBaseSide(sha: string): Side {
     const steps: [string, string[], NodeJS.ProcessEnv][] = [
       ['npm', ['ci', '--no-audit', '--no-fund'], {}],
       ['npm', ['run', 'build', '--workspaces'], {}],
-      ['cargo', ['build', '-p', 'deep-hook'], { CARGO_TARGET_DIR: join(dir, 'target') }],
+      ['cargo', ['build', '-p', 'deep-hook', '-p', 'deep-evidence'], { CARGO_TARGET_DIR: join(dir, 'target') }],
     ];
     for (const [command, args, env] of steps) {
       const r = spawnSync(command, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 256 * 1024 * 1024 });

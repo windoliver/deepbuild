@@ -32,11 +32,13 @@ mod decided_page;
 mod layout;
 mod read;
 mod regions;
+mod rules_page;
 mod terminal;
 use decided_page::decided_page;
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
+use rules_page::rules_page;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
 pub const HOME: &str = "deepbuild/home";
@@ -1801,8 +1803,7 @@ pub(crate) fn control(
 ) -> ObservedElement<Stateful<Div>> {
     let s = sizes();
     let text = text.into();
-    let (hover, pressed) = (chrome.hover, chrome.ink_secondary);
-    // A label too long for its row wraps, and the control grows with it.
+    let (hover, pressed, selected) = (chrome.hover, chrome.ink_secondary, chrome.selected);
     let words = div().min_w_0().child(text.clone());
     let control = observed(id)
         .aria_label(text)
@@ -1823,7 +1824,8 @@ pub(crate) fn control(
             .child(words),
         Control::Plain => control
             .role(Role::Button)
-            .hover(move |style| style.bg(hover))
+            .bg(hover)
+            .hover(move |style| style.bg(selected))
             .child(words),
         // A target as wide as it's tall, its icon centred, in the secondary ink.
         Control::Icon(name, place) => control
@@ -2566,13 +2568,33 @@ impl Render for Shipped {
                         )
                     })
                     .unwrap_or_default();
-                let reads = |id: &'static str, name: &str| match &listed {
-                    Some([word, entry, _]) => marked(
-                        id,
+                let said = |name: &str, word: String| match name {
+                    "" => word,
+                    name => format!("{name} · {word}"),
+                };
+                let reading = |name: &str| match &listed {
+                    Some([word, entry, _]) => (
                         states::entry_of(entry),
-                        format!("{name} · {}", states::shown(word)),
+                        said(name, states::shown(word).to_string()),
                     ),
-                    None => status(id, &state, format!("{name} · {}", state.text(now))),
+                    None => (state.entry(), said(name, state.text(now))),
+                };
+                let reads = |id: &'static str, name: &str| {
+                    let (entry, text) = reading(name);
+                    marked(id, entry, text)
+                };
+                let card = Some(shown.clone())
+                    .filter(|shown| *shown != task)
+                    .into_iter()
+                    .chain(unseen)
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let card = match card.as_str() {
+                    "" => {
+                        let (entry, text) = reading("");
+                        crate::rows::named("return-card", entry, &text)
+                    }
+                    card => reads("return-card", card),
                 };
                 let why = listed
                     .as_ref()
@@ -2640,19 +2662,11 @@ impl Render for Shipped {
                     .children(placed("line"))
                     // The return card: what came back from the session's last stop, with the
                     // values bound to its runs' assertions (#629).
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(reads(
-                                "return-card",
-                                &std::iter::once(shown.clone())
-                                    .chain(unseen)
-                                    .collect::<Vec<_>>()
-                                    .join(" · "),
-                            ))
-                            .children(bound_values(bound::Surface::Card, chrome, false)),
-                    )
+                    .child(div().flex().flex_col().child(card).children(bound_values(
+                        bound::Surface::Card,
+                        chrome,
+                        false,
+                    )))
                     .children(tab)
                     .children(grid)
                     .children(figure.map(|panel| div().flex_1().min_h_0().w_full().child(panel)))
@@ -2667,8 +2681,6 @@ impl Render for Shipped {
                                 .aria_label(name)
                                 .w_full()
                                 .flex_none()
-                                .border(sizes().hairline)
-                                .border_color(chrome.divider)
                                 .flex()
                                 .flex_col()
                                 .child(
@@ -2686,7 +2698,7 @@ impl Render for Shipped {
                                         .child(text::label(
                                             "session-readout",
                                             readout,
-                                            chrome.session_readout,
+                                            chrome.ink_primary,
                                             Some("9999"),
                                         )),
                                 )
@@ -2735,133 +2747,11 @@ impl Render for Shipped {
                 ))
             }
             Kind::Rules => {
-                // The rules page (#344): each rule file with its total, then each rule with its scope, what enforces
-                // it and its size. A rule nothing enforces reads "text only": the list to shrink.
-                let files = crate::rules::read(&crate::hub::root().join("wiki").join("rules.md"));
-                let rules: Vec<&crate::rules::Rule> = files.iter().flat_map(|f| &f.rules).collect();
-                let text_only = rules.iter().filter(|r| r.text_only()).count();
-                let mut row: usize = 0;
                 let heading = page_title(title("rules-title", copy::text("views.rules")), chrome);
-                let content = div()
-                    .flex()
-                    .flex_col()
-                    .child(
-                        label(
-                            "rules-count",
-                            copy::fill("views.rules_count", &[&rules.len(), &text_only]),
-                        )
-                        .text_color(chrome.ink_secondary),
-                    )
-                    .child(
-                        // The column heads, at the rows' widths.
-                        div()
-                            .id("rules-head")
-                            .typed(sizes().body)
-                            .h(sizes().body.line)
-                            .flex()
-                            .items_center()
-                            .gap(sizes().space(1))
-                            .pl(sizes().space(3))
-                            .mt(sizes().space(1))
-                            .text_color(chrome.ink_secondary)
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(div().flex_1().min_w_0().child(copy::text("views.rule")))
-                            .child(div().w(relative(0.18)).child(copy::text("views.scope")))
-                            .child(
-                                div()
-                                    .w(relative(0.2))
-                                    .child(copy::text("views.enforced_by")),
-                            )
-                            .child(
-                                div()
-                                    .w(relative(0.1))
-                                    .text_right()
-                                    .child(copy::text("views.tokens_head")),
-                            ),
-                    )
-                    .children(files.iter().enumerate().map(|(f, file)| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .mt(sizes().space(1))
-                            .child(
-                                label(
-                                    ("rules-file", f),
-                                    copy::fill("views.rules_file", &[&file.file, &file.tokens]),
-                                )
-                                .font_weight(FontWeight::MEDIUM),
-                            )
-                            .children(file.rules.iter().map(|rule| {
-                                row += 1;
-                                let mut said = copy::fill(
-                                    "views.rule_said",
-                                    &[&rule.text, &rule.scope, &rule.enforcer, &rule.tokens],
-                                );
-                                if rule.yours {
-                                    said = copy::fill("views.rule_typed_by_you", &[&said]);
-                                }
-                                if rule.held {
-                                    said = copy::fill("views.rule_held", &[&said]);
-                                }
-                                // The review's send-backs that named it (#1512): a reading, never a verdict.
-                                let sent = rule.sent_back_said();
-                                if let Some(sent) = &sent {
-                                    said = copy::fill("views.rule_sent_back", &[&said, sent]);
-                                }
-                                observed(("rules-row", row))
-                                    .role(Role::Label)
-                                    .aria_label(said)
-                                    .typed(sizes().body)
-                                    .h(sizes().body.line)
-                                    .flex()
-                                    .items_center()
-                                    .gap(sizes().space(1))
-                                    .pl(sizes().space(3))
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .truncate()
-                                            .child(rule.text.clone())
-                                            .children(crate::find::found(&rule.text, chrome)),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(relative(0.18))
-                                            .truncate()
-                                            .text_color(chrome.ink_secondary)
-                                            .child(rule.scope.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(relative(0.2))
-                                            .truncate()
-                                            .text_color(if rule.text_only() {
-                                                chrome.ink_secondary
-                                            } else {
-                                                chrome.ink_primary
-                                            })
-                                            .when(!rule.text_only(), |e| {
-                                                e.font_weight(FontWeight::MEDIUM)
-                                            })
-                                            .child(match sent {
-                                                Some(sent) => format!("{} · {sent}", rule.enforcer),
-                                                None => rule.enforcer.clone(),
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(relative(0.1))
-                                            .text_right()
-                                            .text_color(chrome.ink_secondary)
-                                            .child(copy::fill("views.tokens", &[&rule.tokens])),
-                                    )
-                            }))
-                    }));
                 page.child(in_lane(
                     Some("rules".into()),
                     Some(crate::find::titled(heading, chrome, window, cx)),
-                    content,
+                    rules_page(now, chrome),
                     true,
                 ))
             }

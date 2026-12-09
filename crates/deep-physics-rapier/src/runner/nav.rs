@@ -37,11 +37,22 @@ fn plate_source(plate: &Value) -> Result<String, String> {
 }
 
 impl Run {
+    fn reach_world(&self, call: &Value, w: &Value) -> Result<Value, Value> {
+        match call.get("scene") {
+            None => Ok(w.clone()),
+            Some(_) => self.subject(call).ok_or_else(|| json!({"ok": false, "code": "bad_reach", "path": "world", "what": "the scene lists no world of that ID"}))?.map(|(doc, _)| doc),
+        }
+    }
+
     pub(super) fn reach(&self, call: &Value) -> Option<Value> {
         let began = Instant::now();
         let refuse = |path: &str, what: String| json!({"ok": false, "code": "bad_reach", "path": path, "what": what});
         let built = match call.get("world") {
-            Some(w) => match self.build(w).and_then(dims::solid("nav.reach")) {
+            Some(w) => match self
+                .reach_world(call, w)
+                .and_then(|w| self.build(&w))
+                .and_then(dims::solid("nav.reach"))
+            {
                 Ok(built) => Some(built),
                 Err(e) => return Some(e),
             },

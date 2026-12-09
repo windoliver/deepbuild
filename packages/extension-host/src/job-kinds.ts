@@ -151,7 +151,7 @@ export function kindOf(kind: string, raw: unknown): JobKind {
   const flags = isPlain(k.schema.params.properties) ? (k.schema.params.properties as Record<string, Schema>) : {};
   for (const [name, o] of Object.entries(k.outputs)) {
     const when = isPlain(o) ? o.when : undefined;
-    if (when !== undefined && (typeof when !== 'string' || flags[when]?.type !== 'boolean')) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true, and ${JSON.stringify(when)} names none`);
+    if (when !== undefined && (typeof when !== 'string' || !['boolean', 'object'].includes(String(flags[when]?.type)))) throw Error(`the job kind ${kind}'s output ${name} is written when a boolean of its params is true or an object of them is given, and ${JSON.stringify(when)} names none`);
   }
   const tables = k.schema.tables;
   if (tables !== undefined && (typeof tables !== 'string' || !['table', 'lineage', 'record'].every((o) => Object.hasOwn(k.outputs!, o)))) throw Error(`the job kind ${kind}'s schema.tables names its params' field of tables by hash, and the kind writes table, lineage and record`);

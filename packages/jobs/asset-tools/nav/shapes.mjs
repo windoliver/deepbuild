@@ -1,6 +1,6 @@
 import { Refused } from './world.mjs';
 
-const KINDS = { box: 0, sphere: 1, capsule: 2, cylinder: 3 };
+const KINDS = { box: 0, sphere: 1, capsule: 2, cylinder: 3, mesh: 4, convex: 5 };
 const SHAPE_BYTES = 76;
 
 function identified(solids) {
@@ -16,19 +16,39 @@ function identified(solids) {
   }).sort((a, b) => Buffer.compare(Buffer.from(a.id, 'utf8'), Buffer.from(b.id, 'utf8')));
 }
 
+function tail(s) {
+  const out = Buffer.alloc(40);
+  if (s.source) Buffer.from(s.source, 'hex').copy(out);
+  if (s.kind !== 'triangles') return out;
+  const f32s = (vs) => { const b = Buffer.alloc(4 * vs.length); vs.forEach((v, k) => b.writeFloatLE(v, 4 * k)); return b; };
+  const u32s = (vs) => { const b = Buffer.alloc(4 * vs.length); vs.forEach((v, k) => b.writeUInt32LE(v, 4 * k)); return b; };
+  const vertices = s.of === 'mesh' ? s.local.vertices : s.local.points;
+  const triangles = s.of === 'mesh' ? s.local.triangles : [];
+  out.writeUInt32LE(vertices.length, 32);
+  out.writeUInt32LE(triangles.length, 36);
+  return Buffer.concat([out, f32s(vertices.flat()), u32s(triangles.flat())]);
+}
+
 export function shapesBytes(solids, source, plant) {
   const listed = identified(solids);
-  const out = Buffer.alloc(44 + SHAPE_BYTES * listed.length);
-  out.write('SHPS', 0, 'latin1');
-  out.writeUInt32LE(1, 4);
-  Buffer.from(source).copy(out, 8);
-  out.writeUInt32LE(listed.length, 40);
+  const version = listed.some((s) => s.kind === 'triangles') ? 2 : 1;
+  const parts = [];
+  const head = Buffer.alloc(44);
+  head.write('SHPS', 0, 'latin1');
+  head.writeUInt32LE(version, 4);
+  Buffer.from(source).copy(head, 8);
+  head.writeUInt32LE(listed.length, 40);
+  parts.push(head);
   listed.forEach((s, n) => {
-    const at = 44 + SHAPE_BYTES * n;
-    const pos = n === 0 && plant === 'copy_box_moved' ? [s.pos[0] + 0.5, s.pos[1], s.pos[2]] : s.pos;
-    out.write(s.id, at, 'utf8');
-    out.writeUInt32LE(KINDS[s.kind], at + 32);
-    [...pos, ...s.q, ...s.sizes].forEach((v, k) => out.writeFloatLE(v, at + 36 + 4 * k));
+    const out = Buffer.alloc(SHAPE_BYTES);
+    const tri = s.kind === 'triangles';
+    const place = tri ? s.at : s;
+    const pos = n === 0 && plant === 'copy_box_moved' ? [place.pos[0] + 0.5, place.pos[1], place.pos[2]] : place.pos;
+    out.write(s.id, 0, 'utf8');
+    out.writeUInt32LE(KINDS[tri ? s.of : s.kind], 32);
+    [...pos, ...place.q, ...(tri ? [0, 0, 0] : s.sizes)].forEach((v, k) => out.writeFloatLE(v, 36 + 4 * k));
+    parts.push(out);
+    if (version === 2) parts.push(tail(s));
   });
-  return out;
+  return Buffer.concat(parts);
 }

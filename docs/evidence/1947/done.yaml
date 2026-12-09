@@ -1,0 +1,24 @@
+claims:
+  done:
+    checks: [vllm]
+checks:
+  serve:
+    run: sh "$HOME/dh1947-proof/serve.sh"
+    host: mac-gpu
+    changes:
+      - does: The proof's folder, with the scripts that set vLLM up
+        changes: [~/dh1947-proof/serve.sh]
+        undo: rm -rf ~/dh1947-proof
+      - does: vLLM 0.34.0 and vllm-metal 0.34.0 in a Python 3.12 venv
+        changes: [~/dh1947-proof/venv/pyvenv.cfg]
+        undo: rm -rf ~/dh1947-proof/venv
+      - does: dev.deepbuild.dh1947-vllm, a launchd agent that serves Qwen/Qwen3-0.6B at http://127.0.0.1:18947/v1
+        changes: [~/Library/LaunchAgents/dev.deepbuild.dh1947-vllm.plist]
+        undo: launchctl bootout "user/$(id -u)/dev.deepbuild.dh1947-vllm" 2>/dev/null; rm -f ~/Library/LaunchAgents/dev.deepbuild.dh1947-vllm.plist
+  vllm:
+    kind: machine
+    host: mac-gpu
+    service: dev.deepbuild.dh1947-vllm
+    endpoint: http://127.0.0.1:18947/v1
+    benchmark:
+      floor_tokens_per_s: 50

@@ -1,0 +1,11 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1990/ac2-topology-refused.test.ts › AC2 #1990.dc86c6af an Alembic mesh whose vertex count changes between samples is refused › AC2 #1990.dc86c6af a planted convert that keeps the first sample's topology writes a 4-vertex sequence that passes the probe and fails this criterion",
+      "note": "",
+      "reason": "retired by #1990: the first draft's AC2 twin test requires the planted first-topology convert's job to be done, while AC1 requires convert.glb to hold the sequence to the source at every sample, so convert's own output check fails that job naming the object and the second sample and no right program can pass; tests/acceptance/1990-redraft-a/ and tests/acceptance/1990-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1990-redraft-a and 1990-redraft-b, 2026-12-08)",
+      "redraft": "tests/acceptance/1990-redraft-a/ac2-topology-refused.test.ts"
+    }
+  ]
+}
