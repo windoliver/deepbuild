@@ -973,6 +973,52 @@
       }
     },
     {
+      "file": "logic_19_dash.json",
+      "hash": "9eca446ad28ab0b45962caac885a9e0bddbe1a326105012d2d2b9a3a77771304",
+      "title": "Dash: run the corridor round its corner",
+      "steps": 720,
+      "words": [
+        "dash",
+        "path",
+        "funnel",
+        "corridor",
+        "game",
+        "ladder"
+      ],
+      "source": "logic_19_dash.wat",
+      "name": "logic_19_dash",
+      "golden": {
+        "step": 300,
+        "deep_hash": {
+          "game": "e7d4bfbdaec9b1e7"
+        },
+        "frame": "d7ac391a66c88ff9391179a4f57a72ca3cda5ac60ccd89a9989846f201589f8c",
+        "regression_only": true
+      },
+      "goal": {
+        "name": "far end",
+        "when": "game.won"
+      },
+      "bot": {
+        "policy": {
+          "keys": {
+            "go": [
+              [
+                1,
+                1
+              ]
+            ],
+            "dash": [
+              [
+                2,
+                1
+              ]
+            ]
+          }
+        }
+      }
+    },
+    {
       "file": "marks2d_01_paddle.json",
       "hash": "4849135c33761cf250330581ba8ecd1b37f2f5753c9520fe2654a946077839ba",
       "title": "Paddle: catch three falling stars",

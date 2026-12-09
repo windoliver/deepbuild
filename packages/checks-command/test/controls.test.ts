@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,4 +60,25 @@ it('a test file read with every run\'s controls in it gives back its text as it 
   expect(readFileSync(file, 'utf8')).not.toBe(SOURCE);
   expect(withoutControls(readFileSync(file, 'utf8'))).toBe(SOURCE);
   expect(withoutControls(readFileSync(cjs, 'utf8'))).toBe(cjsSource);
+});
+
+it('a run reading its test file while another run in the checkout plants and removes controls never reads it cut short', async () => {
+  const { dir, file } = checkout();
+  const body = `${SOURCE}${'// a long line of the suite that a reader must see whole\n'.repeat(80_000)}`;
+  writeFileSync(file, body);
+  const reader = spawn(process.execPath, ['-e', `
+    const { readFileSync } = require('node:fs');
+    let reads = 0, torn = 0;
+    process.stdin.on('data', () => { process.stdout.write(JSON.stringify({ reads, torn })); process.exit(0); });
+    (function read() { for (let i = 0; i < 50; i++) { reads += 1; const text = readFileSync(${JSON.stringify(file)}, 'utf8'); if (!text.startsWith(${JSON.stringify(SOURCE)}) || text.length < ${body.length}) torn += 1; } setImmediate(read); })();
+  `], { stdio: ['pipe', 'pipe', 'inherit'] });
+  let said = '';
+  reader.stdout.on('data', (chunk: Buffer) => { said += chunk.toString(); });
+  const ended = new Promise((resolve) => reader.on('exit', resolve));
+  for (let i = 0; i < 40; i++) await removeControls(dir, await plantControls(dir));
+  reader.stdin.write('\n');
+  await ended;
+  const { reads, torn } = JSON.parse(said) as { reads: number; torn: number };
+  expect(reads).toBeGreaterThan(0);
+  expect(torn, `${torn} of ${reads} reads saw the test file cut short`).toBe(0);
 });
