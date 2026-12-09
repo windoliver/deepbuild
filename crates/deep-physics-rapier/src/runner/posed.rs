@@ -62,12 +62,13 @@ impl Run {
             Ok(baked) => baked,
             Err(e) => return bare(e),
         };
-        let issues = [t.fast.issues(), std::mem::take(&mut t.limits)].concat();
+        let issues = [t.fast.issues(), std::mem::take(&mut t.written)].concat();
         let mut reply = json!({"ok": true, "key": key, "bodies": t.bodies, "particles": t.particles,
                                "issues": issues,
                                "step_hashes": t.step_hashes, "outputs": record["outputs"],
                                "occurrences": record["occurrences"],
-                               "occurrences_hash": record["occurrences_hash"], "ring": record["ring"]});
+                               "occurrences_hash": record["occurrences_hash"], "ring": record["ring"],
+                               "threads": t.threads.0, "threads_used": t.threads.1, "islands": t.islands});
         super::breaking::reply(&mut reply, &t);
         if with_checkpoints || dir.is_some() {
             reply["checkpoints"] = record["checkpoints"].clone();

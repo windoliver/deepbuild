@@ -13,7 +13,7 @@ import { basename, dirname, join } from 'node:path';
 import type { HookRequestLine } from '@deepbuild/adapters';
 import { writerGeneration } from '@deepbuild/record/meta';
 import { claudeSettings, readJson, relations, HOLD_MARGIN_MS, STOP_HOLD_MS, type Relation } from './claude-settings.js';
-import { stopTimeoutS } from './codex-settings.js';
+import { keepsCodexSettings, stopTimeoutS } from './codex-settings.js';
 import { Conn, type Role } from './connection.js';
 import { contractAdapter, rpcTable, type DeprecatedNotice } from './contracts.js';
 import { coreInline, coreWorker, type CoreLink } from './core-link.js';
@@ -124,7 +124,7 @@ const ALLOWED = new Map<string, readonly Role[]>([
   // The app API's views/shown and views/hidden (#262): the views the app shows, repeated every 5 s while shown.
   ['views.shown', ['app']], ['views.hidden', ['app']],
   // What macOS says of the app's notifications (#994), when the app connects and when it changes.
-  ['notifications.report', ['app']],
+  ['notifications.report', ['app']], ['app.focus', ['app']],
   // The canvas side (#806): `deep show` from the CLI; revisions and messages read; the app's input and what it draws.
   ['canvas.show', ['cli']], ['canvas.export', ['cli']], ['canvas.revisions', ['app', 'cli']], ['canvas.messages', ['app', 'cli']], ['canvas.user', ['app']], ['canvas.drawn', ['app']],
   // Our waiter, run by Claude Code's Stop entry as you, holds until an answer for its session is ready (#18, #25).
@@ -882,6 +882,7 @@ class Hub {
     const now = Date.now();
     const caps = adapterOf(meta.agent)?.caps;
     if (caps?.promptUnheld && (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit')) return null;
+    if (meta.event === 'UserPromptSubmit') this.acking.delete(meta.session);
     if (meta.event === 'SessionStart' || meta.event === 'UserPromptSubmit') return now + CONTEXT_HOLD_MS;
     // A message typed while the agent works is acknowledged at the session's next tool call, the queue beside it (#340).
     if ((meta.event === 'PreToolUse' || meta.event === 'PostToolUse') && this.acking.delete(meta.session)) return now + CONTEXT_HOLD_MS;
@@ -892,7 +893,7 @@ class Hub {
     if (caps && !caps.holdStop) return !meta.watchOnly && !this.off && (this.worked.has(meta.session) || this.sawWork.has(meta.session)) ? now + STOP_HOLD_MS : null;
     // A Codex stop that did work is held for its line (#83): the core reads it from the record at once.
     // Its hold can run up to 5 s before the Stop entry's timeout, for a slow check that ends by then (#39); the core ends it early otherwise.
-    if (meta.agent === 'codex') {
+    if (keepsCodexSettings(meta.agent)) {
       if (meta.watchOnly || this.off || !(this.worked.has(meta.session) || this.sawWork.has(meta.session) || this.asking.has(meta.session))) return null;
       const timeoutS = stopTimeoutS(this.root.dir);
       return now + (timeoutS === undefined ? STOP_HOLD_MS : timeoutS * 1000 - HOLD_MARGIN_MS);

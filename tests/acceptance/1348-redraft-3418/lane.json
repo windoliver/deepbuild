@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the machine's build slots and CPU; as the first draft (on the alone list), it builds and runs the plain words lane four times, once with no plant and once per plant, each a cargo build of the replica", "slow": ["plants.test.ts", "fixture.test.ts"] }

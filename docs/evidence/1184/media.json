@@ -1,0 +1,32 @@
+[
+  {
+    "name": "card-reached-by-tab.png",
+    "bytes": 226060,
+    "sha256": "ea4bc61d3429fd55996446bc1f7876b3a77e9d45fcf7604eca3298a5d16e2d68",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lens-over-equation.png",
+    "bytes": 231559,
+    "sha256": "ec616b8e3bde82f7841e9af1187be8c9ef6dfac0e3a6e9c134042c5067b8f531",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lens-over-paragraph.png",
+    "bytes": 258838,
+    "sha256": "7109f1780203ae05d788101767cfbea03c18df7112b4cd6f0f24c1d3f34cb8b2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "lens-over-question.png",
+    "bytes": 232594,
+    "sha256": "acb9ba9f62d66138e38efef2be6f6255d925b6795c4d71f251f99d4e09bb7f3e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "pointer-down-the-page.apng",
+    "bytes": 954909,
+    "sha256": "2ef766a0958c3d2f9ade04774e3f1feb66e70ca50284033a288a8b198991a5dd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

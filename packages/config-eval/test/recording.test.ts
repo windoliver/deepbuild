@@ -103,7 +103,7 @@ it("tunnels only to the agent's model endpoint", async () => {
   // Failed on a tunnel that connected to whatever host the CONNECT named.
   const listen = async (host: string) => {
     const server = http.createServer((_req, res) => res.end(`answered by ${host}`));
-    await new Promise<void>((done) => server.listen(0, host, done));
+    await new Promise<void>((done, fail) => { server.once('error', fail); server.listen(0, host, done); });
     closers.push(() => new Promise<void>((done) => server.close(() => done())));
     return `${host}:${(server.address() as AddressInfo).port}`;
   };

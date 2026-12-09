@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the sandbox log stream and the private runner on this Mac; each file starts a real hub that installs asset-tools and the private runner's plug-in, and starts the private runner on 127.0.0.1", "timed": [], "slow": ["ac1-convert-in.test.ts", "ac2-working-copies.test.ts"] }

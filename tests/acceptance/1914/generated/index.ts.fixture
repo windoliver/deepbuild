@@ -1,0 +1,24 @@
+const PARAMS = { type: 'object', properties: { shade: { type: 'integer', minimum: 0, maximum: 255 } }, required: ['shade'], additionalProperties: false };
+
+export default async function (deep: any): Promise<void> {
+  await deep.registerJob('test.generated', {
+    schema: { params: PARAMS, inputs: {} },
+    outputs: { base_color: { media: 'image/png' }, receipt: { media: 'application/json' } },
+    key: ['tool', 'params', 'inputs'],
+    output_checks: [],
+    qualification: { fixtures: [{ name: 'shade-1', params: { shade: 1 }, inputs: {}, expect: { receipt: '{"shade":1}\n' } }] },
+  });
+  await deep.registerJobTool('test.generated', {
+    tool: 'generated-terms@1.0.0',
+    params: PARAMS,
+    run: { dir: 'tool', entry: 'generate.mjs' },
+    qualification: { same_bytes: true },
+    terms: { identifiers: 'keep' },
+  });
+  await deep.registerJobTool('test.generated', {
+    tool: 'generated-plain@1.0.0',
+    params: PARAMS,
+    run: { dir: 'tool', entry: 'generate.mjs' },
+    qualification: { same_bytes: true },
+  });
+}

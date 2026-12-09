@@ -1,0 +1,62 @@
+[
+  {
+    "name": "city-after.png",
+    "bytes": 493540,
+    "sha256": "1c4a310789a6524cf37a98ebfc968286ae83e404e07c6742e5b85d7c4edffdb6",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "city-before.png",
+    "bytes": 449103,
+    "sha256": "2e9a5906ee7c4a2b03257b2bce8e40a433314d772f686caa7c84a6c767011985",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "city-edge-x6.png",
+    "bytes": 12673,
+    "sha256": "3697933aad0822557fcb54cdf82041105b7403a6610e24f659ee995b8accbde9",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "effects-after.png",
+    "bytes": 201515,
+    "sha256": "1236b875634578918e65c03e66ae567e4cc2c20cf4f9a5d952b949f8af6a66e2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "effects-before.png",
+    "bytes": 197739,
+    "sha256": "43ce4baca3365f8ae6c1766a8f970c35a32fa187f67a7324490b06a3fb6a678e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "effects-edge-x6.png",
+    "bytes": 9589,
+    "sha256": "72158a64a2d8fd7710b5bdabc0b97caf2db63e8065d1c0570ff4b210bd01e5d2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "effects-puff-x4.png",
+    "bytes": 34788,
+    "sha256": "49e924ba2e9c4b0f396db78ebb2647ba8685ee075571aff35bc3a5bbda50bb06",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "house-after.png",
+    "bytes": 222427,
+    "sha256": "cac63c0d59b3aa1c10f06254fc83bff87590f244ee08750b092df3752c6fb8c4",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "house-before.png",
+    "bytes": 219988,
+    "sha256": "08c4052aa867439aa4146e87c74d4a21524b83179a80771e5160a846e766c944",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "house-edge-x6.png",
+    "bytes": 7700,
+    "sha256": "294055444e0be72d0cd9324c17049bd4561fd1c934c9160642eab09c2c2d8205",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

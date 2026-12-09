@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
+use deep_canvas_effects::interp::Image;
 use deep_canvas_effects::particles::draws::{Draws, Ribbon};
 use deep_canvas_effects::particles::eval::{self, Baked};
 use deep_canvas_effects::particles::pack;
@@ -529,7 +530,12 @@ pub(crate) fn meshes(
 /// The check's refusal of a document's particles before anything draws: `{"code": "refused",
 /// "issues": [...]}`, as a checked document is refused; else the document the view's operators
 /// are built from, its stepped particles lowered to theirs (#853).
-pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, Value> {
+pub(crate) fn refuse(
+    app: &App,
+    call: &Value,
+    doc: &mut Value,
+    assets: &BTreeMap<String, std::path::PathBuf>,
+) -> Result<(Value, BTreeMap<String, Image>), Value> {
     let hz = call["fps"]
         .as_u64()
         .unwrap_or(60)
@@ -544,9 +550,10 @@ pub(crate) fn refuse(app: &App, call: &Value, doc: &mut Value) -> Result<Value, 
         return Err(json!({"code": "refused", "issues": issues_json(&errors)}));
     }
     let operators = stepped::operators(doc, app.planted)?;
-    stepped::bake(app, call, doc, &operators)?;
-    stepped::publish(app, call, doc, &operators);
-    Ok(operators)
+    let images = crate::effects::operator_images(&operators, assets)?;
+    stepped::bake(app, call, doc, &operators, &images)?;
+    stepped::publish(app, doc, &operators, &images);
+    Ok((operators, images))
 }
 
 #[cfg(test)]

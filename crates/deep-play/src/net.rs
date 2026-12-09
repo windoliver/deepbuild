@@ -288,6 +288,12 @@ impl Logic {
         self.plant = plant;
     }
 
+    pub fn worlds_ring(&mut self, full: bool, skips_wake: bool) {
+        if let Some(w) = self.worlds.as_mut() {
+            w.ring(full, skips_wake);
+        }
+    }
+
     fn row(&self, step: i64, t: i64) -> Value {
         let row = self.rec.rows().get(&step).map(|r| &r.0);
         let mut hash = Map::new();
@@ -628,6 +634,19 @@ impl Stepper for Logic {
         out
     }
 
+    fn awake(&self) -> Value {
+        self.worlds
+            .as_ref()
+            .map_or_else(|| json!({}), |w| w.awake())
+    }
+
+    fn saved(&self) -> Vec<Value> {
+        self.worlds
+            .as_ref()
+            .map(|w| w.saved.clone())
+            .unwrap_or_default()
+    }
+
     fn written(&self) -> Vec<(String, u64)> {
         let logic = self.ring.as_ref().map_or(0, |(_, r)| r.written());
         let mut out = vec![("logic".to_string(), logic)];
@@ -956,6 +975,7 @@ fn row(cfg: &deep_net::Config, kind: &'static str, report: Value, result: Value)
             .as_str()
             .map_or_else(|| f.to_string(), str::to_string);
         let r = Raised {
+            actual: None,
             code: kind,
             severity: "error",
             path: format!("items/{}", cfg.item),

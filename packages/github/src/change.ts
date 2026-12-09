@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gitEnv } from '@deepbuild/gate';
 import type { ReportChange } from './comment.js';
@@ -40,6 +40,7 @@ export async function changeOf(raw: Raw, claim: string, held: Held): Promise<Rep
   if (!c) return undefined;
   const [v] = await raw(`SELECT outcome, reasons, requirements, commit_sha FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [id]) as { outcome: string; reasons: string | null; requirements: string | null; commit_sha: string | null }[];
   const [d] = c.task ? await raw(`SELECT requirements FROM definitions WHERE task_ref = ?`, [c.task]) as { requirements: string | null }[] : [];
+  const untasked = !v && c.task?.startsWith('session:') && !(await raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [c.task])).length ? `: it waits on the definition of ${c.task}, which no task names` : '';
   const open = c.task ? await raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = ? ORDER BY opened`, [c.task]) as { text: string }[] : [];
   const runs = await raw(`SELECT check_id, step, evidence FROM runs WHERE claim_id = ? ORDER BY started`, [id]) as { check_id: string | null; step: string | null; evidence: string | null }[];
   const requirements = objects(parsed(v?.requirements));
@@ -71,14 +72,22 @@ export async function changeOf(raw: Raw, claim: string, held: Held): Promise<Rep
   });
   const commit = v?.commit_sha ?? c.commit_sha ?? '';
   const outcome = oneOf(VERDICTS, v?.outcome, 'INCONCLUSIVE');
+  const readouts = new Map<string, string>();
+  for (const r of runs) for (const sha of strings(parsed(r.evidence))) if (kinds.get(sha) === 'check.readout' && r.check_id) readouts.set(r.check_id, sha);
+  const read: string[] = [];
+  for (const [check, sha] of readouts) {
+    const file = await held(sha);
+    if (file) read.push(...readFileSync(file.path, 'utf8').split('\n').filter(Boolean).map((line) => `${check}: ${line}`));
+  }
   return {
     change: `claim:${id}`, repo: c.worktree ? await originOf(c.worktree) : '', commit, verdict: outcome,
     openItems: open.map((o) => o.text),
     maps: requirements.flatMap((r) => { const sentence = sentences.get(String(r.req ?? '').split('#').at(-1) ?? ''); return sentence ? [{ change: text(r.check) ?? String(r.req), sentence }] : []; }),
     checks, pageText: [], evidence,
     receipt: [
-      `${outcome} on ${commit || 'no commit'}${v ? '' : ': no verdict in the record yet'}`,
+      `${outcome} on ${commit || 'no commit'}${v ? '' : `: no verdict in the record yet${untasked}`}`,
       ...strings(parsed(v?.reasons)),
+      ...read,
       ...requirements.map((r) => `${String(r.req ?? '')}: ${String(r.outcome ?? '')} by ${text(r.check) ?? 'no check'} (${String(r.oracle ?? '')})${text(r.smallest) ? `, smallest ${String(r.smallest)}` : ''}${text(r.points_to) ? ` at ${String(r.points_to)}` : ''}`),
     ],
   };

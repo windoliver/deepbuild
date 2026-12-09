@@ -1,0 +1,148 @@
+#4039 at the base, ec3024330 ("Merge pull request #5111"), in the blind job's worktree (a checkout of the base with only
+this folder added, uncommitted).
+
+Status: all four files ran at the base once and every test fails, each for the base's lack of the filtered recorder:
+
+- ac1 (both tests): neither copy reports `rollback_checkpoints`, filtered or with `ring: "full"`; the base keeps the
+  whole world as each match step's physics checkpoint and reports no per-checkpoint size or save time.
+- ac2: the only failure is the missing `rolled_back[].restored`. Everything else in criterion 2's judge held at the
+  base: copy 1 rolled back to step 603 within 8 to 9 steps, all 30 wall bodies first woke at one step inside the
+  rolled-back steps, and copy 1 from 603 on and copy 2 throughout gave the on-time run's hash at every step. So the
+  fixture's strike lands inside the window, and the base's whole-world restore is right; it is not credited.
+- ac3: the only failures are the missing `rollback_checkpoints`. The match rolled back 50 or more times and each copy's
+  hash at every 60-step interval equalled the straight replay of its record: the base's whole-world checkpoints
+  already restore exactly. The test credits that only together with the filtered rows and the wake/sleep crossings.
+- ac4: the base refuses the planted name `physics_ring_skips_wake` (`{"ok": false, "code": "bad_input"}`).
+
+The run: 2026-12-09, 02:42:07Z to 02:53:09Z, under the throttle's build grant (the lease found no `deep` on PATH and no
+built CLI). macOS arm64 (Mac17,10, Apple M5 Max, 18 cores), Node v24, cargo 1.99.1, vitest 5.0.5. The 1-minute load
+was 47.40 (5 and 15 min: 24.09, 22.07) before the run and 55.26 after it, shared with other sessions. No timing
+reading was taken: ac1's timing test stopped at the missing rows.
+
+  export PATH="$HOME/.rustup/toolchains/1.99.1-aarch64-apple-darwin/bin:$PATH"
+  CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 node scripts/throttle.mjs build --wait 120 -- sh scripts/lease \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/4039
+
+Exit 1. Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/4039/tsconfig.json, exit 0.
+
+The output, with blank lines dropped and every home folder written as ~:
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/4039` runs under the throttle's grant with no lease
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4039-bdb4ec/agent-af401cedf579ce4ca/tests/acceptance/4039
+ ❯ ac1-filtered-checkpoint.test.ts (2 tests | 2 failed) 549464ms
+   ❯ AC1 #4039.1ee854d3 filtered rollback checkpoints of a 4,000-body world with 200 bodies active (2)
+     × AC1 #4039.1ee854d3 each per-step physics rollback checkpoint is at most 20% of the full-world snapshot at the same step while 200 bodies are active and 3,800 are static or asleep 98866ms
+     × AC1 #4039.1ee854d3 a filtered checkpoint of that world saves in under 0.15 ms at the 95th percentile on a reference Mac, its reading recorded with the machine's load 1ms
+ ❯ ac4-planted-skips-wake.test.ts (1 test | 1 failed) 556813ms
+   ❯ AC4 #4039.4edb926a a filtered recorder that skips a body's sleep-to-awake transition (1)
+     × AC4 #4039.4edb926a the planted physics_ring_skips_wake leaves a struck body awake after the rollback across the strike and fails criterion 2's judge 106432ms
+ ❯ ac3-match-replay.test.ts (1 test | 1 failed) 592817ms
+   ❯ AC3 #4039.cfe32e39 a 3,600-step two-player match with rollbacks against a straight replay (1)
+     × AC3 #4039.cfe32e39 50 or more rollbacks, many across wake and sleep transitions, in a 3,600-step two-player match equal each copy's straight replay at every hash interval 142415ms
+ ❯ ac2-wake-rollback.test.ts (1 test | 1 failed) 659395ms
+   ❯ AC2 #4039.a95ba59c an 8-step rollback across the step a projectile strikes 30 sleeping bodies awake (1)
+     × AC2 #4039.a95ba59c rolling back 8 steps across the strike restores all 4,000 bodies, the 30 struck ones asleep again, to the pre-impact step's full-state hash, and re-stepping gives the on-time run's hash at every step 209805ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+ FAIL  ac1-filtered-checkpoint.test.ts > AC1 #4039.1ee854d3 filtered rollback checkpoints of a 4,000-body world with 200 bodies active > AC1 #4039.1ee854d3 each per-step physics rollback checkpoint is at most 20% of the full-world snapshot at the same step while 200 bodies are active and 3,800 are static or asleep
+AssertionError: per-step checkpoints at most a fifth of the full-world snapshot:
+  AC1 copy 1, filtered: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track
+  AC1 copy 1, ring full: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track
+  AC1 copy 2, filtered: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track
+  AC1 copy 2, ring full: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track: expected [ …(4) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "AC1 copy 1, filtered: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++   "AC1 copy 1, ring full: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++   "AC1 copy 2, filtered: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++   "AC1 copy 2, ring full: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++ ]
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ ac1-filtered-checkpoint.test.ts:39:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+ FAIL  ac1-filtered-checkpoint.test.ts > AC1 #4039.1ee854d3 filtered rollback checkpoints of a 4,000-body world with 200 bodies active > AC1 #4039.1ee854d3 a filtered checkpoint of that world saves in under 0.15 ms at the 95th percentile on a reference Mac, its reading recorded with the machine's load
+AssertionError: the save times:
+  AC1 copy 1: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track
+  AC1 copy 2: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track: expected [ …(2) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "AC1 copy 1: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++   "AC1 copy 2: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++ ]
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ ac1-filtered-checkpoint.test.ts:44:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+ FAIL  ac2-wake-rollback.test.ts > AC2 #4039.a95ba59c an 8-step rollback across the step a projectile strikes 30 sleeping bodies awake > AC2 #4039.a95ba59c rolling back 8 steps across the strike restores all 4,000 bodies, the 30 struck ones asleep again, to the pre-impact step's full-state hash, and re-stepping gives the on-time run's hash at every step
+AssertionError: the rollback across the strike:
+  AC2: copy 1's rollback to step 603 reports no restored state (rolled_back[].restored: {hash, awake: {court: [body IDs]}}): expected [ Array(1) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "AC2: copy 1's rollback to step 603 reports no restored state (rolled_back[].restored: {hash, awake: {court: [body IDs]}})",
++ ]
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ ac2-wake-rollback.test.ts:14:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+ FAIL  ac3-match-replay.test.ts > AC3 #4039.cfe32e39 a 3,600-step two-player match with rollbacks against a straight replay > AC3 #4039.cfe32e39 50 or more rollbacks, many across wake and sleep transitions, in a 3,600-step two-player match equal each copy's straight replay at every hash interval
+AssertionError: the match with rollbacks equals its straight replay:
+  AC3: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track
+  AC3: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track: expected [ …(2) ] to deeply equal []
+- Expected
++ Received
+- []
++ [
++   "AC3: copy 1 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++   "AC3: copy 2 reports no physics rollback checkpoints (rollback_checkpoints: [{world, step, bytes, save_ms, active_bodies, state_changes, active_contacts, dirty_constraints}]); its report holds player, ran, rollbacks, depth, rolled_back, occurrences, held, confirmed, hashes, waits, notices, overlay, match, refused, seats, catch_ups, away, end, desync, fault, record, ran_at, steps, track",
++ ]
+ ❯ none ../549/helpers.ts:93:73
+     91| /** No failures; the message lists them. */
+     92| export function none(failures: readonly string[], what: string): void {
+     93|   expect(failures, `${what}:\n  ${failures.slice(0, 30).join('\n  ')}`…
+       |                                                                         ^
+     94| }
+     95| /** A planted program's run: this suite's own judgement must fail it, …
+ ❯ ac3-match-replay.test.ts:30:5
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+ FAIL  ac4-planted-skips-wake.test.ts > AC4 #4039.4edb926a a filtered recorder that skips a body's sleep-to-awake transition > AC4 #4039.4edb926a the planted physics_ring_skips_wake leaves a struck body awake after the rollback across the strike and fails criterion 2's judge
+AssertionError: AC4 player 2 late across the strike (planted physics_ring_skips_wake): deep-show run answers the scenario ok (it takes the planted physics_ring_skips_wake); got {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+- Expected
++ Received
+- true
++ false
+ ❯ runShow ../549/helpers.ts:281:174
+    279|   try { parsed = JSON.parse(lines[0]!) as JsonValue; } catch { parsed …
+    280|   const out = obj(parsed, `${tag}: the answer`);
+    281|   expect(out['ok'], `${tag}: deep-show run answers the scenario ok${ty…
+       |                                                                                                                                                                              ^
+    282|   const list = arr(out['replies'], `${tag}: replies`).map((x, i) => ob…
+    283|   expect(list.length, `${tag}: one reply per call`).toBe(arr(sc['calls…
+ ❯ playMatch helpers.ts:63:13
+ ❯ ac4-planted-skips-wake.test.ts:13:18
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+ Test Files  4 failed (4)
+      Tests  5 failed (5)
+   Start at  18:42:09
+   Duration  659.91s (tests 100%)
+exit 1

@@ -118,6 +118,7 @@ pub enum Planted {
     CastAnswersLate,
     /// #213: the logic module writes services' results after the checkpoint that follows a step.
     ResultsAfterCheckpoint,
+    QuerySyncReadsLive,
     /// #189: a save whose runtime digest alone differs opens straight, its world's backend bytes
     /// loaded into this build's world, with no re-derivation.
     RestoreLoadsOldWorld,
@@ -132,6 +133,7 @@ pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
         "output_keeps_previous_columns" => Planted::PreviousColumns,
         "cast_answers_after_next_step" => Planted::CastAnswersLate,
         "results_after_checkpoint" => Planted::ResultsAfterCheckpoint,
+        "query_sync_reads_live" => Planted::QuerySyncReadsLive,
         _ => return None,
     }))
 }
@@ -173,8 +175,14 @@ pub(crate) type Posed = (String, World, Vec<(String, ([f64; 3], [f64; 4]))>);
 /// #1919: each world `form` lists, baked in its scene up to `t` flicks, with each body's pose at
 /// `t` by Physics output's rule, so the physics shapes mode draws the frame the physics module
 /// evaluates; or what refuses a world, naming it.
-pub(crate) fn poses_at(form: &Value, t: i64) -> Result<Vec<Posed>, Value> {
+pub(crate) fn poses_at(
+    form: &Value,
+    t: i64,
+    evidence: &std::path::Path,
+) -> Result<Vec<Posed>, Value> {
     let run = Run::new(None).expect("the unplanted runner");
+    let read = |sha: &str| deep_physics_rapier::source::stored(evidence, sha);
+    let form = &*deep_physics_rapier::source::sourced(form, &read);
     let mut out = Vec::new();
     for (id, doc) in form
         .get("worlds")
@@ -183,8 +191,11 @@ pub(crate) fn poses_at(form: &Value, t: i64) -> Result<Vec<Posed>, Value> {
         .flatten()
     {
         let refuse = |what: Value| json!({"code": "physics_refused", "world": id, "what": what});
-        let w = check(doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
-            .map_err(|e| refuse(json!(e.iter().map(|r| &r.what).collect::<Vec<_>>())))?;
+        let whats = |e: Vec<deep_canvas_physics::doc::Refusal>| {
+            refuse(json!(e.iter().map(|r| &r.what).collect::<Vec<_>>()))
+        };
+        let doc = &deep_physics_rapier::bound::expand(Some(form), doc).map_err(whats)?;
+        let w = check(doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE).map_err(whats)?;
         let step = step_flicks(&w);
         let call =
             json!({"call": "bake", "scene": form, "world": id, "steps": t.max(0) / step + 1});

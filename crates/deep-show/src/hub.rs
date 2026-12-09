@@ -288,6 +288,7 @@ pub enum Planted {
     RebuildsDrawList,
     /// #896: the bench view uploads every mark on every frame.
     RepaintsEveryMark,
+    ResolvesInPassEncoder,
     /// #857: the background jobs' threads run at the live view's priority.
     BackgroundAtLivePriority,
     /// #488: the sample-rate rule accepts every rate from 8 to 192 kHz.
@@ -407,8 +408,7 @@ pub enum Planted {
     SpanRoundsStart,
     /// #501: the GPU BLAKE3 joins each parent's two children in the wrong order.
     ChunkTreeWrongOrder,
-    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words with no term for where
-    /// it is, so no swap moves it.
+    /// #1897: the GPU pixel hash and its CPU twin XOR each pixel's words, blind to its place.
     HashXorsWithoutPosition,
     /// #501: a range's timecode starts at the job's start label, not at its first frame's.
     RangeRestartsTimecode,
@@ -488,6 +488,7 @@ pub enum Planted {
     NormalsFromFaces,
     /// #3507: the overdraw mode's count of what the geometry pass shades leaves the depth test out.
     ShadedCountSkipsDepthTest,
+    RenderBackKeepsFirstRanks,
     /// #854, on #1551's shown window: the frame clock arms a frame each vsync once settled.
     ArmsEachVsync,
     /// #1551: the window's display link keeps running while it is still.
@@ -500,6 +501,7 @@ pub enum Planted {
     FingerprintWithoutSources,
     /// #1901: `padded_key` keys the fixture by its memory, padding and all.
     KeyHashesRawBytes,
+    SharedEvaluationMarksEveryItem,
     /// #504: every evaluated frame of a document with controls runs a program through the
     /// sandbox module, as a per-frame plug-in callback would.
     BoardRunsProgramPerFrame,
@@ -680,6 +682,7 @@ mod back;
 mod bands;
 mod call;
 mod claim;
+mod flicks;
 mod job;
 mod machine;
 mod pack_order;
@@ -692,6 +695,7 @@ mod settle;
 pub(crate) use back::{delta, whole_of};
 pub use call::*;
 pub use claim::{Claim, Requirement};
+pub use flicks::flicks;
 pub use job::Job;
 use machine::planted_costs;
 use pack_order::required_first;
@@ -861,15 +865,6 @@ pub fn shipped_look() -> Look {
     let def = look::shipped("clean").expect("the clean look ships");
     let bundled: Vec<&str> = deep_text::FACES.iter().map(|f| f.file).collect();
     look::resolve(&def, &bundled).expect("the clean look resolves")
-}
-
-/// `text` (the time grammar) in flicks, at 60 fps.
-pub fn flicks(text: &str) -> Option<i64> {
-    let ctx = TimeContext {
-        frame_rate: (60, 1),
-        ..TimeContext::default()
-    };
-    Time::parse(text).ok()?.resolve(&ctx).ok()
 }
 
 impl<'a> Hub<'a> {

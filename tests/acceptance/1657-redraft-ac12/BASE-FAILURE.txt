@@ -1,0 +1,41 @@
+#1657 redraft of AC1 and AC2 at the base baccfe4bf (main's 2787cb642 plus the first blind draft): RUN, 4 of 4 fail.
+December 7 2026, on a Mac17,10 (Apple M5 Max; no M1 attached). Home folders are written as ~.
+
+Command:
+
+  NO_COLOR=1 NODE_OPTIONS=--conditions=development node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run tests/acceptance/1657-redraft-ac12 --configLoader runner --no-file-parallelism
+
+Result: Test Files 2 failed (2); Tests 4 failed (4); 181.30 s; exit 1. Both binaries built at the base through
+scripts/throttle.mjs build. Type-check: node node_modules/typescript/bin/tsc --noEmit -p
+tests/acceptance/1657-redraft-ac12/tsconfig.json exits 0.
+
+AC1 "on the M1, 100 live frames of three compute passes, each sized to about 1 ms by the calibration code within the
+operator limits, read every pass between 0.5 and 2 ms": FAIL (70.2 s).
+  The calibration run read fixture.fbm_elements@1 at 0.2381 ns an element; the fixture sized each pass to 5 trips x
+  840,000 elements (1.000 ms by that reading), check_operator accepted it, and the live meter read pass timestamps.
+  The check found 277 problems over frames 31 to 130: 237 readings of op.c0, op.c1 or op.c2 from 2.0067 to 7.5461 ms
+  (none under 0.5 ms, none zero), and 40 judged frames with no op.c0 reading. First readings:
+    31: op.c0 7.470  op.c1 3.008  op.c2 7.447
+    32: op.c0 4.265  op.c1 1.983  op.c2 4.278
+    33: op.c0 4.470  op.c1 1.997  op.c2 4.399
+  So the base fails AC1 here on passes over 2 ms, not on a zero or stale end (README: What the base does, and
+  Deviations: "AC1 may not be reachable as written"). It never reached the M1 check.
+
+AC1 twin "the planted same-encoder resolve in the live meter reads a pass 0, missing or ending before its begin, and
+fails": FAIL (62.0 s), on the missing plant:
+  deep-gpu run --planted resolves_in_pass_encoder (live) takes the input: {"ok":false,"code":"bad_input"}
+
+AC2 "deep_show's pass time for a whole-board pass of about 1 ms is within 25% of the calibration code's reading of it,
+every frame": FAIL (2.8 s). The first settle panics before answering:
+  deep-show run (settle of 100 washes): wrote no JSON answer (exit 101, no signal)
+  thread 'main' panicked at ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/wgpu-core-30.0.1/src/storage.rs:143:17:
+  Cannot get non-existent resource TextureViewId(1,1)
+  (Painter::open's headless context renders on a device of its own, not the bench view's; the brief's main bug.)
+
+AC2 twin "the planted same-encoder resolve reads 0 and fails": FAIL (0.2 s), the same panic on the first, unplanted
+settle of 100 washes.
+
+With the Painter::open fix in a scratch build only (README: What the base does), the base answers settle without
+pass_ms or calibration, so AC2 would fail on "the settle reply carries the calibration code's reading of its pass",
+and its twin the same way. That scratch build wasn't used for this run.

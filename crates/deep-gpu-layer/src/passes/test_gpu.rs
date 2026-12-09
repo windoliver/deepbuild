@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_scene3d_render::LINEAR;
 
@@ -68,7 +69,7 @@ pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
         wgpu::TextureFormat::Rgba8Unorm,
         &TEXELS.concat(),
     );
-    let view = texture.create_view(&Default::default());
+    let view = texture.counted_view(&Default::default());
     let sampler = device.device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("test_gpu fixture"),
         mag_filter: wgpu::FilterMode::Linear,

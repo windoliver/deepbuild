@@ -655,6 +655,10 @@
     "text": "它说已完成，而它的检查还没有给出结果",
     "source": "fa270cb9d43f154ad1e3c76cc59b24a69197d6788e18daa122e046a276a98bab"
   },
+  "hub.says_done_no_task": {
+    "text": "它说 {0} 已完成，但没有任务叫这个名字，所以它的检查在等一份永远不会来的定义",
+    "source": "7bc79ff64e067af27bd1b8fb19b900afa734de8b7c9d8a2c4f161f2b9ab0e5f3"
+  },
   "hub.sent_back_round": {
     "text": "它的检查把它退回给了它的智能体，第 {0} 轮，共 {1} 轮",
     "source": "ad515c30398658856733a43760e4376c03fe4ffcb16fb854c832db854ddf13f6"
@@ -1119,6 +1123,10 @@
     "text": "没有中枢",
     "source": "266e51e7470e609f37f753d6f8739e23b20d4dda261aa1d75138f8792a0a8284"
   },
+  "list.added_to_project": {
+    "text": "已加入项目",
+    "source": "0668b6bceb30081be3845e082885957012a5b8c6878ef8b0252a5ca7d973d8ef"
+  },
   "list.agent_stopped": {
     "text": "智能体已停止",
     "source": "e36b1d8b94c964d156d2b24a7d8177e36bb493bfa59cdafa06d69f9736d731e0"
@@ -1274,6 +1282,18 @@
   "plain.check_unexpected": {
     "text": "有一项检查没有得到预期的结果。",
     "source": "35ad5ae582a43bbd72c289d483f15def15f50508ae9dc4c0a3fa2616ae58419c"
+  },
+  "plain.hub_refused": {
+    "text": "中枢拒绝了它。什么都没有改变，你可以再试一次。",
+    "source": "74d4448bcf4f6d4379df14dfdcc1f10211f44654a9ef1c35bd51c80ef432ef97"
+  },
+  "plain.hub_unreachable": {
+    "text": "中枢没有响应。等它恢复后再试一次。",
+    "source": "44aec5c38c579340bca8270a7c5d424acb74970a3585cecb419f6173a1c3d552"
+  },
+  "plain.hub_unreadable": {
+    "text": "无法读取中枢的回答。再试一次，如果再次发生，请重启中枢。",
+    "source": "eb010ced57a7e4fd6107ce6db205ad92aeae6f5ebccc20a0e57fb37d3f80f92d"
   },
   "plain.waits_for_answer": {
     "text": "它在等你的回答。",
@@ -1873,8 +1893,8 @@
     "source": "30ba702eee51c2a58e8237ce27c7d2caa308ce1341c50226149c40b1ea79d5df"
   },
   "views.decided_empty": {
-    "text": "你回答的、采用默认值的以及替你决定的请求，一经决定就会显示在这里。",
-    "source": "682f9d125e9efc00c129e2541bb221947ed5f665004fd73c734e6400be6597c5"
+    "text": "还没有已决定的请求",
+    "source": "e82c84f44b8c73b290d107b10357908b192abdcc491b32b05664b07e9eb9e8f1"
   },
   "views.decided_row": {
     "text": "{0} · {1} · {2}",
@@ -1901,8 +1921,8 @@
     "source": "8777295d9fbcada20f18f635afe74d2a1fdfaaf763411f38dfe72467bce45f60"
   },
   "views.how_each_agent_reaches": {
-    "text": "各智能体如何连上 DeepBuild",
-    "source": "085668b1bbeaa07ab1a4b12d1f7e44fb67bddc413c734fde0e15f193c7146d60"
+    "text": "智能体如何连接",
+    "source": "bb09bff180179d18a4ec2c09e3fbef737fc42dde633f03c0ecea089560eab170"
   },
   "views.installed": {
     "text": "已安装：{0}",
@@ -2167,6 +2187,10 @@
   "words.new_project": {
     "text": "新项目",
     "source": "a41eb2bf7245d3bcca0c66f7b9a2c8b30a6cf975fc4bed8297811b2777956280"
+  },
+  "words.not_steered": {
+    "text": "你的话没有送到会话：{0}",
+    "source": "f367c6d1a30b92d318e22b2b78987314bde32dabfd86a38ea3251b69969ca429"
   },
   "words.nothing_drafted": {
     "text": "没有起草任何更改。",

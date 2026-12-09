@@ -1,0 +1,131 @@
+{
+ "outputs": {
+  "unwrap": {
+   "mesh": "6c495a7f4d6a511aec0168d3e298d9155fd0f54bf6588f29a9aad996d3096f03",
+   "receipt": "87b13c77704fe319cfe5f2868715fa274189dedb10703bb606c74bb8411f1063"
+  },
+  "bake": {
+   "base_color": "8ba88387f240688f37e33bb440edbf954e38bc3b3306470266ba3c56b877fdb6",
+   "normal": "146cab17a497fced169731adfb000ca9d9b83954634f84f9926e3e90a2114e3d",
+   "metallic": "701700dee27adaae080338650ea4f8978e7b912b4586561648baede943ca439e",
+   "roughness": "fd45b45493b19d26e7ec2fce69e734cec5635cab3fd7e50710ee5558c0b534b0",
+   "emission": "6e58532dc339c727845789328b5880091d62b934915667c9a595dcc1a97ff647",
+   "curvature": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "receipt": "a159e3ecb3597582f7dca32b30dfdaa0bdd214a0d87a6dba42d9f836fa25da30"
+  },
+  "pack": {
+   "orm": "1e35f23a30d532bad58fb092a7466e3a6de5f98d02e0f5b758f8106730908ee3",
+   "mask_map": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "receipt": "d89bfc9d8bfdd5e11983d848bc2e9f2b125797be1a787fe157da7f6e694e1cfd"
+  },
+  "texture.encode": {
+   "base_color": "1d085b57b0f063c79957bb46e04e63e1390c96054211042b04a335d26371a840",
+   "emission": "73518b8e98451f8ccba8bcf7a7c5e75bbd71a863f6aaebb1fb2bd67f413703a2",
+   "normal": "1677129d06daa12d77f4d4994e308d4a4544514233eb8f78fde445cbc4c12fc3",
+   "orm": "f39bc1b473b6d40981c64929f6f4d4f8fac98ffe062b6b5c4227de4d09f2f099",
+   "receipt": "dcd3482c0f9830b0150311c3bb28a848ffb475dee51c2f13c974545d367636f5"
+  },
+  "tangents": {
+   "mesh": "69c6fa7b7e5249d59562d24d59f1f6b825a8fe85c073875fc3fce65012bcc028",
+   "receipt": "6341cf466f0e8428b7eff33fa53e4ef34743a9200216af141e5c022658dc1039"
+  },
+  "simplify": {
+   "lods": "02eb9a26cd17c6db8159c0c179e3f90cf43b9be8c44e4fc2aeed7f5d0ed2be0e",
+   "receipt": "4606b5a37ae42519307b055afe5a9b7f984f2c57ce8179e7e421b59ca15b8bbb"
+  },
+  "compress": {
+   "mesh": "fbd9fc51dc06fe5a2af2fddf8071c1cefc4be72b5d27db249dc4094a08d41c31",
+   "receipt": "67879c58e3bcb362d18d8526a120ccc035796e9a11fcb8d7b7d40f0573de6c04"
+  },
+  "convex": {
+   "hulls": "412c778746a14441eba7f626d9d4d991a4b30400af68ca67cd2a1e2d03191fad",
+   "shapes": "49415b8a567dcff6f136972648a5e38b5345cb54fc2c266b3b8bf9d9ee0595ae"
+  },
+  "impostor": {
+   "atlas": "e19b831a8c28a931d531c8ad6c2fca9de90a6bc35a8dc2adcd43ca14d8d44a57",
+   "receipt": "27b56dd203e7c5b8f4b77aa73dd8cb7ee1a79ee360743b24ec3c78aabd9e862a"
+  },
+  "bone_map": {
+   "bone_map": "fabb534ff0b70c506c67fdc66bc8a2e6e3738f8b42c6502072a2f1750df2495b"
+  }
+ },
+ "reruns": {
+  "unwrap": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "bake": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "pack": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "texture.encode": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "tangents": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "simplify": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "compress": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "convex": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "impostor": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  },
+  "bone_map": {
+   "status": "done",
+   "cache": "hit",
+   "started": 0,
+   "same": true
+  }
+ },
+ "blocked": {
+  "convert": {
+   "status": "BLOCKED",
+   "cause": "convert runs outside-convert@1.0.0 only through the private runner, and no runner plug-in that holds outside-convert@1.0.0 is installed; nothing was sent",
+   "ask": "ask:01M99FQMPS213BDNM0SJXRCWWQ"
+  },
+  "preview": {
+   "status": "BLOCKED",
+   "cause": "preview runs outside-preview@1.0.0 only through the private runner, and no runner plug-in that holds outside-preview@1.0.0 is installed; nothing was sent",
+   "ask": "ask:01M99FQN7T17B48RXDFAYS8YZJ"
+  },
+  "bake.occlusion": {
+   "status": "BLOCKED",
+   "cause": "bake.occlusion runs outside-occlusion@1.0.0 only through the private runner, and no runner plug-in that holds outside-occlusion@1.0.0 is installed; nothing was sent",
+   "ask": "ask:01M99FQNRJXBYGQJHV5ZJDY2FD"
+  }
+ }
+}

@@ -435,3 +435,9 @@ impl Device {
         self.lost.load(Ordering::SeqCst)
     }
 }
+
+#[cfg(test)]
+pub(crate) fn open_gpu_or_blocked() -> Arc<Gpu> {
+    Gpu::open(Backend::Gpu)
+        .unwrap_or_else(|e| panic!("BLOCKED: no GPU device opened to run this test on: {e}"))
+}

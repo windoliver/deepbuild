@@ -12,6 +12,7 @@
 
 mod dieline;
 mod draft;
+mod exr;
 mod feed;
 mod fidelity;
 mod frames;
@@ -186,6 +187,8 @@ pub enum Guard {
     ShareUnescaped,
     ShareEmptyStillAllowed,
     ShareReadsAiField,
+    ExrWritesToneMapped,
+    ExrDepthHalf,
     /// A wrong encoder, muxer or reader in the helper processes, by its name there.
     Codec(&'static str),
 }
@@ -314,6 +317,8 @@ pub(crate) fn planted(name: &str) -> Option<Planted> {
         "share_unescaped" => Planted::Export(G::ShareUnescaped),
         "share_empty_still_allowed" => Planted::Export(G::ShareEmptyStillAllowed),
         "share_reads_ai_field" => Planted::Export(G::ShareReadsAiField),
+        "exr_writes_tone_mapped" => Planted::Export(G::ExrWritesToneMapped),
+        "exr_depth_half" => Planted::Export(G::ExrDepthHalf),
         other => Planted::Export(G::Codec(CODEC_PLANTS.iter().find(|p| **p == other)?)),
     })
 }

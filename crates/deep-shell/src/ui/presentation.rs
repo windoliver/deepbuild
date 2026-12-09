@@ -20,10 +20,12 @@ pub fn label_next(label: u64) {
     LABEL.store(label, Ordering::SeqCst);
 }
 
+#[cfg(target_os = "macos")]
 fn hook() -> Option<Hook> {
     HOOK.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+#[cfg(target_os = "macos")]
 pub(crate) fn reporting() -> bool {
     hook().is_some()
 }

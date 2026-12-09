@@ -53,7 +53,7 @@ pub struct Drawn {
     /// The core's boxes, in a build without marks2d: `(rect, color)` in the document's units.
     pub boxes: Vec<([f64; 4], Rgb)>,
     pub status: Arc<StatusDrawing>,
-    /// Each video image mark's frame by its asset: one that isn't decoded yet can't settle a frame.
+    /// Each video image mark's frame by its item: one that isn't decoded yet can't settle a frame.
     images: BTreeMap<String, Arc<Pixmap>>,
     /// #1486: each still image mark's request of the image service, by item, and the store it
     /// reads; the level is the one the drawing's scale takes.
@@ -269,8 +269,8 @@ pub fn over(base: &mut [u8], top: &[u8]) {
 pub struct Renderer {
     shaper: Shaper,
     resources: Resources,
-    /// #499: each video asset's frame at the time being drawn, by asset, set before a frame is
-    /// prepared; an image mark of one draws it in place of a decoded picture.
+    /// #499: each video image item's frame at the time being drawn, by item, set before a frame is
+    /// prepared; the item's image mark draws it in place of a decoded picture.
     pub videos: BTreeMap<String, Arc<Pixmap>>,
     /// #502: the caption showing at the time being drawn, set before a frame is rastered: the
     /// caption layer, drawn over the frame's items in the frame's own units.
@@ -489,10 +489,10 @@ pub fn pixmap_of(rgba: Vec<u8>, w: u16, h: u16) -> Arc<Pixmap> {
     Arc::new(Pixmap::from_parts(rgba, w, h, meta))
 }
 
-/// What [`decode_all`] gives: each video frame by its asset, and the still pictures.
+/// What [`decode_all`] gives: each video frame by its item, and the still pictures.
 type Decodings = (BTreeMap<String, Arc<Pixmap>>, Arc<Pictures>);
 
-/// Every image `frame` draws: a video's frame by its asset, and each still picture's request of
+/// Every image `frame` draws: a video's frame by its item, and each still picture's request of
 /// the image service, its size read from its header (refused there when it couldn't be decoded
 /// within the caps) and its level at the document's own scale made, within the levels a frame may
 /// hold.
@@ -522,8 +522,8 @@ fn decode_all(
         else {
             continue;
         };
-        if let Some(frame) = videos.get(asset) {
-            images.insert(asset.clone(), frame.clone());
+        if let Some(frame) = videos.get(item) {
+            images.insert(item.clone(), frame.clone());
             continue;
         }
         if *movies
@@ -1072,7 +1072,7 @@ impl Renderer {
             }
             Mark::Image {
                 item,
-                asset,
+                asset: _,
                 bounds,
                 fit,
                 sampling,
@@ -1107,7 +1107,7 @@ impl Renderer {
                     .zip(drawn.pictures.store.as_ref());
                 // #2039: a nine-part frame draws each part of its cell; any other image, itself.
                 for part in deep_canvas_marks::atlas::parts(tile.as_ref(), *bounds) {
-                    let (source, shown, cut) = match (drawn.images.get(asset), still) {
+                    let (source, shown, cut) = match (drawn.images.get(item), still) {
                         (Some(frame), _) => {
                             let size = [u32::from(frame.width()), u32::from(frame.height())];
                             // #1653: an atlas row shows its cell (its flip bits aren't drawn here yet).

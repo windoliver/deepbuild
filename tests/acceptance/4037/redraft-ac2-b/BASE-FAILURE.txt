@@ -1,0 +1,32 @@
+The #4037 criterion 2 redraft B suite run at the base (worktree at 285cdd807b; no implementation of #4037), on macOS
+27.2 arm64, Node 26, vitest 5.0.5, with `PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_TARGET_DIR=target
+CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- npx vitest run --root
+tests/acceptance/4037/redraft-ac2-b --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000`.
+
+The first attempt got no test grant within 60 minutes (`INCONCLUSIVE no grant`, exit 3) and ran nothing; the second
+got its grant and ran.
+
+Result: 1 file, 2 tests, 2 failed, none passed. Both fail for the expected reason: the base's deep-physics takes no
+`active_edges` call and answers `{"ok":false,"code":"bad_input"}`.
+
+- `#4037.a7cc791f a 90-degree convex step edge is listed active at the 5-degree threshold and blocks a 0.5 m sphere
+  sliding into it at 10 m/s cleanly, discrete and CCD`:
+  "active_edges on the step mesh: active_edges answers ok: {"ok":false,"code":"bad_input"}: expected false to be true".
+  The bakes are not reached; at the base they would be refused too, since the step mesh writes
+  `active_edge_angle_deg` and `enhanced_internal_edge_removal`, which the base's shape reader doesn't list.
+- `#4037.a7cc791f a non-manifold edge shared by three triangles is listed active at angle 0 with the same flags and hash
+  on every call and process, and a 1 m cube sliding across it at 10 m/s bakes with 0 panics, discrete and CCD`:
+  "active_edges call 0 of process 1: active_edges answers ok: {"ok":false,"code":"bad_input"}: expected false to be
+  true".
+
+Calibration before the run, at the base with the same debug deep-physics, through a scratch script outside the
+checkout (not committed), with the two new fields left out of the step mesh:
+
+- The step world: in both the discrete and the CCD bake the sphere slides inside one lower-floor triangle, meets the
+  step at step 34 and stops at x -0.25000 (max x -0.25000, y 0.24993 to 0.25000, min vx -0.0000, at rest after 240
+  steps). The base clamps nothing, so this is how an active convex edge behaves; the tests' tolerances (0.02 m, 1e-3 m,
+  0.1 m/s, 0.05 m/s) hold with wide margin. An earlier layout whose lower floor had a diagonal seam across the path
+  gave the sphere a ghost bounce of 1.99 m/s upward at step 18 at the base (criterion 1's fault, not this one's), so
+  the lower floor is split so the path crosses no seam.
+- The non-manifold world: both bakes answer ok with exit 0 and no panic; the cube's centre reaches x 2.21 (discrete)
+  and 2.59 (CCD), wholly across the seam.

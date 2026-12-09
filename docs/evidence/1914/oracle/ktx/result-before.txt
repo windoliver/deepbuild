@@ -1,0 +1,798 @@
+$ node ~/dev/claude-worktrees/doneright/github-issue-1914-ed4c3d/scripts/throttle.mjs test --wait 20 -- node <scratch>/oracle/ktx-run/run-cts.mjs
+ktx.wasm sha1 2b24dc6e075fbefe0acac668e99bfcb68fe9356b; CTS 82b418abe5a50bded82ae0837f0088c6b5723d05
+Executing test case 'tests/create/colorspaces_png.json'...
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_default.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_default.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_1_8.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_2_4.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_1_0.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_1_0.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT709.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT601_EBU.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT601_SMPTE.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_BT2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_CIEXYZ.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_ACES.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_NTSC1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_PAL525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_cHRM_unknown.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_cHRM_unknown.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_gamma_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM input/png/colorspace_sRGB_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_UNORM_sRGB_gamma_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_default.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_default.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_1_8.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_2_2.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_2_4.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_1_0.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_1_0.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT709.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT709.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT601_EBU.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT601_SMPTE.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_BT2020.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_CIEXYZ.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_ACES.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_NTSC1953.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_PAL525.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_cHRM_unknown.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_cHRM_unknown.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_gamma_cHRM.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB input/png/colorspace_sRGB_gamma_cHRM.png output/create/colorspaces_png/colorspace_R8G8B8A8_SRGB_sRGB_gamma_cHRM.ktx2
+Subcase summary:
+  Passed:  44
+  Skipped: 0
+  Failed:  0
+  Total:   44
+
+Executing test case 'tests/create/colorspaces_assign_tf_linear.json'...
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_default.png output/create/colorspaces_assign_tf_linear/output_default.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_sRGB.png output/create/colorspaces_assign_tf_linear/output_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_assign_tf_linear/output_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_1_8.png output/create/colorspaces_assign_tf_linear/output_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_2_2.png output/create/colorspaces_assign_tf_linear/output_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_2_4.png output/create/colorspaces_assign_tf_linear/output_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-tf linear input/png/colorspace_gamma_1_0.png output/create/colorspaces_assign_tf_linear/output_gamma_1_0.ktx2
+Subcase summary:
+  Passed:  7
+  Skipped: 0
+  Failed:  0
+  Total:   7
+
+Executing test case 'tests/create/colorspaces_assign_tf_srgb.json'...
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_default.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_default.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_sRGB.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_sRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_sRGB_gamma_2_2.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_sRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_1_8.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_1_8.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_2_2.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_2_2.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_2_4.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_2_4.ktx2
+  ktx create --testrun --format R8G8B8A8_SRGB --assign-tf srgb input/png/colorspace_gamma_1_0.png output/create/colorspaces_assign_tf_srgb/output_R8G8B8A8_SRGB_gamma_1_0.ktx2
+Subcase summary:
+  Passed:  7
+  Skipped: 0
+  Failed:  0
+  Total:   7
+
+Executing test case 'tests/create/colorspaces_assign_primaries_png.json'...
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries none input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_none.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt709 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt709.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_ebu input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt601_ebu.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt601_smpte input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt601_smpte.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries bt2020 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_bt2020.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ciexyz input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ciexyz.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACES input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ACES.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ACEScc input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ACEScc.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries ntsc1953 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_ntsc1953.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries pal525 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_pal525.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries DisplayP3 input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_DisplayP3.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT709.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT709_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT601_EBU.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_EBU_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT601_SMPTE.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT601_SMPTE_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_BT2020.png output/create/colorspaces_assign_primaries_png/output_cHRM_BT2020_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_CIEXYZ.png output/create/colorspaces_assign_primaries_png/output_cHRM_CIEXYZ_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_ACES.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACES_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_ACEScc.png output/create/colorspaces_assign_primaries_png/output_cHRM_ACEScc_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_NTSC1953.png output/create/colorspaces_assign_primaries_png/output_cHRM_NTSC1953_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_PAL525.png output/create/colorspaces_assign_primaries_png/output_cHRM_PAL525_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_DisplayP3.png output/create/colorspaces_assign_primaries_png/output_cHRM_DisplayP3_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_AdobeRGB.png output/create/colorspaces_assign_primaries_png/output_cHRM_AdobeRGB_to_AdobeRGB.ktx2
+  ktx create --testrun --format R8G8B8A8_UNORM --assign-primaries AdobeRGB input/png/colorspace_cHRM_unknown.png output/create/colorspaces_assign_primaries_png/output_cHRM_unknown_to_AdobeRGB.ktx2
+Subcase summary:
+  Passed:  144
+  Skipped: 0
+  Failed:  0
+  Total:   144
+
+Executing test case 'tests/validate/error_6304_InvalidColorSpaceGLTFBU.json'...
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun   input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+  ktx validate --testrun  --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+    Subcase #25 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_BT2020.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+    Subcase #26 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+    Subcase #27 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+    Subcase #28 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+    Subcase #29 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_BT2020.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+    Subcase #30 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+    Subcase #31 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+    Subcase #32 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+    Subcase #33 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+    Subcase #34 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+    Subcase #35 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+    Subcase #36 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+    Subcase #37 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+    Subcase #38 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+    Subcase #39 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+    Subcase #40 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+    Subcase #41 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+    Subcase #42 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+    Subcase #43 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+    Subcase #44 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+    Subcase #45 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+    Subcase #46 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+    Subcase #47 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+    Subcase #48 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-6304: Color space information is incompatible with KHR_texture_basisu.\n    DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\nwarning-5004: Non-conformant texture file accepted by libktx.\n    KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+    Subcase #49 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\",\n "
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+    Subcase #50 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\","
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+    Subcase #51 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\",\n  "
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+    Subcase #52 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+    Subcase #53 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\",\n "
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+    Subcase #54 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\","
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+    Subcase #55 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\",\n  "
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+    Subcase #56 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 6304,\n            \"type\": \"error\",\n            \"message\": \"Color space information is incompatible with KHR_texture_basisu.\",\n            \"details\": \"DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"\n        },\n        {\n            \"id\": 5004,\n            \"type\": \"warning\""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT2020.ktx2
+    Subcase #57 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_BT2020.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.ktx2
+    Subcase #58 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.ktx2
+    Subcase #59 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.ktx2
+    Subcase #60 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT2020.ktx2
+    Subcase #61 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_BT2020.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.ktx2
+    Subcase #62 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.ktx2
+    Subcase #63 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/6304/error_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.ktx2
+    Subcase #64 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+Subcase summary:
+  Passed:  24
+  Skipped: 0
+  Failed:  40
+  Total:   64
+  Stricter-than-CTS stdout check (exact text equality, not part of the CTS verdict): 16 not identical
+    subcase #25 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_BT2020.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #26 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #27 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #28 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #29 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_BT2020.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #30 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #31 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #32 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_disabled_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #57 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_BT2020.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+    subcase #58 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_ADOBERGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+    subcase #59 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_BT709_LINEAR.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+    subcase #60 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_ETC1S_UNSPECIFIED_SRGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+    subcase #61 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_BT2020.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT2020 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+    subcase #62 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_ADOBERGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_ADOBERGB and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+    subcase #63 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_BT709_LINEAR.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_BT709 and transfer is KHR_DF_TRANSFER_LINEAR but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+    subcase #64 stdout: CTS comparison mismatched; not identical to 'golden/validate/6304/error_enabled_InvalidColorSpaceGLTFBU_UASTC_UNSPECIFIED_SRGB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":6304,\"type\":\"error\",\"message\":\"Color space information is incompatible with KHR_texture_basisu.\",\"details\":\"DFD block #1 primaries is KHR_DF_PRIMARIES_UNSPECIFIED and transfer is KHR_DF_TRANSFER_SRGB but KHR_texture_basisu requires either KHR_DF_PRIMARIES_BT709 with KHR_DF_TRANSFER_SRGB or KHR_DF_PRIMARIES_UNSPECIFIED with KHR_DF_TRANSFER_LINEAR.\"},{\"id\":5004,\"type\":\"warning\",\"message\":\"Non-conformant texture file accepted by libktx.\",\"details\":\"KTX 2.0 file does not conform to the specification but it is currently accepted by libktx.\"}]}"
+
+Executing test case 'tests/validate/error_3101_InvalidSupercompressionGLTFBU.json'...
+  ktx validate --testrun   input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun   input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun  --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun  --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun  --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+  ktx validate --testrun  --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+  ktx validate --testrun  --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+    Subcase #7 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/3101/error_disabled_InvalidSupercompressionGLTFBU_ZLIB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+    Subcase #8 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/3101/error_disabled_InvalidSupercompressionGLTFBU_UASTC_ZLIB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun --gltf-basisu  input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+    Subcase #9 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3101: Invalid supercompressionScheme for KHR_texture_basisu compatibility.\n    supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\nerror-6301: Invalid colorModel in basic DFD block for KHR_texture_basisu compatibility.\n    DFD block #1 colorModel in basic DFD block is KHR_DF_MODEL_RGBSDA but for KHR_texture_basisu compatibility it must be either ETC1S or UASTC.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+    Subcase #10 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3101: Invalid supercompressionScheme for KHR_texture_basisu compatibility.\n    supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\nerror-6302: Incompatible supercompressionScheme and colorModel for KHR_texture_basisu compatibility.\n    DFD block #1 colorModel is KHR_DF_MODEL_UASTC while supercompressionScheme is KTX_SS_ZLIB but KHR_texture_basisu requires supercompressionScheme KTX_SS_NONE or KTX_SS_ZSTD for this colorModel.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+    Subcase #11 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3101: Invalid supercompressionScheme for KHR_texture_basisu compatibility.\n    supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\nerror-6301: Invalid colorModel in basic DFD block for KHR_texture_basisu compatibility.\n    DFD block #1 colorModel in basic DFD block is KHR_DF_MODEL_RGBSDA but for KHR_texture_basisu compatibility it must be either ETC1S or UASTC.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+    Subcase #12 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3101: Invalid supercompressionScheme for KHR_texture_basisu compatibility.\n    supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\nerror-6302: Incompatible supercompressionScheme and colorModel for KHR_texture_basisu compatibility.\n    DFD block #1 colorModel is KHR_DF_MODEL_UASTC while supercompressionScheme is KTX_SS_ZLIB but KHR_texture_basisu requires supercompressionScheme KTX_SS_NONE or KTX_SS_ZSTD for this colorModel.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+    Subcase #13 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 3101,\n            \"type\": \"error\",\n            \"message\": \"Invalid supercompressionScheme for KHR_texture_basisu compatibility.\",\n            \"details\": \"supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\"\n        },\n        {\n            \"id\": 6301,\n            \"type\": \"error\",\n            \"message\": \"Invalid colorModel in basic DFD block for KHR_texture_"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+    Subcase #14 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 3101,\n            \"type\": \"error\",\n            \"message\": \"Invalid supercompressionScheme for KHR_texture_basisu compatibility.\",\n            \"details\": \"supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\"\n        },\n        {\n            \"id\": 6302,\n            \"type\": \"error\",\n            \"message\": \"Incompatible supercompressionScheme and colorModel for"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_ZLIB.ktx2
+    Subcase #15 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/3101/error_enabled_InvalidSupercompressionGLTFBU_ZLIB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3101,\"type\":\"error\",\"message\":\"Invalid supercompressionScheme for KHR_texture_basisu compatibility.\",\"details\":\"supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\"},{\"id\":6301,\"type\":\"error\",\"message\":\"Invalid colorModel in basic DFD block for KHR_texture_basisu compatibility.\",\"details\":\"DFD block #1 colorModel in basic DFD block is KHR_DF_MODEL_RGBSDA but for KHR_texture_basisu compatibility it must be either ETC1S or UASTC.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3101/error_InvalidSupercompressionGLTFBU_UASTC_ZLIB.ktx2
+    Subcase #16 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/3101/error_enabled_InvalidSupercompressionGLTFBU_UASTC_ZLIB.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3101,\"type\":\"error\",\"message\":\"Invalid supercompressionScheme for KHR_texture_basisu compatibility.\",\"details\":\"supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\"},{\"id\":6302,\"type\":\"error\",\"message\":\"Incompatible supercompressionScheme and colorModel for KHR_texture_basisu compatibility.\",\"details\":\"DFD block #1 colorModel is KHR_DF_MODEL_UASTC while supercompressionScheme is KTX_SS_ZLIB but KHR_texture_basisu requires supercompressionScheme KTX_SS_NONE or KTX_SS_ZSTD for this colorModel.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+Subcase summary:
+  Passed:  6
+  Skipped: 0
+  Failed:  10
+  Total:   16
+  Stricter-than-CTS stdout check (exact text equality, not part of the CTS verdict): 4 not identical
+    subcase #7 stdout: CTS comparison mismatched; not identical to 'golden/validate/3101/error_disabled_InvalidSupercompressionGLTFBU_ZLIB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #8 stdout: CTS comparison mismatched; not identical to 'golden/validate/3101/error_disabled_InvalidSupercompressionGLTFBU_UASTC_ZLIB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #15 stdout: CTS comparison mismatched; not identical to 'golden/validate/3101/error_enabled_InvalidSupercompressionGLTFBU_ZLIB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3101,\"type\":\"error\",\"message\":\"Invalid supercompressionScheme for KHR_texture_basisu compatibility.\",\"details\":\"supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\"},{\"id\":6301,\"type\":\"error\",\"message\":\"Invalid colorModel in basic DFD block for KHR_texture_basisu compatibility.\",\"details\":\"DFD block #1 colorModel in basic DFD block is KHR_DF_MODEL_RGBSDA but for KHR_texture_basisu compatibility it must be either ETC1S or UASTC.\"}]}"
+    subcase #16 stdout: CTS comparison mismatched; not identical to 'golden/validate/3101/error_enabled_InvalidSupercompressionGLTFBU_UASTC_ZLIB.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3101,\"type\":\"error\",\"message\":\"Invalid supercompressionScheme for KHR_texture_basisu compatibility.\",\"details\":\"supercompressionScheme is KTX_SS_ZLIB but it must either be BASIS_LZ for ETC1S or either NONE or ZSTD for UASTC textures for KHR_texture_basisu compatibility.\"},{\"id\":6302,\"type\":\"error\",\"message\":\"Incompatible supercompressionScheme and colorModel for KHR_texture_basisu compatibility.\",\"details\":\"DFD block #1 colorModel is KHR_DF_MODEL_UASTC while supercompressionScheme is KTX_SS_ZLIB but KHR_texture_basisu requires supercompressionScheme KTX_SS_NONE or KTX_SS_ZSTD for this colorModel.\"}]}"
+
+Executing test case 'tests/validate/error_3102_InvalidTextureTypeGLTFBU.json'...
+  ktx validate --testrun   input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun   input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun   input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun  --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun  --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun  --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun  --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+  ktx validate --testrun  --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+  ktx validate --testrun  --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+  ktx validate --testrun  --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+    Subcase #10 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/3102/error_disabled_InvalidTextureTypeGLTFBU_2DArray.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+    Subcase #11 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/3102/error_disabled_InvalidTextureTypeGLTFBU_3D.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun  --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+    Subcase #12 FAILED:
+      Mismatch between stdout and reference file 'golden/validate/3102/error_disabled_InvalidTextureTypeGLTFBU_Cube.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+      stdout was: ""
+      stderr was: ""
+  ktx validate --testrun --gltf-basisu  input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+    Subcase #13 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3102: Texture type must be 2D for KHR_texture_basisu compatibility.\n    Texture type is not 2D as layerCount is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+    Subcase #14 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3102: Texture type must be 2D for KHR_texture_basisu compatibility.\n    Texture type is not 2D as pixelDepth is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu  input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+    Subcase #15 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3102: Texture type must be 2D for KHR_texture_basisu compatibility.\n    Texture type is not 2D as faceCount is 6 instead of 1 which is incompatible with KHR_texture_basisu requirements.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+    Subcase #16 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3102: Texture type must be 2D for KHR_texture_basisu compatibility.\n    Texture type is not 2D as layerCount is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+    Subcase #17 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3102: Texture type must be 2D for KHR_texture_basisu compatibility.\n    Texture type is not 2D as pixelDepth is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format text input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+    Subcase #18 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "Validation failed\n\nerror-3102: Texture type must be 2D for KHR_texture_basisu compatibility.\n    Texture type is not 2D as faceCount is 6 instead of 1 which is incompatible with KHR_texture_basisu requirements.\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+    Subcase #19 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 3102,\n            \"type\": \"error\",\n            \"message\": \"Texture type must be 2D for KHR_texture_basisu compatibility.\",\n            \"details\": \"Texture type is not 2D as layerCount is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\"\n        }\n    ]\n}\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+    Subcase #20 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 3102,\n            \"type\": \"error\",\n            \"message\": \"Texture type must be 2D for KHR_texture_basisu compatibility.\",\n            \"details\": \"Texture type is not 2D as pixelDepth is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\"\n        }\n    ]\n}\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+    Subcase #21 FAILED:
+      Expected return code '3' but got '1'
+      stdout was: "{\n    \"$schema\": \"https://schema.khronos.org/ktx/validate_v0.json\",\n    \"valid\": false,\n    \"messages\": [\n        {\n            \"id\": 3102,\n            \"type\": \"error\",\n            \"message\": \"Texture type must be 2D for KHR_texture_basisu compatibility.\",\n            \"details\": \"Texture type is not 2D as faceCount is 6 instead of 1 which is incompatible with KHR_texture_basisu requirements.\"\n        }\n    ]\n}\n"
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_2DArray.ktx2
+    Subcase #22 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/3102/error_enabled_InvalidTextureTypeGLTFBU_2DArray.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3102,\"type\":\"error\",\"message\":\"Texture type must be 2D for KHR_texture_basisu compatibility.\",\"details\":\"Texture type is not 2D as layerCount is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_3D.ktx2
+    Subcase #23 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/3102/error_enabled_InvalidTextureTypeGLTFBU_3D.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3102,\"type\":\"error\",\"message\":\"Texture type must be 2D for KHR_texture_basisu compatibility.\",\"details\":\"Texture type is not 2D as pixelDepth is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+  ktx validate --testrun --gltf-basisu --format mini-json input/validate/3102/error_InvalidTextureTypeGLTFBU_Cube.ktx2
+    Subcase #24 FAILED:
+      Expected return code '3' but got '1'
+      Mismatch between stdout and reference file 'golden/validate/3102/error_enabled_InvalidTextureTypeGLTFBU_Cube.out.mini.json'
+        first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3102,\"type\":\"error\",\"message\":\"Texture type must be 2D for KHR_texture_basisu compatibility.\",\"details\":\"Texture type is not 2D as faceCount is 6 instead of 1 which is incompatible with KHR_texture_basisu requirements.\"}]}"
+      stdout was: ""
+      stderr was: "Aborted(undefined)\n"
+Subcase summary:
+  Passed:  9
+  Skipped: 0
+  Failed:  15
+  Total:   24
+  Stricter-than-CTS stdout check (exact text equality, not part of the CTS verdict): 6 not identical
+    subcase #10 stdout: CTS comparison mismatched; not identical to 'golden/validate/3102/error_disabled_InvalidTextureTypeGLTFBU_2DArray.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #11 stdout: CTS comparison mismatched; not identical to 'golden/validate/3102/error_disabled_InvalidTextureTypeGLTFBU_3D.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #12 stdout: CTS comparison mismatched; not identical to 'golden/validate/3102/error_disabled_InvalidTextureTypeGLTFBU_Cube.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":true,\"messages\":[]}"
+    subcase #22 stdout: CTS comparison mismatched; not identical to 'golden/validate/3102/error_enabled_InvalidTextureTypeGLTFBU_2DArray.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3102,\"type\":\"error\",\"message\":\"Texture type must be 2D for KHR_texture_basisu compatibility.\",\"details\":\"Texture type is not 2D as layerCount is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\"}]}"
+    subcase #23 stdout: CTS comparison mismatched; not identical to 'golden/validate/3102/error_enabled_InvalidTextureTypeGLTFBU_3D.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3102,\"type\":\"error\",\"message\":\"Texture type must be 2D for KHR_texture_basisu compatibility.\",\"details\":\"Texture type is not 2D as pixelDepth is 1 instead of 0 which is incompatible with KHR_texture_basisu requirements.\"}]}"
+    subcase #24 stdout: CTS comparison mismatched; not identical to 'golden/validate/3102/error_enabled_InvalidTextureTypeGLTFBU_Cube.out.mini.json': first differing line 1
+        output: ""
+        golden: "{\"$schema\":\"https://schema.khronos.org/ktx/validate_v0.json\",\"valid\":false,\"messages\":[{\"id\":3102,\"type\":\"error\",\"message\":\"Texture type must be 2D for KHR_texture_basisu compatibility.\",\"details\":\"Texture type is not 2D as faceCount is 6 instead of 1 which is incompatible with KHR_texture_basisu requirements.\"}]}"
+
+Case | Subcases | Passed | Failed | Verdict | stdout exact-equality
+tests/create/colorspaces_png.json | 44 | 44 | 0 | PASS | n/a
+tests/create/colorspaces_assign_tf_linear.json | 7 | 7 | 0 | PASS | n/a
+tests/create/colorspaces_assign_tf_srgb.json | 7 | 7 | 0 | PASS | n/a
+tests/create/colorspaces_assign_primaries_png.json | 144 | 144 | 0 | PASS | n/a
+tests/validate/error_6304_InvalidColorSpaceGLTFBU.json | 64 | 24 | 40 | FAIL | 16 not identical
+tests/validate/error_3101_InvalidSupercompressionGLTFBU.json | 16 | 6 | 10 | FAIL | 4 not identical
+tests/validate/error_3102_InvalidTextureTypeGLTFBU.json | 24 | 9 | 15 | FAIL | 6 not identical
+runner exit 1

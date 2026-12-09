@@ -24,6 +24,7 @@ pub struct Settle {
     pub via: Via,
     pub doc: String,
     pub patches: Vec<Value>,
+    pub calibrate: bool,
 }
 
 /// One `deep_query` call: the summary, or a page of `limit` rows after `cursor`.
@@ -51,7 +52,8 @@ impl Hub<'_> {
             return refused("bad_input", "the document has no size".into());
         };
         let repaints = self.scenario.planted == Some(Planted::RepaintsEveryMark);
-        let mut painter = match gpu::Painter::open(size, repaints) {
+        let in_pass_encoder = self.scenario.planted == Some(Planted::ResolvesInPassEncoder);
+        let mut painter = match gpu::Painter::open(size, repaints, in_pass_encoder) {
             Ok(p) => p,
             Err(why) => return refused("no_window", why),
         };
@@ -113,7 +115,7 @@ impl Hub<'_> {
             }
             // The frame is handed to the GPU; waiting for it isn't the CPU's work.
             let presented = process_cpu_ns();
-            let gpu_ms = painter.wait() as f64 / 1e6;
+            let gpu_ms = painter.wait().map(|ns| ns as f64 / 1e6);
             let ms = |from: u64, to: u64| (to - from) as f64 / 1e6;
             let cpu_ms = ms(arrived, presented);
             let session = &self.sessions[&s.doc];
@@ -121,14 +123,19 @@ impl Hub<'_> {
             let item = patch["ops"][0]["id"].clone();
             samples.push(
                 json!({"patch": k + 1, "item": item, "frame": painter.presented,
-                "cpu_ms": cpu_ms, "gpu_ms": gpu_ms, "ms": cpu_ms + gpu_ms, "ran": ran,
+                "cpu_ms": cpu_ms, "gpu_ms": gpu_ms, "ms": gpu_ms.map(|g| cpu_ms + g), "ran": ran,
+                "pass_ms": painter.pass_ms(),
                 "stages": {"patch": ms(arrived, patched), "session": ms(patched, revised),
                            "frame": ms(revised, framed), "present": ms(framed, presented),
                            "gpu": gpu_ms},
                 "uploaded_bytes": painter.uploaded, "marks": self.marks_built(&s.doc)}),
             );
         }
-        json!({"outcome": "settled", "samples": samples})
+        let mut reply = json!({"outcome": "settled", "samples": samples});
+        if s.calibrate {
+            reply["calibration"] = json!({"pass_ms": painter.calibrated_ms()});
+        }
+        reply
     }
 
     /// The marks each operator built for the session's last frame, by its key: each item's own
@@ -277,6 +284,9 @@ mod gpu {
     use deep_canvas_marks::modules::Drawing;
     use deep_canvas_marks::scene::{Drawn, Fill, Mark, Rgb};
     use deep_gpu::device::{Backend, Device, Gpu};
+    use deep_gpu::stamps::Stamps;
+
+    const CALIBRATION_FRAMES: u32 = 16;
     use deep_gpu::surface::{self, Handoff, Path, Shown, FORMAT};
     use deep_shell::ui::gpu_ledger;
     use deep_shell::ui::*;
@@ -410,13 +420,15 @@ struct Out {
         reaches: Vec<Rect>,
         index: HashMap<(i32, i32), Vec<u32>>,
         size: [f64; 2],
-        times: Option<(wgpu::QuerySet, wgpu::Buffer, wgpu::Buffer, f32)>,
+        times: Option<(Stamps, f32)>,
         /// The planted view: every mark uploaded each frame.
         repaints: bool,
         /// The bytes the last frame uploaded.
         pub uploaded: u64,
         /// The GPU time of the last frame's pass.
-        pass_ns: u64,
+        pass_ns: Option<u64>,
+        in_pass_encoder: bool,
+        last: Option<(Redraw, Rgb)>,
     }
 
     /// The bench window: the 2D view's surface, composited by GPUI.
@@ -433,9 +445,16 @@ struct Out {
     }
 
     impl Painter {
-        pub fn open(at: [f64; 2], repaints: bool) -> Result<Painter, String> {
-            let view = View2d::open(at, repaints)?;
-            let mut cx = deep_replica::headless_context();
+        pub fn open(
+            at: [f64; 2],
+            repaints: bool,
+            in_pass_encoder: bool,
+        ) -> Result<Painter, String> {
+            let view = View2d::open(at, repaints, in_pass_encoder)?;
+            let device = view.device.clone();
+            let mut cx = deep_replica::headless_context_with(move || {
+                Ok(Some(Offscreen::on(&device.device, &device.queue, [1, 1])))
+            });
             let canvas = Canvas {
                 shown: view.target.shown(),
             };
@@ -478,14 +497,23 @@ struct Out {
             Ok(())
         }
 
+        pub fn pass_ms(&self) -> Option<f64> {
+            self.view.pass_ns.map(|ns| ns as f64 / 1e6)
+        }
+
+        pub fn calibrated_ms(&self) -> Option<f64> {
+            self.view.calibrated_ms(CALIBRATION_FRAMES)
+        }
+
         /// Waits for GPUI's frame: the frame's GPU time, the view's pass and GPUI's, in ns.
-        pub fn wait(&mut self) -> u64 {
-            self.view.pass_ns + (settled().gpu_ns - self.before)
+        pub fn wait(&mut self) -> Option<u64> {
+            let gpui = settled().gpu_ns - self.before;
+            self.view.pass_ns.map(|pass| pass + gpui)
         }
     }
 
     impl View2d {
-        pub fn open(at: [f64; 2], repaints: bool) -> Result<View2d, String> {
+        pub fn open(at: [f64; 2], repaints: bool, in_pass_encoder: bool) -> Result<View2d, String> {
             let gpu = Gpu::open(Backend::Gpu)?;
             let device = gpu.device();
             let target = surface::allocate(&device, Path::ZeroCopy, [at[0] as u32, at[1] as u32])?;
@@ -564,25 +592,8 @@ struct Out {
                 multiview_mask: None,
                 cache: None,
             });
-            let times = device.timestamps.period_ns.map(|period| {
-                let set = d.create_query_set(&wgpu::QuerySetDescriptor {
-                    label: Some("bench pass"),
-                    ty: wgpu::QueryType::Timestamp,
-                    count: 2,
-                });
-                let buffer = |usage| {
-                    d.create_buffer(&wgpu::BufferDescriptor {
-                        label: Some("bench pass times"),
-                        size: 16,
-                        usage,
-                        mapped_at_creation: false,
-                    })
-                };
-                let resolve =
-                    buffer(wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC);
-                let read = buffer(wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
-                (set, resolve, read, period)
-            });
+            let times = (device.timestamps.period_ns)
+                .map(|period| (Stamps::new(d, "bench pass", 2), period));
             Ok(View2d {
                 _gpu: gpu,
                 device,
@@ -598,7 +609,9 @@ struct Out {
                 times,
                 repaints,
                 uploaded: 0,
-                pass_ns: 0,
+                pass_ns: None,
+                in_pass_encoder,
+                last: None,
             })
         }
 
@@ -714,91 +727,116 @@ struct Out {
         pub fn draw(&mut self, drawing: &Drawing) -> Result<(), String> {
             let (uploaded, redraw) = self.upload(drawing)?;
             self.uploaded = uploaded;
-            let count = self.reaches.len() as u32;
-            let [r, g, b] = unit(drawing.frame.ground);
             let d = &self.device;
             let mut encoder = d.device.create_command_encoder(&Default::default());
-            {
-                let load = match redraw {
-                    Redraw::All => wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 }),
-                    Redraw::Within(..) => wgpu::LoadOp::Load,
-                };
-                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("bench marks"),
-                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                        view: self.target.target(),
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations {
-                            load,
-                            store: wgpu::StoreOp::Store,
-                        },
-                    })],
-                    depth_stencil_attachment: None,
-                    timestamp_writes: self.times.as_ref().map(|(set, ..)| {
-                        wgpu::RenderPassTimestampWrites {
-                            query_set: set,
-                            beginning_of_pass_write_index: Some(0),
-                            end_of_pass_write_index: Some(1),
+            let stamps = self.times.as_ref().map(|(stamps, _)| (&stamps.set, 0));
+            self.encode(&mut encoder, &redraw, drawing.frame.ground, stamps);
+            if let Some((stamps, _)) = self.times.as_ref().filter(|_| self.in_pass_encoder) {
+                stamps.planted_resolve_in_pass_encoder(&mut encoder, 2);
+            }
+            d.queue.submit([encoder.finish()]);
+            self.pass_ns = self.pass_time();
+            self.last = Some((redraw, drawing.frame.ground));
+            Ok(())
+        }
+
+        fn encode(
+            &self,
+            encoder: &mut wgpu::CommandEncoder,
+            redraw: &Redraw,
+            ground: Rgb,
+            stamps: Option<(&wgpu::QuerySet, u32)>,
+        ) {
+            let count = self.reaches.len() as u32;
+            let [r, g, b] = unit(ground);
+            let load = match redraw {
+                Redraw::All => wgpu::LoadOp::Clear(wgpu::Color { r, g, b, a: 1.0 }),
+                Redraw::Within(..) => wgpu::LoadOp::Load,
+            };
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("bench marks"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: self.target.target(),
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: stamps.map(|(set, at)| wgpu::RenderPassTimestampWrites {
+                    query_set: set,
+                    beginning_of_pass_write_index: Some(at),
+                    end_of_pass_write_index: Some(at + 1),
+                }),
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            let Some(buffer) = &self.instances else {
+                return;
+            };
+            pass.set_pipeline(&self.pipeline);
+            pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_vertex_buffer(0, buffer.slice(..));
+            match redraw {
+                Redraw::All => pass.draw(0..4, 0..count),
+                Redraw::Within(within) => {
+                    let [w, h] = self.size.map(|v| v as u32);
+                    for (rect, meeting) in within {
+                        let x0 = (rect[0].floor().max(0.) as u32).min(w);
+                        let y0 = (rect[1].floor().max(0.) as u32).min(h);
+                        let x1 = (rect[2].ceil().max(0.) as u32).min(w);
+                        let y1 = (rect[3].ceil().max(0.) as u32).min(h);
+                        if x1 <= x0 || y1 <= y0 {
+                            continue;
                         }
-                    }),
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                if let Some(buffer) = &self.instances {
-                    pass.set_pipeline(&self.pipeline);
-                    pass.set_bind_group(0, &self.bind, &[]);
-                    pass.set_vertex_buffer(0, buffer.slice(..));
-                    match redraw {
-                        Redraw::All => pass.draw(0..4, 0..count),
-                        Redraw::Within(within) => {
-                            let [w, h] = self.size.map(|v| v as u32);
-                            for (rect, meeting) in within {
-                                let x0 = (rect[0].floor().max(0.) as u32).min(w);
-                                let y0 = (rect[1].floor().max(0.) as u32).min(h);
-                                let x1 = (rect[2].ceil().max(0.) as u32).min(w);
-                                let y1 = (rect[3].ceil().max(0.) as u32).min(h);
-                                if x1 <= x0 || y1 <= y0 {
-                                    continue;
-                                }
-                                pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
-                                // The ground there, then every mark meeting it, in draw order.
-                                pass.draw(0..4, count..count + 1);
-                                for i in meeting {
-                                    pass.draw(0..4, i..i + 1);
-                                }
-                            }
+                        pass.set_scissor_rect(x0, y0, x1 - x0, y1 - y0);
+                        // The ground there, then every mark meeting it, in draw order.
+                        pass.draw(0..4, count..count + 1);
+                        for &i in meeting {
+                            pass.draw(0..4, i..i + 1);
                         }
                     }
                 }
             }
-            if let Some((set, resolve, read, _)) = &self.times {
-                encoder.resolve_query_set(set, 0..2, resolve, 0);
-                encoder.copy_buffer_to_buffer(resolve, 0, read, 0, 16);
-            }
-            d.queue.submit([encoder.finish()]);
-            self.pass_ns = self.pass_time();
-            Ok(())
         }
 
         /// Waits for the pass; its GPU time from its timestamps.
-        fn pass_time(&self) -> u64 {
-            let Some((_, _, read, period)) = &self.times else {
+        fn pass_time(&self) -> Option<u64> {
+            let Some((stamps, period)) = &self.times else {
                 let _ = deep_gpu::wait::poll(&self.device.device, "efficiency::pass_time");
-                return 0;
+                return Some(0);
             };
-            let slice = read.slice(..);
-            slice.map_async(wgpu::MapMode::Read, |_| {});
-            let _ = deep_gpu::wait::poll(&self.device.device, "efficiency::pass_time");
-            let ticks = match slice.get_mapped_range() {
-                Ok(data) => {
-                    let at = |k: usize| u64::from_le_bytes(data[k..k + 8].try_into().expect("8"));
-                    at(8).saturating_sub(at(0))
-                }
-                Err(_) => 0,
+            let d = &self.device;
+            let wait = "efficiency::pass_time";
+            let ticks = if self.in_pass_encoder {
+                let t = stamps.mapped(&d.device, 2, wait)?;
+                t[1].saturating_sub(t[0])
+            } else {
+                let [begin, end] = stamps.spans(&d.device, &d.queue, 1, wait)?[0]?;
+                end - begin
             };
-            read.unmap();
-            (ticks as f64 * f64::from(*period)) as u64
+            Some((ticks as f64 * f64::from(*period)) as u64)
+        }
+
+        fn calibrated_ms(&self, frames: u32) -> Option<f64> {
+            let ((_, period), (redraw, ground)) = self.times.as_ref().zip(self.last.as_ref())?;
+            let d = &self.device;
+            let stamps = Stamps::new(&d.device, "bench calibration", 2 * frames);
+            for k in 0..frames {
+                let mut encoder = d.device.create_command_encoder(&Default::default());
+                self.encode(&mut encoder, redraw, *ground, Some((&stamps.set, 2 * k)));
+                d.queue.submit([encoder.finish()]);
+            }
+            let wait = "efficiency::calibrated_ms";
+            let spans = stamps.spans(&d.device, &d.queue, frames, wait)?;
+            let mut ms = spans
+                .into_iter()
+                .map(|t| t.map(|[begin, end]| (end - begin) as f64 * f64::from(*period) / 1e6))
+                .collect::<Option<Vec<f64>>>()?;
+            ms.sort_by(f64::total_cmp);
+            Some(ms[ms.len() / 2])
         }
 
         /// The surface's pixels, as GPUI samples them.
@@ -831,7 +869,7 @@ mod gpu {
     }
 
     impl Painter {
-        pub fn open(_: [f64; 2], _: bool) -> Result<Painter, String> {
+        pub fn open(_: [f64; 2], _: bool, _: bool) -> Result<Painter, String> {
             Err("the bench window draws through Metal, on macOS only".into())
         }
 
@@ -839,8 +877,16 @@ mod gpu {
             Err("no window".into())
         }
 
-        pub fn wait(&mut self) -> u64 {
-            0
+        pub fn wait(&mut self) -> Option<u64> {
+            Some(0)
+        }
+
+        pub fn pass_ms(&self) -> Option<f64> {
+            None
+        }
+
+        pub fn calibrated_ms(&self) -> Option<f64> {
+            None
         }
     }
 }
@@ -933,7 +979,7 @@ mod tests {
         let mut live = Session::new(0, look);
         live.load(&mut s, &doc);
         live.frame(&mut s, 0, &default_view(&doc));
-        let mut view = super::gpu::View2d::open([320., 200.], false).expect("a GPU");
+        let mut view = super::gpu::View2d::open([320., 200.], false, false).expect("a GPU");
         view.draw(&drawing(&s, &live)).expect("drawn");
         for k in 0..30usize {
             let id = format!("r{:04}", (k * 37) % 120);
@@ -946,7 +992,7 @@ mod tests {
                 "move {k} uploads its item's instance alone"
             );
         }
-        let mut whole = super::gpu::View2d::open([320., 200.], false).expect("a GPU");
+        let mut whole = super::gpu::View2d::open([320., 200.], false, false).expect("a GPU");
         whole.draw(&drawing(&s, &live)).expect("drawn");
         let (got, want) = (view.pixels(), whole.pixels());
         let off = got.iter().zip(&want).filter(|(a, b)| a != b).count();

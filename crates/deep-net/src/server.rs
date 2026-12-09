@@ -80,6 +80,7 @@ pub(crate) fn register(r: &mut Registrar) {
 
 fn refusal(id: &str, field: &str, what: String) -> Vec<Raised> {
     vec![Raised {
+        actual: None,
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/params/{field}"),

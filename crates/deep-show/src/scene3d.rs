@@ -18,6 +18,7 @@ use deep_canvas_scene3d::scene::{evaluate_any, Labels, Scene};
 use deep_effects_render::frame::{effect_label, pass_ms, profiler, Effects, Shared, SPARKS};
 use deep_effects_render::look_ops::Finish;
 use deep_effects_render::scene::Staged;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::{Backend, Device, Gpu};
 use deep_groups_render::drawn::{Frame3, Post3};
 use deep_scene3d_render::exposure::{Kept, Reducer};
@@ -259,6 +260,15 @@ pub struct Frame3d {
     pub finish: Finish,
 }
 
+pub struct Layers {
+    pub size: [u32; 2],
+    pub toned: Vec<u8>,
+    pub color: Vec<u8>,
+    pub depth: Vec<u8>,
+    pub normal: Vec<u8>,
+    pub ids: Vec<u8>,
+}
+
 pub struct Gpu3 {
     gpu: Arc<Gpu>,
     touched: std::sync::atomic::AtomicBool,
@@ -299,18 +309,14 @@ impl Gpu3 {
     }
 
     /// The app's GPU, or `None` where there is none to draw 3D on; it evaluates with the sealed
-    /// build's fills. `count_untested` is #3507's planted count.
+    /// build's fills. `wrong` holds #3507's planted count and #1562's kept tie ranks.
     pub fn open(
         sealed: &deep_canvas::registry::Sealed,
         planted: Option<String>,
-        count_untested: bool,
+        wrong: Planted,
     ) -> Option<Gpu3> {
         let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
-        let wrong = Planted {
-            shaded_count_skips_depth_test: count_untested,
-            ..Planted::default()
-        };
         let renderer = Renderer::new(&device, wrong);
         let fx = Arc::new(Mutex::new(Effects::new(
             Default::default(),
@@ -462,6 +468,23 @@ impl Gpu3 {
     pub fn draw_scene(&mut self, frame: &Frame3d, depth: bool) -> Option<(Vec<u8>, Targets)> {
         let bytes = self.draw(frame)?;
         Some((bytes, self.targets(frame.staged.scene.size, depth)?))
+    }
+
+    pub fn draw_layers(&mut self, mut frame: Frame3d) -> Option<Layers> {
+        frame.staged.want.normal = true;
+        let toned = self.draw(&frame)?;
+        let (r, d) = (&self.renderer, &self.device);
+        let normal = r.read_geometry_normal(d)?;
+        Some(Layers {
+            size: r.internal_size(frame.staged.scene.size),
+            toned,
+            color: r.read_pre_tone(d)?,
+            depth: r.read_depth(d)?,
+            normal: (normal.as_chunks::<16>().0.iter())
+                .flat_map(|p| p[..12].to_vec())
+                .collect(),
+            ids: r.read_ids(d)?,
+        })
     }
 
     /// The targets `scene`'s geometry leaves, drawn for them alone: its IDs, never its picture.
@@ -656,7 +679,7 @@ impl Gpu3 {
                 },
                 t.size(),
             );
-            t.create_view(&Default::default())
+            t.counted_view(&Default::default())
         };
         let source = upload(base);
         let inks: Vec<wgpu::TextureView> = covs.iter().map(|c| upload(c)).collect();
@@ -674,7 +697,7 @@ impl Gpu3 {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = out.create_view(&Default::default());
+        let view = out.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         self.printer.get_or_insert_with(|| Printer::new(d)).record(
             d,
@@ -778,7 +801,13 @@ impl crate::hub::Hub<'_> {
                 Gpu3::open(
                     &self.startup.sealed,
                     self.scenario.module_planted.clone(),
-                    self.scenario.planted == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
+                    Planted {
+                        shaded_count_skips_depth_test: self.scenario.planted
+                            == Some(crate::hub::Planted::ShadedCountSkipsDepthTest),
+                        ties_rank_on_set_change: self.scenario.planted
+                            == Some(crate::hub::Planted::RenderBackKeepsFirstRanks),
+                        ..Planted::default()
+                    },
                 )
             })
             .as_mut()

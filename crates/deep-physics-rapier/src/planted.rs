@@ -8,7 +8,7 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 43] = [
+pub const PLANTED: [&str; 46] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
@@ -52,6 +52,9 @@ pub const PLANTED: [&str; 43] = [
     "flat_lookup_per_step",
     "acceleration_over_frame",
     "acceleration_across_launch",
+    "island_occurrences_in_finish_order",
+    "nav_reach_drop_both_ways",
+    "active_edges_unclamped",
 ];
 
 /// #2098's planted wind noise: the sin of the place and the seed, where the shipped
@@ -96,8 +99,8 @@ impl Rapier {
         match how {
             Restore::Whole => {}
             Restore::PosesOnly => {
-                let mut fresh: PhysicsWorld =
-                    bincode::deserialize(&built.state).expect("the built world loads back");
+                let (mut fresh, _): (PhysicsWorld, _) =
+                    crate::frame::rigid_of(&built.state).expect("the built world loads back");
                 for (_, h) in &self.bodies {
                     let (from, to) = (&self.world.bodies[*h], &mut fresh.bodies[*h]);
                     to.set_position(*from.position(), true);
@@ -119,8 +122,8 @@ impl Rapier {
                 }
             }
             Restore::NoCoordinates => {
-                let fresh: PhysicsWorld =
-                    bincode::deserialize(&built.state).expect("the built world loads back");
+                let (fresh, _): (PhysicsWorld, _) =
+                    crate::frame::rigid_of(&built.state).expect("the built world loads back");
                 self.world.multibody_joints = fresh.multibody_joints;
             }
         }

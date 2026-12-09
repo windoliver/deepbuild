@@ -10,7 +10,7 @@ use rapier3d::parry::shape::ConvexPolyhedron;
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
 
-use crate::{back, combine, pose, refusal, v3};
+use crate::{back, pose, refusal, soft::combine, v3};
 
 const INSET: f32 = 0.9995;
 
