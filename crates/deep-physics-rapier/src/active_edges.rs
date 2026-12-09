@@ -24,37 +24,16 @@ fn order(a: Vector, b: Vector) -> Ordering {
         .then(a.z.total_cmp(&b.z))
 }
 
-pub(crate) fn canonical(
-    vertices: &[Vector],
-    triangles: &[[u32; 3]],
-) -> (Vec<Vector>, Vec<[u32; 3]>) {
-    let corners = |t: &[u32; 3]| t.map(|i| vertices[i as usize]);
-    let mut tris: Vec<[Vector; 3]> = triangles
+pub(crate) fn canonical(triangles: &[[u32; 3]]) -> Vec<[u32; 3]> {
+    let mut out: Vec<[u32; 3]> = triangles
         .iter()
         .map(|t| {
-            let c = corners(t);
-            let least = (0..3).fold(0, |m, k| if order(c[k], c[m]).is_lt() { k } else { m });
-            [c[least], c[(least + 1) % 3], c[(least + 2) % 3]]
+            let least = (0..3).fold(0, |m, k| if t[k] < t[m] { k } else { m });
+            [t[least], t[(least + 1) % 3], t[(least + 2) % 3]]
         })
         .collect();
-    let cmp = |a: &[Vector; 3], b: &[Vector; 3]| {
-        (0..3).fold(Ordering::Equal, |o, k| o.then_with(|| order(a[k], b[k])))
-    };
-    tris.sort_by(cmp);
-    let mut points = Vec::new();
-    let mut index: HashMap<Key, u32> = HashMap::new();
-    let out = tris
-        .iter()
-        .map(|t| {
-            t.map(|p| {
-                *index.entry(key(p)).or_insert_with(|| {
-                    points.push(p);
-                    points.len() as u32 - 1
-                })
-            })
-        })
-        .collect();
-    (points, out)
+    out.sort_unstable();
+    out
 }
 
 fn triangles(s: &SharedShape) -> Vec<Option<Triangle>> {

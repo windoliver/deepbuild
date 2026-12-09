@@ -44,10 +44,7 @@ pub(crate) fn shared(shapes: &BTreeMap<String, Shape>, shape: &Shape) -> Option<
         Shape::Mesh {
             vertices,
             triangles,
-        } => {
-            let (points, triangles) = crate::active_edges::canonical(&pts(vertices), triangles);
-            SharedShape::trimesh(points, triangles).ok()?
-        }
+        } => SharedShape::trimesh(pts(vertices), crate::active_edges::canonical(triangles)).ok()?,
         Shape::Heightfield {
             cols,
             rows,
