@@ -578,7 +578,6 @@ byHand.push('tests/acceptance/508/ac1-skill.live.test.ts');
 alone.push('tests/acceptance/213/', 'tests/acceptance/213-oracle/');
 timed.push('tests/acceptance/213/ac8-budgets.test.ts');
 alone.push('tests/acceptance/213-redraft-ac3/');
-byHand.push('tests/acceptance/213/ac3-trap-fuel.test.ts');
 alone.push('tests/acceptance/463/');
 timed.push('tests/acceptance/463/ac2-budgets.test.ts');
 alone.push('tests/acceptance/233/', 'tests/acceptance/233-oracle/');
