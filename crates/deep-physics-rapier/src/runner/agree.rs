@@ -108,7 +108,11 @@ impl Run {
         };
         let reported = w.edges.iter().filter_map(|(id, rule)| {
             let s = crate::shared(&w.shapes, &w.shapes[id])?;
-            Some((id.clone(), crate::active_edges::report(&s, rule)))
+            let field = matches!(
+                w.shapes[id],
+                deep_canvas_physics::doc::Shape::Heightfield { .. }
+            );
+            Some((id.clone(), crate::active_edges::report(&s, rule, field)))
         });
         Some(json!({"ok": true, "shapes": reported.collect::<Map<String, Value>>()}))
     }

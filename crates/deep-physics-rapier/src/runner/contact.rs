@@ -100,6 +100,7 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "seam_up_normal_everywhere" => Some(Seam::FloorNormal),
         "seam_contacts_name_first_part" => Some(Seam::FirstPart),
         "seam_lint_one_body" => Some(Seam::OneBody),
+        "active_edges_unclamped" => Some(Seam::Untreated),
         _ => None,
     };
     if let Some(seam) = seam {
@@ -111,7 +112,6 @@ pub fn planted(name: &str, run: &mut Run) -> bool {
         "static_contact_same_hz" => Twin::StaticContactSame,
         "contact_default_30" => Twin::Contact30,
         "belt_hook_left_out" => Twin::BeltWithoutHook,
-        "active_edges_unclamped" => Twin::ActiveEdgesUnclamped,
         "belt_speed_along_world_x" => Twin::BeltAlongWorldX,
         "belt_speed_along_level_ground" => Twin::BeltAlongLevel,
         "wrapper_ignores_length_unit" => Twin::Small(Small::LengthIgnored),

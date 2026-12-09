@@ -5,12 +5,10 @@ use std::sync::Arc;
 use deep_canvas::canon::sha256_hex;
 use deep_canvas::ops;
 use deep_canvas_physics::backend::ShapeRef;
-use deep_canvas_physics::doc::{BodyKind, EdgeRule, World};
+use deep_canvas_physics::doc::{BodyKind, EdgeRule, Shape as Kind, World};
 use rapier3d::parry::shape::{Triangle, TypedShape};
 use rapier3d::prelude::*;
 use serde_json::{json, Value};
-
-use crate::Twin;
 
 type Key = [u32; 3];
 
@@ -36,16 +34,23 @@ pub(crate) fn canonical(triangles: &[[u32; 3]]) -> Vec<[u32; 3]> {
     out
 }
 
-fn triangles(s: &SharedShape) -> Vec<Option<Triangle>> {
+fn triangles(s: &SharedShape, field: bool) -> Vec<Option<Triangle>> {
     match s.as_typed_shape() {
         TypedShape::TriMesh(m) => (0..m.num_triangles())
-            .map(|i| Some(m.triangle(i as u32)))
+            .map(|i| Some(facing(m.triangle(i as u32), field)))
             .collect(),
         TypedShape::HeightField(h) => {
             let n = h.nrows() * h.ncols() * 2;
             (0..n as u32).map(|i| h.triangle_at_id(i).map(up)).collect()
         }
         _ => Vec::new(),
+    }
+}
+
+fn facing(t: Triangle, field: bool) -> Triangle {
+    match field {
+        true => up(t),
+        false => t,
     }
 }
 
@@ -156,8 +161,8 @@ fn turn(t1: [Vector; 3], t2: [Vector; 3], on: Vector, r: Vector) -> f64 {
     }
 }
 
-pub(crate) fn report(s: &SharedShape, rule: &EdgeRule) -> Value {
-    let tris: Vec<Option<[Vector; 3]>> = triangles(s)
+pub(crate) fn report(s: &SharedShape, rule: &EdgeRule, field: bool) -> Value {
+    let tris: Vec<Option<[Vector; 3]>> = triangles(s, field)
         .iter()
         .map(|t| t.map(|t| [t.a, t.b, t.c]))
         .collect();
@@ -179,7 +184,7 @@ pub(crate) fn report(s: &SharedShape, rule: &EdgeRule) -> Value {
 
 #[derive(Default)]
 pub(crate) struct Edges {
-    masks: HashMap<ColliderHandle, Arc<Vec<[bool; 3]>>>,
+    masks: HashMap<ColliderHandle, (bool, Arc<Vec<[bool; 3]>>)>,
 }
 
 impl Edges {
@@ -187,7 +192,6 @@ impl Edges {
         world: &mut PhysicsWorld,
         uses: &HashMap<ColliderHandle, ShapeRef>,
         w: &World,
-        twin: Twin,
     ) -> Edges {
         let mut groups: BTreeMap<(String, Option<usize>), Vec<ColliderHandle>> = BTreeMap::new();
         for (h, u) in uses {
@@ -197,7 +201,8 @@ impl Edges {
             let Some(rule) = b.shapes.get(u.index).and_then(|s| w.edges.get(&s.shape)) else {
                 continue;
             };
-            if b.kind != BodyKind::Static || twin == Twin::ActiveEdgesUnclamped {
+            let untreated = crate::seam::planted() == crate::seam::Seam::Untreated;
+            if b.kind != BodyKind::Static || untreated {
                 continue;
             }
             let alone = (!rule.enhanced).then_some(u.index);
@@ -212,7 +217,7 @@ impl Edges {
             for h in &handles {
                 let co = &world.colliders[*h];
                 let at = co.position_wrt_parent().copied().unwrap_or_default();
-                let own = triangles(co.shared_shape());
+                let own = triangles(co.shared_shape(), field(w, &body, uses[h].index));
                 spans.push((tris.len(), own.len()));
                 tris.extend(
                     own.iter()
@@ -226,7 +231,7 @@ impl Edges {
                     .iter()
                     .map(|e| e.map_or([true; 3], |e| e.map(|i| list[i].active(rule))))
                     .collect();
-                masks.insert(*h, Arc::new(mask));
+                masks.insert(*h, (field(w, &body, uses[h].index), Arc::new(mask)));
                 world.colliders[*h].set_active_hooks(ActiveHooks::MODIFY_SOLVER_CONTACTS);
             }
         }
@@ -238,9 +243,9 @@ impl Edges {
         let (normal, subs) = (*m.normal, (m.manifold.subshape1, m.manifold.subshape2));
         let sides = [(c.collider1, subs.0, 1.0), (c.collider2, subs.1, -1.0)];
         let Some(face) = sides.into_iter().find_map(|(h, sub, sign)| {
-            let mask = self.masks.get(&h)?;
+            let (field, mask) = self.masks.get(&h)?;
             let co = &c.colliders[h];
-            let t = triangle(co.shape(), sub)?;
+            let t = facing(triangle(co.shape(), sub)?, *field);
             let t = [t.a, t.b, t.c].map(|p| *co.position() * p);
             let face = (t[1] - t[0]).cross(t[2] - t[0]).try_normalize()?;
             let out = normal * sign;
@@ -278,6 +283,11 @@ fn triangle(s: &dyn Shape, sub: u32) -> Option<Triangle> {
         }
         _ => None,
     }
+}
+
+fn field(w: &World, body: &str, index: usize) -> bool {
+    let shape = w.bodies[body].shapes[index].shape.as_str();
+    matches!(w.shapes.get(shape), Some(Kind::Heightfield { .. }))
 }
 
 pub(crate) struct Hooks<'a> {

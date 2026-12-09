@@ -978,7 +978,7 @@ impl Backend for Rapier {
         if !out.is_empty() {
             return Err(out);
         }
-        self.edges = active_edges::Edges::of(&mut self.world, &self.uses, w, self.twin);
+        self.edges = active_edges::Edges::of(&mut self.world, &self.uses, w);
         self.lanes = lanes::Lanes::of(self, w)?.map(Box::new);
         Ok(())
     }

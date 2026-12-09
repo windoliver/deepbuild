@@ -81,5 +81,4 @@ pub enum Twin {
     SensorDropsSleeping,
     Kit(planted::Kit),
     Breaks(breakable::Plant),
-    ActiveEdgesUnclamped,
 }
