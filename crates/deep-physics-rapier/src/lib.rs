@@ -1039,7 +1039,8 @@ impl Backend for Rapier {
                     c = c.density(0.0);
                 }
                 let ch = self.world.insert_collider(c, Some(h));
-                self.exact.extend(w.sourced.contains(&b.shapes[index].shape).then_some(ch));
+                self.exact
+                    .extend(w.sourced.contains(&b.shapes[index].shape).then_some(ch));
                 self.uses.insert(
                     ch,
                     ShapeRef {
