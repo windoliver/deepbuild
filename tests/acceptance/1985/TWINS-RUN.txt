@@ -1,0 +1,131 @@
+Twins for #1985 at base 1dd40ad06a, Dec 7-8 2026, Mac (arm64-darwin), the private runner at ~/.deepbuild/private-runner as changed on Dec 7 (see BASE-FAILURE.txt). Each twin is chosen with PLANT_1985 and runs its own file once:
+
+  PLANT_1985=<twin> NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1985 --no-file-parallelism --testTimeout=3600000 <file>
+
+A twin is a planted converter in twins.ts, put in place of the honest tool for the test's own sources only.
+
+| Twin | Test | At the base | With the twin |
+|---|---|---|---|
+| resolves-parent | AC1 the three leaving URIs | FAIL (done, asset kept) | FAIL at ac1-side-files.test.ts:37 (parent.gltf with ../outside.png is done, its asset kept) |
+| texture-out-of-key | AC1 the in-folder texture's key | PASS | FAIL at ac1-side-files.test.ts:57 (after the byte change the twin answers the cached asset, and the job fails convert.glb: textures/panel.png isn't in the mesh output) |
+| rescales-silently | AC2 default units with expect.size | FAIL (expect refused) | FAIL at ac2-units.test.ts:22, the same assertion: the base refuses `expect` before any tool runs, so the twin is never called. Not a discriminating run at this base |
+| reading-without-curve | AC3 the five contents rows | PASS | INCONCLUSIVE: not run. It was still waiting for a throttle grant when testing passed its hour (00:46 on Dec 8), and was stopped by its PID |
+
+Only texture-out-of-key turns a test that passes at the base into a fail. The resolves-parent and rescales-silently runs fail where the base fails, because the base lacks the guard and the params. They show the twin isn't accepted, not that the test catches it on a right program.
+
+The logs follow, home folders written as ~ and temp folders as <tmp>.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1985-242552/agent-ada76f0ce5846c090/tests/acceptance/1985
+
+ ❯ ac1-side-files.test.ts (2 tests | 1 failed) 13557ms
+   ❯ AC1 #1985.18e8876f side files stay inside the input's folder and enter the job's key by hash (2)
+     × AC1 #1985.18e8876f a .gltf whose image URI is ../outside.png, one whose URI is absolute and one whose URI is file:///etc/hosts each fail the convert naming the URI, write no asset and send the converter nothing named by that URI 12947ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-side-files.test.ts > AC1 #1985.18e8876f side files stay inside the input's folder and enter the job's key by hash > AC1 #1985.18e8876f a .gltf whose image URI is ../outside.png, one whose URI is absolute and one whose URI is file:///etc/hosts each fail the convert naming the URI, write no asset and send the converter nothing named by that URI
+AssertionError: the convert of parent.gltf, whose image URI is ../outside.png, fails: {"status":"done","outputs":{"mesh":{"sha256":"a8fb863211758d6a7f02f072f03af1267ed830a89ea2236b81ccbaf3f39ca5c9","made_by":{"tool":"gltf-decode","version":"1.0.0","input":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}},"receipt":{"sha256":"a450da4cfad3c7dc1ae98968ed246719c18f603de91f576e35630da072081f2c","made_by":{"tool":"gltf-decode","version":"1.0.0","input":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"gltf-decode@1.0.0","key":"46a57860b3a658d32a2ad58d55daf3a082f9fd3e2b0dfc5d29ceed5d029d00be","build":null,"cache":"miss","inputs":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc","host":"127.0.0.1:53275"},{"sha256":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f","host":"127.0.0.1:53275"}]}}: expected [ 'failed', 'refused' ] to include 'done'
+ ❯ ac1-side-files.test.ts:37:129
+     35|       const calls = w.proxy.calls.length;
+     36|       const ran = await convertIn(w, DECODE.tool, { from: 'gltf', to: …
+     37|       expect(['failed', 'refused'], `the convert of ${l.gltf}, whose i…
+       |                                                                                                                                 ^
+     38|       expect(String(ran.value.reason ?? ''), `the failure of ${l.gltf}…
+     39|       expect(output(ran, 'mesh').sha256, `the failed convert of ${l.gl…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+   Start at  00:05:42
+   Duration  15.03s (tests 92%, transform 5%, import 2%)
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1985-242552/agent-ada76f0ce5846c090/tests/acceptance/1985
+
+ ❯ ac1-side-files.test.ts (2 tests | 2 failed) 10709ms
+   ❯ AC1 #1985.18e8876f side files stay inside the input's folder and enter the job's key by hash (2)
+     × AC1 #1985.18e8876f a .gltf whose image URI is ../outside.png, one whose URI is absolute and one whose URI is file:///etc/hosts each fail the convert naming the URI, write no asset and send the converter nothing named by that URI 10421ms
+     × AC1 #1985.18e8876f a .gltf with an in-folder texture converts, and changing one byte of that texture changes the job key and converts afresh to an asset holding the changed texture 49ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-side-files.test.ts > AC1 #1985.18e8876f side files stay inside the input's folder and enter the job's key by hash > AC1 #1985.18e8876f a .gltf whose image URI is ../outside.png, one whose URI is absolute and one whose URI is file:///etc/hosts each fail the convert naming the URI, write no asset and send the converter nothing named by that URI
+AssertionError: the convert of parent.gltf, whose image URI is ../outside.png, fails: {"status":"done","outputs":{"mesh":{"sha256":"a8fb863211758d6a7f02f072f03af1267ed830a89ea2236b81ccbaf3f39ca5c9","made_by":{"tool":"gltf-decode","version":"1.0.0","input":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}},"receipt":{"sha256":"a450da4cfad3c7dc1ae98968ed246719c18f603de91f576e35630da072081f2c","made_by":{"tool":"gltf-decode","version":"1.0.0","input":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"}},"license":{"name":"CC-BY-4.0 by the fixture author","allows":["export","report"]}}},"receipt":{"kind":"convert","tool":"gltf-decode@1.0.0","key":"46a57860b3a658d32a2ad58d55daf3a082f9fd3e2b0dfc5d29ceed5d029d00be","build":null,"cache":"miss","inputs":{"side":["658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc"],"onto":[],"library":[],"file":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"658e5ea66be2bf4382dfe75967323cf3e1b4b27ad3dca44fe5b796681f1565bc","host":"127.0.0.1:57573"},{"sha256":"a6c2b30e0fa953489f01c5dabe7751a59b99d8b310d6d3522be767369c292e1f","host":"127.0.0.1:57573"}]}}: expected [ 'failed', 'refused' ] to include 'done'
+ ❯ ac1-side-files.test.ts:37:129
+     35|       const calls = w.proxy.calls.length;
+     36|       const ran = await convertIn(w, DECODE.tool, { from: 'gltf', to: …
+     37|       expect(['failed', 'refused'], `the convert of ${l.gltf}, whose i…
+       |                                                                                                                                 ^
+     38|       expect(String(ran.value.reason ?? ''), `the failure of ${l.gltf}…
+     39|       expect(output(ran, 'mesh').sha256, `the failed convert of ${l.gl…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac1-side-files.test.ts > AC1 #1985.18e8876f side files stay inside the input's folder and enter the job's key by hash > AC1 #1985.18e8876f a .gltf with an in-folder texture converts, and changing one byte of that texture changes the job key and converts afresh to an asset holding the changed texture
+AssertionError: the convert with one byte of the texture changed is done: {"status":"failed","check":"convert.glb","outcome":"failed","reason":"gltf-decode@1.0.0's output fails convert's output check convert.glb (failed: the source's image textures/panel.png isn't in the mesh output: no image there holds its bytes); nothing was kept, so no item can name it","receipt":{"kind":"convert","tool":"gltf-decode@1.0.0","key":"b1915d74f9d39bf223348b29356c0cb4d9c4ec5148584269829de0867c0f1e71","build":null,"cache":"miss","inputs":{"side":["bf7f2f7281aebd379b358b5f37e45e01cb2fee757834bf730b8e0fdbd3208949"],"onto":[],"library":[],"file":"373f74ae882be6b6c0f0634e9a0e545e3227023fbffa883caeb981adf874b0b2"},"triple":"arm64-darwin","same_bytes":false,"sent":[{"sha256":"bf7f2f7281aebd379b358b5f37e45e01cb2fee757834bf730b8e0fdbd3208949","host":"127.0.0.1:57573"},{"sha256":"373f74ae882be6b6c0f0634e9a0e545e3227023fbffa883caeb981adf874b0b2","host":"127.0.0.1:57573"}]}}: expected 'failed' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "failed"
+
+ ❯ ac1-side-files.test.ts:57:124
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  00:26:49
+   Duration  11.62s (tests 94%, transform 3%, import 3%)
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1985-242552/agent-ada76f0ce5846c090/tests/acceptance/1985
+
+ ❯ ac2-units.test.ts (2 tests | 2 failed) 9526ms
+   ❯ AC2 #1985.41b6bd17 expect.size catches a file read in the wrong unit, names the fitting unit and never rescales (2)
+     × AC2 #1985.41b6bd17 an STL of a 120 mm bracket drawn in inches, converted with its default units and expect.size 0.12 m, fails convert.units naming 0.0047 m against 0.12 m and inches, and writes no asset 9183ms
+     × AC2 #1985.41b6bd17 the same STL with units in passes with a largest extent of 0.12 m within 1e-6 relative 2ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-units.test.ts > AC2 #1985.41b6bd17 expect.size catches a file read in the wrong unit, names the fitting unit and never rescales > AC2 #1985.41b6bd17 an STL of a 120 mm bracket drawn in inches, converted with its default units and expect.size 0.12 m, fails convert.units naming 0.0047 m against 0.12 m and inches, and writes no asset
+AssertionError: the convert of bracket-in.stl with expect.size 0.12 m fails: {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /expect unlisted_field"}: expected 'refused' to be 'failed' // Object.is equality
+
+Expected: "failed"
+Received: "refused"
+
+ ❯ ac2-units.test.ts:22:117
+     20|     const before = storedGlbs(w);
+     21|     const ran = await convertIn(w, MESH.tool, { from: 'stl', to: 'glb'…
+     22|     expect(ran.value.status, `the convert of ${BRACKET} with expect.si…
+       |                                                                                                                     ^
+     23|     expect(ran.value.check, `the convert is failed by convert.units: $…
+     24|     const reason = String(ran.value.reason ?? '');
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac2-units.test.ts > AC2 #1985.41b6bd17 expect.size catches a file read in the wrong unit, names the fitting unit and never rescales > AC2 #1985.41b6bd17 the same STL with units in passes with a largest extent of 0.12 m within 1e-6 relative
+AssertionError: the convert of bracket-in.stl with units in is done: {"status":"refused","reason":"convert's params: the params don't hold to the kind's params schema: /units unlisted_field, /expect unlisted_field"}: expected 'refused' to be 'done' // Object.is equality
+
+Expected: "done"
+Received: "refused"
+
+ ❯ ac2-units.test.ts:36:109
+     34|     heldOrBlocked(w, MESH.tool);
+     35|     const ran = await convertIn(w, MESH.tool, { from: 'stl', to: 'glb'…
+     36|     expect(ran.value.status, `the convert of ${BRACKET} with units in …
+       |                                                                                                             ^
+     37|     const glb = stored(w, output(ran, 'mesh').sha256);
+     38|     expect(glb, `the evidence store holds the .glb under outputs.mesh.…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  00:38:31
+   Duration  10.34s (tests 94%, transform 3%, import 2%)
+

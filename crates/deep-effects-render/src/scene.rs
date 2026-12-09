@@ -122,8 +122,14 @@ fn moves(s: &Settings, doc: Option<&Value>) -> bool {
         || operators.any(|o| {
             let timed =
                 |i: &graph::Input| matches!(i.from, graph::From::Time | graph::From::Phase(_));
-            o.stepped.is_some() || o.inputs.values().any(timed)
+            o.stepped.is_some() || o.inputs.values().any(timed) || reads_t(&o.steps)
         })
+}
+
+fn reads_t(steps: &std::collections::BTreeMap<String, graph::Step>) -> bool {
+    steps
+        .values()
+        .any(|s| s.op == "t@1" || s.body.as_ref().is_some_and(|b| reads_t(&b.steps)))
 }
 
 impl Effects {

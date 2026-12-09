@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 
+use deep_canvas_physics::backend::Backend;
 use deep_canvas_physics::doc::{BodyKind, World};
 use deep_canvas_physics::overlap::{self, Written};
 use rapier3d::parry::query;
@@ -91,10 +92,12 @@ impl Rapier {
 }
 
 impl Rapier {
-    pub(crate) fn overlaps(&self, w: &World) -> Vec<serde_json::Value> {
-        self.written(w, overlap::MAX, None)
-            .iter()
-            .map(|o| o.issue(overlap::MAX))
+    pub(crate) fn written_issues(&self, w: &World) -> Vec<serde_json::Value> {
+        let limits = deep_canvas_physics::limits::past(w, &self.joints());
+        let overlaps = self.written(w, overlap::MAX, None);
+        deep_canvas_physics::limits::issues(&limits)
+            .into_iter()
+            .chain(overlaps.iter().map(|o| o.issue(overlap::MAX)))
             .collect()
     }
 }

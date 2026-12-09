@@ -125,6 +125,10 @@ impl Pool {
         (key, runner)
     }
 
+    pub fn forget(&mut self, key: u128) {
+        self.runners.remove(&key);
+    }
+
     /// How many operator pipelines it holds.
     pub fn len(&self) -> usize {
         self.runners.len()
@@ -334,7 +338,11 @@ fn fused_marks(doc: &Value) -> Vec<(String, String, f64)> {
                 .iter()
                 .map(|&k| chain[k].1["cost"]["ns_per_px"].as_f64().unwrap_or(0.0))
                 .sum();
-            (names[0].to_string(), mark_of(&names.join("+")).to_string(), ns)
+            (
+                names[0].to_string(),
+                mark_of(&names.join("+")).to_string(),
+                ns,
+            )
         })
         .collect()
 }

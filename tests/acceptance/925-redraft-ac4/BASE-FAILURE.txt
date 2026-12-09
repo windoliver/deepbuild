@@ -1,0 +1,45 @@
+Base: main ef3f30b63 with the first blind suite for #925 (tests/acceptance/925/, from d80cb4477) on top; macOS arm64, run once under the throttle as README.md shows. Both tests fail at navlib()'s first assertion: no first-party pack declares nav.lib@1 at the base.
+
+scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `node node_modules/vitest/vitest.mjs run --root tests/acceptance/925-redraft-ac4 --no-file-parallelism --testTimeout=600000` runs under the throttle's grant with no lease
+
+ RUN  v5.0.5 <repo>/tests/acceptance/925-redraft-ac4
+
+ ❯ ac4-budget.test.ts (2 tests | 2 failed) 196817ms
+   ❯ #925.fa52b980 a budgeted path splits its search across steps under the item's fuel ceiling on each host (2)
+     × #925.fa52b980 a path call with a budget of 500 nodes on a 10,000-node grid finishes within 20 steps with the same route as one unbudgeted call, and no step passes the item's fuel ceiling in the app or the web player 18374ms
+     × #925.fa52b980 a planted library that ignores the budget passes the item's fuel ceiling, and logic.budget fails naming the step 52ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac4-budget.test.ts > #925.fa52b980 a budgeted path splits its search across steps under the item's fuel ceiling on each host > #925.fa52b980 a path call with a budget of 500 nodes on a 10,000-node grid finishes within 20 steps with the same route as one unbudgeted call, and no step passes the item's fuel ceiling in the app or the web player
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ navlib ../925/helpers.ts:45:126
+     43|   const assets = Object.fromEntries(Object.entries(obj(reply!['assets'…
+     44|   const pack = packs.find((p) => isObject(p['interfaces']) && isObject…
+     45|   expect(pack, `a first-party pack declares ${NAV} (packs: ${packs.map…
+       |                                                                                                                              ^
+     46|   expect([pack!['name'], pack!['origin']], `the pack declaring ${NAV} …
+     47|   const entry = obj((pack!['interfaces'] as JsonObject)[NAV], NAV);
+ ❯ ac4-budget.test.ts:30:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  ac4-budget.test.ts > #925.fa52b980 a budgeted path splits its search across steps under the item's fuel ceiling on each host > #925.fa52b980 a planted library that ignores the budget passes the item's fuel ceiling, and logic.budget fails naming the step
+AssertionError: a first-party pack declares nav.lib@1 (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, references@1.0.0): expected undefined to be defined
+ ❯ navlib ../925/helpers.ts:45:126
+     43|   const assets = Object.fromEntries(Object.entries(obj(reply!['assets'…
+     44|   const pack = packs.find((p) => isObject(p['interfaces']) && isObject…
+     45|   expect(pack, `a first-party pack declares ${NAV} (packs: ${packs.map…
+       |                                                                                                                              ^
+     46|   expect([pack!['name'], pack!['origin']], `the pack declaring ${NAV} …
+     47|   const entry = obj((pack!['interfaces'] as JsonObject)[NAV], NAV);
+ ❯ ac4-budget.test.ts:53:15
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Start at  14:25:01
+   Duration  197.22s (tests 100%)
+

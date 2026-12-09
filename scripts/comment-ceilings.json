@@ -368,7 +368,7 @@
   "scripts/proof-vitest-reporter.mjs": 8,
   "scripts/proof.mjs": 12,
   "scripts/public-text.mjs": 9,
-  "scripts/reach-preload.cjs": 17,
+  "scripts/reach-preload.cjs": 16,
   "scripts/reach.mjs": 60,
   "scripts/reading-rule.mjs": 8,
   "scripts/record-reader-guard.mjs": 6,
