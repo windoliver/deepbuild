@@ -78,6 +78,7 @@ fn revision(doc: &str, rev: u64, rect: [f32; 4], picture: String) -> Presented {
     Presented {
         doc: doc.to_owned(),
         rev,
+        panel: None,
         rect,
         layers: vec![Layer {
             layer: "figure".to_owned(),
