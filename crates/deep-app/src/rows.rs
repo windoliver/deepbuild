@@ -56,13 +56,23 @@ pub(crate) fn status(
     marked(id, state.entry(), text)
 }
 
+pub(crate) fn named(
+    id: impl Into<ElementId>,
+    entry: &str,
+    text: &str,
+) -> ObservedElement<Stateful<Div>> {
+    observed(id)
+        .role(Role::Label)
+        .aria_label(format!("{} {text}", states::glyph(entry)))
+        .aria_value(entry.to_owned())
+}
+
 /// A status mark for a status-map entry, and its words.
 pub(crate) fn marked(
     id: impl Into<ElementId>,
     entry: &str,
     text: String,
 ) -> ObservedElement<Stateful<Div>> {
-    let glyph = states::glyph(entry);
     #[cfg(feature = "plant-row")]
     let text = match ROW_PLANT.get() {
         Some(RowPlant::CutOff) if text.chars().count() > CUT_TO => {
@@ -70,7 +80,6 @@ pub(crate) fn marked(
         }
         _ => text,
     };
-    let name = format!("{glyph} {text}");
     // A length at the end of the words is the row's time, drawn in its own slot at the right edge (#1458): as wide as
     // a step of space at least, so a time ticking a digit longer moves nothing else in the row.
     let (said, time) = states::time_at_end(&text);
@@ -100,10 +109,7 @@ pub(crate) fn marked(
         words
     };
     // Its value is the state's status-map entry, a closed word an agent reads where the eye reads the glyph (#1459).
-    let row = observed(id)
-        .role(Role::Label)
-        .aria_label(name)
-        .aria_value(entry.to_owned())
+    let row = named(id, entry, &text)
         .typed(sizes().body)
         .h(sizes().body.line)
         .flex()

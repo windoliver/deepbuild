@@ -16,6 +16,7 @@ const JUMP: usize = 1;
 const DROP: usize = 2;
 const WALL: usize = 3;
 const GAP: usize = 4;
+const RIDE: usize = 5;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Plants {
@@ -24,6 +25,7 @@ pub struct Plants {
     pub ignores_listing: bool,
     pub presses_once: bool,
     pub jitter_by_step: bool,
+    pub boards_closed: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -96,6 +98,7 @@ pub struct Walker {
     rising: bool,
     last_y: Option<f64>,
     turned: i32,
+    riding: Option<usize>,
     plants: Plants,
     pub work: u64,
 }
@@ -248,6 +251,7 @@ impl Walker {
             rising: false,
             last_y: None,
             turned: 0,
+            riding: None,
             plants,
             work: 0,
         }))
@@ -268,6 +272,7 @@ impl Walker {
             WALK | DROP => true,
             JUMP | GAP => self.jumps.is_some(),
             WALL => self.walls.is_some() && open[l],
+            RIDE => true,
             _ => false,
         }
     }
@@ -397,6 +402,29 @@ impl Walker {
                 self.route = self.plan(s, &region, &open);
                 self.planned = true;
                 self.press = None;
+            }
+        }
+        let ride = self
+            .route
+            .first()
+            .copied()
+            .filter(|&l| self.graph.links[l].kind == RIDE);
+        if self.riding != ride {
+            self.riding = None;
+        }
+        if let Some(l) = ride {
+            let link = &self.graph.links[l];
+            if under == Some(link.a) {
+                self.riding = (open[l] || self.plants.boards_closed).then_some(l);
+            }
+            let reach = |n: usize| nav::gap_across(&self.graph.nodes[n].polygon, p).sqrt();
+            let boarding = reach(link.a) <= self.graph.radius + 2.0 * self.graph.cell;
+            let arrived = reach(link.b) <= 2.0 * self.graph.cell;
+            if self.riding.is_none() || (!boarding && !arrived) {
+                if listed(self.moves) {
+                    self.send(&mut out, [0, 0]);
+                }
+                return out;
             }
         }
         let target = match self.route.first() {

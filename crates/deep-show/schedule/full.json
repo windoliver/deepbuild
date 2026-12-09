@@ -2,7 +2,7 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "76160751e6a26c486d3e24fd59218b7944b1b1cb6060947fcd14cd51b59b9344",
+  "set_digest": "fe0d214564023116238b86ee04db38fa7f9b0ff1d9e630ccd59260cf44d1b9a7",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "interfaces": {
     "building@1": {
@@ -93,7 +93,7 @@
       }
     },
     "effects@1": {
-      "digest": "f44a8411f89f1c31902a72481f0951bea6eb4440cee90b8ff079ec0ae6f9884f",
+      "digest": "49c704fce93d119b184540aa795e7691fb6e733bca8174dee89d2fa25ce1694f",
       "reference": "effects",
       "kit": [
         "fixtures",
@@ -422,7 +422,7 @@
       }
     },
     "physics@1": {
-      "digest": "80d261f8e2824066e3d7b29a73a623e3ef5654d802bc2b2ab91f018477e641f2",
+      "digest": "0c3379a6a8d6e64687db4c6093a14a3c46d7f6dab51d0d1eee9f0b4cb1d2c737",
       "reference": "deep-physics-rapier",
       "kit": [
         "fixtures",
@@ -606,7 +606,7 @@
       }
     },
     "sandbox@1": {
-      "digest": "a95f03fae7a13a2100b7ab5b5d7185f4766fed1d84ab8449c0ff53494d865f6f",
+      "digest": "0c842d5a3265e15ef7d3893257552fffcc42de57cf3cb546525e0f2c638ce0b7",
       "reference": "sandbox",
       "kit": [
         "fixtures",
@@ -1506,7 +1506,8 @@
           "text.run",
           "text.animated",
           "look.palette",
-          "marks2d.item"
+          "marks2d.item",
+          "view(locale)"
         ],
         "writes": [
           "marks2d.frame"

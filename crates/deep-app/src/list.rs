@@ -12,9 +12,9 @@ use std::rc::Rc;
 use crate::address::{Address, Place};
 
 mod patch;
+use crate::copy;
 pub(crate) use patch::{forget_patched, patched_items, revision};
 pub use patch::{patch, patched, RowDelta};
-use crate::copy;
 
 /// How long a row that left its state keeps its slot once you've left the list, in ms.
 pub const HOLD: u64 = 2_000;
@@ -274,7 +274,9 @@ fn built(item: Item) -> Item {
 fn needs_you(asks: &[Ask], kept: &HashMap<&str, (Option<&Ask>, &Item)>) -> Vec<Item> {
     let count = Some(waiting(asks));
     let mut items = vec![match kept.get(HEADING) {
-        Some((_, heading @ Item::Heading { count: was, .. })) if *was == count => (*heading).clone(),
+        Some((_, heading @ Item::Heading { count: was, .. })) if *was == count => {
+            (*heading).clone()
+        }
         _ => built(Item::Heading {
             id: HEADING.to_owned(),
             title: copy::text("list.needs_you").to_owned(),
@@ -361,7 +363,11 @@ fn ask_row(ask: &Ask) -> Item {
     }))
 }
 
-fn projects(sessions: &[Session], kept: &mut HashMap<String, Item>, moved: &HashSet<&str>) -> Vec<Item> {
+fn projects(
+    sessions: &[Session],
+    kept: &mut HashMap<String, Item>,
+    moved: &HashSet<&str>,
+) -> Vec<Item> {
     let mut projects: Vec<Option<&str>> = Vec::new();
     let mut seen: HashSet<Option<&str>> = HashSet::new();
     for s in sessions {
@@ -527,7 +533,9 @@ pub fn unread_rows() -> usize {
 pub fn read(view: &crate::record::View, now: u64) -> (Vec<Ask>, Vec<Session>) {
     let table = view.table();
     let held = crate::held();
-    let ask = |handle: String, question: &str| ask_of(view, &table, handle, question, held.as_deref(), now);
+    let ask = |handle: String, question: &str| {
+        ask_of(view, &table, handle, question, held.as_deref(), now)
+    };
     if table.listed() {
         let rows = table.list();
         let mut asks: Vec<Ask> = rows
