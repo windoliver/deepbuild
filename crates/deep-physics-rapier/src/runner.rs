@@ -1093,7 +1093,7 @@ impl Run {
             "record" => self.recorded(call),
             "query" => self.query(call),
             "reach" => self.reach(call),
-            "built_shapes" | "agree" => self.shaped(call),
+            "built_shapes" | "agree" | "active_edges" => self.shaped(call),
             #[cfg(feature = "test-count-calls")]
             "backend_calls" => {
                 let mut calls = Map::new();

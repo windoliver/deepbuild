@@ -8,7 +8,7 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 45] = [
+pub const PLANTED: [&str; 46] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
@@ -54,6 +54,7 @@ pub const PLANTED: [&str; 45] = [
     "acceleration_across_launch",
     "island_occurrences_in_finish_order",
     "nav_reach_drop_both_ways",
+    "active_edges_unclamped",
 ];
 
 /// #2098's planted wind noise: the sin of the place and the seed, where the shipped

@@ -218,6 +218,7 @@ pub struct World {
     pub step_p95: f64,
     pub groups: Vec<String>,
     pub shapes: BTreeMap<String, Shape>,
+    pub edges: BTreeMap<String, EdgeRule>,
     pub sourced: std::collections::BTreeSet<String>,
     /// #2098: a 2D world's shapes, which hold its bodies' in `shapes`' place.
     pub flat: BTreeMap<String, Flat>,
@@ -247,11 +248,13 @@ mod centre;
 mod character;
 pub mod data;
 mod dims;
+mod edges;
 mod heightfield;
 mod inputs;
 mod laws;
 mod line;
 mod materials;
+mod mesh;
 mod reads;
 mod soft;
 mod solver;
@@ -262,6 +265,7 @@ pub use centre::bounds;
 pub(crate) use centre::{apply, matrix, mul};
 pub use character::{Character, OnLeave, FIELDS as CHARACTER_FIELDS};
 pub use dims::Flat;
+pub use edges::{EdgeRule, EDGE_FIELDS};
 pub use heightfield::HEIGHTFIELD_SAMPLES;
 pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use laws::{held, Law, LAWS};
@@ -618,6 +622,7 @@ impl Reader {
             }
         }
         self.children(&shapes);
+        let edges = self.edges(m, &shapes);
         let mut bodies = BTreeMap::new();
         for (id, v) in self.map(m, "bodies") {
             let b = self.body(
@@ -677,6 +682,7 @@ impl Reader {
             step_p95,
             groups,
             shapes,
+            edges,
             sourced,
             flat: std::mem::take(&mut self.flats),
             bodies,
@@ -798,6 +804,8 @@ impl Reader {
                 "heights",
                 "scale",
                 "source",
+                EDGE_FIELDS[0],
+                EDGE_FIELDS[1],
             ],
         );
         let kind = s.get("kind").and_then(Value::as_str).unwrap_or("");
@@ -836,41 +844,7 @@ impl Reader {
                     radius: self.num(s, "radius", p, 0.0, 0.0, f64::MAX),
                 }
             }
-            "mesh" => {
-                let vertices = self.points(s, "vertices", p)?;
-                let tp = join(p, "triangles");
-                let triangles = s
-                    .get("triangles")
-                    .and_then(Value::as_array)
-                    .and_then(|a| {
-                        a.iter()
-                            .map(|t| {
-                                let t = t.as_array().filter(|t| t.len() == 3)?;
-                                let i = |k: usize| {
-                                    t[k].as_u64()
-                                        .filter(|&i| (i as usize) < vertices.len())
-                                        .map(|i| i as u32)
-                                };
-                                Some([i(0)?, i(1)?, i(2)?])
-                            })
-                            .collect::<Option<Vec<_>>>()
-                    })
-                    .filter(|t| !t.is_empty());
-                let Some(triangles) = triangles else {
-                    self.refuse(
-                        "out_of_range",
-                        tp,
-                        s.get("triangles").unwrap_or(&Value::Null),
-                        "a mesh's triangles must be a list of three indices into its vertices"
-                            .into(),
-                    );
-                    return None;
-                };
-                Shape::Mesh {
-                    vertices,
-                    triangles,
-                }
-            }
+            "mesh" => self.mesh(s, p)?,
             "compound" => {
                 let cp = join(p, "children");
                 let Some(list) = s

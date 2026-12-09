@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: the file builds deep-physics (debug) and bakes four mesh worlds in three deep-physics processes", "timed": [], "slow": ["ac2-step-and-non-manifold.test.ts"] }
