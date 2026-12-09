@@ -59,6 +59,7 @@ mod resolved;
 mod rigid_shapes;
 pub mod runner;
 pub mod scene;
+pub mod seam;
 pub mod shapes;
 mod soft;
 pub mod source;
@@ -118,6 +119,7 @@ pub struct Rapier {
     uses: std::collections::HashMap<ColliderHandle, ShapeRef>,
     exact: std::collections::HashSet<ColliderHandle>,
     edges: active_edges::Edges,
+    parts: seam::Parts,
     step: u64,
     /// The planted twin (#2009 Proof): restore skips the version comparison.
     pub restore_any_version: bool,
@@ -759,6 +761,7 @@ impl Backend for Rapier {
         self.bodies.clear();
         self.uses.clear();
         self.exact.clear();
+        self.parts.clear();
         self.breakable.clear();
         self.joints.clear();
         self.motors.clear();
@@ -867,9 +870,7 @@ impl Backend for Rapier {
             let a = rb.activation_mut();
             a.normalized_linear_threshold = (w.solver.sleep.speed / sleep) as f32;
             a.time_until_sleep = w.solver.sleep.time as f32;
-            let colliders: Vec<(usize, ColliderBuilder)> = (0..b.shapes.len())
-                .filter_map(|i| Some((i, self.collider(w, id, b, i, &mut out)?)))
-                .collect();
+            let colliders = self.colliders(w, id, b, &mut out);
             let h = self.world.insert_body(rb);
             // A body's mass, when set, is shared among its shapes by volume.
             let volumes: Vec<f32> = colliders
@@ -900,7 +901,7 @@ impl Backend for Rapier {
             };
             let twice = self.twin == Twin::InertiaTwice && self.world.bodies[h].is_dynamic();
             let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0 || twice;
-            for ((index, c), vol) in colliders.into_iter().zip(volumes) {
+            for ((uses, c), vol) in colliders.into_iter().zip(volumes) {
                 let mut c = match b.mass {
                     Some(m) if b.kind == BodyKind::Dynamic && total > 0.0 => {
                         c.mass(m as f32 * vol / total)
@@ -915,15 +916,7 @@ impl Backend for Rapier {
                     c = c.density(0.0);
                 }
                 let ch = self.world.insert_collider(c, Some(h));
-                self.exact
-                    .extend(w.sourced.contains(&b.shapes[index].shape).then_some(ch));
-                self.uses.insert(
-                    ch,
-                    ShapeRef {
-                        body: id.clone(),
-                        index,
-                    },
-                );
+                self.part_uses(ch, w, (id, b), &uses);
             }
             if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));

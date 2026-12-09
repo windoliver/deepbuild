@@ -1,0 +1,5 @@
+{
+  "failures": {
+    "cargo -p deep-physics-rapier --test acceptance_4240_redraft_kit › every_kit_world_and_recorded_golden_checks_and_steps_as_at_the_merge_base": "fails on main 010bab90b: base-readings.json is frozen at #4240's merge base, so every kit fixture added since has no base reading; #924's character/carry, character/leave and character/rise and #2238's four seam_ fixtures are named, while every world the file holds reads as it did. A later issue's fixtures changed what it checks, so it waits on an owner's ruling (#5156, added 2026-12-09)"
+  }
+}

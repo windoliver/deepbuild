@@ -1258,7 +1258,7 @@ impl Run {
                 deep_canvas_physics::query::Reading {
                     value,
                     step,
-                    ids: Vec::new(),
+                    ..Default::default()
                 }
             }
             "occurrences" => {
@@ -1337,19 +1337,7 @@ impl Run {
                 } else {
                     b.query(&q, groups)
                 };
-                let mut ids: Vec<String> = Vec::new();
-                for hit in &hits {
-                    if !ids.contains(&hit.shape.body) {
-                        ids.push(hit.shape.body.clone());
-                    }
-                }
-                // A ray's or a sweep's value is its nearest hit's distance, an overlap's its count.
-                let value = if kind == "overlap" {
-                    Some(ids.len() as f64)
-                } else {
-                    hits.first().map(|x| x.distance)
-                };
-                deep_canvas_physics::query::Reading { value, step, ids }
+                deep_canvas_physics::query::of_hits(kind, &hits, step)
             }
         };
         let machines = if self.machines_any {
@@ -1368,7 +1356,7 @@ impl Run {
             );
         };
         let t = reading.step as i64 * h;
-        let result = json!({"value": reading.value, "step": reading.step, "t": t, "ids": reading.ids, "machines": machines});
+        let result = json!({"value": reading.value, "step": reading.step, "t": t, "ids": reading.ids, "uses": reading.uses, "machines": machines});
         let what = format!(
             "{kind} read {} at step {} (t = {t} flicks){}; expected {want} within {tolerance}",
             reading.value.map_or("nothing".into(), |v| v.to_string()),
