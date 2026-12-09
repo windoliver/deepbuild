@@ -300,10 +300,13 @@ pub fn image(sha256: &str) -> Option<Arc<RenderImage>> {
         }
         let (image, bytes) =
             decode(sha256).map_or((None, 0), |(image, bytes)| (Some(image), bytes));
-        decoded.insert(key, image.clone(), bytes);
+        decoded.insert(key.clone(), image.clone(), bytes);
         let evicted = decoded.evict();
         match evicted.into_iter().find_map(|(_, held)| held) {
-            Some(held) if crate::plain::planted("decoded-gives-evicted") => Some(held),
+            Some(held) if crate::plain::planted("decoded-gives-evicted") => {
+                decoded.insert(key, Some(held.clone()), bytes);
+                Some(held)
+            }
             _ => image,
         }
     })
