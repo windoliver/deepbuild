@@ -148,6 +148,7 @@ pub(crate) fn bake(
         max_per_step: cast::MAX_PER_STEP,
         fuel_per_request: cast::FUEL_PER_REQUEST,
         answer: Rc::new(move |t, r| caster.borrow_mut().answer(t, r)),
+        frozen: None,
     };
     let piece = check_in(
         &piece,

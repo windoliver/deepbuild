@@ -5,9 +5,10 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, RwLock};
 
 use deep_canvas::registry::{Registrar, Sealed};
-use deep_logic::services::Service;
+use deep_logic::services::{Frozen, Service};
 use deep_physics_rapier::cast::{self, Caster};
 use serde_json::Value;
 
@@ -22,30 +23,104 @@ pub fn service(form: &Value, track: &[Value], late: bool) -> Service {
         max_per_step: cast::MAX_PER_STEP,
         fuel_per_request: cast::FUEL_PER_REQUEST,
         answer: Rc::new(move |t, r| caster.borrow_mut().answer(t, r)),
+        frozen: None,
     }
 }
 
-/// The services this build binds for `form`'s logic items: `physics.cast@1` when the sealed set
-/// holds the physics module's entry.
-pub fn services(sealed: &Sealed, form: &Value, track: &[Value], late: bool) -> Vec<Service> {
-    let held = sealed
-        .registry("logic.service@1")
-        .is_some_and(|r| r.entries.iter().any(|e| e.name == cast::NAME));
-    if held {
-        vec![service(form, track, late)]
-    } else {
-        Vec::new()
+struct Held {
+    caster: RwLock<Caster>,
+    t: Mutex<Option<i64>>,
+    hashes: Mutex<Value>,
+    live: Option<Mutex<Vec<usize>>>,
+}
+
+impl Frozen for Held {
+    fn freeze(&self, t: i64) {
+        let mut at = self.t.lock().expect("the time held");
+        if *at != Some(t) {
+            let mut c = self.caster.write().expect("the caster");
+            c.ahead = 0;
+            c.freeze(t);
+            *self.hashes.lock().expect("the hashes") = c.hashes();
+            *at = Some(t);
+            if let Some(askers) = &self.live {
+                askers.lock().expect("the askers").clear();
+            }
+        }
+    }
+
+    fn query(&self, asker: usize, request: &[u8]) -> Vec<u8> {
+        let Some(askers) = &self.live else {
+            return self.caster.read().expect("the caster").frozen(request);
+        };
+        let ahead = {
+            let mut a = askers.lock().expect("the askers");
+            let n = a.iter().position(|x| *x == asker).unwrap_or_else(|| {
+                a.push(asker);
+                a.len() - 1
+            });
+            n as i64
+        };
+        let t = self.t.lock().expect("the time held").unwrap_or(0);
+        let mut c = self.caster.write().expect("the caster");
+        c.ahead = ahead;
+        c.freeze(t);
+        c.frozen(request)
+    }
+
+    fn hashes(&self) -> Value {
+        self.hashes.lock().expect("the hashes").clone()
     }
 }
 
-/// The services the logic module's `logic.step` binds for `doc`'s logic items: `physics.cast@1`
-/// on its worlds and its input track.
+pub fn sync_service(form: &Value, track: &[Value], live: bool) -> Service {
+    let held = Held {
+        caster: RwLock::new(Caster::new(form, track, false)),
+        t: Mutex::new(None),
+        hashes: Mutex::new(Value::Null),
+        live: live.then(Mutex::default),
+    };
+    Service {
+        name: cast::SYNC_NAME.into(),
+        request: cast::REQUEST as u32,
+        result: cast::RESULT as u32,
+        max_per_step: cast::SYNC_MAX_PER_STEP,
+        fuel_per_request: cast::SYNC_FUEL_PER_REQUEST,
+        answer: Rc::new(|_, _| Err("an in-step service answers during the step".into())),
+        frozen: Some(Arc::new(held)),
+    }
+}
+
+pub fn services(
+    sealed: &Sealed,
+    form: &Value,
+    track: &[Value],
+    late: bool,
+    live: bool,
+) -> Vec<Service> {
+    let held = |name: &str| {
+        sealed
+            .registry("logic.service@1")
+            .is_some_and(|r| r.entries.iter().any(|e| e.name == name))
+    };
+    let mut out = Vec::new();
+    if held(cast::NAME) {
+        out.push(service(form, track, late));
+    }
+    if held(cast::SYNC_NAME) {
+        out.push(sync_service(form, track, live));
+    }
+    out
+}
+
 pub fn bound(doc: &Value) -> Vec<Service> {
     let track = doc.get("track").and_then(Value::as_array);
-    vec![service(doc, track.map_or(&[], Vec::as_slice), false)]
+    let track = track.map_or(&[][..], Vec::as_slice);
+    vec![service(doc, track, false), sync_service(doc, track, false)]
 }
 
-/// The physics module's entry in `logic.service@1`.
+/// The physics module's entries in `logic.service@1`.
 pub fn register(r: &mut Registrar) {
     r.entry("logic.service@1", cast::NAME, cast::entry(), "R6");
+    r.entry("logic.service@1", cast::SYNC_NAME, cast::sync_entry(), "R6");
 }

@@ -1004,6 +1004,8 @@ pub fn check_in(
                 })?)
             }
         };
+        let (synced, between, sync_refused) = crate::services::synced(&d.services, services);
+        let admitted: Vec<&str> = synced.iter().map(|s| s.service.name.as_str()).collect();
         // sandbox@1's check and rewrite in the role logic (#238): the only bytes that reach the engine.
         let budget = Budget {
             fuel: d.fuel,
@@ -1019,7 +1021,7 @@ pub fn check_in(
                     ..Default::default()
                 },
             };
-            match sandbox.rewrite(&given, "logic", &budget) {
+            match sandbox.rewrite_importing(&given, "logic", &budget, &admitted) {
                 Ok((out, _)) => (out.bytes, out.hash),
                 Err(Ok(r)) => {
                     return Err(Refused(
@@ -1110,12 +1112,19 @@ pub fn check_in(
             }
         }
         let services_at = global_at(&given, "services_at");
-        let asked =
-            crate::services::asked(&d.services, services, services_at, memory, &mut regions)
-                .unwrap_or_else(|r| {
-                    refused.extend(r);
-                    Vec::new()
-                });
+        let asked = crate::services::asked(&between, services, services_at, memory, &mut regions)
+            .unwrap_or_else(|r| {
+                refused.extend(r);
+                Vec::new()
+            });
+        refused.extend(sync_refused);
+        if !synced.is_empty() && d.parallel.is_some() {
+            refused.push(refusal(
+                "services",
+                "an item whose step runs in blocks can't call an in-step service: its blocks' instances import nothing".into(),
+                json!({"field": "parallel"}),
+            ));
+        }
         // The libraries' data, placed after the program's, must keep clear of its regions and its services' (#190).
         if let Some((start, end)) = lib_data {
             for (name, at, n) in &regions {
@@ -1342,6 +1351,7 @@ pub fn check_in(
             fires: d.fires.clone(),
             fires_at: fires_at.unwrap_or(0),
             services: asked,
+            synced,
             services_at: services_at.unwrap_or(0),
             mirrors,
             preview,

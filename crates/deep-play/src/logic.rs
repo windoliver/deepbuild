@@ -365,7 +365,7 @@ pub fn logic_piece_with(
         planted,
         &mut History::new(),
         read,
-        &crate::cast::services(sealed, form, track, cast_late),
+        &crate::cast::services(sealed, form, track, cast_late, planted.query_sync_reads_live),
     )
     .map_err(|r| refused(r.0))?;
     Ok(Some(piece))

@@ -7,6 +7,7 @@ use deep_canvas_sandbox::rewrite;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Planted {
     pub rewrite: rewrite::Faults,
+    pub query_sync_reads_live: bool,
     pub runs_unchecked: bool,
     pub digest_total_sizes: bool,
     pub mapper_ignores_shift: bool,

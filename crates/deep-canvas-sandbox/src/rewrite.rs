@@ -35,6 +35,7 @@ pub const TRAP_FUEL: i32 = 1;
 pub const TRAP_STACK: i32 = 2;
 pub const TRAP_GROW: i32 = 3;
 pub const TRAP_BLOCK_WRITE: i32 = 4;
+pub const TRAP_SERVICES: i32 = 5;
 
 pub const SLICE: &str = "sandbox.slice.";
 pub const WRITE_AT: &str = "sandbox.write_at";
@@ -159,6 +160,7 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
     let mut last = 0u8;
     let mut types: Vec<wasmparser::FuncType> = Vec::new();
     let mut funcs: Vec<u32> = Vec::new();
+    let mut imported = 0u32;
     let mut globals = GlobalSection::new();
     let mut exports = ExportSection::new();
     let mut start = None;
@@ -180,6 +182,14 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
                     }
                 }
                 last = order(1);
+            }
+            Payload::ImportSection(s) => {
+                for i in s.clone().into_imports() {
+                    if matches!(i.map_err(err)?.ty, wasmparser::TypeRef::Func(_)) {
+                        imported += 1;
+                    }
+                }
+                raw.push(section(&payload, bytes, &mut last));
             }
             Payload::FunctionSection(s) => {
                 for f in s.clone() {
@@ -335,9 +345,9 @@ pub fn rewrite_as(bytes: &[u8], faults: Faults, mode: Mode) -> Result<Rewritten,
             exports.export(&format!("{GLOBAL}{i}"), ExportKind::Global, *i);
         }
     }
-    let mark = funcs.len() as u32;
+    let mark = imported + funcs.len() as u32;
     let reach = (logic && !faults.skip_block_bounds)
-        .then(|| block_export.map(|f| reachable(f, &bodies)))
+        .then(|| block_export.map(|f| reachable(f, imported, &bodies)))
         .flatten();
     let slices = reach.as_ref().map(|_| {
         let first = globals.len();
@@ -643,9 +653,9 @@ fn bounds(first: u32) -> Function {
     f
 }
 
-fn reachable(root: u32, bodies: &[Body<'_>]) -> Vec<bool> {
+fn reachable(root: u32, imported: u32, bodies: &[Body<'_>]) -> Vec<bool> {
     let mut seen = vec![false; bodies.len()];
-    let mut todo = vec![root as usize];
+    let mut todo: Vec<usize> = root.checked_sub(imported).map(|f| f as usize).into_iter().collect();
     let mut indirect = false;
     while let Some(f) = todo.pop() {
         if f >= bodies.len() || seen[f] {
@@ -654,7 +664,9 @@ fn reachable(root: u32, bodies: &[Body<'_>]) -> Vec<bool> {
         seen[f] = true;
         for op in &bodies[f].ops {
             match op {
-                Operator::Call { function_index } => todo.push(*function_index as usize),
+                Operator::Call { function_index } => {
+                    todo.extend(function_index.checked_sub(imported).map(|f| f as usize))
+                }
                 Operator::CallIndirect { .. } if !indirect => {
                     indirect = true;
                     todo.extend(0..bodies.len());
