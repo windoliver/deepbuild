@@ -1,0 +1,249 @@
+{
+  "name": "navlib",
+  "version": "1.0.0",
+  "license": "Apache-2.0",
+  "description": "nav.lib@1 (#925): paths over a nav.graph@1 or @2 asset as a linked library, outside any genre kit. path(s, g, q, budget) searches by A* with the straight-line heuristic over the links' costs from a query's from to its to, following the link kinds it names, skipping nodes its overlay blocks and wall links its link overlay leaves closed, ties by node index; it expands at most budget nodes a call and keeps its search in the state at s, so a long search splits across steps. funnel turns the route into waypoints on the shared edges of its cells or polygons, kept the graph's capsule radius off each corner; follow gives a unit's velocity toward its next waypoint, slowing inside arrival of the last, moving on once the route left to walk lies past it, and off_route past twice its radius; clamp cuts a straight move where its centre would leave the walkable nodes. It reads the graph's cell, radius and climb as the shortest decimals their binary32 values hold. Its fixtures' expected values are worked here from first principles (a Dijkstra search, the corridor's corner, the follow rule, the strip's edges); its eight planted libraries each fail one. Written by scripts/navlib-pack.mjs; the library is src/nav.rs and each program's text is in src/.",
+  "requires": {
+    "core": ">=0.0.0",
+    "modules": {
+      "logic": ">=0.0.0",
+      "sandbox": ">=0.0.0"
+    }
+  },
+  "interfaces": {
+    "nav.lib@1": {
+      "exports": [
+        {
+          "name": "path",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "funnel",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "follow",
+          "params": [
+            "i32",
+            "i32",
+            "i32",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        },
+        {
+          "name": "clamp",
+          "params": [
+            "i32",
+            "f64",
+            "f64",
+            "f64",
+            "f64",
+            "f64",
+            "f64",
+            "i32"
+          ],
+          "results": [
+            "i32"
+          ]
+        }
+      ],
+      "fixtures": [
+        "4030ab6aadf7e3180f2c46d0362091e554ae5697f1583cee7925a9b9bd47d95c",
+        "629d3b79f4f317bb299148b220348e92864df665b81af484fa457cecac2aa431",
+        "68622ac9a456427d443576396ea4bfedbceaa915f8c15541d66aad67f3cf4d4a",
+        "5a91e86e9dcf991db0418820d9631ce6139b7548a17df9d5e941024ef03a4226",
+        "e530fb13fcc7e4487039ae9b7ed842a5182f5e4644130e466456a10cf9d9530a"
+      ],
+      "planted": [
+        "6fd378232de7abc62d4965b24634ef297d3180f82409fced39bef9676792f6b3",
+        "209511b386f5851bcc4ce9e3c876b16d3ad8305c84e300ee70a5d21b768a90b2",
+        "03c82c4dcc9d9710ca7bb0aed632e56f7ce9e6358ca28585467007a293b41a09",
+        "deeb993679139f88d5012f574cc306199b29d33aa22a788ab16fc8ff7a9bc2bc",
+        "a36e3da973483171a652d5a279628b1924bda43c8b6e606ae68c4e9361f69e9a",
+        "3354111320a977681fb13f89eca654b8aaeed074add4445ed2597afdc7e692b5",
+        "a1be211250ca2abaad0bfd2c47f4a15838fc2c80c26c4a2de71a487292034555",
+        "887013ef56c23d122d23242ef0d29328e5485da018f29ac84d4962a4efddf7c6"
+      ],
+      "plants": {
+        "nav_heuristic_1_5": "6fd378232de7abc62d4965b24634ef297d3180f82409fced39bef9676792f6b3",
+        "nav_funnel_skips_corner": "209511b386f5851bcc4ce9e3c876b16d3ad8305c84e300ee70a5d21b768a90b2",
+        "nav_follow_never_slows": "03c82c4dcc9d9710ca7bb0aed632e56f7ce9e6358ca28585467007a293b41a09",
+        "nav_ignores_budget": "deeb993679139f88d5012f574cc306199b29d33aa22a788ab16fc8ff7a9bc2bc",
+        "nav_follow_never_reports": "a36e3da973483171a652d5a279628b1924bda43c8b6e606ae68c4e9361f69e9a",
+        "nav_follow_to_next_waypoint": "3354111320a977681fb13f89eca654b8aaeed074add4445ed2597afdc7e692b5",
+        "nav_follow_waits_for_arrival": "a1be211250ca2abaad0bfd2c47f4a15838fc2c80c26c4a2de71a487292034555",
+        "nav_clamp_end_only": "887013ef56c23d122d23242ef0d29328e5485da018f29ac84d4962a4efddf7c6"
+      },
+      "digest": "c11c9aa99a970f5ae1a29cda1f400df2dc2452681d6a37e7c15d8d248e9cad93"
+    }
+  },
+  "libs": {
+    "nav.astar@1.0.0": {
+      "asset": "0f279a921467aabfa490ddfcf3454369c782279ef0bf8997f6cb0e15f68cd839",
+      "exports": [
+        "path",
+        "funnel",
+        "follow",
+        "clamp"
+      ],
+      "fixtures": [
+        "395b839466c2c48b34d055ed60541d73ec7d7ce0b1cfd307f2e6effa7161caa2"
+      ],
+      "implements": [
+        "nav.lib@1"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "path": "objects/nav_astar.wasm",
+      "sha256": "0f279a921467aabfa490ddfcf3454369c782279ef0bf8997f6cb0e15f68cd839",
+      "size": 307278
+    },
+    {
+      "path": "objects/nav_heuristic_1_5.wasm",
+      "sha256": "6fd378232de7abc62d4965b24634ef297d3180f82409fced39bef9676792f6b3",
+      "size": 307298
+    },
+    {
+      "path": "objects/nav_funnel_skips_corner.wasm",
+      "sha256": "209511b386f5851bcc4ce9e3c876b16d3ad8305c84e300ee70a5d21b768a90b2",
+      "size": 26389
+    },
+    {
+      "path": "objects/nav_follow_never_slows.wasm",
+      "sha256": "03c82c4dcc9d9710ca7bb0aed632e56f7ce9e6358ca28585467007a293b41a09",
+      "size": 307242
+    },
+    {
+      "path": "objects/nav_ignores_budget.wasm",
+      "sha256": "deeb993679139f88d5012f574cc306199b29d33aa22a788ab16fc8ff7a9bc2bc",
+      "size": 307221
+    },
+    {
+      "path": "objects/nav_follow_never_reports.wasm",
+      "sha256": "a36e3da973483171a652d5a279628b1924bda43c8b6e606ae68c4e9361f69e9a",
+      "size": 306742
+    },
+    {
+      "path": "objects/nav_follow_to_next_waypoint.wasm",
+      "sha256": "3354111320a977681fb13f89eca654b8aaeed074add4445ed2597afdc7e692b5",
+      "size": 306824
+    },
+    {
+      "path": "objects/nav_follow_waits_for_arrival.wasm",
+      "sha256": "a1be211250ca2abaad0bfd2c47f4a15838fc2c80c26c4a2de71a487292034555",
+      "size": 306892
+    },
+    {
+      "path": "objects/nav_clamp_end_only.wasm",
+      "sha256": "887013ef56c23d122d23242ef0d29328e5485da018f29ac84d4962a4efddf7c6",
+      "size": 308461
+    },
+    {
+      "path": "data/maze.navg",
+      "sha256": "74da2d9c30e17193cc8c975c71bf398d3dc865facf933147b7e0771e28fced12",
+      "size": 38996
+    },
+    {
+      "path": "objects/paths.wasm",
+      "sha256": "d617121c7469b4d402feadef90c0b92914e8d370242481f03ff2d02d55508d11",
+      "size": 808
+    },
+    {
+      "path": "fixtures/paths.json",
+      "sha256": "4030ab6aadf7e3180f2c46d0362091e554ae5697f1583cee7925a9b9bd47d95c",
+      "size": 1286
+    },
+    {
+      "path": "data/open.navg",
+      "sha256": "d915cb8701605f5226b3f33a0dc24ef32ec334c7b167689a3e45ee98d80906eb",
+      "size": 119112
+    },
+    {
+      "path": "objects/budget.wasm",
+      "sha256": "22a58f4e762707581af520c2fc62d826a0dbf01a83cd55453f8970f5a4f6cf30",
+      "size": 454
+    },
+    {
+      "path": "fixtures/budget.json",
+      "sha256": "629d3b79f4f317bb299148b220348e92864df665b81af484fa457cecac2aa431",
+      "size": 1067
+    },
+    {
+      "path": "data/corridor.navg",
+      "sha256": "425df0f67c796f9146e36b814f885be88e0eb2b5f9be7a67bfcd12cf5b0043c5",
+      "size": 36152
+    },
+    {
+      "path": "objects/funnel.wasm",
+      "sha256": "5956736140852ca5a980b66b533c82cab1cc2a9590759098f40fbb7eaee31a12",
+      "size": 489
+    },
+    {
+      "path": "fixtures/funnel.json",
+      "sha256": "68622ac9a456427d443576396ea4bfedbceaa915f8c15541d66aad67f3cf4d4a",
+      "size": 1313
+    },
+    {
+      "path": "objects/follow.wasm",
+      "sha256": "41009b10d5221efb7505019c9c52e2e5a563b658a8a5a068ba2e97a95c1241b9",
+      "size": 1114
+    },
+    {
+      "path": "fixtures/follow.json",
+      "sha256": "5a91e86e9dcf991db0418820d9631ce6139b7548a17df9d5e941024ef03a4226",
+      "size": 1892
+    },
+    {
+      "path": "data/strip_row.navg",
+      "sha256": "35283735ff9b819808da23ff6d320ff63007b841fd66b869d3dd8fbadbef97aa",
+      "size": 20464
+    },
+    {
+      "path": "objects/clamp.wasm",
+      "sha256": "b6039dcb5ee45a6aef4168b4a539d11280806e6cd5df7b41815bae7d0983e0a0",
+      "size": 442
+    },
+    {
+      "path": "fixtures/clamp.json",
+      "sha256": "e530fb13fcc7e4487039ae9b7ed842a5182f5e4644130e466456a10cf9d9530a",
+      "size": 1275
+    },
+    {
+      "path": "data/strip.navg",
+      "sha256": "263a0881279cb1dbcede65ed7a11d3a3bd059af07724d4bb93e9c6d56980063b",
+      "size": 21080
+    },
+    {
+      "path": "objects/clamp_own.wasm",
+      "sha256": "9780d4c0cdd690f415453fe65ae3f6d22dd4374be4ef9e44ec2ecbdc01d57803",
+      "size": 280
+    },
+    {
+      "path": "fixtures/clamp_own.json",
+      "sha256": "395b839466c2c48b34d055ed60541d73ec7d7ce0b1cfd307f2e6effa7161caa2",
+      "size": 1042
+    }
+  ]
+}
