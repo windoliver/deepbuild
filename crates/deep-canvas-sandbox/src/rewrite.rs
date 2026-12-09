@@ -655,7 +655,11 @@ fn bounds(first: u32) -> Function {
 
 fn reachable(root: u32, imported: u32, bodies: &[Body<'_>]) -> Vec<bool> {
     let mut seen = vec![false; bodies.len()];
-    let mut todo: Vec<usize> = root.checked_sub(imported).map(|f| f as usize).into_iter().collect();
+    let mut todo: Vec<usize> = root
+        .checked_sub(imported)
+        .map(|f| f as usize)
+        .into_iter()
+        .collect();
     let mut indirect = false;
     while let Some(f) = todo.pop() {
         if f >= bodies.len() || seen[f] {

@@ -9,14 +9,14 @@
 
 use std::fmt;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use deep_sandbox_wasmtime::Import;
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
-use crate::piece::{align8, clash, h64, refusal, Item, PAGE};
+use crate::piece::{Item, PAGE, align8, clash, h64, refusal};
 
 /// A service's answers to `requests` (each `request` bytes) for the step at `t` flicks: each
 /// request's result, `result` bytes, in order; Err names why it couldn't answer.
@@ -123,7 +123,10 @@ pub(crate) fn synced(
             None => rest.push((name.clone(), *max)),
             Some(s) if *max > s.max_per_step => refused.push(refusal(
                 "services",
-                format!("{name}: max_per_step {max} is past the service's {}", s.max_per_step),
+                format!(
+                    "{name}: max_per_step {max} is past the service's {}",
+                    s.max_per_step
+                ),
                 json!({"service": name}),
             )),
             Some(s) => out.push(Synced {
@@ -145,7 +148,10 @@ pub(crate) fn over_in_step(item: &Item) -> Option<(String, u32)> {
 }
 
 pub(crate) fn query_ns(item: &Item) -> u64 {
-    item.synced.iter().map(|s| s.ns.load(Ordering::Relaxed)).sum()
+    item.synced
+        .iter()
+        .map(|s| s.ns.load(Ordering::Relaxed))
+        .sum()
 }
 
 pub(crate) fn world_hashes(item: &Item) -> Option<Value> {

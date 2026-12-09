@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use deep_canvas_sandbox::rewrite::{
-    locate, offsets, Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES,
+    Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES, locate, offsets,
 };
-use deep_canvas_sandbox::trap::{raised, Trap};
+use deep_canvas_sandbox::trap::{Trap, raised};
 use js_sys::{Array, BigInt, Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -29,7 +29,8 @@ fn hosted(import: &Import, exports: Rc<RefCell<Option<Object>>>) -> Hosted {
         let exports = exports.borrow().clone().ok_or("no instance yet")?;
         let get = |name: &str| Reflect::get(&exports, &name.into());
         let value = |name: &str| get(name).and_then(|g| Reflect::get(&g, &"value".into()));
-        let set = |name: &str, v: JsValue| get(name).and_then(|g| Reflect::set(&g, &"value".into(), &v));
+        let set =
+            |name: &str, v: JsValue| get(name).and_then(|g| Reflect::set(&g, &"value".into(), &v));
         let raise = |code: i32| -> Result<(), JsValue> {
             set(TRAP, code.into())?;
             Err(js_sys::Error::new("an in-step service stopped the call").into())
@@ -48,12 +49,16 @@ fn hosted(import: &Import, exports: Rc<RefCell<Option<Object>>>) -> Hosted {
             return Err(WebAssembly::RuntimeError::new("out of bounds memory access").into());
         }
         let mut asked = vec![0u8; request];
-        bytes.subarray(from as u32, (from + request) as u32).copy_to(&mut asked);
+        bytes
+            .subarray(from as u32, (from + request) as u32)
+            .copy_to(&mut asked);
         let Some(mut out) = (import.answer)(&asked) else {
             return raise(TRAP_SERVICES);
         };
         out.resize(result, 0);
-        bytes.subarray(to as u32, (to + result) as u32).copy_from(&out);
+        bytes
+            .subarray(to as u32, (to + result) as u32)
+            .copy_from(&out);
         for page in (to / 65_536)..=((to + result.max(1) - 1) / 65_536) {
             let word = format!("{PAGES}{}", page / 64);
             if let Ok(w) = value(&word).and_then(|v| i64::try_from(v).map_err(JsValue::from)) {

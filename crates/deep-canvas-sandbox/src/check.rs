@@ -6,7 +6,7 @@
 //! The parser's features come from [`SUBSET`], an allowlist, never the parser's defaults, so a
 //! proposal a later parser turns on by default stays refused by name.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use wasmparser::{
     CompositeInnerType, ElementKind, ExternalKind, Operator, Parser, Payload, RefType, TypeRef,
     ValType, Validator, WasmFeatures,
@@ -368,11 +368,7 @@ pub fn check_importing(
             w.out.push(invalid(&e));
         }
     }
-    if w.out.is_empty() {
-        Ok(())
-    } else {
-        Err(w.out)
-    }
+    if w.out.is_empty() { Ok(()) } else { Err(w.out) }
 }
 
 fn walk(bytes: &[u8], w: &mut Walk<'_>) -> wasmparser::Result<()> {
@@ -407,9 +403,11 @@ fn walk(bytes: &[u8], w: &mut Walk<'_>) -> wasmparser::Result<()> {
                         continue;
                     }
                     for t in types {
-                        pairs.push(matches!(&t.composite_type.inner, CompositeInnerType::Func(ft)
+                        pairs.push(
+                            matches!(&t.composite_type.inner, CompositeInnerType::Func(ft)
                             if ft.params() == [wasmparser::ValType::I32, wasmparser::ValType::I32]
-                                && ft.results().is_empty()));
+                                && ft.results().is_empty()),
+                        );
                         if let CompositeInnerType::Func(ft) = &t.composite_type.inner {
                             for v in ft.params().iter().chain(ft.results()) {
                                 w.value_type(*v, &format!("type {i}"));
@@ -425,9 +423,7 @@ fn walk(bytes: &[u8], w: &mut Walk<'_>) -> wasmparser::Result<()> {
                         TypeRef::Func(t) => {
                             imported_functions += 1;
                             let pair = pairs.get(t as usize).copied().unwrap_or(false);
-                            if pair
-                                && import.name == "query"
-                                && w.admitted.contains(&import.module)
+                            if pair && import.name == "query" && w.admitted.contains(&import.module)
                             {
                                 continue;
                             }
