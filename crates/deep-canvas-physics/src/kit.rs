@@ -23,6 +23,7 @@ mod fixtures;
 mod frames;
 mod grips;
 mod laws;
+mod pairs;
 pub mod rates;
 mod rolls;
 mod scales;

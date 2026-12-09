@@ -48,6 +48,10 @@ impl Reader {
         if let Some(v) = m.get("mode").filter(|v| *v == "kinematic") {
             self.later("mode".into(), v, "kinematic mode");
         }
+        let rows = |v: &Value| v.as_array().is_none_or(|a| !a.is_empty());
+        if let Some(v) = run.remove("contact_pairs").filter(rows) {
+            self.later("contact_pairs".into(), &v, "contact_pairs");
+        }
         if let Some(v) = m.get("solver").and_then(|s| s.get("slip_speed")) {
             self.later("solver/slip_speed".into(), v, "solver.slip_speed");
         }

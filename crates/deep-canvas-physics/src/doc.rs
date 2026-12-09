@@ -211,6 +211,7 @@ pub struct World {
     pub restitution_rule: Rule,
     pub defaults: Material,
     pub contact_materials: BTreeMap<String, Material>,
+    pub contact_pairs: Vec<Pair>,
     /// Steps between deep checkpoints, and the ring's bytes (Checkpoint ring: `every`, `budget`).
     pub checkpoint_every: u64,
     pub checkpoint_budget: u64,
@@ -252,6 +253,7 @@ mod inputs;
 mod laws;
 mod line;
 mod materials;
+mod pairs;
 mod reads;
 mod soft;
 mod solver;
@@ -267,6 +269,7 @@ pub use inputs::{addressed, number_fields, resolved, Input, On};
 pub use laws::{held, Law, LAWS};
 pub use line::Line;
 pub use reads::{probe_pose, probe_shape, Output, Read, Skin, Solve, READS};
+pub use pairs::{row_naming, Pair, MOST_PAIRS};
 pub use reads::{Formula, Reduce, Sampled};
 pub use soft::{sides, Pin, Soft, SoftShape, Stiffness, Tear, OPEN_MESH};
 pub use solver::{most_contact_hz, Sleep, Solver};
@@ -288,6 +291,7 @@ const WORLD_KEYS: &[&str] = &[
     "combine",
     "defaults",
     "contact_materials",
+    "contact_pairs",
     "collision_groups",
     "checkpoint",
     "budget",
@@ -564,22 +568,7 @@ impl Reader {
         );
         let friction_rule = self.rule(combine, "friction", "combine", Rule::Geometric);
         let restitution_rule = self.rule(combine, "restitution", "combine", Rule::Max);
-        let d = &self.obj(
-            m.get("defaults").unwrap_or(&Value::Null),
-            "defaults",
-            &["friction", "restitution", "damping"],
-        );
-        let defaults = Material {
-            friction: self.num(d, "friction", "defaults", 0.5, 0.0, f64::MAX),
-            friction_static: None,
-            restitution: self.num(d, "restitution", "defaults", 0.0, 0.0, f64::MAX),
-            density: None,
-            rolling_resistance: 0.0,
-            tangent_speed: 0.0,
-            tag: None,
-            strength: None,
-        };
-        let default_damping = self.num(d, "damping", "defaults", 0.0, 0.0, f64::MAX);
+        let (defaults, default_damping) = self.defaults(m);
         let materials = self.materials(m, &defaults);
         let (checkpoint_every, checkpoint_budget) = self.checkpoint(m);
         let budget = &self.obj(
@@ -647,6 +636,7 @@ impl Reader {
         let inputs = self.inputs(m, &bodies, &mut forces);
         let soft = self.softs(m, &bodies, &materials, &groups);
         let breakables = self.breakables(m, &materials, &groups);
+        let contact_pairs = self.pairs(m, &materials, &soft);
         let mut outputs = BTreeMap::new();
         for (id, v) in self.map(m, "outputs") {
             if let Some(o) = self.output(v, &format!("outputs/{id}"), &bodies, &joints, &soft) {
@@ -667,6 +657,7 @@ impl Reader {
             restitution_rule,
             defaults,
             contact_materials: materials,
+            contact_pairs,
             checkpoint_every,
             checkpoint_budget,
             step_p95,
