@@ -138,6 +138,7 @@ pub fn check(doc: &Value, input: &Value) -> Vec<(String, Raised)> {
         Err(r) => vec![(
             String::new(),
             Raised {
+                actual: None,
                 code: "export.refused",
                 severity: "error",
                 path: r.path.clone(),
@@ -160,6 +161,7 @@ pub fn check(doc: &Value, input: &Value) -> Vec<(String, Raised)> {
                 (
                     w.item.clone(),
                     Raised {
+                        actual: None,
                         code,
                         severity,
                         path: w.path,

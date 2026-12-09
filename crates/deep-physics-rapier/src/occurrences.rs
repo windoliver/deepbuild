@@ -122,7 +122,11 @@ impl Rapier {
         sensing: &[(ColliderHandle, ColliderHandle)],
     ) {
         let keys = |pairs: &[(ColliderHandle, ColliderHandle)], into: &mut Vec<u128>| {
-            into.extend(pairs.iter().map(|(a, b)| unordered((a.into_raw_parts(), b.into_raw_parts()))));
+            into.extend(
+                pairs
+                    .iter()
+                    .map(|(a, b)| unordered((a.into_raw_parts(), b.into_raw_parts()))),
+            );
             sorted(into);
         };
         keys(touching, &mut self.carry.0);

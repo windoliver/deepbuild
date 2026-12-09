@@ -12,5 +12,5 @@ const isReadings = (v: unknown): boolean => typeof v === 'object' && v !== null 
 export const isCheckResult = (r: unknown): r is CheckResult => {
   const x = r as Record<string, unknown> | null;
   return typeof x === 'object' && x !== null && (RUN_OUTCOMES as readonly unknown[]).includes(x.outcome) && Number.isInteger(x.testsRun) && (x.testsRun as number) >= 0
-    && Array.isArray(x.failures) && x.failures.every(isFailure) && strings(x.evidence) && strings(x.read) && (x.mask === null || typeof x.mask === 'string') && (x.readings === undefined || isReadings(x.readings));
+    && Array.isArray(x.failures) && x.failures.every(isFailure) && strings(x.evidence) && strings(x.read) && (x.mask === null || typeof x.mask === 'string') && (x.readings === undefined || isReadings(x.readings)) && (x.readout === undefined || strings(x.readout));
 };

@@ -1,0 +1,99 @@
+Base run of the #1990 acceptance tests, Dec 8 2026, at 8be041a6ef with the workspaces and deep-hook/deep-evidence built.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1990 --no-file-parallelism --testTimeout=3600000
+
+All 8 tests fail BLOCKED for the expected reason: the private runner reports abc-convert@1.8.12, but its plug-in
+leaves it out of convert because the base checkout gives convert no Alembic qualification fixture (CONVERT_FIXTURES
+has no from: abc entry), so no Alembic tool joins convert. Before that, each file wrote its Alembic files with the
+writer built against Alembic 1.8.12, started a real hub, and installed asset-tools and the runner plug-in.
+
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1990-c40389/agent-a44a8164c076b14cc/tests/acceptance/1990
+
+ ❯ ac1-cloth-sequence.test.ts (3 tests | 3 failed) 17954ms
+   ❯ AC1 #1990.8c593dd7 an Alembic cloth of one topology converts to a 120-frame mesh sequence at 24 fps in world space (3)
+     × AC1 #1990.8c593dd7 a 40 × 25 cloth with 120 shape samples at 24 a second under a transform moving 0.5 m/s along +X in 239 samples at 48 a second converts to 120 frames at 24 fps whose positions equal the closed form at every sample time within 1e-5 m 17781ms
+     × AC1 #1990.8c593dd7 a planted convert that writes the sequence at 30 fps is more than 0.005 m off at sample 1 and fails, naming the sample 0ms
+     × AC1 #1990.8c593dd7 a planted convert that applies transform sample k to shape sample k is 0.0104 m off at sample 1 and fails, naming the sample 0ms
+ ❯ ac3-contents.test.ts (3 tests | 3 failed) 15530ms
+   ❯ AC3 #1990.5403c12c an Alembic file's mesh, curves and points each get one contents row (3)
+     × AC3 #1990.5403c12c a file holding the cloth, one curves object and one points object converts with three contents rows: the mesh kept, the curves and the points dropped, each by its object path 15305ms
+     × AC3 #1990.5403c12c a planted convert that leaves the points object out of contents fails the job's check, naming its path 0ms
+     × AC3 #1990.5403c12c a planted convert that marks the curves kept and writes nothing for them fails the job's check, naming their path 0ms
+ ❯ ac2-topology-refused.test.ts (2 tests | 2 failed) 15783ms
+   ❯ AC2 #1990.dc86c6af an Alembic mesh whose vertex count changes between samples is refused (2)
+     × AC2 #1990.dc86c6af a mesh with 4, 5 and 4 vertices in its three samples is refused, naming the object and the second sample, and writes no asset 15613ms
+     × AC2 #1990.dc86c6af a planted convert that keeps the first sample's topology writes a 4-vertex sequence that passes the probe and fails this criterion 0ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac1-cloth-sequence.test.ts > AC1 #1990.8c593dd7 an Alembic cloth of one topology converts to a 120-frame mesh sequence at 24 fps in world space > AC1 #1990.8c593dd7 a 40 × 25 cloth with 120 shape samples at 24 a second under a transform moving 0.5 m/s along +X in 239 samples at 48 a second converts to 120 frames at 24 fps whose positions equal the closed form at every sample time within 1e-5 m
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac1-cloth-sequence.test.ts:44:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/8]⎯
+
+ FAIL  ac1-cloth-sequence.test.ts > AC1 #1990.8c593dd7 an Alembic cloth of one topology converts to a 120-frame mesh sequence at 24 fps in world space > AC1 #1990.8c593dd7 a planted convert that writes the sequence at 30 fps is more than 0.005 m off at sample 1 and fails, naming the sample
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac1-cloth-sequence.test.ts:67:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/8]⎯
+
+ FAIL  ac1-cloth-sequence.test.ts > AC1 #1990.8c593dd7 an Alembic cloth of one topology converts to a 120-frame mesh sequence at 24 fps in world space > AC1 #1990.8c593dd7 a planted convert that applies transform sample k to shape sample k is 0.0104 m off at sample 1 and fails, naming the sample
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac1-cloth-sequence.test.ts:73:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/8]⎯
+
+ FAIL  ac2-topology-refused.test.ts > AC2 #1990.dc86c6af an Alembic mesh whose vertex count changes between samples is refused > AC2 #1990.dc86c6af a mesh with 4, 5 and 4 vertices in its three samples is refused, naming the object and the second sample, and writes no asset
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac2-topology-refused.test.ts:36:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/8]⎯
+
+ FAIL  ac2-topology-refused.test.ts > AC2 #1990.dc86c6af an Alembic mesh whose vertex count changes between samples is refused > AC2 #1990.dc86c6af a planted convert that keeps the first sample's topology writes a 4-vertex sequence that passes the probe and fails this criterion
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac2-topology-refused.test.ts:44:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/8]⎯
+
+ FAIL  ac3-contents.test.ts > AC3 #1990.5403c12c an Alembic file's mesh, curves and points each get one contents row > AC3 #1990.5403c12c a file holding the cloth, one curves object and one points object converts with three contents rows: the mesh kept, the curves and the points dropped, each by its object path
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac3-contents.test.ts:34:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/8]⎯
+
+ FAIL  ac3-contents.test.ts > AC3 #1990.5403c12c an Alembic file's mesh, curves and points each get one contents row > AC3 #1990.5403c12c a planted convert that leaves the points object out of contents fails the job's check, naming its path
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac3-contents.test.ts:53:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/8]⎯
+
+ FAIL  ac3-contents.test.ts > AC3 #1990.5403c12c an Alembic file's mesh, curves and points each get one contents row > AC3 #1990.5403c12c a planted convert that marks the curves kept and writes nothing for them fails the job's check, naming their path
+Error: BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert (it joins gltf-decode@1.0.0, fbx-convert@2020.3.7, mesh-import@5.3.0): the checkout gives convert no Alembic qualification fixture; this is not a pass
+ ❯ abcToolOrBlocked helpers.ts:253:43
+
+ ❯ ac3-contents.test.ts:59:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/8]⎯
+
+
+ Test Files  3 failed (3)
+      Tests  8 failed (8)
+   Start at  10:57:42
+   Duration  49.91s (tests 100%)
+
+run exit 1

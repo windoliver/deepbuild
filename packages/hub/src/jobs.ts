@@ -611,8 +611,11 @@ export class Jobs {
     } finally {
       this.d.row(job, false);
     }
-    const outputs = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true; });
-    const absent = outputs.filter((n) => !wrote[n]);
+    const declared = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true || isObj(params[when]); });
+    const named = declared.filter((n) => !n.endsWith('.*'));
+    const absent = named.filter((n) => !wrote[n]);
+    const each = declared.filter((n) => n.endsWith('.*')).flatMap((n) => Object.keys(wrote).filter((w) => w.startsWith(n.slice(0, -1))).sort());
+    const outputs = [...named, ...each];
     if (absent.length) return { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') };
     for (const c of chained) {
       if (c.fed === c.passed) continue;

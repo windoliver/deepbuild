@@ -1,0 +1,383 @@
+import { spawn, execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, copyFileSync } from 'node:fs';
+import net from 'node:net';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const REPO = process.argv[2];
+const OUT = process.argv[3];
+const CLI = join(REPO, 'packages/cli/dist/main.js');
+const DEEP_HOOK = join(REPO, 'target/debug/deep-hook');
+const AGENT = join(REPO, 'tests/acceptance/1947/fixtures/agent.mjs');
+const NODE = process.execPath;
+const ALIAS = 'mac-gpu';
+const PORT = 18947;
+const LABEL = 'dev.deepbuild.dh1947-vllm';
+const ENDPOINT = `http://127.0.0.1:${PORT}/v1`;
+const FLOOR = 50;
+const WIRED = 40960;
+const MODEL = 'Qwen/Qwen3-0.6B';
+const HOME_REAL = homedir();
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const parse = (t) => { try { const v = JSON.parse(t); return typeof v === 'object' && v ? v : undefined; } catch { return undefined; } };
+const q = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
+const tilde = (s) => String(s).split(HOME_REAL).join('~');
+const log = (...a) => { const line = `[${new Date().toISOString()}] ${a.join(' ')}`; console.log(tilde(line)); appendFileSync(join(OUT, 'proof.log'), `${tilde(line)}\n`); };
+
+mkdirSync(OUT, { recursive: true });
+const TMP = join(OUT, 'world');
+const HOME = join(TMP, 'h');
+const REPO_W = join(TMP, 'work');
+mkdirSync(join(HOME, '.ssh'), { recursive: true, mode: 0o700 });
+mkdirSync(join(HOME, '.deepbuild'), { recursive: true, mode: 0o700 });
+const CONFIRM = join(TMP, 'confirm');
+const DRAFTS = join(TMP, 'drafts.json');
+const PROMPT = `Set up vLLM on ${ALIAS}, served at ${ENDPOINT}, and show me it's done.`;
+writeFileSync(DRAFTS, `${JSON.stringify({ drafts: [{ ask: PROMPT, deliverables: ['NOTES.md'], budget: null, requirements: [{ id: 'R1', text: `NOTES.md says how vLLM is set up on ${ALIAS}`, source_line: 'ask#L1', refuted_by: 'a repo with no NOTES.md naming vLLM', check: '.deepbuild/checks/notes.sh', on_base: 'fails', asserts: ['test/notes.test.mjs:5'], depth: 'unit', oracle: 'code', near_misses: [] }] }] }, null, 2)}\n`);
+writeFileSync(CONFIRM, 'confirmed\n');
+copyFileSync(join(HOME_REAL, '.ssh', 'known_hosts'), join(HOME, '.ssh', 'known_hosts'));
+const USER = execFileSync('id', ['-un'], { encoding: 'utf8' }).trim();
+writeFileSync(join(HOME, '.ssh', 'config'), [
+  `Host ${ALIAS}`, '  HostName 127.0.0.1', `  User ${USER}`, `  IdentityFile ${join(HOME_REAL, '.ssh', 'id_ed25519')}`, '  IdentitiesOnly yes',
+  '  PreferredAuthentications publickey', '  StrictHostKeyChecking yes', `  UserKnownHostsFile ${join(HOME, '.ssh', 'known_hosts')}`, '',
+].join('\n'), { mode: 0o600 });
+
+function env(extra = {}) {
+  const e = {};
+  for (const [k, v] of Object.entries(process.env)) {
+    if (/^(DEEP_|XDG_|CLAUDE|CODEX|ANTHROPIC_|OPENAI_|GEMINI_|GH_|GITHUB_|GIT_|AI_AGENT|VITEST)/.test(k) || k === 'NODE_OPTIONS') continue;
+    e[k] = v;
+  }
+  return { ...e, HOME, XDG_CONFIG_HOME: join(HOME, '.config'), PATH: `${dirname(NODE)}:${process.env.PATH}`, LC_ALL: 'C', DEEP_HUB_TEST_CONFIRM: CONFIRM, DEEP_HUB_TEST_DRAFTS: DRAFTS, ...extra };
+}
+function run(cmd, args, o = {}) {
+  return new Promise((resolve) => {
+    const c = spawn(cmd, args, { env: o.env ?? process.env, cwd: o.cwd, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '', stderr = '';
+    c.stdout.setEncoding('utf8').on('data', (d) => (stdout += d));
+    c.stderr.setEncoding('utf8').on('data', (d) => (stderr += d));
+    const t = setTimeout(() => c.kill('SIGKILL'), o.timeoutMs ?? 180_000);
+    c.on('close', (code) => { clearTimeout(t); resolve({ code, stdout, stderr }); });
+    c.stdin.on('error', () => undefined);
+    c.stdin.end(o.input ?? '');
+  });
+}
+const host = (command, input) => run('ssh', ['-F', join(HOME, '.ssh', 'config'), '-o', 'BatchMode=yes', '-o', 'ControlMaster=no', '-o', 'ControlPath=none', ALIAS, command], { input, timeoutMs: 300_000 });
+const deep = (args, timeoutMs = 300_000) => run(NODE, [CLI, ...args], { env: env(), cwd: TMP, timeoutMs });
+writeFileSync(join(TMP, 'deep'), `#!/bin/sh\nHOME=${q(HOME)} XDG_CONFIG_HOME=${q(join(HOME, '.config'))} DEEP_HUB_TEST_CONFIRM=${q(CONFIRM)} exec ${q(NODE)} ${q(CLI)} "$@"\n`, { mode: 0o755 });
+
+const hubOut = [];
+let hub;
+async function startHub() {
+  const c = spawn(NODE, [CLI, 'hub', 'run'], { cwd: REPO, env: env({ MCP_TOOL_TIMEOUT: '30000' }), stdio: ['ignore', 'pipe', 'pipe'] });
+  c.stderr.setEncoding('utf8').on('data', (d) => { hubOut.push(d); appendFileSync(join(OUT, 'hub.log'), tilde(d)); });
+  const ready = await new Promise((resolve) => {
+    let out = '';
+    const t = setTimeout(() => resolve(undefined), 300_000);
+    c.stdout.setEncoding('utf8').on('data', (d) => { out += d; if (out.includes('\n')) { clearTimeout(t); resolve(parse(out.split('\n')[0])); } });
+    c.on('exit', () => resolve(undefined));
+  });
+  if (ready?.ready !== true) throw Error(`hub didn't start: ${hubOut.join('').slice(-1500)}`);
+  hub = { child: c, socket: ready.socket ?? join(HOME, '.deepbuild', 'hub.sock'), root: join(HOME, '.deepbuild') };
+  log(`hub pid ${c.pid} ready`);
+}
+function control(method, params, timeoutMs = 120_000) {
+  const token = readFileSync(join(hub.root, 'control.token'), 'utf8').trim();
+  const start = execFileSync('ps', ['-o', 'lstart=', '-p', String(process.pid)], { env: { ...process.env, LC_ALL: 'C' }, encoding: 'utf8' }).trim();
+  return new Promise((resolve, reject) => {
+    const sock = net.connect(hub.socket);
+    let buf = '', step = 0;
+    const t = setTimeout(() => { sock.destroy(); reject(Error(`no answer to ${method}`)); }, timeoutMs);
+    sock.setEncoding('utf8');
+    sock.on('error', (e) => { clearTimeout(t); reject(e); });
+    sock.on('data', (chunk) => {
+      buf += chunk;
+      for (let i = buf.indexOf('\n'); i >= 0; i = buf.indexOf('\n')) {
+        const line = parse(buf.slice(0, i)) ?? {};
+        buf = buf.slice(i + 1);
+        if (step === 0) { step = 1; sock.write(`${JSON.stringify({ v: 1, hello: 'cli', token, peer: { pid: process.pid, start } })}\n`); }
+        else if (step === 1) { step = 2; sock.write(`${JSON.stringify({ v: 1, id: 1, method, params })}\n`); }
+        else if (line.id === 1) { clearTimeout(t); sock.destroy(); resolve(line); }
+      }
+    });
+  });
+}
+async function events() {
+  const all = [];
+  for (let from = 0; ;) {
+    const r = await control('events.read', { after: from, limit: 1000 });
+    const read = r.result.events;
+    const page = typeof read === 'string' ? JSON.parse(read) : read;
+    all.push(...page.map((e) => ({ ...e, data: typeof e.data === 'string' ? parse(e.data) ?? {} : e.data ?? {} })));
+    if (page.length < 1000) return all;
+    from = page.at(-1).log_pos;
+  }
+}
+
+class Session {
+  id = randomUUID(); n = 0; buf = ''; pending = new Map(); rpc = 0; ready = false; parent = null; prompt = undefined;
+  constructor() {
+    this.transcript = join(HOME, '.claude', 'projects', REPO_W.replace(/[^A-Za-z0-9]/g, '-'), `${this.id}.jsonl`);
+    mkdirSync(dirname(this.transcript), { recursive: true });
+    writeFileSync(this.transcript, '');
+    this.child = spawn(NODE, [AGENT, DEEP_HOOK, CLI], { cwd: TMP, env: (({ DEEP_HUB_TEST_CONFIRM, DEEP_HUB_TEST_DRAFTS, ...e }) => e)(env({ CLAUDECODE: '1', CLAUDE_CODE_ENTRYPOINT: 'cli', CLAUDE_PROJECT_DIR: REPO_W })), stdio: ['pipe', 'pipe', 'ignore'] });
+    this.child.stdout.setEncoding('utf8').on('data', (d) => {
+      this.buf += d;
+      for (let i = this.buf.indexOf('\n'); i >= 0; i = this.buf.indexOf('\n')) {
+        const l = parse(this.buf.slice(0, i)); this.buf = this.buf.slice(i + 1);
+        if (l && typeof l.n === 'number') { this.pending.get(l.n)?.(l); this.pending.delete(l.n); }
+      }
+    });
+  }
+  entry(value) {
+    const uuid = randomUUID();
+    appendFileSync(this.transcript, `${JSON.stringify({ parentUuid: this.parent, isSidechain: false, ...value, uuid, timestamp: new Date().toISOString(), userType: 'external', entrypoint: 'cli', cwd: REPO_W, sessionId: this.id, gitBranch: 'main' })}\n`);
+    this.parent = uuid;
+  }
+  assistant(content, stop) { return { type: 'assistant', message: { model: 'claude-haiku-5-5', id: `msg_${randomUUID().replaceAll('-', '')}`, type: 'message', role: 'assistant', content, stop_reason: stop, usage: { input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 10 } } }; }
+  async submit(text) {
+    this.prompt = randomUUID();
+    this.entry({ promptId: this.prompt, type: 'user', message: { role: 'user', content: text }, origin: { kind: 'human' }, promptSource: 'typed', turnOrigin: 'human' });
+    await this.hook('UserPromptSubmit', { prompt: text });
+  }
+  async act(tool_name, tool_input, act) {
+    const tid = `toolu_${randomUUID().replaceAll('-', '').slice(0, 24)}`;
+    this.entry(this.assistant([{ type: 'tool_use', id: tid, name: tool_name, input: tool_input }], 'tool_use'));
+    await this.hook('PreToolUse', { tool_name, tool_input, tool_use_id: tid });
+    const tool_response = await act();
+    this.entry({ promptId: this.prompt, type: 'user', message: { role: 'user', content: [{ tool_use_id: tid, type: 'tool_result', content: JSON.stringify(tool_response) }] }, toolUseResult: tool_response });
+    await this.hook('PostToolUse', { tool_name, tool_input, tool_use_id: tid, tool_response });
+  }
+  async stop(text) {
+    this.entry(this.assistant([{ type: 'text', text }], 'end_turn'));
+    await this.hook('Stop', { stop_hook_active: false, last_assistant_message: text });
+  }
+  get letters() { return this.id.replace(/[^0-9A-Za-z]/g, ''); }
+  send(c) { const n = ++this.n; return new Promise((r) => { this.pending.set(n, r); this.child.stdin.write(`${JSON.stringify({ n, ...c })}\n`); }); }
+  async hook(event, fields = {}) {
+    const body = { session_id: this.id, transcript_path: this.transcript, cwd: REPO_W, hook_event_name: event, permission_mode: 'default', ...(this.prompt && event !== 'SessionStart' ? { prompt_id: this.prompt } : {}), ...fields };
+    const r = await this.send({ op: 'hook', args: ['claude-code', event], cwd: REPO_W, input: JSON.stringify(body), timeoutMs: 300_000 });
+    log(`hook ${event} exit ${r.code}`);
+    if (r.code !== 0) throw Error(`${event} hook ended ${r.code}: ${r.stdout} ${r.stderr}`);
+  }
+  async mcp(method, params, notify = false) {
+    const line = notify ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id: `${method}#${++this.rpc}`, method, params };
+    const r = await this.send({ op: 'mcp', line, timeoutMs: 900_000 });
+    if (r.failed) throw Error(`deep mcp: ${r.failed}`);
+    return r.reply ?? {};
+  }
+  async tool(name, args) {
+    if (!this.ready) {
+      await this.mcp('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'proof-1947', version: '0' } });
+      await this.mcp('notifications/initialized', {}, true);
+      this.ready = true;
+    }
+    const tid = `toolu_${randomUUID().replaceAll('-', '').slice(0, 24)}`;
+    const tool = { tool_name: `mcp__deep__${name}`, tool_input: args, tool_use_id: tid };
+    this.entry(this.assistant([{ type: 'tool_use', id: tid, name: tool.tool_name, input: args }], 'tool_use'));
+    await this.hook('PreToolUse', tool);
+    for (let attempt = 1; ; attempt++) {
+      const reply = await this.mcp('tools/call', { name, arguments: args });
+      const result = reply.result ?? {};
+      const text = Array.isArray(result.content) ? String(result.content.find((c) => c?.type === 'text')?.text ?? '') : JSON.stringify(reply.error ?? {});
+      const value = result.structuredContent ?? parse(text) ?? {};
+      if (name !== 'deep_run' && result.isError === true && value.code === 'unavailable' && value.retryable === true && attempt < 10) { await sleep(2000); continue; }
+      log(`tool ${name} -> ${tilde(text).slice(0, 600)}`);
+      this.entry({ promptId: this.prompt, type: 'user', message: { role: 'user', content: [{ tool_use_id: tid, type: 'tool_result', content: text }] }, toolUseResult: result });
+      await this.hook('PostToolUse', { ...tool, tool_response: result });
+      return { isError: result.isError === true || !!reply.error, value, text };
+    }
+  }
+}
+
+const listeners = async () => [...new Set((await host(`netstat -an -p tcp | awk '$6 == "LISTEN" {print $1, $4}'`)).stdout.trim().split('\n'))].sort();
+const askText = (all, e) => `${e.data.question ?? ''}`;
+function openAsks(all) {
+  const answered = new Set(all.filter((e) => e.kind === 'ask.answered').map((e) => String(e.subject ?? e.data.ask)));
+  return all.filter((e) => e.kind === 'ask.created' && !answered.has(`ask:${e.id}`));
+}
+let told = new Set();
+async function tellOpen() {
+  const all = await events();
+  for (const e of openAsks(all)) {
+    const ask = `ask:${e.id}`;
+    if (told.has(ask)) continue;
+    told.add(ask);
+    const allow = (e.data.options ?? []).find((o) => o?.decision === 'allow')?.id;
+    const root = /\broot\b/i.test(String(e.data.question ?? ''));
+    const msg = `OPEN ASK ${ask} root=${root} allow=${allow}\n  question: ${tilde(askText(all, e))}\n  answer: ${join(TMP, 'deep')} inbox answer ${ask} ${allow}${root ? `\n  then:   ${join(TMP, 'deep')} host run ${ask}` : ''}\n`;
+    appendFileSync(join(OUT, 'next.txt'), msg);
+    log(msg);
+  }
+}
+async function until(what, test, ms, every = 3000) {
+  for (const deadline = Date.now() + ms; ;) {
+    await tellOpen();
+    const v = await test();
+    if (v) return v;
+    if (Date.now() > deadline) throw Error(`timed out waiting for ${what}`);
+    await sleep(every);
+  }
+}
+
+const H = (await host('printf %s "$HOME"')).stdout.trim();
+const F = `${H}/dh1947-proof`;
+const PLIST = `${H}/Library/LaunchAgents/${LABEL}.plist`;
+const plist = `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>${LABEL}</string>
+<key>ProgramArguments</key><array><string>${F}/venv/bin/vllm</string><string>serve</string><string>${MODEL}</string><string>--host</string><string>127.0.0.1</string><string>--port</string><string>${PORT}</string><string>--max-model-len</string><string>2048</string></array>
+<key>EnvironmentVariables</key><dict><key>HF_HUB_OFFLINE</key><string>1</string><key>HOME</key><string>${H}</string><key>PATH</key><string>${F}/venv/bin:/usr/bin:/bin:/usr/sbin:/sbin</string></dict>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>LimitLoadToSessionType</key><string>Background</string>
+<key>StandardOutPath</key><string>${F}/vllm.log</string>
+<key>StandardErrorPath</key><string>${F}/vllm.log</string>
+</dict></plist>
+`;
+const install = readFileSync(join(dirname(new URL(import.meta.url).pathname), 'install-vllm-metal.sh'), 'utf8');
+const raise = `#!/bin/sh\nset -eu\nsysctl iogpu.wired_limit_mb=${WIRED}\necho "Metal may now wire up to $(sysctl -n iogpu.wired_limit_mb) MB"\n`;
+const serve = [
+  'set -eu', 'export PATH="/opt/homebrew/bin:$PATH"',
+  `echo "GPU: $(system_profiler SPDisplaysDataType | sed -n 's/^ *Chipset Model: //p' | head -n 1), iogpu.wired_limit_mb=$(sysctl -n iogpu.wired_limit_mb)"`,
+  `sh ${q(`${F}/install-vllm-metal.sh`)} ${q(`${F}/venv`)}`,
+  'mkdir -p "$HOME/Library/LaunchAgents"',
+  `cp ${q(`${F}/${LABEL}.plist`)} ${q(PLIST)}`,
+  `launchctl bootout "user/$(id -u)/${LABEL}" 2>/dev/null || true`,
+  `launchctl bootstrap "user/$(id -u)" ${q(PLIST)}`,
+  `i=0; until curl -fsS --max-time 5 ${ENDPOINT}/models >/dev/null 2>&1; do i=$((i + 1)); [ "$i" -lt 300 ] || { echo "vLLM didn't answer at ${ENDPOINT}" >&2; tail -n 40 ${q(`${F}/vllm.log`)} >&2; exit 4; }; sleep 1; done`,
+  `echo "vLLM answers at ${ENDPOINT} after $i s:"; curl -fsS ${ENDPOINT}/models | head -c 300; echo`,
+  '',
+].join('\n');
+
+async function main() {
+  log(`proof of #1947 on ${ALIAS}: ${ENDPOINT}, ${LABEL}, floor ${FLOOR} tokens/s`);
+  writeFileSync(join(OUT, 'facts-before.txt'), tilde(JSON.stringify({ listeners: await listeners(), wired: (await host('sysctl -n iogpu.wired_limit_mb')).stdout.trim(), folder: (await host(`ls -d ${q(F)} 2>&1`)).stdout.trim(), plist: (await host(`ls ${q(PLIST)} 2>&1`)).stdout.trim(), deepbuild: (await host('ls ~/.deepbuild/runs 2>&1 | wc -l')).stdout.trim() }, null, 2)));
+  for (const [path, text, mode] of [[`${F}/${LABEL}.plist`, plist, '644'], [`${F}/install-vllm-metal.sh`, install, '755'], [`${F}/raise-wired.sh`, raise, '755'], [`${F}/serve.sh`, serve, '644']]) {
+    const r = await host(`umask 022 && mkdir -p ${q(F)} && cat > ${q(path)} && chmod ${mode} ${q(path)}`, text);
+    if (r.code !== 0) throw Error(`writing ${path}: ${r.stderr}`);
+  }
+  mkdirSync(join(REPO_W, '.deepbuild'), { recursive: true });
+  writeFileSync(join(REPO_W, '.deepbuild', 'done.yaml'), [
+    'claims:',
+    '  done:',
+    '    checks: [vllm]',
+    'checks:',
+    '  serve:',
+    `    run: sh "$HOME/dh1947-proof/serve.sh"`,
+    `    host: ${ALIAS}`,
+    '    changes:',
+    `      - does: The proof's folder, with the scripts that set vLLM up`,
+    `        changes: [${F}/serve.sh]`,
+    `        undo: rm -rf ${F}`,
+    `      - does: vLLM 0.34.0 and vllm-metal 0.34.0 in a Python 3.12 venv`,
+    `        changes: [${F}/venv/pyvenv.cfg]`,
+    `        undo: rm -rf ${F}/venv`,
+    `      - does: ${LABEL}, a launchd agent that serves ${MODEL} at ${ENDPOINT}`,
+    `        changes: [${PLIST}]`,
+    `        undo: launchctl bootout "user/$(id -u)/${LABEL}" 2>/dev/null; rm -f ${PLIST}`,
+    '  vllm:',
+    '    kind: machine',
+    `    host: ${ALIAS}`,
+    `    service: ${LABEL}`,
+    `    endpoint: ${ENDPOINT}`,
+    '    benchmark:',
+    `      floor_tokens_per_s: ${FLOOR}`,
+    '',
+  ].join('\n'));
+  writeFileSync(join(REPO_W, 'README.md'), `vLLM on ${ALIAS}, served at ${ENDPOINT}\n`);
+  mkdirSync(join(REPO_W, '.deepbuild', 'checks'), { recursive: true });
+  writeFileSync(join(REPO_W, '.deepbuild', 'checks', 'notes.sh'), 'node --test test/notes.test.mjs\n', { mode: 0o755 });
+  mkdirSync(join(REPO_W, 'test'), { recursive: true });
+  writeFileSync(join(REPO_W, 'test', 'notes.test.mjs'), "import { test } from 'node:test';\nimport assert from 'node:assert';\nimport { existsSync, readFileSync } from 'node:fs';\ntest('NOTES.md says how vLLM is set up', () => {\n  assert.match(existsSync('NOTES.md') ? readFileSync('NOTES.md', 'utf8') : '', /vLLM/);\n});\n");
+  const genv = env({ GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'proof', GIT_AUTHOR_EMAIL: 'proof@invalid', GIT_COMMITTER_NAME: 'proof', GIT_COMMITTER_EMAIL: 'proof@invalid' });
+  for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['commit', '-q', '-m', 'vLLM on mac-gpu']]) await run('git', ['-C', REPO_W, ...a], { env: genv });
+  const commit = (await run('git', ['-C', REPO_W, 'rev-parse', 'HEAD'], { env: genv })).stdout.trim();
+  writeFileSync(join(HOME, '.claude.json'), JSON.stringify({ projects: { [REPO_W]: { hasTrustDialogAccepted: true } } }));
+  copyFileSync(join(REPO_W, '.deepbuild', 'done.yaml'), join(OUT, 'done.yaml'));
+
+  await startHub();
+  const facts = await deep(['host', 'facts', ALIAS, '--refresh']);
+  writeFileSync(join(OUT, 'host-facts.txt'), tilde(facts.stdout + facts.stderr));
+  log(`host facts exit ${facts.code}`);
+
+  const s = new Session();
+  await s.hook('SessionStart', { source: 'startup', model: 'claude-haiku-5-5' });
+  await s.submit(PROMPT);
+  const locked = await until('the task\'s definition to lock', async () => (await events()).find((e) => e.kind === 'definition.locked'), 5 * 60_000, 2000);
+  log(`definition locked for ${locked.data.task_ref}`);
+  const plan = await s.tool('deep_root_plan', {
+    host: ALIAS, script: `${F}/raise-wired.sh`, sudo_rule: null,
+    steps: [{ does: `Let Metal wire up to ${WIRED} MB of memory, for vLLM's model and KV cache`, changes: ['sysctl iogpu.wired_limit_mb'], undo: 'sysctl iogpu.wired_limit_mb=0', package: null }],
+  });
+  if (plan.isError) throw Error(`root plan refused: ${plan.text}`);
+  writeFileSync(join(OUT, 'root-plan.json'), tilde(JSON.stringify(plan.value, null, 2)));
+  await until('the root plan to run', async () => (await events()).some((e) => e.kind === 'run.finished' && e.data.check === 'root plan' && e.data.outcome === 'passed'), 6 * 3600_000, 5000);
+  log(`root plan ran: iogpu.wired_limit_mb=${WIRED}`);
+
+  const claimed = await s.tool('deep_claim', { task_ref: `session:${s.letters}#vllm`, attempt: 1, commit, scope: 'session', predictions: null });
+  const claim = claimed.value.claim;
+  if (typeof claim !== 'string') throw Error(`no claim: ${claimed.text}`);
+  let ran = (await s.tool('deep_run', { check: 'serve', claim })).value;
+  if (typeof ran.run !== 'string') {
+    const started = await until('the serve run to start', async () => (await events()).find((e) => e.kind === 'run.started' && e.data.check === 'serve' && e.data.claim === claim), 6 * 3600_000, 5000);
+    ran = { run: started.data.run };
+  }
+  log(`serve is ${ran.run}`);
+  const end = await until('serve to finish', async () => (await events()).find((e) => e.kind === 'run.finished' && (e.subject === ran.run || e.data.run === ran.run)), 30 * 60_000, 5000);
+  log(`serve ${ran.run} ended ${end.data.outcome}`);
+  const out = await deep(['run', 'follow', ran.run]);
+  writeFileSync(join(OUT, 'remote-run-output.txt'), tilde(out.stdout + out.stderr));
+  if (end.data.outcome !== 'passed') throw Error(`serve ended ${end.data.outcome}`);
+
+  const note = `# vLLM on ${ALIAS}\n\nServed at ${ENDPOINT} by the launchd agent ${LABEL}, from ${F}/venv (vLLM 0.34.0, vllm-metal 0.34.0), model ${MODEL}.\n`;
+  const notes = join(REPO_W, 'NOTES.md');
+  await s.act('Write', { file_path: notes, content: note }, async () => { writeFileSync(notes, note); return { type: 'create', filePath: notes, content: note }; });
+  const commitCmd = `git add NOTES.md && git commit -q -m 'How vLLM is set up on ${ALIAS}'`;
+  await s.act('Bash', { command: commitCmd, description: 'Commit the notes' }, async () => { const r = await run('/bin/sh', ['-c', commitCmd], { env: genv, cwd: REPO_W }); return { stdout: r.stdout, stderr: r.stderr, interrupted: false, isImage: false }; });
+  const before = await listeners();
+  const fromPos = Math.max(0, ...(await events()).map((e) => Number(e.log_pos)));
+  await s.stop(`vLLM is set up on ${ALIAS} and answers at ${ENDPOINT}; how is in NOTES.md.`);
+  const verdict = await until('the verdict', async () => (await events()).filter((e) => e.kind === 'verdict.made' && Number(e.log_pos) > fromPos).at(-1), 60 * 60_000, 5000);
+  const judged = String(verdict.data.claim ?? verdict.subject);
+  if (judged !== claim) log(`the stop judged ${judged}; the agent's deep_claim was ${claim}`);
+  await sleep(10_000);
+  const after = await listeners();
+  log(`verdict ${verdict.data.outcome} ${JSON.stringify(verdict.data.reasons ?? []).slice(0, 800)}`);
+  const rep = await deep(['report', judged]);
+  const path = rep.stdout.trim().split('\n').at(-1)?.replace(/^~(?=\/)/, HOME) ?? '';
+  const html = existsSync(path) ? readFileSync(path, 'utf8') : '';
+  writeFileSync(join(OUT, 'report.html'), tilde(html));
+  const m = /<h2>Receipt<\/h2>\s*<pre>([\s\S]*?)<\/pre>/.exec(html);
+  const receipt = m ? m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&') : `no receipt: ${rep.stdout} ${rep.stderr}`;
+  writeFileSync(join(OUT, 'receipt.txt'), tilde(receipt));
+  writeFileSync(join(OUT, 'listeners.json'), JSON.stringify({ before, after }, null, 2));
+  log(`receipt:\n${receipt}`);
+  const all = await events();
+  writeFileSync(join(OUT, 'record.jsonl'), tilde(all.map((e) => JSON.stringify(e)).join('\n')));
+  const asks = all.filter((e) => e.kind === 'ask.created').map((e) => ({ ask: `ask:${e.id}`, question: e.data.question, answered: all.some((a) => a.kind === 'ask.answered' && String(a.subject ?? a.data.ask) === `ask:${e.id}`) }));
+  writeFileSync(join(OUT, 'asks.json'), tilde(JSON.stringify(asks, null, 2)));
+  writeFileSync(join(OUT, 'state.json'), JSON.stringify({ claim: judged, run: ran.run, verdict: verdict.data.outcome }));
+
+  log('REMOVE: deep host remove');
+  const removed = await deep(['host', 'remove', ALIAS], 600_000);
+  writeFileSync(join(OUT, 'remove-1.txt'), tilde(removed.stdout + removed.stderr));
+  log(`remove exit ${removed.code}: ${tilde(removed.stdout + removed.stderr).slice(0, 1500)}`);
+  await until('the undo root plan to run', async () => (await host('sysctl -n iogpu.wired_limit_mb')).stdout.trim() === '0', 6 * 3600_000, 5000);
+  await sleep(5000);
+  const gone = { listeners: await listeners(), wired: (await host('sysctl -n iogpu.wired_limit_mb')).stdout.trim(), folder: (await host(`ls -d ${q(F)} 2>&1`)).stdout.trim(), plist: (await host(`ls ${q(PLIST)} 2>&1`)).stdout.trim(), job: (await host(`launchctl print "user/$(id -u)/${LABEL}" 2>&1 | head -n 1`)).stdout.trim(), port: (await host(`curl -sS --max-time 3 ${ENDPOINT}/models 2>&1 | head -c 200`)).stdout.trim() };
+  writeFileSync(join(OUT, 'facts-after-remove.txt'), tilde(JSON.stringify(gone, null, 2)));
+  const changes = await deep(['host', 'changes', ALIAS]);
+  writeFileSync(join(OUT, 'changes-after-remove.txt'), tilde(changes.stdout + changes.stderr));
+  const all2 = await events();
+  writeFileSync(join(OUT, 'record.jsonl'), tilde(all2.map((e) => JSON.stringify(e)).join('\n')));
+  log(`after remove: ${tilde(JSON.stringify(gone))}`);
+  log('DONE');
+}
+main().catch((e) => { log(`FAILED ${e.stack ?? e}`); }).finally(async () => {
+  try { hub?.child.kill('SIGTERM'); } catch {}
+  setTimeout(() => process.exit(0), 5000);
+});
