@@ -367,8 +367,7 @@ struct Trace {
     particles: Map<String, Value>,
     /// #191: the lint physics.fast_body over the run.
     fast: deep_canvas_physics::fast::FastBodies,
-    limits: Vec<Value>,
-    overlaps: Vec<Value>,
+    written: Vec<Value>,
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
@@ -840,11 +839,7 @@ impl Run {
                 self.module,
                 frame,
             ),
-            limits: deep_canvas_physics::limits::issues(&deep_canvas_physics::limits::past(
-                &w,
-                &b.joints(),
-            )),
-            overlaps: b.overlaps(&w),
+            written: b.written_issues(&w),
             islands: Some(Vec::new()),
             ..Trace::default()
         };
