@@ -27,6 +27,9 @@ use crate::states::{closes, handle, Table};
 
 mod hub_watch;
 pub use hub_watch::HubWatch;
+mod report;
+use report::focus_reporter;
+pub use report::{report_focus, report_setting};
 mod tail;
 #[cfg(feature = "fixtures")]
 pub use tail::take_events_scanned;
@@ -35,9 +38,7 @@ mod mark_read;
 mod opening;
 pub use mark_read::mark_read;
 mod pushed;
-mod reports;
 pub use pushed::{model as pushed_model, pushed_at, seed, subscribe, terminal_key};
-pub use reports::{report_focus, report_setting};
 
 /// Once a session holds this many open asks, its further asks fold into one exception.
 pub const FOLD_AFTER: usize = 5;
@@ -452,7 +453,7 @@ impl RecordReader {
     fn report_focus(&mut self, focused: bool) {
         if self.focused != Some(focused) {
             self.focused = Some(focused);
-            reports::focus_reporter().send(focused).ok();
+            focus_reporter().send(focused).ok();
         }
     }
 

@@ -204,6 +204,7 @@ fn noisy_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     let mut out = Vec::new();
     if item["params"]["bad"] == json!(true) {
         out.push(Raised {
+            actual: None,
             code: "test.kit.noisy.bad",
             severity: "error",
             path: format!("items/{id}/params/bad"),
@@ -213,6 +214,7 @@ fn noisy_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     }
     if item["params"]["hint"] == json!(true) {
         out.push(Raised {
+            actual: None,
             code: "test.kit.noisy.hint",
             severity: "notice",
             path: format!("items/{id}/params/hint"),
@@ -325,6 +327,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     let x = num_of(item, "x");
     if y > 100.0 {
         out.push(Raised {
+            actual: None,
             code: "test.kit.fixer.y_over",
             severity: "error",
             path: format!("items/{id}/params/y"),
@@ -334,6 +337,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     }
     if y < 0.0 {
         out.push(Raised {
+            actual: None,
             code: "test.kit.fixer.y_under",
             severity: "error",
             path: format!("items/{id}/params/y"),
@@ -345,6 +349,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     }
     if x.fract() == 0.0 && (x as i64) % 2 != 0 {
         out.push(Raised {
+            actual: None,
             code: "test.kit.fixer.x_odd",
             severity: "warning",
             path: format!("items/{id}/params/x"),
@@ -355,6 +360,7 @@ fn fixer_rule_with(doc: &Value, id: &str, item: &Value, dangles: bool) -> Vec<Ra
     if let Some(link) = item["params"]["link"].as_str() {
         if doc["items"].get(link).is_none() {
             out.push(Raised {
+                actual: None,
                 code: "ref_unresolved",
                 severity: "error",
                 path: format!("items/{id}/params/link"),
@@ -423,6 +429,7 @@ fn rogue_rule(_doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         return Vec::new();
     }
     vec![Raised {
+        actual: None,
         code: "test.kit.rogue.unlisted",
         severity: "error",
         path: format!("items/{id}/params/odd"),

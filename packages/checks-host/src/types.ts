@@ -19,14 +19,12 @@ export interface SettingSpec extends CheckSpec {
 }
 /** A listening socket as host.facts reads one (#1942): its address as `ss` gives it, and its port. */
 export interface Listener { address: string; port: number }
-/**
- * A machine holds: `service`, a user unit, is enabled and survives a restart; nothing listens beyond `listening`; the
- * filesystem holding `disk.path` keeps `disk.free_bytes` free. Each part is checked when given.
- */
 export interface MachineSpec extends CheckSpec {
   kind: 'machine'; runner: 'ssh';
   host: string;
   service?: string;
+  endpoint?: string;
+  benchmark?: { floor_tokens_per_s: number };
   listening?: Listener[];
   disk?: { path: string; free_bytes: number };
 }

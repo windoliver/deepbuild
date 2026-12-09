@@ -140,7 +140,9 @@ fn shaped_sticks(call: &Value, piece: &Value, plant: Option<Plant>) -> Result<Va
             .ok_or_else(|| {
                 fail(
                     "bad_input",
-                    format!("bot.policy: {v} on {control} holds a stick the control doesn't declare"),
+                    format!(
+                        "bot.policy: {v} on {control} holds a stick the control doesn't declare"
+                    ),
                 )
             })?;
             *v = json!({"stick": named, "x": shaped[0], "y": shaped[1]});
@@ -251,12 +253,17 @@ pub fn run(call: &Value, plant: Option<Plant>, out: &Path) -> Result<Value, Fail
     }
     let bound = Bound {
         course: match (document, vehicle) {
-            (Some(d), Some(_)) => super::vehicle::course(d, &call["play"], call.get("bot")).map_err(refusal)?,
+            (Some(d), Some(_)) => {
+                super::vehicle::course(d, &call["play"], call.get("bot")).map_err(refusal)?
+            }
             _ => None,
         },
-        worlds: physics.as_mut().map(|p| p as &mut dyn deep_logic::driver::Worlds),
+        worlds: physics
+            .as_mut()
+            .map(|p| p as &mut dyn deep_logic::driver::Worlds),
     };
-    let mut reply = play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;
+    let mut reply =
+        play_bound(&piece, &stored, call, plants, &mut frame, bound).map_err(refusal)?;
     let piece = &piece;
     if let Some(e) = error {
         return Err(fail("blocked", format!("{}: {e}", dir.display())));

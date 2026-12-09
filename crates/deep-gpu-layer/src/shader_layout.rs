@@ -30,6 +30,7 @@ pub(crate) fn lane() -> &'static Lane {
         modules: vec![
             Module::new(&["regions.wgsl"], crate::regions::source(false)),
             Module::new(&["scene.wgsl"], include_str!("scene.wgsl")),
+            Module::new(&["paint.wgsl"], include_str!("paint.wgsl")),
         ],
         host_only: HOST_ONLY,
         gpu_only: GPU_ONLY,
