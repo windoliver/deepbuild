@@ -249,6 +249,18 @@ const FILES: &[(&str, &[u8])] = &[
         include_bytes!("../../gallery/logic_19_dash.wasm"),
     ),
     (
+        "logic_20_guard.json",
+        include_bytes!("../../gallery/logic_20_guard.json"),
+    ),
+    (
+        "logic_20_guard.wat",
+        include_bytes!("../../gallery/logic_20_guard.wat"),
+    ),
+    (
+        "logic_20_guard.wasm",
+        include_bytes!("../../gallery/logic_20_guard.wasm"),
+    ),
+    (
         "marks2d_01_paddle.json",
         include_bytes!("../../gallery/marks2d_01_paddle.json"),
     ),

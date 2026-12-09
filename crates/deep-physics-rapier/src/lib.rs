@@ -45,6 +45,7 @@ mod exact_ray;
 mod follow;
 mod forces;
 pub mod fp;
+mod frame;
 mod glb;
 mod hits;
 mod inputs;
@@ -595,13 +596,12 @@ impl Rapier {
     }
 
     fn state_bytes(&self) -> Vec<u8> {
-        self.state_bytes_of(bincode::serialize(&self.world).expect("a Rapier world serializes"))
+        self.state_bytes_of(frame::rigid(&self.world, self.breaks.all.is_empty()))
     }
 
     fn seeded_state_bytes(&self) -> Vec<u8> {
-        let bytes = bincode::serialize(&self.world).expect("a Rapier world serializes");
         let mut seeded: PhysicsWorld =
-            bincode::deserialize(&bytes).expect("a Rapier world deserializes");
+            frame::decode(&frame::encode(&self.world)).expect("a Rapier world decodes");
         if seeded.impulse_joints.is_empty() {
             seeded.detect_collisions(&(), &());
         } else {
@@ -613,7 +613,7 @@ impl Rapier {
                 seeded.broad_phase.set_aabb(&params, h, aabb);
             }
         }
-        self.state_bytes_of(bincode::serialize(&seeded).expect("a Rapier world serializes"))
+        self.state_bytes_of(frame::rigid(&seeded, self.breaks.all.is_empty()))
     }
 
     fn state_bytes_of(&self, world: Vec<u8>) -> Vec<u8> {
@@ -1096,14 +1096,6 @@ impl Backend for Rapier {
         let faults = self.nan_faults();
         self.last.extend(faults);
         self.hold_coordinates_after_step();
-        // #524: a world with soft bodies continues from its own checkpoint at every checkpoint's
-        // step, since the engine's checkpoint leaves out caches its soft contacts keep; so a run
-        // and a seek from any checkpoint pass through the same states.
-        if self.soft.has_any() && self.step.is_multiple_of(self.checkpoint_every.max(1)) {
-            let (last, cp) = (std::mem::take(&mut self.last), self.checkpoint());
-            self.restore(&cp)?;
-            self.last = last;
-        }
         Ok(())
     }
 
@@ -1250,8 +1242,7 @@ impl Backend for Rapier {
             return restored;
         }
         let whole = self.breaks.whole(&cp.state).unwrap_or_default();
-        let mut rest = &whole[..];
-        let unread = |e: bincode::Error| {
+        let unread = |e: String| {
             Box::new(refusal(
                 CHECKPOINT_REFUSED,
                 "checkpoint/state".into(),
@@ -1263,11 +1254,11 @@ impl Backend for Rapier {
             ))
         };
         if let Some(f) = &mut self.flat {
-            f.world = bincode::deserialize_from(&mut rest).map_err(unread)?;
+            (f.world, _) = frame::world_of(&whole).map_err(unread)?;
             (f.step, f.last) = (cp.step, Vec::new());
             return Ok(());
         }
-        let world: PhysicsWorld = bincode::deserialize_from(&mut rest).map_err(unread)?;
+        let (world, rest): (PhysicsWorld, _) = frame::rigid_of(&whole).map_err(unread)?;
         self.world = world;
         let rest = self.vehicles.restore(rest);
         let rest = self.soft.restore(rest);

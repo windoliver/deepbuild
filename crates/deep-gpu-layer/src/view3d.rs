@@ -28,7 +28,6 @@ use crate::session3::{self, lock};
 use crate::status;
 use crate::view3d_args::{self, Prepared, Sub};
 use crate::view3d_reply::{self, Counted, Edges, Notice, Played, Row};
-use crate::window::{OverlayPicture, RenderImage};
 use crate::{blur, effects, App, Planted};
 use deep_scene3d_render::surface;
 
@@ -718,47 +717,7 @@ pub(crate) fn play(
                 None
             };
             if let Some(win) = app.window.as_ref().filter(|_| args.window.is_some()) {
-                // #506: each overlay frame drawn whole (its text and images too) for GPUI to
-                // paint over the view, straight BGRA on a whole pixel.
-                let mut shown = Vec::new();
-                for (_, at, picture) in pictures.frames(&composed, &scene.overlays)? {
-                    let (w, h) = picture.dimensions();
-                    let mut bgra = picture.as_raw().clone();
-                    crate::insets::straight(&mut bgra);
-                    for px in bgra.as_chunks_mut::<4>().0 {
-                        px.swap(0, 2);
-                    }
-                    let Some(frame) = image::RgbaImage::from_raw(w, h, bgra) else {
-                        continue;
-                    };
-                    shown.push(OverlayPicture {
-                        at,
-                        size: [
-                            w.min(u32::from(u16::MAX)) as u16,
-                            h.min(u32::from(u16::MAX)) as u16,
-                        ],
-                        image: Arc::new(RenderImage::new([crate::window::frame(frame)])),
-                    });
-                }
-                // #468: each overlay's leader over it.
-                for l in scene.overlays.iter().filter_map(|o| o.leader.as_ref()) {
-                    shown.extend(
-                        deep_canvas_scene3d::overlay::leader_picture(l).and_then(|p| {
-                            let mut bgra = p.rgba;
-                            for px in bgra.as_chunks_mut::<4>().0 {
-                                px.swap(0, 2);
-                            }
-                            let (w, h) = (u32::from(p.size[0]), u32::from(p.size[1]));
-                            let image = image::RgbaImage::from_raw(w, h, bgra)?;
-                            Some(OverlayPicture {
-                                at: p.at,
-                                size: p.size,
-                                image: Arc::new(RenderImage::new([crate::window::frame(image)])),
-                            })
-                        }),
-                    );
-                }
-                let pictures = shown;
+                let pictures = crate::insets::overlay_pictures(&pictures, &composed, &scene)?;
                 let mut p = win.paint.borrow_mut();
                 p.overlays.insert(n, pictures);
                 p.current = n;

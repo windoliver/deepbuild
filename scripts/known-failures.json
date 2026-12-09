@@ -507,6 +507,57 @@
       "redraft": "tests/acceptance/4429-redraft-ac3-timing/"
     },
     {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4234 › acceptance_4234::ac7_worlds_with_no_contact_force_output_bake_the_merge_bases_step_hashes_and_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4294 › acceptance_4294::ac7_worlds_with_no_contact_friction_output_bake_the_merge_bases_step_hashes_and_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235 › world_without_acceleration_bakes_the_merge_base_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft4 › acceptance_4235_redraft4::a_world_with_no_acceleration_output_bakes_the_merge_bases_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)"
+    },
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4235_redraft5 › acceptance_4235_redraft5::ac6_a_world_with_no_acceleration_output_bakes_the_merge_base_bytes",
+      "note": "",
+      "reason": "retired by #4379: this test hashes each bake's reply together with its `ring`, whose `bytes` and `peak` are the checkpoint ring's byte counts, and #4379's fourth criterion shrinks every deep checkpoint (a deflated postcard frame in place of bincode 1), so `ring.bytes` drops 4 to 6x on every world and the hash differs by construction. On rigid worlds the bakes' step hashes, outputs, occurrences, occurrence hashes and keys equal the merge base's: compared field by field against 9162d8f7b1's deep-physics on the kit's bounce_min, hinge_motor, small_stack, turntable and friction_static_rest, where only `ring` differs. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answer on the session's question card on 2026-12-08 (\"Retire them (Recommended)\", after the session listed these five tests by suite and name and showed that only ring.bytes differs)"
+    },
+    {
+      "id": "tests/acceptance/4379/ac4-rigid-checkpoint.test.ts › #4379.c0ff1c74 a rigid world's checkpoint is 5x smaller and 5x faster than full-world bincode 1 + base64/JSON › #4379.c0ff1c74 a 200-box pile's checkpoint is at least 5x smaller and its roundtrip at least 5x faster than the merge base's, restoring the same state",
+      "note": "",
+      "reason": "retired by #4379: the owner amended its fourth criterion twice on 2026-12-08, from a 5x faster roundtrip to one at most 2x the merge base's, then to at least 3.5x smaller on a moving pile with a roundtrip at most 4x the merge base's, and tests/acceptance/4379-redraft-ac4/checkpoint.test.ts is its test; 5x and the faster codec are #5129. It still runs and reads as LISTED.",
+      "approval": "#4379, the owner's answers on the session's question cards on 2026-12-08 (\"Keep size, file speed (Recommended)\", then \"Amend to measured (Recommended)\")",
+      "redraft": "tests/acceptance/4379-redraft-ac4/checkpoint.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5129/checkpoint.test.ts › AC3 #5129 a restored world steps on as the straight run, bit for bit › AC3 #5129 a planted codec that drops the warm-start impulses (feature test-drops-warmstart-impulses) fails the same judge on the pile and the moving pile",
+      "note": "",
+      "reason": "retired by #5129's blind redraft: the first draft's pile stack(5, 8, 5) is built with sleep on and its bodies sleep by the checkpoint at step 120, so no contact is solved in the 120 steps after a restore and no codec, planted or not, can change them; the plant's moving-pile restore differs at the first step. tests/acceptance/5129-redraft-ac3/checkpoint.test.ts judges the plant on the same pile with every body awake and on the moving pile, and the change on both. It still runs and reads as LISTED.",
+      "approval": "none in words: proposed in PR for #5129 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/5129-redraft-ac3/checkpoint.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5129/checkpoint.test.ts › AC1 #5129 the 200-box pile stack(5, 8, 5) after 120 steps against #4379's merge base › AC1 #5129 on a reference Mac the pile's checkpoint + restore p50 is at most a fifth of the merge base's, and the same judge fails the merge base's own roundtrip",
+      "note": "",
+      "reason": "retired by #5129: the owner amended its first criterion's time clause on 2026-12-09 from a fifth of the merge base's roundtrip to at most 2x (a self-contained, bit-for-bit checkpoint of the pile measured 1.1x to 1.95x the base's), and tests/acceptance/5129-redraft-ac1/checkpoint.test.ts is its test. It still runs and reads as LISTED.",
+      "approval": "#5129, the owner's answer on the session's question card on 2026-12-09 (\"Amend to measured\"), recorded on the issue",
+      "redraft": "tests/acceptance/5129-redraft-ac1/checkpoint.test.ts"
+    },
+    {
       "id": "tests/acceptance/4075/tree.test.mjs › #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json whose commit holds the same bytes",
       "note": "",
       "reason": "retired by #4075's blind redraft: the first draft finds a merge-base media file's row by its file name, and the criterion asks for a row whose commit holds the same bytes; four docs/evidence/190 screenshots are listed under names without a studied product's name, which the public-text lane refuses, so their rows hold the same bytes under other names; tests/acceptance/4075-redraft-rows/tree.test.mjs is its test and passes on the work. It still runs and reads as LISTED.",
