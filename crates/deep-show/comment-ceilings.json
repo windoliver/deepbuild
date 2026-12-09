@@ -155,7 +155,7 @@
   "crates/deep-show/src/review.rs": 30,
   "crates/deep-show/src/ring.rs": 108,
   "crates/deep-show/src/runs.rs": 17,
-  "crates/deep-show/src/sandbox.rs": 118,
+  "crates/deep-show/src/sandbox.rs": 112,
   "crates/deep-show/src/sandbox/mesh.rs": 3,
   "crates/deep-show/src/sandbox/providers.rs": 46,
   "crates/deep-show/src/scene3d.rs": 78,
