@@ -192,4 +192,4 @@ function main(args) {
   process.exit(same ? 0 : 1);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main(process.argv.slice(2));
+if (import.meta.main) main(process.argv.slice(2));
