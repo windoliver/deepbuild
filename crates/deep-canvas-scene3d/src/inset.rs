@@ -261,29 +261,45 @@ fn named_frame(ctx: &Ctx, layers: &[Layer3], at: &str) -> Option<(Affine3, Optio
         return Some((orthonormal(&mul(&(ctx.world)(id), &local)), layer));
     }
     for (k, layer) in layers.iter().enumerate() {
-        for s in &layer.solids {
-            let Some(mesh) = s.mesh.as_ref().filter(|_| s.id == id) else {
-                continue;
-            };
-            let tris = mesh.parts.get(name)?;
-            let (mut c, mut n, mut area) = ([0.0; 3], [0.0; 3], 0.0);
-            for &t in tris {
-                let i = |k: usize| mesh.positions[mesh.indices[3 * t as usize + k] as usize];
-                let (a, b, d) = (i(0), i(1), i(2));
-                let w = cross(
-                    [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
-                    [d[0] - a[0], d[1] - a[1], d[2] - a[2]],
-                );
-                let wa = deep_canvas::ops::sqrt(dot(w, w)) / 2.0;
-                for r in 0..3 {
-                    c[r] += wa * (a[r] + b[r] + d[r]) / 3.0;
-                    n[r] += w[r];
+        for s in layer.solids.iter().filter(|s| s.id == id) {
+            let (centre, n) = match (&s.mesh, s.shape) {
+                (Some(mesh), _) => {
+                    let tris = mesh.parts.get(name)?;
+                    let (mut c, mut n, mut area) = ([0.0; 3], [0.0; 3], 0.0);
+                    for &t in tris {
+                        let i =
+                            |k: usize| mesh.positions[mesh.indices[3 * t as usize + k] as usize];
+                        let (a, b, d) = (i(0), i(1), i(2));
+                        let w = cross(
+                            [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+                            [d[0] - a[0], d[1] - a[1], d[2] - a[2]],
+                        );
+                        let wa = deep_canvas::ops::sqrt(dot(w, w)) / 2.0;
+                        for r in 0..3 {
+                            c[r] += wa * (a[r] + b[r] + d[r]) / 3.0;
+                            n[r] += w[r];
+                        }
+                        area += wa;
+                    }
+                    if area <= 0.0 {
+                        return None;
+                    }
+                    (c.map(|v| v / area), n)
                 }
-                area += wa;
-            }
-            if area <= 0.0 {
-                return None;
-            }
+                (None, Shape::Box) => {
+                    let n = match name {
+                        "top" => [0.0, 1.0, 0.0],
+                        "bottom" => [0.0, -1.0, 0.0],
+                        "front" => [0.0, 0.0, 1.0],
+                        "back" => [0.0, 0.0, -1.0],
+                        "right" => [1.0, 0.0, 0.0],
+                        "left" => [-1.0, 0.0, 0.0],
+                        _ => return None,
+                    };
+                    (n.map(|v| v * 0.5), n)
+                }
+                (None, _) => continue,
+            };
             let z = unit(n);
             // The item's x across the face, or its y on a face that looks along x.
             let across = if z[0].abs() > 0.99 {
@@ -296,7 +312,7 @@ fn named_frame(ctx: &Ctx, layers: &[Layer3], at: &str) -> Option<(Affine3, Optio
                 across[1] - dot(across, z) * z[1],
                 across[2] - dot(across, z) * z[2],
             ]);
-            let local = frame(c.map(|v| v / area), x, cross(z, x), z);
+            let local = frame(centre, x, cross(z, x), z);
             return Some((orthonormal(&mul(&s.model, &local)), Some(k)));
         }
     }

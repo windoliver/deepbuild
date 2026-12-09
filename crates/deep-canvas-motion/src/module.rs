@@ -573,6 +573,14 @@ fn clock(v: &mut View<'_>) -> Result<(), OpError> {
     v.write("motion.next", next)
 }
 
+fn shown_datum(program: &Program, boolean: bool, enumerated: bool, x: f64) -> Datum {
+    match (boolean, enumerated) {
+        (true, _) => Datum::Bool(x >= 0.5),
+        (_, true) => Datum::Text(program.label(x).to_string()),
+        _ => Datum::Num(x),
+    }
+}
+
 /// The item's own transform and fields at t, as the core's contributions.
 fn channels(v: &mut View<'_>) -> Result<(), OpError> {
     let mut t = v.t()?;
@@ -616,8 +624,15 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
             .channels
             .iter()
             .find(|c| c.target.owner == owner);
-        if let Some(x) = keyed.and_then(|c| program.channel_value(state, &c.id)) {
-            fields.push((vec!["params".into(), "data".into(), name], Datum::Num(x)));
+        if let Some(c) = keyed {
+            let x = program.channel_value(state, &c.id);
+            let shown = x.map(|x| {
+                use crate::doc::ValueType::{Bool, Enum};
+                shown_datum(&program, c.ty == Bool, c.ty == Enum, x)
+            });
+            if let Some(shown) = shown {
+                fields.push((vec!["params".into(), "data".into(), name], shown));
+            }
         }
     }
     // #504: a slot on a data value a driver or a stage writes, on a control's value or on an
@@ -640,9 +655,10 @@ fn channels(v: &mut View<'_>) -> Result<(), OpError> {
                     .iter()
                     .any(|(p, _)| p.last().map(String::as_str) == Some(name))
             }) {
+                let shown = shown_datum(&program, f.boolean, f.enumerated, state.slots[f.slot]);
                 fields.push((
                     vec!["params".into(), "data".into(), name.to_string()],
-                    Datum::Num(state.slots[f.slot]),
+                    shown,
                 ));
             }
         } else if let Some(id) = slot

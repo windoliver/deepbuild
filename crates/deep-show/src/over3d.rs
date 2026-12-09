@@ -10,6 +10,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use deep_canvas_marks::look::over_ground;
 use deep_canvas_scene3d::light::Texels;
 use deep_canvas_scene3d::scene::Scene;
 use serde_json::{json, Map, Value};
@@ -114,10 +115,10 @@ impl Hub<'_> {
                     }
                 }
                 let map = form.as_object().cloned().unwrap_or_default();
-                let drawn = self.renderer.prepare(
+                let drawn = self.renderer.prepare_typed(
                     &map,
                     0,
-                    &self.look.light,
+                    (&self.look.light, &self.look.light_type),
                     None,
                     &record,
                     &self.scenario.evidence,
@@ -265,11 +266,12 @@ impl Hub<'_> {
         let record = self.record();
         let named = self.look_of(doc);
         let look = named.as_ref().unwrap_or(&self.look);
+        let palette = over_ground(&look.light, &look.light_alpha);
         self.renderer
             .prepare(
                 flat.as_object().expect("a document is an object"),
                 t,
-                &look.light,
+                &palette,
                 look.status.as_ref(),
                 &record,
                 &self.scenario.evidence,
@@ -308,7 +310,7 @@ impl Hub<'_> {
             this.renderer.prepare(
                 map,
                 t,
-                &look.light,
+                &over_ground(&look.light, &look.light_alpha),
                 look.status.as_ref(),
                 &record,
                 &this.scenario.evidence,

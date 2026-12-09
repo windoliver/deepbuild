@@ -206,7 +206,10 @@ pollster = "0.4"
 deep-scene3d-render = { path = "../deep-scene3d-render" }
 deep-canvas-scene3d = { path = "../deep-canvas-scene3d" }
 deep-canvas-motion = { path = "../deep-canvas-motion" }
+deep-canvas-input = { path = "../deep-canvas-input" }
+deep-canvas-vector = { path = "../deep-canvas-vector" }
 deep-play = { path = "../deep-play", default-features = false, features = ["scene3d"] }
+deep-marks-raster = { path = "../deep-marks-raster" }
 wgpu-profiler = { version = "0.28", optional = true }
 
 [dev-dependencies]

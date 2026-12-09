@@ -100,7 +100,7 @@ fn a_panic_freezes_its_session_alone_until_a_new_revision() {
 #[test]
 fn a_change_falls_in_the_classes_of_the_fields_it_touches() {
     let item = json!({"id": "t", "kind": "text@1", "at": {"pos": [0, 0, 0]},
-        "params": {"text": "Hi", "box": {"w": 10}, "paint": {"fill": {"role": "ink"}}, "gap": 1}});
+        "params": {"text": "Hi", "style": "normal", "box": {"w": 10}, "paint": {"fill": {"role": "ink"}}, "gap": 1}});
     let with = |path: &str, value: Value| {
         let mut out = item.clone();
         *out.pointer_mut(path).expect("a field") = value;
@@ -109,6 +109,7 @@ fn a_change_falls_in_the_classes_of_the_fields_it_touches() {
     let cases = [
         (with("/at/pos/0", json!(5)), vec![Class::Transform]),
         (with("/params/text", json!("Bye")), vec![Class::Text]),
+        (with("/params/style", json!("italic")), vec![Class::Text]),
         (
             with("/params/paint/fill/role", json!("muted")),
             vec![Class::Shading],

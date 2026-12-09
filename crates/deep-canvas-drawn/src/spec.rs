@@ -768,7 +768,44 @@ pub fn fill(look: &Map<String, Value>, name: &str) -> Result<Option<Fill>, Refus
         return bad(path);
     };
     role(f, "role", &path)?;
-    let kind = match text(f, "kind", &path)? {
+    let kind = text(f, "kind", &path)?;
+    let own: Option<&[&str]> = match kind {
+        None | Some("flat") => Some(&[]),
+        Some("ink") => Some(&[
+            "coverage", "starve", "pinholes", "streaks", "spread", "edge",
+        ]),
+        Some("wash") => Some(&[
+            "pool",
+            "granulation",
+            "blooms",
+            "bleed",
+            "wet_in_wet",
+            "oversize",
+            "resist",
+        ]),
+        Some("spatter") => Some(&["dot", "density", "angle", "where"]),
+        Some("hatch") => Some(&[
+            "angle",
+            "gap",
+            "width",
+            "jitter",
+            "cross",
+            "follow",
+            "by_tone",
+            "stipple",
+            "min_width",
+        ]),
+        Some("gradient" | "paper" | "halftone") => None,
+        Some(_) => return bad(format!("{path}/kind")),
+    };
+    let shared = ["kind", "role", "offset", "pressure", "seed"];
+    if let Some(key) = own.and_then(|own| {
+        f.keys()
+            .find(|k| !shared.contains(&k.as_str()) && !own.contains(&k.as_str()))
+    }) {
+        return bad(format!("{path}/{key}"));
+    }
+    let kind = match kind {
         Some("ink") => Kind::Ink(Ink {
             coverage: unit(f, "coverage", 1.0, &path)?,
             starve: pair(f, "starve", "scale", "amount", (40.0, 0.0), &path)?,
@@ -815,13 +852,12 @@ pub fn fill(look: &Map<String, Value>, name: &str) -> Result<Option<Fill>, Refus
         }
         Some("hatch") => {
             let mut by_tone = Vec::new();
-            for (i, b) in f
-                .get("by_tone")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .enumerate()
-            {
+            let bands = match f.get("by_tone") {
+                None => &[][..],
+                Some(Value::Array(bands)) => bands.as_slice(),
+                Some(_) => return bad(format!("{path}/by_tone")),
+            };
+            for (i, b) in bands.iter().enumerate() {
                 let at = format!("{path}/by_tone/{i}");
                 let Value::Object(b) = b else { return bad(at) };
                 by_tone.push(Band {

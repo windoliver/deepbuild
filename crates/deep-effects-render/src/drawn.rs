@@ -842,10 +842,11 @@ pub struct Rim3 {
 pub struct Frame3 {
     pub page: Option<Page>,
 
-    pub mediums: Vec<(String, Medium)>,
+    pub mediums: Vec<(String, Medium, f64)>,
     pub rims: Vec<(String, Rim3)>,
 
     pub targets: Vec<Target3>,
+    pub exposure: f64,
 }
 
 #[derive(Clone, Debug)]
@@ -1073,16 +1074,17 @@ impl Drawn {
             });
         }
         let surface = page.sheet.as_ref().map_or([1.0; 3], |s| s.ground);
-        for (item, m) in &f3.mediums {
+        for (item, m, own) in &f3.mediums {
             let Some(id) = frame.picks.get(item) else {
                 continue;
             };
             let mut w = self.medium_words(page, m, flags);
+            w[11][1] = *own as f32;
             w[3] = [
                 deep_canvas::color::srgb_decode(surface[0]) as f32,
                 deep_canvas::color::srgb_decode(surface[1]) as f32,
                 deep_canvas::color::srgb_decode(surface[2]) as f32,
-                1.0,
+                f3.exposure as f32,
             ];
             passes.push(Recorded {
                 pipeline: medium3.clone(),
@@ -1098,6 +1100,7 @@ impl Drawn {
                 continue;
             };
             let mut w = ground.clone();
+            w[3][3] = f3.exposure as f32;
             w[12][0] = f32::from_bits(8);
             passes.push(Recorded {
                 pipeline: medium3.clone(),
@@ -1356,6 +1359,7 @@ pub fn frame3(
     };
     let mut frame = Frame3 {
         page: Some(page),
+        exposure: scene.exposure.unwrap_or(look3.exposure),
         ..Frame3::default()
     };
     let solids = scene.layers.iter().flat_map(|l| &l.solids);
@@ -1364,13 +1368,21 @@ pub fn frame3(
         let Some(Value::Object(paint)) = scene.painted.get(id) else {
             continue;
         };
-        let color = solid.color.map(|v| f64::from(v) / 255.0);
+        let inked = paint
+            .get("fill")
+            .and_then(|f| f.get("role"))
+            .and_then(Value::as_str)
+            .and_then(|r| roles.get(r).copied());
+        let own = solid.color.map(|v| f64::from(v) / 255.0);
+        let color = inked.unwrap_or(own);
+        let own = own.map(deep_canvas::color::srgb_decode);
+        let own = 0.2126 * own[0] + 0.7152 * own[1] + 0.0722 * own[2];
         let medium =
             deep_canvas_marks::drawn::surface_medium(&dress, id, paint, color).map_err(refuse)?;
-        frame.mediums.extend(medium.map(|m| (id.clone(), m)));
+        frame.mediums.extend(medium.map(|m| (id.clone(), m, own)));
         let strokes =
             deep_canvas_marks::drawn::strokes_medium(&dress, id, [0.0; 4]).map_err(refuse)?;
-        frame.mediums.extend(strokes.map(|m| (id.clone(), m)));
+        frame.mediums.extend(strokes.map(|m| (id.clone(), m, own)));
         for (k, rim) in look.light.iter().flat_map(|l| &l.rims).enumerate() {
             if dress.first_rim && k > 0 {
                 continue;

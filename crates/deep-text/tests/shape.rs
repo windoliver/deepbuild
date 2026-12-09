@@ -20,7 +20,8 @@ fn bundled_families_only() {
             "Noto Emoji",
             "Noto Sans Arabic",
             "Noto Sans SC",
-            "STIX Two Math"
+            "STIX Two Math",
+            "Source Serif 4"
         ]
     );
 }

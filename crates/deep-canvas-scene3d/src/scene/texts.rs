@@ -19,12 +19,6 @@ const SIZES: [(&str, f64); 5] = [
     ("readout", 13.0),
     ("hint", 11.0),
 ];
-const FONTS: [(&str, Role); 3] = [
-    ("body", Role::Body),
-    ("mono", Role::Mono),
-    ("math", Role::Math),
-];
-
 pub(super) struct Laid {
     pub readouts: Vec<Label>,
     pub overlays: Vec<Overlay>,
@@ -93,8 +87,7 @@ fn paragraphs(
     let font = match params.get("font") {
         None => Role::Body,
         Some(given) => (given.as_str())
-            .and_then(|name| FONTS.iter().find(|(known, _)| *known == name))
-            .map(|(_, font)| *font)
+            .and_then(Role::parse)
             .ok_or_else(|| outside("font"))?,
     };
     let sized = |role: Option<&Value>, field: &str| match role {

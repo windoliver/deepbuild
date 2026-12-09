@@ -68,6 +68,7 @@ pub struct Item {
 pub struct Presented {
     pub doc: String,
     pub rev: u64,
+    pub panel: Option<String>,
     pub rect: [f32; 4],
     pub layers: Vec<Layer>,
     /// The session that drew it, none when it's yours.
@@ -128,6 +129,7 @@ impl Presented {
         Some(Presented {
             doc: v["doc"].as_str()?.to_string(),
             rev: v["rev"].as_u64()?,
+            panel: v["panel"].as_str().map(str::to_string),
             rect: rect_of(&v["rect"])?,
             layers,
             session: v["session"].as_str().map(str::to_string),
@@ -307,9 +309,15 @@ impl CanvasPanel {
         let (Some(session), Some(area)) = (self.session.clone(), self.area.get()) else {
             return;
         };
-        let Some(rect) = self.page().map(|p| p.rect) else {
+        let Some((rect, on)) = self.page().map(|p| (p.rect, p.panel.clone())) else {
             return;
         };
+        #[cfg(target_os = "macos")]
+        let frame = (self.page().into_iter())
+            .flat_map(|p| p.layers.iter().filter_map(|l| self.view_of(p.rect, l)))
+            .find_map(|v| v.view.borrow().shown_t());
+        #[cfg(not(target_os = "macos"))]
+        let frame: Option<i64> = None;
         let panel = bounds(rect, area);
         if kind == "down" {
             if !panel.contains(&at) {
@@ -332,8 +340,11 @@ impl CanvasPanel {
             (mods.control, "ctrl"),
         ];
         let mods: Vec<&str> = held.iter().filter(|(on, _)| *on).map(|(_, k)| *k).collect();
-        let event = json!({"type": kind, "pos": [x, y], "mods": mods});
-        let Some(reply) = crate::select::input(&crate::select::Surface::Page(session), event)
+        let mut event = json!({"type": kind, "pos": [x, y], "mods": mods});
+        if let Some(t) = frame {
+            event["t"] = json!(t);
+        }
+        let Some(reply) = crate::select::input(&crate::select::Surface::Page(session, on), event)
         else {
             return;
         };
@@ -815,7 +826,12 @@ impl Render for CanvasPanel {
                                     }
                                 }
                                 #[cfg(target_os = "macos")]
-                                let whole = !matches!(&views[i], Some((_, Some(_))));
+                                let whole = match &views[i] {
+                                    Some((view, why)) => {
+                                        why.is_none() && !view.borrow().draws_items()
+                                    }
+                                    None => true,
+                                };
                                 #[cfg(not(target_os = "macos"))]
                                 let whole = {
                                     let _ = i;

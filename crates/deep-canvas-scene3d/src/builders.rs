@@ -406,6 +406,13 @@ fn slab_parts(m: &mut Mesh) {
         } else if n[1] < -0.9 * length(n) {
             "bottom"
         } else {
+            let facing = match (n[0].abs() > n[2].abs(), n[0] > 0.0, n[2] > 0.0) {
+                (true, true, _) => "right",
+                (true, false, _) => "left",
+                (false, _, true) => "front",
+                (false, _, false) => "back",
+            };
+            m.parts.entry(facing.into()).or_default().push(t as u32);
             "side"
         };
         m.parts.entry(name.into()).or_default().push(t as u32);

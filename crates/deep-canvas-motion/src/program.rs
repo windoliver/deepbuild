@@ -1741,6 +1741,14 @@ impl Program {
     }
 
     /// An enum field's label for the index a slot holds.
+    pub fn held(&self, field: &Field, x: f64) -> Value {
+        match (field.boolean, field.enumerated) {
+            (true, _) => Value::Bool(x >= 0.5),
+            (_, true) => Value::String(self.label(x).to_string()),
+            _ => serde_json::json!(x),
+        }
+    }
+
     pub fn label(&self, slot: f64) -> &str {
         self.motion
             .labels

@@ -16,7 +16,7 @@ pub enum Verb {
     Close,
 }
 
-/// Reads an SVG path string's M, L, H, V, Q, C and Z commands, absolute and relative.
+/// Reads an SVG path string's M, L, H, V, Q, C, A and Z commands, absolute and relative.
 pub fn parse(d: &str) -> Option<Vec<Verb>> {
     let mut tokens = Tokens {
         s: d.as_bytes(),
@@ -80,6 +80,14 @@ pub fn parse(d: &str) -> Option<Vec<Verb>> {
                 cur = start;
                 verbs.push(Verb::Close);
             }
+            b'A' => {
+                let r = [tokens.number()?, tokens.number()?];
+                let tilt = tokens.number()?;
+                let (large, sweep) = (tokens.flag()?, tokens.flag()?);
+                let to = point(&mut tokens)?;
+                verbs.extend(arc(cur, r, tilt, large, sweep, to));
+                cur = to;
+            }
             _ => return None,
         }
         command = Some(c);
@@ -95,6 +103,62 @@ pub fn parse(d: &str) -> Option<Vec<Verb>> {
         Verb::Close => true,
     });
     (all_finite && !verbs.is_empty()).then_some(verbs)
+}
+
+fn arc(
+    from: [f64; 2],
+    r: [f64; 2],
+    tilt: f64,
+    large: bool,
+    sweep: bool,
+    to: [f64; 2],
+) -> Vec<Verb> {
+    let (mut rx, mut ry) = (r[0].abs(), r[1].abs());
+    if rx == 0.0 || ry == 0.0 || from == to {
+        return vec![Verb::Line(to)];
+    }
+    let (s, c) = (ops::sin(ops::rad(tilt)), ops::cos(ops::rad(tilt)));
+    let (hx, hy) = ((from[0] - to[0]) / 2.0, (from[1] - to[1]) / 2.0);
+    let (x1, y1) = (c * hx + s * hy, -s * hx + c * hy);
+    let grow = (x1 * x1) / (rx * rx) + (y1 * y1) / (ry * ry);
+    if grow > 1.0 {
+        rx *= ops::sqrt(grow);
+        ry *= ops::sqrt(grow);
+    }
+    let num = rx * rx * ry * ry - rx * rx * y1 * y1 - ry * ry * x1 * x1;
+    let den = rx * rx * y1 * y1 + ry * ry * x1 * x1;
+    let k = ops::sqrt((num / den).max(0.0)) * if large == sweep { -1.0 } else { 1.0 };
+    let (cx1, cy1) = (k * rx * y1 / ry, -k * ry * x1 / rx);
+    let center = [
+        c * cx1 - s * cy1 + (from[0] + to[0]) / 2.0,
+        s * cx1 + c * cy1 + (from[1] + to[1]) / 2.0,
+    ];
+    let angle = |ux: f64, uy: f64| ops::atan2(uy, ux);
+    let start = angle((x1 - cx1) / rx, (y1 - cy1) / ry);
+    let mut span = angle((-x1 - cx1) / rx, (-y1 - cy1) / ry) - start;
+    if sweep && span < 0.0 {
+        span += 2.0 * ops::PI;
+    } else if !sweep && span > 0.0 {
+        span -= 2.0 * ops::PI;
+    }
+    let pieces = (span.abs() / (ops::PI / 2.0)).ceil().max(1.0) as u32;
+    let step = span / f64::from(pieces);
+    let t = 4.0 / 3.0 * ops::tan(step / 4.0);
+    let at = |a: f64, d: f64| -> [f64; 2] {
+        let (ex, ey) = (
+            rx * ops::cos(a) - d * rx * ops::sin(a),
+            ry * ops::sin(a) + d * ry * ops::cos(a),
+        );
+        [center[0] + c * ex - s * ey, center[1] + s * ex + c * ey]
+    };
+    (0..pieces)
+        .map(|i| {
+            let a0 = start + step * f64::from(i);
+            let a1 = a0 + step;
+            let end = if i + 1 == pieces { to } else { at(a1, 0.0) };
+            Verb::Cubic(at(a0, t), at(a1, -t), end)
+        })
+        .collect()
 }
 
 struct Tokens<'a> {
@@ -116,6 +180,17 @@ impl Tokens<'_> {
     fn peek(&mut self) -> Option<u8> {
         self.skip();
         self.s.get(self.at).copied()
+    }
+
+    fn flag(&mut self) -> Option<bool> {
+        self.skip();
+        let c = *self.s.get(self.at)?;
+        self.at += 1;
+        match c {
+            b'0' => Some(false),
+            b'1' => Some(true),
+            _ => None,
+        }
     }
 
     fn number(&mut self) -> Option<f64> {
@@ -455,5 +530,42 @@ mod tests {
             &mut mesh,
         );
         assert_eq!(mesh.indices.len(), 6);
+    }
+
+    #[test]
+    fn an_arc_command_draws_cubics_on_its_ellipse() {
+        let v = parse("M 10 50 A 40 20 0 1 0 90 50 a40,20 0 1,0 -80,0 Z").unwrap();
+        assert!(matches!(v.last(), Some(Verb::Close)));
+        let mut last = [10.0, 50.0];
+        let mut cubics = 0;
+        for verb in &v[1..v.len() - 1] {
+            let Verb::Cubic(a, b, end) = *verb else {
+                panic!("an arc gives cubics: {verb:?}");
+            };
+            cubics += 1;
+            for s in [0.25, 0.5, 0.75] {
+                let u = 1.0 - s;
+                let p = [0, 1].map(|k| {
+                    u * u * u * last[k]
+                        + 3.0 * u * u * s * a[k]
+                        + 3.0 * u * s * s * b[k]
+                        + s * s * s * end[k]
+                });
+                let on = ((p[0] - 50.0) / 40.0).powi(2) + ((p[1] - 50.0) / 20.0).powi(2);
+                assert!((on - 1.0).abs() < 0.01, "{p:?} lies on the ellipse: {on}");
+            }
+            last = end;
+        }
+        assert!(
+            cubics >= 4,
+            "two half ellipses, at least two cubics each: {cubics}"
+        );
+        assert!((last[0] - 10.0).abs() < 1e-9 && (last[1] - 50.0).abs() < 1e-9);
+        let flags = parse("M0 0A5 5 0 0110 0").unwrap();
+        assert!(
+            matches!(flags.last(), Some(Verb::Cubic(_, _, [x, y])) if (x - 10.0).abs() < 1e-9 && y.abs() < 1e-9)
+        );
+        let degenerate = parse("M 0 0 A 0 5 0 0 1 10 0").unwrap();
+        assert_eq!(degenerate[1], Verb::Line([10.0, 0.0]));
     }
 }

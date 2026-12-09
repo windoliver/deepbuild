@@ -1,13 +1,11 @@
 {
-  "counted": 34,
+  "counted": 36,
   "refused": {
     "feature_absent: overlay.frame@1": [
       "tests/acceptance/378/fixtures/anchored.json"
     ],
-    "module_missing: data": [
-      "tests/acceptance/1162/fixtures/piece.json"
-    ],
     "module_missing: physics": [
+      "packs/examples/lessons/energy-stores/piece.json",
       "tests/acceptance/3517/fixtures/needs-physics.json"
     ],
     "out_of_range: items/x1/params/outline": [

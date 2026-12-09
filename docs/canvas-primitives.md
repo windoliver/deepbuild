@@ -322,7 +322,7 @@ For the canvas, the core holds only this contract: document shapes, kinds with v
 - `transport: {frame_rate: rational = 60/1, start: flick = 0, span: flick = 0 (still), loop: none | wrap | ping_pong = none, reduced_motion: hold | slow = hold}`
 - `size: [f32, f32], u`; `safe: f32, u = 24` (figures, films, boards, sheets)
 - `aspect: letterbox | extend` (by default letterbox for films and 2D documents, extend for 3D scenes and figures)
-- `look: {asset: look@major, theme: auto | light | dark = auto}`
+- `look: {asset: look@major, theme: auto | light | dark = auto}` (no other field: a look's own fields, such as `edges` or `bloom`, are its look@1 asset's, and one written here is `unknown_field` at `look/<field>`; a look the asset names that can't be resolved is refused at `look/asset/<its path>`)
 - `camera: item ID` (what the document is viewed through when no shot is active); `locale: BCP 47 = en` (the copy table's default; a view setting can change it)
 - `light_policy: {soft, contact, shadowed, local_map, cache}` (Light policy: soft shadows, Light policy: local shadows; a document that names none keeps the sun's fixed filter and draws no local shadow map)
 - `budget: {class, frame_gpu_ms, frame_cpu_ms: ms, gpu_mb: MB, items, instances, vertices, insets, lights, puffs, voices: u32, effects_gpu_ms: ms, ambient_fps: Hz, build_ms, rebuild_ms: ms}` (caps that only tighten the class)
@@ -1895,8 +1895,8 @@ For: every change the panel makes: checked like an agent's, undone by writer, ne
 - `text: string` (NFC, ≤ 4,096 chars; display text, which a code item derives from its raw bytes, held to the code's own cap on those bytes instead of this one), or a bound value, or `counter {source, format, tabular: true}`
 - `copy: key` (into `data.copy[locale]`, for localized copy)
 - `text: {copy: <table>[<array path>], args: [path]}` (copy a logic array picks by key: Text `text@1`: keyed copy)
-- `font: role = body` (bundled)
-- `size: f32, u = 13`; `weight: u16 = 400`
+- `font: body | mono | math | serif | hand = body` (bundled), or a font the look names
+- `size: f32, u = 13`; `weight: u16 = 400`; `style: normal | italic = normal` (an italic is slanted where its face has no italic; a run's own `style` wins over it)
 - `line_height: f32 = 1.3 × size`, rounded to whole px
 - `box: {w, h}, u | auto`
 - `autosize: none | width | height = width`
@@ -1914,7 +1914,7 @@ For: every change the panel makes: checked like an agent's, undone by writer, ne
 - `widest: string | the bound value's range`
 - `paint`; `on_curve: path ID` (optional)
 - `runs: [{from, to: grapheme index, role, font: role, weight: u16, style: normal | italic, size: u, tracking: u, shift: sub | super | u, underline: bool, strike: bool}] ≤ 1,024 = []` (styled spans; what a run doesn't set stays the item's)
-- `template: string` (optional, in place of `text`: each `{path}` shows the evaluated value at that path, such as `{data/k}` or `{items/race#period/by}`, at its own precision)
+- `template: string` (optional, in place of `text`: each `{path}` shows the evaluated value at that path, such as `{data/k}` or `{items/race#period/by}`, at its own precision; an enum's value shows as its label)
 - `reveal: {mode: fade | write, order: reading | seeded, progress: channel 0..1, emits: bool = false}` (optional; with `emits`, each unit's reveal time compiles at check into the occurrence list `<item>.reveal`)
 - `reading: none | lens = none`; `lens: {zoom: f32 = 2, radius: px = 72, card_size: px = the look's minimum}` (on a text item in an inset on a part's face; its blocks are the lines of its source, each `<id>#line:n`)
 
@@ -5591,7 +5591,7 @@ For: a surface, a space curve or a vector field read in its own coordinates; a s
 
 **Fields**
 
-- `face: named part | anchor`
+- `face: named part | anchor` (`<item>#<part>`; a slab's `top`, `bottom`, `side` and its sides one by one, `front`, `back`, `right` and `left`; a box's six faces by the same names: `top` +y, `bottom` −y, `front` +z, `back` −z, `right` +x, `left` −x)
 - `size: [m, m]`
 - `px_per_unit: px per m | proxy: auto`
 - `recess: {depth: m, bezel: m}`
@@ -5730,8 +5730,8 @@ For: the house, figures, a part from a CAD case
 
 - `planes: [{normal: vec3, offset: f32, m}] ≤ 4`
 - `mode: union | intersect = union`
-- `applies_to: collection | all = all`
-- `cap: none | role = none` (fills the cut face)
+- `applies_to: collection | all = all` (a collection's members and the items parented under them, or an item by its ID and its children; a name that is neither is `ref_unresolved`)
+- `cap: none | role = none` (fills the cut face of an opaque or masked part; a see-through part has no inside, so its back faces shade as its own)
 - `class: view | document = view` (document when a film animates it)
 - `offset` may be a channel
 - `shadows: cut | whole = cut` (whether removed geometry still casts)

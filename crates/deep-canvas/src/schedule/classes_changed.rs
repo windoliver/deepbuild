@@ -1,11 +1,12 @@
 use super::*;
 
 /// The text kind's params the shaper reads: a change to one is a change of text.
-const TEXT_PARAMS: [&str; 8] = [
+const TEXT_PARAMS: [&str; 9] = [
     "text",
     "font",
     "size",
     "weight",
+    "style",
     "box",
     "numerals",
     "align",

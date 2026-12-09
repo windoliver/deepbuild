@@ -3121,7 +3121,12 @@ impl Renderer {
         for slot in self.locals.stale.clone() {
             let (first, faces, far, pos) = {
                 let m = &self.locals.list[slot];
-                (m.frame, m.map.faces.clone(), m.map.far, scene.lights[m.light].pos)
+                (
+                    m.frame,
+                    m.map.faces.clone(),
+                    m.map.far,
+                    scene.lights[m.light].pos,
+                )
             };
             for (offset, clip) in faces {
                 let mut f = *frame;
@@ -3130,7 +3135,12 @@ impl Renderer {
                         f.clip[col][r] = clip[col * 4 + r] as f32;
                     }
                 }
-                f.light = [pos[0] as f32, pos[1] as f32, pos[2] as f32, self.shadow_mark];
+                f.light = [
+                    pos[0] as f32,
+                    pos[1] as f32,
+                    pos[2] as f32,
+                    self.shadow_mark,
+                ];
                 f.cut_info[3] = (far as f32).to_bits();
                 Self::cut_casts(&self.planted, scene, &mut f);
                 let buffer = &self.locals.frames[(first + offset) as usize].0;
@@ -3302,7 +3312,11 @@ impl Renderer {
             } else {
                 0
             }
-            | if self.planted.local.sun_acne { SUN_ACNE } else { 0 }
+            | if self.planted.local.sun_acne {
+                SUN_ACNE
+            } else {
+                0
+            }
             | self.planted.lobes;
         let mut u = LightsUniform {
             view: view.map(|v| v as f32),
@@ -3337,7 +3351,16 @@ impl Renderer {
                 }
                 _ => [self.locals.size as f32; 4],
             },
-            grid: [0.0, 0.0, 0.0, if self.planted.local.sun_dropped_grazing { 1.0 } else { 0.0 }],
+            grid: [
+                0.0,
+                0.0,
+                0.0,
+                if self.planted.local.sun_dropped_grazing {
+                    1.0
+                } else {
+                    0.0
+                },
+            ],
             locals: [LocalUniform::zeroed(); local::MAPS],
             items: [[[0.0; 4]; 6]; SHADED],
             answers: [[0.0; 4]; SHADED],
@@ -4090,9 +4113,15 @@ impl Renderer {
         let sun_maps = scene.sun.as_ref().is_some_and(|s| s.shadow)
             && (!self.cascaded.list.is_empty() || self.shadow.clip.is_some());
         let wanted = [sun_maps, !self.locals.list.is_empty()];
-        let has = |p: &[Option<wgpu::RenderPipeline>; 2]| (0..2).all(|k| !wanted[k] || p[k].is_some());
+        let has =
+            |p: &[Option<wgpu::RenderPipeline>; 2]| (0..2).all(|k| !wanted[k] || p[k].is_some());
         let made = (has(&self.shadow.pipeline), has(&self.shadow.mask));
-        let any = self.shadow.pipeline.iter().chain(&self.shadow.mask).any(Option::is_some);
+        let any = self
+            .shadow
+            .pipeline
+            .iter()
+            .chain(&self.shadow.mask)
+            .any(Option::is_some);
         if self.planted.casters_once_any && any {
             return;
         }
@@ -4128,7 +4157,10 @@ impl Renderer {
                 continue;
             }
             let (name, fs) = if kind_mask {
-                ("scene3d.shadow_mask", ["shadow_mask_fs", "local_shadow_mask_fs"])
+                (
+                    "scene3d.shadow_mask",
+                    ["shadow_mask_fs", "local_shadow_mask_fs"],
+                )
             } else {
                 (SHADOW_PASS, ["shadow_fs", "local_shadow_fs"])
             };
@@ -5176,10 +5208,11 @@ impl Renderer {
         let below = internal != scene.size || self.history;
         let forward = if self.planted.forward_z { 1.0 } else { 0.0 };
         let perspective = if cam.perspective { 1.0 } else { 0.0 };
+        let drawing_keys_materials = if look.drawn.is_some() { 1.0 } else { 0.0 };
         let frame = FrameUniform {
             clip,
             right: v4(cam.right, 0.0),
-            up: v4(cam.up, 0.0),
+            up: v4(cam.up, drawing_keys_materials),
             viewport: [
                 internal[0] as f32,
                 internal[1] as f32,

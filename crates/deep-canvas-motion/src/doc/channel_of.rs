@@ -327,7 +327,19 @@ pub(crate) fn channel_of(
     let glides = !in_clip && ty == ValueType::Enum && target.field == ["params", "layout"];
     let mut glide: Vec<Key> = Vec::new();
     let Some(Value::Object(map)) = c.get("keys") else {
-        return refuse("bad_doc", format!("{path}/keys"));
+        let given = match c.get("keys") {
+            None => "nothing",
+            Some(Value::Array(_)) => "array",
+            Some(_) => "not an object",
+        };
+        return Err(Refused {
+            code: "bad_doc",
+            path: format!("{path}/keys"),
+            detail: Some(Box::new(serde_json::json!({
+                "expected": {"<key id>": {"t": "<time>", "value": "<value>"}},
+                "given": given,
+            }))),
+        });
     };
     for (kid, key) in map {
         let kpath = format!("{path}/keys/{kid}");

@@ -305,4 +305,37 @@ mod tests {
             "the page took new ink at the generation the GPU already holds"
         );
     }
+
+    #[test]
+    fn a_mark_text_and_an_overlay_text_in_the_serif_or_hand_role_draw_from_its_face() {
+        let look = crate::look::Look3::read(&serde_json::json!({"roles": {"ink": "#000000"}}))
+            .expect("the look reads");
+        for (font, file) in [
+            ("serif", "SourceSerif4-Regular.ttf"),
+            ("hand", "Caveat-Regular.ttf"),
+        ] {
+            let doc = serde_json::json!({
+                "format": 1, "profile": "scene", "title": "T", "description": "D", "size": [64, 64],
+                "camera": "cam", "layers": {"main": {"writer": "agent-a", "title": "Main", "order": "a0"}},
+                "items": {
+                    "cam": {"id": "cam", "kind": "camera@1", "layer": "main", "name": "C", "order": "a0",
+                        "params": {"projection": "perspective", "target": [0, 0, 0], "position": [0, 0, 20], "fov": 40}},
+                    "tag": {"id": "tag", "kind": "mark.text@1", "layer": "main", "name": "T", "order": "a1",
+                        "params": {"text": "Ink", "font": font, "size": 13, "paint": {"fill": {"role": "ink"}}}},
+                    "note": {"id": "note", "kind": "overlay.text@1", "layer": "main", "name": "N", "order": "a2",
+                        "params": {"template": "Ink", "font": font, "size": 13}},
+                }
+            });
+            let scene = crate::scene::evaluate(&doc, 0, &look, &mut Labels::new())
+                .unwrap_or_else(|r| panic!("{font}: {r:?}"));
+            let files: Vec<&str> = scene
+                .layers
+                .iter()
+                .flat_map(|l| &l.labels)
+                .chain(&scene.readouts)
+                .flat_map(|l| l.glyphs.iter().map(|g| g.file))
+                .collect();
+            assert_eq!(files, [file; 6], "{font}");
+        }
+    }
 }

@@ -22,9 +22,9 @@ pub fn png(rgba: Vec<u8>, size: [u16; 2]) -> Vec<u8> {
 pub fn issue(u: &Unfit) -> Value {
     let item = u.path.strip_prefix("items/");
     let item = item.and_then(|p| p.split('/').next());
-    let what = match u.path.as_str() {
-        "look/asset" => "the look the document names can't be resolved, and no other is drawn",
-        _ => "the 3D frame can't be drawn",
+    let what = match u.path.starts_with("look/asset") {
+        true => "the look the document names can't be resolved, and no other is drawn",
+        false => "the 3D frame can't be drawn",
     };
     json!({"code": u.code, "severity": "error", "ids": item.into_iter().collect::<Vec<_>>(),
            "path": u.path, "what": what})

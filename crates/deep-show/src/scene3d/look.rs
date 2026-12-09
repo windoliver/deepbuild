@@ -6,6 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use deep_canvas::document::Issue;
 use deep_canvas_effects::interp::Image;
 use deep_canvas_marks::look::{self, Look, Refusal};
 use deep_canvas_scene3d::look::Look3;
@@ -31,9 +32,16 @@ pub struct Dressed {
 }
 
 fn unfit(code: &'static str) -> Unfit {
+    within(code, "")
+}
+
+fn within(code: &'static str, path: &str) -> Unfit {
     Unfit {
         code,
-        path: "look/asset".into(),
+        path: match path {
+            "" => "look/asset".into(),
+            _ => format!("look/asset/{path}"),
+        },
     }
 }
 
@@ -49,6 +57,19 @@ impl Hub<'_> {
             self.look = look;
             self.look_def = self.look_def_of(doc);
         }
+    }
+
+    pub(crate) fn look_refused(&self, doc: &Value) -> Option<Issue> {
+        let (_, bytes) = self.look_file(doc)?;
+        let Ok(def) = serde_json::from_slice::<Value>(&bytes) else {
+            let u = unfit("bad_look");
+            return Some(Issue::envelope(u.code, u.path, Value::Null, REFUSED));
+        };
+        let r = roles_of(doc, &def).err();
+        let r = r.or_else(|| draws_2d(doc).then(|| resolved(doc, &def).err()).flatten());
+        let r = r.or_else(|| drawn_refused(&def))?;
+        let u = refused(r.clone());
+        Some(Issue::envelope(u.code, u.path, r.to_json(), REFUSED))
     }
 
     /// The look@1 a document names by asset, as the evidence store holds it.
@@ -91,15 +112,7 @@ impl Hub<'_> {
         let mut json: Value = serde_json::from_slice(bytes).map_err(|_| unfit("bad_look"))?;
         // Where status can show, its guard holds as the 2D path holds it; a frame that shows none
         // draws in any palette, as `deep-gpu`'s view draws it.
-        let roles = if binds_status(doc) {
-            resolved(doc, &json).map(|l| l.light)
-        } else {
-            look::light_roles(&json, &bundled())
-        };
-        let roles = roles.map_err(|r| match r {
-            Refusal::Font(_) => unfit("font_unshippable"),
-            _ => unfit("bad_look"),
-        })?;
+        let roles = roles_of(doc, &json).map_err(refused)?;
         // Its roles resolved, its theme's and its derived ones among them.
         for (role, [r, g, b]) in &roles {
             json["roles"][role] = json!(format!("#{r:02x}{g:02x}{b:02x}"));
@@ -112,7 +125,8 @@ impl Hub<'_> {
         let packs: Vec<Value> = packs
             .filter_map(|p| crate::packs::manifest_of(p.as_str()?))
             .collect();
-        let finish = look_ops::of(&json, &packs, &colors).map_err(|_| unfit("bad_look"))?;
+        let finish = look_ops::of(&json, &packs, &colors)
+            .map_err(|r| within("bad_look", r["path"].as_str().unwrap_or_default()))?;
         let dirt = match json["bloom"]["dirt"]["texture"].as_str() {
             Some("seeded") | None => None,
             Some(sha) => Some(Arc::new(self.dirt(sha)?)),
@@ -137,6 +151,42 @@ impl Hub<'_> {
             *p = [d, d, d, 1.0];
         }
         Ok(out)
+    }
+}
+
+fn roles_of(doc: &Value, def: &Value) -> Result<deep_canvas_marks::scene::Palette, Refusal> {
+    match binds_status(doc) {
+        true => resolved(doc, def).map(|l| l.light),
+        false => look::light_roles(def, &bundled()),
+    }
+}
+
+const REFUSED: &str = "the look the document names can't be resolved, and no other is drawn";
+
+fn draws_2d(doc: &Value) -> bool {
+    let modules = doc.pointer("/requires/modules").and_then(Value::as_object);
+    modules.is_some_and(|m| m.contains_key("marks2d") || m.contains_key("text"))
+}
+
+fn drawn_refused(def: &Value) -> Option<Refusal> {
+    let read = Look3::read(def).err()?;
+    match read.split_once(": ")? {
+        ("bad_look", path) => Some(Refusal::Bad(path.to_string())),
+        ("out_of_range", path) => Some(Refusal::Range(path.to_string())),
+        _ => None,
+    }
+}
+
+fn refused(r: Refusal) -> Unfit {
+    match r {
+        Refusal::Font(font) => within("font_unshippable", &format!("fonts/{font}")),
+        Refusal::Bad(path) => within("bad_look", &path),
+        Refusal::Range(path) => within("out_of_range", &path),
+        Refusal::Contrast { state, .. } => within("status_contrast", &format!("status/{state}")),
+        Refusal::Distance { role, .. } => within("status_distance", &format!("roles/{role}")),
+        Refusal::NotInk { role, .. } => within("chrome_not_ink", &format!("roles/{role}")),
+        Refusal::InkContrast { role, .. } => within("ink_contrast", &format!("roles/{role}")),
+        _ => unfit("bad_look"),
     }
 }
 

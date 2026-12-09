@@ -1756,6 +1756,7 @@ impl<'a> Hub<'a> {
         // evidence store by its asset's hash; one the store doesn't hold leaves the shipped look.
         if let Ok(doc) = &stamped {
             self.take_look(doc);
+            probe_issues.extend(self.look_refused(doc));
         }
         let mut notices = Vec::new();
         // #403: in a claim that names the document, an item of a kind this build doesn't know

@@ -226,6 +226,11 @@ pub const ITEM_OPTIONAL_FIELDS: &[&str] = &[
     "at",
     "adjust",
     "broken_out",
+    "material",
+    "cast_shadow",
+    "receive_shadow",
+    "tone",
+    "halo",
 ];
 
 /// An item's color adjustments (Item and kind: adjust), each a channel; `invert` a bool one.

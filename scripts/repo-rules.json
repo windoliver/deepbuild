@@ -399,6 +399,18 @@
           "spec": "* path=../deep-play",
           "why": "Issue #2494: the canvas panel's GPU-layer view evaluates a 3D document through its `scene`, as render-back does."
         },
+        "deep-canvas-input": {
+          "spec": "* path=../deep-canvas-input",
+          "why": "Issue #687: the input module the 3D view seals, so a lesson's press controls load."
+        },
+        "deep-canvas-vector": {
+          "spec": "* path=../deep-canvas-vector",
+          "why": "Issue #687: the vector module the 3D view seals, so a document whose 2D items hold vector@1 loads."
+        },
+        "deep-marks-raster": {
+          "spec": "* path=../deep-marks-raster",
+          "why": "Issue #687: rasters a 3D document's 2D items, its cards and control bar, over the GPU-layer view."
+        },
         "wgpu-profiler": {
           "spec": "^0.28",
           "why": "Issue #177: the hdr-fixture build times each frame's passes, the HDR pass among them, for the budgets' added GPU per frame."

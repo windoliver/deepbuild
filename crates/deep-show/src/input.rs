@@ -424,6 +424,33 @@ impl Hub<'_> {
         (serial, reached)
     }
 
+    fn pressed_value(&self, id: &str, c: &str, spec: &Value) -> Value {
+        if spec.get("kind").and_then(Value::as_str) != Some("toggle") {
+            return json!(1);
+        }
+        // The value it holds: a view-class one in the session's view state, a document-class one
+        // as its input track's latest entry left it.
+        let tracked = self.tracks.get(id).and_then(|t| {
+            t.entries()
+                .iter()
+                .rev()
+                .find(|e| e.control == c)
+                .map(|e| e.value.clone())
+        });
+        let held = match crate::played::class_of(spec) {
+            "view" => self
+                .session_state
+                .get(id)
+                .and_then(|s| s["view"].get(c))
+                .cloned(),
+            _ => tracked,
+        }
+        .or_else(|| spec.get("default").cloned())
+        .and_then(|v| v.as_bool())
+        .unwrap_or(false);
+        json!(!held)
+    }
+
     /// `input`: one hardware input to a panel's canvas.
     fn input_taken(&mut self, panel: &str, event: &Event, g: &crate::points::Gesture) -> Value {
         // #498: a panel that shows no canvas document still takes your input, so a press there
@@ -539,35 +566,10 @@ impl Hub<'_> {
             let kind = control
                 .and_then(|(_, c)| c.get("kind"))
                 .and_then(Value::as_str);
-            if let (true, Some((c, spec)), Some(kind @ ("toggle" | "press"))) =
+            if let (true, Some((c, spec)), Some("toggle" | "press")) =
                 (matches!(key.as_str(), "Enter" | "Return"), control, kind)
             {
-                let value = match kind {
-                    "toggle" => {
-                        // The value it holds: a view-class one in the session's view state, a
-                        // document-class one as its input track's latest entry left it.
-                        let tracked = self.tracks.get(id).and_then(|t| {
-                            t.entries()
-                                .iter()
-                                .rev()
-                                .find(|e| e.control == c)
-                                .map(|e| e.value.clone())
-                        });
-                        let held = match crate::played::class_of(spec) {
-                            "view" => self
-                                .session_state
-                                .get(id)
-                                .and_then(|s| s["view"].get(c))
-                                .cloned(),
-                            _ => tracked,
-                        }
-                        .or_else(|| spec.get("default").cloned())
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false);
-                        json!(!held)
-                    }
-                    _ => json!(1),
-                };
+                let value = self.pressed_value(id, c, spec);
                 return match self.enter(id, c, value, now, serial) {
                     Ok(entry) => json!({"serial": serial, "state": self.state(panel), "picks": 0,
                         "commits": [{"gesture": serial}], "appended": entry.into_iter().collect::<Vec<_>>()}),
@@ -652,7 +654,13 @@ impl Hub<'_> {
                 .scopes
                 .get(panel)
                 .and_then(|s| s.scope.time())
+                .or(g.frame)
                 .unwrap_or(self.now);
+            if let Some(id) = doc_id.as_deref().filter(|_| g.frame.is_some()) {
+                if let Err(e) = self.shot_camera(panel, id, t) {
+                    return e;
+                }
+            }
             let quads =
                 self.scenario.module_planted.as_deref() == Some(crate::spatial::HIT_READS_QUADS);
             if let Some(id) = doc_id.as_deref() {
@@ -722,7 +730,12 @@ impl Hub<'_> {
             } else {
                 now
             };
-            match self.enter(id, &pick.control, json!(pick.option), at, serial) {
+            let spec = doc.get("controls").and_then(|c| c.get(&pick.control));
+            let value = match spec.and_then(|c| c.get("kind")).and_then(Value::as_str) {
+                Some("toggle" | "press") => self.pressed_value(id, &pick.control, spec.unwrap()),
+                _ => json!(pick.option),
+            };
+            match self.enter(id, &pick.control, value, at, serial) {
                 Ok(entry) => appended.extend(entry),
                 Err(e) => return e,
             }
@@ -882,12 +895,14 @@ impl Hub<'_> {
         t: i64,
         size: Option<[u16; 2]>,
     ) -> Result<Value, Value> {
+        let palette =
+            deep_canvas_marks::look::over_ground(&self.look.light, &self.look.light_alpha);
         let drawn = self
             .renderer
             .prepare(
                 doc.as_object().expect("a document is an object"),
                 t,
-                &self.look.light,
+                &palette,
                 self.look.status.as_ref(),
                 &self.record(),
                 &self.scenario.evidence,

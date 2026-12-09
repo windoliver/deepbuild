@@ -36,7 +36,9 @@ impl Class {
 }
 
 /// The text kind's params the shaper reads.
-const TEXT_PARAMS: [&str; 7] = ["text", "font", "size", "weight", "box", "numerals", "align"];
+const TEXT_PARAMS: [&str; 8] = [
+    "text", "font", "size", "weight", "style", "box", "numerals", "align",
+];
 
 /// The class a changed field of an item of `kind` falls in (each kind's `dirty: {path → class}`).
 pub fn class_of(kind: &str, field: &[&str]) -> Class {
@@ -212,6 +214,11 @@ mod tests {
         );
         // A child's text change marks its parent too.
         next["title"]["params"]["text"] = json!("Blocked");
+        assert_eq!(
+            dirty.advance(&items(next.clone()), &BTreeMap::new(), false),
+            vec![("card".into(), Class::Text), ("title".into(), Class::Text)]
+        );
+        next["title"]["params"]["style"] = json!("italic");
         assert_eq!(
             dirty.advance(&items(next.clone()), &BTreeMap::new(), false),
             vec![("card".into(), Class::Text), ("title".into(), Class::Text)]

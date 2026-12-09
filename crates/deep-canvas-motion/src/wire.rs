@@ -237,18 +237,38 @@ fn evaluated_noting(
     }
     let data = || {
         let held = program.fields.iter();
-        held.filter_map(|f| Some((f.data.as_ref()?, state.slots[f.slot])))
+        held.filter_map(|f| Some((f.data.as_ref()?, f)))
     };
-    for item in items.values_mut().filter(|i| reads_data(i)) {
-        for (name, value) in data() {
-            let _ = write(
-                item,
-                &["params".into(), "data".into(), name.clone()],
-                json!(value),
-            );
+    for item in items.values_mut() {
+        let counter = reads_data(item);
+        let slots = template_data(item);
+        if !counter && slots.is_empty() {
+            continue;
+        }
+        for (name, f) in data() {
+            let x = state.slots[f.slot];
+            let value = match counter {
+                true => json!(x),
+                false if f.written && slots.contains(name) => program.held(f, x),
+                false => continue,
+            };
+            let _ = write(item, &["params".into(), "data".into(), name.clone()], value);
         }
     }
     items
+}
+
+fn template_data(item: &Value) -> Vec<String> {
+    let template = item.pointer("/params/template").and_then(Value::as_str);
+    let parts = template.and_then(|t| deep_canvas::template::parts(t).ok());
+    parts
+        .into_iter()
+        .flatten()
+        .filter_map(|p| match p {
+            deep_canvas::template::Part::Slot(s) => s.strip_prefix("data/").map(str::to_string),
+            deep_canvas::template::Part::Words(_) => None,
+        })
+        .collect()
 }
 
 pub fn shown_values(doc: &Map<String, Value>, program: &Program, state: &State) -> Value {
@@ -256,7 +276,7 @@ pub fn shown_values(doc: &Map<String, Value>, program: &Program, state: &State) 
         .fields
         .iter()
         .filter(|f| f.written)
-        .filter_map(|f| Some((f.data.clone()?, json!(state.slots[f.slot]))))
+        .filter_map(|f| Some((f.data.clone()?, program.held(f, state.slots[f.slot]))))
         .collect();
     let assemblies: Map<String, Value> = program
         .assemblies

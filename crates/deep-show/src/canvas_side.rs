@@ -319,6 +319,10 @@ impl CanvasSide {
         self.played += 1;
         let at = self.played * CANVAS_SPACING;
         let doc = call.get("doc").and_then(Value::as_str).map(str::to_string);
+        let session = call
+            .get("session")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let read = READS.contains(&call.get("call").and_then(Value::as_str).unwrap_or_default());
         let out = (out.as_ref().and_then(Value::as_str)).filter(|_| hub.scenario.window.is_some());
         if !read || out.is_some() {
@@ -351,6 +355,10 @@ impl CanvasSide {
             }
             call => hub.call(call),
         };
+        let mut reply = reply;
+        if let Call::Input { panel, .. } = &parsed {
+            hub.present_entries(panel, &mut reply, session.as_deref());
+        }
         query::set_room(None);
         let Some(mut drawn) = drawn else {
             return self.answer(hub, reply, doc.as_deref());
