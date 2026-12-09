@@ -370,6 +370,8 @@ pub type Run = fn(&mut crate::schedule::View<'_>) -> Result<(), crate::schedule:
 /// Which items an operator per item has a node on: `(document, item ID, item)`; per document,
 /// whether the document has its node (`(document, "", null)`).
 pub type Applies = fn(&Value, &str, &Value) -> bool;
+pub type AppliesIds = fn(&Value) -> std::collections::HashSet<String>;
+pub type AppliesIn<'a> = Box<dyn Fn(&str, &Value) -> bool + Send + Sync + 'a>;
 /// A stepping operator's step length in flicks as the document sets it, or `None` (#497).
 pub type StepRate = fn(&Value) -> Option<i64>;
 
@@ -489,6 +491,7 @@ pub struct Operator {
     pub per: Per,
     /// The items (or the document) it has a node on; `None` is every item, or the document.
     pub applies: Option<Applies>,
+    pub applies_ids: Option<AppliesIds>,
     /// Its body; an operator without one is a shape only and has no node.
     pub run: Option<Run>,
     /// A stepping operator's step length in flicks: it steps in simulate at every multiple of it.
@@ -521,6 +524,22 @@ impl Operator {
     pub fn applies(&mut self, applies: Applies) -> &mut Self {
         self.applies = Some(applies);
         self
+    }
+
+    pub fn applies_ids(&mut self, ids: AppliesIds) -> &mut Self {
+        self.applies_ids = Some(ids);
+        self
+    }
+
+    pub fn applies_in<'a>(&self, doc: &'a Value) -> AppliesIn<'a> {
+        match (self.applies_ids, self.applies) {
+            (Some(ids), _) => {
+                let ids = ids(doc);
+                Box::new(move |id, _| ids.contains(id))
+            }
+            (None, Some(applies)) => Box::new(move |id, item| applies(doc, id, item)),
+            (None, None) => Box::new(|_, _| true),
+        }
     }
 
     /// Its body.

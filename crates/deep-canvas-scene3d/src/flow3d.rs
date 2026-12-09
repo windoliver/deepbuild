@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use deep_canvas::camera::FLICKS_PER_SECOND;
@@ -271,10 +272,26 @@ fn hangs_a_ribbon(doc: &Value, id: &str, _: &Value) -> bool {
 }
 
 fn ribbon_of<'a>(doc: &'a Value, id: &str) -> Option<(&'a String, &'a Value)> {
-    doc.get("items")?.as_object()?.iter().find(|(_, i)| {
-        i.get("kind").and_then(Value::as_str) == Some(KIND)
-            && i.get("parent").and_then(Value::as_str) == Some(id)
-    })
+    doc.get("items")?
+        .as_object()?
+        .iter()
+        .find(|(_, i)| parent_of_ribbon(i) == Some(id))
+}
+
+fn ribbon_parents(doc: &Value) -> HashSet<String> {
+    let items = doc.get("items").and_then(Value::as_object);
+    items
+        .into_iter()
+        .flat_map(|items| items.values())
+        .filter_map(parent_of_ribbon)
+        .map(str::to_string)
+        .collect()
+}
+
+fn parent_of_ribbon(item: &Value) -> Option<&str> {
+    (item.get("kind").and_then(Value::as_str) == Some(KIND))
+        .then(|| item.get("parent").and_then(Value::as_str))
+        .flatten()
 }
 
 fn point(map: &Map<String, Value>, program: &Program, handle: &str, t: i64) -> Option<V3> {
@@ -359,5 +376,6 @@ pub fn register(r: &mut Registrar) {
         &["scene3d.ribbon"],
     )
     .applies(hangs_a_ribbon)
+    .applies_ids(ribbon_parents)
     .run(ribbon);
 }

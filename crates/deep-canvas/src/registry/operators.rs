@@ -15,6 +15,7 @@ impl Registrar {
             writes: writes.iter().map(|s| s.to_string()).collect(),
             per: Per::Item,
             applies: None,
+            applies_ids: None,
             run: None,
             step: None,
             rate: None,

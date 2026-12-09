@@ -407,3 +407,76 @@ fn reached_as_whole(pooled: bool) {
         assert_eq!(seen(&whole, &s), seen(&items, &s2), "revision {k}");
     }
 }
+
+static PARENTS_FOUND: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+fn is_a_parent(doc: &Value, id: &str, _: &Value) -> bool {
+    parents(doc).contains(id)
+}
+
+fn parents(doc: &Value) -> std::collections::HashSet<String> {
+    PARENTS_FOUND.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    doc["items"]
+        .as_object()
+        .into_iter()
+        .flat_map(|items| items.values())
+        .filter_map(|item| item.get("parent").and_then(Value::as_str))
+        .map(str::to_string)
+        .collect()
+}
+
+fn register_parents(r: &mut Registrar) {
+    r.array("parents.mark", "f64", "item", "geometry", "items");
+    r.operator("mark", "items", &["self"], &["parents.mark"])
+        .applies(is_a_parent)
+        .applies_ids(parents)
+        .run(|v| v.write("parents.mark", Val::typed(1.0f64)));
+}
+
+fn parents_module() -> Module {
+    let mut module = boom();
+    module.manifest.name = "parents".into();
+    module.manifest.feature = "parents".into();
+    module.manifest.implements = "parents@1".into();
+    module.manifest.implementation = crate::registry::Implementation::reference(
+        "parents",
+        crate::registry::Semver::parse("1.0.0").expect("a version"),
+    );
+    module.register = register_parents;
+    module
+}
+
+#[test]
+fn a_compile_finds_the_items_an_operator_applies_to_in_one_pass_not_one_per_item() {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(parents_module())
+        .seal()
+        .expect("seals");
+    let doc = family(300);
+    for pool in [false, true] {
+        let options = Options {
+            pool: pool.then(|| std::sync::Arc::new(Threads) as std::sync::Arc<dyn Pool>),
+            threads: pool.then_some(4),
+            ..Options::default()
+        };
+        let mut s = Scheduler::new(&sealed, options);
+        let mut session = Session::new(0, BTreeMap::new());
+        PARENTS_FOUND.store(0, std::sync::atomic::Ordering::SeqCst);
+        session.load(&mut s, &doc);
+        session.frame(&mut s, 0, &default_view(&doc));
+        let passes = PARENTS_FOUND.load(std::sync::atomic::Ordering::SeqCst);
+        assert!(passes <= 4, "{passes} passes over 300 items");
+        let mut marked: Vec<String> = session
+            .nodes(&s)
+            .into_iter()
+            .filter(|n| n.operator == "parents.mark")
+            .filter_map(|n| n.item)
+            .collect();
+        marked.sort();
+        let expected: Vec<String> = (0..300)
+            .filter(|i| i % 3 == 1)
+            .map(|i| format!("i{i:03}"))
+            .collect();
+        assert_eq!(marked, expected);
+    }
+}
