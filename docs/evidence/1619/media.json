@@ -1,0 +1,20 @@
+[
+  {
+    "name": "film.gif",
+    "bytes": 1738008,
+    "sha256": "05471182db5fd6754160e6e6221e5128c9ba7eea0454cd59999627db7b1132f8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "line.png",
+    "bytes": 2003,
+    "sha256": "876b311e2a98cbfd5d297b64afca93823875bf04d585d1d62e0d767323d4661c",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "looks.png",
+    "bytes": 296389,
+    "sha256": "f6c1a8f0cd3d2549597ad0fb8c2d691645ef25254bd888f630f9acdd163ca236",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

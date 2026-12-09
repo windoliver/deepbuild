@@ -99,7 +99,6 @@ pub mod rules;
 /// #3232: the window's one polite live region, and what it says.
 pub mod said;
 /// #2494: a 3D writer layer in the canvas panel, drawn through a GPU-layer view.
-#[cfg(target_os = "macos")]
 pub mod scene_view;
 pub mod script_panel;
 // Issue #1498: select and copy the text the window draws.
@@ -120,7 +119,7 @@ pub mod words;
 
 use std::{path::Path, rc::Rc, sync::atomic::AtomicU64};
 
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 pub mod trusted_input;
 pub mod unread;
@@ -194,6 +193,13 @@ pub fn menu_bar_line() -> String {
                 reach.notice().unwrap_or_default()
             )
         }
+        None if plain::planted("count-gives-way-to-notice") && reach.notice().is_some() => reach
+            .notice()
+            .unwrap_or_default()
+            .split(':')
+            .next()
+            .unwrap_or_default()
+            .to_owned(),
         None if record::older().is_some() => copy::text("lib.hub_older").to_owned(),
         None if !record::connected() && !reach.hub_down => copy::text("lib.no_hub").to_owned(),
         // #2026's planted menu bar counts sessions, not asks.
@@ -211,8 +217,6 @@ pub fn menu_bar_line() -> String {
 /// The rebuilds this process's panels have taken.
 pub static REBUILDS: AtomicU64 = AtomicU64::new(0);
 
-const UNREAD: &str = "the app hasn't read the record from the hub yet";
-
 /// The inbox projection's list for Needs you, as any panel reads it: the rows oldest first, each open ask's handle and
 /// question in that order (so a view keys a row by its ask and draws its question, never the handle, #1459), which of
 /// them are folded or in Later, and the asks that left the list. It reads the one record reader, which holds the hub's
@@ -226,7 +230,7 @@ fn needs_you() -> Result<serde_json::Value, String> {
         let open: Vec<serde_json::Value> = view.panel_asks().into_iter().cloned().collect();
         (view.log_pos, view.inbox.clone(), open)
     })
-    .ok_or_else(|| UNREAD.to_owned())?;
+    .ok_or_else(|| crate::copy::text("panels.unread").to_owned())?;
     let text =
         |row: &serde_json::Value, key: &str| row[key].as_str().unwrap_or_default().to_owned();
     // Needs you's order (#1462): open asks oldest first, those put off with Later after them until they come back.
@@ -291,7 +295,7 @@ fn sidebar_sessions() -> Result<serde_json::Value, String> {
             })
             .collect()
     })
-    .ok_or_else(|| UNREAD.to_owned())
+    .ok_or_else(|| crate::copy::text("panels.unread").to_owned())
 }
 
 thread_local! {
@@ -333,7 +337,7 @@ pub fn record_for_host() -> serde_json::Value {
 fn pushed(name: &str) -> Option<Result<serde_json::Value, String>> {
     PUSHED.with(|pushed| {
         pushed.borrow().as_ref().map(|record| match &record[name] {
-            serde_json::Value::Null => Err(UNREAD.to_owned()),
+            serde_json::Value::Null => Err(crate::copy::text("panels.unread").to_owned()),
             value => Ok(value.clone()),
         })
     })
@@ -347,20 +351,9 @@ pub fn new_runtime() -> anyhow::Result<Rc<Runtime>> {
     Ok(Rc::new(Runtime))
 }
 
-/// Registers the shipped views and the window's key handling after `gpui_kit::init`, the toolkit's one init: each init
-/// binds its keys again, and one Return in the box then sent its words once per binding (#4710).
+/// Registers the shipped views and the window's key handling, once: each init binds its keys again, and one Return in the
+/// box then sent its words once per binding (#4710).
 pub fn init(cx: &mut App) {
-    // The chrome's code face is bundled, not the system's (#1458), so GPUI's text system is given it; a test build's
-    // planted row asks for the canvas's face, which it's given too.
-    let code = chrome::sizes().code.clone();
-    let canvas =
-        plain::planted("row-label-canvas-face").then(|| deep_text_gpui::Role::Body.family());
-    let faces = deep_text::FACES
-        .iter()
-        .filter(|face| face.family == code.as_ref() || Some(face.family) == canvas)
-        .filter_map(|face| Some(std::borrow::Cow::Borrowed(face.bytes()?)))
-        .collect();
-    let _ = cx.text_system().add_fonts(faces);
     views::register_views(cx);
     card::init(cx);
     commands::init(cx);

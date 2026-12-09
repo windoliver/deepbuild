@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use crate::light::{self, Tie};
 use crate::still::Still;
 
+pub const EXR_READER: &str = "exr_reader";
+
 /// The items a builder reads (#1801): a tube's or a sweep's curve, a hull's item.
 const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
@@ -59,6 +61,7 @@ pub const DOF_PASS: &str = "scene3d.dof";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
 pub const FROXEL_PASS: &str = "scene3d.froxels";
 pub const VOLUME_PASS: &str = "scene3d.volumes";
+pub const DATA_VOLUME_PASS: &str = "scene3d.data_volume";
 /// #971: the look's local tone map over the linear image, just before the output pass reads it.
 pub const LOCAL_TONE_PASS: &str = "scene3d.local_tone";
 /// #166: the water's parts, drawn after the geometry and the mirror's view.
@@ -331,6 +334,12 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.entry(
+        "export.target@1",
+        "exr",
+        json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
+        "R6",
+    );
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),
@@ -628,6 +637,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     r.pass(SHAFTS_PASS, "geometry");
     r.pass(FROXEL_PASS, "shadows");
     r.pass(VOLUME_PASS, "geometry");
+    r.pass(DATA_VOLUME_PASS, "geometry");
     r.pass(DOF_PASS, "effects");
     r.pass(INSET_VIEW_PASS, "shadows");
     r.pass(INSET_UNLIT_PASS, "upscale");

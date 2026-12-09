@@ -6,6 +6,8 @@ impl World {
     /// A fresh instance of `item` running `bytes`. #2662: its own program is compiled once, for
     /// every world of the piece; other bytes (a counted rewrite) are compiled for this runner.
     pub(super) fn runner(item: &Item, bytes: &[u8], planted: &Planted) -> Result<Runner, Failed> {
+        let asker = h64(item.id.as_bytes()) as usize;
+        let imports: Vec<Import> = item.synced.iter().map(|s| s.import(asker)).collect();
         #[cfg(not(target_arch = "wasm32"))]
         let made = if std::ptr::eq(bytes, item.bytes.as_slice()) {
             let compile = match planted.item_compiles_own_program {
@@ -18,15 +20,18 @@ impl World {
                     let _ = item.compiled.set(p.clone());
                 }),
             };
-            compiled.and_then(|p| p.runner())
-        } else {
+            compiled.and_then(|p| p.runner_importing(&imports))
+        } else if imports.is_empty() {
             Runner::new(bytes, Faults::default(), true)
+        } else {
+            Program::new(bytes, None, Faults::default(), true)
+                .and_then(|p| p.runner_importing(&imports))
         };
         // The web player's engine keeps each program it compiled by its bytes.
         #[cfg(target_arch = "wasm32")]
         let made = {
             let _ = planted;
-            Runner::new(bytes, Faults::default(), true)
+            Runner::importing(bytes, Faults::default(), true, &imports)
         };
         made.map_err(
             |e| json!({"ok": false, "code": "instantiate_failed", "item": item.id, "what": e}),
@@ -575,6 +580,9 @@ impl World {
         let item = &piece.items[i];
         let k = self.lives[i].next;
         let t = k * item.step;
+        for s in &item.synced {
+            s.before(t);
+        }
         let before = self.lives[i].last * item.step; // #277: `net.seats` since the step before
         let commits = self.planted.cells_commit_on_read_completion;
         crate::pages::cells::before_step(item, &mut self.lives[i], &snapshot[i], rec, commits);
@@ -829,7 +837,7 @@ impl World {
                 Read::Seed => region[at..at + 8]
                     .copy_from_slice(&step_seed(piece.seed, &item.id, k).to_le_bytes()),
                 // #182: the last value the world's steps before this step's time recorded.
-                Read::World | Read::Count | Read::Centre => {
+                Read::World | Read::Count | Read::Centre | Read::Number => {
                     let list = self.track.get(&e.name).map_or(&[][..], Vec::as_slice);
                     let before = list.partition_point(|x| x.t < t);
                     let last = before.checked_sub(1).map(|i| &list[i].value);
@@ -942,7 +950,12 @@ impl World {
             let src = function
                 .zip(offset)
                 .and_then(|(f, o)| source(item, &self.planted, f, o));
-            rec.traps.push(step_blocks::named(json!({"item": item.id, "step": k, "t": t, "kind": kind, "function": function, "offset": offset, "inputs": inputs, "source": src}), item, block));
+            let mut trapped = json!({"item": item.id, "step": k, "t": t, "kind": kind, "function": function, "offset": offset, "inputs": inputs, "source": src});
+            if let Some((service, count)) = services::over_in_step(item) {
+                trapped["service"] = json!(service);
+                trapped["count"] = json!(count);
+            }
+            rec.traps.push(step_blocks::named(trapped, item, block));
             report(rec, item, k, l, None, fuel, pages, &Vec::new());
             return;
         }

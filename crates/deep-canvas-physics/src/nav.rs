@@ -10,12 +10,16 @@ use crate::doc::{Pose, Rot, Shape, World};
 mod bake;
 mod level;
 mod paths;
+mod shapes;
 pub use bake::Bake;
 pub use level::level_source;
 pub use paths::{walk, Crossing, Index, Off};
+pub use shapes::level_named;
 
-pub const KINDS: [&str; 4] = ["walk", "jump", "drop", "wall"];
+pub const KINDS: [&str; 6] = ["walk", "jump", "drop", "wall", "gap", "ride"];
 const WALL: usize = 3;
+const GAP: usize = 4;
+const RIDE: usize = 5;
 const FOLLOWED: [&str; 3] = ["walk", "jump", "drop"];
 const FACE_SLACK: f64 = 1e-9;
 
@@ -30,6 +34,8 @@ pub struct Link {
     pub a: usize,
     pub b: usize,
     pub kind: usize,
+    pub cost: f64,
+    pub presses: u8,
 }
 
 pub struct Graph {
@@ -85,9 +91,9 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
         return Err("the graph's bytes don't start with the magic NAVG".to_string());
     }
     let version = b.u32()?;
-    if version != 1 && version != 2 {
+    if !(1..=4).contains(&version) {
         return Err(format!(
-            "the graph is nav.graph@{version}, and nav.reach reads nav.graph@1 and nav.graph@2"
+            "the graph is nav.graph@{version}, and nav.reach reads nav.graph@1 to nav.graph@4"
         ));
     }
     let form = u32::try_from(b.u32()?).unwrap_or(u32::MAX);
@@ -109,7 +115,7 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
     }
     let source = b.take::<32>()?;
     let (node_count, link_count) = (b.u32()?, b.u32()?);
-    if version == 2 {
+    if version > 1 {
         let tags = b.u32()?;
         b.at = b.at.saturating_add(tags.saturating_mul(32));
     }
@@ -129,28 +135,34 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
         if polygon.is_empty() {
             return Err(format!("node {} of the graph has no vertex", nodes.len()));
         }
-        b.at = b.at.saturating_add(if version == 2 { 4 } else { 0 });
+        b.at = b.at.saturating_add(if version > 1 { 4 } else { 0 });
         nodes.push(Node { floor, polygon });
     }
     let mut links = Vec::new();
     for i in 0..link_count {
         let (from, to) = (b.u32()?, b.u32()?);
-        b.at = b.at.saturating_add(8);
-        let kind = if version == 2 {
-            usize::from(b.take::<8>()?[0])
-        } else {
-            0
+        let cost = b.f32()?;
+        b.at = b.at.saturating_add(4);
+        let typed = if version > 1 { b.take::<8>()? } else { [0; 8] };
+        let kind = usize::from(typed[0]);
+        let kinds = match version {
+            4 => RIDE + 1,
+            3 => GAP + 1,
+            _ => WALL + 1,
         };
-        if from >= nodes.len() || to >= nodes.len() || kind >= KINDS.len() {
+        if from >= nodes.len() || to >= nodes.len() || kind >= kinds {
             return Err(format!(
-                "link {i} of the graph names a node past its {} or a kind past wall",
-                nodes.len()
+                "link {i} of the graph names a node past its {} or a kind past {}",
+                nodes.len(),
+                KINDS[kinds - 1]
             ));
         }
         links.push(Link {
             a: from,
             b: to,
             kind,
+            cost,
+            presses: typed[2],
         });
     }
     Ok(Graph {
@@ -165,6 +177,21 @@ pub fn graph(bytes: &[u8]) -> Result<Graph, String> {
         nodes,
         links,
     })
+}
+
+fn gated(kind: usize) -> bool {
+    kind == WALL || kind == RIDE
+}
+
+pub fn listed() -> Value {
+    json!({"name": "nav.reach", "kind": "check", "reads": ["nav.graph@1", "nav.graph@2", "nav.graph@3", "nav.graph@4"], "fields": {
+        "graph": "asset ID", "world": "world ID | plate ID", "starts": "[point | item ID]", "goals": "[point | item ID]",
+        "paths": "[array path] = []", "overlay": "array path (optional; an i32 a node, nonzero where the node is blocked)",
+        "at": "[step] = every step either overlay changes", "walker": "body ID (optional)",
+        "kinds": format!("[{}] = [{}]", KINDS.join(" | "), FOLLOWED.join(", ")),
+        "link_overlay": "array path (optional; an i32 a link, nonzero where the link is open)",
+        "return": "bool = false", "level": "{asset: asset ID (static.shapes@1), logic: logic ID} (optional)",
+        "needs": "[{start, goal, through: [item ID]}] = []"}})
 }
 
 pub fn graph_source(g: &Graph) -> String {
@@ -234,7 +261,7 @@ pub fn fits(world: &World, g: &Graph, walker: &Value) -> Result<(), String> {
     }
 }
 
-fn floor_point(node: &Node) -> V3 {
+pub fn floor_point(node: &Node) -> V3 {
     let n = node.polygon.len() as f64;
     [0, 1, 2].map(|i| node.polygon.iter().map(|v| v[i]).sum::<f64>() / n)
 }
@@ -371,7 +398,7 @@ fn outgoing(g: &Graph) -> Out {
     Out { at, edges }
 }
 
-fn search(out: &Out, start: usize, followed: &[bool], closed: &[bool]) -> Search {
+fn search(out: &Out, start: usize, followed: &[bool], closed: &[bool], open: &[bool]) -> Search {
     let n = closed.len();
     let mut s = Search {
         from: vec![None; n],
@@ -385,7 +412,8 @@ fn search(out: &Out, start: usize, followed: &[bool], closed: &[bool]) -> Search
     while let Some(at) = queue.pop_front() {
         for &(b, i, kind) in &out.edges[out.at[at]..out.at[at + 1]] {
             let b = b as usize;
-            if followed[kind as usize] && !closed[b] && !s.reached[b] {
+            let kind = kind as usize;
+            if followed[kind] && (!gated(kind) || open[i as usize]) && !closed[b] && !s.reached[b] {
                 s.reached[b] = true;
                 s.from[b] = Some((at as u32, i));
                 queue.push_back(b);
@@ -417,6 +445,43 @@ fn nearest(g: &Graph, index: &Index, s: &Search, goal: V3) -> Option<usize> {
     best.map(|(_, i)| i)
 }
 
+type Gates<'a> = (&'a [bool], &'a [bool], &'a [bool]);
+
+fn returns(g: &Graph, index: &Index, out: &Out, pairs: &[Pair], (followed, closed, open): Gates) -> Vec<Value> {
+    let starts: Vec<(V3, usize)> = pairs
+        .iter()
+        .filter_map(|p| Some((p.ends.0, node_in(g, index, p.ends.0)?)))
+        .collect();
+    let mut goals: Vec<(&Value, V3)> = Vec::new();
+    for p in pairs {
+        if !goals.iter().any(|(_, at)| *at == p.ends.1) {
+            goals.push((p.goal, p.ends.1));
+        }
+    }
+    let mut failures = Vec::new();
+    for (goal, at) in goals {
+        let Some(from) = node_in(g, index, at) else {
+            continue;
+        };
+        let s = search(out, from, followed, closed, open);
+        if starts.iter().any(|(_, n)| s.reached[*n]) {
+            continue;
+        }
+        let away = |i: usize, p: V3| {
+            let f = floor_point(&g.nodes[i]);
+            (0..3).map(|k| (f[k] - p[k]) * (f[k] - p[k])).sum::<f64>()
+        };
+        let near = starts
+            .iter()
+            .filter_map(|(p, _)| nearest(g, index, &s, *p).map(|i| (away(i, *p), i)))
+            .min_by(|x, y| x.0.total_cmp(&y.0).then(x.1.cmp(&y.1)))
+            .map_or(from, |(_, i)| i);
+        let what = format!("no route leads from the goal {goal} back to a start; the search reached node {near} nearest a start");
+        failures.push(json!({"code": "nav.return", "goal": goal, "nearest": near, "what": what}));
+    }
+    failures
+}
+
 struct Pair<'a> {
     start: &'a Value,
     goal: &'a Value,
@@ -430,21 +495,21 @@ pub fn reach(world: &World, g: &Graph, call: &Value) -> Result<Value, String> {
     judge(Some(world), g, call, &|_, _| None)
 }
 
-fn closed_at(
-    g: &Graph,
+fn flags_at(
+    count: (usize, &str),
     bake: Option<&Bake>,
     overlay: Option<&str>,
     step: Option<i64>,
 ) -> Result<Vec<bool>, String> {
     let (Some(bake), Some(name), Some(step)) = (bake, overlay, step) else {
-        return Ok(vec![false; g.nodes.len()]);
+        return Ok(vec![false; count.0]);
     };
     let values = bake.at(name, step)?;
-    if values.len() != g.nodes.len() {
+    if values.len() != count.0 {
+        let (n, what) = count;
         return Err(format!(
-            "the overlay {name} holds {} values and the graph {} nodes: it needs one a node",
-            values.len(),
-            g.nodes.len()
+            "the {what} overlay {name} holds {} values and the graph {n} {what}s: it needs one a {what}",
+            values.len()
         ));
     }
     Ok(values
@@ -478,7 +543,7 @@ pub fn judge(
             .and_then(Value::as_array)
             .map_or(&[][..], Vec::as_slice)
     };
-    let mut followed = [false; 4];
+    let mut followed = [false; KINDS.len()];
     let named: Vec<&str> = match call.get("kinds") {
         None => FOLLOWED.to_vec(),
         Some(kinds) => kinds
@@ -491,18 +556,24 @@ pub fn judge(
             .iter()
             .position(|k| *k == name)
             .ok_or_else(|| format!("kinds names {name}, which is none of {}", KINDS.join(", ")))?;
-        followed[kind] = kind != WALL;
+        followed[kind] = true;
     }
+    let back = match call.get("return") {
+        None => false,
+        Some(v) => v.as_bool().ok_or("return is no bool")?,
+    };
     if let (Some(world), Some(walker)) = (world, call.get("walker")) {
         fits(world, g, walker)?;
     }
-    let overlay = match call.get("overlay") {
-        None => None,
-        Some(v) => Some(
-            v.as_str()
-                .ok_or("overlay names no logic array <item>.<array>")?,
-        ),
+    let named_array = |key: &str| match call.get(key) {
+        None => Ok(None),
+        Some(v) => v
+            .as_str()
+            .map(Some)
+            .ok_or(format!("{key} names no logic array <item>.<array>")),
     };
+    let overlay = named_array("overlay")?;
+    let link_overlay = named_array("link_overlay")?;
     let paths = list("paths")
         .iter()
         .map(|p| {
@@ -517,7 +588,8 @@ pub fn judge(
                 .ok_or_else(|| format!("at names {s}, which is no step"))
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let wants = !paths.is_empty() || overlay.is_some() || !at.is_empty();
+    let wants =
+        !paths.is_empty() || overlay.is_some() || link_overlay.is_some() || !at.is_empty();
     let bake = match call.get("bake").filter(|b| !b.is_null()) {
         Some(b) => Some(Bake::read(b)?),
         None if wants => {
@@ -538,8 +610,13 @@ pub fn judge(
     }
     let mut steps: Vec<Option<i64>> = if !at.is_empty() {
         at.iter().copied().map(Some).collect()
-    } else if let (Some(bake), Some(name)) = (&bake, overlay) {
-        bake.changes(name).into_iter().map(Some).collect()
+    } else if let (Some(bake), true) = (&bake, overlay.is_some() || link_overlay.is_some()) {
+        [overlay, link_overlay]
+            .into_iter()
+            .flatten()
+            .flat_map(|name| bake.changes(name))
+            .map(Some)
+            .collect()
     } else {
         vec![None]
     };
@@ -577,8 +654,11 @@ pub fn judge(
         );
     }
     let (mut failures, mut listed) = (Vec::new(), Vec::new());
+    let nodes = (g.nodes.len(), "node");
+    let links = (g.links.len(), "link");
     for step in &steps {
-        let closed = closed_at(g, bake.as_ref(), overlay, *step)?;
+        let closed = flags_at(nodes, bake.as_ref(), overlay, *step)?;
+        let open = flags_at(links, bake.as_ref(), link_overlay, *step)?;
         let stamp = |mut v: Value| {
             if let Some(step) = step {
                 v["step"] = json!(step);
@@ -601,7 +681,7 @@ pub fn judge(
             };
             let s = searched
                 .entry(from)
-                .or_insert_with(|| search(&out, from, &followed, &closed));
+                .or_insert_with(|| search(&out, from, &followed, &closed, &open));
             let joined = s.reached[to];
             pair.joined |= joined;
             let near = nearest(g, &index, s, pair.ends.1);
@@ -617,6 +697,9 @@ pub fn judge(
                     json!({"start": start, "goal": goal, "nearest": near, "what": what}),
                 ));
             }
+        }
+        if back {
+            failures.extend(returns(g, &index, &out, &pairs, (&followed, &closed, &open)).into_iter().map(stamp));
         }
     }
     let open = vec![false; g.nodes.len()];
@@ -655,7 +738,7 @@ pub fn judge(
         else {
             continue;
         };
-        let s = search(&out, from, &followed, &closed);
+        let s = search(&out, from, &followed, &closed, &vec![false; g.links.len()]);
         if s.reached[to] {
             let (nodes, links) = s.route(to);
             let what = format!("a route joins the start {start} to the goal {goal} with every node inside {} blocked: nodes {nodes:?} by links {links:?}", need["through"]);
@@ -668,7 +751,7 @@ pub fn judge(
             let mut when: Vec<i64> = if at.is_empty() {
                 let mut all = bake.changes(path);
                 let first = all.first().copied();
-                if let Some(name) = overlay {
+                for name in [overlay, link_overlay].into_iter().flatten() {
                     all.extend(
                         bake.changes(name)
                             .into_iter()
@@ -683,8 +766,15 @@ pub fn judge(
             when.dedup();
             for step in when {
                 let points = points_of(bake.at(path, step)?, path)?;
-                let closed = closed_at(g, Some(bake), overlay, Some(step))?;
-                let Some(c) = walk(g, &index, &points, &closed, sweep) else {
+                let closed = flags_at(nodes, Some(bake), overlay, Some(step))?;
+                let open = flags_at(links, Some(bake), link_overlay, Some(step))?;
+                let hop = |a: usize, b: usize| {
+                    out.edges[out.at[a]..out.at[a + 1]].iter().any(|&(to, i, kind)| {
+                        let kind = kind as usize;
+                        to as usize == b && kind != 0 && followed[kind] && (!gated(kind) || open[i as usize])
+                    })
+                };
+                let Some(c) = walk(g, &index, &points, &closed, sweep, &hop) else {
                     continue;
                 };
                 let (point, hit) = match c.off {

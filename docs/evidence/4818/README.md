@@ -4,7 +4,7 @@ All readings are from the reference Mac17,10 (Apple M5 Max, 64 GB) on Dec 5, 202
 
 ## scene3d's passes at every size the bench times
 
-![estimate before and after](estimate-before-after.png)
+![estimate before and after](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/4818/estimate-before-after.png?raw=true)
 
 - **Measured:** the bench run that wrote the shipped `costs.json` (`node benchmarks/canvas.mjs costs --write`). Each dot is the median of frames 11 to 60 of a live view of a showpiece of 8 boxes.
 - **Before and after:** `deep_query` `what: cost` from a `deep-show` built at this PR, on `benchmarks/canvas/showpiece.json` resized to each size.

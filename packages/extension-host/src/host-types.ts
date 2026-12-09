@@ -114,6 +114,7 @@ export interface Ext {
   /** The sources each check kind it registered reads, as declared (#365). */
   checkReads: Map<string, string[]>;
   checkCodes: Map<string, string[]>;
+  checkParams: Map<string, Record<string, unknown>>;
   /** How many times its code started in this copy: a restart imports a hub package's code afresh. */
   starts: number;
   /** How to take its resolver back from the asks core, once it registered one. */

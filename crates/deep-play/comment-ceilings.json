@@ -1,6 +1,6 @@
 {
   "crates/deep-play/src/access.rs": 41,
-  "crates/deep-play/src/cast.rs": 11,
+  "crates/deep-play/src/cast.rs": 7,
   "crates/deep-play/src/derive.rs": 29,
   "crates/deep-play/src/drawing.rs": 44,
   "crates/deep-play/src/fires.rs": 12,

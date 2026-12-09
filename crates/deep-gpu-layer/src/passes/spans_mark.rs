@@ -1,3 +1,4 @@
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 
 use super::gpu::{self, Draw, Out};
@@ -13,7 +14,7 @@ const START: [u8; 16] = [
 pub fn run(device: &Device, twin: bool) -> Result<Ran, String> {
     let mark = gpu::twin(deep_gpu::spans::MARK, twin, "vec2u(0u)", "vec2u(1u)")?;
     let start = gpu::input(device, [2, 2], wgpu::TextureFormat::Rgba8Unorm, &START);
-    let view = start.create_view(&Default::default());
+    let view = start.counted_view(&Default::default());
     let sink = gpu::storage(device, &[0; 16]);
     gpu::dispatch(
         device,

@@ -8,9 +8,9 @@
 use std::{path::PathBuf, rc::Rc};
 
 use crate::chrome::{sizes, Typed as _};
-use gpui_kit::base::input::{Input, InputEvent, InputState};
-use gpui_kit::prelude::FluentBuilder as _;
-use gpui_kit::*;
+use deep_shell::ui::input::{Input, InputEvent, InputState};
+use deep_shell::ui::prelude::FluentBuilder as _;
+use deep_shell::ui::*;
 use serde_json::{json, Value};
 
 use crate::address::{Address, Place};

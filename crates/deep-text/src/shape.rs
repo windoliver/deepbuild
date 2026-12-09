@@ -4,6 +4,7 @@
 //! a text is shaped per paragraph and its lines broken from the shaped paragraphs, so a new width
 //! shapes nothing and a typed character shapes only its paragraph.
 
+use std::borrow::Cow;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use icu_properties::props::BidiClass;
@@ -12,7 +13,7 @@ use parley::setting::Tag;
 use parley::{
     Alignment, AlignmentOptions, BaseDirection, FontContext, FontData, FontFamily, FontFamilyName,
     FontStyle, FontVariation, FontVariations, FontWeight, Language, Layout, LayoutContext,
-    LineHeight, PositionedLayoutItem, StyleProperty, VerticalAlign,
+    LineBreakContext, LineHeight, PositionedLayoutItem, StyleProperty, VerticalAlign,
 };
 use parley_data::Properties;
 use skrifa::raw::TableProvider;
@@ -20,7 +21,7 @@ use skrifa::raw::TableProvider;
 use crate::cache::{self, Key, Planted, ShapeKey};
 use crate::fonts::{self, Role, FACES};
 use crate::unicode::is_default_ignorable;
-use crate::unicode::{grapheme_starts, LineBreaks};
+use crate::unicode::{grapheme_starts, read_grapheme_starts, LineBreaks};
 use crate::vertical::{Flow, Stand};
 
 /// The bytes a shaped paragraph counts as in the shape cache, a character: parley's layout of it
@@ -77,6 +78,7 @@ struct Lines {
 /// count from the paragraph's first and no gap moves them down yet (#1966): its glyphs and
 /// decorations, and each line's height, advance with the indent and without the white space hanging
 /// past its end, `\n`s before it in the paragraph, and the glyphs and decorations up to its end.
+#[derive(Default)]
 struct Piece {
     glyphs: Vec<Glyph>,
     decorations: Vec<Decoration>,
@@ -140,6 +142,16 @@ fn break_lines(layout: &mut Layout<()>, width: Option<f32>, y: f64, within: Opti
     lines.finish();
 }
 
+fn break_one_line(layout: &mut Layout<()>) {
+    let mut lines = layout.break_lines();
+    let state = lines.state_mut();
+    state.set_layout_max_advance(f32::MAX);
+    state.set_line_max_advance(f32::MAX);
+    state.set_line_y(0.);
+    while lines.break_next_with_length(u32::MAX).is_some() {}
+    lines.finish();
+}
+
 /// Text's horizontal alignment within its box (`align: start | center | end = start`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Align {
@@ -157,8 +169,7 @@ pub enum Align {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Spec<'a> {
     pub text: &'a str,
-    /// The bundled family the run is set in: a font role's face, as the look names it (#1484: set
-    /// in its variable twin where one is bundled, `fonts::shaped_in`).
+    /// The bundled family the run is set in: a font role's face, as the look names it.
     pub family: &'a str,
     /// #417: bundled families in order; a grapheme the family lacks is set in the first that has it.
     pub fallback: &'a [&'a str],
@@ -277,12 +288,16 @@ fn script_metrics(family: &str, shift: Shift) -> Option<[f32; 2]> {
 /// size, which a face's own `opsz` range clamps (Inter's 14 to 32), and its weight draws as asked.
 /// A face without an axis ignores its value. `optical` false is AC1's planted shaper, which leaves
 /// the optical size at the face's default.
-fn axes(size: f32, weight: u16, optical: bool) -> StyleProperty<'static, ()> {
-    let mut axes = vec![FontVariation::new(Tag::new(b"wght"), f32::from(weight))];
-    if optical {
-        axes.push(FontVariation::new(Tag::new(b"opsz"), size));
-    }
-    StyleProperty::FontVariations(FontVariations::List(axes.into()))
+fn axes(axes: &[FontVariation; 2], optical: bool) -> StyleProperty<'_, ()> {
+    let set = if optical { &axes[..] } else { &axes[..1] };
+    StyleProperty::FontVariations(FontVariations::List(Cow::Borrowed(set)))
+}
+
+fn axis_values(size: f32, weight: u16) -> [FontVariation; 2] {
+    [
+        FontVariation::new(Tag::new(b"wght"), f32::from(weight)),
+        FontVariation::new(Tag::new(b"opsz"), size),
+    ]
 }
 
 impl<'a> Spec<'a> {
@@ -433,6 +448,16 @@ pub struct Shaper {
     pub(crate) fonts: FontContext,
     pub(crate) layout: LayoutContext<()>,
     registered: Vec<bool>,
+    breaks: Arc<LineBreaks>,
+    line: Line,
+}
+
+#[derive(Default)]
+struct Line {
+    layout: Layout<()>,
+    piece: Piece,
+    starts: Vec<usize>,
+    coords: Arc<[i16]>,
 }
 
 fn needing_glyphs(text: &str) -> Vec<&str> {
@@ -481,6 +506,8 @@ impl Shaper {
             },
             layout: LayoutContext::new(),
             registered: vec![false; FACES.len()],
+            breaks: Arc::new(LineBreaks::new("")),
+            line: Line::default(),
         }
     }
 
@@ -495,12 +522,15 @@ impl Shaper {
         names
     }
 
-    pub(crate) fn register(&mut self, families: &[&str], text: &str) {
-        let pending = FACES
+    fn pending<'f>(&self, families: impl Iterator<Item = &'f str> + Clone) -> bool {
+        FACES
             .iter()
             .zip(&self.registered)
-            .any(|(face, done)| !done && families.contains(&face.family));
-        if !pending {
+            .any(|(face, done)| !done && families.clone().any(|f| f == face.family))
+    }
+
+    pub(crate) fn register(&mut self, families: &[&str], text: &str) {
+        if !self.pending(families.iter().copied()) {
             return;
         }
         let mut open: Option<Vec<&str>> = None;
@@ -556,7 +586,15 @@ impl Shaper {
         wrap: bool,
     ) -> Layout<()> {
         let starts = grapheme_starts(text);
-        let mut layout = self.build(spec, text, spec.spans, rtl(text), &starts, (optical, vert));
+        let mut layout = Layout::new();
+        self.build(
+            spec,
+            text,
+            (spec.spans, &starts),
+            (rtl(text), true),
+            (optical, vert),
+            &mut layout,
+        );
         // A bound value is never wrapped: it stays on one line, past its box if it must.
         let width = spec
             .width
@@ -574,22 +612,31 @@ impl Shaper {
         &mut self,
         spec: &Spec<'_>,
         text: &str,
-        spans: &[Span],
-        rtl: bool,
-        starts: &[usize],
+        (spans, starts): (&[Span], &[usize]),
+        (rtl, soft_breaks): (bool, bool),
         (optical, vert): (bool, &[std::ops::Range<usize>]),
-    ) -> Layout<()> {
-        let lists = std::iter::once(spec.family)
-            .chain(spans.iter().filter_map(|s| s.family))
-            .collect::<Vec<_>>();
-        for family in lists {
-            let list: Vec<&str> = std::iter::once(family)
-                .chain(spec.fallback.iter().copied())
-                .map(fonts::shaped_in)
-                .collect();
-            self.register(&list, text);
+        out: &mut Layout<()>,
+    ) {
+        for family in std::iter::once(spec.family).chain(spans.iter().filter_map(|s| s.family)) {
+            let list = || std::iter::once(family).chain(spec.fallback.iter().copied());
+            if self.pending(list()) {
+                self.register(&list().collect::<Vec<_>>(), text);
+            }
         }
-        let decide = LineBreaks::new(text).into_override();
+        if soft_breaks {
+            match Arc::get_mut(&mut self.breaks) {
+                Some(breaks) => breaks.read(text),
+                None => self.breaks = Arc::new(LineBreaks::new(text)),
+            }
+        }
+        let breaks = self.breaks.clone();
+        let decide = move |cx: LineBreakContext| {
+            if soft_breaks {
+                breaks.decide(cx)
+            } else {
+                Some(false)
+            }
+        };
         let mut builder = self
             .layout
             .ranged_builder(&mut self.fonts, text, 1.0, false);
@@ -599,14 +646,19 @@ impl Shaper {
             BaseDirection::Ltr
         });
         // Lines break at UAX #14's opportunities at the pinned Unicode version (17.0.0).
-        builder.set_line_break_override(Some(&*decide));
+        builder.set_line_break_override(Some(&decide));
         // The family first, then the fallback families in order: parley sets each cluster in the
-        // first family of the list whose face maps it. #1484: each in its variable twin.
-        let families: Vec<FontFamilyName<'_>> = std::iter::once(spec.family)
-            .chain(spec.fallback.iter().copied())
-            .map(|f| FontFamilyName::named(fonts::shaped_in(f)))
-            .collect();
-        builder.push_default(StyleProperty::FontFamily(FontFamily::List(families.into())));
+        // first family of the list whose face maps it.
+        let family = [FontFamilyName::named(spec.family)];
+        let families: Cow<'_, [FontFamilyName<'_>]> = if spec.fallback.is_empty() {
+            Cow::Borrowed(&family)
+        } else {
+            std::iter::once(spec.family)
+                .chain(spec.fallback.iter().copied())
+                .map(FontFamilyName::named)
+                .collect()
+        };
+        builder.push_default(StyleProperty::FontFamily(FontFamily::List(families)));
         if let Some(lang) = spec.lang {
             builder.push_default(StyleProperty::Locale(Language::parse(lang).ok()));
         }
@@ -614,7 +666,7 @@ impl Shaper {
         builder.push_default(StyleProperty::FontWeight(FontWeight::new(f32::from(
             spec.weight,
         ))));
-        builder.push_default(axes(spec.size, spec.weight, optical));
+        builder.push_default(axes(&axis_values(spec.size, spec.weight), optical));
         builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(
             spec.line_height(),
         )));
@@ -642,7 +694,7 @@ impl Shaper {
             if span.family.is_some() {
                 let families: Vec<FontFamilyName<'_>> = std::iter::once(family)
                     .chain(spec.fallback.iter().copied())
-                    .map(|f| FontFamilyName::named(fonts::shaped_in(f)))
+                    .map(FontFamilyName::named)
                     .collect();
                 builder.push(
                     StyleProperty::FontFamily(FontFamily::List(families.into())),
@@ -672,7 +724,7 @@ impl Shaper {
             }
             let weight = span.weight.unwrap_or(spec.weight);
             if size != spec.size || weight != spec.weight {
-                builder.push(axes(size, weight, optical), range.clone());
+                builder.push(axes(&axis_values(size, weight), optical), range.clone());
             }
             if rise != 0. {
                 builder.push(VerticalAlign::length(rise), range.clone());
@@ -693,7 +745,7 @@ impl Shaper {
                 builder.push(StyleProperty::Strikethrough(true), range);
             }
         }
-        builder.build(text)
+        builder.build_into(out, text);
     }
 
     /// #1430: `text`, a paragraph of a text with `first` graphemes before it, shaped in the spec's
@@ -732,11 +784,17 @@ impl Shaper {
             }
         }
         let starts = starts.unwrap_or_else(|| grapheme_starts(text));
+        let mut layout = Layout::new();
+        self.build(
+            spec,
+            text,
+            (&spans, &starts),
+            (rtl, true),
+            (optical, &[]),
+            &mut layout,
+        );
         let paragraph = Paragraph {
-            layout: Mutex::new((
-                self.build(spec, text, &spans, rtl, &starts, (optical, &[])),
-                None,
-            )),
+            layout: Mutex::new((layout, None)),
             starts,
             ends: text.match_indices('\n').map(|(i, _)| i).collect(),
             chars: text.chars().count(),
@@ -814,7 +872,16 @@ impl Shaper {
                     _ => {
                         break_lines(&mut held.0, width, at.y, within);
                         held.0.align(alignment, AlignmentOptions::default());
-                        let piece = Arc::new(Self::piece(&held.0, paragraph, spec, i == last));
+                        let mut piece = Piece::default();
+                        Self::piece(
+                            &held.0,
+                            (&paragraph.starts, &paragraph.ends),
+                            spec,
+                            i == last,
+                            &mut piece,
+                            &mut self.line.coords,
+                        );
+                        let piece = Arc::new(piece);
                         held.1 = Some((lines, piece.clone()));
                         piece
                     }
@@ -867,8 +934,14 @@ impl Shaper {
     /// A paragraph's lines as `layout` broke them: graphemes from its first, no gap applied. A
     /// paragraph that isn't the text's last ends with the empty line parley adds after its `\n`,
     /// which one layout of the whole text doesn't have: it is left out.
-    fn piece(layout: &Layout<()>, paragraph: &Paragraph, spec: &Spec<'_>, last: bool) -> Piece {
-        let starts = &paragraph.starts;
+    fn piece(
+        layout: &Layout<()>,
+        (starts, ends): (&[usize], &[usize]),
+        spec: &Spec<'_>,
+        last: bool,
+        out: &mut Piece,
+        shared: &mut Arc<[i16]>,
+    ) {
         // Each glyph's grapheme, read from where the last one was: a run's clusters come in order.
         let mut at = 0;
         let mut grapheme = |byte: usize| {
@@ -880,11 +953,10 @@ impl Shaper {
             }
             at
         };
-        let mut out = Piece {
-            glyphs: Vec::with_capacity(paragraph.chars),
-            decorations: Vec::new(),
-            lines: Vec::with_capacity(layout.len()),
-        };
+        out.glyphs.clear();
+        out.decorations.clear();
+        out.lines.clear();
+        out.glyphs.reserve(starts.len());
         let count = layout.len();
         let hanging = if cache::planted() == Some(Planted::CutsWrappedLabel) {
             0.
@@ -903,12 +975,11 @@ impl Shaper {
                 };
                 let font = run.run().font().clone();
                 let size = run.run().font_size();
-                let coords: Arc<[i16]> = run
-                    .run()
-                    .normalized_coords()
-                    .iter()
-                    .map(|c| c.to_bits())
-                    .collect();
+                let normalized = run.run().normalized_coords().iter().map(|c| c.to_bits());
+                if !shared.iter().copied().eq(normalized.clone()) {
+                    *shared = normalized.collect();
+                }
+                let coords = shared.clone();
                 let skew = run.run().synthesis().skew().unwrap_or(0.);
                 // #1964: a span's underline and strike, across its glyph run at its baseline.
                 let style = run.style();
@@ -958,7 +1029,7 @@ impl Shaper {
                     });
                 }
             }
-            let ends = paragraph.ends.partition_point(|&i| i < start);
+            let ends = ends.partition_point(|&i| i < start);
             out.lines.push((
                 metrics.line_height,
                 metrics.advance - hanging * metrics.hanging_advance + spec.indent,
@@ -967,6 +1038,45 @@ impl Shaper {
                 out.decorations.len(),
             ));
         }
+    }
+
+    fn lay_out_line(&mut self, spec: &Spec<'_>, text: &str) -> Shaped {
+        let mut starts = std::mem::take(&mut self.line.starts);
+        read_grapheme_starts(text, &mut starts);
+        let mut layout = std::mem::take(&mut self.line.layout);
+        self.build(
+            spec,
+            text,
+            (&[], &starts),
+            (rtl(text), false),
+            (true, &[]),
+            &mut layout,
+        );
+        if text.contains(['\r', '\u{0B}', '\u{0C}', '\u{85}', '\u{2028}', '\u{2029}']) {
+            break_lines(&mut layout, None, 0., None);
+        } else {
+            break_one_line(&mut layout);
+        }
+        layout.align(alignment(spec.align), AlignmentOptions::default());
+        let line = &mut self.line;
+        Self::piece(
+            &layout,
+            (&starts, &[]),
+            spec,
+            true,
+            &mut line.piece,
+            &mut line.coords,
+        );
+        line.layout = layout;
+        line.starts = starts;
+        let mut out = Shaped {
+            shown: text.to_owned(),
+            line_height: spec.line_height(),
+            gap: spec.gap,
+            ..Shaped::default()
+        };
+        out.glyphs.reserve(line.piece.glyphs.len());
+        Self::place(&line.piece, spec, &mut At::default(), &mut out);
         out
     }
 
@@ -983,6 +1093,11 @@ impl Shaper {
         }
         let run = match spec.flow {
             Flow::Vertical(_) => self.shape_again(spec, text),
+            Flow::Horizontal if one_line(spec, text) => {
+                let run = self.lay_out_line(spec, text);
+                cache::shaped(key.shape(), run.glyphs.len());
+                run
+            }
             Flow::Horizontal => self.lay_out(spec, text, (false, true)),
         };
         cache::put(key, run)
@@ -1157,6 +1272,14 @@ impl Shaper {
     }
 }
 
+fn one_line(spec: &Spec<'_>, text: &str) -> bool {
+    #[cfg(test)]
+    if tests::FULL_PATH.with(std::cell::Cell::get) {
+        return false;
+    }
+    spec.spans.is_empty() && spec.width.filter(|_| !spec.bound).is_none() && !text.contains('\n')
+}
+
 /// Whether a run fits its spec's line length and line limit: its lines in the box's width, or
 /// (#1215) a vertical run's columns in the box's height, which is their length.
 fn fits(spec: &Spec<'_>, run: &Shaped) -> bool {
@@ -1168,3 +1291,6 @@ fn fits(spec: &Spec<'_>, run: &Shaped) -> bool {
         .max_lines
         .is_none_or(|max| run.lines <= usize::from(max))
 }
+
+#[cfg(test)]
+mod tests;

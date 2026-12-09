@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/925/ac4-budget.test.ts › #925.fa52b980 a budgeted path splits its search across steps under the fuel ceiling, and a library that ignores the budget fails › #925.fa52b980 a path call with a budget of 500 nodes on a 10,000-node grid finishes within 20 steps with the same route as one unbudgeted call, and no step passes the item's fuel ceiling",
+      "note": "",
+      "reason": "retired by #925's blind redraft: the first draft asks logic.budget on app and web for PASS, and the base answers BLOCKED for every host but app until the web player's timed run in headless Chrome has run, whatever the library; tests/acceptance/925-redraft-ac4/ judges every step's fuel against the item's ceiling on both hosts, keeps the web timed run BLOCKED, fails the ignores-budget plant on the ceiling, and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#925, the owner's answer in its session (2026-12-08): \"Yes, retire them\"",
+      "redraft": "tests/acceptance/925-redraft-ac4/"
+    },
+    {
+      "id": "tests/acceptance/925/ac5-interface.test.ts › #925.e5a9d2ee nav.lib@1's planted libraries fail its fixtures or the pack is refused, and a swap relinks and reruns exactly its fixtures › #925.e5a9d2ee a piece that swaps nav.astar for another nav.lib@1 library links again and reruns exactly nav.lib@1's fixtures",
+      "note": "",
+      "reason": "retired by #925's blind redraft: the first draft swaps in nav.astar's object with a custom section appended and asks for a different merged module, but #190's linker drops custom sections, so the merged bytes are the same for any library with nav.astar's code; tests/acceptance/925-redraft-ac5/ sees the relink in the receipts (library and hash, merged module, link time) and nav.lib@1's fixtures rerun on the new hash, and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#925, the owner's answer in its session (2026-12-08): \"Yes, retire them\"",
+      "redraft": "tests/acceptance/925-redraft-ac5/"
+    }
+  ]
+}

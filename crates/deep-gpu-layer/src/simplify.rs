@@ -20,7 +20,7 @@ use meshopt::{SimplifyOptions, VertexDataAdapter};
 use serde_json::{json, Value};
 
 use crate::frames::hex;
-use crate::refused;
+use crate::{refused, Planted};
 
 struct Auto {
     growth: f64,
@@ -47,7 +47,7 @@ fn simplify(
     (out, f64::from(error))
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
@@ -65,13 +65,67 @@ fn base64(bytes: &[u8]) -> String {
     s
 }
 
-pub fn call(out: &str, call: &Value) -> Value {
-    match run(out, call) {
+pub fn call(out: &str, call: &Value, planted: Option<Planted>) -> Value {
+    match run(out, call, planted) {
         Ok(v) | Err(v) => v,
     }
 }
 
-fn run(out: &str, call: &Value) -> Result<Value, Value> {
+#[derive(Clone, Copy, PartialEq)]
+enum Tool {
+    Simplifier,
+    HalvesReportedError,
+    LevelErrorFalls,
+}
+
+struct Made {
+    indices: Vec<u32>,
+    reported: f64,
+    measured: f64,
+}
+
+struct Maker<'a> {
+    tool: Tool,
+    input: &'a [u32],
+    positions: &'a [V3],
+    adapter: VertexDataAdapter<'a>,
+    extent: f64,
+}
+
+impl Maker<'_> {
+    fn make(&self, target: usize, first: bool) -> Made {
+        let (indices, estimate) = match self.tool {
+            Tool::LevelErrorFalls if first => (self.input[..target * 3].to_vec(), None),
+            _ => {
+                let (idx, e) = simplify(self.input, &self.adapter, target, 1.0);
+                (idx, Some(e))
+            }
+        };
+        let measured = self.measure(&indices);
+        let reported = match self.tool {
+            Tool::HalvesReportedError => measured / 2.0,
+            _ => estimate.unwrap_or(measured),
+        };
+        Made {
+            indices,
+            reported,
+            measured,
+        }
+    }
+
+    fn measure(&self, indices: &[u32]) -> f64 {
+        let d = deep_canvas_scene3d::deviation::measure(
+            self.positions,
+            indices,
+            self.positions,
+            self.input,
+            false,
+        );
+        d.largest_m / self.extent.max(f64::MIN_POSITIVE)
+    }
+}
+
+fn run(out: &str, call: &Value, planted: Option<Planted>) -> Result<Value, Value> {
     let bad = |what: &str| refused("bad_input", what);
     let (mut doc, mesh_i, mesh) = match call.get("doc") {
         Some(_) => {
@@ -97,16 +151,37 @@ fn run(out: &str, call: &Value) -> Result<Value, Value> {
             .and_then(Value::as_f64)
             .unwrap_or(1.0),
     };
+    let tool = match call.get("tool").and_then(Value::as_str) {
+        None => Tool::Simplifier,
+        Some("test_halves_reported_error") => Tool::HalvesReportedError,
+        Some("test_level_error_falls") => Tool::LevelErrorFalls,
+        Some(_) => {
+            return Err(bad(
+                "tool is test_halves_reported_error or test_level_error_falls",
+            ))
+        }
+    };
     let positions = flat(&mesh.positions);
     let adapter = VertexDataAdapter::new(bytemuck::cast_slice(&positions), 12, 0)
         .map_err(|e| bad(&format!("asset: {e}")))?;
     let extent = f64::from(meshopt::simplify_scale(&adapter));
     let input = mesh.indices.clone();
     let tris = input.len() / 3;
-    let mut levels: Vec<(Vec<u32>, f64)> = vec![(input.clone(), 0.0)];
+    let maker = Maker {
+        tool,
+        input: &input,
+        positions: &mesh.positions,
+        adapter,
+        extent,
+    };
+    let mut levels = vec![Made {
+        indices: input.clone(),
+        reported: 0.0,
+        measured: 0.0,
+    }];
     match call.get("levels") {
-        None | Some(Value::Null) => auto_levels(&input, &adapter, &auto, &mut levels),
-        Some(Value::String(s)) if s == "auto" => auto_levels(&input, &adapter, &auto, &mut levels),
+        None | Some(Value::Null) => auto_levels(&maker, &auto, &mut levels),
+        Some(Value::String(s)) if s == "auto" => auto_levels(&maker, &auto, &mut levels),
         Some(Value::Array(list)) => {
             for (i, l) in list.iter().enumerate() {
                 let ratio = l["ratio"].as_f64().filter(|r| (0.0..=1.0).contains(r));
@@ -119,33 +194,35 @@ fn run(out: &str, call: &Value) -> Result<Value, Value> {
                         ((r.unwrap_or(1.0) * tris as f64) as usize).min(m.unwrap_or(usize::MAX))
                     }
                 };
-                let (idx, error) = simplify(&input, &adapter, target.max(1), 1.0);
-                let last = levels.last().expect("level 0");
-                // A level no coarser, or with a lower error than the one before, is never emitted.
-                if idx.len() < last.0.len() && error >= last.1 {
-                    levels.push((idx, error));
+                let made = maker.make(target.clamp(1, tris), i == 0);
+                // A level no coarser than the one before adds nothing.
+                if made.indices.len() < levels.last().expect("level 0").indices.len() {
+                    levels.push(made);
                 }
             }
         }
         Some(_) => return Err(bad("levels is auto or a list of {ratio, max_triangles}")),
     }
-    // #427: the probe's measured error per level, in m: the two-sided distance between the
-    // level's surface and the input's, over the input's positions as the glTF holds them.
-    let measured: Vec<f64> = levels
+    for k in 1..levels.len() {
+        let (before, now) = (levels[k - 1].measured, levels[k].measured);
+        if now <= before && planted != Some(Planted::SimplifyKeepsFallingLevel) {
+            return Err(json!({"code": "error_falls", "level": k, "measured": now,
+                              "before": before, "reported": levels[k].reported}));
+        }
+    }
+    for (k, l) in levels.iter().enumerate().skip(1) {
+        if l.measured > auto.max_error {
+            return Err(
+                json!({"code": "past_max_error", "level": k, "measured": l.measured,
+                              "reported": l.reported, "max_error": auto.max_error}),
+            );
+        }
+    }
+    let errors: Vec<f64> = levels
         .iter()
-        .enumerate()
-        .map(|(k, (idx, _))| match k {
-            0 => 0.0,
-            _ => {
-                deep_canvas_scene3d::deviation::measure(
-                    &mesh.positions,
-                    idx,
-                    &mesh.positions,
-                    &input,
-                    false,
-                )
-                .largest_m
-            }
+        .map(|l| match planted {
+            Some(Planted::ProbeCopiesReportedErrors) => l.reported,
+            _ => l.measured,
         })
         .collect();
     // The levels after the input, on the primitive, in one buffer of their own.
@@ -154,7 +231,13 @@ fn run(out: &str, call: &Value) -> Result<Value, Value> {
     let base_view = doc["bufferViews"].as_array().map_or(0, Vec::len);
     let base_acc = doc["accessors"].as_array().map_or(0, Vec::len);
     let buf_i = doc["buffers"].as_array().map_or(0, Vec::len);
-    for (k, (idx, error)) in levels.iter().enumerate().skip(1) {
+    for (k, (idx, error)) in levels
+        .iter()
+        .map(|l| &l.indices)
+        .zip(&errors)
+        .enumerate()
+        .skip(1)
+    {
         let offset = buffer.len();
         buffer.extend(idx.iter().flat_map(|i| i.to_le_bytes()));
         let view = json!({"buffer": buf_i, "byteOffset": offset, "byteLength": idx.len() * 4});
@@ -182,9 +265,10 @@ fn run(out: &str, call: &Value) -> Result<Value, Value> {
     .map_err(|e| refused("not_written", e.to_string()))?;
     Ok(json!({
         "sha256": sha,
-        "levels": levels.iter().map(|(i, _)| json!({"triangles": i.len() / 3})).collect::<Vec<_>>(),
-        "lod_errors": levels.iter().map(|(_, e)| e).collect::<Vec<_>>(),
-        "measured_m": measured,
+        "levels": levels.iter().map(|l| json!({"triangles": l.indices.len() / 3})).collect::<Vec<_>>(),
+        "lod_errors": errors,
+        "reported_errors": levels.iter().map(|l| l.reported).collect::<Vec<_>>(),
+        "measured_m": levels.iter().map(|l| l.measured * extent).collect::<Vec<_>>(),
     }))
 }
 
@@ -397,38 +481,33 @@ fn flat(positions: &[V3]) -> Vec<f32> {
     positions.iter().flat_map(|p| p.map(|v| v as f32)).collect()
 }
 
-/// `auto`: halve the triangles a level at a time; a level whose error hasn't grown by `growth`
-/// over the last is halved again, and the run stops at a level that saves less than `min_gain`
-/// of the last's triangles or passes `max_error`.
-fn auto_levels(
-    input: &[u32],
-    adapter: &VertexDataAdapter<'_>,
-    auto: &Auto,
-    levels: &mut Vec<(Vec<u32>, f64)>,
-) {
+/// `auto`: halve the triangles a level at a time; a level whose measured error hasn't grown by
+/// `growth` over the last is halved again, and the run stops at a level that saves less than
+/// `min_gain` of the last's triangles or whose reported error passes `max_error`.
+fn auto_levels(maker: &Maker<'_>, auto: &Auto, levels: &mut Vec<Made>) {
     loop {
         let (last_len, last_error) = {
             let l = levels.last().expect("level 0");
-            (l.0.len() / 3, l.1)
+            (l.indices.len() / 3, l.measured)
         };
         let mut target = last_len / 2;
         let next = loop {
             if target < 2 {
                 break None;
             }
-            let (idx, error) = simplify(input, adapter, target, auto.max_error);
-            if error >= last_error * auto.growth && error > 0.0 {
-                break Some((idx, error));
+            let made = maker.make(target, false);
+            if made.measured >= last_error * auto.growth && made.measured > 0.0 {
+                break Some(made);
             }
             target /= 2;
         };
-        let Some((idx, error)) = next else { return };
-        let tris = idx.len() / 3;
+        let Some(made) = next else { return };
+        let tris = made.indices.len() / 3;
         let gain = 1.0 - tris as f64 / last_len as f64;
-        if gain < auto.min_gain || error > auto.max_error || tris == 0 {
+        if gain < auto.min_gain || made.reported > auto.max_error || tris == 0 {
             return;
         }
-        levels.push((idx, error));
+        levels.push(made);
     }
 }
 
@@ -452,6 +531,7 @@ mod tests {
             call(
                 out,
                 &json!({"call": "simplify", "doc": doc, "item": item, "proxy": {"drop": drop}}),
+                None,
             )
         };
         let full = item_mesh(&json!({"doc": doc, "item": "tree"})).unwrap();

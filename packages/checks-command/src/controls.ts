@@ -9,17 +9,21 @@
 // after it runs and any failing exit is the run's own. node:test's control is a todo test, whose failure the tool reports
 // and doesn't count; Vitest counts its own as passed once the runner's reporter has its failure (vitest-reporter.mjs).
 import { randomBytes } from 'node:crypto';
-import { chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
 import { focusesTests, type Listed } from './listing.js';
 import { CONTROL, isControl, type Ran } from './report.js';
 
-/** Writes a file whose approved bytes the hub keeps read-only, putting its mode back after. */
+/** Replaces a file whose approved bytes the hub keeps read-only, in one step and with its mode: a run reading it while another plants reads it whole. */
 function rewrite(path: string, text: string): void {
   const { mode } = statSync(path);
-  chmodSync(path, mode | 0o200);
-  try { writeFileSync(path, text); } finally { chmodSync(path, mode); }
+  const next = `${path}.deep-control-${randomBytes(6).toString('hex')}`;
+  try {
+    writeFileSync(next, text);
+    chmodSync(next, mode);
+    renameSync(next, path);
+  } finally { rmSync(next, { force: true }); }
 }
 
 /** The words a run's evidence and its check's reason carry when a control didn't fail where it was written. */

@@ -93,8 +93,7 @@ fn data() -> Vec<&'static str> {
 
 use crate::plain::planted;
 
-/// The module #1425's planted per-frame host serves: the catalog's names, and lists and tables that call script for
-/// each row on every render.
+// copy-exception: the JavaScript module #1425's planted per-frame host serves, never drawn
 const PER_FRAME: &str = r#"export * from "@deepbuild/panel";
 import { div, v_flex } from "@deepbuild/panel";
 export const list = (id, count, _key, row) => {

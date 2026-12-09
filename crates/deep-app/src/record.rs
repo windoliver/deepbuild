@@ -14,7 +14,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -27,6 +27,13 @@ use crate::states::{closes, handle, Table};
 
 mod hub_watch;
 pub use hub_watch::HubWatch;
+mod report;
+use report::focus_reporter;
+pub use report::{report_focus, report_setting};
+mod tail;
+#[cfg(feature = "fixtures")]
+pub use tail::take_events_scanned;
+pub use tail::Tail;
 mod opening;
 
 /// Once a session holds this many open asks, its further asks fold into one exception.
@@ -95,7 +102,7 @@ pub struct View {
     #[cfg(feature = "plant-walks-events")]
     all: Vec<Value>,
     /// The newest events applied since the reads, at most [`TAIL`], in `log_pos` order, each once.
-    pub events: VecDeque<Value>,
+    pub events: Tail,
     /// The events the notifier reads, applied since it last took them: each that opens an ask or sends a notice.
     pub unseen: Vec<Value>,
 }
@@ -381,6 +388,7 @@ impl View {
                     "queued"
                 };
                 row["status"] = json!(status);
+                self.table.touch(row["ask"].as_str().unwrap_or_default());
             }
         } else if kind == "default.undone"
             && event["writer"] == "core"
@@ -402,10 +410,10 @@ impl View {
         if crate::notify::reads(&event) {
             self.unseen.push(event.clone());
         }
-        if self.events.len() == TAIL {
-            self.events.pop_front();
+        if self.events.0.len() == TAIL {
+            self.events.0.pop_front();
         }
-        self.events.push_back(event);
+        self.events.0.push_back(event);
     }
 }
 
@@ -417,6 +425,7 @@ pub struct RecordReader {
     view: View,
     /// The notification setting the hub should hold.
     setting: Option<&'static str>,
+    focused: Option<bool>,
     /// Whether each new read also folds the record before it, for the window's views.
     folds: bool,
     /// Whether the record before the newest read is still to be folded (#2026).
@@ -437,11 +446,23 @@ impl RecordReader {
         }
     }
 
+    fn report_focus(&mut self, focused: bool) {
+        if self.focused != Some(focused) {
+            self.focused = Some(focused);
+            focus_reporter().send(focused).ok();
+        }
+    }
+
     fn send_report(&mut self) {
         if let (Some(client), Some(setting)) = (self.client.as_mut(), self.setting) {
             let reported = client.call("notifications.report", json!({ "setting": setting }));
             if let Err(error) = reported {
                 eprintln!("deep-app: the notification setting didn't reach the hub: {error:?}");
+            }
+        }
+        if let (Some(client), Some(focused)) = (self.client.as_mut(), self.focused) {
+            if let Err(error) = client.call("app.focus", json!({ "focused": focused })) {
+                eprintln!("deep-app: whether the window is key didn't reach the hub: {error:?}");
             }
         }
     }
@@ -731,9 +752,9 @@ pub struct Shown {
     touched: Option<HashSet<String>>,
 }
 
-struct Live(gpui_kit::Entity<Shown>);
+struct Live(deep_shell::ui::Entity<Shown>);
 
-impl gpui_kit::Global for Live {}
+impl deep_shell::ui::Global for Live {}
 
 /// The app's start ID, `log_pos` and bound values' revision, as the reader holds them now, and whether it has folded
 /// the record before its reads (#2026), which moves no `log_pos`.
@@ -751,8 +772,7 @@ pub fn folded() -> bool {
     })
 }
 
-fn live(cx: &mut gpui_kit::App) -> gpui_kit::Entity<Shown> {
-    use gpui_kit::AppContext as _;
+fn live(cx: &mut deep_shell::ui::App) -> deep_shell::ui::Entity<Shown> {
     if let Some(live) = cx.try_global::<Live>() {
         return live.0.clone();
     }
@@ -770,15 +790,15 @@ fn unobserved() -> bool {
 }
 
 /// A view observes the record: it draws again whenever [`sync`] finds the record or the bound values moved.
-pub fn observe<V: 'static>(cx: &mut gpui_kit::Context<V>) {
+pub fn observe<V: 'static>(cx: &mut deep_shell::ui::Context<V>) {
     on_move(cx, |_, cx| cx.notify());
 }
 
 /// Runs `moved` whenever [`sync`] finds the record or the bound values moved, so a view can compare what it would
 /// draw with what it drew before it draws again (#2117).
 pub fn on_move<V: 'static>(
-    cx: &mut gpui_kit::Context<V>,
-    mut moved: impl FnMut(&mut V, &mut gpui_kit::Context<V>) + 'static,
+    cx: &mut deep_shell::ui::Context<V>,
+    mut moved: impl FnMut(&mut V, &mut deep_shell::ui::Context<V>) + 'static,
 ) {
     if unobserved() {
         return;
@@ -789,7 +809,7 @@ pub fn on_move<V: 'static>(
 }
 
 /// Tells the views where the record and the bound values stand: those that observe them draw again if either moved.
-pub fn sync(cx: &mut gpui_kit::App) {
+pub fn sync(cx: &mut deep_shell::ui::App) {
     if unobserved() {
         return;
     }
@@ -815,7 +835,7 @@ pub fn sync(cx: &mut gpui_kit::App) {
 
 /// Whether the record's newest move could change what `session` shows: no, when only other sessions' events moved it
 /// (#1482), so a session's page draws again for its own session's events and for nothing else's.
-pub fn moved_for(session: &str, cx: &gpui_kit::App) -> bool {
+pub fn moved_for(session: &str, cx: &deep_shell::ui::App) -> bool {
     cx.try_global::<Live>().is_none_or(|live| {
         let touched = &live.0.read(cx).touched;
         touched
@@ -825,14 +845,14 @@ pub fn moved_for(session: &str, cx: &gpui_kit::App) -> bool {
 }
 
 /// Tells the views something they draw beside the record moved, such as what the app can reach (#994).
-pub fn notify_views(cx: &mut gpui_kit::App) {
+pub fn notify_views(cx: &mut deep_shell::ui::App) {
     if !unobserved() {
         live(cx).update(cx, |_, cx| cx.notify());
     }
 }
 
 /// Delivers one event to a record held in memory, as the hub's stream would, and tells the views (a replica's feed).
-pub fn deliver(event: Value, cx: &mut gpui_kit::App) {
+pub fn deliver(event: Value, cx: &mut deep_shell::ui::App) {
     feed(event);
     sync(cx);
 }
@@ -921,19 +941,6 @@ pub fn read(timeout: Duration) -> bool {
             false
         }
     }
-}
-
-/// Tells the hub the app's notification setting.
-pub fn report_setting(setting: &'static str) {
-    if let Some(local) = crate::hub::local() {
-        let _ = local("notifications.report", &json!({ "setting": setting }));
-        return;
-    }
-    READER.with(|cell| {
-        if let Some(Source::Hub(reader)) = cell.borrow_mut().as_mut() {
-            reader.report(setting);
-        }
-    });
 }
 
 /// How the replica's record answers reads from now on.

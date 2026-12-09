@@ -1,0 +1,23 @@
+The #3979 Oracle lane run once at commit 6a6e7ea524 (base ec3024330e plus the #3979 suite; no implementation of #3979),
+on macOS 27.2 arm64 (Darwin 27.2.0, rustc 1.99.1, Node v26.14.0, vitest 5.0.5), load average 45.59 / 83.01 / 59.69 at
+the start, 2026-12-09 08:43 PST, right after the #3979 suite's base run in the same checkout (deep-show already built),
+under a test grant, from <checkout>:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_TARGET_DIR=target \
+    node scripts/throttle.mjs test --wait 120 -- \
+    npx vitest run --root tests/acceptance/3979-oracle --testTimeout=3600000 --hookTimeout=3600000 --no-file-parallelism
+
+Run: 4 of 4 tests fail (4 files), exit 1, Duration 23.15 s, none in the harness and none BLOCKED. In each, the handle
+probe (the #213 suite's ticker beside the case's world) is presented and answers its handles; the scene with the askers
+is then refused, because the sandbox refuses the program's import of physics.query_sync@1's `query`:
+
+- cuboid-rays.test.ts (#3979.3bff3d80), raycast.test.ts, sweeps.test.ts, overlaps.test.ts, each the same line but for
+  its name ("the turned targets", "the raycast row", "the sweep row", "the overlap lattice"):
+
+  AssertionError: the turned targets is presented: [{"check":"document.validate","code":"logic_refused","severity":"error",
+  "ids":["asker00"],"path":"items/asker00/params","actual":{"ok":false,"code":"subset_refused","item":"asker00",
+  "refusals":[{"rule":"import","what":"the program imports the function physics.query_sync@1.query; a program imports
+  nothing","import":{"module":"physics.query_sync@1","name":"query"}}]},"what":"the logic module refuses this logic
+  item","fix":"See the issue."}]: expected 'refused' to be 'presented'
+
+The type-check, `npx tsc -p tests/acceptance/3979-oracle/tsconfig.json`, exits 0.

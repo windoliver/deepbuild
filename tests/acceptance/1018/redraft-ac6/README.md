@@ -28,14 +28,14 @@ Node 24.22 first on `PATH`, on a reference Mac, on mains, at a 1-minute load no 
 `origin/main` fetched so the merge base resolves:
 
 ```sh
-npm ci && npm run build --workspaces && cargo build -p deep-hook
+npm ci && npm run build --workspaces && cargo build -p deep-hook -p deep-evidence
 npx vitest run --root tests/acceptance/1018/redraft-ac6 --disable-console-intercept --reporter=verbose
 node node_modules/typescript/bin/tsc -p tests/acceptance/1018/redraft-ac6/tsconfig.json
 ```
 
 One test, allowed four hours. The first run also exports the merge base into
 `target/acceptance-1018-ac6-base/<sha>` and builds it there (`npm ci`, `npm run build --workspaces`,
-`cargo build -p deep-hook`); later runs reuse it. It starts two hubs, one per side, each with its own home and repository
+`cargo build -p deep-hook -p deep-evidence`, the hub's evidence helper); later runs reuse it. It starts two hubs, one per side, each with its own home and repository
 under `/tmp/dh29-*`, removed after; every process it starts is stopped by its PID. Nothing needs the network, a model or
 a sign-in. Keep the console output: the readings printed there are the criterion's proof. It belongs on the
 one-at-a-time line of the budget window (`scripts/lanes.mjs`'s `alone` list): anything beside it moves its timings.
@@ -132,7 +132,7 @@ says nothing about a reference Mac. The first reference-Mac run prints the real 
    a warm-up of 20 pairs. The design's flushed-cache rule is for timing checks a claim states; this budget's readings say
    warm.
 10. **The merge base is built apart.** `git archive` of `git merge-base HEAD origin/main` into `target/`, built with its
-    own `npm ci`, workspaces and deep-hook, as `scripts/perf.mjs` and #185 copy it. A build that fails is BLOCKED.
+    own `npm ci`, workspaces, deep-hook and deep-evidence, as `scripts/perf.mjs` and #185 copy it. A build that fails is BLOCKED.
 11. **Fit gate:** `scripts/benchmark.mjs`'s `fingerprint` and `judgeLimit` (a reference Mac by model, chip and memory, on
     mains, Low Power Mode off, thermal nominal, macOS build recorded), and a 1-minute load no higher than the core count,
     before and after. Off it the test skips as INCONCLUSIVE before building or measuring anything.

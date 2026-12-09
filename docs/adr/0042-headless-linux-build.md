@@ -13,7 +13,7 @@ Status: accepted (#230). The design says a machine with no hardware adapter draw
 
 ## What the build leaves out
 
-- **GPUI is a macOS dependency of the render crates.** `crates/deep-marks-render/Cargo.toml`, `crates/deep-gpu-layer/Cargo.toml`, and the `gpui` feature of `crates/deep-text-gpui`. On Linux `deep-show` and `deep-gpu` link no window toolkit and reach no system font library. `cargo build -p <crate>` is needed there: a build of the whole workspace unifies features with the app's crates.
+- **GPUI was a macOS dependency of the render crates until #4382 put them on deep-shell.** `crates/deep-marks-render/Cargo.toml`, `crates/deep-gpu-layer/Cargo.toml`. On Linux `deep-show` and `deep-gpu` link no window toolkit and reach no system font library. `cargo build -p <crate>` is needed there: a build of the whole workspace unifies features with the app's crates.
 - **`deep-gpu` runs with no window.** `crates/deep-gpu-layer/src/window_none.rs`. `present` latches the view's newest slot and reports it sampled and completed at once, as a compositor that shows every frame would, so the ring advances and `frames` answers. `capture` refuses, and a plug-in's panel answers `unsupported_platform`.
 - **The copy handoff holds its bytes behind a lock.** `crates/deep-gpu/src/surface.rs`, `Shown` off macOS. `finish` writes the read-back into it and `read` returns it; before, the bytes were dropped and every slot read as zeros.
 - **A control that reads the camera is refused.** `crates/deep-show/src/seams.rs`, `capture_missing`: `hands@1` reads the camera through the capture seam, which has no backend off macOS, so the document's check adds `module_missing` on the control's class.

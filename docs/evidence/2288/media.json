@@ -1,0 +1,44 @@
+[
+  {
+    "name": "scatter-f045.png",
+    "bytes": 87472,
+    "sha256": "234364fd74844e1cf918ae1477851af4c16c71185cbd6ecc34dcbfff972a6046",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "scatter-t0.png",
+    "bytes": 82789,
+    "sha256": "76477d688e8245547226cb89045bf3575f3168702684f753ea94761c1c842498",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "scatter.mp4",
+    "bytes": 1293534,
+    "sha256": "e7f5e0a7dbe35467859b6d1592c50150a420f1551ca970a652b4fc962a27b407",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "turned-f000.png",
+    "bytes": 56753,
+    "sha256": "89402a54c4608b368f41b42c3dfdba672905673bc302113941428883e0cd54eb",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "turned-f060.png",
+    "bytes": 42074,
+    "sha256": "a1950a79c4fde3ce17042765971b59c443b00fc5805fd25f5531426ee3b57839",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "turned-f120.png",
+    "bytes": 38159,
+    "sha256": "dc661210617ff1114e3d7eddee75c7be2eda8a9f01883695d839b5fdc8190dce",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "turned.mp4",
+    "bytes": 626515,
+    "sha256": "b5810d2f66e50b072965f2f52cc75a95b5fa9a93b9468a8ff1b559a655b14ba5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

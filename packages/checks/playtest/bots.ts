@@ -8,8 +8,11 @@ import type { Bot, Lowered } from './types.ts';
 
 /** The first-party bots, by the field that names each. */
 const GRID = ['legal', 'explorer', 'descender'] as const;
-export const FIRST_PARTY = [...GRID, 'jumper'] as const;
-const OTHER_FORMS = [...GRID, 'walker', 'kiter'] as const;
+export const FIRST_PARTY = [...GRID, 'jumper', 'walker', 'roamer', 'fighter', 'driver'] as const;
+const OTHER_FORMS = [...GRID, 'walker', 'roamer', 'fighter', 'kiter', 'driver'] as const;
+const NOT_VEHICLE = [...GRID, 'model', 'jumper', 'walker', 'roamer', 'kiter', 'fighter'] as const;
+
+const formOf = (play: PlayIface): string => (play.grid ? 'the grid form' : play.space ? 'the space form' : play.side ? 'the side form' : play['field'] ? 'the field form' : 'no board form');
 
 /** The bot's own name in messages: its kind. */
 export function kindOf(bot: Bot): string {
@@ -18,7 +21,7 @@ export function kindOf(bot: Bot): string {
 
 /** The bot as a replica runs it: without the input's bands, expectations and authorship. */
 export function lower(bot: Bot): Lowered {
-  const { by: _by, share: _share, expect: _expect, ...run } = bot;
+  const { by: _by, share: _share, expect: _expect, laps: _laps, ...run } = bot;
   return run as Lowered;
 }
 
@@ -27,11 +30,27 @@ export function lower(bot: Bot): Lowered {
  * model bot that can't ask as the design spells it, or a descender's `action` the interface doesn't declare.
  */
 export function refusal(bot: Bot, play: PlayIface | undefined): string | undefined {
+  const onVehicle = play?.vehicle && NOT_VEHICLE.find((k) => k in bot);
+  if (onVehicle) return `the ${onVehicle} bot plays another form of the play interface, and this one declares the vehicle form`;
+  if ('driver' in bot && play && !play.vehicle) return `the driver bot plays the vehicle form of the play interface, and this one declares ${formOf(play)}`;
   const walks = play?.side && OTHER_FORMS.find((k) => k in bot);
   if (walks) return `the ${walks} bot plays another form of the play interface, not the side form`;
   if ('jumper' in bot && play && !play.side) return `the jumper bot plays the side form of the play interface, and this one declares ${play['space'] ? 'the space form' : 'no side form'}`;
   const unknown = 'jumper' in bot && play?.side && bot.jumper.to.find((r) => !play.side!.regions?.[r]);
   if (unknown) return `the jumper bot goes to the region ${unknown}, which the side form doesn't declare`;
+  const grid = play?.space && [...GRID, 'model'].find((k) => k in bot);
+  if (grid) return `the ${grid} bot plays the grid form of the play interface, and this one declares the space form`;
+  if ('walker' in bot && play && !play.space) return `the walker bot plays the space form of the play interface, and this one declares ${play.grid ? 'the grid form' : 'no space form'}`;
+  if ('roamer' in bot && play && !play.space) return `the roamer bot plays the space form of the play interface, and this one declares ${play.grid ? 'the grid form' : 'no space form'}`;
+  if ('fighter' in bot && play && !play.space) return `the fighter bot plays the space form of the play interface, and this one declares ${play.grid ? 'the grid form' : play['field'] ? 'the field form' : 'no space form'}`;
+  if ('fighter' in bot && play?.space) {
+    const missing = (['fire', 'sight'] as const).find((k) => play.space!.combat?.[k] === undefined) ?? (play.space.combat?.sight?.shapes === undefined ? 'sight.shapes' : undefined);
+    if (missing) return `the fighter bot fires and sees through the space form's combat.${missing}, and this interface declares none`;
+    const off = bot.fighter.to.find((r) => !play.space!.regions?.[r]);
+    if (off) return `the fighter bot goes to the region ${off}, which the space form doesn't declare`;
+  }
+  const nowhere = 'walker' in bot && play?.space && bot.walker.to.find((r) => !play.space!.regions?.[r]);
+  if (nowhere) return `the walker bot goes to the region ${nowhere}, which the space form doesn't declare`;
   const kind = kindOf(bot);
   const declared = new Set(Object.keys(play?.actions ?? {}));
   if ((FIRST_PARTY.some((k) => k in bot) || 'model' in bot) && !play) return `the ${kind} plays a play interface, and the input gives none`;

@@ -1,4 +1,4 @@
-use gpui_kit::*;
+use deep_shell::ui::*;
 
 use super::{control, label, Control};
 use crate::address::Address;
@@ -7,12 +7,13 @@ use crate::{chrome, copy, states};
 
 pub(super) fn decided_page(now: u64, chrome: &chrome::Chrome) -> Div {
     let settled = crate::decided::read(&crate::record::history());
-    let content = div().flex().flex_col().gap(sizes().space(0));
+    let down = crate::rows::hub_down_line(now, chrome);
+    let calm = down.is_none().then(|| {
+        label("decided-empty", copy::text("views.decided_empty")).text_color(chrome.ink_secondary)
+    });
+    let content = div().flex().flex_col().gap(sizes().space(0)).children(down);
     if settled.is_empty() {
-        return content.child(
-            label("decided-empty", copy::text("views.decided_empty"))
-                .text_color(chrome.ink_secondary),
-        );
+        return content.children(calm);
     }
     content.children(settled.into_iter().map(|settled| {
         let outcome = crate::codes::outcome(settled.outcome, settled.outcome);

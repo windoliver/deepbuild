@@ -201,7 +201,7 @@ Reads every source a view binds again now, each through its own quota.
 
 ### `deep.registerCheck`
 
-In R1 · stable · `d1:e5b4ac3ae847d95b597f2b176572bd2deee01520d16b9b61b2c3ff74d3d87318`
+In R1 · stable · `d1:19907812808bbd95e8d86cde5e042ef98267e3172deb6c2dadc34974fa310fa1`
 
 A check kind: its runner gets a spec and the checkout and returns the run's outcome, the tests it ran, each failure from the tool's own report and the evidence. The verdict is the core's, never the runner's.
 

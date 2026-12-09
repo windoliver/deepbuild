@@ -8,8 +8,8 @@ use std::{
 };
 
 use deep_panel_runtime::{Answer, Fault, Limits, Move, Panel, Serial};
-use gpui_kit::base::input::{Input, InputEvent, InputState};
-use gpui_kit::*;
+use deep_shell::ui::input::{Input, InputEvent, InputState};
+use deep_shell::ui::*;
 use serde_json::json;
 
 use crate::panel_tree::{color, number, text, Node, Value};
@@ -312,7 +312,7 @@ fn button(
     press: Option<&Press>,
 ) -> AnyElement {
     let id = name_of(node, index).unwrap_or_else(|| format!("hosted-{index}").into());
-    let mut el = gpui_kit::base::Button::new(ElementId::Name(id));
+    let mut el = deep_shell::ui::Button::new(ElementId::Name(id));
     if let Some(label) = text(node, "accessibility_label") {
         el = el.accessibility_label(label.to_owned());
     }
@@ -389,29 +389,21 @@ fn interactive(node: &Node, index: usize, mut el: Div, drawn: &Drawn) -> AnyElem
 fn text_extent(text: &str, frame: Size<Pixels>, window: &Window) -> Option<Size<Pixels>> {
     let style = window.text_style();
     let wrap = (frame.width > px(0.)).then_some(frame.width + px(1.)); // size-literal-exception: replays the layout a panel host sent (#358); review 2027-04-30
-    let lines = window
-        .text_system()
-        .shape_text(
-            text.to_owned().into(),
-            style.font_size.to_pixels(window.rem_size()),
-            &[style.to_run(text.len())],
-            wrap,
-            None,
-        )
-        .ok()?;
-    let mut extent = frame;
-    let mut height = px(0.);
-    for line in &lines {
-        let size = line.size(window.line_height());
-        extent.width = extent.width.max(size.width);
-        height += size.height;
-    }
-    extent.height = extent.height.max(height);
-    Some(extent)
+    let run = TextBlock {
+        text,
+        style: &style,
+        width: wrap,
+        rem: window.rem_size(),
+    };
+    let shaped = window.text_system().shape(&run);
+    Some(size(
+        frame.width.max(px(shaped.width)),
+        frame.height.max(px(shaped.height)),
+    ))
 }
 
-// copy-exception: node kinds a panel's tree may hold, matched, never drawn
 const KINDS: [&str; 10] = [
+    // copy-exception: node kinds a panel's tree may hold, matched, never drawn
     "div", "v_flex", "h_flex", "text", "svg", "Button", "Input", "Label", "Badge", "Canvas",
 ];
 // copy-exception: op names a panel's tree may hold, matched, never drawn
@@ -1013,7 +1005,11 @@ fn refusal(kind: &str) -> String {
 }
 
 fn fields_of(node: &Node, found: &mut Vec<(u32, String, String)>) {
-    if let (Some(input), "Input") = (node.op("input").and_then(number), node.kind) {
+    if let Some(input) = node
+        .op("input")
+        .and_then(number)
+        .filter(|_| node.kind == "Input")
+    {
         let placeholder = text(node, "placeholder").unwrap_or_default().to_owned();
         let value = text(node, "value").unwrap_or_default().to_owned();
         found.push((input as u32, placeholder, value));

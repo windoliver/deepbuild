@@ -11,7 +11,7 @@
 use std::path::{Path, PathBuf};
 
 use deep_app::chrome_fixture::{self, ChromeView, Fixture};
-use gpui_kit::{test::TestWindowExt, AppContext as _, *};
+use deep_shell::ui::{test::TestWindowExt, *};
 use serde_json::{json, Value};
 
 pub fn run() -> i32 {
@@ -151,14 +151,15 @@ fn pointed(
         };
         cx.update_window(handle, |_, window, cx| {
             window.dispatch_event(event, cx);
-            window.draw(cx).clear(cx);
+            window.render_frame(cx);
         })
         .expect("the window draws");
         cx.run_until_parked();
         refusals = chrome_fixture::refusals_json();
-        let image = cx
-            .capture_screenshot(handle)
-            .expect("offscreen rendering is available");
+        let image = crate::picture(
+            cx.capture_screenshot(handle)
+                .expect("offscreen rendering is available"),
+        );
         image
             .save(out.join("screens").join(format!("chrome-{i}.png")))
             .expect("the screenshot is written");
@@ -191,7 +192,7 @@ fn open<V: Render + 'static>(
         ..Default::default()
     };
     let (handle, _) = cx
-        .update(|cx| gpui_kit::open_window(options, cx, move |_, cx| make(cx)))
+        .update(|cx| deep_shell::ui::open_window(options, cx, move |_, cx| make(cx)))
         .expect("the window opens");
     cx.simulate_scale_factor_change(handle, scale);
     handle
@@ -208,8 +209,10 @@ fn draw(cx: &mut HeadlessAppContext, handle: AnyWindowHandle) -> image::RgbaImag
     deep_app::chrome_fx::take_refusals();
     cx.update_window(handle, |_, window, cx| window.render_frame(cx))
         .expect("the window draws");
-    cx.capture_screenshot(handle)
-        .expect("offscreen rendering is available")
+    crate::picture(
+        cx.capture_screenshot(handle)
+            .expect("offscreen rendering is available"),
+    )
 }
 
 /// `--chrome-fx-check <pack dir> --out <dir>`: the pack check on that folder's `pack.json`, under the plant

@@ -14,6 +14,11 @@ impl<T> Coarena<T> {
         Self { data: Vec::new() }
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): the slots, generations included, a filtered rollback checkpoint compares.
+    pub fn entries(&self) -> &[(u32, T)] {
+        &self.data
+    }
+
     /// Pre-allocates capacity for `additional` extra elements in this arena.
     pub fn reserve(&mut self, additional: usize) {
         self.data.reserve(additional);

@@ -1,0 +1,49 @@
+# #4075's suite on base 218b175a7f, arm64 Mac (Darwin 27.2), Node 24, machine shared with other sessions' test runs.
+# Each file ran under `node scripts/throttle.mjs test --wait 30 -- node --test --test-reporter=spec <file>`, Dec 7 2026.
+# lint-lane and unit-lane were run again after `npm ci` and `npm run build --workspaces` (the first run had no node_modules
+# and a temp HOME that hid the rustup toolchain); tree was run again after criterion 4 was amended (20 MB -> 110 MB, keep
+# list exempt). Only the last run of each file is recorded. Temp folders are written <tmp>, home folders ~.
+
+## links-network.test.mjs (github.com reachable)
+✔ #4075.97a6721a (network: github.com) links by commit to the oldest, largest and newest picture at the merge base open with their bytes (7.5 s)
+✔ #4075.60bea399 (network: github.com) each of the relative links to a picture at the merge base opens its picture on github.com after the change (48.4 s)
+  Both pass at the base: nothing was rewritten and the pictures are still in the tree. Their wrong programs are the twins in tree.test.mjs.
+
+## tree.test.mjs
+✖ #4075.5983a305 docs/evidence in the change's tree is under 110 MB
+  AssertionError: docs/evidence holds 583013537 bytes in 4623 tracked files (merge base 218b175a7f: 583013537); the largest: docs/evidence/1486/grid-scroll.apng 27387332, docs/evidence/1993/pattern-stepping-0f8f….apng 15091909, docs/evidence/422/castle-orbit.apng 14264978, ...
+✖ #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json whose commit holds the same bytes
+  AssertionError: of 1842 media files at the merge base on no keep list (none found: 0 paths), 1842 have no row (first: docs/evidence/1002/e2e-finished-menubar.png, ...) and 0 have rows whose commit holds other bytes or nothing
+✔ #4075.97a6721a main after the change descends from its merge base, and the commits linking the oldest, largest and newest picture still hold them
+✔ #4075.97a6721a planted twin: a main rewritten without its history no longer descends from its merge base
+✔ #4075.60bea399 each relative link to a picture in docs/evidence markdown at the merge base still opens its picture: by commit, or from a file the tree still holds
+✔ #4075.60bea399 planted twin: the media taken out of the tree with the relative links left as they are breaks the links
+✖ #4075.742dfa78 AGENTS.md says where a pull request's pictures go, and the design's Repo guards states the rule and the routes not taken
+  AssertionError: AGENTS.md has no line naming refs/evidence/<n> as where a pull request's pictures go
+  (twins: each passes only when the wrong program is refused, i.e. the descent check and the link judge fail the planted wrong main)
+
+## lint-lane.test.mjs (copy at <tmp>/blind-4075-lint-*, lint lane's node commands run twice, 784 s in all)
+✖ #4075.38f20652 a change adding docs/evidence/<n>/shot.png, shot.apng and clip.mp4 to main's tree fails the lint lane, naming each file and its bytes
+  AssertionError: no FAIL line of the lint lane names docs/evidence/90750/shot.png, added after the merge base
+✖ #4075.fc8e6e6b the same picture on refs/evidence/<n> with its row in docs/evidence/<n>/media.json passes; a row whose commit lacks the file or holds other bytes fails naming the row and both hashes
+  AssertionError: a row of docs/evidence/90752/media.json whose commit doesn't hold shot.png passed
+✖ #4075.fc8e6e6b a row whose commit isn't in the checkout's object store reads BLOCKED naming the fetch, never PASS
+  AssertionError: no BLOCKED line names the row of docs/evidence/90754/media.json whose commit c0ffee7777777777777777777777777777777777 this store doesn't hold
+✖ #4075.45f544fa a media file main's tree held at the merge base that the keep list doesn't name fails the lint lane
+  AssertionError: docs/evidence/90755/old.png, in the merge base's tree and on no keep list, passed the lint lane
+✖ #4075.45f544fa a keep-list entry whose file is gone fails the lint lane
+  AssertionError: no JSON file outside brand/surfaces.json names the pictures brand/surfaces.json reads (docs/evidence/79/dock.png, docs/evidence/79/menu-bar.png, docs/evidence/4155/tray-after.png, ...) beside that reader, so no keep list was found
+  Lint commands at the base, each failing only on findings unrelated to the plants: doc-ceilings, glossary-lint, size-ratchet,
+  canvas-closures drift, record-reader-guard, plant-lint, loads-lint, known-failures-check (gh not signed in), taste lane,
+  adr-paths, repo-rules, canvas-lint exit 1; conformance-lint, slots-check, built-escapes exit 3; vendor-rebase check and
+  kit-ledger stopped at the 6-minute cap (exit null) under load; the rest exit 0. None names a planted path.
+
+## unit-lane.test.mjs (fixture at <tmp>/blind-4075-unit-*)
+✖ #4075.63ae0a07 git ignores the pictures and recordings a test writes under a new docs/evidence/<n>/ folder
+  AssertionError: git check-ignore ignores only [] of ["docs/evidence/90790/scene-before.png","docs/evidence/90790/scene-after.apng","docs/evidence/90790/run.mp4"]
+✖ #4075.63ae0a07 a unit lane run whose taste test writes its pictures under docs/evidence/<n>/ leaves the tree as it found it
+  AssertionError: git status after the unit lane run:
+  ?? docs/evidence/90790/scene-after.apng
+  ?? docs/evidence/90790/scene-before.png
+✔ #4075.63ae0a07 node scripts/taste.mjs lane prints the same after the change as the merge base's does on the merge base (21.6 s)
+  Passes at the base (nothing changed). Unrun: no planted twin was run for this comparison (README, How each test fails).
