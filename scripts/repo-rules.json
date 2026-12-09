@@ -2860,6 +2860,10 @@
           "spec": "* path=../deep-physics-vbd",
           "why": "Issue #4379: soft@1's solver, vertex block descent over flat particle arrays, behind this backend; Rapier keeps rigid bodies and joints."
         },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #4039: a filtered rollback checkpoint walks the world through its own serde Serializer, writing bincode's bytes split per body, collider and contact, so it keeps only what a match step changed. Already in the workspace tree."
+        },
         "serde_json": {
           "spec": "^1",
           "why": "Issue #2009: deep-physics's JSON lines. Already in the workspace tree."

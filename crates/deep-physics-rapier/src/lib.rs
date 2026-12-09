@@ -55,11 +55,14 @@ mod laws;
 mod motor_caps;
 mod occurrences;
 pub mod planted;
+pub use recorder::{Recorder, Saved};
+mod recorder;
 mod resolved;
 mod rigid_shapes;
 pub mod runner;
 pub mod scene;
 pub mod seam;
+mod segments;
 pub mod shapes;
 mod soft;
 pub mod source;
@@ -319,6 +322,7 @@ pub struct Rapier {
     pub threads: usize,
     pub finish_order: bool,
     carry: (Vec<u128>, Vec<u128>),
+    touched: Option<recorder::Touched>,
 }
 
 /// #189's test builds of the physics implementation: a document's every world built as if it
@@ -1150,6 +1154,7 @@ impl Backend for Rapier {
             // the rest in them, which a debug build refuses; so a world with a joint seeds only
             // its broad phase's boxes, and its first step finds its contacts.
             if self.world.impulse_joints.is_empty() {
+                self.note_touched();
                 self.world.detect_collisions(&belts, &());
             } else {
                 let params = self.world.integration_parameters;
@@ -1177,6 +1182,7 @@ impl Backend for Rapier {
         if std::mem::take(&mut self.cold) {
             self.world.integration_parameters.warmstart_coefficient = 0.0;
         }
+        self.note_touched();
         let torn = self.soft.step(&mut self.world, &belts, &mut self.solved);
         self.world.integration_parameters.warmstart_coefficient = warm;
         self.spring_half_kicks(targets);
@@ -1374,18 +1380,7 @@ impl Backend for Rapier {
             return Ok(());
         }
         let (world, rest): (PhysicsWorld, _) = frame::rigid_of(&whole).map_err(unread)?;
-        self.world = world;
-        let rest = self.vehicles.restore(rest);
-        let rest = self.soft.restore(rest);
-        let rest = self.breaks.restore(rest, &mut self.uses);
-        let rest = self.characters_of(rest);
-        let rest = self.strengths_of(rest);
-        self.grabs = Rapier::grabs_of(rest);
-        self.step = cp.step;
-        self.last.clear();
-        if self.twin == Twin::CheckpointDropsTurns {
-            self.drop_turns();
-        }
+        self.load_world(world, rest, cp.step);
         Ok(())
     }
 
