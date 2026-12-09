@@ -72,7 +72,8 @@ struct Columns {
 }
 
 struct Packed {
-    bytes: Vec<u8>,
+    high: Vec<u8>,
+    low: Vec<u8>,
     dense: bool,
 }
 
@@ -146,10 +147,13 @@ impl Columns {
         }
         let dense = literals.len() * 4 > all;
         head.extend(tags);
-        for plane in 0..4 {
-            head.extend(literals.iter().map(|w| (w >> (8 * plane)) as u8));
+        let plane = |p: u32| literals.iter().map(move |w| (w >> (8 * p)) as u8);
+        head.extend(plane(3).chain(plane(2)));
+        Packed {
+            high: head,
+            low: plane(1).chain(plane(0)).collect(),
+            dense,
         }
-        Packed { bytes: head, dense }
     }
 }
 
@@ -172,7 +176,7 @@ struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    fn new(bytes: &'a [u8]) -> Result<Self, String> {
+    fn new(bytes: &'a [u8], low: &[u8]) -> Result<Self, String> {
         let mut at = 0;
         let side_len = take(bytes, &mut at)?;
         let side = bytes
@@ -207,11 +211,11 @@ impl<'a> Reader<'a> {
         let tags = bytes
             .get(at..at + tag_len)
             .ok_or("its contacts end inside their tags")?;
-        let planes = bytes
+        let high = bytes
             .get(at + tag_len..)
             .ok_or("its contacts end before their words")?;
-        let count = planes.len() / 4;
-        if count * 4 != planes.len() {
+        let count = low.len() / 2;
+        if count * 2 != low.len() || high.len() != low.len() {
             return Err("its contacts' words aren't whole".into());
         }
         let mut literal = 0;
@@ -230,10 +234,10 @@ impl<'a> Reader<'a> {
                                 return Err("a column's words end early".into());
                             }
                             let w = u32::from_le_bytes([
-                                planes[literal],
-                                planes[count + literal],
-                                planes[2 * count + literal],
-                                planes[3 * count + literal],
+                                low[count + literal],
+                                low[literal],
+                                high[count + literal],
+                                high[literal],
                             ]);
                             literal += 1;
                             seen = [w, seen[0], seen[1]];
@@ -323,7 +327,7 @@ struct Owned {
     soft_bodies: rapier3d::dynamics::SoftBodySet,
 }
 
-fn section(out: &mut Vec<u8>, plain: Vec<u8>, squeeze: bool) {
+fn section(plain: Vec<u8>, squeeze: bool) -> Vec<u8> {
     let (how, body) = if squeeze {
         (
             DEFLATED,
@@ -332,9 +336,11 @@ fn section(out: &mut Vec<u8>, plain: Vec<u8>, squeeze: bool) {
     } else {
         (RAW, plain)
     };
+    let mut out = Vec::with_capacity(5 + body.len());
     out.push(how);
     out.extend_from_slice(&(body.len() as u32).to_le_bytes());
     out.extend(body);
+    out
 }
 
 struct Section<'a> {
@@ -392,20 +398,21 @@ pub(crate) fn rigid(world: &rapier3d::prelude::PhysicsWorld, squeeze: bool) -> V
         )
     });
     let squeeze = squeeze && packed.dense;
-    let (rest, contacts) = std::thread::scope(|scope| {
-        let rest = scope.spawn(|| {
-            let mut out = Vec::new();
-            section(&mut out, plain, squeeze);
-            out
-        });
-        let mut contacts = Vec::new();
-        section(&mut contacts, packed.bytes, squeeze);
-        (rest.join().expect("a checkpoint part deflates"), contacts)
+    let sections = std::thread::scope(|scope| {
+        let rest = scope.spawn(move || section(plain, squeeze));
+        let low = scope.spawn(move || section(packed.low, squeeze));
+        let high = section(packed.high, squeeze);
+        [
+            rest.join().expect("a checkpoint part deflates"),
+            high,
+            low.join().expect("a checkpoint part deflates"),
+        ]
     });
-    let mut out = Vec::with_capacity(RIGID.len() + rest.len() + contacts.len());
+    let mut out = Vec::with_capacity(RIGID.len() + sections.iter().map(Vec::len).sum::<usize>());
     out.extend_from_slice(RIGID);
-    out.extend(rest);
-    out.extend(contacts);
+    for section in sections {
+        out.extend(section);
+    }
     out
 }
 
@@ -414,11 +421,16 @@ pub(crate) fn rigid_of(bytes: &[u8]) -> Result<(rapier3d::prelude::PhysicsWorld,
         .strip_prefix(RIGID)
         .ok_or_else(|| format!("it doesn't start with the frame mark {RIGID:?}"))?;
     let (parts, rest) = section_of_head(rest)?;
-    let (contacts, rest) = section_of_head(rest)?;
+    let (high, rest) = section_of_head(rest)?;
+    let (low, rest) = section_of_head(rest)?;
     let (owned, narrow_phase) = std::thread::scope(|scope| {
         let owned = scope.spawn(|| decode::<Owned>(&section_body(parts)?));
-        let narrow_phase = section_body(contacts).and_then(|contacts| {
-            rapier3d::geometry::NarrowPhase::read_checkpoint(&mut Reader::new(&contacts)?)
+        let low = scope.spawn(|| section_body(low));
+        let narrow_phase = section_body(high).and_then(|high| {
+            let low = low
+                .join()
+                .unwrap_or_else(|_| Err("its contacts don't inflate".into()))?;
+            rapier3d::geometry::NarrowPhase::read_checkpoint(&mut Reader::new(&high, &low)?)
         });
         (
             owned
