@@ -1,0 +1,19 @@
+{
+  "#2238.86a577df": [
+    "seam_separate_colliders",
+    "seam_compound_box_parts"
+  ],
+  "#2238.f603869a": [
+    "seam_edges_untreated"
+  ],
+  "#2238.5a7b7837": [
+    "seam_up_normal_everywhere"
+  ],
+  "#2238.79eeab22": [
+    "seam_lint_one_body"
+  ],
+  "#2238.fa222645": [
+    "seam_contacts_name_first_part"
+  ],
+  "#2238.148e73c6": []
+}

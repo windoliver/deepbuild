@@ -558,7 +558,7 @@ fn fields(op: &str, t: &Ty) -> Map<String, Value> {
         "role" => {
             f.insert("name".into(), json!("accent"));
         }
-        "normal" => {
+        "normal" | "position" => {
             f.insert("space".into(), json!("world"));
         }
         "blend" => {

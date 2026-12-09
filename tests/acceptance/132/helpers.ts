@@ -336,7 +336,7 @@ export function auditOf(reply: JsonObject | undefined, what: string): Audit {
       const ids = [o['id'], ...(Array.isArray(o['ids']) ? o['ids'] : [])].filter((x): x is string => typeof x === 'string');
       return {
         rule: str(o['rule'], `${what}: failures[${i}].rule`), id: typeof o['id'] === 'string' ? o['id'] : null, ids,
-        step: typeof o['step'] === 'number' ? o['step'] : null, fix: typeof o['fix'] === 'string' ? o['fix'] : '', raw: o,
+        step: typeof o['step'] === 'number' ? o['step'] : null, fix: typeof o['fix'] === 'string' ? o['fix'] : Array.isArray(o['fix']) && o['fix'].length > 0 ? JSON.stringify(o['fix']) : '', raw: o,
       };
     }),
   };

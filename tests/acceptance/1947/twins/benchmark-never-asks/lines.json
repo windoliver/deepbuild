@@ -1,0 +1,20 @@
+{
+  "packages/checks-host/runtime/probe.mjs": [
+    {
+      "find": [
+        "  const r = onHost(MACHINE, [u, restart ? '1' : '0', String(SETTLE), spec.disk?.path ?? '', ep, String(ANSWER_S), String(spec.benchmark ? BENCH_RUNS : 0), String(BENCH_TOKENS)]);"
+      ],
+      "wrong": [
+        "  const r = onHost(MACHINE, [u, restart ? '1' : '0', String(SETTLE), spec.disk?.path ?? '', ep, String(ANSWER_S), '0', String(BENCH_TOKENS)]);"
+      ]
+    },
+    {
+      "find": [
+        "    if (spec.benchmark && typeof id === 'string') {"
+      ],
+      "wrong": [
+        "    if (spec.benchmark && typeof id === 'string' && !readout.push(`benchmark: ${BENCH_RUNS} completions of ${id} at ${ep} on ${spec.host}: ${spec.benchmark.floor_tokens_per_s} tokens/s, floor ${spec.benchmark.floor_tokens_per_s}`)) {"
+      ]
+    }
+  ]
+}

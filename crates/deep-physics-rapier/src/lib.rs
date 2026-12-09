@@ -57,14 +57,17 @@ pub mod planted;
 pub use recorder::{Recorder, Saved};
 mod recorder;
 mod resolved;
+mod rigid_shapes;
 pub mod runner;
 pub mod scene;
+pub mod seam;
 mod segments;
 pub mod shapes;
 mod soft;
 pub mod source;
 mod vehicle;
 pub use resolved::{build, build_2d};
+use rigid_shapes::{centred, shared};
 pub use vehicle::Plant as VehiclePlant;
 
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
@@ -243,6 +246,7 @@ pub struct Rapier {
     /// Each collider's shape use.
     uses: std::collections::HashMap<ColliderHandle, ShapeRef>,
     exact: std::collections::HashSet<ColliderHandle>,
+    parts: seam::Parts,
     step: u64,
     /// The planted twin (#2009 Proof): restore skips the version comparison.
     pub restore_any_version: bool,
@@ -365,16 +369,6 @@ fn pose(p: &DocPose) -> Pose {
     Pose::from_parts(v3(p.pos), rotation(&p.rot))
 }
 
-fn combine(r: Rule) -> CoefficientCombineRule {
-    match r {
-        Rule::Geometric => CoefficientCombineRule::GeometricMean,
-        Rule::Average => CoefficientCombineRule::Average,
-        Rule::Min => CoefficientCombineRule::Min,
-        Rule::Max => CoefficientCombineRule::Max,
-        Rule::Multiply => CoefficientCombineRule::Multiply,
-    }
-}
-
 fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Refusal {
     Refusal {
         code,
@@ -388,77 +382,6 @@ fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Ref
 fn spring(hz: f64, zeta: f64) -> (f32, f32) {
     let w = 2.0 * PI * hz as f32;
     (w * w, 2.0 * zeta as f32 * w)
-}
-
-/// #2240: a body's mass properties with its weight at the written point `at`: its shapes' mass,
-/// and their inertia about their own centre, now taken about `at`. The planted wrapper also adds
-/// a parallel-axis term for the move, as if the shapes' inertia were being read about another
-/// point.
-fn centred(shapes: MassProperties, at: Vector, twin: Twin) -> MassProperties {
-    if twin != Twin::CentreParallelAxis {
-        return MassProperties {
-            local_com: at,
-            ..shapes
-        };
-    }
-    let d = at - shapes.local_com;
-    let term = (Matrix::from_diagonal(Vector::splat(d.length_squared()))
-        - Matrix::from_cols(d * d.x, d * d.y, d * d.z))
-        * shapes.mass();
-    MassProperties::with_inertia_matrix(
-        at,
-        shapes.mass(),
-        shapes.reconstruct_inertia_matrix() + term,
-    )
-}
-
-/// `shape` as Rapier's, a compound's children read from the world's `shapes`, or `None` when it
-/// builds nothing (a flat hull, a degenerate mesh).
-fn shared(shapes: &BTreeMap<String, Shape>, shape: &Shape) -> Option<SharedShape> {
-    let pts = |p: &[[f64; 3]]| p.iter().map(|x| v3(*x)).collect::<Vec<_>>();
-    Some(match shape {
-        Shape::Sphere { radius } => SharedShape::ball(*radius as f32),
-        Shape::Box { half } => SharedShape::cuboid(half[0] as f32, half[1] as f32, half[2] as f32),
-        Shape::Capsule {
-            half_height,
-            radius,
-        } => SharedShape::capsule_y(*half_height as f32, *radius as f32),
-        Shape::Cylinder {
-            half_height,
-            radius,
-        } => SharedShape::cylinder(*half_height as f32, *radius as f32),
-        Shape::Plane { normal } => SharedShape::halfspace(v3(*normal).normalize()),
-        Shape::Convex { points, radius } if *radius > 0.0 => {
-            SharedShape::round_convex_hull(&pts(points), *radius as f32)?
-        }
-        Shape::Convex { points, .. } => SharedShape::convex_hull(&pts(points))?,
-        Shape::Mesh {
-            vertices,
-            triangles,
-        } => SharedShape::trimesh(pts(vertices), triangles.clone()).ok()?,
-        // #2014: row along +Z, column along +X, in Rapier's column-major layout; no cell zigzags,
-        // so each splits as a terrain plate draws it.
-        Shape::Heightfield {
-            cols,
-            rows,
-            heights,
-            scale,
-        } => {
-            let mut zx = vec![0.0f32; rows * cols];
-            for r in 0..*rows {
-                for c in 0..*cols {
-                    zx[r + c * rows] = heights[r * cols + c] as f32;
-                }
-            }
-            SharedShape::heightfield(Array2::new(*rows, *cols, zx), v3(*scale))
-        }
-        Shape::Compound { children } => SharedShape::compound(
-            children
-                .iter()
-                .map(|(id, p)| Some((pose(p), shared(shapes, shapes.get(id)?)?)))
-                .collect::<Option<Vec<_>>>()?,
-        ),
-    })
 }
 
 impl Rapier {
@@ -519,12 +442,15 @@ impl Rapier {
                         let (a, b) = r.pair(p.collider1, p.collider2)?;
                         Some((a, b, p.manifolds().len().max(1)))
                     })
-                    .chain(r.world.narrow_phase.intersection_pairs().filter_map(
-                        |(c1, c2, _)| {
-                            let (a, b) = r.pair(c1, c2)?;
-                            Some((a, b, 1))
-                        },
-                    )),
+                    .chain(
+                        r.world
+                            .narrow_phase
+                            .intersection_pairs()
+                            .filter_map(|(c1, c2, _)| {
+                                let (a, b) = r.pair(c1, c2)?;
+                                Some((a, b, 1))
+                            }),
+                    ),
             );
         }
         out.sort_by(|x, y| y.2.cmp(&x.2).then_with(|| (&x.0, &x.1).cmp(&(&y.0, &y.1))));
@@ -602,11 +528,11 @@ impl Rapier {
                     m.restitution as f32
                 },
             )
-            .friction_combine_rule(combine(match self.twin {
+            .friction_combine_rule(soft::combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
                 _ => w.friction_rule,
             }))
-            .restitution_combine_rule(combine(match self.twin {
+            .restitution_combine_rule(soft::combine(match self.twin {
                 Twin::RestitutionMin => Rule::Min,
                 _ => w.restitution_rule,
             }))
@@ -861,7 +787,9 @@ impl Rapier {
     }
 
     pub fn threads_used(&self) -> u32 {
-        self.lanes.as_ref().map_or(1, |l| l.used.count_ones().max(1))
+        self.lanes
+            .as_ref()
+            .map_or(1, |l| l.used.count_ones().max(1))
     }
 
     fn handle_of(&self, id: &str) -> Option<RigidBodyHandle> {
@@ -961,6 +889,7 @@ impl Backend for Rapier {
         self.bodies.clear();
         self.uses.clear();
         self.exact.clear();
+        self.parts.clear();
         self.breakable.clear();
         self.joints.clear();
         self.motors.clear();
@@ -1069,9 +998,7 @@ impl Backend for Rapier {
             let a = rb.activation_mut();
             a.normalized_linear_threshold = (w.solver.sleep.speed / sleep) as f32;
             a.time_until_sleep = w.solver.sleep.time as f32;
-            let colliders: Vec<(usize, ColliderBuilder)> = (0..b.shapes.len())
-                .filter_map(|i| Some((i, self.collider(w, id, b, i, &mut out)?)))
-                .collect();
+            let colliders = self.colliders(w, id, b, &mut out);
             let h = self.world.insert_body(rb);
             // A body's mass, when set, is shared among its shapes by volume.
             let volumes: Vec<f32> = colliders
@@ -1102,7 +1029,7 @@ impl Backend for Rapier {
             };
             let twice = self.twin == Twin::InertiaTwice && self.world.bodies[h].is_dynamic();
             let carried = centre.is_some() || written.is_some() || weight.mass() > 0.0 || twice;
-            for ((index, c), vol) in colliders.into_iter().zip(volumes) {
+            for ((uses, c), vol) in colliders.into_iter().zip(volumes) {
                 let mut c = match b.mass {
                     Some(m) if b.kind == BodyKind::Dynamic && total > 0.0 => {
                         c.mass(m as f32 * vol / total)
@@ -1117,14 +1044,7 @@ impl Backend for Rapier {
                     c = c.density(0.0);
                 }
                 let ch = self.world.insert_collider(c, Some(h));
-                self.exact.extend(w.sourced.contains(&b.shapes[index].shape).then_some(ch));
-                self.uses.insert(
-                    ch,
-                    ShapeRef {
-                        body: id.clone(),
-                        index,
-                    },
-                );
+                self.part_uses(ch, w, (id, b), &uses);
             }
             if carried {
                 let whole = centre.map_or(weight, |at| centred(weight, v3(at), self.twin));

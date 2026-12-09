@@ -975,6 +975,7 @@ fn row(cfg: &deep_net::Config, kind: &'static str, report: Value, result: Value)
             .as_str()
             .map_or_else(|| f.to_string(), str::to_string);
         let r = Raised {
+            actual: None,
             code: kind,
             severity: "error",
             path: format!("items/{}", cfg.item),

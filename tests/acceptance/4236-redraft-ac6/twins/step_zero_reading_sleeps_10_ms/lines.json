@@ -1,0 +1,13 @@
+{
+  "crates/deep-physics-rapier/src/runner/audit/written.rs": [
+    {
+      "find": [
+        "    pub(crate) fn written(&self, w: &World, max: f64, only: Option<&str>) -> Vec<Written> {"
+      ],
+      "wrong": [
+        "    pub(crate) fn written(&self, w: &World, max: f64, only: Option<&str>) -> Vec<Written> {",
+        "        std::thread::sleep(std::time::Duration::from_millis(10));"
+      ]
+    }
+  ]
+}

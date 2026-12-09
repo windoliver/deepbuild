@@ -1,0 +1,16 @@
+Twins for #1987 at base 8be041a6ef, Dec 8 2026, Mac (arm64-darwin), the private runner at ~/.deepbuild/private-runner as in BASE-FAILURE.txt. Each twin is chosen with PLANT_1987 and runs its own file once:
+
+  PLANT_1987=<twin> NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1987 --no-file-parallelism --testTimeout=3600000 <file>
+
+A twin is a planted convert in twins.ts, put in place of its honest tool for the file's own sources. The test's planted copies (cube-cm-zup-planted.dae, box-planted.ldr, cube-20mm-planted.3mf) go to their twin in every run, and the stub of AC2's last test is the drops-kinematics reading joined as its own tool, so those runs are part of the plain run in BASE-FAILURE.txt.
+
+| Twin | File | At the base (BASE-FAILURE.txt) | With the twin |
+|---|---|---|---|
+| ignores-unit | ac1-convert-in.test.ts | FAIL: dae-convert@1.0.0 isn't joined, the convert reads BLOCKED | INCONCLUSIVE: not run |
+| keeps-minus-y | ac1-convert-in.test.ts | FAIL: ldraw-convert@1.0.0 isn't joined, BLOCKED | INCONCLUSIVE: not run |
+| copies-srgb | ac2-guards.test.ts | FAIL: 3mf-convert@1.0.0 isn't joined, BLOCKED | INCONCLUSIVE: not run |
+| drops-kinematics | ac2-guards.test.ts | FAIL: dae-convert@1.0.0 isn't joined, BLOCKED; the stub install has no honest tool to forward to | INCONCLUSIVE: not run |
+
+The four runs were started in order at 10:52. The first, ignores-unit, was still waiting for a throttle grant when testing passed its hour at 11:51; it was stopped by its PID with the three after it unstarted. No twin was called.
+
+At this base the twins can't discriminate even when run: the hub answers BLOCKED before any tool is called, so a twin run fails at the same assertion as the plain run. Each twin's discriminating run, and the stub's refusal at qualification, need the implementation's fixtures for these formats in convert's qualification.
