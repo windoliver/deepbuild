@@ -14,6 +14,9 @@ use crate::fx::Named;
 use crate::graph::{self, Class, Kind, Origin};
 use crate::source::FrontEnd;
 
+mod pack_fields;
+use pack_fields::{pack_functions, pack_operators};
+
 pub const GRID: &str = "effects.grid";
 pub const SHADOW: &str = "effects.shadow";
 pub const SPARKS: &str = "effects.particles";
@@ -160,6 +163,40 @@ fn operator_entry(name: &'static str) -> Entry {
     }
 }
 
+const PAINT_FIELDS: [(&str, &str); 5] = [
+    ("onto", "[item ID]"),
+    ("density", "px per m"),
+    ("size", "2048 | 4096"),
+    ("stamps", "{list: <logic>.occurrences, kind}"),
+    ("shapes", "[shape name]"),
+];
+
+fn paint_entry() -> Entry {
+    Entry {
+        family: "paint",
+        name: "layer",
+        versions: vec![Version {
+            major: 1,
+            minor: 0,
+            params: PAINT_FIELDS
+                .iter()
+                .map(|&(field, form)| Param {
+                    name: field,
+                    ty: ParamType::Json(form),
+                    unit: "",
+                    default: Value::Null,
+                    min: None,
+                    max: None,
+                    minor: 0,
+                    module: "",
+                    operator: "",
+                })
+                .collect(),
+        }],
+        migrations: Vec::new(),
+    }
+}
+
 /// An operator item as the operator check reads it: its ID, its kind and its params' fields.
 pub fn operator_of(id: &str, item: &Value) -> Option<Value> {
     let kind = OPERATOR_KINDS
@@ -175,6 +212,7 @@ pub fn operator_of(id: &str, item: &Value) -> Option<Value> {
 
 fn raised(code: &'static str, path: String, what: String) -> Raised {
     Raised {
+        actual: None,
         code,
         severity: "error",
         path,
@@ -795,163 +833,6 @@ fn group_rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
     out
 }
 
-/// The pack check of a pack's `operators` (#1720; Pack: fx@1 named operators): each, as a graph with
-/// its `grow` (fx@1) or as an entry around its graph (chrome-fx@1), passes the whole operator check
-/// with the pack's step functions inlined.
-fn pack_operators(manifest: &Value, services: &Services) -> Vec<(String, String)> {
-    let Some(operators) = manifest["operators"].as_object() else {
-        return vec![(
-            String::new(),
-            "operators names each operator's graph".into(),
-        )];
-    };
-    let front = services.get::<FrontEnd>();
-    let options = check::CheckOptions {
-        table: front.and_then(|f| (f.op_table)()),
-        ..Default::default()
-    };
-    let functions = match lowered_functions(manifest, front) {
-        Ok(f) => f,
-        Err(refused) => return refused,
-    };
-    let pack = manifest["name"].as_str().unwrap_or_default();
-    let text = |issues: Vec<graph::Issue>| {
-        issues
-            .iter()
-            .map(|i| i.to_json().to_string())
-            .collect::<Vec<_>>()
-            .join("; ")
-    };
-    let shipped = crate::shipped::library(true);
-    operators
-        .iter()
-        .filter_map(|(name, entry)| {
-            // A pack's operator never takes a shipped operator's name (Pack: fx@1 named operators).
-            let taken = name == "blur@1"
-                || shipped.iter().any(|s| s.name == name)
-                || shipped
-                    .iter()
-                    .any(|s| s.stages.iter().any(|g| g["id"] == name.as_str()));
-            let other = name
-                .split_once('.')
-                .map(|(p, _)| p)
-                .filter(|p| *p != pack && entry.get("graph").is_none());
-            let refused = if taken {
-                Some(format!(
-                    "{name} is a shipped operator's name, which no pack's operator takes"
-                ))
-            } else if let Some(p) = other {
-                Some(format!(
-                    "{name} would take the pack {p}'s name: {pack}'s graphs are named {pack}.<name>@<major>"
-                ))
-            } else if entry.get("graph").is_none() && !(name.starts_with(&format!("{pack}.")) && name.contains('@')) {
-                Some(format!("{name} is not named {pack}.<name>@<major>"))
-            } else if entry.get("graph").is_some() {
-                crate::chrome_fx::read_entry(name, entry, &functions)
-                    .err()
-                    .map(|r| r["detail"].as_str().unwrap_or_default().to_string())
-            } else {
-                let mut op = entry.clone();
-                if let Some(o) = op.as_object_mut() {
-                    o.remove("grow");
-                }
-                let lowered = match (crate::source::asset(&op), front) {
-                    (None, _) => Ok((op, std::collections::BTreeMap::new())),
-                    (Some(_), None) => Err(vec![graph::Issue::at_path("operator_source", "source", NO_FRONT_END.to_string())]),
-                    (Some((_, id)), Some(f)) => match crate::source::pack_asset(manifest, id) {
-                        None => Err(vec![graph::Issue::at_path("operator_source", "source", format!("{id} is none of the pack's assets"))]),
-                        Some(src) => (f.lower)(&op, &src, &Default::default()).map(|l| (l.op, l.lines)),
-                    },
-                };
-                lowered
-                    .and_then(|(op, lines)| {
-                        graph::inline_functions(&op, &functions, true)
-                            .and_then(|op| check::read_and_check_with(&op, options).map(|_| ()))
-                            .map_err(|e| crate::source::lined(e, &lines))
-                    })
-                    .err()
-                    .map(text)
-            };
-            refused.map(|why| (name.clone(), why))
-        })
-        .collect()
-}
-
-/// A pack's `functions` (#1720): step functions, each with its ports and steps; the operator check
-/// reads a body as each operator that uses it inlines it.
-fn pack_functions(manifest: &Value, services: &Services) -> Vec<(String, String)> {
-    let Some(functions) = manifest["functions"].as_object() else {
-        return vec![(String::new(), "functions names each step function".into())];
-    };
-    let pack = manifest["name"].as_str().unwrap_or_default();
-    let mut out: Vec<(String, String)> = functions
-        .iter()
-        .filter_map(|(name, f)| {
-            let shaped = f["ports"]["in"].is_object()
-                && f["ports"]["out"].is_object()
-                && (f["steps"].is_object() != f.get("source").is_some());
-            if !shaped {
-                return Some((name.clone(), format!("{name} is a step function: ports in, ports out and steps or a source")));
-            }
-            if !(name.starts_with(&format!("{pack}.")) && name.contains('@')) {
-                return Some((name.clone(), format!("{name} is not named {pack}.<name>@<major>: a function's name carries its pack")));
-            }
-            if f["steps"].as_object().is_some_and(|s| s.len() > check::MAX_STEPS) {
-                return Some((name.clone(), format!("{name} holds more than {} steps", check::MAX_STEPS)));
-            }
-            None
-        })
-        .collect();
-    if out.is_empty() {
-        if let Err(refused) = lowered_functions(manifest, services.get::<FrontEnd>()) {
-            out.extend(refused);
-        }
-    }
-    out
-}
-
-fn lowered_functions(
-    manifest: &Value,
-    front: Option<&FrontEnd>,
-) -> Result<graph::Functions, Vec<(String, String)>> {
-    let mut functions = crate::chrome_fx::functions(manifest);
-    let mut refused = Vec::new();
-    for (name, f) in functions.iter_mut() {
-        let Some((_, id)) = crate::source::asset(f) else {
-            continue;
-        };
-        let lowered = match (crate::source::pack_asset(manifest, id), front) {
-            (_, None) => Err(vec![graph::Issue::at_path(
-                "operator_source",
-                "source",
-                NO_FRONT_END.to_string(),
-            )]),
-            (None, _) => Err(vec![graph::Issue::at_path(
-                "operator_source",
-                "source",
-                format!("{id} is none of the pack's assets"),
-            )]),
-            (Some(src), Some(fe)) => (fe.lower_function)(name, f, &src, &Default::default()),
-        };
-        match lowered {
-            Ok(l) => *f = l.op,
-            Err(issues) => refused.push((
-                name.clone(),
-                issues
-                    .iter()
-                    .map(|i| i.to_json().to_string())
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            )),
-        }
-    }
-    if refused.is_empty() {
-        Ok(functions)
-    } else {
-        Err(refused)
-    }
-}
-
 fn operator_description(name: &str) -> &'static str {
     match name {
         "material" => "A GPU operator as data whose outputs feed the core's own shading of the part it draws: steps from the closed list, checked, costed and classed before it runs.",
@@ -988,6 +869,20 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     r.rule("particles", particles_rule);
     // #508: effect@1's film kinds, each number ranged, refused naming its field.
     r.rule("effect", effect_rule);
+    r.kind(paint_entry(), &[], "")
+        .described("A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.");
+    r.rule("paint.layer", crate::paint::rule);
+    r.bytes("paint.layer", crate::paint::bytes_of);
+    for (code, meaning, fix) in [
+        ("paint.onto", "A paint layer's onto names something other than mark.box@1 items.", "Name the boxes whose faces the layer covers."),
+        ("paint.density", "A paint layer's density isn't a number of px per m above 0.", "Give a density above 0."),
+        ("paint.size", "A paint layer's size is neither 2048 nor 4096.", "Set size to 2048 or 4096."),
+        ("paint.stamps", "A paint layer's stamps don't name a logic item's occurrences and a kind.", "Set stamps to {list: <logic>.occurrences, kind}."),
+        ("paint.shapes", "A paint layer names a shape that is neither shipped nor in the document's shapes, or one whose radius keys aren't ages rising.", "Name blob, band, drip, speck or a shape the document's shapes holds."),
+        ("paint.shape_shrinks", "A paint shape's coverage shrinks as a stamp ages, so a fold in one pass would differ from play.", "Give the shape radius keys that never fall."),
+    ] {
+        r.code(code, meaning, fix, false);
+    }
     for (code, meaning) in [
         ("not_exact", "An operator declared exact computes as less, or a check that holds on any machine reads an operator that isn't exact."),
         ("operator_budget_class", "The document's budget class doesn't run this operator's kind."),

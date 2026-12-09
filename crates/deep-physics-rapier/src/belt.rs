@@ -210,6 +210,9 @@ pub(crate) fn ended(
 
 impl PhysicsHooks for Belts {
     fn modify_solver_contacts(&self, c: &mut ContactModificationContext) {
+        if crate::seam::planted() == crate::seam::Seam::FloorNormal {
+            crate::seam::floor_normal(c, self.up);
+        }
         // A side's surface velocity: its speed along its shape use's own +X, as its offset and
         // its body's pose turn it; nothing for a side that is no belt.
         let surface = |h: ColliderHandle| {

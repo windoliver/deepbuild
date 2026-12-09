@@ -331,6 +331,17 @@ impl Estimate {
             .min_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)))
     }
 
+    pub fn top_bytes(&self, n: usize) -> Vec<String> {
+        let mut list: Vec<&ItemCost> = self
+            .items
+            .iter()
+            .chain(&self.passes)
+            .filter(|c| c.bytes > 0.0)
+            .collect();
+        list.sort_by(|a, b| b.bytes.total_cmp(&a.bytes).then_with(|| a.id.cmp(&b.id)));
+        list.into_iter().take(n).map(|c| c.id.clone()).collect()
+    }
+
     /// The `n` items and passes that cost the most, the costliest first, ties by name.
     pub fn top(&self, n: usize) -> Vec<String> {
         let passes = self.passes.iter().map(|p| (&p.id, p.cpu_ns + p.gpu_ns));
@@ -674,6 +685,11 @@ pub(crate) fn estimate_by(
             cpu_ns += ns;
             by_item[i] += ns;
             parts[i].cpu_ns += ns;
+        }
+        for b in sealed.bytes_for(f.fulls[i]) {
+            let held = b(item);
+            bytes += held;
+            parts[i].bytes += held;
         }
     }
     out.cpu_ms = cpu_ns / 1e6;
