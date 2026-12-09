@@ -130,9 +130,8 @@ rm -rf tests/acceptance/1548/node_modules  # the test runner's cache, not part o
 
 ## The base run
 
-`BASE-FAILURE.txt` (home folders as `~`, temporary folders as `<tmp>`), once recorded. At this commit it isn't: the
-leased build of `deep-gpu` at the base was still waiting for its grant when the suite was committed, so no test has
-run yet. What each file must do at the base, read from `live.rs`'s argument parsing: every call here sends a flat
-`camera` event without `azimuth`, which the base refuses whole (`bad_input`, "camera is {session, azimuth}"), so each
-test fails at "the live call was answered, not refused"; each planted twin fails first, where the base refuses the
-unknown `--planted` name (`ok: false`). That is a reading of the code, not a run.
+`BASE-FAILURE.txt` (home folders as `~`, temporary folders as `<tmp>`): 6 files, 10 tests, 10 failed, about 17 s
+after the leased build. Each of the six criterion tests fails at "was answered, not refused" because the base refuses
+the flat `camera` event (`bad_input`, "camera is {session, azimuth}"), so the timed file took no reading and the taste
+test wrote no screenshots. Each of the four planted twins fails earlier, because the base refuses its unknown
+`--planted` name (`ok: false`).
