@@ -796,7 +796,13 @@ impl Card {
                     }
                     cx.notify();
                 }
-                Ok(()) if answered => cx.emit(Sent),
+                Ok(()) if answered => {
+                    if let Some(controller) = card.controller.as_mut() {
+                        controller.sent();
+                    }
+                    cx.notify();
+                    cx.emit(Sent);
+                }
                 Ok(()) => {}
             });
         })

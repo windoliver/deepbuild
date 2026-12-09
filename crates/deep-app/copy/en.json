@@ -401,6 +401,7 @@
   "question.said_words": "your words, “{0}”",
   "question.say_no": "Say no",
   "question.send": "Send",
+  "question.sending": "Sending: {0}…",
   "question.sign_in": "Sign in",
   "question.starts_in": {
     "one": "Starts in {0} s",
