@@ -577,7 +577,7 @@ export class McpOperations {
   }
 
   /** The checks a worktree's spec names, by name, with the command each runs and its deadline, run count and test count as the spec writes them, where it gives one. */
-  checksOf(worktree: string): Map<string, { run: string; deadline?: unknown; type?: string; host?: string; runs?: unknown; accept?: unknown; min_tests?: unknown; memory_mb?: unknown }> {
+  checksOf(worktree: string): Map<string, { run: string; deadline?: unknown; type?: string; host?: string; changes?: unknown; runs?: unknown; accept?: unknown; min_tests?: unknown; memory_mb?: unknown }> {
     return checksIn(this.options.doneSpec(worktree));
   }
 
@@ -930,7 +930,7 @@ export class McpOperations {
     const at = doc && await this.options.services.canvasSide.docRevision(doc.doc);
     let run: unknown;
     if (doc) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', docCommand(doc, at)], command: docCommand(doc, at), spec: docSpec(doc, at) as unknown as Obj, cwd }));
-    else if (check!.host !== undefined) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check!.run], host: check!.host }, deadline));
+    else if (check!.host !== undefined) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check!.run], host: check!.host, ...(check!.changes !== undefined ? { changes: check!.changes } : {}) }, deadline));
     else {
       const tree = await this.options.services.checkouts.checkout({ worktree: cwd, commit, dependencies: DEPENDENCIES, runs: [`claim:${claim.id}`] });
       const started = this.options.judging().runApproved({ claim: `claim:${claim.id}`, check: String(args.check), approved: null, command: check!.run, commit, cwd: tree.dir, deadline_ms: deadline ?? null });
