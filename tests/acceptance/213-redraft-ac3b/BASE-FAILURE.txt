@@ -1,24 +1,32 @@
-INCONCLUSIVE: not run at the base. No build grant came within the throttle's 120-minute wait, so deep-show was not
-built and the suite was not run; nothing was run bare.
+The #213 criterion 3 redraft run once at base commit 658b44f04 ("Merge pull request #2499 …"; #213 not implemented)
+with #213's first blind suite on top (commit 7656e8c48), on macOS 27.2 arm64 (rustc 1.99.1, Node 26.14.0, vitest
+5.0.5), the checkout's path redacted to <checkout>. An earlier attempt got no build grant within 120 minutes and ran
+nothing; this run held both grants.
 
-Base: 658b44f04 ("Merge pull request #2499 …"; #213 not implemented) with #213's first blind suite on top, in
-<checkout>, on macOS arm64. The build, the one step reached:
+Build, under the throttle's build grant (3 min 03 s; one linker warning, no error):
 
   CARGO_TARGET_DIR=<checkout>/target PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
     node scripts/throttle.mjs build --wait 120 -- sh scripts/lease cargo build --locked -p deep-show --bin deep-show
 
-  INCONCLUSIVE no grant: no build grant came within 120 min
-    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
-  (exit 3)
-
-Not run, because it needs that build (its beforeAll would otherwise compile deep-show cold under a test grant):
+Test, under the throttle's test grant (the file's own build of deep-show was then a no-op):
 
   CARGO_TARGET_DIR=<checkout>/target PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
     node scripts/throttle.mjs test --wait 120 -- sh scripts/lease \
     npx vitest run --root tests/acceptance/213-redraft-ac3b --testTimeout=600000 --no-file-parallelism
 
-Run: `npx tsc -p tests/acceptance/213-redraft-ac3b/tsconfig.json` exits 0.
+`scripts/lease` found no `deep` on PATH and no built CLI and ran it unleased, as it says. Nothing here depends on load
+(load average about 16 at the end of the run).
 
-Where each test should fail at the base, from reading it, not observed: the base's logic module refuses an item's
-`services` ("services isn't built yet"), so the flood's document isn't presented and the first test fails at
-`presented`; the base's `logic` reply has no `handles`, so the second test fails at the first suite's handle probe.
+Run: 2 of 2 tests fail, each at an assertion because the surface is absent, none in the harness and none BLOCKED or
+INCONCLUSIVE (Duration 9.65 s):
+
+- `#213.b4f8dc3a a step writing 257 ray requests with max_per_step 256 traps services naming physics.cast@1 and 257,
+  and the bake holds the last good step's arrays at and after it`: fails at `presented` (ac3-trap-fuel.test.ts:40).
+  The flood isn't presented: outcome `refused`, with an error issue `logic_refused` naming flood at
+  items/flood/params, a refusal of the field `services`: "services isn't built yet in logic@1 (#531 builds the fixed
+  step, its regions, seeds and traps)".
+- `#213.b4f8dc3a each answered physics.cast@1 request adds 4,000 fuel to the next step in the bake`: fails at the
+  first suite's handle probe (ac3-trap-fuel.test.ts:53, `probeHandles` in ../213/fixtures.ts): "the meter: the handle
+  probe: handles is an object, got undefined", since the base's `logic` reply has no `handles`.
+
+The type-check, `npx tsc -p tests/acceptance/213-redraft-ac3b/tsconfig.json`, exits 0.
