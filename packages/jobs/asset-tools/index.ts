@@ -92,6 +92,7 @@ const NAVIGATE = object({
   }, []),
   tags: { type: 'object', propertyNames: { pattern: '^[a-z][a-z0-9_]{0,31}$' }, additionalProperties: object({ near_drop: METRES, inside: { type: 'array', items: object({ min: POINT, max: POINT }, ['min', 'max']), minItems: 1 } }, []) },
   shapes: { type: 'boolean' },
+  tiled: object({ tile_size: { type: 'number', exclusiveMinimum: 0, default: 16 } }, []),
 }, ['capsule', 'climb']);
 
 const fixture = (name: string): { base64: string } => ({ base64: readFileSync(new URL(`./fixtures/${name}`, import.meta.url)).toString('base64') });
@@ -137,7 +138,7 @@ async function meshJobs(deep: any): Promise<void> {
         inputs: { from: fixture('walker.glb'), to: fixture('small.glb'), from_map: expected('walker.bone_map.json'), to_map: expected('small.bone_map.json') },
         expect: { receipt: expected('walker-to-small.retarget.json') },
       }] },
-    { kind: 'navigate', tool: 'deep-navigate@1.0.0', dir: 'nav', entry: 'run-navigate.mjs', triples: ['arm64-darwin', 'x64-linux'], params: NAVIGATE, inputs: { from: { media: 'application/json', keep: { bodies: { kind: ['static', 'kinematic'] } } } }, outputs: { graph: { media: 'application/octet-stream' }, receipt: { media: 'application/json' }, shapes: { media: 'application/octet-stream', when: 'shapes' } }, checks: [],
+    { kind: 'navigate', tool: 'deep-navigate@1.0.0', dir: 'nav', entry: 'run-navigate.mjs', triples: ['arm64-darwin', 'x64-linux'], params: NAVIGATE, inputs: { from: { media: 'application/json', keep: { bodies: { kind: ['static', 'kinematic'] } } } }, outputs: { graph: { media: 'application/octet-stream' }, receipt: { media: 'application/json' }, shapes: { media: 'application/octet-stream', when: 'shapes' }, tiles: { media: 'application/json', when: 'tiled' }, 'tile.*': { media: 'application/octet-stream', when: 'tiled' } }, checks: [],
       fixtures: ['grid', 'mesh'].map((form) => ({ name: `room-${form}`, params: { form, capsule: { radius: 0.3, height: 1.8 }, climb: 0.35, cell: 0.1 }, inputs: { from: expected('room.world.json') }, expect: { receipt: expected(`room-${form}.navigate.json`) } })) },
   ];
   for (const k of kinds) {
