@@ -27,6 +27,7 @@ pub(super) struct Roll {
     pub(super) settled: i64,
     /// Each rollback: the first step it hadn't run, and the step it went back to.
     pub(super) rollbacks: Vec<(i64, i64)>,
+    pub(super) restored: Vec<Value>,
     /// A trap in a step past confirmed, and its fault: the copy waits there.
     pub(super) trapped: Option<(i64, Value)>,
     /// Each peer's last message step its frames carried.
@@ -213,6 +214,11 @@ impl<S: Stepper> Copy<S> {
         }
         let (to, len) = (self.next, self.cfg.step());
         self.roll.rollbacks.push((to, s));
+        let hash = crate::message::hex(self.sim.hash());
+        let awake = self.sim.awake();
+        self.roll
+            .restored
+            .push(json!({"hash": hash, "awake": awake}));
         // The track is in step order: what the replaced steps put on it is its tail.
         let kept = self
             .track
@@ -338,7 +344,8 @@ impl<S: Stepper> Copy<S> {
             .roll
             .rollbacks
             .iter()
-            .map(|(at, to)| json!({"from": at - 1, "to": to}))
+            .zip(&self.roll.restored)
+            .map(|((at, to), r)| json!({"from": at - 1, "to": to, "restored": r}))
             .collect();
         out.insert(
             "depth".into(),

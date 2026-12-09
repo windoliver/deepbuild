@@ -259,6 +259,7 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
             .filter(|_| camera.is_some())
             .map(|(ev, _)| vec![json!({"op": "set", "id": id, "path": path, "value": ev})]);
         let raised = Raised {
+            actual: None,
             code: CODE,
             severity: "error",
             path: path.clone(),

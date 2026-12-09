@@ -16,7 +16,7 @@ use deep_canvas_sandbox::rewrite::{self, BLOCK, GLOBAL, PAGES, START, WRITE_AT};
 #[cfg(not(target_arch = "wasm32"))]
 use deep_sandbox_wasmtime::Program;
 use deep_sandbox_wasmtime::Val;
-use deep_sandbox_wasmtime::{Call, Faults, Runner};
+use deep_sandbox_wasmtime::{Call, Faults, Import, Runner};
 use serde_json::{json, Map, Value};
 use wasmparser::{ExternalKind, Parser, Payload, ValType};
 
@@ -953,9 +953,12 @@ fn report(
     }
     let (items, arrays) = rec.steps.entry(k).or_default();
     let mut row = json!({"hash": hash.map(|h| format!("{h:016x}")), "fuel": fuel, "failed": l.failed, "pages": pages,
-                         "mirror_ns": l.mirror_ns, "service_ns": 0, "read_ns": l.read_ns, "pages_ns": l.pages_ns});
+                         "mirror_ns": l.mirror_ns, "service_ns": 0, "query_ns": services::query_ns(item), "read_ns": l.read_ns, "pages_ns": l.pages_ns});
     if let Some(f) = &l.filled {
         row["filled"] = f.clone();
+    }
+    if let Some(h) = services::world_hashes(item) {
+        row["world_hashes"] = h;
     }
     l.stepping.fill(&mut row);
     items.insert(item.id.clone(), row);

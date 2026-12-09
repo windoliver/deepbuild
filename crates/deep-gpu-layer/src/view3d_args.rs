@@ -38,6 +38,7 @@ pub(crate) struct Args {
     pub(crate) cull_report: bool,
     pub(crate) occlusion_off: bool,
     pub(crate) seeks: Vec<(u64, u64)>,
+    pub(crate) paint: Value,
     pub(crate) lose_at: Option<u64>,
     pub(crate) window: Option<Window3>,
     pub(crate) latency: Vec<u64>,
@@ -544,6 +545,7 @@ pub(crate) fn parse(call: &Value, planted: Option<Planted>) -> Result<Args, Valu
             Some(_) => return Err(refused("bad_input", "occlusion is \"off\" when it's given")),
         },
         lose_at: call["lose_device_at"].as_u64(),
+        paint: json!({"fold": call["fold"], "match": call["match"], "probe": call["probe"]}),
         seeks: call["seeks"]
             .as_array()
             .into_iter()
@@ -765,6 +767,21 @@ pub(crate) fn lowered(doc: &Value, packs: &Packs) -> Result<Value, Value> {
         return Err(issues_refused(&errors));
     }
     Ok(checked.lowered)
+}
+
+pub(crate) fn paint_checked(doc: &Value, packs: &Packs) -> Result<(), Value> {
+    let errors: Vec<Issue> = check_packed(doc, pack_sealed()?, packs)
+        .issues
+        .into_iter()
+        .filter(|i| {
+            i.severity == "error" && (i.code.starts_with("paint.") || i.code == "over_budget")
+        })
+        .collect();
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(issues_refused(&errors))
+    }
 }
 
 pub(crate) fn apply_patch(
