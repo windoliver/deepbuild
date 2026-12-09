@@ -12,6 +12,8 @@ pub(super) const MODULE_CHECK_KINDS: &[(&str, &str)] = &[
     ("logic.layout", "logic"),
     ("logic.tuning", "logic"),
     ("logic.provenance", "logic"),
+    ("behave.reach", "logic"),
+    ("sense.agree", "logic"),
     ("net.rollback", "net"),
     ("net.desync", "net"),
     ("net.budget", "net"),

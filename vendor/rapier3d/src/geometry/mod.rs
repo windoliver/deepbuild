@@ -35,6 +35,8 @@ pub use self::interaction_groups::{Group, InteractionGroups, InteractionTestMode
 pub use self::mesh_converter::{MeshConverter, MeshConverterError};
 #[cfg(feature = "alloc")]
 pub use self::narrow_phase::NarrowPhase;
+#[cfg(feature = "serde-serialize")]
+pub use self::narrow_phase::checkpoint::{CheckpointSink, CheckpointSource, COLUMNS as CHECKPOINT_COLUMNS}; // DeepBuild patch (windoliver/deepbuild#5129)
 #[cfg(feature = "alloc")]
 pub(crate) use self::narrow_phase::soft_contacts;
 #[cfg(feature = "alloc")]

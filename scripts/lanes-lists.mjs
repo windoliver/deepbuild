@@ -803,6 +803,8 @@ redrafted['tests/acceptance/4398/alias.rs'] = 'tests/acceptance/4398-redraft-ame
 redrafted['tests/acceptance/4240/inertia.rs'] = 'tests/acceptance/4240-redraft-fields/';
 for (const draft of ['2139', '2139-redraft-a', '2139-redraft-b']) redrafted[`tests/acceptance/${draft}/seek.rs`] = 'tests/acceptance/2139-redraft-c/';
 redrafted['tests/acceptance/4393/ac2-bytecode.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
+redrafted['tests/acceptance/3979/ac2-trap-past-max.test.ts'] = 'tests/acceptance/3979-redraft-ac2/';
+byHand.push('tests/acceptance/3979/ac2-trap-past-max.test.ts');
 redrafted['tests/acceptance/4393/ac3-speedup.test.mjs'] = 'tests/acceptance/4393-redraft-speed/';
 redrafted['tests/acceptance/3799/pixels.rs'] = 'tests/acceptance/3799-redraft-5049/';
 byHand.push('tests/acceptance/4446/refusals.test.ts');
@@ -1368,3 +1370,8 @@ redrafted['tests/acceptance/4394/size.test.ts'] = 'tests/acceptance/4394-redraft
 redrafted['tests/acceptance/4394/refusal.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
 redrafted['tests/acceptance/4394/mapping.test.ts'] = 'tests/acceptance/4394-redraft-4841/';
 byHand.push(...Object.keys(redrafted).filter((path) => redrafted[path].endsWith('-redraft-4841/')));
+const redrafted4688RefMacs = ['idle', 'patch', 'replica', 'scene-read'].map((name) => `tests/acceptance/854/redraft-refmacs/${name}.test.ts`);
+Object.assign(redrafted, Object.fromEntries(redrafted4688RefMacs.map((path) => [path, 'tests/acceptance/854/redraft-4688-refmacs/'])));
+byHand.push(...redrafted4688RefMacs);
+redrafted['tests/acceptance/4037/ac2-step-and-non-manifold.test.ts'] = 'tests/acceptance/4037/redraft-ac2-a/';
+byHand.push('tests/acceptance/4037/ac2-step-and-non-manifold.test.ts');

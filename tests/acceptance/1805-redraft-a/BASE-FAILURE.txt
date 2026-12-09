@@ -1,0 +1,27 @@
+Base run of tests/acceptance/1805-redraft-a at c01f8d1ff2 (main's 154fa80ff2 plus the first draft's tests), before any implementation.
+Command: PATH=/opt/homebrew/opt/rustup/bin:$PATH CARGO_TARGET_DIR=<worktree>/target NO_COLOR=1 DEEP_LEASE_WAIT=60 node scripts/throttle.mjs build --wait 60 -- sh scripts/lease node node_modules/vitest/vitest.mjs run --root tests/acceptance/1805-redraft-a --no-file-parallelism --testTimeout=600000
+The throttle granted the run; scripts/lease found no deep CLI and ran it under the throttle's grant with no lease.
+Machine: macOS arm64. Duration 551 s (deep-logic, deep-show and #416's assembler built in the run).
+
+Every test fails at its own assertion for the expected reason: deep-logic's first_party lists no pack named behave,
+so no library of the kit can be linked; and deep-show's deep_kinds lists neither bt@1 nor perceive.lib@1 in
+lib.interface@1. None ends BLOCKED: no test reached a host before its first assertion (the hosts test fails before
+Docker or Chrome are asked for).
+
+ Test Files  2 failed (2)
+      Tests  6 failed (6)
+
+ ac3-restores.test.ts
+   × #1805.c3073d8d on this machine, 3,600 steps restored from each checkpoint and run on give the straight run's full-state and step hashes
+     AssertionError: a first-party pack named behave (packs: interfaces@1.0.0, lanes@1.0.0, modslib@1.0.0, process@1.0.0, separation@1.0.0, circuit@1.0.0, circuit@2.0.0, physics2d@2.0.0, sense@1.0.0, navlib@1.0.0, references@1.0.0): expected undefined to be defined
+   × #1805.c3073d8d Linux x86_64 and headless Chrome give this machine's full-state and step hashes, straight and restored from each checkpoint
+     AssertionError: a first-party pack named behave (same list): expected undefined to be defined
+   × #1805.c3073d8d a planted library that visits agents in hash-map order fails, naming the first step that differs
+     AssertionError: a first-party pack named behave (same list): expected undefined to be defined
+ ac8-checks.test.ts
+   × #1805.2d06bcd5 a 9-node tree whose guard reads a flag nothing sets fails behave.reach over 20 seeded runs, naming that guard, and passes without it
+     AssertionError: a first-party pack named behave (same list): expected undefined to be defined
+   × #1805.2d06bcd5 a fixture whose fire leaf is chosen at a target behind a wall fails sense.agree, naming the agent and the step
+     AssertionError: a first-party pack named behave (same list): expected undefined to be defined
+   × #1805.2d06bcd5 deep_kinds lists bt@1, perceive.lib@1, bt.tree@1, behave.reach and sense.agree
+     AssertionError: each name is listed once in its registry: expected { 'lib.interface@1': [], …(2) } to deeply equal { 'lib.interface@1': [ …(2) ], …(2) }

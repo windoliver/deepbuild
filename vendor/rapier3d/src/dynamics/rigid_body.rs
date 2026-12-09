@@ -932,6 +932,11 @@ impl RigidBody {
         self.activation.wake_up(strong);
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): whether a setter flagged a change since the last step, which a filtered rollback checkpoint records.
+    pub fn has_changes(&self) -> bool {
+        !self.changes.difference(RigidBodyChanges::IN_MODIFIED_SET).is_empty()
+    }
+
     /// Is this rigid body sleeping?
     pub fn is_sleeping(&self) -> bool {
         // TODO: should we:
