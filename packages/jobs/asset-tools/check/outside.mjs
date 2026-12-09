@@ -1,10 +1,11 @@
+import { readSource, sha256 } from './formats.mjs';
 import { createHash } from 'node:crypto';
 import { decodePixels, formatOf } from './pixels.mjs';
 import { alembicEntries, sequenceHolds } from './abc.mjs';
 import { filesNamed, materialHolds } from './mtlx.mjs';
 import { accessorValues, bvhHolds } from './bvh.mjs';
 import { fbxClipHolds } from './fbx-time.mjs';
-import { lwoHolds, mddHolds, vtkHolds } from './formats.mjs';
+import { lwoHolds, mddHolds, vtkHolds } from './faces.mjs';
 
 const GLB_MAGIC = 0x46546c67;
 const JSON_CHUNK = 0x4e4f534a;
@@ -232,6 +233,36 @@ export function convertHolds(params, inputs, outputs) {
     if (DECODED.has(formatOf(image.bytes, image.name))) found.push(...decodedHeld(image, glb.json, held));
     else if (!held.some((b) => b?.equals(image.bytes))) found.push(`the source's image ${image.name} isn't in the mesh output: no image there holds its bytes`);
   }
+  return [...found, ...formatHolds(params, inputs, glb, outputs.receipt)];
+}
+
+const near = (v) => String(Number(v.toPrecision(6)));
+const span = (box) => [0, 1, 2].map((k) => `${'xyz'[k]} ${near(box.min[k])} to ${near(box.max[k])} m`).join(', ');
+
+function formatHolds(params, inputs, glb, receiptBytes) {
+  let source;
+  try { source = readSource(params, inputs); } catch (e) { return [`the source file ${sha256(inputs.file)} can't be read: ${e.message}`]; }
+  if (!source) return [];
+  const found = [];
+  const file = `the source file ${sha256(inputs.file)}`;
+  const out = worldBounds(glb.json, glb.bin);
+  if (!source.box.empty && out) {
+    const size = Math.max(...[0, 1, 2].map((k) => source.box.max[k] - source.box.min[k]));
+    const off = [0, 1, 2].some((k) => Math.abs(out.min[k] - source.box.min[k]) > 1e-4 * size || Math.abs(out.max[k] - source.box.max[k]) > 1e-4 * size);
+    if (off) found.push(`the mesh output spans ${span(out)}, where ${file} (${params.from}), read in its own units and turned from its own up axis to +Y, spans ${span(source.box)}: a convert keeps the file's units and up axis`);
+  }
+  for (const c of source.colours ?? []) {
+    const m = (glb.json.materials ?? []).find((x) => x.name === c.name);
+    const got = m?.pbrMetallicRoughness?.baseColorFactor ?? [1, 1, 1, 1];
+    if (!m) found.push(`${file} holds the material ${c.name}, which the mesh output doesn't hold by that name`);
+    else if (c.linear.some((v, k) => Math.abs(got[k] - v) > 1e-4)) found.push(`the material ${c.name}'s base color is (${got.slice(0, 3).map((v) => Number(v.toFixed(4))).join(', ')}), where ${file}'s display color ${c.srgb} is sRGB, linear (${c.linear.map((v) => v.toFixed(4)).join(', ')}): a glTF base color factor is linear`);
+  }
+  if (source.unheld?.length) {
+    let rows = [];
+    try { rows = JSON.parse(Buffer.from(receiptBytes ?? []).toString('utf8'))?.dropped ?? []; } catch { rows = []; }
+    const names = (Array.isArray(rows) ? rows : []).map((r) => String(typeof r === 'string' ? r : r?.name ?? '').toLowerCase());
+    for (const u of source.unheld) if (!names.some((n) => n.includes(String(u.id).toLowerCase()))) found.push(`${file}'s ${u.what} ${u.id} isn't listed in the receipt's dropped rows: what glTF can't hold is listed there, never dropped silently`);
+  }
   return found;
 }
 
@@ -404,7 +435,7 @@ function worldBounds(json, bin) {
     for (const c of node.children ?? []) visit(c, world);
   };
   for (const r of roots) visit(r, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-  return min[0] <= max[0] ? max.map((m, k) => m - min[k]) : undefined;
+  return min[0] <= max[0] ? { min, max } : undefined;
 }
 
 export function unitsHold(params, outputs) {
@@ -412,7 +443,8 @@ export function unitsHold(params, outputs) {
   if (!expect || params.to !== 'glb') return [];
   let glb;
   try { glb = readGlb(outputs.mesh ?? []); } catch (e) { return [`convert.units: the mesh output can't be read: ${e.message}`]; }
-  const extent = worldBounds(glb.json, glb.bin);
+  const bounds = worldBounds(glb.json, glb.bin);
+  const extent = bounds && bounds.max.map((m, k) => m - bounds.min[k]);
   if (!extent) return ['convert.units: the mesh output holds no positions to measure against expect.size'];
   const axis = expect.axis ?? 'largest';
   const measured = axis === 'largest' ? Math.max(...extent) : extent['xyz'.indexOf(axis)];

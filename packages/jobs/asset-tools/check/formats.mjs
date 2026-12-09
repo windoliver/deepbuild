@@ -1,230 +1,230 @@
-import { readAccessor, triangles } from '../mesh/gltf.mjs';
+import { createHash } from 'node:crypto';
+import { inflateRawSync } from 'node:zlib';
 
-const UNITS = { m: 1, cm: 0.01, mm: 0.001, in: 0.0254 };
-const PLACE_TOLERANCE = 1e-5;
-const MDD_TOLERANCE = 1e-5;
+const ENTITY = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+const unescape = (t) => t.replace(/&(#x[0-9a-f]+|#\d+|lt|gt|amp|quot|apos);/gi, (_m, e) => (e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENTITY[e]));
 
-const scaleOf = (params) => params.unit_scale ?? UNITS[params.units] ?? 1;
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const shown = (v) => `(${v.map((x) => +x.toFixed(6)).join(', ')})`;
-const near = (a, b, tolerance) => a.every((v, k) => Math.abs(v - b[k]) <= tolerance * Math.max(1, Math.abs(v)));
-
-function newell(points) {
-  const n = [0, 0, 0];
-  points.forEach((p, i) => {
-    const q = points[(i + 1) % points.length];
-    n[0] += (p[1] - q[1]) * (p[2] + q[2]);
-    n[1] += (p[2] - q[2]) * (p[0] + q[0]);
-    n[2] += (p[0] - q[0]) * (p[1] + q[1]);
-  });
-  return n;
-}
-
-function facingHolds(glb, points, pieces, what) {
-  let mesh;
-  try { mesh = triangles(glb); } catch (e) { return [`the .glb's triangles can't be read: ${e.message}`]; }
-  const key = (p) => p.map((v) => v.toFixed(4)).join(' ');
-  const at = new Map();
-  points.forEach((p, i) => at.set(key(p), [...(at.get(key(p)) ?? []), i]));
-  const of = new Map();
-  pieces.forEach((piece) => piece.ids.forEach((id) => of.set(id, [...(of.get(id) ?? []), piece])));
-  const want = pieces.reduce((sum, piece) => sum + piece.ids.length - 2, 0);
-  const found = mesh.indices.length / 3 === want ? [] : [`the .glb holds ${mesh.indices.length / 3} triangles, and ${what} fans to ${want}`];
-  const faulted = new Set();
-  for (let t = 0; t < mesh.indices.length / 3; t++) {
-    const corners = [0, 1, 2].map((c) => Array.from(mesh.positions.subarray(mesh.indices[t * 3 + c] * 3, mesh.indices[t * 3 + c] * 3 + 3)));
-    const ids = corners.map((c) => (at.get(key(c)) ?? []).filter((i) => near(points[i], c, PLACE_TOLERANCE)));
-    const piece = (of.get(ids[0][0]) ?? []).concat(...ids[0].slice(1).map((i) => of.get(i) ?? [])).find((p) => ids.every((list) => list.some((i) => p.ids.includes(i))));
-    if (!piece) { found.push(`the .glb's triangle ${t} at ${corners.map(shown).join(' ')} lies on no cell of ${what}`); continue; }
-    const facing = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]));
-    if (dot(facing, piece.normal) > 0 || faulted.has(piece.label)) continue;
-    faulted.add(piece.label);
-    found.push(`${piece.label} faces ${shown(piece.normal.map((v) => v / Math.hypot(...piece.normal)))} in the .glb's axes, and the .glb's triangle ${t} on it faces ${shown(facing.map((v) => v / (Math.hypot(...facing) || 1)))}`);
-  }
-  return found;
-}
-
-function readLwo(bytes) {
-  const b = Buffer.from(bytes);
-  if (b.toString('latin1', 0, 4) !== 'FORM') throw Error('it doesn\'t start with FORM');
-  const kind = b.toString('latin1', 8, 12);
-  if (kind !== 'LWO2' && kind !== 'LWOB') throw Error(`its FORM holds ${kind}, not LWO2 or LWOB`);
-  if (b.readUInt32BE(4) + 8 > b.length) throw Error(`its FORM says ${b.readUInt32BE(4)} bytes and it holds ${b.length - 8}`);
-  const points = [];
-  const layers = [];
-  let layer = { label: 'the layer 1', base: 0, polygons: [] };
-  for (let at = 12; at + 8 <= b.length;) {
-    const id = b.toString('latin1', at, at + 4);
-    const size = b.readUInt32BE(at + 4);
-    const body = b.subarray(at + 8, at + 8 + size);
-    if (body.length < size) throw Error(`its ${id} chunk runs past the file's end`);
-    at += 8 + size + (size % 2);
-    if (id === 'LAYR') {
-      const name = body.toString('latin1', 16, body.indexOf(0, 16) < 0 ? body.length : body.indexOf(0, 16));
-      layer = { label: `the layer ${body.readUInt16BE(0)}${name ? ` (${name})` : ''}`, base: points.length, polygons: [] };
-    } else if (id === 'PNTS') {
-      if (!layers.includes(layer)) layers.push(layer);
-      layer.base = points.length;
-      for (let k = 0; k + 12 <= body.length; k += 12) points.push([body.readFloatBE(k), body.readFloatBE(k + 4), -body.readFloatBE(k + 8)]);
-    } else if (id === 'POLS' && kind === 'LWO2') {
-      const type = body.toString('latin1', 0, 4);
-      if (type !== 'FACE' && type !== 'PTCH' && type !== 'SUBD') continue;
-      for (let k = 4; k + 2 <= body.length;) {
-        const count = body.readUInt16BE(k) & 0x3ff;
-        k += 2;
-        const ids = [];
-        for (let v = 0; v < count; v++) {
-          if (body[k] === 0xff) { ids.push(layer.base + (body.readUInt32BE(k) & 0xffffff)); k += 4; } else { ids.push(layer.base + body.readUInt16BE(k)); k += 2; }
-        }
-        layer.polygons.push(ids);
-      }
-    } else if (id === 'POLS') {
-      for (let k = 0; k + 2 <= body.length;) {
-        const count = body.readUInt16BE(k);
-        const ids = Array.from({ length: count }, (_, v) => layer.base + body.readUInt16BE(k + 2 + v * 2));
-        k += 2 + count * 2;
-        layer.polygons.push(ids);
-        if (body.readInt16BE(k) < 0) k += 2;
-        k += 2;
-      }
-    }
-  }
-  return { points, layers };
-}
-
-export function lwoHolds(file, glb) {
-  let lwo;
-  try { lwo = readLwo(file ?? []); } catch (e) { return [`the LWO source can't be read: ${e.message}`]; }
-  const pieces = lwo.layers.flatMap((layer) => layer.polygons.filter((ids) => ids.length >= 3).map((ids, n) => {
-    const reversed = [...ids].reverse();
-    return { label: `${layer.label}'s polygon ${n} (points ${ids.map((i) => i - layer.base).join(' ')}) once z is negated`, ids, normal: newell(reversed.map((i) => lwo.points[i])) };
-  }));
-  return facingHolds(glb, lwo.points, pieces, 'the LWO source');
-}
-
-function sampleAt(times, values, width, interpolation, t) {
-  const cubic = interpolation === 'CUBICSPLINE';
-  const key = (k) => values.slice((k * (cubic ? 3 : 1) + (cubic ? 1 : 0)) * width, (k * (cubic ? 3 : 1) + (cubic ? 1 : 0) + 1) * width);
-  let k = 0;
-  while (k + 1 < times.length && times[k + 1] <= t + 1e-9) k++;
-  if (t <= times[0] || k + 1 >= times.length || Math.abs(times[k] - t) <= 1e-9 || interpolation === 'STEP') return key(k);
-  const f = (t - times[k]) / (times[k + 1] - times[k]);
-  return key(k).map((v, i) => v + (key(k + 1)[i] - v) * f);
-}
-
-export function mddHolds(params, file, glb) {
-  const b = Buffer.from(file ?? []);
-  if (b.length < 8) return ['the MDD source can\'t be read: it is shorter than its header'];
-  const frames = b.readInt32BE(0);
-  const count = b.readInt32BE(4);
-  if (b.length < 8 + frames * 4 + frames * count * 12) return [`the MDD source can't be read: its header says ${frames} frames of ${count} points and it holds ${b.length} bytes`];
-  const scale = scaleOf(params);
-  const times = Array.from({ length: frames }, (_, f) => b.readFloatBE(8 + f * 4));
-  const point = (f, i) => { const at = 8 + frames * 4 + (f * count + i) * 12; return [b.readFloatBE(at) * scale, b.readFloatBE(at + 4) * scale, -b.readFloatBE(at + 8) * scale]; };
-  const { json } = glb;
-  const meshIndex = (json.meshes ?? []).findIndex((m) => (m.primitives ?? []).some((p) => p.targets?.length));
-  if (meshIndex < 0) return ['the .glb holds no mesh with morph targets, and an MDD converts to one target per frame'];
-  const node = (json.nodes ?? []).findIndex((n) => n.mesh === meshIndex);
-  const clip = (json.animations ?? []).find((a) => a.name === 'mdd') ?? (json.animations ?? [])[0];
-  const channel = clip?.channels?.find((c) => c.target?.node === node && c.target?.path === 'weights');
-  if (!channel) return [`the .glb holds no clip whose weights move the mesh ${json.meshes[meshIndex].name ?? meshIndex}`];
-  const sampler = clip.samplers[channel.sampler];
-  const keyTimes = Array.from(readAccessor(glb, sampler.input).values);
-  const weights = readAccessor(glb, sampler.output).values;
-  const primitives = json.meshes[meshIndex].primitives;
-  const base = primitives.flatMap((p) => Array.from(readAccessor(glb, p.attributes.POSITION).values));
-  const targetCount = primitives[0].targets?.length ?? 0;
-  const deltas = Array.from({ length: targetCount }, (_, k) => primitives.flatMap((p) => Array.from(p.targets?.[k]?.POSITION === undefined ? new Float64Array(readAccessor(glb, p.attributes.POSITION).values.length) : readAccessor(glb, p.targets[k].POSITION).values)));
-  if (base.length / 3 !== count) return [`the MDD source moves ${count} points and the .glb's mesh holds ${base.length / 3} vertices`];
-  const found = [];
-  for (let f = 0; f < frames; f++) {
-    const w = sampleAt(keyTimes, weights, targetCount, sampler.interpolation, times[f]);
-    for (let i = 0; i < count; i++) {
-      const got = [0, 1, 2].map((c) => base[i * 3 + c] + deltas.reduce((sum, d, k) => sum + w[k] * d[i * 3 + c], 0));
-      const want = point(f, i);
-      if (got.every((v, c) => Math.abs(v - want[c]) <= MDD_TOLERANCE)) continue;
-      found.push(`the clip ${clip.name ?? 0} puts vertex ${i} at frame ${f} (t = ${times[f]} s) at ${shown(got)}, and the MDD's frame ${f} puts it at ${shown(want)}`);
-      break;
-    }
-  }
-  return found;
-}
-
-const VTK_TYPES = { float: [4, 'readFloatBE'], double: [8, 'readDoubleBE'], int: [4, 'readInt32BE'], unsigned_int: [4, 'readUInt32BE'], vtktypeint32: [4, 'readInt32BE'], vtktypeint64: [8, 'readBigInt64BE'], long: [8, 'readBigInt64BE'] };
-
-function readVtk(bytes) {
-  const b = Buffer.from(bytes);
+function parseXml(text) {
+  const root = { tag: '#root', attrs: {}, children: [], text: '' };
+  const stack = [root];
+  const re = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<[?!][^>]*>|<\/([^\s>]+)\s*>|<([^\s/>!?]+)([^>]*?)(\/?)>/g;
   let at = 0;
-  const line = () => {
-    while (at < b.length) {
-      const end = b.indexOf(10, at) < 0 ? b.length : b.indexOf(10, at);
-      const text = b.toString('latin1', at, end).trim();
-      at = end + 1;
-      if (text) return text;
+  for (let m = re.exec(text); m; m = re.exec(text)) {
+    const top = stack.at(-1);
+    top.text += unescape(text.slice(at, m.index));
+    at = re.lastIndex;
+    if (m[1] !== undefined) top.text += m[1];
+    else if (m[2] !== undefined) { if (top.tag !== m[2]) throw Error(`</${m[2]}> closes <${top.tag}>`); stack.pop(); }
+    else if (m[3] !== undefined) {
+      const attrs = {};
+      for (const a of m[4].matchAll(/([^\s=]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) attrs[a[1]] = unescape(a[3] ?? a[4]);
+      const node = { tag: m[3], attrs, children: [], text: '' };
+      top.children.push(node);
+      if (!m[5]) stack.push(node);
     }
-    return undefined;
-  };
-  const version = /^# vtk DataFile Version (\d+)\.(\d+)/.exec(line() ?? '');
-  if (!version) throw Error('it doesn\'t start with "# vtk DataFile Version"');
-  line();
-  const binary = (line() ?? '').toUpperCase() === 'BINARY';
-  const dataset = line() ?? '';
-  if (!/^DATASET\s+POLYDATA$/i.test(dataset)) throw Error(`it holds ${dataset || 'no DATASET'}, and the check reads POLYDATA`);
-  const values = (n, type) => {
-    const out = [];
-    if (!binary) {
-      while (out.length < n) { const text = line(); if (text === undefined) throw Error('it ends inside its data'); out.push(...text.split(/\s+/).map(Number)); }
-      return out;
-    }
-    const [size, read] = VTK_TYPES[type] ?? [];
-    if (!size) throw Error(`it holds binary values of type ${type}`);
-    if (at + n * size > b.length) throw Error('it ends inside its data');
-    for (let k = 0; k < n; k++) out.push(Number(b[read](at + k * size)));
-    at += n * size;
-    if (b[at] === 10) at++;
-    return out;
-  };
-  const cells = (word) => {
-    const [first, second] = word.slice(1).map(Number);
-    if (Number(version[1]) < 5) {
-      const flat = values(second, 'int');
-      const list = [];
-      for (let k = 0; list.length < first; k += flat[k] + 1) list.push(flat.slice(k + 1, k + 1 + flat[k]));
-      return list;
-    }
-    const offsets = values(first, line().split(/\s+/)[1]);
-    const flat = values(second, line().split(/\s+/)[1]);
-    return offsets.slice(1).map((end, k) => flat.slice(offsets[k], end));
-  };
-  const out = { points: [], VERTICES: [], LINES: [], POLYGONS: [], TRIANGLE_STRIPS: [] };
-  for (let text = line(); text !== undefined && !/^(POINT_DATA|CELL_DATA)\b/i.test(text); text = line()) {
-    const word = text.split(/\s+/);
-    const name = word[0].toUpperCase();
-    if (name === 'POINTS') {
-      const flat = values(Number(word[1]) * 3, word[2]);
-      for (let k = 0; k < flat.length; k += 3) out.points.push(flat.slice(k, k + 3));
-    } else if (name in out) out[name] = cells(word);
-    else if (name === 'METADATA') at = b.indexOf('\n\n', at) < 0 ? b.length : b.indexOf('\n\n', at) + 2;
   }
+  if (stack.length !== 1) throw Error(`<${stack.at(-1).tag}> is never closed`);
+  return root.children[0];
+}
+const local = (tag) => tag.slice(tag.indexOf(':') + 1);
+const kids = (n, tag) => (n?.children ?? []).filter((c) => local(c.tag) === tag);
+const kid = (n, tag) => kids(n, tag)[0];
+const all = (n, tag, out = []) => { for (const c of n?.children ?? []) { if (local(c.tag) === tag) out.push(c); all(c, tag, out); } return out; };
+const numbers = (t) => String(t ?? '').trim().split(/\s+/).filter(Boolean).map(Number);
+
+function readZip(bytes) {
+  const b = Buffer.from(bytes);
+  let end = -1;
+  for (let i = b.length - 22; i >= Math.max(0, b.length - 65557); i--) if (b.readUInt32LE(i) === 0x06054b50) { end = i; break; }
+  if (end < 0) throw Error('it isn\'t a zip archive');
+  const files = new Map();
+  for (let n = 0, at = b.readUInt32LE(end + 16); n < b.readUInt16LE(end + 10); n++) {
+    const [method, size, len] = [b.readUInt16LE(at + 10), b.readUInt32LE(at + 20), b.readUInt16LE(at + 28)];
+    const offset = b.readUInt32LE(at + 42);
+    const path = b.toString('utf8', at + 46, at + 46 + len).replace(/\\/g, '/');
+    at += 46 + len + b.readUInt16LE(at + 30) + b.readUInt16LE(at + 32);
+    const start = offset + 30 + b.readUInt16LE(offset + 26) + b.readUInt16LE(offset + 28);
+    const packed = b.subarray(start, start + size);
+    if (!path.endsWith('/')) files.set(path.toLowerCase(), { path, read: () => (method === 8 ? inflateRawSync(packed) : Buffer.from(packed)) });
+  }
+  return files;
+}
+const entry = (files, path) => files.get(path.replace(/^\/+/, '').toLowerCase())?.read();
+const joinPath = (dir, rel) => {
+  const parts = [];
+  for (const p of `${dir}/${rel}`.split('/')) if (p === '..') parts.pop(); else if (p && p !== '.') parts.push(p);
+  return parts.join('/');
+};
+
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+function multiply(a, b) {
+  const out = new Array(16).fill(0);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) for (let k = 0; k < 4; k++) out[c * 4 + r] += a[k * 4 + r] * b[c * 4 + k];
   return out;
 }
+const apply = (m, [x, y, z]) => [0, 1, 2].map((k) => m[k] * x + m[4 + k] * y + m[8 + k] * z + m[12 + k]);
+const UP = { y: (p) => p, z: ([x, y, z]) => [x, z, -y], x: ([x, y, z]) => [-y, x, z], '-y': ([x, y, z]) => [x, -y, -z] };
 
-export function vtkHolds(params, file, glb) {
-  let vtk;
-  try { vtk = readVtk(file ?? []); } catch (e) { return [`the VTK source can't be read: ${e.message}`]; }
-  const scale = scaleOf(params);
-  const points = vtk.points.map(([x, y, z]) => (params.up === 'z' ? [x * scale, z * scale, -y * scale] : [x * scale, y * scale, z * scale]));
-  let cell = vtk.VERTICES.length + vtk.LINES.length;
-  const pieces = [];
-  vtk.POLYGONS.forEach((ids, n) => { pieces.push({ label: `the cell ${cell++}, polygon ${n} (points ${ids.join(' ')})`, ids, normal: newell(ids.map((i) => points[i])) }); });
-  vtk.TRIANGLE_STRIPS.forEach((ids, n) => {
-    const label = `the cell ${cell++}, triangle strip ${n} (points ${ids.join(' ')})`;
-    for (let k = 0; k + 2 < ids.length; k++) {
-      const tri = k % 2 ? [ids[k + 1], ids[k], ids[k + 2]] : ids.slice(k, k + 3);
-      if (new Set(tri).size === 3) pieces.push({ label: `${label} at its triangle ${k} (${tri.join(' ')})`, ids: tri, normal: newell(tri.map((i) => points[i])) });
+class Box {
+  min = [Infinity, Infinity, Infinity];
+  max = [-Infinity, -Infinity, -Infinity];
+  add(p) { for (let k = 0; k < 3; k++) { this.min[k] = Math.min(this.min[k], p[k]); this.max[k] = Math.max(this.max[k], p[k]); } }
+  get empty() { return !(this.min[0] <= this.max[0]); }
+}
+
+function colladaMatrix(node) {
+  let m = IDENTITY;
+  for (const t of node.children) {
+    const v = numbers(t.text);
+    const tag = local(t.tag);
+    if (tag === 'matrix') m = multiply(m, [v[0], v[4], v[8], v[12], v[1], v[5], v[9], v[13], v[2], v[6], v[10], v[14], v[3], v[7], v[11], v[15]]);
+    else if (tag === 'translate') m = multiply(m, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, v[0], v[1], v[2], 1]);
+    else if (tag === 'scale') m = multiply(m, [v[0], 0, 0, 0, 0, v[1], 0, 0, 0, 0, v[2], 0, 0, 0, 0, 1]);
+    else if (tag === 'rotate') {
+      const n = Math.hypot(v[0], v[1], v[2]) || 1;
+      const [x, y, z] = [v[0] / n, v[1] / n, v[2] / n];
+      const [c, s] = [Math.cos((v[3] * Math.PI) / 180), Math.sin((v[3] * Math.PI) / 180)];
+      const t1 = 1 - c;
+      m = multiply(m, [t1 * x * x + c, t1 * x * y + s * z, t1 * x * z - s * y, 0, t1 * x * y - s * z, t1 * y * y + c, t1 * y * z + s * x, 0, t1 * x * z + s * y, t1 * y * z - s * x, t1 * z * z + c, 0, 0, 0, 0, 1]);
     }
-  });
-  return facingHolds(glb, points, pieces, 'the VTK source');
+  }
+  return m;
+}
+
+function colladaPoints(geometry) {
+  const mesh = kid(geometry, 'mesh');
+  const sources = new Map(kids(mesh, 'source').map((s) => [s.attrs.id, { data: numbers(kid(s, 'float_array')?.text), stride: Number(kid(kid(s, 'technique_common'), 'accessor')?.attrs.stride ?? 3) }]));
+  for (const v of kids(mesh, 'vertices')) {
+    const pos = kids(v, 'input').find((i) => i.attrs.semantic === 'POSITION');
+    if (pos) sources.set(v.attrs.id, sources.get(pos.attrs.source.replace(/^#/, '')));
+  }
+  const points = [];
+  for (const prim of (mesh?.children ?? []).filter((c) => ['triangles', 'polylist', 'polygons', 'trifans', 'tristrips'].includes(local(c.tag)))) {
+    const inputs = kids(prim, 'input');
+    const width = Math.max(0, ...inputs.map((i) => Number(i.attrs.offset ?? 0))) + 1;
+    const vertex = inputs.find((i) => i.attrs.semantic === 'VERTEX' || i.attrs.semantic === 'POSITION');
+    const source = vertex && sources.get(vertex.attrs.source.replace(/^#/, ''));
+    if (!source) continue;
+    const offset = Number(vertex.attrs.offset ?? 0);
+    for (const p of kids(prim, 'p')) {
+      const idx = numbers(p.text);
+      for (let i = offset; i < idx.length; i += width) points.push(source.data.slice(idx[i] * source.stride, idx[i] * source.stride + 3));
+    }
+  }
+  return points;
+}
+
+const NOT_HELD = { library_kinematics_models: 'kinematics_model', library_articulated_systems: 'articulated_system', library_kinematics_scenes: 'kinematics_scene', library_joints: 'joint' };
+
+function collada(text) {
+  const root = parseXml(text);
+  const asset = kid(root, 'asset');
+  const meter = Number(kid(asset, 'unit')?.attrs.meter ?? 1);
+  const up = { X_UP: 'x', Y_UP: 'y', Z_UP: 'z' }[(kid(asset, 'up_axis')?.text ?? 'Y_UP').trim()] ?? 'y';
+  const geometries = new Map(all(root, 'geometry').map((g) => [g.attrs.id, g]));
+  const library = new Map(kids(root, 'library_nodes').flatMap((l) => all(l, 'node')).filter((n) => n.attrs.id).map((n) => [n.attrs.id, n]));
+  const sceneId = kid(kid(root, 'scene'), 'instance_visual_scene')?.attrs.url?.replace(/^#/, '');
+  const scenes = all(root, 'visual_scene');
+  const scene = scenes.find((s) => s.attrs.id === sceneId) ?? scenes[0];
+  const box = new Box();
+  const visit = (node, parent, depth) => {
+    const world = multiply(parent, colladaMatrix(node));
+    for (const inst of kids(node, 'instance_geometry')) for (const p of colladaPoints(geometries.get(inst.attrs.url?.replace(/^#/, '')))) box.add(UP[up](apply(world, p).map((v) => v * meter)));
+    for (const inst of kids(node, 'instance_node')) { const t = library.get(inst.attrs.url?.replace(/^#/, '')); if (t && depth < 32) visit(t, world, depth + 1); }
+    for (const c of kids(node, 'node')) visit(c, world, depth);
+  };
+  for (const n of kids(scene, 'node')) visit(n, IDENTITY, 0);
+  const unheld = Object.entries(NOT_HELD).flatMap(([lib, what]) => kids(root, lib).flatMap((l) => l.children.map((c, i) => ({ what, id: c.attrs.id ?? c.attrs.name ?? c.attrs.sid ?? `${what} ${i}` }))));
+  return { box, unheld };
+}
+
+function kmz(bytes) {
+  const files = readZip(bytes);
+  const kml = [...files.keys()].find((k) => k.endsWith('.kml'));
+  const href = kml && /<href>\s*([^<]+?\.dae)\s*<\/href>/i.exec(entry(files, kml).toString('utf8'))?.[1];
+  const path = href ? joinPath(kml.split('/').slice(0, -1).join('/'), href.replace(/\\/g, '/')) : [...files.keys()].find((k) => k.endsWith('.dae'));
+  const dae = path && entry(files, path);
+  if (!dae) throw Error('its zip holds no Collada model');
+  return collada(dae.toString('utf8'));
+}
+
+const UNITS_3MF = { micron: 1e-6, millimeter: 0.001, centimeter: 0.01, inch: 0.0254, foot: 0.3048, meter: 1 };
+const srgbToLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+
+function threeMf(bytes) {
+  const files = readZip(bytes);
+  const rels = entry(files, '_rels/.rels')?.toString('utf8') ?? '';
+  const rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0]).find((r) => /\/3dmodel"/.test(r));
+  const target = (rel && /Target="([^"]+)"/.exec(rel)?.[1]) ?? '3D/3dmodel.model';
+  const model = parseXml(entry(files, target)?.toString('utf8') ?? '');
+  const scale = UNITS_3MF[model.attrs.unit ?? 'millimeter'] ?? 0.001;
+  const resources = kid(model, 'resources');
+  const objects = new Map(kids(resources, 'object').map((o) => [o.attrs.id, o]));
+  const transform = (t) => { if (!t) return IDENTITY; const v = numbers(t); return [v[0], v[1], v[2], 0, v[3], v[4], v[5], 0, v[6], v[7], v[8], 0, v[9], v[10], v[11], 1]; };
+  const box = new Box();
+  const draw = (o, world, depth) => {
+    for (const v of kids(kid(kid(o, 'mesh'), 'vertices'), 'vertex')) box.add(UP.z(apply(world, [Number(v.attrs.x), Number(v.attrs.y), Number(v.attrs.z)]).map((c) => c * scale)));
+    for (const c of kids(kid(o, 'components'), 'component')) { const t = objects.get(c.attrs.objectid); if (t && depth < 32) draw(t, multiply(world, transform(c.attrs.transform)), depth + 1); }
+  };
+  for (const item of kids(kid(model, 'build'), 'item')) { const o = objects.get(item.attrs.objectid); if (o) draw(o, transform(item.attrs.transform), 0); }
+  const colours = kids(resources, 'basematerials').flatMap((g) => kids(g, 'base')).map((b, i) => {
+    const hex = /^#([0-9a-f]{6})/i.exec(b.attrs.displaycolor ?? '')?.[1];
+    return hex && { name: b.attrs.name ?? `material ${i}`, srgb: `#${hex.toUpperCase()}`, linear: [0, 2, 4].map((i) => srgbToLinear(parseInt(hex.slice(i, i + 2), 16) / 255)) };
+  }).filter(Boolean);
+  const unheld = [...files].filter(([k]) => /^metadata\/.+\.(config|xml|json|ini)$/.test(k)).map(([, f]) => ({ what: 'print setting', id: f.path }));
+  return { box, colours, unheld };
+}
+
+const LDU = 0.0004;
+function ldraw(text, zips, parts) {
+  const own = new Map();
+  let current;
+  let main;
+  const loose = [];
+  for (const line of text.split(/\r?\n/)) {
+    const f = /^\s*0\s+FILE\s+(.+?)\s*$/.exec(line);
+    if (f) { current = f[1].replace(/\\/g, '/').toLowerCase(); main ??= current; own.set(current, []); continue; }
+    if (/^\s*0\s+NOFILE\b/.test(line)) { current = undefined; continue; }
+    (current ? own.get(current) : loose).push(line);
+  }
+  let lib = new Map();
+  if (zips.length) {
+    const sha = createHash('sha256').update(zips[0]).digest('hex');
+    if (parts !== sha) throw Error(`the parts library given is sha256 ${sha}, and params.parts pins ${parts ?? 'none'}`);
+    lib = new Map([...readZip(zips[0])].map(([k, v]) => [k.replace(/^ldraw\//, ''), v.read]));
+  }
+  const lines = (n) => {
+    const k = n.trim().replace(/\\/g, '/').toLowerCase();
+    if (own.has(k)) return own.get(k);
+    for (const at of [`parts/${k}`, `p/${k}`, `models/${k}`, k]) if (lib.has(at)) return lib.get(at)().toString('utf8').split(/\r?\n/);
+    throw Error(`it names the part ${n.trim()}, which neither the file nor the pinned parts library holds`);
+  };
+  const box = new Box();
+  const walk = (body, world, depth) => {
+    for (const raw of body) {
+      const t = raw.trim().split(/\s+/);
+      if (t[0] === '1' && t.length >= 15 && depth < 64) {
+        const v = t.slice(2, 14).map(Number);
+        walk(lines(t.slice(14).join(' ')), multiply(world, [v[3], v[6], v[9], 0, v[4], v[7], v[10], 0, v[5], v[8], v[11], 0, v[0], v[1], v[2], 1]), depth + 1);
+      } else if ((t[0] === '3' && t.length >= 11) || (t[0] === '4' && t.length >= 14)) {
+        const v = t.slice(2, 2 + Number(t[0]) * 3).map(Number);
+        for (let i = 0; i < v.length; i += 3) box.add(UP['-y'](apply(world, v.slice(i, i + 3)).map((c) => c * LDU)));
+      }
+    }
+  };
+  walk(main ? own.get(main) : loose, IDENTITY, 0);
+  return { box };
+}
+
+export function readSource(params, inputs) {
+  const file = Buffer.from(inputs.file ?? []);
+  if (params.from === 'dae') return collada(file.toString('utf8'));
+  if (params.from === 'kmz') return kmz(file);
+  if (params.from === '3mf') return threeMf(file);
+  if (params.from === 'ldr' || params.from === 'mpd') return ldraw(file.toString('utf8'), inputs.library ?? [], params.parts);
+  return undefined;
+}
+
+export function sha256(bytes) {
+  return createHash('sha256').update(Buffer.from(bytes ?? [])).digest('hex');
 }

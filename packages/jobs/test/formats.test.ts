@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { convertHolds } from '../asset-tools/check/outside.mjs';
 
@@ -70,5 +72,12 @@ describe('convert.glb reads LWOB and every legacy VTK polydata form itself', () 
       'the layer 1\'s polygon 0 (points 0 2 1) once z is negated faces (0, 0, 1) in the .glb\'s axes, and the .glb\'s triangle 0 on it faces (0, 0, -1)',
     ]);
     expect(convertHolds({ from: 'lwo', to: 'glb' }, { file: file.subarray(0, 30), side: [] }, { mesh: glbOf(points, [[0, 1, 2]]) })).toEqual(['the LWO source can\'t be read: its FORM says 80 bytes and it holds 22']);
+  });
+
+  it('the LWO3 panel fixture holds its quad reversed and fanned, and fails it kept as listed', () => {
+    const file = readFileSync(join(import.meta.dirname, '..', 'asset-tools', 'fixtures', 'convert', 'panel-lwo3.lwo'));
+    const points = [[0, 0, 0], [0.5, 0, 0], [0.5, 0.25, 0], [0, 0.25, 0]];
+    expect(convertHolds({ from: 'lwo', to: 'glb' }, { file, side: [] }, { mesh: glbOf(points, [[3, 2, 1], [3, 1, 0]]) })).toEqual([]);
+    expect(convertHolds({ from: 'lwo', to: 'glb' }, { file, side: [] }, { mesh: glbOf(points, [[0, 1, 2], [0, 2, 3]]) })[0]).toMatch(/^the layer 0 \(Panel\)'s polygon 0 \(points 0 1 2 3\) once z is negated faces \(0, 0, -1\)/);
   });
 });
