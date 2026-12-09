@@ -13,7 +13,7 @@ Status: accepted (#1383). The decisions below were written as comments in the ch
 - **Blend.** `cover.rs`, `weight`. The weight crosses from 0 to 1 over `blend` metres of ground centred on the edge; a `blend` of 0 is a hard edge at the edge.
 - **Projection.** `cover.rs`, `samples_triplanar`, `triplanar`, `AUTO_SLOPE_DEG`, `SHARPNESS`. `auto` samples triplanar above 35° of slope. Triplanar weights are |n|^(1.5 × sharpness) with sharpness 2, normalized, from the face's geometric normal, never the shaded one.
 - **Modify.** `cover.rs`, `modified`, `DUST`. Wet multiplies base color by 1 − 0.3a and roughness by 1 − 0.5a. Dust takes base color halfway toward `DUST`, a pale linear color, and roughness halfway toward 1, at amount 1. Each amount is multiplied by the modify's own `where` weight.
-- **The reading is the fragment stage's function on the CPU.** `cover.rs`, `Cover::reading`; `crates/deep-gpu-layer/src/view3d/reports.rs`, `cover_points`. It reports each entry's weight and triplanar weights and the base color and roughness the point shades with, from each entry's material factors; a map's texels aren't read on the CPU. It reads nothing off the plate, or where the plate's mesh holds no vertex per sample.
+- **The reading is the fragment stage's function on the CPU.** `cover.rs`, `Cover::reading`; `crates/deep-gpu-layer/src/view3d_reply.rs`, `cover_points`. It reports each entry's weight and triplanar weights and the base color and roughness the point shades with, from each entry's material factors; a map's texels aren't read on the CPU. It reads nothing off the plate, or where the plate's mesh holds no vertex per sample.
 
 ## The cover on the GPU
 
@@ -32,7 +32,7 @@ Status: accepted (#1383). The decisions below were written as comments in the ch
 ## What moved for size
 
 - **`lights_bind`.** `crates/deep-scene3d-render/src/lights_bind.rs`. The lights' bind group, moved whole out of `lib.rs`, which was at its size ceiling. It binds, in order: the lights, the DFG table, the key sun's cascades, the environment's cube, sampler and uniform, its second cube and compare sampler, the adjust table, the per-pixel lists, the lobe table, the opaque scene's copy, the local lights' maps, the IES atlas and sampler, the light grid, the two video backgrounds, the terrain overlays, the projected insets and the covers.
-- **`ground_reports`.** `crates/deep-gpu-layer/src/view3d/reports.rs`. A frame's `ground_points` (#2017) and `cover_points`, moved out of `run_view`, which was at its size ceiling.
+- **`ground_reports`.** `crates/deep-gpu-layer/src/view3d_reply.rs`. A frame's `ground_points` (#2017) and `cover_points`, moved out of `run_view`, which was at its size ceiling.
 
 ## What the suite's helpers said in comments
 
