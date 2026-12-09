@@ -40,7 +40,6 @@ export async function changeOf(raw: Raw, claim: string, held: Held): Promise<Rep
   if (!c) return undefined;
   const [v] = await raw(`SELECT outcome, reasons, requirements, commit_sha FROM verdicts WHERE claim_id = ? ORDER BY created DESC LIMIT 1`, [id]) as { outcome: string; reasons: string | null; requirements: string | null; commit_sha: string | null }[];
   const [d] = c.task ? await raw(`SELECT requirements FROM definitions WHERE task_ref = ?`, [c.task]) as { requirements: string | null }[] : [];
-  // A claim of a message no task names waits on a definition that never comes, and its receipt says so (#5146).
   const untasked = !v && c.task?.startsWith('session:') && !(await raw(`SELECT 1 FROM tasks WHERE task_ref = ? LIMIT 1`, [c.task])).length ? `: it waits on the definition of ${c.task}, which no task names` : '';
   const open = c.task ? await raw(`SELECT text FROM open_items WHERE closed IS NULL AND task_ref = ? ORDER BY opened`, [c.task]) as { text: string }[] : [];
   const runs = await raw(`SELECT check_id, step, evidence FROM runs WHERE claim_id = ? ORDER BY started`, [id]) as { check_id: string | null; step: string | null; evidence: string | null }[];

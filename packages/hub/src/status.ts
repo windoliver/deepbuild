@@ -78,7 +78,7 @@ export interface Flag { code: FlagCode; text: string; since: number | null; fix?
 export interface Call { kind: string; command: string | null; server: string | null; tool: string | null; args: string | null; outcome: string; exit_code: number | null; signature: string | null; at: Fact }
 
 /** A session's newest claim as the record holds it: its verdict in force, or the stale one, and what it leaves open. */
-interface Claim { made: Fact; outcome: string | null; judged?: Fact; stale?: Fact; sent?: Fact; round: number | null; owner: string | null; evidence: string | null; /** The task_ref it claims that no task names (#5146). */ untasked?: string }
+interface Claim { made: Fact; outcome: string | null; judged?: Fact; stale?: Fact; sent?: Fact; round: number | null; owner: string | null; evidence: string | null; untasked?: string }
 /**
  * What the record holds of one session, each value with the event it was read from: everything `decide` reads, so a
  * state and its why come from the same facts (#2018).
@@ -484,7 +484,6 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
     const own = verdicts.filter((v) => v.claim_id === c.id);
     const verdict = own.filter((v) => !v.stale).at(-1) ?? own.at(-1);
     const claim: Claim = { made: c.made, outcome: verdict?.outcome ?? null, round: c.round, owner: null, evidence: null, ...(verdict ? { judged: { kind: 'verdict.made', ts: verdict.ts, log_pos: verdict.log_pos } } : {}) };
-    // One with no verdict yet for a message no task names waits on a definition that never comes (#5146).
     if (!verdict && c.subject_ref?.startsWith('session:') && !((await query(`SELECT 1 FROM tasks WHERE task_ref = ${quoted(c.subject_ref)} LIMIT 1`).catch(() => [{}])) as unknown[]).length) claim.untasked = c.subject_ref;
     // A FAIL sent back to it (#2019): a watch-only session's FAIL never was.
     if (verdict?.outcome === 'FAIL') {
