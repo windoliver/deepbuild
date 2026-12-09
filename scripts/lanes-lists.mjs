@@ -823,6 +823,8 @@ redrafted['tests/acceptance/4370/lockfile.test.mjs'] = 'tests/acceptance/4370-re
 byHand.push('tests/acceptance/4370/lockfile.test.mjs');
 redrafted['tests/acceptance/303/outside.test.ts'] = 'tests/acceptance/303/outside-redraft.test.ts';
 byHand.push('tests/acceptance/303/outside.test.ts');
+redrafted['tests/acceptance/2889/recorded.test.ts'] = 'tests/acceptance/2889-redraft-ac2a/';
+byHand.push('tests/acceptance/2889/recorded.test.ts');
 redrafted['tests/acceptance/303/budgets.test.ts'] = 'tests/acceptance/303-redraft-2956/';
 byHand.push('tests/acceptance/303/budgets.test.ts');
 redrafted['tests/acceptance/322/github.test.ts'] = 'tests/acceptance/322-redraft-1130/';
