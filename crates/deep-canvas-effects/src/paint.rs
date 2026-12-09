@@ -162,16 +162,16 @@ pub struct Refused {
     pub actual: Option<Value>,
 }
 
-fn refused(code: &'static str, path: String, what: String) -> Refused {
-    Refused {
+fn refused(code: &'static str, path: String, what: String) -> Box<Refused> {
+    Box::new(Refused {
         code,
         path,
         what,
         actual: None,
-    }
+    })
 }
 
-pub fn layer_of(doc: &Value, id: &str, item: &Value) -> Result<Layer, Refused> {
+pub fn layer_of(doc: &Value, id: &str, item: &Value) -> Result<Layer, Box<Refused>> {
     let path = format!("items/{id}/params");
     let p = &item["params"];
     let onto: Vec<String> = p["onto"]
@@ -256,12 +256,12 @@ pub fn layer_of(doc: &Value, id: &str, item: &Value) -> Result<Layer, Refused> {
                 .map_err(|what| refused("paint.shapes", format!("{path}/shapes/{k}"), what))?,
         };
         if let Some(age) = shape.shrinks() {
-            return Err(Refused {
+            return Err(Box::new(Refused {
                 code: "paint.shape_shrinks",
                 path: format!("{path}/shapes/{k}"),
                 what: format!("{name}'s coverage shrinks at age {age:.3} s; a stamp's coverage never shrinks as it ages"),
                 actual: Some(json!({"shape": name, "age": age})),
-            });
+            }));
         }
         shapes.push(shape);
     }
