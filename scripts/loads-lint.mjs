@@ -151,11 +151,18 @@ for (const { path, name, text } of suites) {
     walk(start, visit);
     return found;
   };
+  const assignedRuns = (node) => ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken
+    && ((ts.isElementAccessExpression(node.left) && ts.isStringLiteralLike(node.left.argumentExpression) && node.left.argumentExpression.text === 'runs')
+      || (ts.isPropertyAccessExpression(node.left) && node.left.name.text === 'runs'));
   walk(source, (node) => {
-    if (!ts.isObjectLiteralExpression(node)) return;
-    const runs = node.properties.find((property) => ts.isPropertyAssignment(property) && named(property) === 'runs');
-    if (!runs || !node.properties.some((property) => ts.isSpreadAssignment(property) || ['task', 'fingerprint'].includes(named(property)))) return;
-    const found = reach(runs.initializer);
+    let runs, given;
+    if (assignedRuns(node)) [runs, given] = [node, node.right];
+    else if (ts.isObjectLiteralExpression(node)) {
+      runs = node.properties.find((property) => ts.isPropertyAssignment(property) && named(property) === 'runs');
+      if (!runs || !node.properties.some((property) => ts.isSpreadAssignment(property) || ['task', 'fingerprint'].includes(named(property)))) return;
+      given = runs.initializer;
+    } else return;
+    const found = reach(given);
     if (!found.literal || found.copy) return;
     const line = lineOf(source, runs.getStart(source));
     if (!(found.loadStart && found.loadEnd)) findings.push([name, line, 'made-up']);
