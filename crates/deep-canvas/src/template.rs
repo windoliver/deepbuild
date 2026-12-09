@@ -5,8 +5,7 @@
 
 use serde_json::{Map, Value};
 
-/// A piece of a template: words as written, or a slot's path and the decimals it names
-/// (`{path:.n}`; `None` shows a number at its own precision).
+/// A piece of a template: words as written, or a slot's path and the decimals it names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part<'a> {
     Words(&'a str),

@@ -3239,13 +3239,11 @@ pub fn text_at(
         for part in template::parts(template).or_else(|_| refuse("ref_unresolved", path.clone()))? {
             match part {
                 template::Part::Words(w) => text.push_str(w),
-                template::Part::Slot(slot, decimals) => match anchor_of(items, slot)? {
-                    Some(Some((v, p))) => {
-                        text.push_str(&story::number(v, decimals.map(u32::from).or(p)))
-                    }
+                template::Part::Slot(slot, d) => match anchor_of(items, slot)? {
+                    Some(Some((v, p))) => text.push_str(&story::number(v, d.map(u32::from).or(p))),
                     Some(None) => text.push('—'),
                     None => match template::value(&at_t, slot) {
-                        Some(shown) => text.push_str(&template::to_decimals(shown, decimals).text),
+                        Some(shown) => text.push_str(&template::to_decimals(shown, d).text),
                         None => return refuse("ref_unresolved", path),
                     },
                 },
