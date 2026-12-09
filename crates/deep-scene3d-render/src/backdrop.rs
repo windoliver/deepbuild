@@ -339,3 +339,20 @@ pub(crate) fn equirect(frame: &Texels) -> Equirect {
             .collect(),
     }
 }
+
+impl crate::Renderer {
+    pub fn compile_sky(&mut self, device: &Device) {
+        if self.sky_pipeline.is_some() {
+            return;
+        }
+        self.sky_pipeline = Some(sky_pipeline(
+            &device.device,
+            self.families.samples,
+            &self.scene_module,
+            &self.solid_layout,
+            self.planted.forward_z,
+        ));
+        self.compiled += 1;
+        self.names.push(SKY_PASS);
+    }
+}
