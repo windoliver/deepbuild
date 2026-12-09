@@ -14,7 +14,7 @@ use std::{
 };
 
 use deep_shell::ui::glyph_tiles::{self, GlyphKey, GlyphTile};
-use deep_shell::ui::{Bounds, Paint, ScaledPixels, Window};
+use deep_shell::ui::{Bounds, Hsla, Paint, ScaledPixels, Window};
 
 type Row = ([i32; 4], i32);
 type Placed = (f32, GlyphKey, Sprite);
@@ -30,6 +30,7 @@ struct Seen {
     svgs: HashMap<u64, (String, [i64; 2])>,
     sprites: Vec<Sprite>,
     drawn_svgs: Vec<Drawn>,
+    painted: Vec<Painted>,
     scale: Option<f32>,
 }
 
@@ -38,6 +39,7 @@ struct Sprite {
     tile: [u32; 3],
     bounds: Bounds<ScaledPixels>,
     clip: Bounds<ScaledPixels>,
+    color: Hsla,
 }
 
 /// One string the frame drew: its text, its bounds in device pixels, and whether any of it shows inside its clip.
@@ -55,6 +57,17 @@ pub struct Run {
     pub face: String,
     /// The weight its glyphs were shaped at: 400 regular, 500 medium (#1461).
     pub weight: f32,
+    pub color: String,
+    pub tabular: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Painted {
+    pub bounds: [i64; 4],
+    pub fill: String,
+    pub border: String,
+    pub widths: [f32; 4],
+    pub blur: Option<f32>,
 }
 
 /// #1592: one SVG the frame drew, such as an icon or a status mark: the path GPUI keyed its tile by, the size it was
@@ -165,6 +178,10 @@ impl Glyphs {
                     drawn.size = sizes.get(&sprite.tile).copied().unwrap_or_default();
                     drawn.face = tile.map(|t| t.family.clone()).unwrap_or_default();
                     drawn.weight = tile.map_or(0., |t| t.weight);
+                    drawn.color = hex(sprite.color);
+                    drawn.tabular = glyphs[at..end]
+                        .iter()
+                        .any(|(_, s)| seen.tiles.get(&s.tile).is_some_and(|t| t.tabular));
                     runs.push(drawn);
                 }
                 at = end;
@@ -176,6 +193,10 @@ impl Glyphs {
 
     pub fn svgs(&self) -> Vec<Drawn> {
         self.0.lock().expect("glyphs").drawn_svgs.clone()
+    }
+
+    pub fn painted(&self) -> Vec<Painted> {
+        self.0.lock().expect("glyphs").painted.clone()
     }
 
     pub fn keep_scene(&self, window: &Window) {
@@ -193,15 +214,53 @@ impl Glyphs {
             .scene()
             .iter()
             .filter_map(|p| match p.paint {
-                Paint::Glyph { page, uv, .. } => Some(Sprite {
+                Paint::Glyph { page, uv, color } => Some(Sprite {
                     tile: glyph_tiles::tile_at(page, uv),
                     bounds: p.bounds.scale(scale),
                     clip: p.clip.scale(scale),
+                    color,
                 }),
                 _ => None,
             })
             .collect();
         let whole = |v: f32| v.round() as i64;
+        seen.painted = window
+            .scene()
+            .iter()
+            .filter_map(|p| {
+                let (fill, border, widths, blur) = match &p.paint {
+                    Paint::Quad {
+                        background,
+                        border_color,
+                        border,
+                        ..
+                    } => (
+                        hex(*background),
+                        hex(*border_color),
+                        [border.top.0, border.right.0, border.bottom.0, border.left.0],
+                        None,
+                    ),
+                    Paint::Shadow { color, blur, .. } => {
+                        (hex(*color), String::new(), [0.; 4], Some(blur.0))
+                    }
+                    _ => return None,
+                };
+                let shown = p.bounds.intersect(&p.clip).scale(scale);
+                let bounds = [
+                    whole(shown.origin.x.0),
+                    whole(shown.origin.y.0),
+                    whole(shown.size.width.0),
+                    whole(shown.size.height.0),
+                ];
+                (bounds[2] > 0 && bounds[3] > 0).then_some(Painted {
+                    bounds,
+                    fill,
+                    border,
+                    widths,
+                    blur,
+                })
+            })
+            .collect();
         let drawn_svgs = window
             .scene()
             .iter()
@@ -279,7 +338,21 @@ fn run(text: String, glyphs: &[(GlyphKey, Sprite)]) -> Run {
         size: 0.,
         face: String::new(),
         weight: 0.,
+        color: String::new(),
+        tabular: false,
     }
+}
+
+fn hex(color: Hsla) -> String {
+    let c = color.to_rgb();
+    let byte = |v: f32| (v.clamp(0., 1.) * 255.).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}{:02x}",
+        byte(c.r),
+        byte(c.g),
+        byte(c.b),
+        byte(c.a)
+    )
 }
 
 /// The shaped line `glyphs` starts, when they run up to their clip's far edge, as a line cut off there does. The
