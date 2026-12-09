@@ -1,0 +1,57 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1805/ac3-hosts.test.ts › #1805.c3073d8d 64 agents on one 40-node tree give the same full-state hashes restored from each checkpoint and on three hosts, and a library that visits agents in hash-map order fails › #1805.c3073d8d on this machine, 3,600 steps restored from each checkpoint and run on give the straight run's full-state and step hashes",
+      "note": "",
+      "reason": "retired by #1805: the first draft's AC3 tests restore from every checkpoint the straight run recorded over 3,600 steps of an item with 16 MiB of memory under the default 64 MiB checkpoint ring, which stores a whole memory every eighth checkpoint and so doubles its spacing, dropping step 60 before any restore, so no right program can pass; tests/acceptance/1805-redraft-a/ and tests/acceptance/1805-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1805-redraft-a and 1805-redraft-b, 2026-12-08)",
+      "redraft": "tests/acceptance/1805-redraft-a/ac3-restores.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1805/ac3-hosts.test.ts › #1805.c3073d8d 64 agents on one 40-node tree give the same full-state hashes restored from each checkpoint and on three hosts, and a library that visits agents in hash-map order fails › #1805.c3073d8d Linux x86_64 and headless Chrome give this machine's full-state hashes, straight and restored from each checkpoint",
+      "note": "",
+      "reason": "retired by #1805: the first draft's AC3 tests restore from every checkpoint the straight run recorded over 3,600 steps of an item with 16 MiB of memory under the default 64 MiB checkpoint ring, which stores a whole memory every eighth checkpoint and so doubles its spacing, dropping step 60 before any restore, so no right program can pass; tests/acceptance/1805-redraft-a/ and tests/acceptance/1805-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1805-redraft-a and 1805-redraft-b, 2026-12-08)",
+      "redraft": "tests/acceptance/1805-redraft-a/ac3-restores.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1805/ac3-hosts.test.ts › #1805.c3073d8d 64 agents on one 40-node tree give the same full-state hashes restored from each checkpoint and on three hosts, and a library that visits agents in hash-map order fails › #1805.c3073d8d a planted library that visits agents in hash-map order fails, naming the first step that differs",
+      "note": "",
+      "reason": "retired by #1805: the first draft's AC3 tests restore from every checkpoint the straight run recorded over 3,600 steps of an item with 16 MiB of memory under the default 64 MiB checkpoint ring, which stores a whole memory every eighth checkpoint and so doubles its spacing, dropping step 60 before any restore, so no right program can pass; tests/acceptance/1805-redraft-a/ and tests/acceptance/1805-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1805-redraft-a and 1805-redraft-b, 2026-12-08)",
+      "redraft": "tests/acceptance/1805-redraft-a/ac3-restores.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1805/ac8-checks.test.ts › #1805.2d06bcd5 behave.reach fails a node no seeded run enters, sense.agree fails a seen-only leaf aimed at a target out of memory, and deep_kinds lists the kit › #1805.2d06bcd5 a 9-node tree whose guard reads an array nothing sets fails behave.reach over 20 seeded runs, naming that node, and passes without it",
+      "note": "",
+      "reason": "retired by #1805: the first draft's behave.reach test needs the tree without the dead guard to enter a leaf behind a 0.5 s wait whose branch a guard on a flag hashed true half of all steps preempts, and an unreached branch's waits reset, so the leaf needs 31 steps in a row with the flag false and no right program passes; tests/acceptance/1805-redraft-a/ and tests/acceptance/1805-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1805-redraft-a and 1805-redraft-b, 2026-12-08)",
+      "redraft": "tests/acceptance/1805-redraft-a/ac8-checks.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1805/ac8-checks.test.ts › #1805.2d06bcd5 behave.reach fails a node no seeded run enters, sense.agree fails a seen-only leaf aimed at a target out of memory, and deep_kinds lists the kit › #1805.2d06bcd5 the behave pack's check admits it, each planted library of bt@1 and perceive.lib@1 failing one of its interface's fixtures",
+      "note": "",
+      "reason": "retired by #1805: the first draft's pack_check test reinstalls the pack as behave_check and finds its interfaces by the bare names bt@1 and perceive.lib@1, while the design names an outside pack's entries <pack>.<name> (behave_check.bt@1), the bare name in label, so no right program passes; tests/acceptance/1805-redraft-a/ and tests/acceptance/1805-redraft-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1805-redraft-a and 1805-redraft-b, 2026-12-08)",
+      "redraft": "tests/acceptance/1805-redraft-a/ac8-checks.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1805/ac5-memory.test.ts › #1805.d5ddaf12 behave.sense keeps a last seen point until max_age, shares a cast cap in agent ID order, and a library that asks every pair at once traps services › #1805.d5ddaf12 a planted library that asks all 256 in one step traps services, naming the count",
+      "note": "",
+      "reason": "retired by #1805 on the owner's decision: the planted sense_asks_all traps services with count 256, but every draft of this test runs it through deep-show run's logic call with the first draft's runLogic helper, which requires a step record for every step asked, while the replay stops at the first trap (#548) and presenting the piece runs step 0, so only a plant tuned to trap on the last step could pass; the first draft, 1805-redraft-ac5 and 1805-redraft-ac5b all fail it on the work. It still runs, so its run reads LISTED",
+      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805"
+    },
+    {
+      "id": "tests/acceptance/1805-redraft-ac5/ac5-memory-cap.test.ts › #1805.d5ddaf12 behave.sense keeps a lost target's last seen point until max_age, shares its cap round robin, and a library asking past the cap traps services › #1805.d5ddaf12 a planted library that asks all 256 in one step traps services, naming the count",
+      "note": "",
+      "reason": "retired by #1805 on the owner's decision: the planted sense_asks_all traps services with count 256, but every draft of this test runs it through deep-show run's logic call with the first draft's runLogic helper, which requires a step record for every step asked, while the replay stops at the first trap (#548) and presenting the piece runs step 0, so only a plant tuned to trap on the last step could pass; the first draft, 1805-redraft-ac5 and 1805-redraft-ac5b all fail it on the work. It still runs, so its run reads LISTED",
+      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805"
+    },
+    {
+      "id": "tests/acceptance/1805-redraft-ac5b/memory-and-cap.test.ts › #1805.d5ddaf12 behave.sense remembers a lost target for max_age steps and shares a cap of casts a step across every pair › #1805.d5ddaf12 a planted library that asks all 256 pairs in one step under a cap of 32 traps services, naming physics.cast@1 and the count 256",
+      "note": "",
+      "reason": "retired by #1805 on the owner's decision: the planted sense_asks_all traps services with count 256, but every draft of this test runs it through deep-show run's logic call with the first draft's runLogic helper, which requires a step record for every step asked, while the replay stops at the first trap (#548) and presenting the piece runs step 0, so only a plant tuned to trap on the last step could pass; the first draft, 1805-redraft-ac5 and 1805-redraft-ac5b all fail it on the work. It still runs, so its run reads LISTED",
+      "approval": "the owner's decision on PR #5161 (2026-12-08): retire AC5's planted twin in all three drafts and close #1805"
+    }
+  ]
+}

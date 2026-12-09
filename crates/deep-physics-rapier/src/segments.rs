@@ -64,7 +64,7 @@ impl Image {
         let mut out = Vec::new();
         for s in &self.seqs {
             out.extend_from_slice(&s.glue);
-            out.extend_from_slice(&(s.items.len() as u64).to_le_bytes());
+            varint(&mut out, s.items.len() as u128);
             for i in &s.items {
                 out.extend_from_slice(i);
             }
@@ -78,7 +78,7 @@ impl Image {
         value: &T,
         after: &[u8],
         filter: &dyn Filter,
-    ) -> Result<Diff, bincode::Error> {
+    ) -> Result<Diff, postcard::Error> {
         let mut diff = Diff {
             count: self.seqs.len(),
             ..Diff::default()
@@ -261,7 +261,7 @@ impl<'a> Walk<'a> {
         &mut self,
         run: &mut Run<'a>,
         value: &T,
-    ) -> Result<(), bincode::Error> {
+    ) -> Result<(), postcard::Error> {
         let i = run.next;
         run.next += 1;
         let known = i < self.img.seqs[run.at].items.len() && run.old.path.is_none();
@@ -273,7 +273,7 @@ impl<'a> Walk<'a> {
             return Ok(());
         }
         self.buf.clear();
-        bincode::serialize_into(&mut self.buf, value)?;
+        self.buf = postcard::to_extend(value, std::mem::take(&mut self.buf))?;
         let s = &mut self.img.seqs[run.at];
         if !known {
             s.items.push(self.buf.clone());
@@ -300,14 +300,14 @@ pub(crate) struct Compound<'a, 'b> {
 }
 
 impl<'a, 'b> Compound<'a, 'b> {
-    fn element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), bincode::Error> {
+    fn element<T: Serialize + ?Sized>(&mut self, value: &T) -> Result<(), postcard::Error> {
         match self.run.as_mut() {
             Some(run) => self.w.element(run, value),
             None => value.serialize(&mut *self.w),
         }
     }
 
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         if let Some(run) = self.run {
             self.w.close(run);
         }
@@ -315,9 +315,38 @@ impl<'a, 'b> Compound<'a, 'b> {
     }
 }
 
-macro_rules! put {
+fn varint(out: &mut Vec<u8>, mut v: u128) {
+    while v >= 0x80 {
+        out.push(v as u8 | 0x80);
+        v >>= 7;
+    }
+    out.push(v as u8);
+}
+
+macro_rules! unsigned {
     ($name:ident, $t:ty) => {
-        fn $name(self, v: $t) -> Result<(), bincode::Error> {
+        fn $name(self, v: $t) -> Result<(), postcard::Error> {
+            varint(&mut self.glue, v as u128);
+            Ok(())
+        }
+    };
+}
+
+macro_rules! signed {
+    ($name:ident, $t:ty, $u:ty) => {
+        fn $name(self, v: $t) -> Result<(), postcard::Error> {
+            varint(
+                &mut self.glue,
+                ((v << 1) ^ (v >> (<$t>::BITS - 1))) as $u as u128,
+            );
+            Ok(())
+        }
+    };
+}
+
+macro_rules! raw {
+    ($name:ident, $t:ty) => {
+        fn $name(self, v: $t) -> Result<(), postcard::Error> {
             self.glue.extend_from_slice(&v.to_le_bytes());
             Ok(())
         }
@@ -326,7 +355,7 @@ macro_rules! put {
 
 impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
     type Ok = ();
-    type Error = bincode::Error;
+    type Error = postcard::Error;
     type SerializeSeq = Compound<'a, 'b>;
     type SerializeTuple = Compound<'a, 'b>;
     type SerializeTupleStruct = Compound<'a, 'b>;
@@ -335,55 +364,53 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
     type SerializeStruct = Compound<'a, 'b>;
     type SerializeStructVariant = Compound<'a, 'b>;
 
-    fn serialize_bool(self, v: bool) -> Result<(), bincode::Error> {
+    fn serialize_bool(self, v: bool) -> Result<(), postcard::Error> {
         self.glue.push(u8::from(v));
         Ok(())
     }
-    put!(serialize_i8, i8);
-    put!(serialize_i16, i16);
-    put!(serialize_i32, i32);
-    put!(serialize_i64, i64);
-    put!(serialize_i128, i128);
-    put!(serialize_u8, u8);
-    put!(serialize_u16, u16);
-    put!(serialize_u32, u32);
-    put!(serialize_u64, u64);
-    put!(serialize_u128, u128);
-    put!(serialize_f32, f32);
-    put!(serialize_f64, f64);
+    raw!(serialize_i8, i8);
+    signed!(serialize_i16, i16, u16);
+    signed!(serialize_i32, i32, u32);
+    signed!(serialize_i64, i64, u64);
+    signed!(serialize_i128, i128, u128);
+    raw!(serialize_u8, u8);
+    unsigned!(serialize_u16, u16);
+    unsigned!(serialize_u32, u32);
+    unsigned!(serialize_u64, u64);
+    unsigned!(serialize_u128, u128);
+    raw!(serialize_f32, f32);
+    raw!(serialize_f64, f64);
 
-    fn serialize_char(self, v: char) -> Result<(), bincode::Error> {
+    fn serialize_char(self, v: char) -> Result<(), postcard::Error> {
         let mut b = [0u8; 4];
-        self.glue
-            .extend_from_slice(v.encode_utf8(&mut b).as_bytes());
-        Ok(())
+        self.serialize_str(v.encode_utf8(&mut b))
     }
 
-    fn serialize_str(self, v: &str) -> Result<(), bincode::Error> {
+    fn serialize_str(self, v: &str) -> Result<(), postcard::Error> {
         self.serialize_bytes(v.as_bytes())
     }
 
-    fn serialize_bytes(self, v: &[u8]) -> Result<(), bincode::Error> {
-        self.glue.extend_from_slice(&(v.len() as u64).to_le_bytes());
+    fn serialize_bytes(self, v: &[u8]) -> Result<(), postcard::Error> {
+        varint(&mut self.glue, v.len() as u128);
         self.glue.extend_from_slice(v);
         Ok(())
     }
 
-    fn serialize_none(self) -> Result<(), bincode::Error> {
+    fn serialize_none(self) -> Result<(), postcard::Error> {
         self.glue.push(0);
         Ok(())
     }
 
-    fn serialize_some<T: Serialize + ?Sized>(self, v: &T) -> Result<(), bincode::Error> {
+    fn serialize_some<T: Serialize + ?Sized>(self, v: &T) -> Result<(), postcard::Error> {
         self.glue.push(1);
         v.serialize(self)
     }
 
-    fn serialize_unit(self) -> Result<(), bincode::Error> {
+    fn serialize_unit(self) -> Result<(), postcard::Error> {
         Ok(())
     }
 
-    fn serialize_unit_struct(self, _: &'static str) -> Result<(), bincode::Error> {
+    fn serialize_unit_struct(self, _: &'static str) -> Result<(), postcard::Error> {
         Ok(())
     }
 
@@ -392,7 +419,7 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
         _: &'static str,
         i: u32,
         _: &'static str,
-    ) -> Result<(), bincode::Error> {
+    ) -> Result<(), postcard::Error> {
         self.serialize_u32(i)
     }
 
@@ -400,7 +427,7 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
         self,
         _: &'static str,
         v: &T,
-    ) -> Result<(), bincode::Error> {
+    ) -> Result<(), postcard::Error> {
         v.serialize(self)
     }
 
@@ -410,16 +437,16 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
         i: u32,
         variant: &'static str,
         v: &T,
-    ) -> Result<(), bincode::Error> {
-        self.glue.extend_from_slice(&i.to_le_bytes());
+    ) -> Result<(), postcard::Error> {
+        varint(&mut self.glue, i as u128);
         self.path.push(variant);
         let r = v.serialize(&mut *self);
         self.path.pop();
         r
     }
 
-    fn serialize_seq(self, len: Option<usize>) -> Result<Compound<'a, 'b>, bincode::Error> {
-        let len = len.ok_or_else(|| Box::new(bincode::ErrorKind::SequenceMustHaveLength))?;
+    fn serialize_seq(self, len: Option<usize>) -> Result<Compound<'a, 'b>, postcard::Error> {
+        let len = len.ok_or(postcard::Error::SerializeSeqLengthUnknown)?;
         let run = self.open(len);
         Ok(Compound {
             w: self,
@@ -427,7 +454,7 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
         })
     }
 
-    fn serialize_tuple(self, _: usize) -> Result<Compound<'a, 'b>, bincode::Error> {
+    fn serialize_tuple(self, _: usize) -> Result<Compound<'a, 'b>, postcard::Error> {
         Ok(Compound { w: self, run: None })
     }
 
@@ -435,7 +462,7 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
         self,
         _: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'b>, bincode::Error> {
+    ) -> Result<Compound<'a, 'b>, postcard::Error> {
         Ok(Compound { w: self, run: None })
     }
 
@@ -445,25 +472,22 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
         i: u32,
         _: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'b>, bincode::Error> {
-        self.glue.extend_from_slice(&i.to_le_bytes());
+    ) -> Result<Compound<'a, 'b>, postcard::Error> {
+        varint(&mut self.glue, i as u128);
         Ok(Compound { w: self, run: None })
     }
 
-    fn serialize_map(self, len: Option<usize>) -> Result<Compound<'a, 'b>, bincode::Error> {
-        let len = len.ok_or_else(|| Box::new(bincode::ErrorKind::SequenceMustHaveLength))?;
-        let run = self.open(len * 2);
-        Ok(Compound {
-            w: self,
-            run: Some(run),
-        })
+    fn serialize_map(self, len: Option<usize>) -> Result<Compound<'a, 'b>, postcard::Error> {
+        let len = len.ok_or(postcard::Error::SerializeSeqLengthUnknown)?;
+        varint(&mut self.glue, len as u128);
+        Ok(Compound { w: self, run: None })
     }
 
     fn serialize_struct(
         self,
         _: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'b>, bincode::Error> {
+    ) -> Result<Compound<'a, 'b>, postcard::Error> {
         Ok(Compound { w: self, run: None })
     }
 
@@ -473,8 +497,8 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
         i: u32,
         _: &'static str,
         _: usize,
-    ) -> Result<Compound<'a, 'b>, bincode::Error> {
-        self.glue.extend_from_slice(&i.to_le_bytes());
+    ) -> Result<Compound<'a, 'b>, postcard::Error> {
+        varint(&mut self.glue, i as u128);
         Ok(Compound { w: self, run: None })
     }
 
@@ -485,94 +509,94 @@ impl<'a, 'b> ser::Serializer for &'a mut Walk<'b> {
 
 impl ser::SerializeSeq for Compound<'_, '_> {
     type Ok = ();
-    type Error = bincode::Error;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), bincode::Error> {
+    type Error = postcard::Error;
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
         self.element(v)
     }
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         Compound::end(self)
     }
 }
 
 impl ser::SerializeTuple for Compound<'_, '_> {
     type Ok = ();
-    type Error = bincode::Error;
-    fn serialize_element<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), bincode::Error> {
+    type Error = postcard::Error;
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
         self.element(v)
     }
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         Compound::end(self)
     }
 }
 
 impl ser::SerializeTupleStruct for Compound<'_, '_> {
     type Ok = ();
-    type Error = bincode::Error;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), bincode::Error> {
+    type Error = postcard::Error;
+    fn serialize_field<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
         self.element(v)
     }
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         Compound::end(self)
     }
 }
 
 impl ser::SerializeTupleVariant for Compound<'_, '_> {
     type Ok = ();
-    type Error = bincode::Error;
-    fn serialize_field<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), bincode::Error> {
+    type Error = postcard::Error;
+    fn serialize_field<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
         self.element(v)
     }
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         Compound::end(self)
     }
 }
 
 impl ser::SerializeMap for Compound<'_, '_> {
     type Ok = ();
-    type Error = bincode::Error;
-    fn serialize_key<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), bincode::Error> {
+    type Error = postcard::Error;
+    fn serialize_key<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
         self.element(v)
     }
-    fn serialize_value<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), bincode::Error> {
+    fn serialize_value<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<(), postcard::Error> {
         self.element(v)
     }
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         Compound::end(self)
     }
 }
 
 impl ser::SerializeStruct for Compound<'_, '_> {
     type Ok = ();
-    type Error = bincode::Error;
+    type Error = postcard::Error;
     fn serialize_field<T: Serialize + ?Sized>(
         &mut self,
         key: &'static str,
         v: &T,
-    ) -> Result<(), bincode::Error> {
+    ) -> Result<(), postcard::Error> {
         self.w.path.push(key);
         let r = self.element(v);
         self.w.path.pop();
         r
     }
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         Compound::end(self)
     }
 }
 
 impl ser::SerializeStructVariant for Compound<'_, '_> {
     type Ok = ();
-    type Error = bincode::Error;
+    type Error = postcard::Error;
     fn serialize_field<T: Serialize + ?Sized>(
         &mut self,
         key: &'static str,
         v: &T,
-    ) -> Result<(), bincode::Error> {
+    ) -> Result<(), postcard::Error> {
         self.w.path.push(key);
         let r = self.element(v);
         self.w.path.pop();
         r
     }
-    fn end(self) -> Result<(), bincode::Error> {
+    fn end(self) -> Result<(), postcard::Error> {
         Compound::end(self)
     }
 }

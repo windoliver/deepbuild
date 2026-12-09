@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build deep-logic and deep-show with cargo into target/ and #416's assembler; ac3-restores-hosts.test.ts also builds deep-logic for linux/amd64 in Docker and starts headless Chrome", "timed": [], "slow": ["ac3-restores-hosts.test.ts", "ac8-reach-agree-kinds.test.ts"] }

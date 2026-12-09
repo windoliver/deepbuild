@@ -466,8 +466,7 @@ impl Rapier {
         self.placed.clear();
         self.moved.clear();
         let pin = self.pin();
-        let mut rest = whole;
-        let unread = |e: bincode::Error| {
+        let (world, rest) = postcard::take_from_bytes::<PhysicsWorld>(whole).map_err(|e| {
             Box::new(refusal(
                 CHECKPOINT_REFUSED,
                 "checkpoint/state".into(),
@@ -477,13 +476,12 @@ impl Rapier {
                     pin.backend, pin.version
                 ),
             ))
-        };
-        if let Some(f) = &mut self.flat {
-            f.world = bincode::deserialize_from(&mut rest).map_err(unread)?;
-            (f.step, f.last) = (step, Vec::new());
-            return Ok(());
-        }
-        let world: PhysicsWorld = bincode::deserialize_from(&mut rest).map_err(unread)?;
+        })?;
+        self.load_world(world, rest, step);
+        Ok(())
+    }
+
+    pub(crate) fn load_world(&mut self, world: PhysicsWorld, rest: &[u8], step: u64) {
         self.world = world;
         let rest = self.vehicles.restore(rest);
         let rest = self.soft.restore(rest);
@@ -496,7 +494,6 @@ impl Rapier {
         if self.twin == Twin::CheckpointDropsTurns {
             self.drop_turns();
         }
-        Ok(())
     }
 }
 
