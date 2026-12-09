@@ -680,6 +680,55 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_hub_that_refuses_the_token_answers_no_lease_at_once_and_says_why() {
+        use std::io::{BufRead as _, Write as _};
+        let socket =
+            std::env::temp_dir().join(format!("deep-3929-token-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the hub's socket");
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(stream) = stream else { return };
+                let mut out = stream.try_clone().expect("its writer");
+                let mut lines = std::io::BufReader::new(stream).lines();
+                let _ = writeln!(out, "{}", json!({"hello": "deep-hub"}));
+                lines.next();
+                let _ = writeln!(
+                    out,
+                    "{}",
+                    json!({"id": null, "error": {"code": "credential", "message": "Present the control token"}})
+                );
+            }
+        });
+        let from = Instant::now();
+        let held = table(
+            Hub {
+                socket: socket.clone(),
+                token: "an old launch's token".to_string(),
+            },
+            Mode::Exclusive,
+            "deep-show test",
+            Some(Instant::now() + Duration::from_secs(5)),
+        );
+        let waited = from.elapsed();
+        let reply = GpuLease { held, asked: 0 }.reply();
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(reply["gpu"], json!(false), "{reply}");
+        assert!(
+            waited < Duration::from_secs(2),
+            "it waited {waited:?}: {reply}"
+        );
+        assert!(
+            reply["why"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("control token"),
+            "the reason doesn't give the hub's refusal: {reply}"
+        );
+    }
+
     #[test]
     fn a_lease_lock_that_cannot_be_locked_answers_no_lease_at_once_and_says_why() {
         let dir = std::env::temp_dir().join(format!("deep-3929-lock-{}", std::process::id()));
