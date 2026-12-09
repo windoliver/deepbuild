@@ -91,7 +91,8 @@ const names = (source, name) => source.split('\n').some((line) => [...line.match
 /** Where a skip's test is: its files the tree holds, and whether one names it; null for an ID this check can't place. */
 function place(id) {
   const [runner, ...path] = id.split(' › '), name = path.at(-1) ?? '';
-  const files = (runner.startsWith('cargo ') ? cargoFiles(runner) : [runner])?.filter((file) => existsSync(join(ROOT, file)));
+  const wired = (file) => [file, ...[...read(file).matchAll(/^#\[path = "(.+)"\]/gm)].map(([, path]) => posix.normalize(posix.join(posix.dirname(file), path)))];
+  const files = (runner.startsWith('cargo ') ? cargoFiles(runner)?.flatMap((file) => (existsSync(join(ROOT, file)) ? wired(file) : [file])) : [runner])?.filter((file) => existsSync(join(ROOT, file)));
   if (!files) return null;
   if (!runner.startsWith('cargo ')) return { files, found: files.some((file) => names(read(file), name)) };
   // libtest names a test by its fn's path; a custom harness (`harness = false`) prints a name its source spells out.
