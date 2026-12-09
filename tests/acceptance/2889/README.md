@@ -64,6 +64,8 @@ honoured):
 - **The record** is written to `$DEEPBUILD_EVIDENCE_DIR/release-calibration.json` (else
   `<tmp>/deep-2889-evidence/`): the machine, the rest reading and the `calibrate` reply, for the PR.
 
+`BASE-FAILURE.txt` says what ran at the base (the type-check) and what didn't, and why.
+
 ## What the implementer adds
 
 No new binary and no new call: `deep-gpu run [--backend noop] [--planted <name>]`, its JSON-lines protocol unchanged
