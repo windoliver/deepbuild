@@ -331,8 +331,12 @@ impl Estimate {
     }
 
     pub fn top_bytes(&self, n: usize) -> Vec<String> {
-        let mut list: Vec<&ItemCost> =
-            self.items.iter().chain(&self.passes).filter(|c| c.bytes > 0.0).collect();
+        let mut list: Vec<&ItemCost> = self
+            .items
+            .iter()
+            .chain(&self.passes)
+            .filter(|c| c.bytes > 0.0)
+            .collect();
         list.sort_by(|a, b| b.bytes.total_cmp(&a.bytes).then_with(|| a.id.cmp(&b.id)));
         list.into_iter().take(n).map(|c| c.id.clone()).collect()
     }
