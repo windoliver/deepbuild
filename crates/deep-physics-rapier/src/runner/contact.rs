@@ -16,7 +16,7 @@
 use super::*;
 
 /// The planted programs this file runs.
-pub const PLANTED: [&str; 19] = [
+pub const PLANTED: [&str; 25] = [
     "contact_hz_quarter",
     "static_contact_same_hz",
     "contact_default_30",
@@ -36,6 +36,12 @@ pub const PLANTED: [&str; 19] = [
     "wrapper_sets_pose_outright",
     "reader_normalizes_rotation",
     "lint_reads_body_sizes_only",
+    "seam_separate_colliders",
+    "seam_compound_box_parts",
+    "seam_edges_untreated",
+    "seam_up_normal_everywhere",
+    "seam_contacts_name_first_part",
+    "seam_lint_one_body",
 ];
 
 /// #2308's planted programs, and #2317's two, as `Twin::Small` holds them.
@@ -83,11 +89,26 @@ pub(super) fn warned(run: &Run, w: &World, mut issues: Vec<Value>) -> Vec<Value>
         _ => Planted::None,
     };
     issues.extend(small(w, planted));
+    issues.extend(crate::seam::lint::issues(w));
     issues
 }
 
 /// Plants `name`, one of [`PLANTED`], in `run`; false for another name.
 pub fn planted(name: &str, run: &mut Run) -> bool {
+    use crate::seam::{plant, Seam};
+    let seam = match name {
+        "seam_separate_colliders" => Some(Seam::Apart),
+        "seam_compound_box_parts" => Some(Seam::BoxParts),
+        "seam_edges_untreated" => Some(Seam::Untreated),
+        "seam_up_normal_everywhere" => Some(Seam::FloorNormal),
+        "seam_contacts_name_first_part" => Some(Seam::FirstPart),
+        "seam_lint_one_body" => Some(Seam::OneBody),
+        _ => None,
+    };
+    if let Some(seam) = seam {
+        plant(seam);
+        return true;
+    }
     run.twin = match name {
         "contact_hz_quarter" => Twin::ContactsAtAQuarter,
         "static_contact_same_hz" => Twin::StaticContactSame,

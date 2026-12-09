@@ -28,6 +28,7 @@ pub mod rates;
 mod rolls;
 mod scales;
 pub mod scan;
+pub mod seams;
 mod sensors;
 mod small;
 mod soft;
@@ -317,6 +318,16 @@ pub enum Measure {
     Tear {
         soft: &'static str,
         strain: f64,
+    },
+    Slide {
+        body: &'static str,
+        from: usize,
+    },
+    Tile {
+        body: &'static str,
+        floor: &'static str,
+        shape: u32,
+        far: f64,
     },
 }
 
@@ -1075,6 +1086,13 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             )
         }
         Measure::Meet(m) => met(t, m),
+        Measure::Slide { body, from } => seams::slid(t, body, *from, f.answer),
+        Measure::Tile {
+            body,
+            floor,
+            shape,
+            far,
+        } => seams::tile(t, body, floor, *shape, *far),
         Measure::Past { body, edge, drop } => small::past(&path(t, body), body, *edge, *drop),
         Measure::Topple { last, tilt } => small::toppled(t, *last, *tilt),
         Measure::Rides { body } => turns::rode(&path(t, body), body, f.answer, room(f, t.rate)),
@@ -1259,6 +1277,12 @@ fn named_measure(m: &Measure) -> String {
         Measure::Kept { mover, sensor, .. } => {
             format!("count of sensor_exit rows of {mover} from {sensor}")
         }
+        Measure::Slide { body, from } => {
+            format!("speed of {body} along x from step {from} on, m/s, held at its height within 0.5 mm and over 20 m within 5 mm")
+        }
+        Measure::Tile { body, floor, shape, .. } => {
+            format!("time {body} first hits {floor}'s shape use {shape}, s")
+        }
     }
 }
 
@@ -1266,7 +1290,7 @@ fn named_measure(m: &Measure) -> String {
 fn in_seconds(m: &Measure) -> bool {
     matches!(
         m,
-        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. }
+        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. } | Measure::Tile { .. }
     )
 }
 

@@ -632,6 +632,7 @@ pub fn paint_runs(
             }),
             label.family,
             f32::from(label.weight),
+            label.bound,
         );
         let decorations = text.shape(label).decorations.clone();
         let Text {
