@@ -53,3 +53,28 @@ test at tests/acceptance/3526/ac1-lint.test.mjs:73:3
   0 !== 1
 
 Each fails for the reason AC1 names: the merge base's lint finds a holder only by Kept<...> or by NAMED, so it passes the merge base naming none of the nine, prints no count by shape or by name, and passes both planted holders (3981 files read: the planted file is read and not seen as a holder).
+
+$ node scripts/throttle.mjs test --wait 120 -- node --test --test-reporter=spec tests/acceptance/3526/ac7-budgets.test.mjs
+
+▶ #3526.881343db budgets against the merge base: frames take no longer and a taste card's first paint is no later
+  ✖ #3526.881343db canvas-look-frames, canvas-patch-settled and a task timing a taste card's first paint each name this criterion, their merge-base budgets unchanged, so the budget window measures it (5370.157208ms)
+  ✖ #3526.881343db on a reference Mac each task naming this criterion takes no longer a frame and paints no later than on the merge base, judged as the budget window judges it (0.264834ms)
+ℹ tests 2
+ℹ pass 0
+ℹ fail 2
+
+test at tests/acceptance/3526/ac7-budgets.test.mjs:28:3
+✖ #3526.881343db canvas-look-frames, canvas-patch-settled and a task timing a taste card's first paint each name this criterion, their merge-base budgets unchanged, so the budget window measures it
+  AssertionError [ERR_ASSERTION]: benchmarks/budgets.json's canvas-look-frames and canvas-patch-settled name #3526.881343db in criteria; the tasks naming it are []
+  + actual - expected
+  + [
+  +   'canvas-look-frames',
+  +   'canvas-patch-settled'
+  + ]
+  - []
+
+test at tests/acceptance/3526/ac7-budgets.test.mjs:35:3
+✖ #3526.881343db on a reference Mac each task naming this criterion takes no longer a frame and paints no later than on the merge base, judged as the budget window judges it
+  AssertionError [ERR_ASSERTION]: BLOCKED: set DEEP_3526_BASE to a checkout of the merge base (git merge-base HEAD origin/main) with npm ci run in it; no timing was taken
+
+The first fails as AC7's wrong program, the merge base's manifest, should: no task names #3526.881343db and none times a taste card's first paint, so the budget window can't measure it. The second took no timing: it is BLOCKED with no merge-base checkout, and nothing here reads PASS. Its timed path (measure.mjs under a timed grant, on the change and on DEEP_3526_BASE) was not run by this job.
