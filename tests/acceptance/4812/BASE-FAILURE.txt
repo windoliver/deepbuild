@@ -1,0 +1,53 @@
+The #4812 suite at base commit c9b2d95c4e2ac04e28a402c8228d7ea62df159d9 ("A template slot names its decimals:
+{path:.n} (#4812)": the design change alone, no implementation), on the Spark (Linux aarch64, shared), rustc 1.99.1,
+Node 24.22.0, vitest 5.0.5, run b4812a (START 2026-12-09T07:46:31Z, END 08:30:06Z) in a systemd user unit: one build
+grant (npm ci --ignore-scripts; cargo build -j 1 --locked of deep-hook, the debug deep-show and the release
+deep-physics, CARGO_INCREMENTAL=0), then one test grant, each file run alone with
+
+  NO_COLOR=1 taskset -c 4-15 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4812 \
+    --no-file-parallelism --testTimeout=1800000 <file>
+
+Home folders are written ~.
+
+Result: ac1 1 failed (1); ac2 1 passed, 1 failed (no fixture yet), then 1 passed on its rerun against the fixture
+this run wrote.
+
+## ac1-decimals.test.ts: exit 1
+
+at 1 s: shown shows null, whole shows "114.59493313961464 °/s"
+ × #4812.90dcd404 a readout templated {value:.1} °/s shows 114.6 °/s where its output writes 114.59…°/s at 1 s 240ms
+AssertionError: the readout templated {value:.1} °/s shows the written "114.59493313961464 °/s" to 1 decimal:
+expected null to be '114.6 °/s' // Object.is equality
+ ❯ ac1-decimals.test.ts:18:116
+ Test Files  1 failed (1)
+      Tests  1 failed (1)
+
+Fails for the expected reason: the base fills no text for a slot that names decimals. The plain readout beside it
+shows the output's 114.59493313961464, which rounds to 114.6; this world writes that, not #4356's
+114.59436798095703 to every digit.
+
+## ac2-no-format.test.ts, first pass: exit 1
+
+at 1 s the readout shows "114.59493313961464 °/s"
+frame hashes: ["cd1fb537c37464dc6bc2db970eb5416d81a8d9a72df3ecc98e44d3a083380fef","cd1fb537c37464dc6bc2db970eb5416d81a8d9a72df3ecc98e44d3a083380fef","cd1fb537c37464dc6bc2db970eb5416d81a8d9a72df3ecc98e44d3a083380fef"]
+ ✓ #4812.c51ea6b3 a readout templated {value} °/s shows every digit its output writes, at every frame 331ms
+ × #4812.c51ea6b3 the scene with a readout templated {value} °/s keeps the base's frame hashes at 0, 0.5 and 1 s 189ms
+Error: ENOENT: no such file or directory, open '~/deepbuild/.claude/worktrees/issue-4812-blind/tests/acceptance/4812/base-frame-hashes.json'
+ Test Files  1 failed (1)
+      Tests  1 failed | 1 passed (2)
+
+The fixture did not exist yet; the run's test step wrote base-frame-hashes.json from the hashes logged above.
+
+## ac2-no-format.test.ts -t 'frame hashes', rerun against that fixture: exit 0
+
+ ✓ ac2-no-format.test.ts (2 tests | 1 skipped) 803ms
+      Tests  1 passed | 1 skipped (2)
+
+Criterion 2 is a no-change criterion, so both its tests pass at the base by design.
+
+## Reading: the hash test is weak
+
+The three frames' raster hashes are equal, though the readout's text differs at 0, 0.5 and 1 s (0, about 57.3 and
+114.59…). So `determinism`'s cross-machine record of this 3D scene does not draw the readout overlay into its
+`raster_2d`, and the hash test would not catch the planted rounding twin. The text test (every frame's text equal to
+the written number in full) does catch it. Not run: either test against a rounding twin.
