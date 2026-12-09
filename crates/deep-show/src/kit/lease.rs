@@ -609,6 +609,87 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_waiter_whose_place_the_hub_lost_asks_again_and_holds_the_table_lease() {
+        use std::io::{BufRead as _, Write as _};
+        let socket =
+            std::env::temp_dir().join(format!("deep-3929-hub-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        let listener = std::os::unix::net::UnixListener::bind(&socket).expect("the hub's socket");
+        let lease = json!({"id": "lease:01", "resource": {"kind": "gpu"}, "mode": "exclusive"});
+        let replies = [
+            json!({"result": {"status": "waiting", "ticket": "t1", "secret": "s1", "line": "behind A"}}),
+            json!({"error": {"message": "this GPU lease lost its place in the queue; ask again"}}),
+            json!({"result": {"status": "granted", "ticket": "t2", "secret": "s2", "lease": lease}}),
+            json!({"result": {"released": 1}}),
+        ];
+        let (said, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for reply in replies {
+                let (stream, _) = listener.accept().expect("a call");
+                let mut out = stream.try_clone().expect("its writer");
+                let mut lines = std::io::BufReader::new(stream).lines();
+                writeln!(out, "{}", json!({"hello": "deep-hub"})).expect("the hello");
+                lines.next();
+                writeln!(out, "{}", json!({"role": "cli"})).expect("the role");
+                let call: Value =
+                    serde_json::from_str(&lines.next().expect("a call").expect("its line"))
+                        .expect("a call's JSON");
+                let _ = said.send(call["params"].clone());
+                let mut reply = reply;
+                reply["id"] = json!(1);
+                writeln!(out, "{reply}").expect("the reply");
+            }
+        });
+        let held = table(
+            Hub {
+                socket: socket.clone(),
+                token: "token".to_string(),
+            },
+            Mode::Exclusive,
+            "deep-show test",
+            Some(Instant::now() + Duration::from_secs(20)),
+        );
+        let reply = GpuLease { held, asked: 0 }.reply();
+        let _ = std::fs::remove_file(&socket);
+        assert_eq!(
+            reply["from"],
+            json!("table"),
+            "the waiter did not ask again: {reply}"
+        );
+        assert_eq!(reply["id"], json!("lease:01"), "{reply}");
+        let asked: Vec<Value> = asked.try_iter().collect();
+        assert!(
+            asked[2].get("ticket").is_none(),
+            "the third call was not a fresh ask: {asked:?}"
+        );
+    }
+
+    #[test]
+    fn a_lease_lock_that_cannot_be_locked_answers_no_lease_at_once_and_says_why() {
+        let dir = std::env::temp_dir().join(format!("deep-3929-lock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("lease.lock")).expect("a folder where the lock goes");
+        let from = Instant::now();
+        let held = file_in(&dir, Some(Instant::now() + Duration::from_secs(5)));
+        let waited = from.elapsed();
+        let reply = GpuLease { held, asked: 0 }.reply();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(reply["gpu"], json!(false), "{reply}");
+        assert!(
+            waited < Duration::from_secs(2),
+            "it waited {waited:?}: {reply}"
+        );
+        assert!(
+            reply["why"]
+                .as_str()
+                .unwrap_or_default()
+                .contains("lease.lock"),
+            "the reason doesn't name the lock: {reply}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_hub_that_does_not_answer_never_leaves_the_file_as_the_lease() {
         if let Some(home) = std::env::var_os("DEEP_3929_SILENT_HUB_HOME") {
             let lease = GpuLease::take(
