@@ -1,7 +1,8 @@
-use deep_canvas_physics::backend::{Hit, Query};
+use deep_canvas_physics::backend::{Hit, Query, ShapeRef};
 use deep_canvas_physics::doc::{Pose as DocPose, Shape};
 use rapier3d::math::Pose;
 use rapier3d::parry::query::{self as parry_query, ShapeCastOptions};
+use rapier3d::parry::shape::Shape as Solid;
 use rapier3d::prelude::*;
 
 use crate::{pose, shared, v3, Rapier};
@@ -32,46 +33,43 @@ impl Rapier {
                 None => return Vec::new(),
             },
         };
-        let meet = |h: ColliderHandle,
-                    c: &Collider,
+        let meet = |exact: bool,
+                    at: &Pose,
+                    shape: &dyn Solid,
                     met: Option<RayIntersection>|
          -> Option<(f32, Vector, Vector)> {
             match &cast {
                 Err((ray, max)) => {
                     let i = match met {
-                        _ if !self.exact.is_empty() && self.exact.contains(&h) => {
-                            crate::exact_ray::exact_ray(c.shape(), c.position(), ray, *max)?
-                        }
+                        _ if exact => crate::exact_ray::exact_ray(shape, at, ray, *max)?,
                         Some(i) => i,
-                        None => c
-                            .shape()
-                            .cast_ray_and_get_normal(c.position(), ray, *max, true)?,
+                        None => shape.cast_ray_and_get_normal(at, ray, *max, true)?,
                     };
                     let toi = if i.time_of_impact.is_sign_negative() && i.time_of_impact == 0.0 {
-                        c.shape().cast_ray(c.position(), ray, *max, true)?
+                        shape.cast_ray(at, ray, *max, true)?
                     } else {
                         i.time_of_impact
                     };
                     Some((toi, ray.point_at(toi), i.normal))
                 }
-                Ok((s, at, motion)) if *motion == Vector::ZERO => {
-                    parry_query::intersection_test(at, s.as_ref(), c.position(), c.shape())
+                Ok((s, probe, motion)) if *motion == Vector::ZERO => {
+                    parry_query::intersection_test(probe, s.as_ref(), at, shape)
                         .ok()?
                         .intersecting
                         .then_some((0.0, Vector::ZERO, Vector::ZERO))
                 }
-                Ok((s, at, motion)) => {
+                Ok((s, probe, motion)) => {
                     let hit = parry_query::cast_shapes(
-                        at,
+                        probe,
                         *motion,
                         s.as_ref(),
-                        c.position(),
+                        at,
                         Vector::ZERO,
-                        c.shape(),
+                        shape,
                         ShapeCastOptions::with_max_time_of_impact(1.0),
                     )
                     .ok()??;
-                    let (p, n) = (c.position(), c.position().rotation * hit.normal2);
+                    let (p, n) = (at, at.rotation * hit.normal2);
                     Some((
                         hit.time_of_impact * motion.length(),
                         p.transform_point(hit.witness2),
@@ -99,19 +97,31 @@ impl Rapier {
                 .map(|(h, c)| (h, c, None))
                 .collect()
         };
-        let mut hits: Vec<Hit> = candidates
-            .into_iter()
-            .filter_map(|(h, c, met)| {
-                let (distance, point, normal) = meet(h, c, met)?;
+        let mut hits: Vec<Hit> = Vec::new();
+        for (h, c, met) in candidates {
+            let Some(u) = self.uses.get(&h) else { continue };
+            let exact = !self.exact.is_empty() && self.exact.contains(&h);
+            let whole = || vec![(u.index as u32, exact, *c.position(), c.shape())];
+            let (parts, met) = match self.parts_of(h, c) {
+                Some(parts) => (parts, None),
+                None => (whole(), met),
+            };
+            for (index, exact, at, shape) in parts {
+                let Some((distance, point, normal)) = meet(exact, &at, shape, met) else {
+                    continue;
+                };
                 let f = |v: Vector| [v.x, v.y, v.z].map(f64::from);
-                Some(Hit {
-                    shape: self.uses.get(&h)?.clone(),
+                hits.push(Hit {
+                    shape: ShapeRef {
+                        body: u.body.clone(),
+                        index: index as usize,
+                    },
                     distance: f64::from(distance),
                     point: f(point),
                     normal: f(normal),
-                })
-            })
-            .collect();
+                });
+            }
+        }
         hits.sort_by(|a, b| {
             a.distance
                 .total_cmp(&b.distance)
