@@ -231,6 +231,7 @@ const STATUS_ROLES: [&str; 9] = [
 
 fn issue(id: &str, field: &str, what: String) -> Raised {
     Raised {
+        actual: None,
         code: "out_of_range",
         severity: "error",
         path: format!("items/{id}/params/{field}"),

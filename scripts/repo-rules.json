@@ -634,6 +634,10 @@
           "spec": "0.0.0",
           "why": "Issue #20: the hub runs the transcript archive, a first-party extension on by default, once an hour on its record, evidence store and asks core."
         },
+        "@deepbuild/checks-host": {
+          "spec": "0.0.0",
+          "why": "Issue #1947: the hub holds the machine and setting check kinds, so a done.yaml check on a named host is judged at the stop and its readout reaches the receipt."
+        },
         "@deepbuild/github": {
           "spec": "0.0.0",
           "why": "Issue #46: the hub runs the github extension, first-party and on by default, which posts each verdict as a commit status and reads each push."
@@ -4261,6 +4265,30 @@
         "deep-images": {
           "spec": "* path=../../../../crates/deep-images",
           "why": "Issue #4454: the acceptance probe decodes and reduces #1486's pictures through deep-images' public entry, built from each checkout's own copy; test-only, outside the workspace."
+        }
+      }
+    },
+    "tests/acceptance/2141/probe/Cargo.toml": {
+      "dependencies": {
+        "deep-gpu": {
+          "spec": "* path=../../../../crates/deep-gpu",
+          "why": "Issue #2141: the acceptance probe asks whether Gpu::open(Backend::Gpu) opens a device through deep-gpu's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-marks-vello": {
+          "spec": "* path=../../../../crates/deep-marks-vello",
+          "why": "Issue #2141: the acceptance probe inlines a mark set's table column through deep-marks-vello's public tables entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-text": {
+          "spec": "* path=../../../../crates/deep-text",
+          "why": "Issue #2141: the acceptance probe shapes a glyph and places it through the atlas by deep-text's public entry, built from each checkout's own copy; test-only, outside the workspace."
+        },
+        "deep-fonts": {
+          "spec": "* path=../../../../crates/deep-fonts",
+          "why": "Issue #2141: links the bundled faces' reader so the probe's shaper finds Inter Variable, as every binary that shapes does; test-only, outside the workspace."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #2141: the probe prints what it saw as one JSON line and builds the table document it inlines; already in the tree, test-only."
         }
       }
     },

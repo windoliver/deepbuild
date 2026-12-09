@@ -1,0 +1,12 @@
+{
+  "scripts/reach.mjs": [
+    {
+      "find": [
+        "  if (!selected.length) return null;"
+      ],
+      "wrong": [
+        "  return null;"
+      ]
+    }
+  ]
+}

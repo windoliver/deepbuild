@@ -72,10 +72,10 @@ describe('deep status with no session yet', () => {
   it('says how a session comes to be listed, beside the count', () => {
     const text = listText([]);
     expect(text).toContain('0 asks need you');
-    expect(text).toMatch(/Start a Claude Code or Codex session/);
+    expect(text).toMatch(/Start Claude Code or Codex in a project/);
   });
   it('says nothing more once a session is listed', () => {
-    expect(listText([{ id: 'session:abcdefgh', address: 'session/abcdefgh', title: 'Claude Code', project: 'r', session: 'abcdefgh', agent: 'claude', entry: 'running', word: 'working', why: 'at work', waits_on: 'agent', since: null, actions: [], unread: false }])).not.toMatch(/Start a Claude Code or Codex session/);
+    expect(listText([{ id: 'session:abcdefgh', address: 'session/abcdefgh', title: 'Claude Code', project: 'r', session: 'abcdefgh', agent: 'claude', entry: 'running', word: 'working', why: 'at work', waits_on: 'agent', since: null, actions: [], unread: false }])).not.toMatch(/Start Claude Code or Codex in a project/);
   });
 });
 

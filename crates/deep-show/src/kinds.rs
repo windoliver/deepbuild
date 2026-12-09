@@ -711,6 +711,7 @@ fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
         "camera@1" => "the camera a 3D view looks through",
         "series@1" => "rows in typed columns over time, drawn as a line or candles, decimated per pixel column",
         "score.music@1" => "original music written as data: instruments and timed notes, looped or split into stems",
+        "anim.layer@1" => "one animation layer on a rig, stacked by order over the layers below it, masked, muted or soloed",
         "test.slab@3" => "a fixture box with a label and a corner radius, kept for migration tests",
         "test.rect@1" => "a fixture rectangle from its top-left corner, with an sRGB fill",
         "test.dot@1" => "a fixture disc about its position in 3D, with an sRGB fill",

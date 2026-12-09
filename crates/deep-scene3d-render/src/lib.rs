@@ -35,6 +35,7 @@ mod cycle;
 pub mod data_volume;
 mod diag;
 pub mod dof;
+mod draws;
 pub mod env;
 mod env_frame;
 pub mod exposure;
@@ -2410,7 +2411,12 @@ impl Renderer {
             sheen_written: false,
             oit,
             oit_pipelines: None,
-            ties: Default::default(),
+            spare_draws: Vec::new(),
+            draw_key: (String::new(), Shape::Box),
+            ties: ties::Ties::planted(
+                planted.ties_rank_on_set_change,
+                planted.ties_new_map_each_frame,
+            ),
             flip: false,
             tone_buffer,
             written: Uniforms::default(),
@@ -4157,9 +4163,11 @@ impl Renderer {
         self.velocity_frame =
             self.motion
                 .target_frame(device, scene, wanted, &self.meshes, size, skip_elements);
+        let emits = self.core.emission.is_some();
         let draws: Vec<targets::EmissionDraw> = self
             .order
             .iter()
+            .filter(|_| emits)
             .filter_map(|id| self.batches.get(id))
             .flat_map(|b| &b.solids)
             .filter(|(_, set)| set.cull.is_none())
@@ -4688,40 +4696,6 @@ impl Renderer {
         }
     }
 
-    /// #1636: this frame's draws of meshes in the color pass, each named by its layer's
-    /// `draw_names` for its first record's item and its shape.
-    fn count_draws(&mut self, scene: &Scene) {
-        let mut draws = Vec::new();
-        for layer in &scene.layers {
-            let Some(batch) = self.batches.get(&layer.id).filter(|b| b.bundle.is_some()) else {
-                continue;
-            };
-            for &(call, instances) in &batch.calls {
-                let (owner, shape) = match call {
-                    Call::Set(key) => {
-                        (batch.solids.get(&key).and_then(|s| s.owners.first()), key.0)
-                    }
-                    Call::Clear(k) => match batch.clear_draws.get(k) {
-                        Some(((shape, _), _)) => (batch.clear.owners.get(k), *shape),
-                        None => (None, Shape::Box),
-                    },
-                };
-                let Some(item) = owner.and_then(|o| o.split('#').next()) else {
-                    continue;
-                };
-                // A shape its level of detail chose is named as its item's first.
-                let names = &layer.draw_names;
-                let named = names.get(&(item.to_string(), shape)).or_else(|| {
-                    let first = names.range((item.to_string(), Shape::Box)..).next();
-                    first.filter(|((i, _), _)| i == item).map(|(_, n)| n)
-                });
-                let (mesh, material) = named.cloned().unwrap_or((item.to_string(), String::new()));
-                draws.push((item.to_string(), mesh, material, instances));
-            }
-        }
-        self.counts.draws = draws;
-    }
-
     /// Each culled batch's lists, for every view this frame draws it into: the stale views'
     /// culls for the frame's first pass, or the CPU's f64 cull when the frame is its reference.
     fn update_culls(&mut self, device: &Device) {
@@ -4931,6 +4905,7 @@ impl Renderer {
 
     /// The frame's uniforms, outlines and shadow, and its atlas pages.
     fn prepare_frame(&mut self, device: &Device, scene: &Scene, look: &Look3) {
+        self.spare_draws = std::mem::take(&mut self.counts.draws);
         self.counts = Counts::default();
         // Each light response's range flag starts the frame clear (#485).
         for key in self.answering.keys() {
@@ -5701,16 +5676,16 @@ impl Renderer {
             };
             (k as u32 + 1) << 16
         };
-        let mut order: Vec<(&Solid, &mut Slot)> = layer.solids.iter().zip(&mut slots).collect();
         // The planted ties_by_submission: the opaque draws' order turns over each frame.
-        if self.planted.ties_by_submission && self.flip {
-            order.reverse();
-        }
+        let reversed = self.planted.ties_by_submission && self.flip;
+        let count = layer.solids.len().min(slots.len());
         // See-through parts and shadow catchers draw after the opaque ones, back to front by
         // view depth plus their sort_bias, ties by ID.
         let mut see_through = Vec::new();
         batch.hidden.begin();
-        for (s, slot) in order {
+        for j in 0..count {
+            let i = if reversed { count - 1 - j } else { j };
+            let (s, slot) = (&layer.solids[i], &mut slots[i]);
             let adjust = adjust_of(s.adjust) | lobes_of(s);
             let mut record = solid_record(
                 s,
