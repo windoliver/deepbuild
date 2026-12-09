@@ -912,6 +912,8 @@ byHand.push('tests/acceptance/3234/answer.test.ts');
 alone.push('tests/acceptance/3234-redraft-ac3/');
 byHand.push('tests/acceptance/3234/card.test.ts');
 alone.push('tests/acceptance/3234-redraft-ac6/');
+redrafted['tests/acceptance/5148/fit.test.ts'] = 'tests/acceptance/3234-redraft-5198/';
+byHand.push('tests/acceptance/5148/fit.test.ts');
 alone.push('tests/acceptance/1881-redraft-2047/');
 
 byHand.push('tests/acceptance/112/eval.test.ts', 'tests/acceptance/112/ci.test.ts', 'tests/acceptance/2077/removal.test.ts', 'tests/acceptance/2495/report.test.ts');

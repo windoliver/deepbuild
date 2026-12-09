@@ -111,7 +111,8 @@ impl Render for AskPage {
                 .children(card),
             !ended,
         );
-        let fixed = crate::plain::planted("ask-page-fixed-lane");
+        let fixed = crate::plain::planted("ask-page-fixed-lane")
+            || crate::plain::planted("zero-column-arms");
         let lane = match evidence {
             Some(evidence) => div()
                 .size_full()
