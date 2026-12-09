@@ -253,7 +253,7 @@ async function cadJob(deep: any): Promise<void> {
 
 const AXES = ['x', '-x', 'y', '-y', 'z', '-z'];
 const CONVERT = object({
-  from: { enum: ['fbx', 'obj', 'stl', 'ply', 'gltf', 'dae', 'kmz', '3ds', '3mf', 'amf', 'wrl', 'md2', 'ldr', 'mpd', 'bvh', 'abc', 'mtlx'] },
+  from: { enum: ['fbx', 'obj', 'stl', 'ply', 'gltf', 'dae', 'kmz', '3ds', '3mf', 'amf', 'wrl', 'md2', 'ldr', 'mpd', 'bvh', 'abc', 'mtlx', 'lwo', 'mdd', 'vtk'] },
   to: { enum: ['glb', 'fbx'] },
   up: { enum: ['y', 'z'] },
   forward: { enum: AXES },
@@ -303,6 +303,11 @@ const CONVERT_FIXTURES = [
     name: 'fbx-crate', params: { from: 'fbx', to: 'glb', side: ['wood.png'] }, inputs: { file: at('crate.fbx'), side: [at('wood.png')] }, expect: {},
     rows: contents(['object', 'Crate'], ['material', 'Wood'], ['image', 'wood.png'], ['clip', 'Idle']),
   },
+  { name: 'mtlx-tile', params: { from: 'mtlx', to: 'glb', material: 'M_tile', onto: sha('convert/tile.glb'), size: 16 }, inputs: { file: at('tile.mtlx'), onto: [at('tile.glb')] }, expect: {} },
+  { name: 'bvh-walk', params: { from: 'bvh', to: 'glb', up: 'z' }, inputs: { file: at('walk.bvh') }, expect: {}, rows: contents(['clip', 'motion']) },
+  { name: 'lwo-cube', params: { from: 'lwo', to: 'glb' }, inputs: { file: at('cube.lwo') }, expect: {}, rows: contents(['object', 'cube'], ['material', 'Red'], ['material', 'Blue']) },
+  { name: 'mdd-block', params: { from: 'mdd', to: 'glb', onto: sha('block.glb') }, inputs: { file: at('block.mdd'), onto: [fixture('block.glb')] }, expect: {}, rows: contents(['clip', 'mdd']) },
+  { name: 'vtk-sheet', params: { from: 'vtk', to: 'glb' }, inputs: { file: at('sheet.vtk') }, expect: {}, rows: contents(['object', 'sheet']) },
 ];
 
 interface Imported { file?: string; report?: string; log?: string; failed?: string }
@@ -317,7 +322,7 @@ function imports(spec: Spec & { imports?: Imported[] }): string[] {
 
 async function outsideJobs(deep: any): Promise<void> {
   const outputs = (s: Spec): Record<string, Buffer> => Object.fromEntries(Object.entries(s.outputs ?? {}).map(([n, v]) => [n, bytes(v)]));
-  const source = (s: Spec) => ({ file: bytes(s.job?.inputs?.file), side: files(s.job?.inputs?.side) });
+  const source = (s: Spec) => ({ file: bytes(s.job?.inputs?.file), side: files(s.job?.inputs?.side), onto: files(s.job?.inputs?.onto) });
   await deep.registerCheck('convert.side', meshCheck('convert.side', (p, s) => sideHolds(p, source(s))));
   await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => [...convertHolds(p, source(s), outputs(s)), ...contentsHold(p, source(s), outputs(s))]));
   await deep.registerCheck('convert.units', meshCheck('convert.units', (p, s) => unitsHold(p, outputs(s))));
