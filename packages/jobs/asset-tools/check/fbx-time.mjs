@@ -79,6 +79,7 @@ export function fbxTimes(bytes) {
 }
 
 export function fbxClipHolds(file, glb, readAccessor) {
+  if (!(glb.json.animations ?? []).length && !(glb.json.skins ?? []).length) return [];
   let source;
   try { source = fbxTimes(file); } catch (e) { return [`the FBX source's frame rate can't be read: ${e.message}`]; }
   const { json } = glb;
