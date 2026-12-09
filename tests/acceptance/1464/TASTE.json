@@ -8,5 +8,11 @@
     "contact-sheet.png": "45faed7c02a55ad6489c2ea5a0d55bc9688003a32137ad60213aac4910222afd",
     "report.json": "6e41eb7c875bf8d44e079853cc675bd0565be41f34b906a0dcc0fad70d0ef6cc"
   },
-  "note": "Judged on the report and contact sheet one clean run of quiet.test.ts wrote, with the drive's clock in UTC: 108 pages, 4 fixtures, 960x640 and 1512x982, light and dark, no finding. The limits are right: each page reads as one list and one page, with no strip, box, second accent or sentence outside the safety list. One flaw the pictures show is outside the check's rules: at 960x640 a taste card's evidence column is 0 pt wide and the lane runs past the window, filed as #5148."
+  "note": "Judged on the report and contact sheet one clean run of quiet.test.ts wrote, with the drive's clock in UTC: 108 pages, 4 fixtures, 960x640 and 1512x982, light and dark, no finding. The limits are right: each page reads as one list and one page, with no strip, box, second accent or sentence outside the safety list. One flaw the pictures show is outside the check's rules: at 960x640 a taste card's evidence column is 0 pt wide and the lane runs past the window, filed as #5148.",
+  "maker": {
+    "agent": {
+      "model": "claude-opus-5-5",
+      "session": null
+    }
+  }
 }
