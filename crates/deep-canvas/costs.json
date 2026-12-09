@@ -1,9 +1,9 @@
 {
   "fingerprint": {
-    "model": "Mac17,10",
-    "chip": "Apple M5 Max",
-    "memoryBytes": 68719476736,
-    "macosBuild": "26B8119"
+    "model": "Mac18,1",
+    "chip": "Apple M6",
+    "memoryBytes": 34359738368,
+    "macosBuild": "26B7131"
   },
   "build": {
     "profile": "release",
@@ -11,216 +11,221 @@
   },
   "terms": {
     "core.lower": {
-      "ns_per_item": 2570,
-      "ns_per_vertex": 2.23
+      "ns_per_item": 1701,
+      "ns_per_glyph": 1.26
     },
     "motion.arrange": {
-      "ns_per_item": 8139
+      "ns_per_item": 2833
     },
     "motion.compile": {
-      "ns_per_item": 2949,
-      "ns_per_vertex": 1.69
+      "ns_per_item": 1731,
+      "ns_per_vertex": 0.46,
+      "ns_per_glyph": 2.51
     },
     "scene3d.rest": {
-      "ns_per_item": 19810
+      "ns_per_item": 12083
     },
     "scene3d.scatter": {
-      "ns_per_item": 969167
+      "ns_per_item": 723000
     },
     "logic.step": {
-      "ns_per_item": 143083
+      "ns_per_item": 52667
     },
     "cells.grid": {
-      "ns_per_item": 9750
+      "ns_per_item": 5042
     },
     "core.fields": {
-      "ns_per_item": 67
+      "ns_per_item": 36
     },
     "core.status": {
-      "ns_per_item": 844
+      "ns_per_item": 354
     },
     "core.transform": {
-      "ns_per_item": 228,
-      "ns_per_vertex": 0.05
+      "ns_per_item": 84,
+      "ns_per_vertex": 0.1,
+      "ns_per_glyph": 0.07
     },
     "data.columns": {
-      "ns_per_item": 7166
+      "ns_per_item": 1458
     },
     "data.follow_stream": {
-      "ns_per_item": 13709
+      "ns_per_item": 6709
     },
     "data.vector_field": {
-      "ns_per_item": 4917
-    },
-    "look.palette": {
-      "ns_per_item": 6263
-    },
-    "look.finish": {
-      "ns_per_item": 13802
-    },
-    "marks2d.warp": {
-      "ns_per_item": 3666
-    },
-    "motion.arrangelive": {
-      "ns_per_item": 375
-    },
-    "motion.channels": {
-      "ns_per_item": 12250
-    },
-    "building.build": {
-      "ns_per_item": 28653
-    },
-    "building.shade": {
-      "ns_per_item": 7097
-    },
-    "motion.clock": {
-      "ns_per_item": 7
-    },
-    "motion.flip": {
       "ns_per_item": 2333
     },
-    "motion.placed": {
-      "ns_per_item": 500
+    "look.palette": {
+      "ns_per_item": 4694,
+      "ns_per_glyph": 1.92
     },
-    "scene3d.build": {
-      "ns_per_item": 6042
+    "look.finish": {
+      "ns_per_item": 6823
     },
-    "scene3d.lights": {
-      "ns_per_item": 26125
-    },
-    "scene3d.mark": {
-      "ns_per_item": 6916
-    },
-    "scene3d.rebuild": {
-      "ns_per_item": 29791
-    },
-    "scene3d.restlive": {
-      "ns_per_item": 20940
-    },
-    "scene3d.rested": {
-      "ns_per_item": 1166
-    },
-    "core.world": {
-      "ns_per_item": 172
-    },
-    "scene3d.shade": {
-      "ns_per_item": 4125
-    },
-    "scene3d.stack": {
-      "ns_per_item": 30958
-    },
-    "text.copy_columns": {
-      "ns_per_item": 8750
-    },
-    "data.decimate": {
-      "ns_per_item": 6250
-    },
-    "data.scale": {
-      "ns_per_item": 9916
-    },
-    "graph.layout": {
-      "ns_per_item": 16479
-    },
-    "record.salience": {
-      "ns_per_item": 9500
-    },
-    "sheet.place": {
-      "ns_per_item": 8000
-    },
-    "text.copy": {
-      "ns_per_item": 4291
-    },
-    "text.counter": {
-      "ns_per_item": 11792
-    },
-    "text.shape": {
-      "ns_per_item": 2505,
-      "ns_per_glyph": 1530.01,
-      "ns_per_glyph_warm": 1.28
-    },
-    "marks2d.relations": {
-      "ns_per_item": 6965
-    },
-    "marks2d.place": {
+    "marks2d.warp": {
       "ns_per_item": 541
     },
+    "motion.arrangelive": {
+      "ns_per_item": 42
+    },
+    "motion.channels": {
+      "ns_per_item": 3791
+    },
+    "building.build": {
+      "ns_per_item": 15167
+    },
+    "building.shade": {
+      "ns_per_item": 5514
+    },
+    "motion.clock": {
+      "ns_per_item": 3
+    },
+    "motion.flip": {
+      "ns_per_item": 500
+    },
+    "motion.placed": {
+      "ns_per_item": 83
+    },
+    "scene3d.build": {
+      "ns_per_item": 2750
+    },
+    "scene3d.lights": {
+      "ns_per_item": 6021
+    },
+    "scene3d.mark": {
+      "ns_per_item": 3041
+    },
+    "scene3d.rebuild": {
+      "ns_per_item": 15292
+    },
+    "scene3d.restlive": {
+      "ns_per_item": 11196
+    },
+    "scene3d.rested": {
+      "ns_per_item": 167
+    },
+    "core.world": {
+      "ns_per_item": 72
+    },
+    "scene3d.shade": {
+      "ns_per_item": 2834
+    },
+    "scene3d.stack": {
+      "ns_per_item": 13250
+    },
+    "text.copy_columns": {
+      "ns_per_item": 3125
+    },
+    "data.decimate": {
+      "ns_per_item": 2583
+    },
+    "data.scale": {
+      "ns_per_item": 1542
+    },
+    "graph.layout": {
+      "ns_per_item": 4396
+    },
+    "record.salience": {
+      "ns_per_item": 2541
+    },
+    "sheet.place": {
+      "ns_per_item": 1750
+    },
+    "text.copy": {
+      "ns_per_item": 1625
+    },
+    "text.counter": {
+      "ns_per_item": 4500
+    },
+    "text.shape": {
+      "ns_per_item": 533,
+      "ns_per_glyph": 1012.42,
+      "ns_per_glyph_warm": 0.01
+    },
+    "marks2d.relations": {
+      "ns_per_item": 2458
+    },
+    "marks2d.place": {
+      "ns_per_item": 125
+    },
     "text.animate": {
-      "ns_per_item": 8375
+      "ns_per_item": 2542
     },
     "vector.glyphs": {
-      "ns_per_item": 2709
+      "ns_per_item": 750
     },
     "vector.paint": {
-      "ns_per_item": 4584
+      "ns_per_item": 1375
     },
     "marks2d.item": {
-      "ns_per_item": 5836,
-      "ns_per_vertex": 49.3
+      "ns_per_item": 3380,
+      "ns_per_vertex": 71.21,
+      "ns_per_glyph": 7.89
     },
     "marks2d.frame": {
-      "ns_per_item": 1580,
-      "ns_per_vertex": 175.29
+      "ns_per_item": 598,
+      "ns_per_vertex": 161.17,
+      "ns_per_glyph": 1.59
     },
     "text.status": {
-      "ns_per_item": 21261
+      "ns_per_item": 7802
     },
     "scene3d.geometry": {
-      "ns_per_pass": 116281,
-      "ns_per_vertex": 94.77,
+      "ns_per_pass": 59789,
       "bytes_per_px": 16,
       "rw_bytes_per_px": 20,
-      "us_per_mb": 5.8643,
-      "step_mb": 40.4,
-      "us_per_mb_above": 7.0982
+      "us_per_mb": 13.1922,
+      "step_mb": 14,
+      "us_per_mb_above": 15.2152,
+      "ns_per_item": 0,
+      "ns_per_vertex": 24.27
     },
     "scene3d.output": {
-      "ns_per_pass": 117299,
-      "ns_per_vertex": 86.15,
+      "ns_per_pass": 20759,
       "bytes_per_px": 12,
       "rw_bytes_per_px": 12,
-      "us_per_mb": 22.9795,
-      "step_mb": 82,
-      "us_per_mb_above": 25.568
+      "us_per_mb": 29.3938,
+      "step_mb": 0,
+      "us_per_mb_above": 29.3938
     },
     "effects.grid": {
-      "ns_per_pass": 50255,
+      "ns_per_pass": 27084,
       "bytes_per_px": 8,
       "rw_bytes_per_px": 12,
-      "us_per_mb": 9.6846,
-      "step_mb": 2.2,
-      "us_per_mb_above": 11.9351
+      "us_per_mb": 17.4542,
+      "step_mb": 0,
+      "us_per_mb_above": 17.4542
     },
     "effects.shadow": {
-      "ns_per_pass": 34165,
+      "ns_per_pass": 18661,
       "bytes_per_px": 8,
       "rw_bytes_per_px": 12,
-      "us_per_mb": 7.3273,
-      "step_mb": 12.5,
-      "us_per_mb_above": 8.3094
+      "us_per_mb": 8.6736,
+      "step_mb": 0,
+      "us_per_mb_above": 8.6736
     },
     "effects.particles": {
-      "ns_per_pass": 46834,
+      "ns_per_pass": 25083,
       "bytes_per_px": 8,
       "rw_bytes_per_px": 12,
-      "us_per_mb": 0.0519,
-      "step_mb": 15.3,
-      "us_per_mb_above": 0.0932
+      "us_per_mb": 0.0454,
+      "step_mb": 93.5,
+      "us_per_mb_above": 0.06
     },
     "effects.outline": {
-      "ns_per_pass": 18739,
+      "ns_per_pass": 10209,
       "bytes_per_px": 8,
       "rw_bytes_per_px": 16,
-      "us_per_mb": 3.315,
+      "us_per_mb": 3.4503,
       "step_mb": 0,
-      "us_per_mb_above": 3.315
+      "us_per_mb_above": 3.4503
     },
     "effects.glow": {
-      "ns_per_pass": 173109,
+      "ns_per_pass": 105428,
       "bytes_per_px": 11,
       "rw_bytes_per_px": 22,
-      "us_per_mb": 4.6928,
-      "step_mb": 0,
-      "us_per_mb_above": 4.6928
+      "us_per_mb": 3.7742,
+      "step_mb": 23,
+      "us_per_mb_above": 4.876
     },
     "scene3d.shadow": {
       "ns_per_px": 0.05

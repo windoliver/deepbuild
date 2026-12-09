@@ -129,7 +129,8 @@ fn add(part: &mut Part, s: &Solid) {
     );
     part.positions
         .extend(positions.iter().map(|p| place(&s.model, *p)));
-    part.normals.extend(normals.iter().map(|n| unit(mul(&normal, *n))));
+    part.normals
+        .extend(normals.iter().map(|n| unit(mul(&normal, *n))));
     part.uv0.extend(uv0);
     part.colors.extend(colors);
     part.indices.extend(indices.iter().map(|i| base + i));
@@ -171,7 +172,11 @@ fn normal_matrix(m: &Affine3) -> [[f64; 3]; 3] {
         let (r1, r2, k1, k2) = ((r + 1) % 3, (r + 2) % 3, (k + 1) % 3, (k + 2) % 3);
         m[r1][k1] * m[r2][k2] - m[r1][k2] * m[r2][k1]
     };
-    [[c(0, 0), c(0, 1), c(0, 2)], [c(1, 0), c(1, 1), c(1, 2)], [c(2, 0), c(2, 1), c(2, 2)]]
+    [
+        [c(0, 0), c(0, 1), c(0, 2)],
+        [c(1, 0), c(1, 1), c(1, 2)],
+        [c(2, 0), c(2, 1), c(2, 2)],
+    ]
 }
 
 pub(crate) fn place(m: &Affine3, p: V3) -> V3 {
@@ -219,15 +224,24 @@ fn gltf_of(parts: &[(&str, Part)], keys: &BTreeMap<&str, String>, name: &str, id
         accessors.len() - 1
     };
     let f = |v: &[f64]| v.iter().map(|x| *x as f32).collect::<Vec<f32>>();
-    let all = |pick: &dyn Fn(&Part) -> Vec<Vec<f32>>| parts.iter().flat_map(|(_, p)| pick(p)).collect();
+    let all =
+        |pick: &dyn Fn(&Part) -> Vec<Vec<f32>>| parts.iter().flat_map(|(_, p)| pick(p)).collect();
     let mut attributes = serde_json::Map::new();
     attributes.insert(
         "POSITION".into(),
-        json!(push(all(&|p| p.positions.iter().map(|v| f(v)).collect()), "VEC3", true)),
+        json!(push(
+            all(&|p| p.positions.iter().map(|v| f(v)).collect()),
+            "VEC3",
+            true
+        )),
     );
     attributes.insert(
         "NORMAL".into(),
-        json!(push(all(&|p| p.normals.iter().map(|v| f(v)).collect()), "VEC3", false)),
+        json!(push(
+            all(&|p| p.normals.iter().map(|v| f(v)).collect()),
+            "VEC3",
+            false
+        )),
     );
     if parts.iter().any(|(_, p)| !p.uv0.is_empty()) {
         let uv = all(&|p| match p.uv0.len() == p.positions.len() {
@@ -248,8 +262,10 @@ fn gltf_of(parts: &[(&str, Part)], keys: &BTreeMap<&str, String>, name: &str, id
     let (mut base, mut first) = (0u32, 0usize);
     for (member, p) in parts {
         bytes.extend(p.indices.iter().flat_map(|i| (base + i).to_le_bytes()));
-        ranges.push(json!({"item": member, "first": first, "count": p.indices.len(),
-                           "key": keys.get(member)}));
+        ranges.push(
+            json!({"item": member, "first": first, "count": p.indices.len(),
+                           "key": keys.get(member)}),
+        );
         base += p.positions.len() as u32;
         first += p.indices.len();
     }

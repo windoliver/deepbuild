@@ -97,6 +97,7 @@ type Tool = ReturnType<Host['jobs']>[number]['tools'][number];
 interface Running { result: Promise<Obj>; callers: Set<string>; stop: AbortController }
 interface Saved { cache: Record<string, Cached>; rules: Record<string, number>; qualified?: Record<string, Record<string, Qualification>> }
 const digest = (v: JsonValue): string => sha256Hex(canonicalize(v));
+const base64Of = (bytes: Record<string, Uint8Array | Uint8Array[]>): Record<string, string | string[]> => Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map((x) => Buffer.from(x).toString('base64')) : Buffer.from(b).toString('base64')]));
 const sameOutputs = (a: Record<string, string>, b: Record<string, string>): boolean => digest(a) === digest(b);
 function claimed(t: Tool): string[] {
   const q = t.descriptor.qualification;
@@ -146,9 +147,9 @@ export class Jobs {
     renameSync(`${file}.tmp`, file);
   }
 
-  /** deep_job's list: each kind, the package that holds it, and its tools, each with its package, build and price per run (#509), 0 when free. */
+  /** deep_job's list: each kind, the package that holds it, its params schema as the package installed it (#5086), and its tools, each with its package, build and price per run (#509), 0 when free. */
   list(): Obj {
-    return { kinds: this.kinds().map((k) => ({ kind: k.kind, plugin: k.plugin, tools: k.tools.map((t) => ({ tool: t.tool, plugin: t.plugin, build: t.build, cost: { usd: t.descriptor.cost?.usd ?? 0 }, same_bytes: this.sameBytes(k.kind, t), triples: Object.keys(this.records(k.kind, t)).sort() })) })) };
+    return { kinds: this.kinds().map((k) => ({ kind: k.kind, plugin: k.plugin, params: k.descriptor.schema.params, tools: k.tools.map((t) => ({ tool: t.tool, plugin: t.plugin, build: t.build, cost: { usd: t.descriptor.cost?.usd ?? 0 }, same_bytes: this.sameBytes(k.kind, t), triples: Object.keys(this.records(k.kind, t)).sort() })) })) };
   }
   private records(kind: string, t: Tool): Record<string, Qualification> {
     const own = t.qualified?.triple === this.d.triple ? { [this.d.triple]: { build: t.build, fixtures: t.qualified.fixtures } } : {};
@@ -394,6 +395,13 @@ export class Jobs {
     const license = await this.inheritedLicense(bytes);
     const done = (outputs: Record<string, string>, build: string | null, cache: 'hit' | 'miss', readings: Record<string, number> = {}): Obj => ({ status: 'done', outputs: Object.fromEntries(Object.entries(outputs).map(([n, sha]) => [n, { sha256: sha, made_by: madeBy, license: { name: license.name, allows: [...license.allows] } }])), receipt: { ...readings, ...receipt(build, cache) } });
 
+    for (const check of held.descriptor.input_checks ?? []) {
+      const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: {}, job: { params, inputs: base64Of(bytes) } } as CheckSpec;
+      const ran = await host.runCheck(check, spec, { checkout: this.dir(), deadline: CHECK_MS });
+      if (ran.outcome === 'passed') continue;
+      const why = ran.failures.map((f) => f.message).join('; ');
+      return { status: 'failed', check, outcome: ran.outcome, reason: `${kind}'s input check ${check} fails (${ran.outcome}${why ? `: ${why}` : ''}); nothing was sent and ${tool} didn't run`, receipt: receipt(pinned.build, 'miss') };
+    }
     const generated = declared.filter((n) => held.descriptor.schema.inputs[n]?.reencode).flatMap((n) => [bytes[n]!].flat().map((b) => ({ name: n, sha: sha256Hex(b) })))
       .map((f) => ({ ...f, by: this.generatedUnderTerms(f.sha) })).find((f) => f.by !== undefined);
     if (generated && this.d.plant !== 'job-reencode-no-ask') {
@@ -603,8 +611,11 @@ export class Jobs {
     } finally {
       this.d.row(job, false);
     }
-    const outputs = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true; });
-    const absent = outputs.filter((n) => !wrote[n]);
+    const declared = (pinned.descriptor.outputs ?? Object.keys(held.descriptor.outputs)).filter((n) => { const when = held.descriptor.outputs[n]?.when; return when === undefined || params[when] === true || isObj(params[when]); });
+    const named = declared.filter((n) => !n.endsWith('.*'));
+    const absent = named.filter((n) => !wrote[n]);
+    const each = declared.filter((n) => n.endsWith('.*')).flatMap((n) => Object.keys(wrote).filter((w) => w.startsWith(n.slice(0, -1))).sort());
+    const outputs = [...named, ...each];
     if (absent.length) return { status: 'failed', reason: `${tool} wrote no ${absent.join(', ')}, which ${kind} declares; nothing was kept`, receipt: receipt(pinned.build, 'miss') };
     for (const c of chained) {
       if (c.fed === c.passed) continue;
@@ -612,7 +623,7 @@ export class Jobs {
     }
     // Its outputs are held here until every output check passes: before that, no store, no cache, nothing an item can name.
     const encoded = Object.fromEntries(outputs.map((n) => [n, Buffer.from(wrote[n]!).toString('base64')]));
-    const read = Object.fromEntries(Object.entries(bytes).map(([n, b]) => [n, Array.isArray(b) ? b.map((x) => Buffer.from(x).toString('base64')) : Buffer.from(b).toString('base64')]));
+    const read = base64Of(bytes);
     const readings: Record<string, number> = {};
     for (const check of held.descriptor.output_checks) {
       const spec = { kind: check, runner: tool, inputs: [], depth: 'job', oracle: 'code', contract: null, outputs: encoded, job: { params, inputs: read } } as CheckSpec;

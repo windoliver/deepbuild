@@ -39,24 +39,24 @@ Each picture is the canvas's own drawing (`deep-gpu` `view3d`, 640 × 360) of a 
 
 | Picture | What it shows |
 |---|---|
-| ![free_fall](pictures/free_fall-98354c2e2cc8.png) | Free fall: the ball at 0, 0.5 and 1 s; the kit reads its drop at 1 s. |
-| ![projectile_range](pictures/projectile_range-f05de3e11c18.png) | Projectile: every 0.1 s of its arc; the kit reads where it returns to launch height. |
-| ![pendulum_period](pictures/pendulum_period-f08e0c3e26b9.png) | Pendulum: the bob every 0.1 s over 2 s, one period swung out and back. |
-| ![bounce_max](pictures/bounce_max-67dcf6a0bbf4.png) | Bounce under max: the fall, the contact and the first bounce; the kit reads its height. |
-| ![bounce_multiply](pictures/bounce_multiply-0e7bc859482b.png) | Bounce under multiply: the same drop, the lowest first bounce. |
-| ![slide_geometric](pictures/slide_geometric-01064369e381.png) | Slide under geometric: the box every 1/6 s for 2/3 s from 5 m/s, then at rest (1.5 s). |
-| ![slide_min](pictures/slide_min-e9291f643822.png) | Slide under min: the lowest friction, the longest slide, every 1/3 s and then at rest (3 s). |
-| ![slope_hold](pictures/slope_hold-6319af8d0323.png) | Slope at friction 0.6: the box at 0, 1 and 2 s, held in place. |
-| ![slope_slide](pictures/slope_slide-d34d49a100f3.png) | Slope at friction 0.5: the box at 0, 1 and 2 s, sliding down. |
-| ![hinge_limit](pictures/hinge_limit-4a574f9dbdaa.png) | Hinge limited to 30°: the bar falls and stops at its limit. |
-| ![slider_limit](pictures/slider_limit-461df57789bd.png) | Slider limited to 0.5 m: the car slides down and stops at its limit. |
-| ![hinge_motor](pictures/hinge_motor-b4d60313c90e.png) | Hinge motor at 90°/s, seen from above: the bar every 1/12 s for 0.5 s. |
-| ![sensor_entry](pictures/sensor_entry-2264aa13a62b.png) | The dropped ball: entering the sensor slab (step 39) and first touching the floor (step 55). |
-| ![sleep](pictures/sleep-3b1239c4caa8.png) | Sleep: the box settles; the kit reads the steps from slowing to rest. |
-| ![ccd_wall](pictures/ccd_wall-ffe6dfca6c81.png) | Fast ball with ccd, side on, the wall edge on: steps 6 to 24, held on the wall's near side. |
-| ![ccd_wall-swept_collision_off](pictures/ccd_wall-swept_collision_off-fd4699f0f1cc.png) | Planted wrapper, swept collision off, the same view: the ball works through and ends past the far face. |
-| ![sensor-static-dynamic](pictures/sensor-static-dynamic-6204c1fd54af.png) | Static sensor crossed by a dynamic ball: at 0, the enter step 75, 120 and the exit step 165. |
-| ![sensor-static-inside](pictures/sensor-static-inside-13d866f7f889.png) | A ball inside the static sensor from the start, deactivated at step 240. |
-| ![queries](pictures/queries-64f47efb3d1b.png) | The query world: spheres, boxes and a capsule in three groups, two spheres sharing a place. |
+| ![free_fall](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/free_fall-98354c2e2cc8.png?raw=true) | Free fall: the ball at 0, 0.5 and 1 s; the kit reads its drop at 1 s. |
+| ![projectile_range](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/projectile_range-f05de3e11c18.png?raw=true) | Projectile: every 0.1 s of its arc; the kit reads where it returns to launch height. |
+| ![pendulum_period](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/pendulum_period-f08e0c3e26b9.png?raw=true) | Pendulum: the bob every 0.1 s over 2 s, one period swung out and back. |
+| ![bounce_max](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/bounce_max-67dcf6a0bbf4.png?raw=true) | Bounce under max: the fall, the contact and the first bounce; the kit reads its height. |
+| ![bounce_multiply](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/bounce_multiply-0e7bc859482b.png?raw=true) | Bounce under multiply: the same drop, the lowest first bounce. |
+| ![slide_geometric](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/slide_geometric-01064369e381.png?raw=true) | Slide under geometric: the box every 1/6 s for 2/3 s from 5 m/s, then at rest (1.5 s). |
+| ![slide_min](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/slide_min-e9291f643822.png?raw=true) | Slide under min: the lowest friction, the longest slide, every 1/3 s and then at rest (3 s). |
+| ![slope_hold](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/slope_hold-6319af8d0323.png?raw=true) | Slope at friction 0.6: the box at 0, 1 and 2 s, held in place. |
+| ![slope_slide](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/slope_slide-d34d49a100f3.png?raw=true) | Slope at friction 0.5: the box at 0, 1 and 2 s, sliding down. |
+| ![hinge_limit](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/hinge_limit-4a574f9dbdaa.png?raw=true) | Hinge limited to 30°: the bar falls and stops at its limit. |
+| ![slider_limit](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/slider_limit-461df57789bd.png?raw=true) | Slider limited to 0.5 m: the car slides down and stops at its limit. |
+| ![hinge_motor](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/hinge_motor-b4d60313c90e.png?raw=true) | Hinge motor at 90°/s, seen from above: the bar every 1/12 s for 0.5 s. |
+| ![sensor_entry](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/sensor_entry-2264aa13a62b.png?raw=true) | The dropped ball: entering the sensor slab (step 39) and first touching the floor (step 55). |
+| ![sleep](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/sleep-3b1239c4caa8.png?raw=true) | Sleep: the box settles; the kit reads the steps from slowing to rest. |
+| ![ccd_wall](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/ccd_wall-ffe6dfca6c81.png?raw=true) | Fast ball with ccd, side on, the wall edge on: steps 6 to 24, held on the wall's near side. |
+| ![ccd_wall-swept_collision_off](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/ccd_wall-swept_collision_off-fd4699f0f1cc.png?raw=true) | Planted wrapper, swept collision off, the same view: the ball works through and ends past the far face. |
+| ![sensor-static-dynamic](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/sensor-static-dynamic-6204c1fd54af.png?raw=true) | Static sensor crossed by a dynamic ball: at 0, the enter step 75, 120 and the exit step 165. |
+| ![sensor-static-inside](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/sensor-static-inside-13d866f7f889.png?raw=true) | A ball inside the static sensor from the start, deactivated at step 240. |
+| ![queries](https://github.com/windoliver/deepbuild/blob/218b175a7fa67ebbbf72561d29d63b3a54706a4c/docs/evidence/191/pictures/queries-64f47efb3d1b.png?raw=true) | The query world: spheres, boxes and a capsule in three groups, two spheres sharing a place. |
 
 Looking at them found three ways the first pictures hid what they should show, and no physics fault. A body at rest drew its copies on top of the measured one, so repeated poses are now drawn once. An opaque sensor hid the ball inside it, so sensors draw as wire boxes. The fast ball was first drawn with the wall face on, which hid the ball that went through, so it is now drawn side on with the wall edge on. The bake's numbers behind the fast-ball pictures: with `ccd`, the ball's centre stops at x = 9.950 m, its surface on the wall's near face, its first contact at step 6, then it falls along the wall at g (nothing presses it into the wall). With swept collision off, its centre lands on the near face at step 6, its first contact is written at step 7, and it works through to x = 10.065 m, past the far face at 10.02 m, by step 24.

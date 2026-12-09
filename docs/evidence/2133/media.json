@@ -1,0 +1,32 @@
+[
+  {
+    "name": "render-back-1.5s-after.png",
+    "bytes": 4752,
+    "sha256": "0125f9ef88d0ce355aacb6ee74d3bd7ab5ba5e89926983dfcdcddd3f2eea07bd",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "render-back-1.5s-before.png",
+    "bytes": 4333,
+    "sha256": "506e5ed64bea1a75e67be375acfe4819620c594dd7cecfca3f53a5e78fdd8ae3",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "screen-scale-number-after.png",
+    "bytes": 5918,
+    "sha256": "3d7412bbf5afa71b3192034002023b971bbf1e3e1af85aa0484e09f9a0f22271",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "screen-scale-number-before.png",
+    "bytes": 5918,
+    "sha256": "3d7412bbf5afa71b3192034002023b971bbf1e3e1af85aa0484e09f9a0f22271",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  },
+  {
+    "name": "screen-scale-string-before.png",
+    "bytes": 1768,
+    "sha256": "b1806875679d6ac384f6cc378d27b06dc8cce23e42869026c840bb8a45ff208f",
+    "commit": "1dd40ad06a66033116e361d65cf9477624fc6047"
+  }
+]

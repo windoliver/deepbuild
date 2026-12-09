@@ -44,6 +44,22 @@ impl Selection {
         }
     }
 
+    pub fn of(
+        planted: Option<Planted>,
+        doc: &Value,
+        assets: &BTreeMap<String, std::path::PathBuf>,
+    ) -> Result<Selection, crate::refusal::Refusal> {
+        let ignores_edits = planted == Some(Planted::CollectionProxyIgnoresMemberEdit);
+        Ok(Selection {
+            collections: crate::collection_lod::Collections::of(doc, assets, ignores_edits)?,
+            ..Selection::new(planted)
+        })
+    }
+
+    pub fn rows(&self, choices: &[Choice]) -> Value {
+        rows(choices, &self.collection_rows)
+    }
+
     /// The frame's choices and light cut: computed, drawn into `scene`, and returned for the
     /// report. `scale` is the internal scale the frame draws at; `noop` that no GPU draws it.
     pub fn apply(&mut self, scene: &mut Scene, scale: f64, noop: bool) -> (Vec<Choice>, Policy) {
@@ -283,7 +299,10 @@ pub fn rows(choices: &[Choice], collections: &[Value]) -> Value {
     let plates = plates
         .into_iter()
         .map(|(item, tiles)| json!({"item": item, "tiles": tiles}));
-    json!(items.chain(plates).chain(collections.iter().cloned()).collect::<Vec<_>>())
+    json!(items
+        .chain(plates)
+        .chain(collections.iter().cloned())
+        .collect::<Vec<_>>())
 }
 
 /// A terrain plate's tiles before the selection draws them: each its tile, its place and its

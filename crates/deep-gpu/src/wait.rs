@@ -121,6 +121,7 @@ pub struct Render<S> {
     work: mpsc::Sender<Work<S>>,
     thread: String,
     dead: Arc<Mutex<Option<String>>>,
+    running: Option<thread::JoinHandle<()>>,
 }
 
 fn held<T>(lock: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -143,7 +144,7 @@ impl<S: 'static> Render<S> {
         let (work, queued) = mpsc::channel::<Work<S>>();
         let dead = Arc::new(Mutex::new(None));
         let died = dead.clone();
-        thread::Builder::new()
+        let running = thread::Builder::new()
             .name(thread.to_string())
             .spawn(move || {
                 let mut state = state();
@@ -158,6 +159,7 @@ impl<S: 'static> Render<S> {
             work,
             thread: thread.to_string(),
             dead,
+            running: Some(running),
         })
     }
 
@@ -219,6 +221,17 @@ impl<S: 'static> Render<S> {
     fn ended(&self, call: &str) -> String {
         let why = format!("the call `{call}` found the thread `{}` ended", self.thread);
         held(&self.dead).get_or_insert(why).clone()
+    }
+}
+
+impl<S> Drop for Render<S> {
+    fn drop(&mut self) {
+        drop(std::mem::replace(&mut self.work, mpsc::channel().0));
+        if held(&self.dead).is_none() && first_expired().is_none() {
+            if let Some(running) = self.running.take() {
+                let _ = running.join();
+            }
+        }
     }
 }
 

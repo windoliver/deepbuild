@@ -93,6 +93,16 @@ fn stiffness(k: Stiffness, times: f32) -> vbd::Stiffness {
     }
 }
 
+pub(crate) fn combine(r: Rule) -> CoefficientCombineRule {
+    match r {
+        Rule::Geometric => CoefficientCombineRule::GeometricMean,
+        Rule::Average => CoefficientCombineRule::Average,
+        Rule::Min => CoefficientCombineRule::Min,
+        Rule::Max => CoefficientCombineRule::Max,
+        Rule::Multiply => CoefficientCombineRule::Multiply,
+    }
+}
+
 #[cfg(not(feature = "test-swap-soft-solver"))]
 fn mixed(rule: Rule, a: f32, b: f32) -> f32 {
     match rule {

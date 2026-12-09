@@ -40,10 +40,12 @@ mod character;
 mod cone;
 mod delta;
 mod dim2;
+mod exact_ray;
 mod follow;
 mod forces;
 pub mod fp;
 mod frame;
+mod glb;
 mod hits;
 mod inputs;
 mod joints;
@@ -54,12 +56,15 @@ mod motor_caps;
 mod occurrences;
 pub mod planted;
 mod resolved;
+mod rigid_shapes;
 pub mod runner;
 pub mod scene;
+pub mod shapes;
 mod soft;
 pub mod source;
 mod vehicle;
 pub use resolved::{build, build_2d};
+use rigid_shapes::{centred, shared};
 pub use vehicle::Plant as VehiclePlant;
 
 /// #1919 criterion 1's test backend (`test-count-calls`): each backend-interface call this process
@@ -179,6 +184,11 @@ pub enum Twin {
     /// then moves out of the way.
     StalePoses,
     StandingGivesWay,
+    NoCarry,
+    CarryLate,
+    LeaveOnce,
+    CheckpointWithoutStandsOn,
+    CarryTangential,
     /// #2098's: a check that lets a 2D world through to Rapier in 3D, where it goes on to be
     /// built; a wind whose gusts read the platform's sin, not the integer lattice hash; and a
     /// wrapper that reads a body's `inertia` and keeps its shapes'.
@@ -232,6 +242,7 @@ pub struct Rapier {
     world_body: Option<RigidBodyHandle>,
     /// Each collider's shape use.
     uses: std::collections::HashMap<ColliderHandle, ShapeRef>,
+    exact: std::collections::HashSet<ColliderHandle>,
     step: u64,
     /// The planted twin (#2009 Proof): restore skips the version comparison.
     pub restore_any_version: bool,
@@ -353,16 +364,6 @@ fn pose(p: &DocPose) -> Pose {
     Pose::from_parts(v3(p.pos), rotation(&p.rot))
 }
 
-fn combine(r: Rule) -> CoefficientCombineRule {
-    match r {
-        Rule::Geometric => CoefficientCombineRule::GeometricMean,
-        Rule::Average => CoefficientCombineRule::Average,
-        Rule::Min => CoefficientCombineRule::Min,
-        Rule::Max => CoefficientCombineRule::Max,
-        Rule::Multiply => CoefficientCombineRule::Multiply,
-    }
-}
-
 fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Refusal {
     Refusal {
         code,
@@ -376,77 +377,6 @@ fn refusal(code: &'static str, path: String, actual: Value, what: String) -> Ref
 fn spring(hz: f64, zeta: f64) -> (f32, f32) {
     let w = 2.0 * PI * hz as f32;
     (w * w, 2.0 * zeta as f32 * w)
-}
-
-/// #2240: a body's mass properties with its weight at the written point `at`: its shapes' mass,
-/// and their inertia about their own centre, now taken about `at`. The planted wrapper also adds
-/// a parallel-axis term for the move, as if the shapes' inertia were being read about another
-/// point.
-fn centred(shapes: MassProperties, at: Vector, twin: Twin) -> MassProperties {
-    if twin != Twin::CentreParallelAxis {
-        return MassProperties {
-            local_com: at,
-            ..shapes
-        };
-    }
-    let d = at - shapes.local_com;
-    let term = (Matrix::from_diagonal(Vector::splat(d.length_squared()))
-        - Matrix::from_cols(d * d.x, d * d.y, d * d.z))
-        * shapes.mass();
-    MassProperties::with_inertia_matrix(
-        at,
-        shapes.mass(),
-        shapes.reconstruct_inertia_matrix() + term,
-    )
-}
-
-/// `shape` as Rapier's, a compound's children read from the world's `shapes`, or `None` when it
-/// builds nothing (a flat hull, a degenerate mesh).
-fn shared(shapes: &BTreeMap<String, Shape>, shape: &Shape) -> Option<SharedShape> {
-    let pts = |p: &[[f64; 3]]| p.iter().map(|x| v3(*x)).collect::<Vec<_>>();
-    Some(match shape {
-        Shape::Sphere { radius } => SharedShape::ball(*radius as f32),
-        Shape::Box { half } => SharedShape::cuboid(half[0] as f32, half[1] as f32, half[2] as f32),
-        Shape::Capsule {
-            half_height,
-            radius,
-        } => SharedShape::capsule_y(*half_height as f32, *radius as f32),
-        Shape::Cylinder {
-            half_height,
-            radius,
-        } => SharedShape::cylinder(*half_height as f32, *radius as f32),
-        Shape::Plane { normal } => SharedShape::halfspace(v3(*normal).normalize()),
-        Shape::Convex { points, radius } if *radius > 0.0 => {
-            SharedShape::round_convex_hull(&pts(points), *radius as f32)?
-        }
-        Shape::Convex { points, .. } => SharedShape::convex_hull(&pts(points))?,
-        Shape::Mesh {
-            vertices,
-            triangles,
-        } => SharedShape::trimesh(pts(vertices), triangles.clone()).ok()?,
-        // #2014: row along +Z, column along +X, in Rapier's column-major layout; no cell zigzags,
-        // so each splits as a terrain plate draws it.
-        Shape::Heightfield {
-            cols,
-            rows,
-            heights,
-            scale,
-        } => {
-            let mut zx = vec![0.0f32; rows * cols];
-            for r in 0..*rows {
-                for c in 0..*cols {
-                    zx[r + c * rows] = heights[r * cols + c] as f32;
-                }
-            }
-            SharedShape::heightfield(Array2::new(*rows, *cols, zx), v3(*scale))
-        }
-        Shape::Compound { children } => SharedShape::compound(
-            children
-                .iter()
-                .map(|(id, p)| Some((pose(p), shared(shapes, shapes.get(id)?)?)))
-                .collect::<Option<Vec<_>>>()?,
-        ),
-    })
 }
 
 impl Rapier {
@@ -593,11 +523,11 @@ impl Rapier {
                     m.restitution as f32
                 },
             )
-            .friction_combine_rule(combine(match self.twin {
+            .friction_combine_rule(soft::combine(match self.twin {
                 Twin::FrictionAverage => Rule::Average,
                 _ => w.friction_rule,
             }))
-            .restitution_combine_rule(combine(match self.twin {
+            .restitution_combine_rule(soft::combine(match self.twin {
                 Twin::RestitutionMin => Rule::Min,
                 _ => w.restitution_rule,
             }))
@@ -952,6 +882,7 @@ impl Backend for Rapier {
         self.world_body = None;
         self.bodies.clear();
         self.uses.clear();
+        self.exact.clear();
         self.breakable.clear();
         self.joints.clear();
         self.motors.clear();
@@ -1108,6 +1039,7 @@ impl Backend for Rapier {
                     c = c.density(0.0);
                 }
                 let ch = self.world.insert_collider(c, Some(h));
+                self.exact.extend(w.sourced.contains(&b.shapes[index].shape).then_some(ch));
                 self.uses.insert(
                     ch,
                     ShapeRef {
@@ -1199,7 +1131,7 @@ impl Backend for Rapier {
         let resting = self.vehicles.resting(&self.world);
         let before_inputs = self.readings();
         self.apply(inputs)?;
-        self.walk();
+        self.walk(targets, &turns);
         let before = self.before();
         let start = self.start();
         self.last_coordinates = std::mem::take(&mut self.coordinates_after_step);
@@ -1542,13 +1474,7 @@ impl Backend for Rapier {
         if let Some(l) = &self.lanes {
             return l.ray(from, dir, max);
         }
-        let ray = Ray::new(v3(from), v3(dir));
-        self.world
-            .colliders
-            .iter()
-            .filter_map(|(_, c)| c.shape().cast_ray(c.position(), &ray, max as f32, true))
-            .min_by(f32::total_cmp)
-            .map(f64::from)
+        self.ray_hit(from, dir, max)
     }
 }
 

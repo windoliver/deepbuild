@@ -111,3 +111,13 @@ path = "../../tests/acceptance/2660-ac5-redraft-4382/counts.rs"
 [[test]]
 name = "acceptance_4428"
 path = "../../tests/acceptance/4428/raster_size.rs"
+
+# Issue #2138: the acceptance tests written blind in tests/acceptance/2138, here, not in deep-canvas-marks,
+# since bounded.rs runs its own binary as a child under a deadline, which the canvas lint refuses in a canvas crate.
+[[test]]
+name = "acceptance_2138_bounded"
+path = "../../tests/acceptance/2138/bounded.rs"
+
+[[test]]
+name = "acceptance_2138_marks"
+path = "../../tests/acceptance/2138/marks.rs"
