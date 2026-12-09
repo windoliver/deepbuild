@@ -1079,6 +1079,9 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
             .planted()
             .sidecar(json!({"codes": [code], "covers": {"kinds": ["gpu.pass@1"], "fields": ["gpu.pass@1/params/steps"]}}));
     }
+    r.fixture("paint-onto-a-camera", paint_onto_a_camera(), None)
+        .planted()
+        .sidecar(json!({"codes": ["paint.onto"], "covers": {"kinds": ["paint.layer@1"], "fields": ["paint.layer@1/params/onto"]}}));
     r.fixture("shadowed-box", shadowed_box(), None)
         .sidecar(json!({"codes": [], "covers": {"kinds": ["light.sun@1"], "fields": ["light.sun@1/params/shadow"]}}));
     // #1940: effects.audit is the effects module's, so the loop module depends only on scene3d
@@ -1442,6 +1445,16 @@ fn shadowed_box() -> Value {
                     "params": {"illuminance": deep_canvas::ops::PI, "shadow": true}, "at": {"rot": [-55, -40, 0]}}
         }
     })
+}
+
+fn paint_onto_a_camera() -> Value {
+    let mut doc = shadowed_box();
+    doc["title"] = json!("A paint layer onto a camera");
+    doc["items"]["paint"] = json!({"id": "paint", "kind": "paint.layer@1", "name": "Paint", "order": "a4", "params": {
+        "onto": ["cam"], "density": 100, "size": 2048,
+        "stamps": {"list": "splats.occurrences", "kind": "splat"}, "shapes": ["blob"]
+    }});
+    doc
 }
 
 #[cfg(test)]
