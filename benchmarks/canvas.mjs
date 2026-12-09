@@ -11,12 +11,13 @@ import { performance } from 'node:perf_hooks';
 import { fingerprint, idleMark, idleSince, judgeLimit, references } from '../scripts/benchmark.mjs';
 import { gpuMark, gpuOthersSince } from '../scripts/throttle.mjs';
 import { BOARD_ITEMS, CLASS_LIMITS, COUNTS, DIRTY_BOARDS, EFFICIENCY, energyReading, FLOORS, gpuTime, idleOf, judgeDrawFinish, judgeFloor, loadsOf, named, othersOf, p95, RUNS, shownWindow, unjudged } from './canvas-judge.mjs';
-import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, water, waterFlow, waterShore } from './stages.mjs';
+import { FLARE_SIZE, flaresMirrors, fogLinear, lensFocus, localToneMap, showpieceLight, water, waterFlow, waterShore } from './stages.mjs';
 import { manyLamps, occlusion } from './cities.mjs';
 import { groundCamera, groundDoc, groundMaterial, groundStages, groundSun } from './ground.mjs';
 import { budgetsText } from '../scripts/budget-tasks.mjs';
-import { EFFECT_BYTES, effectsDoc, effectsLook, effectTimes, FOGGED_SKY, unlayered } from './effects-scene.mjs';
-import { costsFit, fitPass } from './pass-fit.mjs';
+import { EFFECT_BYTES, EFFECT_RW_BYTES, effectsDoc, effectsLook, effectTimes, BOX_VERTICES, ballVertices, sceneDoc, unlayered } from './effects-scene.mjs';
+import { costsFit, drawReading as at, fitDraws, fitPass, frameShares } from './pass-fit.mjs';
+import { DRAWS_SIZE, PASS_SIZES, passTerms } from './pass-terms.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const DOC = '01JB96D0000000000000000001';
@@ -192,28 +193,17 @@ workloads['map-deepest-level'] = () => {
 // The cost model's micro-benchmark (issue #379): every operator the shipped build seals, timed by an optimized
 // `deep-show`'s `costs` call over generated boards (issue #855: the release build, whose profile and toolchain the
 // file records, since the cost model reads no file a debug build measured), and scene3d's two passes timed by their timestamps on the device through
-// `deep-gpu`'s live window at two sizes and two box counts. It prints the measured terms beside the declared ones
+// `deep-gpu`'s live window at each size of pass-terms.mjs's PASS_SIZES and 1,024 px square, 72 to 4,608 boxes in the 8-box scene's row, narrowed so their count is all that changes, and eight balls at two tessellations, all three at 3024 × 1964, the largest reference display an export view fits in its 300 MB, whose frame GPU times fit the per-item and per-vertex terms apart, charged on scene3d.geometry from the step between the two largest grids; scene3d.output is charged the frame's time past geometry's, since its interval holds geometry's. It prints the measured terms beside the declared ones
 // with this machine's fingerprint; `--write` on a reference Mac makes them the build's coefficients
 // (crates/deep-canvas/costs.json). Off macOS the passes keep their declared terms.
 const COSTS = join(root, 'crates', 'deep-canvas', 'costs.json');
 const LOOK = join(root, 'tests', 'acceptance', '379', 'fixtures', 'look.json');
 // Bytes per pixel from the passes' formats: the linear, object-ID and depth targets, and three BGRA slots.
 const PASS_BYTES = { 'scene3d.geometry': 16, 'scene3d.output': 12 };
+const PASS_RW_BYTES = { 'scene3d.geometry': 20, 'scene3d.output': 12 };
 // Passes the bench doesn't time, which keep their declared terms (#200): the shadow map, which its scenes don't cast,
 // and the object-ID writes, which run and are timed inside scene3d.geometry, whose bytes count the object-ID target.
 const DECLARED_ONLY = ['scene3d.shadow', 'scene3d.object_id'];
-
-function sceneDoc({ title, budgetClass, size, boxes }) {
-  const items = { cam: { id: 'cam', kind: 'camera@1', name: 'Camera', order: 'a0', params: { projection: 'perspective', target: [0, 1, 0], orbit: { azimuth: 30, elevation: 25, distance: 14 }, fov: 40 } },
-    sky: { id: 'sky', kind: 'sky@1', name: 'Sky', order: 'a1', params: FOGGED_SKY } };
-  for (let i = 0; i < boxes; i++) {
-    items[`box-${i}`] = { id: `box-${i}`, kind: 'mark.box@1', name: `Box ${i}`, order: `b${String(i).padStart(4, '0')}`,
-      params: { size: [1, 1, 1], paint: { fill: { role: 'accent' } } }, at: { pos: [(i % 8) * 1.5 - 5, 0.5, Math.floor(i / 8) * 1.5 - 5] } };
-  }
-  return { format: 1, profile: 'scene', title, description: `${title}: a #379 bench document.`, size, camera: 'cam',
-    requires: { modules: { scene3d: '^1' } }, budget: { class: budgetClass }, transport: { span: '60s' }, items,
-    channels: { slide: { target: 'items/box-0/at/pos/2', type: 'f32', keys: { k0: { t: '0s', value: 0, interp: 'linear' }, k1: { t: '60s', value: 3, interp: 'linear' } } } } };
-}
 
 /** `deep-gpu run` with one live call per entry of `calls`, each over its own documents: the replies. */
 function liveCalls(dir, calls) {
@@ -240,7 +230,7 @@ const median = (xs) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)];
 function passTimes(dir, doc) {
   const reply = live(dir, [doc], { frames: 60, report: ['passes'] });
   const by = {};
-  for (const f of reply.frames.slice(10)) for (const p of f.passes) (by[p.name] ??= []).push(p.end_ns - p.start_ns);
+  for (const f of reply.frames.slice(10)) for (const p of [...f.passes, { name: 'frame', start_ns: 0, end_ns: f.gpu_ms * 1e6 }]) (by[p.name] ??= []).push(p.end_ns - p.start_ns);
   return Object.fromEntries(Object.entries(by).map(([k, v]) => [k, median(v)]));
 }
 
@@ -251,6 +241,10 @@ function guardOf(dir, doc, look) {
   const guard = answer.replies?.[0]?.guard;
   if (!guard) throw Error(`deep-gpu frame_budget stated no guard: ${JSON.stringify(answer).slice(0, 1500)}`);
   return guard;
+}
+
+function trafficTerms(pass, rw, fixed, runs) {
+  return passTerms({ pass, rw_bytes_per_px: rw, readings: runs.map(({ size, times }) => ({ size, ns: (times[pass] ?? 0) - fixed })) });
 }
 
 function guarded(passes, scenes, refused) {
@@ -286,6 +280,7 @@ workloads.costs = () => {
     for (const pass of DECLARED_ONLY) if (declared.terms[pass]) terms[pass] = declared.terms[pass];
   }
   const refused = [];
+  const readings = {};
   if (process.platform === 'darwin') {
     const dir = mkdtempSync(join(tmpdir(), 'deep-canvas-bench-'));
     try {
@@ -293,28 +288,36 @@ workloads.costs = () => {
       const scene = (spec) => (scenePath ? { ...JSON.parse(readFileSync(scenePath, 'utf8')), size: spec.size } : sceneDoc(spec));
       const timed = (spec) => {
         const doc = scene(spec);
-        return { name: spec.title, guard: guardOf(dir, doc, look), times: passTimes(dir, doc) };
+        return { name: spec.title, guard: guardOf(dir, doc, look), times: frameShares(passTimes(dir, doc)) };
       };
-      const small = timed({ title: 'Small', budgetClass: 'showpiece', size: [256, 256], boxes: 8 });
+      const sized = PASS_SIZES.map((size) => ({ size, ...timed({ title: size.join(' × '), budgetClass: 'showpiece', size, boxes: 8 }) }));
+      readings.scene = sized.map(({ size, times }) => ({ size, times }));
       const large = timed({ title: 'Large', budgetClass: 'showpiece', size: [1024, 1024], boxes: 8 });
-      const many = timed({ title: 'Many', budgetClass: 'showpiece', size: [256, 256], boxes: 64 });
-      for (const pass of guarded(Object.keys(PASS_BYTES), [small, large, many], refused)) {
-        const perVertex = Math.max((many.times[pass] - small.times[pass]) / ((64 - 8) * 24), 0);
-        terms[pass] = { ...fitPass({ px: 256 * 256, ns: small.times[pass] }, { px: 1024 * 1024, ns: large.times[pass] }), ...(perVertex >= 0.01 ? { ns_per_vertex: Number(perVertex.toFixed(2)) } : {}), bytes_per_px: PASS_BYTES[pass] };
+      const grids = [72, 512, 2048, 4608].map((boxes) => ({ boxes, ...timed({ title: `Grid ${boxes}`, budgetClass: 'export', size: DRAWS_SIZE, boxes }) }));
+      const [coarse, fine] = [8, 256].map((segments) => ({ segments, ...timed({ title: `Balls ${segments}`, budgetClass: 'export', size: DRAWS_SIZE, boxes: 8, segments }) }));
+      readings.draws = [...grids, coarse, fine].map(({ name, times }) => ({ name, frame_ns: times.frame }));
+      const scene3d = guarded(Object.keys(PASS_BYTES), [...sized, large, ...grids, coarse, fine], refused);
+      for (const pass of scene3d) {
+        const { ns_per_pass } = fitPass({ px: 256 * 256, ns: sized[0].times[pass] }, { px: 1024 * 1024, ns: large.times[pass] });
+        terms[pass] = { ns_per_pass, bytes_per_px: PASS_BYTES[pass], ...trafficTerms(pass, PASS_RW_BYTES[pass], ns_per_pass, sized) };
       }
+      if (scene3d.length > 0) Object.assign(terms['scene3d.geometry'], fitDraws({ grids: grids.map((g) => at(g, g.boxes, BOX_VERTICES)), coarse: at(coarse, 8, ballVertices(coarse.segments)), fine: at(fine, 8, ballVertices(fine.segments)) }));
       if (!passesOnly) {
-        const fx = (size) => ({ name: `Effects ${size[0]}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
-        const fxSmall = fx([256, 256]);
+        const fx = (size) => ({ size, name: `Effects ${size.join(' × ')}`, guard: guardOf(dir, unlayered(effectsDoc(size)), effectsLook()), times: effectTimes(run, dir, size) });
+        const fxSized = PASS_SIZES.map(fx);
+        const [fxSmall] = fxSized;
+        readings.effects = fxSized.map(({ size, times }) => ({ size, times }));
         const fxLarge = fx([1024, 1024]);
-        for (const pass of guarded(Object.keys(EFFECT_BYTES), [fxSmall, fxLarge], refused)) {
-          terms[pass] = { ...fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] }), bytes_per_px: EFFECT_BYTES[pass] };
+        for (const pass of guarded(Object.keys(EFFECT_BYTES), [...fxSized, fxLarge], refused)) {
+          const { ns_per_pass } = fitPass({ px: 256 * 256, ns: fxSmall.times[pass] }, { px: 1024 * 1024, ns: fxLarge.times[pass] });
+          terms[pass] = { ns_per_pass, bytes_per_px: EFFECT_BYTES[pass], ...trafficTerms(pass, EFFECT_RW_BYTES[pass], ns_per_pass, fxSized) };
         }
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
   }
-  const report = { fingerprint: machine, build: measured.build, terms, refused, caches: measured.caches, declared: declared.terms, declaredFingerprint: declared.fingerprint };
+  const report = { fingerprint: machine, build: measured.build, terms, refused, readings, caches: measured.caches, declared: declared.terms, declaredFingerprint: declared.fingerprint };
   if (write) {
     if (passesOnly) throw Error('--write takes every term: run the bench without --passes-only');
     if (!references.some((reference) => reference.model === machine.model)) throw Error(`coefficients come from a reference Mac; this is ${machine.model}`);
@@ -451,7 +454,7 @@ workloads.structural = () => {
     if (answer.ok !== true || answer.replies.some((r) => r.outcome !== 'accepted')) throw Error(`deep-gpu check_operator answered ${JSON.stringify(answer).slice(0, 1500)}`);
     const limits = { srt: 2, scn: 0.5, cmp: 0.5 };
     const report = { task: 'structural', limits_ms: limits, fingerprint: fingerprint(), runs: answer.replies.slice(1).map((r) =>
-      Object.fromEntries(Object.keys(limits).map((k) => [`${k}_p95_ms`, p95(r.timing.gpu_ns[k].map((ns) => ns / 1e6))]))) };
+      Object.fromEntries(Object.keys(limits).map((k) => [`${k}_p95_ms`, p95(r.timing.gpu_ns[k].map((ns) => (ns ?? Infinity) / 1e6))]))) };
     console.log(JSON.stringify(report));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -692,7 +695,7 @@ workloads['patch-settled'] = () => {
   const fingerprint = release('deep-show', 'deep-show');
   const measured = runs(() => {
     const samples = settle(BOARD_ITEMS);
-    return { p95_ms: p95(samples.map((s) => s.ms)), samples };
+    return { p95_ms: p95(samples.map((s) => s.ms ?? Infinity)), samples };
   });
   console.log(JSON.stringify({ task: 'canvas-patch-settled', fingerprint, items: BOARD_ITEMS, patches: PATCHES, runs: measured }));
 };
@@ -1010,6 +1013,8 @@ workloads.tree = () => {
 
 // #1992's cost: the castle's linear fog against its exp fog (benchmarks/stages.mjs).
 workloads['fog-linear'] = () => fogLinear({ root, release, once, runs });
+
+workloads['showpiece-light'] = () => showpieceLight({ root, release, once, runs });
 
 function judgeEfficiency(current) {
   const task = current.task;
@@ -1488,7 +1493,7 @@ for (const [task, file, bench] of [['pack-checks', './pack-checks.mjs', 'packChe
 // plug-in, and 20 runs of the 2-minute maze on four replicas as a multiple of real time (benchmarks/playtest.mjs).
 for (const task of ['playtest-maze', 'playtest-throughput', 'playtest-crawler']) workloads[task] = async () => (await import('./playtest.mjs')).playtest({ root, release, task, planted: planted() });
 workloads.catalog = async () => (await import('./catalog.mjs')).catalogBudgets({ root, release, once }); // #194's budgets
-for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
+for (const [mode, file, bench] of [['draw-finish', './draw-finish.mjs', 'drawFinish'], ['particle-landing', './particle-landing.mjs', 'particleLanding'], ['battlefield', './battlefield.mjs', 'battlefield']]) workloads[mode] = async () => (await import(file))[bench]({ root, release, runs }); // #3617's budget
 
 const task = process.argv[2];
 if (!workloads[task]) throw Error(`Unknown task ${task}; one of: ${Object.keys(workloads).join(', ')}`);

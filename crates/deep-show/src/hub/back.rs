@@ -4,11 +4,11 @@ use serde_json::Value;
 
 use super::Row;
 pub(crate) mod delta;
-use delta::{apply, diff, Delta};
+use delta::{apply, diff};
 
 pub struct Back {
     from: u64,
-    delta: Delta,
+    delta: Box<str>,
 }
 
 fn behind(row: &mut Row, newer: &Row) {

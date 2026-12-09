@@ -1,0 +1,20 @@
+[
+  {
+    "name": "taste-compute.png",
+    "bytes": 488142,
+    "sha256": "5823190508cff87674307f7911dce0879fea302ddba24fbc10b3158695c938d8",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "taste-material.png",
+    "bytes": 10985,
+    "sha256": "f7cb39d6da3b8e1e1b92884b559e5e7b2d176222c91ec241e0c9e6d02173e4c0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "taste-tint.png",
+    "bytes": 11429,
+    "sha256": "424e05c57ca9eabaea29a34e4e595a86df21d5304d053bf9d6879900498240fd",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

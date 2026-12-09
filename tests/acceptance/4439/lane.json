@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: scan and quiet build deep-drive with cargo (test-confirm, and env-plants for the plants) into this checkout's target/ and copy it out, as tests/acceptance/1461 does, and draw the replica's window on the Metal GPU; model.test.ts runs TLC on Java, five configs", "timed": [], "slow": ["scan.test.ts", "quiet.test.ts"] }

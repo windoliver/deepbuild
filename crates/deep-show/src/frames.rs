@@ -236,6 +236,10 @@ impl<'a> Hub<'a> {
     /// The session's own frame at `t` in its current view, drawn: render-back's snapshot.
     pub fn live_drawn(&mut self, doc: &str, t: i64) -> Option<Drawn> {
         self.load_frame(doc, t);
+        self.renderer.videos = match self.sessions.get(doc)?.document().cloned() {
+            Some(document) => self.videos_at(&document, t, true).1,
+            None => Default::default(),
+        };
         let session = self.sessions.get_mut(doc)?;
         let view = session_view(session, &Map::new());
         session.frame(&mut self.sched, t, &view);
@@ -390,6 +394,7 @@ impl<'a> Hub<'a> {
         }
         let targets = session.targets(&self.sched);
         let scratch;
+        let evaluations = deep_canvas_motion::program::evaluated();
         let started = Instant::now();
         let evaluated: &DocSession = if e.clean {
             scratch = session.clean(&mut self.sched, t, &view, perturb.flatten());
@@ -399,6 +404,7 @@ impl<'a> Hub<'a> {
             session
         };
         let frame_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let evaluations = deep_canvas_motion::program::evaluated() - evaluations;
         let mut nodes: Vec<Value> = evaluated
             .nodes(&self.sched)
             .into_iter()
@@ -436,6 +442,7 @@ impl<'a> Hub<'a> {
             "threads": evaluated.threads(),
             "frame_ms": frame_ms,
             "nodes": nodes,
+            "evaluations": evaluations,
             "targets": targets.iter().map(|t| json!({"target": t.name(), "term": t.term()})).collect::<Vec<_>>(),
             "steps": report.steps.iter().map(|s| json!({"module": s.module, "t": s.t, "count": s.count, "read": s.read})).collect::<Vec<_>>(),
             "issues": report.issues.iter().map(issue_json).collect::<Vec<_>>(),
@@ -828,10 +835,10 @@ impl<'a> Hub<'a> {
 
     /// `count` frames of a session, `step` apart from `from`: how many nodes ran in each, the
     /// heap allocations the scheduler made and its CPU time (#387); and (#856) the UI thread's CPU
-    /// per frame, whether the frame is settling and, with `pixels`, its pixel hash. A revision
-    /// that arrives at a frame's latch is admitted there, unless a text in it that the cost model
-    /// estimates past 1 ms to shape isn't shaped yet: that text shapes on the render worker, and
-    /// the frames draw the current revision, its last shaped run, settling, until it is ready.
+    /// for the frame's own work, none of the reply's (#4217), whether the frame is settling and,
+    /// with `pixels`, its pixel hash. A revision that arrives at a frame's latch is admitted there,
+    /// unless a text in it the cost model estimates past 1 ms to shape isn't shaped yet: that text
+    /// shapes on the render worker, and the frames draw its last shaped run, settling, until ready.
     pub fn frames(&mut self, f: &Frames) -> Value {
         if !self.doc_visible(&f.doc) {
             return json!({"outcome": "not_presented", "reason": "hidden", "frames": []});
@@ -850,6 +857,7 @@ impl<'a> Hub<'a> {
         let mut seen = BTreeMap::new();
         // #553: the net module works in a frame only for a piece with a net item.
         let mut net = self.has_net(&f.doc);
+        let reported = self.planted(crate::hub::Planted::FramesReportNodesInUiMs);
         for k in 0..f.count {
             if f.paced {
                 let due = started + period * k as u32;
@@ -882,9 +890,11 @@ impl<'a> Hub<'a> {
                 break;
             };
             let view = session_view(session, &Map::new());
+            let mapping = thread_cpu_ns();
             let before = f
                 .timings
                 .then(|| crate::timings::mappings(&self.sched, session));
+            let mapping = thread_cpu_ns() - mapping;
             let _ = self.sched.take_json();
             let frame_started = Instant::now();
             let (ran, allocs) =
@@ -899,6 +909,7 @@ impl<'a> Hub<'a> {
                 }
                 false => 0,
             };
+            let mut ui = thread_cpu_ns().saturating_sub(cpu).saturating_sub(mapping);
             // #855: the JSON values the frame's operators wrote, each counted by the heap
             // allocations it takes, which a copy of it takes again, and its shared handle.
             let json_values: u64 = self
@@ -913,6 +924,9 @@ impl<'a> Hub<'a> {
             // #1732: the solves of each arrangement this frame ran, from the scheduler's nodes.
             frame["solves"] = solves(&self.sched, &self.sessions[&f.doc], revised_now);
             frame["remaps"] = remaps(&self.sched, &self.sessions[&f.doc]);
+            if reported {
+                ui = thread_cpu_ns().saturating_sub(cpu).saturating_sub(mapping);
+            }
             let shown = &mut self.shown_before.entry(f.doc.clone()).or_default().rows;
             let appeared = row_updates(&self.sched, &self.sessions[&f.doc], t, t - f.step, shown);
             if let Some(all) = frame["remaps"].as_array_mut() {
@@ -928,9 +942,7 @@ impl<'a> Hub<'a> {
                 frame["aligns"] = aligns;
             }
             revised_now = false;
-            let mut capture = 0;
             if f.pixels {
-                let before = thread_cpu_ns();
                 let drawing = drawing_of(&self.sched, &self.sessions[&f.doc]);
                 let ptrs = drawing.as_ref().map_or((None, None), |d| {
                     (
@@ -958,9 +970,7 @@ impl<'a> Hub<'a> {
                     last = Some((ptrs.0, ptrs.1, hash.clone()));
                 }
                 frame["pixel_hash"] = json!(hash);
-                capture = thread_cpu_ns() - before;
             }
-            let ui = thread_cpu_ns().saturating_sub(cpu).saturating_sub(capture);
             frame["ui_ms"] = json!(ui as f64 / 1e6);
             out.push(frame);
         }

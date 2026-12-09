@@ -2,7 +2,7 @@
 //! into a GPU surface's slots off the UI thread. The render side begins a frame in a free slot,
 //! has the encode workers record its writer layers, submits them in frame order and learns from a
 //! GPU callback, never a wait, that the slot is done. The UI side only latches the newest ready
-//! slot and reports which GPUI command buffers sample it; that's all the UI thread spends on the
+//! slot and reports which of the shell's frames sample it; that's all the UI thread spends on the
 //! GPU layer.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,6 +14,7 @@ use crate::device::{Device, Gpu};
 use crate::encode::{Encode, Pool};
 use crate::render::{self, PassQuery, RenderModule, Target};
 use crate::ring::{Mark, Ring, SlotState};
+use crate::stamps::Stamps;
 use crate::surface::{allocate, Handoff, Path, Shown};
 use crate::upload::Uploads;
 
@@ -32,55 +33,39 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Per slot, what GPUI paints for it and the identity GPUI reports it by.
-struct Table(Mutex<Vec<Option<(u64, Shown)>>>);
+/// Per slot, what the shell samples for it.
+type Table = Mutex<Vec<Option<Shown>>>;
 
-// SAFETY: `Shown` is a CoreVideo pixel buffer, whose retain, release and reads are thread-safe, or
-// plain bytes; the lock guards the table itself.
-unsafe impl Send for Table {}
-unsafe impl Sync for Table {}
-
-/// What the UI side holds: the ring and, per slot, the pixel buffer GPUI paints for it.
+/// What the UI side holds: the ring and, per slot, the texture the shell samples for it.
 #[derive(Clone)]
 pub struct Ui {
     ring: Arc<Mutex<Ring>>,
     shown: Arc<Table>,
-    /// Time GPUI's commits spent here, on the UI thread, since it was last taken.
+    /// Time the shell's frame reports spent here, on the UI thread, since it was last taken.
     committed_ns: Arc<AtomicU64>,
 }
 
-/// The identity GPUI's frame report gives a pixel buffer: its address.
-#[cfg(target_os = "macos")]
+/// The identity the shell's frame report gives a slot.
 pub fn identity(shown: &Shown) -> u64 {
-    std::ptr::from_ref::<objc2_core_video::CVPixelBuffer>(shown) as usize as u64
-}
-#[cfg(windows)]
-pub fn identity(shown: &Shown) -> u64 {
-    shown
-        .handle()
-        .map_or(Arc::as_ptr(shown) as usize as u64, |h| h as u64)
-}
-#[cfg(not(any(target_os = "macos", windows)))]
-pub fn identity(shown: &Shown) -> u64 {
-    Arc::as_ptr(shown) as usize as u64
+    shown.id()
 }
 
 impl Ui {
     /// The UI thread's latch: the slot to show this frame and the frame it holds.
     pub fn latch(&self) -> Option<(Shown, u64)> {
         let (slot, frame) = lock(&self.ring).latch()?;
-        let shown = lock(&self.shown.0)[slot].as_ref().map(|(_, s)| s.clone())?;
+        let shown = lock(&self.shown)[slot].clone()?;
         Some((shown, frame))
     }
 
-    /// GPUI committed `buffer`, which samples these pixel buffers.
+    /// The shell committed frame `buffer`, which samples these slots.
     pub fn committed(&self, buffer: u64, surfaces: &[u64]) {
         let started = Instant::now();
         {
-            let table = lock(&self.shown.0);
+            let table = lock(&self.shown);
             let mut ring = lock(&self.ring);
             for (slot, entry) in table.iter().enumerate() {
-                if entry.as_ref().is_some_and(|(id, _)| surfaces.contains(id)) {
+                if entry.as_ref().is_some_and(|s| surfaces.contains(&s.id())) {
                     ring.sampled(slot, buffer);
                 }
             }
@@ -89,7 +74,7 @@ impl Ui {
         self.committed_ns.fetch_add(ns, Ordering::Relaxed);
     }
 
-    /// The UI-thread time GPUI's commits spent here since this was last called.
+    /// The UI-thread time the shell's frame reports spent here since this was last called.
     pub fn take_committed(&self) -> Duration {
         Duration::from_nanos(self.committed_ns.swap(0, Ordering::Relaxed))
     }
@@ -106,7 +91,7 @@ impl Ui {
         ring.hide();
     }
 
-    /// GPUI's `buffer` completed, after `gpu_ns` on the GPU.
+    /// The shell's frame `buffer` completed, after `gpu_ns`.
     pub fn completed(&self, buffer: u64, gpu_ns: u64) {
         lock(&self.ring).completed(buffer, gpu_ns);
     }
@@ -184,73 +169,31 @@ struct PendingDraw {
 }
 
 struct SlotQuery {
+    stamps: Stamps,
     set: Arc<wgpu::QuerySet>,
-    resolve: wgpu::Buffer,
-    read: wgpu::Buffer,
     period_ns: f64,
 }
 
 impl SlotQuery {
     fn new(device: &Device, period_ns: f32) -> Self {
-        let d = &device.device;
-        let count = 2 * MAX_TIMED_PASSES;
-        let bytes = u64::from(count) * 8;
-        let set = Arc::new(d.create_query_set(&wgpu::QuerySetDescriptor {
-            label: Some("deep-gpu view passes"),
-            ty: wgpu::QueryType::Timestamp,
-            count,
-        }));
-        let resolve = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("deep-gpu view pass times"),
-            size: bytes,
-            usage: wgpu::BufferUsages::QUERY_RESOLVE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
-        });
-        let read = d.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("deep-gpu view pass times read"),
-            size: bytes,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
+        let stamps = Stamps::new(&device.device, "deep-gpu view passes", 2 * MAX_TIMED_PASSES);
         Self {
-            set,
-            resolve,
-            read,
+            set: Arc::new(stamps.set.clone()),
+            stamps,
             period_ns: f64::from(period_ns),
         }
     }
 
     fn resolve_duration(&self, device: &Device, passes: u32) -> Option<Duration> {
-        if passes == 0 {
-            return Some(Duration::ZERO);
-        }
-        let count = 2 * passes;
-        let bytes = u64::from(count) * 8;
-        let mut encoder = device.device.create_command_encoder(&Default::default());
-        encoder.resolve_query_set(&self.set, 0..count, &self.resolve, 0);
-        encoder.copy_buffer_to_buffer(&self.resolve, 0, &self.read, 0, bytes);
-        device.queue.submit([encoder.finish()]);
-        let slice = self.read.slice(..bytes);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        let _ = crate::wait::poll(&device.device, "view::resolve_duration");
-        let mut spans: Vec<[f64; 2]> = match slice.get_mapped_range() {
-            Ok(data) => data
-                .as_chunks::<16>()
-                .0
-                .iter()
-                .filter_map(|t| {
-                    let begin = u64::from_le_bytes(t[..8].try_into().ok()?);
-                    let end = u64::from_le_bytes(t[8..].try_into().ok()?);
-                    (end >= begin)
-                        .then_some([begin as f64 * self.period_ns, end as f64 * self.period_ns])
-                })
-                .collect(),
-            Err(_) => {
-                self.read.unmap();
-                return None;
-            }
-        };
-        self.read.unmap();
+        let wait = "view::resolve_duration";
+        let read = self
+            .stamps
+            .spans(&device.device, &device.queue, passes, wait)?;
+        let mut spans: Vec<[f64; 2]> = read
+            .into_iter()
+            .flatten()
+            .map(|ticks| ticks.map(|t| t as f64 * self.period_ns))
+            .collect();
         spans.sort_unstable_by(|a, b| a[0].total_cmp(&b[0]));
         let (mut total_ns, mut reach) = (0.0f64, f64::NEG_INFINITY);
         for [a, b] in spans {
@@ -321,7 +264,7 @@ impl View {
         Ok(Self {
             ui: Ui {
                 ring: Arc::new(Mutex::new(Ring::new(n, config.size))),
-                shown: Arc::new(Table(Mutex::new(vec![None; n]))),
+                shown: Arc::new(Mutex::new(vec![None; n])),
                 committed_ns: Arc::new(AtomicU64::new(0)),
             },
             storage: (0..n).map(|_| None).collect(),
@@ -442,7 +385,7 @@ impl View {
         self.draw_times.fill(None);
         let states = self.ui.states();
         for (slot, state) in states.into_iter().enumerate() {
-            // A slot on screen keeps its old pixel buffer in GPUI's hands until it's released,
+            // A slot on screen keeps its old texture in the shell's hands until it's released,
             // and is reallocated when it's next drawn.
             self.storage[slot] = None;
             if state == SlotState::Free {
@@ -477,9 +420,8 @@ impl View {
         }
         let storage = allocate(&self.device, self.config.path, self.config.size)?;
         let shown = storage.shown();
-        let entry = (identity(&shown), shown);
         self.storage[slot] = Some(storage);
-        lock(&self.ui.shown.0)[slot] = Some(entry);
+        lock(&self.ui.shown)[slot] = Some(shown);
         Ok(())
     }
 
@@ -495,13 +437,18 @@ impl View {
         if crate::wait::slots_never_free() {
             return Ok(None);
         }
-        let Some((slot, stale)) = lock(&self.ui.ring).begin(frame) else {
+        for (slot, state) in self.ui.states().into_iter().enumerate() {
+            if state == SlotState::Free && self.storage[slot].is_none() {
+                self.reallocate(slot)?;
+            }
+        }
+        let Some((slot, _)) = lock(&self.ui.ring).begin(frame) else {
             return Ok(None);
         };
         self.held[slot] = std::mem::take(&mut self.hold_next);
         self.done_while_held[slot] = false;
         let size = self.config.size;
-        if stale || self.storage[slot].as_ref().is_none_or(|s| s.size() != size) {
+        if self.storage[slot].as_ref().is_none_or(|s| s.size() != size) {
             // A failed allocation gives its slot back (#1413): on a healthy device the next
             // frame tries again, and a lost device takes the reopen path at the next `recover`.
             if let Err(e) = self.reallocate(slot) {
@@ -687,8 +634,8 @@ impl View {
         true
     }
 
-    /// Off the UI thread: waits until a slot is free for the next frame, as GPUI completes the
-    /// command buffers that read the others.
+    /// Off the UI thread: waits until a slot is free for the next frame, as the shell completes
+    /// the frames that read the others.
     pub fn wait_free(&mut self, waits: &mut u32) -> Result<(), String> {
         let start = Instant::now();
         while (crate::wait::slots_never_free() || !self.ui.states().contains(&SlotState::Free))
@@ -746,7 +693,7 @@ impl View {
         self.draw_times[slot]
     }
 
-    /// The bytes a slot holds now, as GPUI samples them.
+    /// The bytes a slot holds now, as the shell samples them.
     pub fn read(&self, slot: usize) -> Option<Vec<u8>> {
         self.storage[slot].as_ref().map(|s| s.read())
     }

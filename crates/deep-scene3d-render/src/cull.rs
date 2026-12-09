@@ -13,6 +13,7 @@
 
 use std::sync::Arc;
 
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::counted::Written;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
@@ -77,6 +78,10 @@ struct Params {
 
 /// The six planes a clip matrix (column-major) holds, each `q` with `q · (x, y, z, 1) ≥ 0` inside:
 /// −w ≤ x ≤ w, −w ≤ y ≤ w, 0 ≤ z ≤ w.
+pub fn column_major(rows: &[[f64; 4]; 4]) -> [f64; 16] {
+    std::array::from_fn(|i| rows[i % 4][i / 4])
+}
+
 pub fn planes(clip: &[f64; 16]) -> [[f64; 4]; 6] {
     let row = |r: usize| [clip[r], clip[4 + r], clip[8 + r], clip[12 + r]];
     let (x, y, z, w) = (row(0), row(1), row(2), row(3));
@@ -928,7 +933,7 @@ impl Pyramid {
                     | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
-            .create_view(&Default::default())
+            .counted_view(&Default::default())
         });
         let depth = owned.as_ref().unwrap_or(depth);
         let texture = d.create_texture(&wgpu::TextureDescriptor {
@@ -943,7 +948,7 @@ impl Pyramid {
         });
         let levels_views: Vec<wgpu::TextureView> = (0..levels)
             .map(|l| {
-                texture.create_view(&wgpu::TextureViewDescriptor {
+                texture.counted_view(&wgpu::TextureViewDescriptor {
                     base_mip_level: l,
                     mip_level_count: Some(1),
                     ..Default::default()
@@ -989,7 +994,7 @@ impl Pyramid {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
-        let all = texture.create_view(&Default::default());
+        let all = texture.counted_view(&Default::default());
         let test = d.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("scene3d occlusion pyramid"),
             layout: &kernels.occlude_pyramid,

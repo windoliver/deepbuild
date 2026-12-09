@@ -3,8 +3,9 @@ use crate::cost::{Coefficients, Terms, FLOOR_NS_PER_PX};
 
 pub(super) fn every_pass(
     shapes: &[(String, Registrar)],
-    costs: &Coefficients,
-) -> Result<(), Box<SealError>> {
+    costs: Option<Coefficients>,
+) -> Result<Coefficients, Box<SealError>> {
+    let costs = costs.unwrap_or_else(Coefficients::reference);
     let unpriced: Vec<(&str, &str)> = shapes
         .iter()
         .flat_map(|(name, r)| {
@@ -15,7 +16,7 @@ pub(super) fn every_pass(
         .filter(|(_, pass)| costs.terms.get(*pass).is_some_and(Terms::priced_at_nothing))
         .collect();
     if unpriced.is_empty() {
-        return Ok(());
+        return Ok(costs);
     }
     let modules: Vec<&str> = unpriced.iter().map(|(m, _)| *m).collect();
     let passes: Vec<&str> = unpriced.iter().map(|(_, p)| *p).collect();

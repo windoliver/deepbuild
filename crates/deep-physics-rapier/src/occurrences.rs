@@ -14,15 +14,18 @@ use crate::{joints, Rapier};
 type Key = (u32, u32);
 /// A pair as the engine holds it: (collider1, collider2).
 type Pair = (Key, Key);
+type Sub = (u32, u32);
+type Entry = (u128, u64);
 
 type Found = (u32, bool, Vector, Vector, Vector);
 
 /// The world as a step found it.
 #[derive(Default)]
 pub(crate) struct Before {
-    touching: Vec<u128>,
-    sensing: Vec<u128>,
+    touching: Vec<Entry>,
+    sensing: Vec<Entry>,
     bodies: Vec<Option<Found>>,
+    carried: (Vec<u128>, Vec<u128>),
 }
 
 impl Before {
@@ -42,7 +45,19 @@ fn unpacked(k: u128) -> Pair {
     ((part(96), part(64)), (part(32), part(0)))
 }
 
-fn sorted(pairs: &mut Vec<u128>) {
+fn unordered(p: Pair) -> u128 {
+    packed(&(p.0.min(p.1), p.0.max(p.1)))
+}
+
+fn entry(p: &Pair, s: Sub) -> Entry {
+    (packed(p), u64::from(s.0) << 32 | u64::from(s.1))
+}
+
+fn of_entry((p, s): &Entry) -> (Pair, Sub) {
+    (unpacked(*p), ((s >> 32) as u32, *s as u32))
+}
+
+fn sorted<T: Ord>(pairs: &mut Vec<T>) {
     pairs.sort_unstable();
     pairs.dedup();
 }
@@ -84,25 +99,110 @@ impl Rapier {
         out
     }
 
+    fn sub_of(&self, p: &ContactPair, m: &ContactManifold) -> Sub {
+        let part = |c, s| self.part_use(c, s).unwrap_or_default();
+        let (a, b) = (
+            part(p.collider1, m.subshape1),
+            part(p.collider2, m.subshape2),
+        );
+        if self.reverse_pairs {
+            (b, a)
+        } else {
+            (a, b)
+        }
+    }
+
+    fn touched(&self) -> Vec<(&ContactPair, Sub)> {
+        let mut out = Vec::new();
+        for p in self.touching() {
+            if !self.parts.contains_key(&p.collider1) && !self.parts.contains_key(&p.collider2) {
+                out.push((p, (0, 0)));
+                continue;
+            }
+            let active = p.solver_manifolds().iter();
+            let active = active.filter(|m| !m.data.solver_contacts.is_empty());
+            let mut subs: Vec<Sub> = active.map(|m| self.sub_of(p, m)).collect();
+            sorted(&mut subs);
+            out.extend(subs.into_iter().map(|s| (p, s)));
+        }
+        out
+    }
+
+    fn overlaps(
+        &self,
+        (h1, c1): (ColliderHandle, &Collider),
+        (h2, c2): (ColliderHandle, &Collider),
+    ) -> Vec<Sub> {
+        fn whole(c: &Collider) -> Vec<(u32, bool, Pose, &dyn rapier3d::parry::shape::Shape)> {
+            vec![(0, false, *c.position(), c.shape())]
+        }
+        let (a, b) = (
+            self.parts_of(h1, c1).unwrap_or_else(|| whole(c1)),
+            self.parts_of(h2, c2).unwrap_or_else(|| whole(c2)),
+        );
+        let mut out = Vec::new();
+        for x in &a {
+            for y in &b {
+                if intersection_test(&x.2, x.3, &y.2, y.3).is_ok_and(|i| i.intersecting) {
+                    out.push(if self.reverse_pairs {
+                        (y.0, x.0)
+                    } else {
+                        (x.0, y.0)
+                    });
+                }
+            }
+        }
+        out
+    }
+
     /// The sensor pairs overlapping now, each candidate whose collision groups interact tested
     /// on the poses the world holds: Rapier sets a pair's flag only when the next step starts, a
     /// step after the overlap.
-    fn sensing(&self) -> Vec<Pair> {
-        let mut out: Vec<Pair> = self
+    fn sensing(&self) -> Vec<(Pair, Sub)> {
+        let mut out: Vec<(Pair, Sub)> = self
             .world
             .intersection_pairs()
             .filter(|(_, c1, _, c2, _)| {
                 c1.collision_groups().test(c2.collision_groups())
                     && !(self.twin == crate::Twin::SensorDropsSleeping && self.asleep(c1, c2))
-                    && intersection_test(c1.position(), c1.shape(), c2.position(), c2.shape())
-                        .is_ok_and(|i| i.intersecting)
             })
-            .map(|p| self.key(p.0, p.2))
+            .flat_map(|(h1, c1, h2, c2, _)| {
+                let key = self.key(h1, h2);
+                let subs = self.overlaps((h1, c1), (h2, c2));
+                subs.into_iter().map(move |s| (key, s))
+            })
             .collect();
         if self.reverse_pairs {
             out.reverse();
         }
         out
+    }
+
+    pub(crate) fn sensing_pairs(&self) -> Vec<(ColliderHandle, ColliderHandle)> {
+        let handle = |k: Key| ColliderHandle::from_raw_parts(k.0, k.1);
+        let mut pairs: Vec<Pair> = self.sensing().into_iter().map(|p| p.0).collect();
+        pairs.dedup();
+        pairs
+            .into_iter()
+            .map(|(a, b)| (handle(a), handle(b)))
+            .collect()
+    }
+
+    pub(crate) fn carry_pairs(
+        &mut self,
+        touching: &[(ColliderHandle, ColliderHandle)],
+        sensing: &[(ColliderHandle, ColliderHandle)],
+    ) {
+        let keys = |pairs: &[(ColliderHandle, ColliderHandle)], into: &mut Vec<u128>| {
+            into.extend(
+                pairs
+                    .iter()
+                    .map(|(a, b)| unordered((a.into_raw_parts(), b.into_raw_parts()))),
+            );
+            sorted(into);
+        };
+        keys(touching, &mut self.carry.0);
+        keys(sensing, &mut self.carry.1);
     }
 
     fn asleep(&self, c1: &Collider, c2: &Collider) -> bool {
@@ -115,16 +215,15 @@ impl Rapier {
     /// The world as the next step finds it.
     pub(crate) fn before(&mut self) -> Before {
         let mut out = std::mem::take(&mut self.found);
+        out.carried = std::mem::take(&mut self.carry);
         out.touching.clear();
-        let touching = self
-            .world
-            .contact_pairs()
-            .filter(|p| p.has_any_active_contact());
+        let touching = self.touched().into_iter();
         out.touching
-            .extend(touching.map(|p| packed(&self.key(p.collider1, p.collider2))));
+            .extend(touching.map(|(p, s)| entry(&self.key(p.collider1, p.collider2), s)));
         sorted(&mut out.touching);
         out.sensing.clear();
-        out.sensing.extend(self.sensing().iter().map(packed));
+        out.sensing
+            .extend(self.sensing().iter().map(|(p, s)| entry(p, *s)));
         sorted(&mut out.sensing);
         out.bodies.clear();
         for (_, h) in &self.bodies {
@@ -151,9 +250,11 @@ impl Rapier {
     }
 
     /// Each collider's body ID and shape-use index.
-    fn shape_use(&self, k: Key) -> Option<(&str, u32)> {
-        let u = self.uses.get(&ColliderHandle::from_raw_parts(k.0, k.1))?;
-        Some((u.body.as_str(), u.index as u32))
+    fn shape_use(&self, k: Key, part: u32) -> Option<(&str, u32)> {
+        let c = ColliderHandle::from_raw_parts(k.0, k.1);
+        let u = self.uses.get(&c)?;
+        let index = self.part_use(c, part).unwrap_or(u.index as u32);
+        Some((u.body.as_str(), index))
     }
 
     fn rebuilt_uses(&self) -> std::collections::BTreeMap<Key, (&str, u32)> {
@@ -167,9 +268,9 @@ impl Rapier {
         out
     }
 
-    fn raw(&self, name: &str, p: Pair, payload: Payload) -> Option<Raw> {
-        let (a, au) = self.shape_use(p.0)?;
-        let (b, bu) = self.shape_use(p.1)?;
+    fn raw(&self, name: &str, (p, s): (Pair, Sub), payload: Payload) -> Option<Raw> {
+        let (a, au) = self.shape_use(p.0, s.0)?;
+        let (b, bu) = self.shape_use(p.1, s.1)?;
         Some(Raw {
             kind: kind(name),
             a: a.to_string(),
@@ -192,13 +293,18 @@ impl Rapier {
     /// A new contact's `contact_begin {point, normal}`, and its `hit` when its normal approach
     /// speed before the solve reaches the world's `hit_threshold`: the point is the mean of its
     /// solver contacts' midpoints and the normal points from the first side read to the second.
-    fn began(&self, before: &Before, pair: &ContactPair, out: &mut Vec<Raw>) {
-        let manifolds = pair.solver_manifolds();
+    fn began(&self, before: &Before, (pair, sub): (&ContactPair, Sub), out: &mut Vec<Raw>) {
+        let joined =
+            self.parts.contains_key(&pair.collider1) || self.parts.contains_key(&pair.collider2);
+        let all = pair.solver_manifolds().iter();
+        let manifolds: Vec<&ContactManifold> = all
+            .filter(|m| !joined || self.sub_of(pair, m) == sub)
+            .collect();
         let engine = manifolds.first().map_or(Vector::ZERO, |m| m.data.normal);
         let normal = if self.reverse_pairs { -engine } else { engine };
         let (c1, c2) = self.sides(pair.collider1, pair.collider2);
         let (mut sum, mut n) = (Vector::ZERO, 0.0f32);
-        for m in manifolds {
+        for m in &manifolds {
             for c in &m.data.solver_contacts {
                 let (p1, p2) = m.data.solver_contact_world_points(c, &self.world.bodies);
                 sum += (p1 + p2) * 0.5;
@@ -211,7 +317,7 @@ impl Rapier {
             point: arr(point),
             normal: arr(normal),
         };
-        out.extend(self.raw("contact_begin", key, contact));
+        out.extend(self.raw("contact_begin", (key, sub), contact));
         let rel = self.velocity_at(before, c2, point) - self.velocity_at(before, c1, point);
         let speed = -rel.dot(normal);
         if speed < self.hit_threshold {
@@ -219,12 +325,20 @@ impl Rapier {
         }
         let mut tags: Vec<String> = [key.0, key.1]
             .iter()
-            .filter_map(|k| self.shape_use(*k))
+            .zip([sub.0, sub.1])
+            .filter_map(|(k, part)| self.shape_use(*k, part))
             .filter_map(|(id, u)| self.tags.get(&(id.to_string(), u)).cloned())
             .collect();
         tags.sort();
         tags.dedup();
-        let impulse = pair.total_impulse().length();
+        let impulse = match joined {
+            false => pair.total_impulse().length(),
+            true => manifolds
+                .iter()
+                .map(|m| m.points.iter().map(|p| p.data.impulse).sum::<f32>() * m.data.normal)
+                .sum::<Vector>()
+                .length(),
+        };
         let hit = Payload::Hit {
             point: arr(point),
             normal: arr(normal),
@@ -232,7 +346,7 @@ impl Rapier {
             impulse,
             tags,
         };
-        out.extend(self.raw("hit", key, hit));
+        out.extend(self.raw("hit", (key, sub), hit));
     }
 
     /// What the step that ran since `before` wrote: contacts begun and ended, sensors entered and
@@ -243,29 +357,41 @@ impl Rapier {
         }
         let mut out = Vec::new();
         let mut stayed = vec![false; before.touching.len()];
-        for pair in self.touching() {
-            match before
-                .touching
-                .binary_search(&packed(&self.key(pair.collider1, pair.collider2)))
-            {
+        let mut held = vec![false; before.carried.0.len()];
+        for (pair, sub) in self.touched() {
+            let key = self.key(pair.collider1, pair.collider2);
+            match before.touching.binary_search(&entry(&key, sub)) {
                 Ok(i) => stayed[i] = true,
-                Err(_) => self.began(before, pair, &mut out),
+                Err(_) => match before.carried.0.binary_search(&unordered(key)) {
+                    Ok(i) => held[i] = true,
+                    Err(_) => self.began(before, (pair, sub), &mut out),
+                },
             }
         }
-        let gone = |was: &[u128], stayed: Vec<bool>| -> Vec<Pair> {
+        let gone = |was: &[Entry], stayed: Vec<bool>| -> Vec<(Pair, Sub)> {
             let kept = was.iter().zip(stayed).filter(|(_, stayed)| !stayed);
-            kept.map(|(p, _)| unpacked(*p)).collect()
+            kept.map(|(p, _)| of_entry(p)).collect()
+        };
+        let carried = |was: &[u128], stayed: Vec<bool>| -> Vec<(Pair, Sub)> {
+            let kept = was.iter().zip(stayed).filter(|(_, stayed)| !stayed);
+            kept.map(|(p, _)| (unpacked(*p), (0, 0))).collect()
         };
         let mut ended = gone(&before.touching, stayed);
+        ended.extend(carried(&before.carried.0, held));
         let mut stayed = vec![false; before.sensing.len()];
+        let mut held = vec![false; before.carried.1.len()];
         let mut entered = Vec::new();
-        for p in self.sensing() {
-            match before.sensing.binary_search(&packed(&p)) {
+        for (p, s) in self.sensing() {
+            match before.sensing.binary_search(&entry(&p, s)) {
                 Ok(i) => stayed[i] = true,
-                Err(_) => entered.push(p),
+                Err(_) => match before.carried.1.binary_search(&unordered(p)) {
+                    Ok(i) => held[i] = true,
+                    Err(_) => entered.push((p, s)),
+                },
             }
         }
         let mut left = gone(&before.sensing, stayed);
+        left.extend(carried(&before.carried.1, held));
         if self.reverse_pairs {
             ended.reverse();
             left.reverse();

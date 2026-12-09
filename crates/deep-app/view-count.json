@@ -1,5 +1,5 @@
 {
-  "counted": 36,
+  "counted": 41,
   "refused": {
     "feature_absent: overlay.frame@1": [
       "tests/acceptance/378/fixtures/anchored.json"

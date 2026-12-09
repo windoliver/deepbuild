@@ -1,4 +1,3 @@
-
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { parseYaml } from './yaml.js';
@@ -32,7 +31,7 @@ import { FileWatch } from './file-watch.js';
 import { Confirmer } from './confirm.js';
 import { keychain } from './keychain.js';
 import { auditIn, forgeAppIn, stackSlotsIn } from './root-config.js';
-import { recordedHome, saveTrust } from './codex-settings.js';
+import { keepsCodexSettings, recordedHome, saveTrust } from './codex-settings.js';
 
 import { listRows } from './rows.js';
 import { addGuards, blocksCall, installedEntries } from './guards.js';
@@ -50,7 +49,7 @@ import { Questions } from './questions.js';
 import { Staging } from './staging.js';
 import { CAN_RUN, CANT_RUN, describe, RUN_BY, unrunnable } from './hook-programs.js';
 import { coverage, coveredBy, ownProcess } from './adapter-facts.js';
-import { SLASH_COMMAND, adapterOf, claudeLimitStop, mappedHook, planWindowsOf, registry, spentWindowOf, toolClasses, versionOf, WINDOW_AGENT } from './hookmap.js';
+import { SLASH_COMMAND, adapterOf, claudeLimitStop, mappedHook, planWindowsOf, spentWindowOf, toolClasses, versionOf, WINDOW_AGENT } from './hookmap.js';
 import { continueLine, fit, type Part } from './context-fit.js';
 
 import { briefing, headOf, loadsOf } from './session-facts.js';
@@ -68,7 +67,7 @@ import type { WikiBuild } from './knowledge-port.js';
 import { Teardowns } from './teardowns.js';
 import { Agents, type Sync } from './agents.js';
 import { Box } from './box.js';
-import { NEWER_SET, OLDER_SET } from './status.js';
+import { NEWER_SET, OLDER_SET, startsAgainInPlace } from './status.js';
 import { aboutPermission, decide } from './standing.js';
 import { Channels } from './channels.js';
 import type { WorkspaceService } from './workspaces-port.js';
@@ -113,12 +112,12 @@ import { claudeHomes, claudeOnPath, denyHolds, homeMods, homeOfTranscript, MODS_
 import { disk, testVfs, writeAtomic, type Durable } from './vfs.js';
 import { EXTENSION_HOOK_MS, derivedId, refuse, signature, ulid, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Scope, SCREEN_TOOLS } from './wire.js';
 import type { CallContext, Session, Live, Cursor, Counter, Routes } from './session-types.js';
-import { unseenTools, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
+import { unseenTools, noWake, placesItself, adapterName, daemonWords, originJoined, stopTurnRead, HOUR, ARCHIVED_THREADS_MS, DRIFT_MS, DAY, sql, letters, ghToken, GITHUB_PASS_MS, HOOK_CHECK_MS, CALL_GRACE, beatGap, sleptBetween, said, PROMPT_PLACE_MS, CORES, machineIdle, TEST_MEM_MB, machineLoad, signInCommands, type Obj, isObj, watching, waitingOn, READS, AUTOMATIC_QUEUED, effectEntries, callOf, MODS_MS, sendKey, holdsTurns, childPrompt, readsLogged, streamed, crashing, receipting, counted, TYPED_RULE, wakeable, planOf, hubConfig, lazyServices, picturesListed } from "./hub-shared.js";
 import { leasesScreen, offScreen } from './screen-gate.js';
 
 import { HubCanvas } from './hub-canvas.js';
 import { FOREIGN, LiveTranscriptReader, transcriptReaders } from '@deepbuild/adapters';
-import { AnswerDelivery } from './answer-delivery.js';
+import { AnswerDelivery, carryUnshown } from './answer-delivery.js';
 import { StopJudging } from './stop-judging.js';
 import { SessionMemory } from './session-memory.js';
 import { Transcripts } from './transcripts.js';
@@ -126,7 +125,7 @@ import { SessionState } from './session-state.js';
 import { SessionFlags } from './session-flags.js';
 import { McpOperations } from './mcp-operations.js';
 import { HubControl } from './hub-control.js';
-import { loopAt, loopsOfTurn, turnFrom } from './turn-loops.js';
+import { loopAt, loopsOfTurn, promptTurnOf, turnFrom } from './turn-loops.js';
 export type { CallContext } from './session-types.js';
 
 type HookReply = { context?: string; block?: string; message?: string };
@@ -499,7 +498,7 @@ export class Core {
         const api = options.forge;
         return { fetch: liveFetch(api, token), graphql: liveGraphql(api, token) };
       },
-      taskList: (agent) => ((registry().get(agent === 'codex' ? 'codex' : 'claude').facts as Obj).taskList as TaskListFacts | undefined),
+      taskList: (agent) => (adapterOf(agent)?.facts as Obj | undefined)?.taskList as TaskListFacts | undefined,
     });
   }
 
@@ -633,7 +632,7 @@ export class Core {
     // Check implementations load for a claim or a kinds listing, never for the first session or tool hook.
     this.reviewRounds = new ReviewRounds({ outcomes: this.providers.checks.reviewOutcomes, raw: this.raw, appendCore: (kind, data, extra) => this.appendCore(kind, data, extra), objects: join(this.root.dir, 'objects') });
     this.reviewPasses = new ReviewPasses({ plant: options.plant, raw: this.raw, appendCore: (kind, data, extra) => this.appendCore(kind, data, extra) });
-    this.checkKinds = this.providers.checks.kinds({ host: () => this.host, supervisor: () => this.supervisor, checkouts: () => this.checkouts, store: join(this.root.dir, 'objects'), submit: (spec) => (spec.kind === 'work' ? Promise.reject(Error('a work job runs only under an approved job that repeats (#1527), never for a check')) : this.runner.submit(spec)), wait: (job) => this.runner.wait(job), cancel: (job) => this.runner.cancel(job), plant: options.plant, extensions: () => this.extensions, evidence: this.root.evidence });
+    this.checkKinds = this.providers.checks.kinds({ host: () => this.host, supervisor: () => this.supervisor, checkouts: () => this.checkouts, store: join(this.root.dir, 'objects'), submit: (spec) => (spec.kind === 'work' ? Promise.reject(Error('a work job runs only under an approved job that repeats (#1527), never for a check')) : this.runner.submit(spec)), wait: (job) => this.runner.wait(job), cancel: (job) => this.runner.cancel(job), plant: options.plant, extensions: () => this.extensions, evidence: this.root.evidence, jobs: () => this.jobKinds });
     this.replicas = new Replicas({ folder: join(this.root.dir, 'replicas'), now: this.now, leases: () => this.leases, plant: options.plant });
     this.numbers = new Numbers({
       raw: this.raw, now: this.now, append: (connection, input) => this.append(connection, input), core: this.connection('core'),
@@ -960,7 +959,8 @@ export class Core {
       recording: false });
     this.jobKinds = new Jobs({
       root: this.root.dir, now: this.now, host: () => this.extensions, plant: this.options.plant, triple: this.triple,
-      keep: async (bytes, source) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind: 'file', source, redaction: 'complete', license: { name: 'job output', allows: [] } }), `a job output from ${source}`)).sha256,
+      keep: async (bytes, source, license = { name: 'job output', allows: [] }) => (await this.control.stored(await this.store.connect({ role: 'deepbuild', via: 'job' }).put({ bytes, kind: 'file', source, redaction: 'complete', license }), `a job output from ${source}`)).sha256,
+      licenseOf: async (sha) => (await this.store.get(sha))?.license,
       has: async (sha) => (await this.store.get(sha)) !== undefined,
       read: (sha) => this.store.read(sha),
       adopt: async (bytes) => { await this.control.stored(await this.store.connect({ role: 'agent', session: 'unknown' }).put({ bytes, kind: 'file', source: 'unrecorded', redaction: 'unknown', license: { name: 'unknown', allows: [] } }), 'a file of unknown origin'); },
@@ -1024,7 +1024,7 @@ export class Core {
     await this.judging.judgedAcrossRestart();
     await this.runs.recover();
     await this.control.retain();
-    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle()); this.every('doctor', 60_000, () => this.control.doctorTick());
+    this.every('retention', DAY, () => this.control.retainAndCompactWhenIdle()); this.every('doctor', 60_000, () => this.control.doctorTick()); void this.run('doctor', () => this.control.doctorTick());
     // Each staged copy is let go at its set time (#347): at start, then once an hour.
     await this.staging.prune().catch(() => undefined);
     this.every('staging', HOUR, () => this.staging.prune());
@@ -1196,7 +1196,7 @@ export class Core {
     const found = unrunnable(this.root.dir);
     const before = this.cantRun.join(' ');
     this.cantRun = [...new Set(found.flatMap((u) => RUN_BY[u.agent]))].sort();
-    if (this.cantRun.join(' ') !== before) this.flags.reachSoon();
+    if (this.cantRun.join(' ') !== before) { this.flags.reachSoon(); this.control.doctorStale(); }
     this.askingSoon();
     for (const [owner, agents] of Object.entries(RUN_BY)) {
       const problem = found.filter((u) => u.agent === owner).map(describe).join('; ');
@@ -1223,13 +1223,13 @@ export class Core {
   private async olderSet(sync: Sync): Promise<void> {
     await this.ready;
     const at = sync.completed ?? this.now();
-    const reached = new Set(sync.agents);
+    const reached = new Set(sync.agents.map(adapterName));
     for (const s of [...this.state.sessions.values()]) {
-      if (s.ended || !reached.has(s.agent === 'claude' ? 'claude-code' : s.agent)) continue;
+      if (s.ended || !reached.has(adapterName(s.agent))) continue;
       const [row] = (await this.record.raw(`SELECT MAX(ts) AS ts FROM events WHERE session_id = ? AND kind = 'session.start'`, [s.id])) as { ts: number | null }[];
       if (row?.ts === null || row?.ts === undefined || row.ts > at) continue;
-      const text = s.agent === 'codex'
-        ? `${OLDER_SET} Codex's daemon (pid ${s.pid}${s.start ? `, started ${s.start}` : ''}) started before sync:${sync.id} landed, so this session loads the new MCP servers and skills only once it starts from a daemon started since.`
+      const daemon = daemonWords(s.agent), text = daemon
+        ? `${OLDER_SET} ${daemon}'s daemon (pid ${s.pid}${s.start ? `, started ${s.start}` : ''}) started before sync:${sync.id} landed, so this session loads the new MCP servers and skills only once it starts from a daemon started since.`
         : `${OLDER_SET} it started before sync:${sync.id} landed, and loads the new MCP servers and skills only once it starts again.`;
       await this.queue(() => this.appendReading(s.id, s.agent, text, undefined, 'older_set'));
     }
@@ -1293,7 +1293,7 @@ export class Core {
   /** Whether a hook is a Claude Code prompt whose transcript entry isn't written yet, so its origin can't be read (#567). */
   private async entryLater(meta: HookMeta): Promise<boolean> {
     const id = meta.fields?.prompt_id;
-    if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || childPrompt(meta) || (meta.agent !== 'claude-code' && meta.agent !== 'claude')) return false;
+    if (meta.event !== 'UserPromptSubmit' || !id || !meta.transcript || childPrompt(meta) || !originJoined(meta.agent)) return false;
     // The wrong program assumes a person now, without waiting for the transcript's origin evidence.
     if (this.options.plant === 'unplaced-is-person') return false;
     if (this.state.sessions.get(meta.session)?.prompts.has(id)) return false;
@@ -1388,7 +1388,7 @@ export class Core {
     }
     // A heavy command deep-hook let through with the hub away ran unleased (#1015): its session's row says so. With
     // the hub only late, deep-hook leased it itself where the agent's call can be rewritten or denied.
-    const leasedAlone = meta.late && (meta.agent === 'claude-code' || meta.agent === 'codex');
+    const leasedAlone = meta.late && !FOREIGN.has(meta.agent) && !placesItself(meta.agent);
     if (replayed && meta.event === 'PreToolUse' && meta.heavy && !leasedAlone && typeof meta.call?.input.command === 'string') {
       await this.appendReading(meta.session, meta.agent, `\`${excerpt(meta.call.input.command)}\` ran unleased: the hub was away when it started, so it took no cpu.slot (heavy command ${meta.heavy.name})`, undefined, 'ran_unleased').catch(() => undefined);
     }
@@ -1457,8 +1457,7 @@ export class Core {
     const session = this.state.sessions.get(meta.session);
     if (session && (verified || this.options.plant === 'ends-binding')) {
       // Only an event checked against its session acts on it: an unverified SessionEnd ends nothing.
-      // pi resumes a session it replaced in the same process, so the same session can start again.
-      if (meta.event === 'SessionStart' && meta.agent === 'pi') session.ended = false;
+      if (meta.event === 'SessionStart' && session.ended && startsAgainInPlace(meta.agent)) session.ended = false;
       if (meta.event === 'SessionEnd') this.state.sessionOver(session);
       // A replayed PreToolUse was let through late; its call has run, so it stamps nothing a later call could bind.
       if (verified && meta.stamp && !replayed) this.mcp.stamps.push({ session: session.id, tool: meta.stamp.tool, digest: meta.stamp.digest });
@@ -1872,7 +1871,7 @@ export class Core {
         if (!draft.queued) live.turnSender = sender;
         if (from === 'channel' || sender !== undefined || server !== undefined) draft.v = 2;
         // The app's own resume prompt (#82): the stop it leads to gets one automatic continue while asks are open.
-        if (from === 'continuation' && live.agent === 'claude-code') { live.resumed = true; this.judging.nudgeable.add(meta.session); this.askingSoon(); }
+        if (from === 'continuation' && !foreign && adapterOf(live.agent ?? meta.agent)?.caps.holdStop === true && !noWake(live.agent ?? meta.agent)) { live.resumed = true; this.judging.nudgeable.add(meta.session); this.askingSoon(); }
         // A subagent's report or a command's end notice ends its wait: the call the notice names, or else the oldest
         // that isn't a monitor's watch; a monitor's event, naming a watch the session armed, ends none (#997). A
         // scheduled prompt fires its one-shot crons.
@@ -1905,10 +1904,10 @@ export class Core {
         }
       } else if (draft.kind === 'agent.stop' && !draft.data.child) {
         await this.stopRecords(draft, meta, session);
-        if (session && meta.agent === 'claude-code' && meta.fields?.prompt_id && !meta.fields.agent_id) loopsOfTurn(live, await turnFrom(session, meta.fields.prompt_id, this.transcriptReader), this.stepped);
+        if (session) { const turn = promptTurnOf(meta.agent, meta.fields); if (turn) loopsOfTurn(live, await turnFrom(session, turn, this.transcriptReader), this.stepped); }
         const loop = loopAt(live, this.options.plant);
         if (loop) data.loop = loop;
-        if (session && meta.agent === 'codex' && !meta.fields?.agent_id && !meta.watchOnly) await this.judging.codexStop(meta, data, live).catch(() => undefined);
+        if (session && !meta.watchOnly && stopTurnRead(meta.agent, meta.fields) === 'payload.turn_id') await this.judging.codexStop(meta, data, live).catch(() => undefined);
         // A check the agent promises for later becomes a wake-up (#120); a subagent's stop promises nothing to you.
         if (session && !meta.fields?.agent_id) await this.delivery.promised(meta).catch(() => undefined);
       }
@@ -2215,7 +2214,7 @@ export class Core {
       // so a prompt whose hook arrives before this reply is done still carries them.
       if (own && (meta.fields?.source === 'compact' || meta.fields?.source === 'resume')) this.memory.ruleStateOf(meta.session).full = true;
       // What Codex says of our entries' trust, off this reply's path.
-      if (meta.agent === 'codex') void this.readCodexTrust(meta.cwd);
+      if (keepsCodexSettings(meta.agent)) void this.readCodexTrust(meta.cwd);
       // The worktree receives its build products first, beside the rest of the reply (#1017).
       const placed = this.products.sessionStart(meta.session, meta.cwd, meta.id).catch((error: unknown) => { process.stderr.write(`deep hub: products weren't placed in ${meta.cwd}: ${error instanceof Error ? error.message : String(error)}\n`); return undefined; });
       const brief = await briefing(meta.cwd);
@@ -2260,6 +2259,7 @@ export class Core {
           }
         }
         if (gone) {
+          carryUnshown(r, prompt);
           this.memory.captureRejection(meta, prompt, from);
           if (from === 'person') await this.memory.saveTyped(prompt);
           return {};
@@ -2268,9 +2268,7 @@ export class Core {
         if (held) return { block: held, message: held.split(':')[0]! };
         const status = await this.statusReply(meta, from);
         for (const [ask, handed] of [...this.delivery.handed]) if (handed.session === meta.session) await this.delivery.unwoken(meta.session, ask, prompt);
-        // A continue a waiter took is shown by the wake that carries it; any other prompt carries it instead (#85).
-        r.later.unshift(...(r.handed ?? []).filter((text) => !prompt.includes(text)));
-        delete r.handed;
+        carryUnshown(r, prompt);
         // An answer whose delivery timed out is read for first: one a turn already showed isn't sent again.
         for (const [ask, session] of [...this.delivery.unread]) {
           if (session !== meta.session) continue;
@@ -2505,7 +2503,7 @@ export class Core {
     for (const timer of this.timers) clearInterval(timer);
     this.probed();
     this.beats.stop();
-    this.flags.close();
+    this.flags.close(); this.control.doctorClose();
     this.siblings.stop();
     this.work?.close();
     // The pool's pipe goes with the hub, as its socket does: left in the root with no writer, any read of it blocks.

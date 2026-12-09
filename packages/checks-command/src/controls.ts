@@ -9,17 +9,21 @@
 // after it runs and any failing exit is the run's own. node:test's control is a todo test, whose failure the tool reports
 // and doesn't count; Vitest counts its own as passed once the runner's reporter has its failure (vitest-reporter.mjs).
 import { randomBytes } from 'node:crypto';
-import { chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import type { Failure } from '@deepbuild/conformance';
 import { focusesTests, type Listed } from './listing.js';
 import { CONTROL, isControl, type Ran } from './report.js';
 
-/** Writes a file whose approved bytes the hub keeps read-only, putting its mode back after. */
+/** Replaces a file whose approved bytes the hub keeps read-only, in one step and with its mode: a run reading it while another plants reads it whole. */
 function rewrite(path: string, text: string): void {
   const { mode } = statSync(path);
-  chmodSync(path, mode | 0o200);
-  try { writeFileSync(path, text); } finally { chmodSync(path, mode); }
+  const next = `${path}.deep-control-${randomBytes(6).toString('hex')}`;
+  try {
+    writeFileSync(next, text);
+    chmodSync(next, mode);
+    renameSync(next, path);
+  } finally { rmSync(next, { force: true }); }
 }
 
 /** The words a run's evidence and its check's reason carry when a control didn't fail where it was written. */
@@ -50,26 +54,41 @@ function testFiles(root: string, dir = root, out: string[] = []): string[] {
   return out;
 }
 
-/** The control block for a file, by the tool and module form its own text uses, and whether the tool is node:test; null for a file of another tool. Its names carry the run's draw, so two runs' controls in one file never clash. */
-async function blockFor(text: string, file: string, name: string, draw: string): Promise<{ block: string; node: boolean } | null> {
+const blocks = (name: string, draw: string) => {
   const n = JSON.stringify(name);
   const [d, t, e] = [`__deepSuite${draw}`, `__deepControl${draw}`, `__deepCheck${draw}`];
-  if (/['"]vitest['"]/.test(text)) {
-    // The listing reads the file as planted, so it sees in this focus one the source states as `{ only: true }`.
-    const only = (await focusesTests(text, file)) ? '.only' : '';
-    // Vitest can't be required, and takes an import in a CommonJS file too.
-    return { node: false, block: `\nimport { test as ${t}, expect as ${e} } from 'vitest';\n${t}${only}(${n}, () => { ${e}(0).toBe(1); });\n` };
-  }
-  if (/['"]node:test['"]/.test(text)) {
-    const esm = /^\s*(import|export)\s/m.test(text);
-    // node:test runs focused tests alone only under --test-only, which a script the command runs may give it.
-    const only = "{ only: process.execArgv.includes('--test-only') }";
-    // In a suite of its own: node:test takes a todo test that fails at the top of a file as why the file's process failed.
-    return { node: true, block: esm ? `\nimport { describe as ${d}, test as ${t} } from 'node:test';\nimport ${e} from 'node:assert';\n${d}(${n}, ${only}, () => { ${t}(${n}, { todo: true }, () => { ${e}.strictEqual(0, 1); }); });\n`
-      : `\nrequire('node:test').describe(${n}, ${only}, () => { require('node:test').test(${n}, { todo: true }, () => { require('node:assert').strictEqual(0, 1); }); });\n` };
-  }
+  // node:test runs focused tests alone only under --test-only, which a script the command runs may give it.
+  const only = "{ only: process.execArgv.includes('--test-only') }";
+  // Vitest can't be required, and takes an import in a CommonJS file too.
+  const vitest = (focus: string) => `\nimport { test as ${t}, expect as ${e} } from 'vitest';\n${t}${focus}(${n}, () => { ${e}(0).toBe(1); });\n`;
+  // In a suite of its own: node:test takes a todo test that fails at the top of a file as why the file's process failed.
+  return {
+    vitest: vitest(''), focused: vitest('.only'),
+    esm: `\nimport { describe as ${d}, test as ${t} } from 'node:test';\nimport ${e} from 'node:assert';\n${d}(${n}, ${only}, () => { ${t}(${n}, { todo: true }, () => { ${e}.strictEqual(0, 1); }); });\n`,
+    cjs: `\nrequire('node:test').describe(${n}, ${only}, () => { require('node:test').test(${n}, { todo: true }, () => { require('node:assert').strictEqual(0, 1); }); });\n`,
+  };
+};
+
+/** The control block for a file, by the tool and module form its own text uses, and whether the tool is node:test; null for a file of another tool. Its names carry the run's draw, so two runs' controls in one file never clash. */
+async function blockFor(text: string, file: string, name: string, draw: string): Promise<{ block: string; node: boolean } | null> {
+  const made = blocks(name, draw);
+  // The listing reads the file as planted, so it sees in this focus one the source states as `{ only: true }`.
+  if (/['"]vitest['"]/.test(text)) return { node: false, block: (await focusesTests(text, file)) ? made.focused : made.vitest };
+  if (/['"]node:test['"]/.test(text)) return { node: true, block: /^\s*(import|export)\s/m.test(text) ? made.esm : made.cjs };
   return null;
 }
+
+export function withoutControls(text: string): string {
+  for (const draw of new Set([...text.matchAll(new RegExp(`${CONTROL}([0-9a-f]{12})`, 'g'))].map((m) => m[1]!))) {
+    for (const block of Object.values(blocks(`${CONTROL}${draw}`, draw))) {
+      const at = text.lastIndexOf(block);
+      if (at >= 0) { text = text.slice(0, at) + text.slice(at + block.length); break; }
+    }
+  }
+  return text;
+}
+
+const held = new Map<string, { going: Set<Control[]>; ended: Control[] }>();
 
 /** Appends one control to each Vitest and node:test file of the checkout. */
 export function plantControls(checkout: string): Promise<Control[]> {
@@ -89,14 +108,22 @@ export function plantControls(checkout: string): Promise<Control[]> {
       rewrite(path, `${body}${block}`);
       out.push({ test: name, file, line, tagged: false, block, ...(node ? { names: [name, name] } : {}) });
     }
+    const state = held.get(checkout) ?? { going: new Set<Control[]>(), ended: [] };
+    held.set(checkout, state);
+    state.going.add(out);
     return out;
   });
 }
 
-/** Takes each control back out, leaving its file's bytes as they were. */
+/** Takes each control back out once no run that planted in the checkout is going, leaving its files' bytes as they were. */
 export function removeControls(checkout: string, controls: Control[]): Promise<void> {
   return serial(checkout, () => {
-    for (const c of controls) {
+    const state = held.get(checkout);
+    if (!state?.going.delete(controls)) return;
+    state.ended.push(...controls);
+    if (state.going.size) return;
+    held.delete(checkout);
+    for (const c of state.ended) {
       const path = join(checkout, c.file);
       let text: string;
       try { text = readFileSync(path, 'utf8'); } catch { continue; }

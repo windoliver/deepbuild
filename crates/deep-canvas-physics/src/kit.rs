@@ -21,12 +21,16 @@ mod centres;
 mod chains;
 mod fixtures;
 mod frames;
+mod grips;
 mod laws;
+pub mod rates;
 mod rolls;
 mod scales;
 pub mod scan;
+pub mod seams;
 mod sensors;
 mod small;
+mod soft;
 mod speeds;
 mod still;
 mod tilted;
@@ -292,6 +296,38 @@ pub enum Measure {
         from: usize,
         to: usize,
     },
+    Dip {
+        soft: &'static str,
+        particle: usize,
+        ends: [usize; 2],
+        step: usize,
+    },
+    Spring {
+        body: &'static str,
+        period: f64,
+    },
+    Height {
+        body: &'static str,
+        step: usize,
+    },
+    Enclosed {
+        soft: &'static str,
+        step: usize,
+    },
+    Tear {
+        soft: &'static str,
+        strain: f64,
+    },
+    Slide {
+        body: &'static str,
+        from: usize,
+    },
+    Tile {
+        body: &'static str,
+        floor: &'static str,
+        shape: u32,
+        far: f64,
+    },
 }
 
 /// One fixture of the behavior part.
@@ -350,6 +386,9 @@ pub enum Planted {
     /// #1931's: the kit with the force laws' fixtures taken out, so a candidate that claims a
     /// law is refused; its runner leaves them out of the fixtures it hands over.
     WithoutLaws,
+    WithoutSoft,
+    EveryRateAt120,
+    KeepsFreeFallAnswer,
 }
 
 /// The kit's report on one backend.
@@ -480,6 +519,14 @@ fn trace(b: &mut dyn Backend, w: &World, f: &Fixture) -> Result<Trace, String> {
 }
 
 /// #182: whether character `id` reads `read` (grounded or sliding) after step `k`.
+fn landing(t: &Trace, id: &str, from: usize, last: usize) -> usize {
+    let grounded = |k: usize| reads(t, id, "grounded", k) == Some(true);
+    (from + 1..=last)
+        .find(|&k| !grounded(k))
+        .and_then(|up| (up + 1..=last).find(|&k| grounded(k)))
+        .unwrap_or(last)
+}
+
 fn reads(t: &Trace, id: &str, read: &str, k: usize) -> Option<bool> {
     let c = t.characters.get(k)?.iter().find(|c| c.id == id)?;
     Some(if read == "sliding" {
@@ -536,6 +583,43 @@ fn walked(t: &Trace, cases: &[walks::Walk]) -> Vec<Value> {
                 if (1..t.characters.len()).all(|k| reads(t, body, "grounded", k) == Some(true)) {
                     let k = t.characters.len() - 1;
                     out.push(fail(k, rise(k), format!("body {body} on {meets} read grounded at every step, where it leaves the ground at least once")));
+                }
+            }
+            Rule::Behind {
+                platform,
+                from,
+                lost,
+                within,
+            } => {
+                let q = path(t, platform);
+                let last = p.len().min(q.len()).saturating_sub(1);
+                let k = landing(t, body, *from, last);
+                let off = |k: usize| p[k][0] - q[k][0];
+                let got = off(*from) - off(k);
+                let due = lost * k.saturating_sub(*from) as f64 / t.rate;
+                if (got - due).abs() > *within {
+                    out.push(fail(k, rise(k), format!("body {body} ends step {k} {got:.4} m behind where it stood on {platform} at step {from}, where {due:.4} m within {within} m is due, {lost} m/s over its flight")));
+                }
+            }
+            Rule::Above { platform, within } => {
+                let q = path(t, platform);
+                let under = |k: usize| (q[k][1] - q[0][1]) - rise(k);
+                if let Some(k) = (1..p.len().min(q.len())).find(|&k| under(k) > *within) {
+                    out.push(fail(k, rise(k), format!("body {body}'s lowest point ends step {k} {:.4} m inside {platform}, where it may sink {within} m at most", under(k))));
+                }
+            }
+            Rule::Flies {
+                from,
+                rise: want,
+                within,
+                ..
+            } => {
+                let land = landing(t, body, *from, p.len().saturating_sub(1));
+                let (k, top) = (from + 1..=land)
+                    .map(|k| (k, rise(k) - rise(*from)))
+                    .fold((*from, f64::MIN), |a, x| if x.1 > a.1 { x } else { a });
+                if (top - want).abs() > *within {
+                    out.push(fail(k, top, format!("body {body}'s lowest point peaks {top:.4} m above its take-off at step {from}, at step {k}, where {want:.4} m within {within} m is due")));
                 }
             }
         }
@@ -1000,6 +1084,13 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             )
         }
         Measure::Meet(m) => met(t, m),
+        Measure::Slide { body, from } => seams::slid(t, body, *from, f.answer),
+        Measure::Tile {
+            body,
+            floor,
+            shape,
+            far,
+        } => seams::tile(t, body, floor, *shape, *far),
         Measure::Past { body, edge, drop } => small::past(&path(t, body), body, *edge, *drop),
         Measure::Topple { last, tilt } => small::toppled(t, *last, *tilt),
         Measure::Rides { body } => turns::rode(&path(t, body), body, f.answer, room(f, t.rate)),
@@ -1022,6 +1113,16 @@ fn read(m: &Measure, t: &Trace, b: &dyn Backend, w: &World, f: &Fixture) -> Read
             between,
         } => laws::gyration_of(t, body, (*speed, *band), *between, room(f, t.rate)),
         Measure::Apart { a, b, step } => laws::apart_of(t, a, b, *step),
+        Measure::Dip {
+            soft,
+            particle,
+            ends,
+            step,
+        } => soft::dip_of(t, soft, *particle, *ends, *step),
+        Measure::Spring { body, period } => soft::spring_of(t, body, (f.answer, *period)),
+        Measure::Height { body, step } => soft::height_of(t, body, *step),
+        Measure::Enclosed { soft, step } => soft::ratio_of(t, w, soft, *step),
+        Measure::Tear { soft, strain } => soft::tear_of(t, w, soft, *strain),
         Measure::Spinning { body } => rolls::spinning(t, body, f.answer),
         Measure::Momentum {
             body,
@@ -1102,7 +1203,7 @@ fn named_measure(m: &Measure) -> String {
             format!("contact impulse of {body} per step's length over steps {from} to {to}, N")
         }
         Measure::Force { output, from, to } => {
-            format!("output {output}'s contact_force over steps {from} to {to}, N")
+            format!("output {output}'s reading over steps {from} to {to}")
         }
         Measure::Angle { joint, from } => {
             format!("coordinate of joint {joint} from step {from} on, deg")
@@ -1147,6 +1248,21 @@ fn named_measure(m: &Measure) -> String {
         Measure::Rides { body } => {
             format!("distance of {body}'s centre from the axis after the step that leaves it farthest from the answer, m")
         }
+        Measure::Dip { soft, particle, step, .. } => {
+            format!("how far particle {particle} of {soft} rests below its pins after step {step}, m")
+        }
+        Measure::Spring { body, .. } => {
+            format!("how far {body} swings from the point between passes, the swing farthest from the answer, m")
+        }
+        Measure::Height { body, step } => {
+            format!("height of {body}'s centre above the fluid plane after step {step}, m")
+        }
+        Measure::Enclosed { soft, step } => {
+            format!("volume {soft} encloses after step {step} over its rest volume")
+        }
+        Measure::Tear { soft, strain } => {
+            format!("step of {soft}'s tear occurrence, against the first step the kit measures an edge of it past {} × its rest length", 1.0 + strain)
+        }
         Measure::Spinning { body } => {
             format!("turn rate of {body} after the step that leaves it farthest from the answer, deg/s")
         }
@@ -1159,6 +1275,12 @@ fn named_measure(m: &Measure) -> String {
         Measure::Kept { mover, sensor, .. } => {
             format!("count of sensor_exit rows of {mover} from {sensor}")
         }
+        Measure::Slide { body, from } => {
+            format!("speed of {body} along x from step {from} on, m/s, held at its height within 0.5 mm and over 20 m within 5 mm")
+        }
+        Measure::Tile { body, floor, shape, .. } => {
+            format!("time {body} first hits {floor}'s shape use {shape}, s")
+        }
     }
 }
 
@@ -1166,7 +1288,7 @@ fn named_measure(m: &Measure) -> String {
 fn in_seconds(m: &Measure) -> bool {
     matches!(
         m,
-        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. }
+        Measure::When { .. } | Measure::Wall { .. } | Measure::Wheels { .. } | Measure::Tile { .. }
     )
 }
 
@@ -1180,14 +1302,14 @@ fn room(f: &Fixture, rate: f64) -> f64 {
     }
 }
 
-fn within(f: &Fixture, m: f64, rate: f64) -> bool {
+fn within(f: &Fixture, answer: f64, m: f64, rate: f64) -> bool {
     let room = room(f, rate);
     if f.never_past {
-        m <= f.answer + room
+        m <= answer + room
     } else if f.past {
-        m > f.answer + room
+        m > answer + room
     } else {
-        (m - f.answer).abs() <= room
+        (m - answer).abs() <= room
     }
 }
 
@@ -1229,10 +1351,12 @@ fn one(
         .map_err(whats)
         .and_then(|w| b.build(&w).map(|()| w).map_err(whats))
         .and_then(|w| trace(b.as_mut(), &w, f).map(|t| (w, t)));
+    let answer_of = |r: &Reading| r.extra.get("answer").and_then(Value::as_f64);
     let r = match &ran {
         Ok((w, t)) => {
             let mut r = read(&f.measure, t, b.as_ref(), w, f);
-            if r.value.is_some_and(|m| !within(f, m, t.rate)) && r.broke.is_none() {
+            let answer = answer_of(&r).unwrap_or(f.answer);
+            if r.value.is_some_and(|m| !within(f, answer, m, t.rate)) && r.broke.is_none() {
                 r.broke = Some(String::new());
             }
             r
@@ -1245,7 +1369,10 @@ fn one(
     };
     let ok = r.value.is_some() && r.broke.is_none();
     let shown = r.value.map_or_else(|| "nothing".into(), |m| format!("{m}"));
-    let (answer, tolerance) = (f.answer, tolerance_text(f.tolerance));
+    let (answer, tolerance) = (
+        answer_of(&r).unwrap_or(f.answer),
+        tolerance_text(f.tolerance),
+    );
     let what = if ok {
         format!("{name} passes {}: its {} read {shown} against the interface's answer {answer} within {tolerance}", f.name, named_measure(&f.measure))
     } else {
@@ -1273,45 +1400,54 @@ fn one(
 /// fresh backend from `new`; a candidate whose caps claim a feature no fixture tests is refused
 /// before any runs. Only the interface's fixtures and tolerances are read.
 pub fn run(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Planted) -> Report {
-    let probe = new();
-    let id = probe.id();
-    let name = id.split('@').next().unwrap_or_default().to_string();
-    let claims = probe.caps().claims;
-    if name != REFERENCE && planted != Planted::AdmitsUnfixtured {
-        let tested: Vec<&str> = fixtures
-            .iter()
-            .flat_map(|f| f.caps.iter().copied())
-            .collect();
-        let refused: Vec<String> = claims
-            .iter()
-            .filter(|c| !tested.contains(c))
-            .map(|c| c.to_string())
-            .collect();
-        if !refused.is_empty() {
-            return Report {
-                backend: name,
-                refused,
-                results: Vec::new(),
-                miscounted: Vec::new(),
-            };
-        }
+    let mut report = admit(new, fixtures, planted);
+    if !report.refused.is_empty() {
+        return report;
     }
+    let probe = new();
+    let claims = probe.caps().claims;
     let results: Vec<Value> = fixtures
         .iter()
-        .map(|f| one(new, f, &name, claims, planted))
+        .map(|f| one(new, f, &report.backend, claims, planted))
         .collect();
     // #251: a fixture its caps exclude reads excluded_by_caps, never a pass; a report that counts
     // one as passed is refused, naming it.
     let miscounted = fixtures
         .iter()
         .zip(&results)
-        .filter(|(f, r)| r["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c)))
+        .filter(|(f, r)| counts_excluded(f, r, claims))
         .map(|(f, _)| f.name.clone())
         .collect();
+    report.results = results;
+    report.miscounted = miscounted;
+    report
+}
+
+fn counts_excluded(f: &Fixture, row: &Value, claims: &[&str]) -> bool {
+    row["result"] == "pass" && f.caps.iter().any(|c| !claims.contains(c))
+}
+
+fn admit(new: &dyn Fn() -> Box<dyn Backend>, fixtures: &[Fixture], planted: Planted) -> Report {
+    let probe = new();
+    let id = probe.id();
+    let name = id.split('@').next().unwrap_or_default().to_string();
+    let claims = probe.caps().claims;
+    let mut refused = Vec::new();
+    if name != REFERENCE && planted != Planted::AdmitsUnfixtured {
+        let tested: Vec<&str> = fixtures
+            .iter()
+            .flat_map(|f| f.caps.iter().copied())
+            .collect();
+        refused = claims
+            .iter()
+            .filter(|c| !tested.contains(c))
+            .map(|c| c.to_string())
+            .collect();
+    }
     Report {
         backend: name,
-        refused: Vec::new(),
-        results,
-        miscounted,
+        refused,
+        results: Vec::new(),
+        miscounted: Vec::new(),
     }
 }

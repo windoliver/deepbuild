@@ -377,7 +377,7 @@ pub fn spanned<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::device::{Backend, Gpu};
+    use crate::device::open_gpu_or_blocked;
 
     fn upload(d: &crate::counted::Wgpu, words: &[u32]) -> wgpu::Buffer {
         let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_le_bytes()).collect();
@@ -433,9 +433,7 @@ mod tests {
 
     #[test]
     fn scan_compact_sort_match_the_cpu() {
-        let Ok(gpu) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let gpu = open_gpu_or_blocked();
         let dev = gpu.device();
         let d = &dev.device;
         let s = Structural::new(d);
@@ -486,4 +484,3 @@ mod tests {
         }
     }
 }
-

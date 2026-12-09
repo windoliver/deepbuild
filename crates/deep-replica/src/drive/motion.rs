@@ -68,7 +68,7 @@ impl Replica {
                         "motion records on the virtual clock; this replica runs on the real one",
                     ));
                 }
-                gpui_kit::note_paints(true);
+                deep_shell::ui::note_paints(true);
                 self.motion = Some(Recorder {
                     reader: None,
                     inputs: Vec::new(),
@@ -87,7 +87,7 @@ impl Replica {
             (Some("stop"), false) => Err(fail("refused", "this replica isn't recording motion")),
             (Some("stop"), true) => {
                 self.declare();
-                gpui_kit::note_paints(false);
+                deep_shell::ui::note_paints(false);
                 let recorder = self.motion.take().expect("recording");
                 Ok(json!({"recording": self.recording_of(recorder)}))
             }
@@ -112,27 +112,29 @@ impl Replica {
         if self.motion.is_none() {
             return;
         }
-        gpui_kit::take_painted();
+        deep_shell::ui::take_painted();
         self.draw();
-        let painted = gpui_kit::take_painted();
+        let painted = deep_shell::ui::take_painted();
         let scale = self.scale();
         let width = self.window_px()[0];
-        let device = |v: gpui_kit::Pixels| (f32::from(v) * scale).round() as i64;
+        let device = |v: deep_shell::ui::Pixels| (f32::from(v) * scale).round() as i64;
         let mut seen = BTreeSet::new();
         let mut elements: Vec<(usize, El)> = Vec::new();
         for p in painted {
-            if !matches!(p.id.last(), Some(gpui_kit::ElementId::Name(_))) {
+            if !matches!(p.id.last(), Some(deep_shell::ui::ElementId::Name(_))) {
                 continue;
             }
-            let names: Vec<&str> = p
-                .id
-                .iter()
-                .filter_map(|id| match id {
-                    // A Rust type's name is a component's frame, the same for every instance: no identity of its own.
-                    gpui_kit::ElementId::Name(name) if !name.contains("::") => Some(name.as_ref()),
-                    _ => None,
-                })
-                .collect();
+            let names: Vec<&str> =
+                p.id.ids()
+                    .iter()
+                    .filter_map(|id| match id {
+                        // A Rust type's name is a component's frame, the same for every instance: no identity of its own.
+                        deep_shell::ui::ElementId::Name(name) if !name.contains("::") => {
+                            Some(name.as_ref())
+                        }
+                        _ => None,
+                    })
+                    .collect();
             let id = names.join("/");
             if !seen.insert(id.clone()) {
                 continue;

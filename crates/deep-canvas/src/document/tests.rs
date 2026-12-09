@@ -1178,3 +1178,19 @@ fn a_look_field_other_than_asset_and_theme_is_an_unknown_field_at_its_path() {
         ["unknown_field look/edges"]
     );
 }
+
+#[test]
+fn a_drawn_forms_function_tables_are_checked_as_tables_and_never_an_unknown_field() {
+    let mut doc = base();
+    doc[crate::table::HELD_BY_ITEMS] = json!({"m.plane": {"x": [-4, 4], "y": [-3, 3]}});
+    let held = check(&doc);
+    assert!(held.ok, "{:?}", held.issues);
+    doc[crate::table::HELD_BY_ITEMS]["m.flat"] = json!({"x": [1, 1], "y": [0, 2]});
+    let bad = check(&doc);
+    assert!(
+        found(&bad, "out_of_range", "function_tables/m.flat"),
+        "{:?}",
+        bad.issues
+    );
+    assert!(!found(&bad, "unknown_field", "function_tables"));
+}

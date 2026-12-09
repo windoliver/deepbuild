@@ -1,0 +1,14 @@
+{
+  "crates/deep-physics-rapier/src/runner/audit.rs": [
+    {
+      "find": [
+        "            if parts.iter().any(Option::is_some) {",
+        "                settling.push(k - 1);",
+        "            }"
+      ],
+      "wrong": [
+        "            parts.retain(|_| true);"
+      ]
+    }
+  ]
+}

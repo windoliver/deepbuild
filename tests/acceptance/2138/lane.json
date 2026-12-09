@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the cores and target/; bounded.rs and marks.rs are cargo test binaries of deep-canvas-marks built in the shared target dir, bounded.rs's tests each start a child of their own binary under a 60 s deadline and a 2 GiB resident cap, and lint.test.mjs runs the canvas lint's clippy over the checkout through the throttle", "slow": ["lint.test.mjs"] }

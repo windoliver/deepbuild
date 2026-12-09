@@ -6,8 +6,9 @@ import { isAbsolute } from 'node:path';
 import { ADAPTERS, FOREIGN, readFacts, type HookRequestLine, type JsonObject } from '@deepbuild/adapters';
 import { planWindowSignature, spentWindows, type HeldWindows } from '@deepbuild/asks';
 import type { Runner } from '@deepbuild/runner';
-import { scrubText } from '@deepbuild/evidence';
+import { helperBuilt, scrubText, UNSCRUBBED } from '@deepbuild/evidence';
 import { adapterName, adapterOf, coveredBy, registry } from './adapter-facts.js';
+import { prCommands } from './pr-commands.js';
 export { adapterOf, registry } from './adapter-facts.js';
 import { isObject as isObj, canonicalize, getSchema, sha256Hex, validate, type JsonValue } from '@deepbuild/contracts/runtime';
 import { isPrCreate, prUrlIn } from './forge.js';
@@ -247,7 +248,7 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
   const said = caller?.agent;
   const named = request.agent === name ? ownAgent(name) : request.agent;
   const agent = said && said !== ownAgent(name) ? said : request.agent;
-  const scrub = (text: string) => scrubText(text, { held });
+  const scrub = (text: string) => (helperBuilt() ? scrubText(text, { held }) : text && UNSCRUBBED);
   const meta: HookMeta = {
     id: request.id, seq: request.seq, agent, event, session: str(payload.session_id), cwd: str(payload.cwd),
     transcript: str(payload.transcript_path), pid: request.pid, ppid: request.ppid, matched: request.matched,
@@ -446,6 +447,11 @@ function mapRequest(value: JsonObject, held: readonly string[], plant?: Plant): 
         if (past && !coveredBy(agent, past)) meta.watchOnly = true;
         else meta.denied = mapped.denied;
       }
+      if (kind === 'tool.before' && typeof call.command === 'string' && !helperBuilt() && prCommands(call.command).length) {
+        const past = meta.version ?? versionOf(meta.transcript);
+        if (past && !coveredBy(agent, past)) meta.watchOnly = true;
+        else meta.prUnchecked = "deep-evidence isn't built, so this pull request command couldn't be scrubbed and its body's Closes line can't be checked; run cargo build -p deep-evidence";
+      }
       break;
     }
     case 'session.compact':
@@ -617,7 +623,7 @@ const slashCommand = (facts: JsonObject, prompt: string): string | undefined => 
 
 export function mappedHook(meta: HookMeta, draft: Draft, payload: Record<string, unknown>, transcript: readonly Record<string, unknown>[]): Record<string, unknown> | undefined {
   if (isObj((adapterOf(meta.agent)?.facts as JsonObject | undefined)?.install)) return undefined;
-  const name = ADAPTERS[meta.agent] ?? 'claude';
+  const name = adapterName(meta.agent) ?? 'claude';
   const adapter = registry().get(name);
   const version = ((adapter.facts as Record<string, unknown>).versions as string[]).at(-1)!;
   const line = { v: 1 as const, agent: name, event: meta.event, seq: draft.seq ?? '0', id: draft.id, pid: meta.pid, ppid: meta.ppid, matched: [], payload: { session_id: meta.session, hook_event_name: meta.event, ...payload } as JsonValue };

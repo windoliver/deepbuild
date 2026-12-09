@@ -230,7 +230,7 @@ impl Planes {
 mod tests {
     use super::*;
     use crate::blake3::Blake3;
-    use crate::device::{Backend, Device, Gpu};
+    use crate::device::{open_gpu_or_blocked, Device};
     use crate::frame_checks::nv12;
 
     fn noise(seed: u32, len: usize) -> Vec<u8> {
@@ -269,9 +269,7 @@ mod tests {
     /// that fills its last word, one that half fills it, and one past the copy alignment.
     #[test]
     fn planes_equal_the_cpu_reference() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         for size in [[4, 4], [6, 2], [258, 6], [1920, 1080]] {
             let bytes = (size[0] * size[1] * 4) as usize;
@@ -291,9 +289,7 @@ mod tests {
     /// reference in its CbCr plane and nowhere in its Y plane.
     #[test]
     fn chroma_rounded_down_differs_from_the_reference() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         // One 2×2 block of blue 9, SB = 36: Cb's 112 × 36 = 4,032 is 3.94 of 1,024, 4 to nearest
         // and 3 down; Cr's −10 × 36 = −360 is 0 to nearest and −1 down.
@@ -313,9 +309,7 @@ mod tests {
     /// The copies into a slot's two textures carry the same bytes as the read back through memory.
     #[test]
     fn a_slot_holds_the_planes() {
-        let Ok(opened) = Gpu::open(Backend::Gpu) else {
-            return;
-        };
+        let opened = open_gpu_or_blocked();
         let dev = opened.device();
         let size = [258u32, 6];
         let frame = noise(7, (size[0] * size[1] * 4) as usize);

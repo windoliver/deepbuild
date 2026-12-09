@@ -1,5 +1,7 @@
 use super::*;
 
+mod layer_of;
+
 /// A follow channel's `follow` on held keys or a control's value (#489): its source, its model
 /// and its outputs. A `follow` naming `source.control` and its option `values` is #417's.
 pub(super) fn follow_spec_of(
@@ -834,6 +836,7 @@ pub fn read_with(
             doc.get("layers").and_then(Value::as_object),
         )?);
     }
+    raw.extend(layer_of::layers_of(doc, &mut clips, &ctx)?);
     let mut placements = resolve_series(raw, &clips, seed)?;
     let cuts = cuts_of(doc, &mut placements, &clips)?;
     let parents = parents_of(doc)?;

@@ -11,8 +11,20 @@ pub mod air;
 mod albedo;
 pub mod ao;
 mod backdrop;
+mod band_masks;
 pub mod captures;
+/// The shadow maps' pipelines for each caster kind the frame draws into them (#432, #2888):
+/// the opaque and mask-alpha casters', for the sun's maps and the local maps, each made the first
+/// time a frame casts that kind and named by its casters and maps; none before a kind casts with
+/// no pipeline yet (#2657). The planted warms_view_only's warm-up leaves them to the first frame.
+/// `shadow_pipeline` makes a shadow map's pipeline: the solids' vertex stage under a light's clip
+/// matrix, depth only, nearest the light kept, with what lies past its near and far planes clamped
+/// where the device can (`fs`, its fragment stage, only discards).
+mod casters;
 mod clear;
+pub mod colored;
+mod readback;
+pub(crate) use readback::{read_back, read_layer, read_level, read_texture};
 pub mod clouds;
 mod cover;
 pub mod created;
@@ -20,8 +32,10 @@ pub mod cull;
 #[cfg(target_arch = "wasm32")]
 mod cxx_new;
 mod cycle;
+pub mod data_volume;
 mod diag;
 pub mod dof;
+mod draws;
 pub mod env;
 mod env_frame;
 pub mod exposure;
@@ -33,6 +47,7 @@ pub mod hdr;
 pub mod held;
 pub mod hidden;
 pub mod history;
+mod images;
 pub mod inset;
 mod kept;
 mod lend;
@@ -40,10 +55,11 @@ mod lights_bind;
 pub mod local;
 pub mod local_tone;
 pub mod maps;
+mod mask_code;
 mod mesh;
 pub mod mirror;
 mod module;
-mod motion;
+pub mod motion;
 mod oit;
 mod op;
 mod origin;
@@ -65,28 +81,33 @@ pub mod targets;
 mod ties;
 mod tint;
 mod tone;
+pub mod volumes;
 pub mod water;
+use band_masks::mask_dump_source;
+use mask_code::mask_code;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{mpsc, Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use bytemuck::{Pod, Zeroable};
-use deep_canvas_scene3d::gpu;
 use deep_canvas_scene3d::label::{half_fraction, PAGE, PAGES};
 use deep_canvas_scene3d::light::{self, AlphaMode, LightKind, SHADED};
 use deep_canvas_scene3d::look::{Look3, ToneMap};
 use deep_canvas_scene3d::module::{GEOMETRY_PASS, OUTPUT_PASS};
 use deep_canvas_scene3d::scene::{Adjust3, Depth, Facing, Layer3, PointShape, Scene, Shape, Solid};
-use deep_canvas_scene3d::{clusters, cut};
+use deep_canvas_scene3d::{clusters, cut, gpu};
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::{Bundle, Bundled as _, Pipelined as _};
 use deep_gpu::{counted::Written, device::Device, encode::Job, render::Pass, surface::FORMAT};
 
 use deep_canvas::gauge::Kept;
 
 use crate::albedo::{dfg_table, sheen_table};
+use crate::casters::shadow_pipeline;
 use crate::cull::view_name;
 pub use crate::diag::{draw_offscreen_diag, passes as diag_passes, white, Diag, DiagCounts};
+use crate::env::f16_to_f32;
 use crate::lights_bind::lights_bind;
 pub use crate::mesh::{geometry, tangents_derived, vertices};
 use crate::mesh::{Mesh, MESHES};
@@ -121,16 +142,24 @@ pub const MSAA: u32 = 4;
 const IDS_MS: wgpu::TextureFormat = wgpu::TextureFormat::Rg16Uint;
 /// The planted forward-Z twin's far plane.
 pub const FORWARD_FAR: f64 = 10_000.0;
-
 const SHADER: &str = concat!(
     include_str!("scene3d.wgsl"),
+    include_str!("side_passes.wgsl"),
+    include_str!("lines.wgsl"),
+    include_str!("local_lit.wgsl"),
+    include_str!("sun_plane.wgsl"),
+    include_str!("colored.wgsl"),
     include_str!("cycle.wgsl"),
     include_str!("area.wgsl"),
+    include_str!("light_fn.wgsl"),
     include_str!("scene3d_labels_sky.wgsl"),
     include_str!("tiles.wgsl"),
     include_str!("fog.wgsl"),
     include_str!("grid.wgsl"),
     include_str!("shafts.wgsl"),
+    include_str!("volumes.wgsl"),
+    include_str!("data_volume.wgsl"),
+    include_str!("oklab.wgsl"),
     include_str!("reflect_probes.wgsl"),
     include_str!("ao_shade.wgsl"),
     include_str!("ambient.wgsl"),
@@ -156,13 +185,6 @@ fn shader(planted: &Planted) -> String {
         source = source.replace(IDS_BY_ROW, "const IDS_BY_PLACE: bool = true;");
     }
     captures::planted_source(source, planted.captures)
-}
-
-/// #425's band masks out of the scene's shader, with the mask dump's stages.
-fn mask_dump_source(scene: &str) -> Option<String> {
-    let start = scene.find("// Issue #425: a band's mask")?;
-    let end = scene.find("// End of #425's band masks.")?;
-    Some(format!("{}\n{MASK_DUMP}", &scene[start..end]))
 }
 
 deep_gpu::paired! { mask_dump: "mask_dump.wgsl", MaskDump;
@@ -281,7 +303,6 @@ impl OutlineDraw {
 pub trait After: Send {
     /// The passes it adds to the frame, each into its place, for the frame's plan.
     fn passes(&self) -> Vec<Pass>;
-    /// The passes' encodes, in frame order.
     fn jobs(&mut self, device: &Device, frame: &AfterFrame<'_>) -> Vec<(String, Job)>;
     /// What it draws over the finished frame this frame, premultiplied RGBA at the frame's size:
     /// the finish leaves those pixels undithered (#418: deband never touches status colors or
@@ -301,7 +322,6 @@ pub trait Post: Send {
     fn passes(&self) -> Vec<Pass> {
         Vec::new()
     }
-    /// Whether this frame draws the key light's shadow map.
     fn shadows(&self) -> bool;
     /// The passes' encodes, in frame order, and the linear target the output pass reads in place
     /// of the geometry's.
@@ -536,6 +556,8 @@ struct EnvUniform {
     under_color: [f32; 4],
     air: [f32; 4],
     air_light: [f32; 4],
+    froxel: [f32; 4],
+    froxel_at: [f32; 4],
 }
 }
 
@@ -603,6 +625,7 @@ struct SolidRecord {
 /// #446's planted wrong program's bit in the shader's planted word (scene3d.wgsl).
 const FILTER_IN_TEXELS: u32 = 1 << 30;
 const SUN_ACNE: u32 = 1 << 31;
+const COLORED: u32 = 1 << 5;
 /// #1381's planted sky occlusion from a terrain plate's slope alone (scene3d.wgsl: `P_SKY_BY_SLOPE`).
 const OCCLUSION_FROM_SLOPE: u32 = 1 << 25;
 /// A solid the shadow pass leaves out (`cast_shadow: false`).
@@ -651,8 +674,11 @@ fn solid_record(
     let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
         - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
         + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-    let mut flags = if s.cast_shadow { 0 } else { NO_CAST }
-        | if s.receive_shadow { 0 } else { NO_RECEIVE }
+    let mut flags = if s.cast_shadow && !colored::colors(s) {
+        0
+    } else {
+        NO_CAST
+    } | if s.receive_shadow { 0 } else { NO_RECEIVE }
         | if s.cut { CUT } else { 0 };
     let f = |v: [f64; 3], w: f64| [v[0] as f32, v[1] as f32, v[2] as f32, w as f32];
     let (mut base, mut surface, mut specular) = ([0.0; 4], [0.0; 4], [0.0; 4]);
@@ -767,13 +793,6 @@ fn leveled(scene: &Scene) -> bool {
         .any(|s| s.lod.is_some())
 }
 
-/// A band's mask as the shader reads it above the record's rank (#425): bit 8 masked, bit 7 the
-/// less detailed band, bits 0 to 6 the blend level.
-fn mask_code(mask: Option<deep_canvas_scene3d::lod::Mask>) -> u32 {
-    mask.map_or(0, |m| {
-        256 | if m.lower { 128 } else { 0 } | m.level.min(127)
-    })
-}
 /// Whether a solid draws see-through after a depth pass of its own: its item's adjust opacity is
 /// below 1 (#424; Object: adjust).
 fn faded(s: &Solid) -> bool {
@@ -1038,49 +1057,6 @@ pub(crate) fn target(
     })
 }
 
-/// A shadow map's pipeline: the solids' vertex stage under a light's clip matrix, depth only,
-/// nearest the light kept, with what lies past its near and far planes clamped where the device
-/// can (`fs`, its fragment stage, only discards).
-pub(crate) fn shadow_pipeline(
-    d: &deep_gpu::counted::Wgpu,
-    label: &str,
-    layout: &wgpu::PipelineLayout,
-    module: &wgpu::ShaderModule,
-    (vs, buffers): (&str, &[Option<wgpu::VertexBufferLayout>]),
-    fs: &str,
-) -> wgpu::RenderPipeline {
-    d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-        label: Some(label),
-        layout: Some(layout),
-        vertex: wgpu::VertexState {
-            module,
-            entry_point: Some(vs),
-            compilation_options: Default::default(),
-            buffers,
-        },
-        primitive: wgpu::PrimitiveState {
-            unclipped_depth: d.features().contains(wgpu::Features::DEPTH_CLIP_CONTROL),
-            ..Default::default()
-        },
-        depth_stencil: Some(wgpu::DepthStencilState {
-            format: shadow::FORMAT,
-            depth_write_enabled: Some(true),
-            depth_compare: Some(wgpu::CompareFunction::Less),
-            stencil: Default::default(),
-            bias: Default::default(),
-        }),
-        multisample: Default::default(),
-        fragment: Some(wgpu::FragmentState {
-            module,
-            entry_point: Some(fs),
-            compilation_options: Default::default(),
-            targets: &[],
-        }),
-        multiview_mask: None,
-        cache: None,
-    })
-}
-
 /// A render pipeline over `module`: its vertex stage `vs` reading `buffers`, and its fragment
 /// stage, when given, into `targets`.
 pub(crate) fn pipeline(
@@ -1181,35 +1157,6 @@ fn specialized(
     })
 }
 
-/// Records `copy` into a fresh encoder copying into a `size`-byte staging buffer, submits it, and
-/// maps the buffer once the GPU is done; `None` when it can't be mapped.
-pub(crate) fn read_back(
-    device: &Device,
-    label: &str,
-    size: u64,
-    copy: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::Buffer),
-) -> Option<wgpu::BufferView> {
-    let d = &device.device;
-    let staging = d.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size,
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-    let mut encoder = d.create_command_encoder(&Default::default());
-    copy(&mut encoder, &staging);
-    device.queue.submit([encoder.finish()]);
-    let (tx, rx) = mpsc::channel();
-    staging.slice(..).map_async(wgpu::MapMode::Read, move |r| {
-        let _ = tx.send(r);
-    });
-    let _ = deep_gpu::wait::poll(d, "deep-scene3d-render::read_back");
-    if !matches!(rx.try_recv(), Ok(Ok(()))) {
-        return None;
-    }
-    staging.slice(..).get_mapped_range().ok()
-}
-
 /// A solid's set key (shape, maps (0: none; #423), material operator (0: none; #429) and its
 /// instancer's (prototype, material) batch (0: none; #484)).
 type SetKey = (Shape, u32, u64, u32);
@@ -1250,7 +1197,7 @@ struct Batch {
     /// One record per image mark (#1992); each one's picture in the same order, with what it was
     /// made from (its hash, and whether its texels were here); and how often they were made.
     images: Set,
-    image_binds: Vec<(wgpu::BindGroup, String, bool)>,
+    image_binds: Vec<images::Bind>,
     image_made: u64,
     bundle: Option<Bundle>,
     /// Each solid's set, its record's place in that set, its pick ID and its tie rank, in the
@@ -1262,6 +1209,7 @@ struct Batch {
     clear_draws: Vec<((Shape, u32), u8)>,
     /// Each see-through draw's material operator key (#431), 0 for none, as `clear_draws`.
     clear_ops: Vec<u64>,
+    clear_colored: Vec<bool>,
     /// #290: its solids' hidden views, drawn after the resolve where nearer surfaces hide them.
     hidden: hidden::Records,
     /// #1636: each draw of a mesh its bundle records, with the instances it draws.
@@ -1299,7 +1247,7 @@ impl AtlasTexture {
             usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             view_formats: &[],
         });
-        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+        let view = texture.counted_view(&wgpu::TextureViewDescriptor {
             dimension: Some(wgpu::TextureViewDimension::D2Array),
             ..Default::default()
         });
@@ -1360,11 +1308,14 @@ struct Shadow {
     /// a frame draws that caster kind into a shadow map (#432).
     pipeline: [Option<wgpu::RenderPipeline>; 2],
     mask: [Option<wgpu::RenderPipeline>; 2],
+    mask_maps: [Option<wgpu::RenderPipeline>; 2],
     buffer: wgpu::Buffer,
     bind: wgpu::BindGroup,
     view: Option<wgpu::TextureView>,
     /// This frame's light clip matrix, column-major.
     clip: Option<[f64; 16]>,
+    key: u64,
+    drawn: Option<u64>,
 }
 
 /// One culled list as its cull last wrote it (#484): its instancer, view and batch, and the kept
@@ -1428,7 +1379,6 @@ struct Cascaded {
     /// What each cascade's drawn layer was made from: the sun's direction, its snapped
     /// projection, and every caster inside it.
     keys: [Option<u64>; 4],
-    /// This frame's cascades, and the ones to draw.
     list: Vec<shadow::Cascade>,
     stale: Vec<usize>,
     fade: bool,
@@ -1564,7 +1514,7 @@ fn cascade_stub(d: &deep_gpu::counted::Wgpu) -> wgpu::TextureView {
         shadow::FORMAT,
         wgpu::TextureUsages::TEXTURE_BINDING,
     )
-    .create_view(&wgpu::TextureViewDescriptor {
+    .counted_view(&wgpu::TextureViewDescriptor {
         dimension: Some(wgpu::TextureViewDimension::D2Array),
         ..Default::default()
     })
@@ -1885,17 +1835,14 @@ impl Families {
 }
 
 impl Renderer {
-    /// Render pipelines it compiled so far.
     pub fn pipelines(&self) -> u32 {
         self.compiled
     }
 
-    /// The material operators' pipelines it holds (#432).
     pub fn material_ops(&self) -> usize {
         self.materials.values().filter(|m| m.is_ok()).count()
     }
 
-    /// Each pipeline it compiled so far, by name (#854).
     pub fn compiled_names(&self) -> &[&'static str] {
         &self.names
     }
@@ -1974,7 +1921,7 @@ impl Renderer {
             wgpu::TextureFormat::R8Unorm,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let uniform_buffer = |label, size| {
             d.create_buffer(&wgpu::BufferDescriptor {
                 label: Some(label),
@@ -2030,7 +1977,7 @@ impl Renderer {
                 uniform(5, wgpu::ShaderStages::FRAGMENT),
                 grids::entries()[1],
                 grids::entries()[0],
-                air_entry(19, wgpu::TextureViewDimension::D2),
+                air_entry(19, wgpu::TextureViewDimension::D2Array),
                 wgpu::BindGroupLayoutEntry {
                     binding: 7,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -2123,7 +2070,7 @@ impl Renderer {
             LINEAR,
             wgpu::TextureUsages::TEXTURE_BINDING,
         )
-        .create_view(&Default::default());
+        .counted_view(&Default::default());
         let adjust_buffer = uniform_buffer(
             "scene3d adjusts",
             ADJUSTS * std::mem::size_of::<AdjustEntry>(),
@@ -2189,6 +2136,7 @@ impl Renderer {
             [&tints.buffer, &insets.buffer, &covers.buffer],
             (&reflections.view, &reflections.buffer),
             &grids,
+            None,
         );
         let ao = ao::Passes::new(device);
         let maps = maps::Store::new(d, &device.queue);
@@ -2387,6 +2335,7 @@ impl Renderer {
         Renderer {
             planted,
             planted_transforms: None,
+            planted_kept: None,
             diag: None,
             epoch: device.epoch,
             frame_buffer,
@@ -2402,6 +2351,7 @@ impl Renderer {
             lights_layout,
             dfg_buffer,
             lights_generation: 0,
+            colored: colored::Colored::new(d, &lobe_buffer),
             cascaded: Cascaded {
                 texture: None,
                 frames: (0..4)
@@ -2461,7 +2411,12 @@ impl Renderer {
             sheen_written: false,
             oit,
             oit_pipelines: None,
-            ties: Default::default(),
+            spare_draws: Vec::new(),
+            draw_key: (String::new(), Shape::Box),
+            ties: ties::Ties::planted(
+                planted.ties_rank_on_set_change,
+                planted.ties_new_map_each_frame,
+            ),
             flip: false,
             tone_buffer,
             written: Uniforms::default(),
@@ -2516,6 +2471,11 @@ impl Renderer {
             flaring: false,
             shafter: None,
             shafting: false,
+            volumer: None,
+            data_volumer: None,
+            volumes_off: false,
+            froxel_region: None,
+            hidden_puffs: Vec::new(),
             doffer: None,
             dofing: false,
             toner: None,
@@ -2550,7 +2510,7 @@ impl Renderer {
             ],
             meshes: Kept::new(&MESHES),
             sways: sway::Sways::default(),
-            motion: motion::MotionPass::default(),
+            motion: motion::MotionPass::planted(planted.motion),
             motion_frame: None,
             resolved: None,
             core: targets::Core::default(),
@@ -2574,8 +2534,11 @@ impl Renderer {
                 buffer: light_buffer,
                 bind: light_bind,
                 mask: [None, None],
+                mask_maps: [None, None],
                 view: None,
                 clip: None,
+                key: 0,
+                drawn: None,
             },
             camera: ([0.0; 16], [0.0; 3], 0.1),
             forward: [0.0, 0.0, -1.0],
@@ -2603,7 +2566,6 @@ impl Renderer {
         self.epoch
     }
 
-    /// Each pick ID with the item it stands for.
     pub fn picks(&self) -> &BTreeMap<String, u32> {
         &self.picks
     }
@@ -2643,15 +2605,15 @@ impl Renderer {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
         );
-        let linear_view = linear.create_view(&Default::default());
+        let linear_view = linear.counted_view(&Default::default());
         let output_bind = self.output_bind(d, &linear_view);
-        let depth_view = depth.create_view(&Default::default());
-        let ids_view = ids.create_view(&Default::default());
+        let depth_view = depth.counted_view(&Default::default());
+        let ids_view = ids.counted_view(&Default::default());
         // The geometry pass's targets at its sample count (#1173): the color resolves in the
         // pass, so it's never stored; the IDs and depth the resolve pass reads.
         let samples = self.families.samples;
         let ms = |label, format, usage| {
-            multisampled(d, samples, label, size, format, usage).create_view(&Default::default())
+            multisampled(d, samples, label, size, format, usage).counted_view(&Default::default())
         };
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let color = if samples > 1 {
@@ -2698,7 +2660,7 @@ impl Renderer {
                 wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
             );
             let p = self.accumulate.clone().expect("made with the plant");
-            let view = previous.create_view(&Default::default());
+            let view = previous.counted_view(&Default::default());
             let entry = wgpu::BindGroupEntry {
                 binding: 2,
                 resource: wgpu::BindingResource::TextureView(&view),
@@ -2767,7 +2729,7 @@ impl Renderer {
                 | wgpu::TextureUsages::TEXTURE_BINDING
                 | wgpu::TextureUsages::COPY_SRC,
         );
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         self.resolved = Some((texture, view));
     }
 
@@ -2822,7 +2784,7 @@ impl Renderer {
                     wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
                 );
                 write_texture(&device.queue, &texture, 0, &alpha, l.size[0], l.size);
-                texture.create_view(&Default::default())
+                texture.counted_view(&Default::default())
             }
             None => texture2d(
                 &device.device,
@@ -2831,7 +2793,7 @@ impl Renderer {
                 wgpu::TextureFormat::R8Unorm,
                 wgpu::TextureUsages::TEXTURE_BINDING,
             )
-            .create_view(&Default::default()),
+            .counted_view(&Default::default()),
         };
         self.covered = (layer.map(|l| l.rgba), view);
         if let Some(t) = &self.targets {
@@ -2859,7 +2821,6 @@ impl Renderer {
         self.internal_size(self.size)
     }
 
-    /// The internal size a frame of `size` draws at.
     pub fn internal_size(&self, size: [u32; 2]) -> [u32; 2] {
         if self.surface.scale != 1.0 && (self.upscale.is_some() || self.history) {
             surface::scaled(size, self.surface.scale)
@@ -2885,6 +2846,14 @@ impl Renderer {
         self.counts.cascades_drawn.clear();
         self.counts.cascade_splits.clear();
         let size = shadow::SIZE * self.shadow_scale.max(1);
+        let colored_on = self.colored_on(device, scene);
+        let froxels = (scene.sky.as_ref().and_then(|s| s.froxels))
+            .map(|g| air::size(Some(volumes::layout(g).0)));
+        let side = froxels.map_or(size, |f| size.max(f[0]).max(f[1]));
+        if self.colored.ensure(device, colored_on, side) {
+            self.cascaded.keys = [None; 4];
+            self.rebind_lights(device);
+        }
         let c = &mut self.cascaded;
         c.list.clear();
         c.stale.clear();
@@ -2986,6 +2955,9 @@ impl Renderer {
                 }
                 local::hash_caster(s, &mut h);
                 local::hash_time(s, self.planted.local, &mut h);
+                if !self.planted.colored.has("colored_key_omits_color") {
+                    colored::hash_color(s, &mut h);
+                }
             }
             // A level only the shadow passes draw is part of what the cascade reads (#425).
             for s in scene
@@ -2999,7 +2971,7 @@ impl Renderer {
                 for v in s.model.iter().flatten() {
                     v.to_bits().hash(&mut h);
                 }
-                s.mask.map(|m| (m.level, m.lower)).hash(&mut h);
+                s.mask.map(|m| (m.level, m.lower, m.pair)).hash(&mut h);
             }
             sun_caster.hash(&mut h);
             // The planes that cut its casters (#424): moving one draws the map again.
@@ -3039,13 +3011,13 @@ impl Renderer {
                     | wgpu::TextureUsages::COPY_SRC,
                 view_formats: &[],
             });
-            let array = t.create_view(&wgpu::TextureViewDescriptor {
+            let array = t.counted_view(&wgpu::TextureViewDescriptor {
                 dimension: Some(wgpu::TextureViewDimension::D2Array),
                 ..Default::default()
             });
             let layers = (0..4)
                 .map(|z| {
-                    t.create_view(&wgpu::TextureViewDescriptor {
+                    t.counted_view(&wgpu::TextureViewDescriptor {
                         dimension: Some(wgpu::TextureViewDimension::D2),
                         base_array_layer: z,
                         array_layer_count: Some(1),
@@ -3207,6 +3179,7 @@ impl Renderer {
             [&self.tints.buffer, &self.insets.buffer, &self.covers.buffer],
             (&self.reflections.view, &self.reflections.buffer),
             &self.grids,
+            self.colored.view(),
         );
         self.lights_generation += 1;
         self.bound = self.shared_bound();
@@ -3270,7 +3243,7 @@ impl Renderer {
             }),
             {
                 let up = l.area.map_or(l.axes[1], |a| a.up);
-                v4(up, table.map_or(0.0, |t| f64::from(t.layer) + 1.0))
+                v4(up, local::table_layers(l))
             },
         ]
     }
@@ -3444,6 +3417,7 @@ impl Renderer {
             *slot = self.light_rows(scene, &scene.lights[i], weight, local);
         }
         (u.shafts, u.shaft_lights) = shafts::uniform(scene, &policy.shaded, &local_of);
+        u.shafts = self.shafts_kept(u.shafts);
         self.shafting = u.shafts[2] > 0.0;
         // The fill lights at this view (#1634), by the policy's order, for their clusters' pass.
         let ordering = web_time::Instant::now();
@@ -3474,6 +3448,12 @@ impl Renderer {
         let (lit, remade) =
             (self.fill).prepare(device, scene, &order, &records, &mut self.cluster_buffer);
         [u.fill, u.fill_view] = lit;
+        let colored = if self.colored.view().is_some() {
+            COLORED
+        } else {
+            0
+        };
+        u.fill_view[1] = f32::from_bits(self.planted.colored.shader_bits() | colored);
         self.counts.scoring_ms += ordering.elapsed().as_secs_f64() * 1e3;
         self.counts.lists_bytes = self.fill.bytes(&self.cluster_buffer);
         let [w, h] = self.internal();
@@ -3551,7 +3531,6 @@ impl Renderer {
         self.next_generation = next;
     }
 
-    /// Builds `shape`'s unit mesh the first time a batch draws one.
     fn mesh(&mut self, device: &Device, shape: Shape) {
         if !self.meshes.touch(&shape) {
             let mesh = Mesh::build(device, shape);
@@ -3628,6 +3607,7 @@ impl Renderer {
                 &self.frame_layout,
                 &self.lights_layout,
                 &self.ao.shade_layout,
+                &self.colored.layout,
             ];
             let options = deep_canvas_effects::emit::Options {
                 sample_grad_implicit: self.planted.sample_grad_implicit,
@@ -3637,7 +3617,7 @@ impl Renderer {
                 &device.device,
                 SHADER,
                 layouts,
-                self.planted.forward_z,
+                &self.planted,
                 options,
                 self.families.samples,
                 o,
@@ -3681,7 +3661,7 @@ impl Renderer {
                         );
                     }
                 }
-                if matches!(self.materials.get(&key), Some(Ok(m)) if m.range.is_some()) {
+                if matches!(self.materials.get(&key), Some(Ok(m)) if m.reports()) {
                     self.answering.insert(key, (o.id.clone(), o.t));
                 }
                 return key;
@@ -3832,7 +3812,7 @@ impl Renderer {
                     water::REFLECTION,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 Some((texture, view, internal))
             }
             _ => None,
@@ -3848,7 +3828,7 @@ impl Renderer {
                     water::FOAM,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 Some((texture, view, internal))
             }
             _ => None,
@@ -3864,7 +3844,7 @@ impl Renderer {
                     water::NORMAL,
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
                 );
-                let view = texture.create_view(&Default::default());
+                let view = texture.counted_view(&Default::default());
                 Some((texture, view, internal))
             }
             _ => None,
@@ -4091,112 +4071,6 @@ impl Renderer {
         self.log_new();
     }
 
-    /// The shadow maps' pipelines for each caster kind the frame draws into them (#432): the
-    /// opaque casters' and the mask-alpha casters', each made the first time a frame casts that
-    /// kind, named by its casters and the maps it draws into. The planted warms_view_only's
-    /// warm-up leaves them to the first frame.
-    #[doc(hidden)]
-    pub fn ensure_casters(&mut self, device: &Device, scene: &Scene) {
-        let mask = |s: &Solid| {
-            s.material
-                .as_ref()
-                .is_some_and(|m| m.alpha_mode == AlphaMode::Mask)
-        };
-        let casting = || {
-            scene
-                .layers
-                .iter()
-                .flat_map(|l| &l.solids)
-                .filter(|s| s.cast_shadow)
-        };
-        self.mask_casts = casting().any(mask);
-        let sun_maps = scene.sun.as_ref().is_some_and(|s| s.shadow)
-            && (!self.cascaded.list.is_empty() || self.shadow.clip.is_some());
-        let wanted = [sun_maps, !self.locals.list.is_empty()];
-        let has =
-            |p: &[Option<wgpu::RenderPipeline>; 2]| (0..2).all(|k| !wanted[k] || p[k].is_some());
-        let made = (has(&self.shadow.pipeline), has(&self.shadow.mask));
-        let any = self
-            .shadow
-            .pipeline
-            .iter()
-            .chain(&self.shadow.mask)
-            .any(Option::is_some);
-        if self.planted.casters_once_any && any {
-            return;
-        }
-        // #2657: nothing is built before a kind is found that casts and has no pipeline yet, so a
-        // frame whose kinds all have theirs allocates nothing here.
-        let wants = |kind_mask: bool, made: bool| !made && casting().any(|s| mask(s) == kind_mask);
-        if !wants(false, made.0) && !wants(true, made.1) {
-            return;
-        }
-        let mut maps: Vec<String> = Vec::new();
-        if let Some(sun) = scene.sun.as_ref().filter(|s| s.shadow) {
-            if !self.cascaded.list.is_empty() {
-                maps.push(format!("{}/cascades", sun.id));
-            } else if self.shadow.clip.is_some() {
-                maps.push(format!("{}/shadow", sun.id));
-            }
-        }
-        for m in &self.locals.list {
-            if let Some(l) = scene.lights.get(m.light) {
-                if !maps.contains(&l.id) {
-                    maps.push(l.id.clone());
-                }
-            }
-        }
-        if maps.is_empty() || (self.log.warming && !self.warm_shadows) {
-            return;
-        }
-        let target = maps.join(", ");
-        for kind_mask in [false, true] {
-            let made = if kind_mask { made.1 } else { made.0 };
-            let casters: Vec<&Solid> = casting().filter(|s| mask(s) == kind_mask).collect();
-            if made || casters.is_empty() {
-                continue;
-            }
-            let (name, fs) = if kind_mask {
-                (
-                    "scene3d.shadow_mask",
-                    ["shadow_mask_fs", "local_shadow_mask_fs"],
-                )
-            } else {
-                (SHADOW_PASS, ["shadow_fs", "local_shadow_fs"])
-            };
-            let module = &self.scene_module;
-            let layout = &self.families.draw_layout;
-            let slots = if kind_mask {
-                &mut self.shadow.mask
-            } else {
-                &mut self.shadow.pipeline
-            };
-            for (k, slot) in slots.iter_mut().enumerate() {
-                if wanted[k] && slot.is_none() {
-                    *slot = Some(shadow_pipeline(
-                        &device.device,
-                        name,
-                        layout,
-                        module,
-                        ("mesh_vs", &mesh_buffers()),
-                        fs[k],
-                    ));
-                }
-            }
-            let mut sets: Vec<&str> = casters.iter().map(|s| created::caster_set(s)).collect();
-            sets.sort_unstable();
-            sets.dedup();
-            let items = casters
-                .iter()
-                .map(|s| created::item_of(&s.id).to_string())
-                .collect();
-            self.made_for
-                .insert(name, (items, sets.join(","), target.clone()));
-            self.compiled += 1;
-            self.names.push(name);
-        }
-    }
-
     /// Logs each pipeline compiled since the last call, with what it was made for (#432).
     fn log_new(&mut self) {
         while self.logged < self.names.len() {
@@ -4289,9 +4163,11 @@ impl Renderer {
         self.velocity_frame =
             self.motion
                 .target_frame(device, scene, wanted, &self.meshes, size, skip_elements);
+        let emits = self.core.emission.is_some();
         let draws: Vec<targets::EmissionDraw> = self
             .order
             .iter()
+            .filter(|_| emits)
             .filter_map(|id| self.batches.get(id))
             .flat_map(|b| &b.solids)
             .filter(|(_, set)| set.cull.is_none())
@@ -4448,13 +4324,6 @@ impl Renderer {
         self.grids.irradiance(device, at)
     }
 
-    pub fn read_shafts(&self, device: &Device) -> Option<Vec<u8>> {
-        self.shafter
-            .as_ref()
-            .filter(|_| self.shafting)?
-            .read(device)
-    }
-
     /// The copy of the opaque scene that transmission and `backdrop` read (#431), as the last
     /// frame took it: each mip's size and its texels as f32 RGBA, level 0 first; `None` while the
     /// frame holds no copy.
@@ -4490,7 +4359,6 @@ impl Renderer {
         rows
     }
 
-    /// A core target's view this frame, by its output's name (#431).
     pub fn core_target(&self, name: &str) -> Option<&wgpu::TextureView> {
         match name {
             "velocity" => self.core.velocity.as_ref().map(|t| &t.view),
@@ -4523,10 +4391,8 @@ impl Renderer {
     /// makes a pipeline for each item.
     fn planted_per_item(&mut self, device: &Device, scene: &Scene) {
         let p = self.planted;
-        if !(p.bind_group_per_item || p.uploads_every_transform || p.warms_per_item) {
-            return;
-        }
         let d = &device.device;
+        p.per_frame(d, &mut self.planted_kept);
         let solids = || scene.layers.iter().flat_map(|l| &l.solids);
         if p.bind_group_per_item {
             for _ in solids() {
@@ -4630,6 +4496,7 @@ impl Renderer {
             || scene.mirror.is_some()
             || scene.water.is_some()
             || !scene.probes.is_empty()
+            || set::shows(self.batches.values().flat_map(|b| b.solids.values()))
         {
             return self.prepare_placed(device, scene, look, false);
         }
@@ -4679,7 +4546,7 @@ impl Renderer {
             };
             let tie = self.ties.ranks.get(&s.id).copied().unwrap_or(0);
             if let Some(set) = batch.solids.get_mut(&set_key) {
-                let record = solid_record(
+                let mut record = solid_record(
                     s,
                     pick,
                     tie,
@@ -4687,6 +4554,7 @@ impl Renderer {
                     set_key.1 & MAPS_INDEX != 0,
                     lobe,
                 );
+                op::clock(&self.materials, set_key.2, &mut record.op);
                 set.write(
                     device,
                     at as usize,
@@ -4826,40 +4694,6 @@ impl Renderer {
             self.compiled += 1;
             self.names.push("scene3d.rows_cut");
         }
-    }
-
-    /// #1636: this frame's draws of meshes in the color pass, each named by its layer's
-    /// `draw_names` for its first record's item and its shape.
-    fn count_draws(&mut self, scene: &Scene) {
-        let mut draws = Vec::new();
-        for layer in &scene.layers {
-            let Some(batch) = self.batches.get(&layer.id).filter(|b| b.bundle.is_some()) else {
-                continue;
-            };
-            for &(call, instances) in &batch.calls {
-                let (owner, shape) = match call {
-                    Call::Set(key) => {
-                        (batch.solids.get(&key).and_then(|s| s.owners.first()), key.0)
-                    }
-                    Call::Clear(k) => match batch.clear_draws.get(k) {
-                        Some(((shape, _), _)) => (batch.clear.owners.get(k), *shape),
-                        None => (None, Shape::Box),
-                    },
-                };
-                let Some(item) = owner.and_then(|o| o.split('#').next()) else {
-                    continue;
-                };
-                // A shape its level of detail chose is named as its item's first.
-                let names = &layer.draw_names;
-                let named = names.get(&(item.to_string(), shape)).or_else(|| {
-                    let first = names.range((item.to_string(), Shape::Box)..).next();
-                    first.filter(|((i, _), _)| i == item).map(|(_, n)| n)
-                });
-                let (mesh, material) = named.cloned().unwrap_or((item.to_string(), String::new()));
-                draws.push((item.to_string(), mesh, material, instances));
-            }
-        }
-        self.counts.draws = draws;
     }
 
     /// Each culled batch's lists, for every view this frame draws it into: the stale views'
@@ -5071,6 +4905,7 @@ impl Renderer {
 
     /// The frame's uniforms, outlines and shadow, and its atlas pages.
     fn prepare_frame(&mut self, device: &Device, scene: &Scene, look: &Look3) {
+        self.spare_draws = std::mem::take(&mut self.counts.draws);
         self.counts = Counts::default();
         // Each light response's range flag starts the frame clear (#485).
         for key in self.answering.keys() {
@@ -5298,6 +5133,9 @@ impl Renderer {
             .as_ref()
             .filter(|s| s.shadow && !cascaded)
             .and_then(|s| shadow::light_clip(scene, s.toward, 0.0));
+        if let (Some(clip), Some(sun)) = (self.shadow.clip, &scene.sun) {
+            self.shadow.key = self.key_map_key(scene, sun.toward, &clip);
+        }
         let scoring = web_time::Instant::now();
         let policy = scene
             .light_cut
@@ -5323,12 +5161,14 @@ impl Renderer {
         if self.log.warming {
             self.cascaded.keys = [None; 4];
             self.locals.forget();
+            self.shadow.drawn = None;
         }
         let mut dropped = shadowed.dropped;
         dropped.sort();
         if self.ies.upload(device, &scene.distributions) {
             self.rebind_lights(device);
         }
+        let plan = self.plan_volumes(scene);
         self.prepare_env(device, scene, &camera);
         self.bind_lent(device);
         self.sky = scene.sky.as_ref().is_some_and(|s| s.draws_background());
@@ -5367,6 +5207,7 @@ impl Renderer {
                 .is_some_and(|k| k.full);
             s.prepare(device, full, self.planted.shafts);
         }
+        self.prepare_volumes(device, scene, &plan);
         if let Some(m) = self.shadow.clip {
             let mut light_frame = frame;
             for c in 0..4 {
@@ -5768,31 +5609,20 @@ impl Renderer {
         // Each image mark's picture with the labels' sampler (#1992): its texels once the host
         // made them ready, the white stand-in until then; made again only when one changes.
         let held = &self.batches[&layer.id].image_binds;
-        let stale = held.len() != layer.images.len()
-            || held.iter().zip(&layer.images).any(|((_, sha, ready), i)| {
-                *sha != i.asset || *ready != self.maps.texels.contains_key(&i.asset)
-            });
-        let image_binds = stale.then(|| {
+        let ready = |sha: &str| self.maps.texels.contains_key(sha);
+        let image_binds = images::stale(held, &layer.images, ready).then(|| {
             let made = |i: &deep_canvas_scene3d::scene::Image| {
                 let ready = self.maps.texels.contains_key(&i.asset);
                 let view = self.maps.view_of(&device.device, &device.queue, &i.asset);
-                let bind = device.device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("scene3d image"),
-                    layout: &self.families.image_group,
-                    entries: &[
-                        wgpu::BindGroupEntry {
-                            binding: 1,
-                            resource: wgpu::BindingResource::Sampler(&self.mask.1),
-                        },
-                        wgpu::BindGroupEntry {
-                            binding: 2,
-                            resource: wgpu::BindingResource::TextureView(&view),
-                        },
-                    ],
-                });
+                let bind = images::bind(
+                    &device.device,
+                    &self.families.image_group,
+                    &self.mask.1,
+                    &view,
+                );
                 (bind, i.asset.clone(), ready)
             };
-            layer.images.iter().map(made).collect::<Vec<_>>()
+            images::binds(&layer.images, made)
         });
         let picks = &self.picks;
         let batch = self.batches.get_mut(&layer.id).expect("made above");
@@ -5847,16 +5677,16 @@ impl Renderer {
             };
             (k as u32 + 1) << 16
         };
-        let mut order: Vec<(&Solid, &mut Slot)> = layer.solids.iter().zip(&mut slots).collect();
         // The planted ties_by_submission: the opaque draws' order turns over each frame.
-        if self.planted.ties_by_submission && self.flip {
-            order.reverse();
-        }
+        let reversed = self.planted.ties_by_submission && self.flip;
+        let count = layer.solids.len().min(slots.len());
         // See-through parts and shadow catchers draw after the opaque ones, back to front by
         // view depth plus their sort_bias, ties by ID.
         let mut see_through = Vec::new();
         batch.hidden.begin();
-        for (s, slot) in order {
+        for j in 0..count {
+            let i = if reversed { count - 1 - j } else { j };
+            let (s, slot) = (&layer.solids[i], &mut slots[i]);
             let adjust = adjust_of(s.adjust) | lobes_of(s);
             let mut record = solid_record(
                 s,
@@ -5866,6 +5696,10 @@ impl Renderer {
                 slot.0 .1 & MAPS_INDEX != 0,
                 adjust,
             );
+            op::clock(&self.materials, slot.0 .2, &mut record.op);
+            if self.planted.colored.has("colored_into_depth") && colored::colors(s) {
+                record.flags &= !NO_CAST;
+            }
             // #290: its item's hidden view draws it again, tinted, where something hides it.
             let view = layer.hidden.get(created::item_of(&s.id));
             // A cast-only level draws no hidden view; the planted row no pass draws does.
@@ -5914,7 +5748,8 @@ impl Renderer {
             if slot.0 .3 != 0 {
                 set.elements.push(s.row);
             }
-            if self.cpu_cull {
+            set.grown = op::grows(&self.materials, slot.0 .2, &self.planted);
+            if self.cpu_cull || set.grown.is_some() {
                 set.models.push(s.model);
             }
             // The planted wrong program writes an element's place in its draw as its ID.
@@ -5927,10 +5762,12 @@ impl Renderer {
         batch.clear.begin();
         batch.clear_draws.clear();
         batch.clear_ops.clear();
+        batch.clear_colored.clear();
         for (_, s, record, key, op) in &see_through {
             batch.clear.push(&s.id, bytemuck::bytes_of(record));
             batch.clear_draws.push((*key, kind_of(s)));
             batch.clear_ops.push(*op);
+            batch.clear_colored.push(colored::colors(s));
         }
         batch.clear.finish(device, &mut next, &mut written);
         batch.hidden.finish(device, &mut next, &mut written);
@@ -6153,23 +5990,7 @@ impl Renderer {
         batch.labels.finish(device, &mut next, &mut written);
         batch.images.begin();
         for i in &layer.images {
-            let facing = match i.facing {
-                Facing::Camera => 0,
-                Facing::Upright => 1,
-                Facing::Fixed => 2,
-            };
-            let [w, h] = i.size.map(|s| s as f32);
-            let record = TextRecord {
-                p: v4(i.pos, 1.0),
-                rect: [-w / 2.0, -h / 2.0, w, h],
-                uv: [0.0, 0.0, 1.0, 1.0],
-                right: v4(i.axes[0], 0.0),
-                up: v4(i.axes[1], 0.0),
-                color: pack([255; 3]),
-                pick: picks[&i.id],
-                flags: u32::from(i.world) | (facing << 1) | (u32::from(i.fog) << 9),
-                pad: 0,
-            };
+            let record = images::record(i, picks);
             batch.images.push(&i.id, bytemuck::bytes_of(&record));
         }
         batch.images.finish(device, &mut next, &mut written);
@@ -6183,6 +6004,8 @@ impl Renderer {
         // The draw key: each draw's pipeline, the buffers and bind groups it binds by resource,
         // and its counts. The values written into those buffers never enter it.
         batch.next_key.clear();
+        let view = cull::column_major(&scene.camera.clip(Depth::Reversed));
+        batch.solids.values_mut().for_each(|set| set.show(&view));
         if !batch.solids.is_empty() {
             batch.next_key.extend([20, self.ao.generation]);
         }
@@ -6197,6 +6020,7 @@ impl Renderer {
                 u64::from(set.cull.as_ref().is_some_and(cull::Culled::from_output)),
                 u64::from(set.cull.is_some()),
             ]);
+            batch.next_key.extend(set.shown_key());
         }
         for (family, set) in [(10, &batch.lines), (11, &batch.points), (12, &batch.labels)] {
             if set.len() > 0 {
@@ -6266,9 +6090,8 @@ impl Renderer {
         remade
     }
 
-    /// After a frame (#485): each material operator whose light response returned a negative or
-    /// non-finite value, read back from its flag, into this frame's counts once per operator and
-    /// time.
+    /// After a frame, into its counts: a light response's negative or non-finite value (#485),
+    /// once per operator and time, and a vertex offset clamped to its offset_max (#487).
     pub fn check_responses(&mut self, device: &Device) {
         for (key, (id, t)) in &self.answering {
             let Some(Ok(m)) = self.materials.get(key) else {
@@ -6277,6 +6100,9 @@ impl Renderer {
             if m.range_raised(device) && self.raised.get(id) != Some(&t.to_bits()) {
                 self.raised.insert(id.clone(), t.to_bits());
                 self.counts.light_response_range.push((id.clone(), *t));
+            }
+            if m.clamped_raised(device) {
+                self.counts.offset_clamped.push((id.clone(), *t));
             }
         }
     }
@@ -6500,7 +6326,7 @@ impl Renderer {
             enc.set_vertex_buffer(0, mesh.vertices.slice(..));
             enc.set_vertex_buffer(1, buffer.slice(..));
             enc.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-            enc.draw_indexed(0..mesh.count, 0, 0..set.len());
+            set.draw(&mut enc, mesh.count);
         }
         if let Some(buffer) = &batch.clear.buffer {
             for (k, ((shape, maps), kind)) in batch.clear_draws.iter().enumerate() {
@@ -6590,10 +6416,7 @@ impl Renderer {
         if let (Some(buffer), Some(pipeline)) = (&batch.images.buffer, &self.families.image) {
             enc.uses(pipeline);
             enc.set_vertex_buffer(0, buffer.slice(..));
-            for (k, (bind, ..)) in (0..batch.images.len()).zip(&batch.image_binds) {
-                enc.set_bind_group(2, bind, &[]);
-                enc.draw(0..6, k..k + 1);
-            }
+            images::draw(&mut enc, &batch.image_binds);
         }
         let bundle = enc.bundled(&wgpu::RenderBundleDescriptor { label: Some(id) });
         (bundle, calls)
@@ -6838,26 +6661,7 @@ impl Renderer {
         }
     }
 
-    /// The key light's shadow map: the solids of every batch drawn depth-only from the light.
     /// The key light's shadow map, made the first time a frame draws it.
-    fn shadow_view(&mut self, device: &Device) -> wgpu::TextureView {
-        self.shadow
-            .view
-            .get_or_insert_with(|| {
-                texture2d(
-                    &device.device,
-                    SHADOW_PASS,
-                    [shadow::SIZE; 2],
-                    shadow::FORMAT,
-                    wgpu::TextureUsages::RENDER_ATTACHMENT
-                        | wgpu::TextureUsages::TEXTURE_BINDING
-                        | wgpu::TextureUsages::COPY_SRC,
-                )
-                .create_view(&Default::default())
-            })
-            .clone()
-    }
-
     /// Every caster's draw: its mesh, its instances and their range, in batch order.
     #[allow(clippy::type_complexity)]
     /// What a shadow map draws: `only`, when set, culls to those casters on the CPU (Light:
@@ -6925,7 +6729,7 @@ impl Renderer {
         draws
     }
 
-    /// The pipeline and maps a material operator casts through when it cuts its coverage (#446).
+    /// The pipeline and maps a material operator casts through when it cuts or moves it (#446).
     fn shadow_cut(
         &self,
         op: u64,
@@ -6933,7 +6737,9 @@ impl Renderer {
         local: usize,
     ) -> Option<(wgpu::RenderPipeline, wgpu::BindGroup)> {
         if op == 0 {
-            return None;
+            let mapped = maps & MASK_BIT != 0 && maps & MAPS_INDEX != 0 && self.mask_casts;
+            let p = self.shadow.mask_maps[local].as_ref().filter(|_| mapped)?;
+            return Some((p.clone(), self.maps.by_index(maps & MAPS_INDEX).clone()));
         }
         let m = self.materials.get(&op)?.as_ref().ok()?;
         let bind = self.op_binds.get(&(op, maps & MAPS_INDEX))?;
@@ -6966,38 +6772,32 @@ impl Renderer {
         draws
     }
 
-    fn shadow_job(&mut self, device: &Device) -> Option<Job> {
-        self.shadow.clip?;
-        let view = self.shadow_view(device);
-        let bind = self.shadow.bind.clone();
-        Some(self.depth_job(SHADOW_PASS, view, bind, None, Some(cull::KEY_MAP), None))
-    }
-
     /// The casters drawn depth-only into `view` under the light frame `bind` holds; with `tile`,
     /// into a shadow tile's place and side in an atlas, cleared first by its pipeline (#2034).
     fn depth_job(
         &self,
-        label: &'static str,
+        label: String,
         view: wgpu::TextureView,
         bind: wgpu::BindGroup,
         only: Option<&BTreeSet<String>>,
         cull_view: Option<usize>,
         tile: Option<([u32; 3], wgpu::RenderPipeline)>,
-    ) -> Job {
+    ) -> (Job, u32) {
         // A cull's list holds no owners, so a caster set picks its elements from the instances;
         // a local map has no cull of its own and draws all it holds.
         let culled = cull_view.filter(|_| only.is_none());
-        let local = usize::from(label == local::PASS);
+        let local = usize::from(label.starts_with(local::TIMED));
         let draws = self.caster_draws(only, culled.is_some(), local);
         let rows = culled.map_or_else(Vec::new, |k| self.row_draws(k));
         let row_pipeline = self.rows.as_ref().map(|r| r.shadow.clone());
         let pipeline = self.shadow.pipeline[local].clone();
         let mask_pipeline = self.shadow.mask[local].clone();
         let profiler = self.profiler.clone();
-        Box::new(move |encoder| {
-            timed(&profiler, label, encoder, |encoder, timestamp_writes| {
+        let count = (draws.len() + rows.len()) as u32;
+        let job: Job = Box::new(move |encoder| {
+            timed(&profiler, &label, encoder, |encoder, timestamp_writes| {
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some(label),
+                    label: Some(&label),
                     color_attachments: &[],
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &view,
@@ -7048,25 +6848,35 @@ impl Renderer {
                     }
                 }
             });
-        })
+        });
+        (job, count)
     }
 
     /// One depth pass per stale cascade, each into its own layer (#422).
-    fn cascade_jobs(&self) -> Vec<(String, Job)> {
-        let c = &self.cascaded;
+    fn cascade_jobs(&mut self) -> Vec<(String, Job)> {
         let mut jobs: Vec<(String, Job)> = Vec::new();
+        if let Some(copy) = self.colored.copy_job(self.env.air.texture()) {
+            jobs.push((colored::PASS.to_string(), copy));
+        }
+        let c = &self.cascaded;
         if let Some((_, layers)) = &c.texture {
-            jobs.extend(c.stale.iter().map(|&i| {
-                let job = self.depth_job(
-                    CASCADE_PASS,
-                    layers[i].clone(),
-                    c.frames[i].1.clone(),
-                    c.casters.as_ref(),
-                    Some(cull::CASCADES + i),
-                    None,
-                );
-                (CASCADE_PASS.to_string(), job)
-            }));
+            for &i in &c.stale {
+                let job = self
+                    .depth_job(
+                        CASCADE_PASS.into(),
+                        layers[i].clone(),
+                        c.frames[i].1.clone(),
+                        c.casters.as_ref(),
+                        Some(cull::CASCADES + i),
+                        None,
+                    )
+                    .0;
+                jobs.push((CASCADE_PASS.to_string(), job));
+                let draws = self.colored_draws(c.casters.as_ref());
+                if let Some(job) = self.colored.job(1 + i, c.frames[i].1.clone(), draws) {
+                    jobs.push((colored::PASS.to_string(), job));
+                }
+            }
         }
         // One depth pass per face of each stale local map (#446), or of each stale tile (#2034).
         for &slot in &self.locals.stale {
@@ -7077,7 +6887,10 @@ impl Renderer {
                 };
                 let frame = self.locals.frames[(m.frame + offset) as usize].1.clone();
                 let tile = tile.zip(self.locals.clearing());
-                let job = self.depth_job(local::PASS, view, frame, Some(&m.casters), None, tile);
+                let label = format!("{}.{}", local::TIMED, self.locals.label(slot));
+                let job = self
+                    .depth_job(label, view, frame, Some(&m.casters), None, tile)
+                    .0;
                 jobs.push((local::PASS.to_string(), job));
             }
         }
@@ -7099,6 +6912,7 @@ impl Renderer {
             _ => {
                 // A frame no post module reads the key light's map in lets go of it.
                 self.shadow.view = None;
+                self.shadow.drawn = None;
                 None
             }
         };
@@ -7394,6 +7208,7 @@ impl Renderer {
             self.counts.fill_walked = self.fill.walked;
             jobs.push((fill::PASS.into(), job));
         }
+        jobs.extend(self.froxel_job(device));
         jobs.push((GEOMETRY_PASS.into(), geometry));
         // #465: the mirror's view and its picture over the mirror's parts, before the effects.
         let mirrored = (self.mirroring && self.targets.is_some())
@@ -7442,6 +7257,8 @@ impl Renderer {
             );
             jobs.push((shafts::SHAFTS_PASS.into(), job));
         }
+        jobs.extend(self.volume_job(device));
+        jobs.extend(self.data_volume_job(device));
         // #468: the depth of field over the linear image, before the effects read it.
         if let (true, Some(d), Some(t), Some(r)) = (
             self.dofing,
@@ -7962,7 +7779,7 @@ impl Renderer {
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 )
             });
-            self.print_source = Some((texture.create_view(&Default::default()), size, format));
+            self.print_source = Some((texture.counted_view(&Default::default()), size, format));
         }
         let printer = self
             .printer
@@ -8011,7 +7828,7 @@ impl Renderer {
                     wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
                 )
             });
-            let view = texture.create_view(&Default::default());
+            let view = texture.counted_view(&Default::default());
             self.finished = Some((texture, view, size));
         }
         self.finished.as_ref().expect("made above").1.clone()
@@ -8080,6 +7897,7 @@ impl Renderer {
         let code = mask_code(Some(deep_canvas_scene3d::lod::Mask {
             level,
             lower: false,
+            pair: false,
         }));
         let dump = MaskDump {
             key,
@@ -8108,7 +7926,7 @@ impl Renderer {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        let view = texture.create_view(&Default::default());
+        let view = texture.counted_view(&Default::default());
         let mut encoder = d.create_command_encoder(&Default::default());
         {
             let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -8162,12 +7980,15 @@ impl Renderer {
         }
         // #290: the hidden views, which the live path draws as a snapshot does.
         let hidden = self.hidden_frame(device);
-        let Some(t) = self.targets.as_ref() else {
+        if self.targets.is_none() {
             return;
-        };
+        }
         for (_, job) in self.cascade_jobs() {
             job(encoder);
         }
+        let Some(t) = self.targets.as_ref() else {
+            return;
+        };
         if let Some(ao) = self.ao_frame() {
             ao.record(&None, encoder);
         }
@@ -8196,7 +8017,6 @@ impl Renderer {
         }
     }
 
-    /// The puffs' draw this frame, when it has any (#422).
     fn puff_draw(&self) -> Option<PuffDraw> {
         let (buffer, count) = self.puffs.clone().filter(|p| p.1 > 0)?;
         let p = self.puff_pipeline.clone()?;
@@ -8217,8 +8037,10 @@ impl Renderer {
     /// Every puff's record, sorted back to front from this frame's eye, then by ID.
     fn prepare_puffs(&mut self, device: &Device, scene: &Scene) {
         let eye = scene.camera.eye;
-        let mut all: Vec<&deep_canvas_scene3d::scene::Puff> =
-            scene.layers.iter().flat_map(|l| &l.puffs).collect();
+        let mut all: Vec<&deep_canvas_scene3d::scene::Puff> = (scene.layers.iter())
+            .flat_map(|l| &l.puffs)
+            .filter(|p| !self.hidden_puffs.contains(&p.id))
+            .collect();
         if all.is_empty() || self.planted.drops_clouds {
             self.puffs = None;
             return;
@@ -8326,28 +8148,14 @@ impl Renderer {
     pub fn read_pre_tone(&self, device: &Device) -> Option<Vec<u8>> {
         let t = self.targets.as_ref()?;
         let texture = self.pre_tone.as_ref().map_or(&t.linear, |v| v.texture());
-        let half = read_texture(device, texture, t.size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, t.size)
     }
 
     /// #971: the image the look's local tone map resolved from that one, which the output pass
     /// read in its place, laid out the same; `None` in a frame with no local tone map.
     pub fn read_toned(&self, device: &Device) -> Option<Vec<u8>> {
         let (texture, size) = self.toner.as_ref().filter(|_| self.toning)?.resolved()?;
-        let half = read_texture(device, texture, size, 8)?;
-        Some(
-            half.as_chunks::<2>()
-                .0
-                .iter()
-                .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
-                .collect(),
-        )
+        read_half(device, texture, size)
     }
 
     /// The frame's linear target as little-endian f32 RGBA and its object-ID target as each
@@ -8390,7 +8198,7 @@ impl Renderer {
     /// #166: view3d's `reflection` target, f32 RGBA, rows top-down: each mirror part's lookup.
     pub fn read_reflection(&self, device: &Device) -> Option<Vec<u8>> {
         let r = self.reflection.as_ref()?;
-        read_texture(device, &r.0, r.2, 16)
+        read_half(device, &r.0, r.2)
     }
 
     /// #268: view3d's `foam` target, f32 a pixel, rows top-down: the water's foam share.
@@ -8403,7 +8211,7 @@ impl Renderer {
     /// normal, (0, 0, 0) where no water is drawn.
     pub fn read_normal(&self, device: &Device) -> Option<Vec<u8>> {
         let n = self.normal.as_ref()?;
-        let raw = read_texture(device, &n.0, n.2, 16)?;
+        let raw = read_half(device, &n.0, n.2)?;
         Some(
             raw.as_chunks::<16>()
                 .0
@@ -8504,77 +8312,15 @@ impl Renderer {
     }
 }
 
-/// An IEEE 754 half as the f32 it is exactly.
-fn f16_to_f32(h: u16) -> f32 {
-    let sign = u32::from(h >> 15) << 31;
-    let exp = u32::from((h >> 10) & 0x1f);
-    let frac = u32::from(h & 0x3ff);
-    let bits = match (exp, frac) {
-        (0, 0) => sign,
-        (0, f) => {
-            // Subnormal: normalize.
-            let mut e = 127 - 15 + 1;
-            let mut f = f;
-            while f & 0x400 == 0 {
-                f <<= 1;
-                e -= 1;
-            }
-            sign | (e << 23) | ((f & 0x3ff) << 13)
-        }
-        (31, 0) => sign | 0x7f80_0000,
-        (31, f) => sign | 0x7f80_0000 | (f << 13),
-        (e, f) => sign | ((e + 127 - 15) << 23) | (f << 13),
-    };
-    f32::from_bits(bits)
-}
-
-/// A texture's bytes, `texel` bytes a pixel, rows top-down with no padding.
-pub(crate) fn read_texture(
-    device: &Device,
-    texture: &wgpu::Texture,
-    size: [u32; 2],
-    texel: u32,
-) -> Option<Vec<u8>> {
-    read_level(device, texture, 0, size, texel)
-}
-
-/// Mip `level` of `texture`, `size` at that level, read back as tightly packed rows.
-pub(crate) fn read_level(
-    device: &Device,
-    texture: &wgpu::Texture,
-    level: u32,
-    size: [u32; 2],
-    texel: u32,
-) -> Option<Vec<u8>> {
-    let row = size[0] * texel;
-    let padded =
-        row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-    let bytes = u64::from(padded) * u64::from(size[1]);
-    let data = read_back(device, "scene3d read back", bytes, |encoder, staging| {
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture,
-                mip_level: level,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: staging,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(padded),
-                    rows_per_image: Some(size[1]),
-                },
-            },
-            extent(size),
-        );
-    })?;
-    let mut out = Vec::with_capacity((row * size[1]) as usize);
-    for y in 0..size[1] as usize {
-        let start = y * padded as usize;
-        out.extend_from_slice(&data[start..start + row as usize]);
-    }
-    Some(out)
+pub(crate) fn read_half(device: &Device, t: &wgpu::Texture, size: [u32; 2]) -> Option<Vec<u8>> {
+    let half = read_texture(device, t, size, 8)?;
+    Some(
+        half.as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|h| f16_to_f32(u16::from_le_bytes(*h)).to_le_bytes())
+            .collect(),
+    )
 }
 
 /// The sky's draw: its pipeline and the solids' four bind groups.

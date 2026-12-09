@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use crate::light::{self, Tie};
 use crate::still::Still;
 
+pub const EXR_READER: &str = "exr_reader";
+
 /// The items a builder reads (#1801): a tube's or a sweep's curve, a hull's item.
 const BUILDER_REFS: &[Decl] = &[
     Decl::new("params/path", Holds::Item, names::TARGET),
@@ -57,6 +59,9 @@ pub const FLARE_PASS: &str = "scene3d.flare";
 /// #468: depth of field over the linear image, after the geometry and before bloom.
 pub const DOF_PASS: &str = "scene3d.dof";
 pub const SHAFTS_PASS: &str = "scene3d.shafts";
+pub const FROXEL_PASS: &str = "scene3d.froxels";
+pub const VOLUME_PASS: &str = "scene3d.volumes";
+pub const DATA_VOLUME_PASS: &str = "scene3d.data_volume";
 /// #971: the look's local tone map over the linear image, just before the output pass reads it.
 pub const LOCAL_TONE_PASS: &str = "scene3d.local_tone";
 /// #166: the water's parts, drawn after the geometry and the mirror's view.
@@ -75,6 +80,7 @@ pub const CASCADE_PASS: &str = "scene3d.cascade";
 /// One face of a local light's shadow map (#446; Light policy: local shadows), by the shadow
 /// pass's steps.
 pub const LOCAL_SHADOW_PASS: &str = "scene3d.local_shadow";
+pub const COLORED_PASS: &str = "scene3d.colored";
 /// Instancers above 256 elements culled per view and per shadow map on the GPU (#484; Instance
 /// `instance@1`), the core's own compute pass before the frame's draws.
 pub const CULL_PASS: &str = "scene3d.cull";
@@ -97,7 +103,7 @@ pub const OBJECT_ID_PASS: &str = "scene3d.object_id";
 /// times the world point (#200).
 pub const SHADOW_STEPS: &[&str] = &["camera@1", "compose@1", "dot@1", "add@1", "mul@1"];
 /// The steps the object-ID writes compile from: the pick ID selected where coverage is at least
-/// one half (scene3d.wgsl's `line_fs`, `point_fs` and `text_fs`).
+/// one half (lines.wgsl's `line_fs`, scene3d_labels_sky.wgsl's `point_fs` and `text_fs`).
 pub const OBJECT_ID_STEPS: &[&str] = &["ge@1", "select@1"];
 
 fn manifest() -> Manifest {
@@ -328,6 +334,12 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     .word_list("modifier.gpu", "modifier", "kind", &gpu);
     r.rule("light.sun", crate::unaimed::unaimed);
     r.rule("light.spot", crate::unaimed::unaimed);
+    r.entry(
+        "export.target@1",
+        "exr",
+        json!({"writer": "scene3d", "fidelity": ["export.fidelity"], "reader": EXR_READER, "hidden": "left_out"}),
+        "R6",
+    );
     for solid in ["box", "cylinder", "sphere"] {
         r.kind(
             kind(solid, common(vec![json_param("size", crate::spec::SIZE)])),
@@ -511,6 +523,7 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
         ("instance@1", "instance"),
         ("effect@1", "effect"),
         (crate::inset::KIND, "inset"),
+        (crate::volume::KIND, "volume"),
     ] {
         if let Some(spec) = crate::spec::of(kind) {
             r.kind(crate::spec::entry(&spec, "", name), &[], "");
@@ -533,6 +546,11 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
                 ]);
             }
         }
+    }
+    if let Some(spec) = crate::spec::of(crate::bars::KIND) {
+        r.kind(crate::spec::entry(&spec, "mark", "bar"), &[], "");
+        crate::descriptions::describe(r, crate::bars::KIND);
+        r.refs(&[Decl::new("params/anchor", Holds::Item, names::INSTANCER)]);
     }
     if let Some(spec) = crate::spec::of(crate::logic_mesh::KIND) {
         r.kind(crate::spec::entry(&spec, "mesh", "logic"), &[], "");
@@ -611,11 +629,15 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     r.pass(CASCADE_PASS, "shadows").pass_steps(SHADOW_STEPS);
     r.pass(LOCAL_SHADOW_PASS, "shadows")
         .pass_steps(SHADOW_STEPS);
+    r.pass(COLORED_PASS, "shadows").pass_steps(SHADOW_STEPS);
     r.pass(OBJECT_ID_PASS, "geometry")
         .pass_steps(OBJECT_ID_STEPS);
     r.pass(MIRROR_PASS, "geometry");
     r.pass(WATER_PASS, "geometry");
     r.pass(SHAFTS_PASS, "geometry");
+    r.pass(FROXEL_PASS, "shadows");
+    r.pass(VOLUME_PASS, "geometry");
+    r.pass(DATA_VOLUME_PASS, "geometry");
     r.pass(DOF_PASS, "effects");
     r.pass(INSET_VIEW_PASS, "shadows");
     r.pass(INSET_UNLIT_PASS, "upscale");

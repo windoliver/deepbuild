@@ -5,11 +5,6 @@
     "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
   },
   "lint": {
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": 1,
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": 1,
-    "clippy: tests/acceptance/4398/seek.rs this operation has no effect": 1,
-    "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": 1,
-    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": 1,
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 1,
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
     "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 2,
@@ -29,15 +24,9 @@
     "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": 1,
     "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": 2,
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": 2,
-    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": 1,
     "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": 1
   },
   "lintIssues": {
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::TAU` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
-    "clippy: tests/acceptance/4390/ellipsoid.rs approximate value of `f{32, 64}::consts::PI` found": "#4390's blind test, which no agent edits; the consts rewrite awaits the owner's approval or a blind redraft (#4647, added 2026-12-03)",
-    "clippy: tests/acceptance/4398/seek.rs this operation has no effect": "#4398's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
-    "clippy: tests/acceptance/4416/arming.rs very complex type used. Consider factoring parts into `type` definitions": "#4416's blind test, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4714, added 2026-12-03)",
-    "row #4454 GPUI's picture types by name: the crate root re-exports image@0.25's `Frame` and `RgbaImage` as `GpuiFrame` and `GpuiImage`, so the workspace's picture facade hands GPUI its frames and takes its captures back without depending on image@0.25 itself: the test crates/deep-replica/tests/drive.rs › a_replica_at_scale_1_answers_in_1x_device_pixels can't be checked: its suite gave no list": "#4454's row names a deep-replica test, and acceptance_326_panels' own harness runs its cases under --list and fails there as on main (acceptance_1425 did before #4375), so the crate's listing exits 1; a check change or a blind redraft is the owner's call (#4766, added 2026-12-04)",
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/1491-redraft-4375-heap/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "waits: tests/acceptance/1491-redraft-4375/harness.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
@@ -57,11 +46,24 @@
     "loads: tests/acceptance/4375/bench.test.mjs: judgeLimit, or a made-up reading handed to canvas.mjs judge, gives loads but no idle": "#4375's blind suites, which no agent edits; a deadline marker, an idle reading or a blind redraft awaits the owner's call (#4849, added 2026-12-05)",
     "loads: tests/acceptance/331-redraft-ac8-b/budgets.test.ts: judgeLimit gives no loads": "#331 AC8 redraft b, a blind suite that gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for them, a check change that awaits the owner (#4854, added 2026-12-05)",
     "clippy: tests/acceptance/4240/inertia.rs mismatched types": "#4240's redrafted blind original, which no agent edits; it no longer compiles since #4355 and awaits the owner's call (#4859, added 2026-12-05)",
-    "clippy: tests/acceptance/3527-redraft-ac1/two_node_loop.rs manual implementation of `.is_multiple_of()`": "#3527's blind redraft, which no agent edits; the rewrite awaits the owner's approval or a blind redraft (#4859, added 2026-12-05)",
     "loads: tests/acceptance/4372/helpers.mjs: judgeLimit gives no loads": "#4372's blind suite, which gives idle, which decides since #4609, and no loads, which decide nothing; loads-lint still asks for loads, and the owner's call is open (#4854, added 2026-12-05)"
   },
   "timing": [],
   "skips": [
+    {
+      "id": "tests/acceptance/1689-transcripts/ac2-transcripts.test.mjs › #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has a session whose rollout is under the facts' transcripts home checked against it, as Codex's is, and one whose rollout is outside it recorded unverified, as Codex's is",
+      "note": "",
+      "reason": "retired by #1689's two blind redrafts of the transcript-reading criterion: the first draft's Codex control reads an event field unverified, and events.read writes verified: true or false, so its control fails on the merge base and at every head and the test can never pass; tests/acceptance/1689-transcripts-redraft/ and tests/acceptance/1689-transcripts-redraft-2/ are its tests (each fails on the merge base at its fake adapter's assertion and passes at its head, Spark runs b1689t and r1689t). It still runs and reads as LISTED.",
+      "approval": "#1689, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/1689-transcripts-redraft/"
+    },
+    {
+      "id": "tests/acceptance/1689-codexconfig/ac2-ask-wait.test.mjs › #1689.a9974a50 AC2: a fake adapter with Codex's facts and parts has deep_ask say still waiting by the tool_timeout_sec Codex gives DeepBuild's MCP server, as Codex's does, not after Claude Code's 40 s",
+      "note": "",
+      "reason": "retired by #1689's two blind redrafts of the deep_ask wait criterion: the first draft's helper keeps a Codex-shaped rollout under ~/.claude/projects for the fake, outside the homes its facts name, so since #4664 its session is unverified, its deep_ask is refused as unbound at every head, and the test can never pass; tests/acceptance/1689-askwait-redraft/ and tests/acceptance/1689-askwait-redraft-2/ are its tests (each fails on the merge base 45f1c109b at its fake adapter's assertion and passes at PR 5117's head). It still runs and reads as LISTED.",
+      "approval": "#1689, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/1689-askwait-redraft/"
+    },
     {
       "id": "tests/acceptance/3389/states.test.mjs › #3389 every state and row is the one a whole pass gives › #3389.63db82fc after each append that names another session, and one of every session, the newest session.state of each session and the rows table are those a hub started afresh on a copy of that record gives",
       "note": "",
@@ -461,6 +463,61 @@
       "reason": "retired by a blind redraft: the first draft's twin loop_shadow_one (#485's) sets the shadow to 1 only in the light loop that serves a material operator, and a plain material@1 takes the key sun's cascade shadow in the other loop, which never reads that bit, so under it the box's shadow still falls and the twin can't fail; tests/acceptance/4808-redraft-ac2/ is AC2's test with the twin sun_shadow_dropped_at_grazing, which reaches both loops. The first draft's AC2 test itself still runs and passes.",
       "approval": "none in words: proposed in PR for #4808 and approved by its merge (#3850)",
       "redraft": "tests/acceptance/4808-redraft-ac2/"
+    },
+    {
+      "id": "tests/acceptance/478/ac7-motion.test.ts › AC7 #478.e62ef25c fog in the motion fixture moves without jumps › AC7 #478.e62ef25c at 512 seeded pixels lit by fog alone no frame differs from the mean of its neighbours by more than 2 code values, and a planted lookup of the nearest cell fails naming the worst pixel and its frame",
+      "note": "",
+      "reason": "retired by a blind redraft: in the first draft's motion fixture the shadowed spot's beam ends at the floor and the fog-lit pixels are dim (codes 16 to 50), so a nearest-cell read of the design's 64 slices over 100 m steps by about half a slice of lit beam, 4 code values, which is exactly the 2-code-value line, and the planted froxel_nearest_cell can't fail it; tests/acceptance/478-redraft-ac7/ is AC7's test over a brighter fixture of the same shape, where the twin steps past the line. The first draft's check itself passes (worst 1 code value).",
+      "approval": "none in words: proposed in PR for #478 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/478-redraft-ac7/"
+    },
+    {
+      "id": "tests/acceptance/487/ac3-vertex-offset.test.ts › AC3 #487.291d31a7 the vertex offset grows bounds and picks, and checks read the shape without it › AC3 #487.291d31a7 a blade whose base is 0.25 m outside the frustum and whose tip sways in draws, 0.5 m draws clamped at 0.3 m with operator.offset_clamped, no offset_max is refused at check, the geometry audit finds no interpenetration where a tip sways into a wall, and a culling that ignores offset_max fails naming the element",
+      "note": "",
+      "reason": "retired by #487's blind redraft: the first draft reads the clamp at 0.95 m up a blade whose box has two rows of vertices, where a per-vertex offset interpolates linearly between the base and the clamped tip, so it reads 0.285 m on a right program. tests/acceptance/487-redraft-ac3/ reads the clamp at the tip (0.3 m within 0.01 m) and passes on the work; its twin cull_ignores_offset_max fails it. It still runs and reads as LISTED.",
+      "approval": "#487, the owner's yes in its session (2026-12-05) to retire the first-draft AC3 bounds test for its redraft",
+      "redraft": "tests/acceptance/487-redraft-ac3/"
+    },
+    {
+      "id": "tests/acceptance/479/ac4-openvdb.test.ts › AC4 #479.12633b46 an OpenVDB float grid converts to a dense grid over its active bounds › AC4 #479.12633b46 a density sphere of radius 16 voxels converts to within 1% of 4⁄3·π·16³ voxels above 0.5, centred at the transform's world position within half a voxel, and a planted convert ignoring the transform fails naming the grid",
+      "note": "",
+      "reason": "retired by a blind redraft: the first draft's fixture writer puts a UniformScaleTranslateMap as two Vec3d (translation, scale), where OpenVDB's ScaleTranslateMap::read reads six (translation, scale, voxel size, inverse scale, inverse scale squared, inverse twice scale), so every later byte is read four Vec3d early and no conforming reader finds the grid's tree; tests/acceptance/479-redraft-ac4/ is AC4's test over a fixture written with the full map. With the four missing Vec3d inserted, the first draft's own sphere converts to 17,071 voxels against 17,157 and a centre of exactly (12, 3, -7).",
+      "approval": "none in words: proposed in PR for #479 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/479-redraft-ac4/"
+    },
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_4429_static_orbit › ac2_a_camera_orbit_over_a_static_10000_solid_scene_draws_no_shadow_pass_after_frame_0_and_redraws_at_once_on_a_sun_or_caster_change",
+      "note": "",
+      "reason": "retired by #4429's blind redraft: the first draft draws its static 10,000-solid orbit with no post module, and a frame no post module reads the key light's map in never draws that map, so it counts 0 key-light shadow draws on frame 0, on the sun turn and on the caster move alike, and no program can pass it or fail its planted key_shadow_keeps_stale. tests/acceptance/4429-redraft-ac2-orbit/orbit.rs draws the orbit under a post module that reads the map and passes on the work (0 draws after frame 0, a redraw on the sun turn and on the caster move); its planted key_shadow_keeps_stale fails it. It still runs and reads as LISTED.",
+      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
+      "redraft": "tests/acceptance/4429-redraft-ac2-orbit/"
+    },
+    {
+      "id": "cargo -p deep-scene3d-render --test acceptance_4429_static_orbit › ac2_planted_key_shadow_keeps_stale_fails_the_invalidation_check_on_the_sun_turn_and_the_caster_move",
+      "note": "",
+      "reason": "retired by #4429's blind redraft: the first draft draws its static 10,000-solid orbit with no post module, and a frame no post module reads the key light's map in never draws that map, so it counts 0 key-light shadow draws on frame 0, on the sun turn and on the caster move alike, and no program can pass it or fail its planted key_shadow_keeps_stale. tests/acceptance/4429-redraft-ac2-orbit/orbit.rs draws the orbit under a post module that reads the map and passes on the work (0 draws after frame 0, a redraw on the sun turn and on the caster move); its planted key_shadow_keeps_stale fails it. It still runs and reads as LISTED.",
+      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
+      "redraft": "tests/acceptance/4429-redraft-ac2-orbit/"
+    },
+    {
+      "id": "tests/acceptance/4429/fusion-timing.test.ts › #4429 the five-operator post chain fused against unfused, timed on the GPU › AC3 #4429.9ed70f0e at 1920 × 1080 on the reference Mac the fused chain's GPU time at p50 is at least 40% under the unfused chain's",
+      "note": "",
+      "reason": "retired by #4429's blind redraft: the first draft times a live document whose frames after the first draw nothing, so every later frame's pass spans read 0 ms and the fused and unfused p50s can't be compared on any program. tests/acceptance/4429-redraft-ac3-timing/timing.test.ts times each chain by its own one-frame view3d call with timings on and passes on the work (fused p50 0.197 ms vs unfused 0.576 ms, a 65.8% cut against the 40% line; 26.6% at the merge base). It still runs and reads as LISTED.",
+      "approval": "#4429, the owner's answer in its session (2026-12-07): \"Yes, retire both\"",
+      "redraft": "tests/acceptance/4429-redraft-ac3-timing/"
+    },
+    {
+      "id": "tests/acceptance/4075/tree.test.mjs › #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json whose commit holds the same bytes",
+      "note": "",
+      "reason": "retired by #4075's blind redraft: the first draft finds a merge-base media file's row by its file name, and the criterion asks for a row whose commit holds the same bytes; four docs/evidence/190 screenshots are listed under names without a studied product's name, which the public-text lane refuses, so their rows hold the same bytes under other names; tests/acceptance/4075-redraft-rows/tree.test.mjs is its test and passes on the work. It still runs and reads as LISTED.",
+      "approval": "#4075, the owner's ruling on 2026-12-07 to send criterion 4's row test to a blind redraft that reads rows by bytes",
+      "redraft": "tests/acceptance/4075-redraft-rows/"
+    },
+    {
+      "id": "tests/acceptance/272/ac04-shapes.test.ts › #272.e0699554 shapes: true writes the world's static shapes as static.shapes@1, the same bytes on both triples, which its validator checks › #272.e0699554 a world with a static mesh shape fails the job with shapes: true, naming the shape",
+      "note": "",
+      "reason": "retired by #927: a world holding a static mesh shape no longer fails the navigate job with shapes: true; the job voxelizes the mesh's triangles and writes static.shapes@2, which carries mesh and convex shapes with their triangles and points, and static.shapes@1 stays byte for byte for a world with no built or mesh shape. tests/acceptance/927/ac05-sources.test.ts holds the test for the new behavior. It still runs and reads as LISTED.",
+      "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)"
     }
   ]
 }

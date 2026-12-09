@@ -2,7 +2,7 @@
 
 ## What it is for
 
-The macOS app shell on gpui-kit (issues #337, #338, #326, #327, #339, #105, #1172 and on): the window as one list and one page (#1461: the list on the left, then an ask's card, a session's page or a project's page, with the box at the foot of every page), the menu-bar count, the question card with its arming and confirmation, notifications, setup, capture, and the canvas drawn from the canvas crates. It reads the record only from the hub's socket through one record reader. People run it; deep-replica and deep-gpu-layer build on it.
+The macOS app shell on deep-shell's `ui` (issues #337, #338, #326, #327, #339, #105, #1172 and on): the window as one list and one page (#1461: the list on the left, then an ask's card, a session's page or a project's page, with the box at the foot of every page), the menu-bar count, the question card with its arming and confirmation, notifications, setup, capture, and the canvas drawn from the canvas crates. It reads the record only from the hub's socket through one record reader. People run it; deep-replica and deep-gpu-layer build on it.
 
 ## Where new code goes
 

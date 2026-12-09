@@ -485,6 +485,7 @@ impl crate::world::World {
 
 fn raised(id: &str, f: Fault) -> Raised {
     Raised {
+        actual: None,
         code: f.code,
         severity: "error",
         path: format!("items/{id}/params/{}", f.field),

@@ -8,7 +8,7 @@ use rapier3d::prelude::*;
 use crate::Rapier;
 
 /// The planted wrong programs, by name.
-pub const PLANTED: [&str; 43] = [
+pub const PLANTED: [&str; 45] = [
     "caps_allow_restitution_threshold",
     "caps_allow_rolling_resistance",
     "caps_allow_dynamic_gear",
@@ -52,12 +52,26 @@ pub const PLANTED: [&str; 43] = [
     "flat_lookup_per_step",
     "acceleration_over_frame",
     "acceleration_across_launch",
+    "island_occurrences_in_finish_order",
+    "nav_reach_drop_both_ways",
 ];
 
 /// #2098's planted wind noise: the sin of the place and the seed, where the shipped
 /// wind reads the closed function list's `noise`, gradient noise on the integer lattice hash.
 pub(crate) fn noise_from_sin(p: &[f64], seed: u32) -> f64 {
     deep_canvas::ops::sin(p.iter().sum::<f64>() + f64::from(seed))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kit {
+    SoftUnstepped,
+    DragEachSubstep,
+    SpringMassless,
+    SpringHeld,
+    WholeUnderwater,
+    InflateDropped,
+    TearsLate,
+    TearsEarly,
 }
 
 /// What a planted restore leaves out of the checkpoint it loads.

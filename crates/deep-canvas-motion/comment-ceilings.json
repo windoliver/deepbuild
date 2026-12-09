@@ -33,7 +33,7 @@
   "crates/deep-canvas-motion/src/occurrence.rs": 42,
   "crates/deep-canvas-motion/src/pace.rs": 8,
   "crates/deep-canvas-motion/src/present.rs": 75,
-  "crates/deep-canvas-motion/src/program.rs": 316,
+  "crates/deep-canvas-motion/src/program.rs": 311,
   "crates/deep-canvas-motion/src/program/groups.rs": 85,
   "crates/deep-canvas-motion/src/quat.rs": 14,
   "crates/deep-canvas-motion/src/remap.rs": 39,

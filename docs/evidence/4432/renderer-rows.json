@@ -1,0 +1,302 @@
+[
+ {
+  "tag": "before",
+  "what": "crowdDoc raster z1",
+  "ok": true,
+  "sha": "04db9bc707fe9657bcbbcd0ecbdbc5de11d56fd926469986c90be8ad1c374488"
+ },
+ {
+  "tag": "before",
+  "what": "crowdDoc raster z1.5",
+  "ok": true,
+  "sha": "6c84abd3dbeaafb913ce021388f12090694ad9617cbb4743a170e314b842915d"
+ },
+ {
+  "tag": "before",
+  "what": "crowdDoc raster z2",
+  "ok": true,
+  "sha": "13143cd72fc2d78d5329762d00592a89337e8d9edac9153b9cde2e2c4420b8e8"
+ },
+ {
+  "tag": "before",
+  "what": "crowdDoc labels path",
+  "ok": true,
+  "sha": "1b87e3d23f58c5a689173a9c276c80dd0aaa212beb05546a5574628a7f7b71e5",
+  "placed": "8,8,10,10,10,12,17,12,10,8"
+ },
+ {
+  "tag": "before",
+  "what": "gridDoc raster z1",
+  "ok": true,
+  "sha": "a9894f7fa40a5962a47149482b4631f5703936980827303bee16f3ee9c2baac5"
+ },
+ {
+  "tag": "before",
+  "what": "gridDoc raster z1.5",
+  "ok": true,
+  "sha": "8598237fb27d3b9ca082983238bf67a84cb9bbc793c461dbc52593b26d93515e"
+ },
+ {
+  "tag": "before",
+  "what": "gridDoc raster z2",
+  "ok": true,
+  "sha": "268e19074fd268018d2a39a6d8f28a7fc4520d79ec824b192e0365bde9995c6e"
+ },
+ {
+  "tag": "before",
+  "what": "gridDoc labels path",
+  "ok": true,
+  "sha": "6d8326971deeb545f98328a7523215e4318e95a065135d69af047751192d4b8f",
+  "placed": "50,50,50,50,50,50,50,50,50,50"
+ },
+ {
+  "tag": "before",
+  "what": "fadeDoc raster z1",
+  "ok": true,
+  "sha": "2f0aa78e3973f4a3431eebf8b22111c490fc276423a70e6eec882df409b92e25"
+ },
+ {
+  "tag": "before",
+  "what": "fadeDoc raster z1.5",
+  "ok": true,
+  "sha": "5b93020ce11b260199c40f409c968e907d0394a0631fccb8483e10f724212d95"
+ },
+ {
+  "tag": "before",
+  "what": "fadeDoc raster z2",
+  "ok": true,
+  "sha": "e7991922ba9e8679ef9b39c50d7df81fdaba251611b58ad76f255856c2236480"
+ },
+ {
+  "tag": "before",
+  "what": "fadeDoc labels path",
+  "ok": true,
+  "sha": "75659a03f5a4b1de9c6489a0ae8fba9a818aca8eea75e92961a214691e6d904d",
+  "placed": "56,56,60,60,60,60,60,60,60,56"
+ },
+ {
+  "tag": "before",
+  "what": "routeDoc raster z1",
+  "ok": true,
+  "sha": "f83083c492f1ca7603bf5885ae0d9267c88724b5e28bd9b46c69375628f1e276"
+ },
+ {
+  "tag": "before",
+  "what": "routeDoc raster z1.5",
+  "ok": true,
+  "sha": "f9025e75fadc7660b37e20534999740a24e50ac3b9f7717e6dbfa34402b68fbd"
+ },
+ {
+  "tag": "before",
+  "what": "routeDoc raster z2",
+  "ok": true,
+  "sha": "76f32e639b921b6d5bf67643c79560266768d6d85ca3ad62c3f02866bd37e3a7"
+ },
+ {
+  "tag": "before",
+  "what": "routeDoc labels path",
+  "ok": true,
+  "sha": "5ee9f911fb8a817a037f0859235d91148f921bd83c3cc409167dfd389326019c",
+  "placed": "1,1,1,1,1,1,1,1,1,1"
+ },
+ {
+  "tag": "before",
+  "what": "graph40Doc raster z1",
+  "ok": true,
+  "sha": "70c083b0f78d6bb09bcea44f29525701048ce57e96d8e3c12b804dd25ef5c749"
+ },
+ {
+  "tag": "before",
+  "what": "graph40Doc raster z1.5",
+  "ok": true,
+  "sha": "85f66c07a8c2059960620c0bfb96f24edbbba5b52722cb0673da2111a127ebd2"
+ },
+ {
+  "tag": "before",
+  "what": "graph40Doc raster z2",
+  "ok": true,
+  "sha": "66abb2f450312abe97f3811763fec67c3d8b6f53cddb776fcce26c6a1aae4a49"
+ },
+ {
+  "tag": "before",
+  "what": "graph40Doc labels path",
+  "ok": true,
+  "sha": "afa2d1348c93857c87bcca06002934eaf52c21ab6ae2344eb6a5ffd319e15630",
+  "placed": "0,0,0,0,0,0,0,0,0,0"
+ },
+ {
+  "tag": "before",
+  "what": "cardsDoc raster z1",
+  "ok": true,
+  "sha": "25b003f7b8760838e8f5553863941ee9aecc83426f6dd496ca7a20264e47a665"
+ },
+ {
+  "tag": "before",
+  "what": "cardsDoc raster z1.5",
+  "ok": true,
+  "sha": "e36aaaa20ce2d07ac54497ca2721d8b3f35354c456367284f648a58dac157855"
+ },
+ {
+  "tag": "before",
+  "what": "cardsDoc raster z2",
+  "ok": true,
+  "sha": "2f637515c17af50bae27f0c79c8af0e0469ecbff4f16e1e181e56842ad111ab6"
+ },
+ {
+  "tag": "before",
+  "what": "cardsDoc labels path",
+  "ok": true,
+  "sha": "afa2d1348c93857c87bcca06002934eaf52c21ab6ae2344eb6a5ffd319e15630",
+  "placed": "0,0,0,0,0,0,0,0,0,0"
+ },
+ {
+  "tag": "after",
+  "what": "crowdDoc raster z1",
+  "ok": true,
+  "sha": "04db9bc707fe9657bcbbcd0ecbdbc5de11d56fd926469986c90be8ad1c374488"
+ },
+ {
+  "tag": "after",
+  "what": "crowdDoc raster z1.5",
+  "ok": true,
+  "sha": "6c84abd3dbeaafb913ce021388f12090694ad9617cbb4743a170e314b842915d"
+ },
+ {
+  "tag": "after",
+  "what": "crowdDoc raster z2",
+  "ok": true,
+  "sha": "13143cd72fc2d78d5329762d00592a89337e8d9edac9153b9cde2e2c4420b8e8"
+ },
+ {
+  "tag": "after",
+  "what": "crowdDoc labels path",
+  "ok": true,
+  "sha": "1b87e3d23f58c5a689173a9c276c80dd0aaa212beb05546a5574628a7f7b71e5",
+  "placed": "8,8,10,10,10,12,17,12,10,8"
+ },
+ {
+  "tag": "after",
+  "what": "gridDoc raster z1",
+  "ok": true,
+  "sha": "a9894f7fa40a5962a47149482b4631f5703936980827303bee16f3ee9c2baac5"
+ },
+ {
+  "tag": "after",
+  "what": "gridDoc raster z1.5",
+  "ok": true,
+  "sha": "8598237fb27d3b9ca082983238bf67a84cb9bbc793c461dbc52593b26d93515e"
+ },
+ {
+  "tag": "after",
+  "what": "gridDoc raster z2",
+  "ok": true,
+  "sha": "268e19074fd268018d2a39a6d8f28a7fc4520d79ec824b192e0365bde9995c6e"
+ },
+ {
+  "tag": "after",
+  "what": "gridDoc labels path",
+  "ok": true,
+  "sha": "6d8326971deeb545f98328a7523215e4318e95a065135d69af047751192d4b8f",
+  "placed": "50,50,50,50,50,50,50,50,50,50"
+ },
+ {
+  "tag": "after",
+  "what": "fadeDoc raster z1",
+  "ok": true,
+  "sha": "2f0aa78e3973f4a3431eebf8b22111c490fc276423a70e6eec882df409b92e25"
+ },
+ {
+  "tag": "after",
+  "what": "fadeDoc raster z1.5",
+  "ok": true,
+  "sha": "5b93020ce11b260199c40f409c968e907d0394a0631fccb8483e10f724212d95"
+ },
+ {
+  "tag": "after",
+  "what": "fadeDoc raster z2",
+  "ok": true,
+  "sha": "e7991922ba9e8679ef9b39c50d7df81fdaba251611b58ad76f255856c2236480"
+ },
+ {
+  "tag": "after",
+  "what": "fadeDoc labels path",
+  "ok": true,
+  "sha": "75659a03f5a4b1de9c6489a0ae8fba9a818aca8eea75e92961a214691e6d904d",
+  "placed": "56,56,60,60,60,60,60,60,60,56"
+ },
+ {
+  "tag": "after",
+  "what": "routeDoc raster z1",
+  "ok": true,
+  "sha": "f83083c492f1ca7603bf5885ae0d9267c88724b5e28bd9b46c69375628f1e276"
+ },
+ {
+  "tag": "after",
+  "what": "routeDoc raster z1.5",
+  "ok": true,
+  "sha": "f9025e75fadc7660b37e20534999740a24e50ac3b9f7717e6dbfa34402b68fbd"
+ },
+ {
+  "tag": "after",
+  "what": "routeDoc raster z2",
+  "ok": true,
+  "sha": "76f32e639b921b6d5bf67643c79560266768d6d85ca3ad62c3f02866bd37e3a7"
+ },
+ {
+  "tag": "after",
+  "what": "routeDoc labels path",
+  "ok": true,
+  "sha": "5ee9f911fb8a817a037f0859235d91148f921bd83c3cc409167dfd389326019c",
+  "placed": "1,1,1,1,1,1,1,1,1,1"
+ },
+ {
+  "tag": "after",
+  "what": "graph40Doc raster z1",
+  "ok": true,
+  "sha": "70c083b0f78d6bb09bcea44f29525701048ce57e96d8e3c12b804dd25ef5c749"
+ },
+ {
+  "tag": "after",
+  "what": "graph40Doc raster z1.5",
+  "ok": true,
+  "sha": "85f66c07a8c2059960620c0bfb96f24edbbba5b52722cb0673da2111a127ebd2"
+ },
+ {
+  "tag": "after",
+  "what": "graph40Doc raster z2",
+  "ok": true,
+  "sha": "66abb2f450312abe97f3811763fec67c3d8b6f53cddb776fcce26c6a1aae4a49"
+ },
+ {
+  "tag": "after",
+  "what": "graph40Doc labels path",
+  "ok": true,
+  "sha": "afa2d1348c93857c87bcca06002934eaf52c21ab6ae2344eb6a5ffd319e15630",
+  "placed": "0,0,0,0,0,0,0,0,0,0"
+ },
+ {
+  "tag": "after",
+  "what": "cardsDoc raster z1",
+  "ok": true,
+  "sha": "25b003f7b8760838e8f5553863941ee9aecc83426f6dd496ca7a20264e47a665"
+ },
+ {
+  "tag": "after",
+  "what": "cardsDoc raster z1.5",
+  "ok": true,
+  "sha": "e36aaaa20ce2d07ac54497ca2721d8b3f35354c456367284f648a58dac157855"
+ },
+ {
+  "tag": "after",
+  "what": "cardsDoc raster z2",
+  "ok": true,
+  "sha": "2f637515c17af50bae27f0c79c8af0e0469ecbff4f16e1e181e56842ad111ab6"
+ },
+ {
+  "tag": "after",
+  "what": "cardsDoc labels path",
+  "ok": true,
+  "sha": "afa2d1348c93857c87bcca06002934eaf52c21ab6ae2344eb6a5ffd319e15630",
+  "placed": "0,0,0,0,0,0,0,0,0,0"
+ }
+]

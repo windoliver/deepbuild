@@ -4,7 +4,7 @@
 //!
 //! - A path's tessellation is cached by (content key, zoom bucket): moving or recoloring it, or a
 //!   zoom inside its bucket, reuses the triangles.
-//! - A text's shaped run comes from deep-text-gpui's cache, keyed by what the shaper reads; the
+//! - A text's shaped run comes from deep-shell's label cache, keyed by what the shaper reads; the
 //!   session holds each run's entry by the text's content key.
 //! - A writer layer, once it and every layer under it have stayed the same for 3 presented frames,
 //!   is drawn once into a cache window over the ground and composited from that picture after, so
@@ -30,8 +30,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use deep_canvas_marks::dirty::{Class, Dirty};
+use deep_canvas_marks::dirty::{self, Class, Dirty};
 use deep_canvas_marks::key::{sha256_hex, ContentKey, KeyBuilder};
+use deep_canvas_marks::layout::Kept;
 use deep_canvas_marks::look::Look;
 use deep_canvas_marks::path::{self, Mesh};
 use deep_canvas_marks::scene::{
@@ -39,14 +40,14 @@ use deep_canvas_marks::scene::{
 };
 use deep_canvas_motion::eval;
 use deep_canvas_motion::program::{Program, State};
-use deep_marks_gpui::Strip;
-use deep_text_gpui::Label;
-use gpui_apple::metal_renderer::gpu_ledger::{self, Ledger};
-use gpui_kit::test::TestWindowExt;
-use gpui_kit::*;
+use deep_shell::ui::gpu_ledger::{self, Ledger};
+use deep_shell::ui::label::Label;
+use deep_shell::ui::marks::Strip;
+use deep_shell::ui::test::TestWindowExt;
+use deep_shell::ui::*;
 use serde_json::{json, Map, Value};
 
-use crate::status::{self, label_of, occupied, Prim};
+use crate::status::{self, label_of, occupied};
 use crate::{palette_of, refused, Request, Step, Theme, View};
 
 /// Frames a writer layer stays the same before it is cached (Invalidation and damage).
@@ -93,9 +94,14 @@ enum Draw {
         bounds: Option<Bounds<Pixels>>,
         image_bounds: Option<Bounds<Pixels>>,
     },
+    Ramp {
+        image: Arc<RenderImage>,
+        bounds: Bounds<Pixels>,
+        radius: Pixels,
+    },
     /// #499: a video item's frame: its player's pooled NV12 buffer, drawn by the live shader.
     Surface {
-        buffer: objc2_core_foundation::CFRetained<objc2_core_video::CVPixelBuffer>,
+        picture: crate::video::Picture,
         bounds: Bounds<Pixels>,
     },
 }
@@ -111,7 +117,11 @@ struct Canvas {
 fn paint(draw: &Draw, view: Bounds<Pixels>, window: &mut Window) {
     match draw {
         Draw::Quad(q) => window.paint_quad(q.clone()),
-        Draw::Surface { buffer, bounds } => window.paint_surface(*bounds, buffer.clone()),
+        Draw::Surface { picture, bounds } => {
+            if let Some(image) = picture.borrow().clone() {
+                let _ = window.paint_image(*bounds, *bounds, Corners::default(), image, 0, false);
+            }
+        }
         Draw::Picture {
             image,
             bounds,
@@ -126,23 +136,35 @@ fn paint(draw: &Draw, view: Bounds<Pixels>, window: &mut Window) {
                 false,
             );
         }
+        Draw::Ramp {
+            image,
+            bounds,
+            radius,
+        } => {
+            let corners = Corners::all(*radius);
+            let _ = window.paint_image(*bounds, *bounds, corners, image.clone(), 0, false);
+        }
         Draw::Path {
             mesh,
             offset,
             color,
-        } => deep_marks_gpui::paint(mesh, *offset, *color, window),
+        } => {
+            if let Some(path) = mesh_path(mesh, *offset) {
+                window.paint_path(path, *color);
+            }
+        }
         Draw::Strip {
             strip,
             offset,
             color,
-        } => deep_marks_gpui::paint_strip(strip, *offset, *color, window),
+        } => deep_shell::ui::marks::paint_strip(strip, *offset, *color, window),
         Draw::Text {
             label,
             origin,
             color,
             runs,
         } => {
-            deep_text_gpui::paint_runs(view.origin + *origin, label, *color, runs, window);
+            deep_shell::ui::label::paint_runs(view.origin + *origin, label, *color, runs, window);
         }
     }
 }
@@ -159,7 +181,7 @@ impl Render for Canvas {
                     for (draw, _) in prepared.borrow().iter() {
                         if let Draw::Text { label, origin, .. } = draw {
                             let at = bounds.origin + *origin;
-                            deep_text_gpui::prepare_at(at, label, window.scale_factor());
+                            deep_shell::ui::label::prepare_at(at, label, window.scale_factor());
                         }
                     }
                 },
@@ -215,7 +237,7 @@ struct Tessellation {
 
 /// A stroke's strip at a bucket: its fringe sized for the bucket's smallest zoom.
 fn strip_at(lines: &[path::Polyline], width: f64, bucket: i32) -> Strip {
-    deep_marks_gpui::strip(lines, width, 2f64.powi(-bucket))
+    deep_shell::ui::marks::strip(lines, width, 2f64.powi(-bucket))
 }
 
 struct LayerCache {
@@ -270,8 +292,12 @@ type ResampleKey = (ImageKey, ImageSampling, [u32; 2]);
 mod animated;
 mod held;
 mod lacks;
+mod placed_copy;
+mod usage;
 use held::{held, picture_bytes, resampled, room, IMAGES, PLACED, RESAMPLED};
 use lacks::{gpui_draws, gpui_lacks};
+use placed_copy::placed_copy;
+use usage::{usage, ENERGY_COUNTER};
 
 /// A document session: its windows, its caches and the frame on screen.
 struct Session {
@@ -301,6 +327,9 @@ struct Session {
     snapshot: Value,
     read: Read,
     dirty: Dirty,
+    layout: Kept,
+    last_items: Map<String, Value>,
+    last_texts: BTreeMap<String, String>,
     /// Each item's layer on the last presented frame, for one that was deleted since.
     last_layers: BTreeMap<String, String>,
     /// The revision's program and the state its frames evaluate into.
@@ -473,7 +502,7 @@ fn image_of(
     }
     let frame_image = image::RgbaImage::from_raw(w, h, bgra)
         .ok_or_else(|| refused("asset_undecodable", &format!("items/{item}/params/asset")))?;
-    let image = Arc::new(RenderImage::new([image::gpui::frame(frame_image)]));
+    let image = Arc::new(RenderImage::new([image::shell::frame(frame_image)]));
     IMAGES.add(1, picture_bytes(&image));
     session.images.insert(key, (image.clone(), frame));
     Ok(Some(Pictured {
@@ -535,71 +564,6 @@ fn sprite_exact(to: [f64; 4], bounds: [f64; 4], size: [u32; 2], zoom: f64) -> bo
         c[3] / to[3] * f64::from(size[1]),
     ];
     edges.iter().all(|e| whole(e * zoom)) && texels.into_iter().all(whole)
-}
-
-/// A linear picture's copy placed as a canonical render places it, on the whole device pixels
-/// around its cut, and that rect in u: made once per rect and cut.
-fn placed_copy(
-    session: &mut Session,
-    p: &Pictured,
-    opacity: f64,
-    bounds: [f64; 4],
-    zoom: f64,
-) -> Result<(Arc<RenderImage>, [f64; 4]), Value> {
-    let key = (
-        (p.sha256, opacity.to_bits()),
-        p.to.map(f64::to_bits),
-        bounds.map(f64::to_bits),
-    );
-    let frame = session.frame_no;
-    if let Some((image, hull, seen)) = session.placed.get_mut(&key) {
-        *seen = frame;
-        return Ok((image.clone(), *hull));
-    }
-    if !room(session.placed.len(), &PLACED) {
-        return Err(refused("over_budget", ""));
-    }
-    let c = intersect(bounds, p.to).map(|v| v * zoom);
-    let (x0, y0) = (c[0].floor(), c[1].floor());
-    let (x1, y1) = (
-        (c[0] + c[2]).ceil().max(x0 + 1.0),
-        (c[1] + c[3]).ceil().max(y0 + 1.0),
-    );
-    let to = p.to.map(|v| v * zoom);
-    let narrow = |v: f64| u16::try_from(v as i64).ok();
-    let (Some(ow), Some(oh), Ok(sw), Ok(sh)) = (
-        narrow(x1 - x0),
-        narrow(y1 - y0),
-        u16::try_from(p.size[0]),
-        u16::try_from(p.size[1]),
-    ) else {
-        return Err(refused("asset_undecodable", ""));
-    };
-    // The sprite's straight BGRA, its opacity in alpha, back to RGBA.
-    let mut rgba = p.image.as_bytes(0).unwrap_or_default().to_vec();
-    rgba.as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|px| px.swap(0, 2));
-    let shift = |r: [f64; 4]| [r[0] - x0, r[1] - y0, r[2], r[3]];
-    let mut out = deep_marks_vello::placed(
-        rgba,
-        [sw, sh],
-        ImageSampling::Linear,
-        (shift(to), shift(c)),
-        [ow, oh],
-    );
-    out.as_chunks_mut::<4>()
-        .0
-        .iter_mut()
-        .for_each(|px| px.swap(0, 2));
-    let frame_image = image::RgbaImage::from_raw(u32::from(ow), u32::from(oh), out)
-        .ok_or_else(|| refused("asset_undecodable", ""))?;
-    let image = Arc::new(RenderImage::new([image::gpui::frame(frame_image)]));
-    let hull = [x0 / zoom, y0 / zoom, (x1 - x0) / zoom, (y1 - y0) / zoom];
-    PLACED.add(1, picture_bytes(&image));
-    session.placed.insert(key, (image.clone(), hull, frame));
-    Ok((image, hull))
 }
 
 /// The images the image service has read from a store and decoded, and those Vello GPU's
@@ -724,7 +688,7 @@ fn layer_of(items: &Map<String, Value>, id: &str) -> Option<String> {
 fn rect(b: [f64; 4]) -> Bounds<Pixels> {
     Bounds {
         origin: point(px(b[0] as f32), px(b[1] as f32)),
-        size: gpui_kit::size(px(b[2] as f32), px(b[3] as f32)),
+        size: deep_shell::ui::size(px(b[2] as f32), px(b[3] as f32)),
     }
 }
 
@@ -734,76 +698,6 @@ pub struct Renderer {
     /// layer needs it (#385).
     gate: crate::gpu::Gate,
     vello: Option<(Arc<deep_gpu::device::Gpu>, crate::gpu::Vello2d)>,
-}
-
-/// What this process has spent so far, as the kernel counts it.
-struct Usage {
-    /// Package-idle wakeups, every thread's.
-    wakeups: u64,
-    /// Interrupt wakeups, every thread's.
-    interrupts: u64,
-    /// User and system CPU, every thread's, in ns.
-    cpu_ns: u64,
-    /// Energy, in nanojoules.
-    energy_nj: u64,
-}
-
-/// The kernel's `rusage_info_v6`: libc stops at v4, and v6 is where Apple Silicon's energy counter is.
-#[repr(C)]
-struct RusageV6 {
-    v4: libc::rusage_info_v4,
-    ri_flags: u64,
-    ri_user_ptime: u64,
-    ri_system_ptime: u64,
-    ri_pinstructions: u64,
-    ri_pcycles: u64,
-    ri_energy_nj: u64,
-    ri_penergy_nj: u64,
-    reserved: [u64; 14],
-}
-
-/// The counter the idle report's energy reading comes from.
-const ENERGY_COUNTER: &str = "ri_energy_nj";
-
-/// Energy this process has used, in nanojoules, as the kernel counts it; 0 when the counter reads zero or the call fails.
-fn energy_nj() -> u64 {
-    // SAFETY: an all-zero RusageV6 is valid for the call to fill.
-    let mut info: RusageV6 = unsafe { std::mem::zeroed() };
-    // SAFETY: `info` is laid out as rusage_info_v6, the flavor asked for (6).
-    let status = unsafe {
-        libc::proc_pid_rusage(
-            libc::getpid(),
-            6,
-            (&raw mut info).cast::<libc::rusage_info_t>(),
-        )
-    };
-    if status == 0 {
-        info.ri_energy_nj
-    } else {
-        0
-    }
-}
-
-fn usage() -> Usage {
-    // SAFETY: an all-zero rusage_info_v4 and rusage are valid for the calls to fill.
-    let mut info: libc::rusage_info_v4 = unsafe { std::mem::zeroed() };
-    let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
-    // SAFETY: `info` is a rusage_info_v4, the flavor asked for; `ru` is a rusage.
-    unsafe {
-        libc::proc_pid_rusage(
-            libc::getpid(),
-            libc::RUSAGE_INFO_V4,
-            (&raw mut info).cast::<libc::rusage_info_t>(),
-        );
-        libc::getrusage(libc::RUSAGE_SELF, &mut ru);
-    }
-    let ns = |t: libc::timeval| t.tv_sec as u64 * 1_000_000_000 + t.tv_usec as u64 * 1_000;
-    Usage {
-        wakeups: info.ri_pkg_idle_wkups,
-        interrupts: info.ri_interrupt_wkups,
-        cpu_ns: ns(ru.ru_utime) + ns(ru.ru_stime),
-        energy_nj: energy_nj(),
-    }
 }
 
 /// Waits for every committed frame command buffer to complete, then reads the ledger.
@@ -895,16 +789,28 @@ fn shaped_bytes(shaped: &deep_text::Shaped) -> Vec<u8> {
     out
 }
 
-fn color_space(gpui_oklab: bool) -> ColorSpace {
-    if gpui_oklab {
-        ColorSpace::Oklab
-    } else {
-        ColorSpace::OklabExact
+fn oklab_ramp(from: Rgb, to: Rgb, at: [f64; 2], width: f64) -> Arc<RenderImage> {
+    let w = (width.round() as u32).max(1);
+    let span = at[1] - at[0];
+    let mut bgra = Vec::with_capacity(w as usize * 4);
+    for x in 0..w {
+        let f = (f64::from(x) + 0.5) / f64::from(w);
+        let t = if span == 0.0 {
+            f64::from(u8::from(f >= at[0]))
+        } else {
+            ((f - at[0]) / span).clamp(0.0, 1.0)
+        };
+        let [r, g, b] =
+            deep_canvas_marks::paint::rgb_of(deep_canvas_marks::paint::oklab_mix(from, to, t));
+        bgra.extend_from_slice(&[b, g, r, 255]);
     }
+    Arc::new(RenderImage::new([ImageFrame::new(w, 1, bgra)]))
 }
 
 mod picture;
+mod status_drawn;
 pub(crate) use picture::*;
+use status_drawn::status_draws;
 
 impl Renderer {
     pub fn new() -> Self {
@@ -985,10 +891,7 @@ impl Renderer {
                 stock_fragment,
                 image_plant,
             } => {
-                use gpui_apple::metal_renderer::gpu_surfaces::{plant, Planted};
-                if stock_fragment {
-                    plant(Planted::StockFragment);
-                }
+                crate::video::plant_stock_fragment(stock_fragment);
                 let answer = self.render(
                     &out,
                     &doc,
@@ -999,7 +902,7 @@ impl Renderer {
                     (gpui_oklab, drops_glyph),
                     (store, image_plant),
                 );
-                plant(Planted::None);
+                crate::video::plant_stock_fragment(false);
                 answer
             }
         }
@@ -1017,7 +920,7 @@ impl Renderer {
                     WindowOptions {
                         window_bounds: Some(WindowBounds::Windowed(Bounds {
                             origin: Point::default(),
-                            size: gpui_kit::size(px(size[0] as f32), px(size[1] as f32)),
+                            size: deep_shell::ui::size(px(size[0] as f32), px(size[1] as f32)),
                         })),
                         focus: false,
                         show: false,
@@ -1138,7 +1041,7 @@ impl Renderer {
         for p in picture.pixels_mut() {
             p.0.swap(0, 2);
         }
-        Ok(Arc::new(RenderImage::new([image::gpui::frame(picture)])))
+        Ok(Arc::new(RenderImage::new([image::shell::frame(picture)])))
     }
 
     /// The draws for marks, with each path's tessellation from the cache.
@@ -1163,23 +1066,33 @@ impl Renderer {
                     radius,
                     fill,
                 } => {
-                    let background: Background = match fill {
-                        Fill::Solid(c) => hsla(*c).into(),
-                        Fill::Linear { from, to, at } => linear_gradient(
-                            90.,
-                            linear_color_stop(hsla(*from), at[0] as f32),
-                            linear_color_stop(hsla(*to), at[1] as f32),
-                        )
-                        .color_space(color_space(gpui_oklab)),
-                        Fill::Ramp(_) => return Err(gpui_lacks(item)),
-                    };
                     let b = Bounds {
                         origin: point(px(bounds[0] as f32), px(bounds[1] as f32)),
-                        size: gpui_kit::size(px(bounds[2] as f32), px(bounds[3] as f32)),
+                        size: deep_shell::ui::size(px(bounds[2] as f32), px(bounds[3] as f32)),
                     };
-                    push(Draw::Quad(
-                        fill_quad(b, background).corner_radii(px(*radius as f32)),
-                    ));
+                    let radius = px(*radius as f32);
+                    match fill {
+                        Fill::Solid(c) => {
+                            push(Draw::Quad(fill_quad(b, hsla(*c)).corner_radii(radius)))
+                        }
+                        Fill::Linear { from, to, at } if gpui_oklab => push(Draw::Quad(
+                            fill_quad(
+                                b,
+                                linear_gradient(
+                                    90.,
+                                    linear_color_stop(hsla(*from), at[0] as f32),
+                                    linear_color_stop(hsla(*to), at[1] as f32),
+                                ),
+                            )
+                            .corner_radii(radius),
+                        )),
+                        Fill::Linear { from, to, at } => push(Draw::Ramp {
+                            image: oklab_ramp(*from, *to, *at, bounds[2] * zoom),
+                            bounds: b,
+                            radius,
+                        }),
+                        Fill::Ramp(_) => return Err(gpui_lacks(item)),
+                    }
                 }
                 Mark::Circle {
                     center,
@@ -1190,7 +1103,7 @@ impl Renderer {
                 } => {
                     let b = Bounds {
                         origin: point(px((center[0] - r) as f32), px((center[1] - r) as f32)),
-                        size: gpui_kit::size(px((2.0 * r) as f32), px((2.0 * r) as f32)),
+                        size: deep_shell::ui::size(px((2.0 * r) as f32), px((2.0 * r) as f32)),
                     };
                     let q = if *inner_r > 0.0 {
                         quad(
@@ -1277,7 +1190,7 @@ impl Renderer {
                     };
                     // A text@1 item's own text; a mark set's or an axis's labels are `<id>#…`.
                     if !item.contains('#') {
-                        let glyphs: Vec<Value> = deep_text_gpui::shape(&label)
+                        let glyphs: Vec<Value> = deep_shell::ui::label::shape(&label)
                             .glyphs
                             .iter()
                             .map(|g| {
@@ -1349,7 +1262,7 @@ impl Renderer {
                     if let Some(p) = session.players.get(item) {
                         let to = fit.fitted(*bounds, [p.out.0 as u32, p.out.1 as u32]);
                         push(Draw::Surface {
-                            buffer: p.surface().clone(),
+                            picture: p.picture(),
                             bounds: rect(to),
                         });
                         continue;
@@ -1406,7 +1319,10 @@ impl Renderer {
         self.cx
             .capture_screenshot(surface_handle)
             .ok()
-            .map(image::gpui::from_gpui)
+            .and_then(|shot| {
+                let (w, h) = shot.dimensions();
+                image::RgbaImage::from_raw(w, h, shot.into_raw())
+            })
     }
 
     /// Evaluates the document at `t`, builds the frame with its caches, and presents it through
@@ -1497,15 +1413,45 @@ impl Renderer {
         if let Some((_, v)) = &mut self.vello {
             v.frames().clone_from(&session.anim.asked);
         }
+        let mut changes: Vec<(String, Class)> = Vec::new();
+        let last = &session.last_items;
+        let parent = |id: &str| {
+            items
+                .get(id)
+                .or_else(|| last.get(id))?
+                .get("parent")?
+                .as_str()
+        };
+        let marked = |id: &str, class: Class, changes: &mut Vec<(String, Class)>| {
+            changes.push((id.to_string(), class));
+            let up = std::iter::successors(parent(id), |p| parent(p));
+            changes.extend(
+                up.take(items.len() + last.len())
+                    .map(|p| (p.to_string(), class)),
+            );
+        };
+        for id in items
+            .keys()
+            .chain(last.keys().filter(|id| !items.contains_key(*id)))
+        {
+            let (old, new) = (last.get(id), items.get(id));
+            let within = if new.is_some() { &items } else { last };
+            let dirty = &mut session.dirty;
+            dirty::changed(old, new, by_clock, &mut |class| {
+                dirty.stamp(within, id, class);
+                marked(id, class, &mut changes);
+            });
+        }
         let palette = palette_of(look, view.theme);
         let ty = crate::type_of(look, view.theme);
-        let frame = scene::frame_planted(
+        let frame = scene::frame_kept(
             doc,
             &items,
             (palette, ty),
             record,
             view.zoom,
             scene::Planted::None,
+            Some((&mut session.layout, &session.dirty)),
         )
         .map_err(|r| refused(r.code, &r.path))?;
         // A writer layer GPUI's paths can't draw exactly draws on Vello GPU once its spike passed,
@@ -1552,13 +1498,22 @@ impl Renderer {
                         max_lines: Some(1),
                         ..label
                     };
-                    if !deep_text_gpui::fit(&one_line, None).fits {
+                    if !deep_shell::ui::label::fit(&one_line, None).fits {
                         return Err(refused("number_unfit", &format!("items/{item}/params/box")));
                     }
                 }
             }
         }
-        let changes = session.dirty.advance(&items, &texts, by_clock);
+        let shown_gone = session
+            .last_texts
+            .keys()
+            .filter(|id| !texts.contains_key(*id));
+        for id in texts.keys().chain(shown_gone) {
+            if texts.get(id) != session.last_texts.get(id) {
+                session.dirty.stamp(&items, id, Class::Reading);
+                marked(id, Class::Reading, &mut changes);
+            }
+        }
         // The layers an item changed in, this frame: a mark's item is its own ID before any `#`.
         let changed_layers: BTreeSet<String> = changes
             .iter()
@@ -1571,7 +1526,9 @@ impl Renderer {
             .filter_map(|(id, item)| Some((id.clone(), item.get("layer")?.as_str()?.to_string())))
             .collect();
         session.stamped.extend(changes);
-        deep_text_gpui::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
+        session.last_items = items;
+        session.last_texts = texts;
+        deep_shell::ui::label::zooming(session.main.as_ref().is_some_and(|m| m.zoom != view.zoom));
         if !self.surfaces(session, frame.size, view.zoom) {
             return Err(refused("no_window", ""));
         }
@@ -1657,7 +1614,7 @@ impl Renderer {
         let ground = fill_quad(
             Bounds {
                 origin: Point::default(),
-                size: gpui_kit::size(px(frame.size[0] as f32), px(frame.size[1] as f32)),
+                size: deep_shell::ui::size(px(frame.size[0] as f32), px(frame.size[1] as f32)),
             },
             hsla(frame.ground),
         );
@@ -1697,7 +1654,7 @@ impl Renderer {
                 session.layers.insert(
                     key,
                     LayerCache {
-                        image: Arc::new(RenderImage::new([image::gpui::frame(image)])),
+                        image: Arc::new(RenderImage::new([image::shell::frame(image)])),
                         entry,
                     },
                 );
@@ -1776,7 +1733,7 @@ impl Renderer {
                                         &format!("items/{item}/params/font"),
                                     ));
                                 };
-                                let shaped = deep_text_gpui::shape(&label);
+                                let shaped = deep_shell::ui::label::shape(&label);
                                 let entry = Entry::of(key, &shaped_bytes(&shaped));
                                 session.shaped.insert(key, entry.clone());
                                 session.built.text.push((item.clone(), entry.clone()));
@@ -1848,16 +1805,14 @@ impl Renderer {
         let (handle, draws) = (main.handle, main.draws.clone());
         *draws.borrow_mut() = list;
         self.cx.present_frame(handle);
-        // #1486: a sprite neither this frame nor the one before drew gives back its atlas slot in
-        // both windows, after the frame that last drew it rendered; the image service's queue
-        // drops what this pass looked over and didn't ask for again.
+        // #1486: a sprite neither this frame nor the one before drew is let go, and the renderer
+        // drops its texture once no frame holds it; the image service's queue drops what this pass
+        // looked over and didn't ask for again.
         let frame_no = session.frame_no;
-        let mut gone = Vec::new();
         session.images.retain(|_, (image, seen)| {
             let keep = *seen + 1 >= frame_no;
             if !keep {
                 IMAGES.sub(1, picture_bytes(image));
-                gone.push(image.clone());
             }
             keep
         });
@@ -1865,20 +1820,9 @@ impl Renderer {
             let keep = *seen + 1 >= frame_no;
             if !keep {
                 PLACED.sub(1, picture_bytes(image));
-                gone.push(image.clone());
             }
             keep
         });
-        if !gone.is_empty() {
-            let windows = [session.main.as_ref(), session.cache.as_ref()];
-            for handle in windows.into_iter().flatten().map(|w| w.handle) {
-                let _ = self.cx.update_window(handle, |_, window, _| {
-                    for image in &gone {
-                        let _ = window.drop_image(image.clone());
-                    }
-                });
-            }
-        }
         let images = crate::asset::images();
         images.pass_ended([
             -f64::MAX / 4.0,
@@ -2004,7 +1948,10 @@ impl Renderer {
             .main
             .as_ref()
             .ok_or_else(|| refused("no_window", ""))?;
-        self.cx.present_again(main.handle);
+        let _ = self
+            .cx
+            .update_window(main.handle, |_, window, _| window.refresh());
+        self.cx.present_frame(main.handle);
         Ok(())
     }
 
@@ -2026,6 +1973,9 @@ impl Renderer {
             snapshot: json!({"marks": [], "legend": []}),
             read: Read::default(),
             dirty: Dirty::default(),
+            layout: Kept::default(),
+            last_items: Map::new(),
+            last_texts: BTreeMap::new(),
             stamped: BTreeSet::new(),
             store: None,
             image_store: None,
@@ -2447,6 +2397,7 @@ impl Renderer {
         let image = self
             .cx
             .capture_screenshot(main.handle)
+            .map(deep_replica::picture)
             .map_err(|_| refused("no_capture", ""))?;
         image.save(out).map_err(|_| refused("not_written", out))
     }
@@ -2476,7 +2427,7 @@ impl Renderer {
         let result = (|| -> Result<(), Value> {
             for step in steps {
                 let resampled_before = session.resamples;
-                let rasterized_before = deep_text_gpui::rasterized();
+                let rasterized_before = deep_shell::ui::label::rasterized();
                 if let Some(d) = step.doc {
                     doc = d;
                     compile(&mut session, &doc)?;
@@ -2520,7 +2471,7 @@ impl Renderer {
                     "rebuild_key": session.rebuild_key.map(|k| k.hex()),
                     "dirty": dirty,
                     "resamples": session.resamples - resampled_before,
-                    "rasterized": deep_text_gpui::rasterized() - rasterized_before,
+                    "rasterized": deep_shell::ui::label::rasterized() - rasterized_before,
                 }));
                 if let Some(path) = &step.out {
                     self.capture(&session, path)?;
@@ -2558,7 +2509,10 @@ impl Renderer {
         record.pinned = t;
         // #1479: the frame report counts the glyphs the atlas rasterized and those drawn from its
         // largest raster for want of an outline, prepaint included.
-        let before = (deep_text_gpui::rasterized(), deep_text_gpui::from_largest());
+        let before = (
+            deep_shell::ui::label::rasterized(),
+            deep_shell::ui::label::from_largest(),
+        );
         let result = compile(&mut session, doc).and_then(|()| {
             self.present(&mut session, doc, look, view, &record, t, gpui_oklab, false)
         });
@@ -2567,7 +2521,7 @@ impl Renderer {
             // with no word, as a glyph past the atlas's limit once did.
             for (draw, _) in main.draws.borrow_mut().iter_mut() {
                 if let Draw::Text { runs, .. } = draw {
-                    runs.insert(0, (1..2, Hsla::transparent_black()));
+                    runs.insert(0, (1..2, transparent_black()));
                 }
             }
             self.cx.present_frame(main.handle);
@@ -2576,14 +2530,14 @@ impl Renderer {
             Err(refusal) => refusal,
             Ok(_) => {
                 let main = session.main.as_ref().map(|m| m.handle);
-                match main.map(|h| self.cx.capture_screenshot(h)) {
+                match main.map(|h| self.cx.capture_screenshot(h).map(deep_replica::picture)) {
                     Some(Ok(image)) => match image.save(out) {
                         Ok(()) => json!({
                             "ok": true, "width": image.width(), "height": image.height(),
                             "marks": session.snapshot["marks"], "legend": session.snapshot["legend"],
                             "texts": session.texts, "backends": crate::backends(false),
-                            "rasterized": deep_text_gpui::rasterized() - before.0,
-                            "from_largest": deep_text_gpui::from_largest() - before.1,
+                            "rasterized": deep_shell::ui::label::rasterized() - before.0,
+                            "from_largest": deep_shell::ui::label::from_largest() - before.1,
                         }),
                         Err(_) => refused("not_written", out),
                     },
@@ -2653,8 +2607,8 @@ fn in_view(item: &Value, rect: [f64; 4]) -> bool {
 }
 
 /// A filled quad: GPUI's `fill`, named apart from the paint's fill.
-fn fill_quad(bounds: Bounds<Pixels>, background: impl Into<Background>) -> PaintQuad {
-    gpui_kit::fill(bounds, background)
+fn fill_quad(bounds: Bounds<Pixels>, background: impl Into<deep_shell::ui::Fill>) -> PaintQuad {
+    deep_shell::ui::fill(bounds, background)
 }
 
 /// How a `frames` run's clock runs: its rate, its length, the host time of vsync 0, the record
@@ -2665,48 +2619,6 @@ pub struct Clock {
     start: i64,
     replay: Option<i64>,
     arms_only_on_readings: bool,
-}
-
-/// The status marks, their labels and the legend as GPUI draws, appended to `list` over
-/// everything drawn, and their text snapshot (see [`status::layout`]).
-fn status_draws(
-    status: &[StatusMark],
-    occupied: &[[f64; 4]],
-    palette: &scene::Palette,
-    size: [f64; 2],
-    zoom: f64,
-    list: &mut Vec<Placed>,
-) -> Value {
-    let (prims, snapshot) = status::layout(status, occupied, palette, size, zoom);
-    for prim in prims {
-        list.push((
-            match prim {
-                Prim::Fill {
-                    rect: b,
-                    radius,
-                    color,
-                } => Draw::Quad(fill_quad(rect(b), hsla(color)).corner_radii(px(radius as f32))),
-                Prim::Ring {
-                    rect: b,
-                    radius,
-                    width,
-                    color,
-                } => Draw::Quad(ring_quad(b, radius, width, color)),
-                Prim::Text {
-                    label,
-                    origin,
-                    color,
-                } => Draw::Text {
-                    label,
-                    origin: point(px(origin[0] as f32), px(origin[1] as f32)),
-                    color: hsla(color),
-                    runs: Vec::new(),
-                },
-            },
-            None,
-        ));
-    }
-    snapshot
 }
 
 /// `mesh` moved by `offset`, so meshes drawn at different offsets join into one.
@@ -2721,14 +2633,6 @@ fn baked(mesh: &Mesh, offset: [f32; 2]) -> Mesh {
     }
 }
 
-/// A ring `width` px wide inside `b`, in `color`, with outer corner radius `r`.
-fn ring_quad(b: [f64; 4], r: f64, width: f64, color: Rgb) -> PaintQuad {
-    quad(
-        rect(b),
-        px(r as f32),
-        transparent_black(),
-        px(width as f32),
-        hsla(color),
-        BorderStyle::Solid,
-    )
+pub fn mesh_path(mesh: &Mesh, offset: [f32; 2]) -> Option<Path<Pixels>> {
+    deep_shell::ui::marks::path(mesh, offset)
 }

@@ -1,6 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 use deep_canvas_scene3d::bake::{Ready, CELL};
 use deep_canvas_scene3d::scene::Scene;
+use deep_gpu::counted::CountedView as _;
 use deep_gpu::degradations::Pipelined as _;
 use deep_gpu::device::Device;
 
@@ -117,12 +118,41 @@ fn cells_texture(d: &deep_gpu::counted::Wgpu, rows: u32) -> (wgpu::Texture, wgpu
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
+        // wide-target: a cell's visibility distances reach bake.rs's OPEN, 1e4 m, where a half float steps
+        // by 8 m, and its irradiance must match the CPU bake within 3% (#447)
         format: wgpu::TextureFormat::Rgba32Float,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    let view = t.create_view(&Default::default());
+    let view = t.counted_view(&Default::default());
     (t, view)
+}
+
+fn merged<'a>(grids: &[(&'a Ready, f32)]) -> Vec<(&'a Ready, f32, Vec<f32>)> {
+    let mut out: Vec<(&Ready, f32, Vec<f32>)> = Vec::new();
+    for &(g, share) in grids {
+        let same = |(h, _, _): &&mut (&Ready, f32, Vec<f32>)| {
+            h.id == g.id && h.grid == g.grid && h.bias == g.bias && h.cells.len() == g.cells.len()
+        };
+        match out.iter_mut().find(same) {
+            Some((_, total, cells)) if *total + share > 0.0 => {
+                let k = share / (*total + share);
+                for (c, v) in cells
+                    .as_chunks_mut::<CELL>()
+                    .0
+                    .iter_mut()
+                    .zip(g.cells.as_chunks::<CELL>().0)
+                {
+                    for i in 0..12 {
+                        c[i] += k * (v[i] - c[i]);
+                    }
+                }
+                *total += share;
+            }
+            _ => out.push((g, share, g.cells.clone())),
+        }
+    }
+    out
 }
 
 impl Store {
@@ -158,10 +188,11 @@ impl Store {
         if held == self.held {
             return false;
         }
+        let merged = merged(&grids);
         let mut u = Heads::zeroed();
-        u.count = [grids.len() as u32, u32::from(self.no_visibility), 0, 0];
+        u.count = [merged.len() as u32, u32::from(self.no_visibility), 0, 0];
         let mut floats: Vec<f32> = Vec::new();
-        for (slot, (g, share)) in grids.iter().enumerate() {
+        for (slot, (g, share, cells)) in merged.iter().enumerate() {
             let lo = g.grid.lo.map(|v| v as f32);
             let hi = g.grid.hi.map(|v| v as f32);
             u.heads[slot] = Head {
@@ -174,7 +205,7 @@ impl Store {
                     (floats.len() / CELL) as u32,
                 ],
             };
-            floats.extend_from_slice(&g.cells);
+            floats.extend_from_slice(cells);
         }
         let row = 4 * WIDTH as usize;
         let rows = floats.len().div_ceil(row) as u32;

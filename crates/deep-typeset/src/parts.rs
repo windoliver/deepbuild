@@ -1,6 +1,7 @@
-//! A formula's parts: their ids, the fragments that join the part before them, the parts that
-//! split a term, and each part converted to Typst.
+//! A formula's parts: their ids, the fragments that join the part before them, and the parts that
+//! split a term.
 
+pub use deep_math_layout::part_id as id_of;
 use serde_json::{json, Value};
 
 /// The syntax a job's sources are written in.
@@ -8,8 +9,6 @@ use serde_json::{json, Value};
 pub enum Syntax {
     LatexMath,
     LatexText,
-    TypstMath,
-    Typst,
 }
 
 impl Syntax {
@@ -17,29 +16,22 @@ impl Syntax {
         Some(match name {
             "latex_math" => Self::LatexMath,
             "latex_text" => Self::LatexText,
-            "typst_math" => Self::TypstMath,
-            "typst" => Self::Typst,
             _ => return None,
         })
     }
 
     pub fn is_math(self) -> bool {
-        matches!(self, Self::LatexMath | Self::TypstMath)
-    }
-
-    fn is_latex(self) -> bool {
-        matches!(self, Self::LatexMath | Self::LatexText)
+        self == Self::LatexMath
     }
 }
 
-/// One part as typeset: its source, its id, the byte at which each of its pieces starts in
-/// the job's source (a joined fragment is a piece of its own), and its code in Typst.
+/// One part as typeset: its source, its id, and the byte at which each of its pieces starts in
+/// the job's source (a joined fragment is a piece of its own).
 #[derive(Clone, Debug)]
 pub struct Part {
     pub source: String,
     pub id: String,
     pieces: Vec<(usize, usize)>,
-    pub code: String,
 }
 
 /// An issue that stops the job, named as the design names it.
@@ -56,19 +48,6 @@ pub struct Given {
     pub id: Option<String>,
 }
 
-/// `t-` and the source with each byte outside A-Z, a-z and 0-9 written as `_` and two hex digits.
-pub fn id_of(source: &str) -> String {
-    let mut id = String::from("t-");
-    for b in source.bytes() {
-        if b.is_ascii_alphanumeric() {
-            id.push(b as char);
-        } else {
-            id.push_str(&format!("_{b:02x}"));
-        }
-    }
-    id
-}
-
 /// The job's source: its parts' sources joined by one space.
 pub fn source_of(given: &[Given]) -> String {
     given
@@ -78,12 +57,8 @@ pub fn source_of(given: &[Given]) -> String {
         .join(" ")
 }
 
-/// The parts, with fragments joined to the part before them, ids given, and each converted.
-pub fn parts(
-    given: &[Given],
-    syntax: Syntax,
-    macros: &[String],
-) -> Result<Vec<Part>, Result<Issue, String>> {
+/// The parts, with fragments joined to the part before them and ids given.
+pub fn parts(given: &[Given], syntax: Syntax) -> Result<Vec<Part>, Result<Issue, String>> {
     if given.is_empty() {
         return Err(Err("a typeset job takes at least one part".into()));
     }
@@ -104,7 +79,7 @@ pub fn parts(
         }
         at += g.source.len() + 1;
     }
-    apart(&joined, syntax).map_err(Ok)?;
+    apart(&joined).map_err(Ok)?;
     // Ids: a part's own, else from its source, a repeat taking .2, .3 in reading order.
     let mut seen: Vec<String> = Vec::new();
     let mut out = Vec::with_capacity(joined.len());
@@ -127,19 +102,7 @@ pub fn parts(
                 "two parts of one formula would both be {id}; give one of them its own id"
             )));
         }
-        let code = convert(&source, syntax, macros).map_err(|e| match e {
-            Converted::Unknown(command, range) => {
-                let at = |i: usize| pieces.iter().rev().find(|(s, _)| *s <= i).map_or(i, |(s, o)| o + (i - s));
-                Ok(Issue(json!({"code": "typeset.unknown_command", "command": command, "at": [at(range.0), at(range.0) + (range.1 - range.0)]})))
-            }
-            Converted::Failed(why) => Err(why),
-        })?;
-        out.push(Part {
-            source,
-            id,
-            pieces,
-            code,
-        });
+        out.push(Part { source, id, pieces });
     }
     Ok(out)
 }
@@ -149,19 +112,29 @@ impl Part {
     pub fn start(&self) -> usize {
         self.pieces[0].1
     }
+
+    pub fn unknown(&self, command: &str, range: (usize, usize)) -> Issue {
+        let at = |i: usize| {
+            self.pieces
+                .iter()
+                .rev()
+                .find(|(s, _)| *s <= i)
+                .map_or(i, |(s, o)| o + (i - s))
+        };
+        let start = at(range.0);
+        Issue(
+            json!({"code": "typeset.unknown_command", "command": command, "at": [start, start + (range.1 - range.0)]}),
+        )
+    }
 }
 
 /// Parts that only close together: the first run whose braces, environments or `\left`…`\right`
 /// open in one part and close in a later one.
-fn apart(parts: &[Joined], syntax: Syntax) -> Result<(), Issue> {
+fn apart(parts: &[Joined]) -> Result<(), Issue> {
     let mut depth = 0i64;
     let mut run: Option<usize> = None;
     for (i, (source, _, _)) in parts.iter().enumerate() {
-        let (low, end) = if syntax.is_latex() {
-            latex_depth(source)
-        } else {
-            typst_depth(source)
-        };
+        let (low, end) = latex_depth(source);
         if run.is_none() && (low < 0 || end != 0) {
             run = Some(i);
         }
@@ -223,81 +196,6 @@ fn latex_depth(source: &str) -> (i64, i64) {
     (low, depth)
 }
 
-/// The same for Typst: brackets and parentheses of calls, outside strings.
-fn typst_depth(source: &str) -> (i64, i64) {
-    let (mut depth, mut low, mut string, mut escaped) = (0i64, 0i64, false, false);
-    for c in source.chars() {
-        if string {
-            match (c, escaped) {
-                ('\\', false) => escaped = true,
-                ('"', false) => string = false,
-                _ => escaped = false,
-            }
-            continue;
-        }
-        match c {
-            '"' => string = true,
-            '[' | '{' => depth += 1,
-            ']' | '}' => depth -= 1,
-            _ => {}
-        }
-        low = low.min(depth);
-    }
-    (low, depth)
-}
-
-enum Converted {
-    Unknown(String, (usize, usize)),
-    Failed(String),
-}
-
-/// A part's code in Typst: LaTeX through mitex, with the job's macros before it; Typst as written.
-fn convert(source: &str, syntax: Syntax, macros: &[String]) -> Result<String, Converted> {
-    if !syntax.is_latex() {
-        return Ok(source.to_owned());
-    }
-    let mut text = String::new();
-    for m in macros {
-        text.push_str(m);
-        text.push('\n');
-    }
-    text.push_str(source);
-    let converted = match syntax {
-        Syntax::LatexMath => mitex::convert_math(&text, None),
-        _ => mitex::convert_text(&text, None),
-    };
-    converted.map_err(|why| {
-        let bare = why.strip_prefix("error: ").unwrap_or(&why);
-        let unknown = bare
-            .strip_prefix("unknown command: ")
-            .map(|c| (c.to_owned(), c.to_owned()));
-        let env = bare
-            .strip_prefix("unknown environment: \\")
-            .map(|e| (format!("\\begin{{{e}}}"), format!("\\begin{{{e}}}")));
-        match unknown.or(env) {
-            Some((command, needle)) => match find_command(source, &needle) {
-                Some(at) => Converted::Unknown(command, (at, at + needle.len())),
-                None => Converted::Failed(format!("{why}, in the job's macros")),
-            },
-            None => Converted::Failed(why),
-        }
-    })
-}
-
-/// Where a command first stands whole in a source: not followed by another letter.
-fn find_command(source: &str, command: &str) -> Option<usize> {
-    let mut from = 0;
-    while let Some(i) = source[from..].find(command) {
-        let at = from + i;
-        let next = source.as_bytes().get(at + command.len());
-        if command.ends_with('}') || !next.is_some_and(|b| b.is_ascii_alphabetic()) {
-            return Some(at);
-        }
-        from = at + 1;
-    }
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -315,7 +213,7 @@ mod tests {
     #[test]
     fn ids_come_from_the_source() {
         assert_eq!(id_of("a^2"), "t-a_5e2");
-        let p = parts(&given(&["a^2", "+", "a^2"]), Syntax::LatexMath, &[]).unwrap();
+        let p = parts(&given(&["a^2", "+", "a^2"]), Syntax::LatexMath).unwrap();
         assert_eq!(
             p.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(),
             ["t-a_5e2", "t-_2b", "t-a_5e2.2"]
@@ -324,7 +222,7 @@ mod tests {
 
     #[test]
     fn a_fragment_joins_the_part_before_it() {
-        let p = parts(&given(&["a", "^2", "+", "b"]), Syntax::LatexMath, &[]).unwrap();
+        let p = parts(&given(&["a", "^2", "+", "b"]), Syntax::LatexMath).unwrap();
         assert_eq!(
             p.iter().map(|p| p.source.as_str()).collect::<Vec<_>>(),
             ["a^2", "+", "b"]
@@ -333,36 +231,17 @@ mod tests {
 
     #[test]
     fn parts_that_split_a_term_are_apart() {
-        let e = parts(&given(&["x", "e^{i", "\\pi}"]), Syntax::LatexMath, &[])
+        let e = parts(&given(&["x", "e^{i", "\\pi}"]), Syntax::LatexMath)
             .unwrap_err()
             .unwrap();
         assert_eq!(
             e.0,
             json!({"code": "typeset.parts_apart", "parts": ["e^{i", "\\pi}"]})
         );
-        let e = parts(
-            &given(&["\\left(", "x", "\\right)"]),
-            Syntax::LatexMath,
-            &[],
-        )
-        .unwrap_err()
-        .unwrap();
+        let e = parts(&given(&["\\left(", "x", "\\right)"]), Syntax::LatexMath)
+            .unwrap_err()
+            .unwrap();
         assert_eq!(e.0["parts"], json!(["\\left(", "x", "\\right)"]));
-        assert!(parts(&given(&["\\{", "x", "\\}"]), Syntax::LatexMath, &[]).is_ok());
-    }
-
-    #[test]
-    fn an_unknown_command_is_named_with_its_bytes_in_the_job_source() {
-        let e = parts(&given(&["\\ce{H2O}"]), Syntax::LatexMath, &[])
-            .unwrap_err()
-            .unwrap();
-        assert_eq!(
-            e.0,
-            json!({"code": "typeset.unknown_command", "command": "\\ce", "at": [0, 3]})
-        );
-        let e = parts(&given(&["x", "+", "\\ce{H2O}"]), Syntax::LatexMath, &[])
-            .unwrap_err()
-            .unwrap();
-        assert_eq!(e.0["at"], json!([4, 7]));
+        assert!(parts(&given(&["\\{", "x", "\\}"]), Syntax::LatexMath).is_ok());
     }
 }

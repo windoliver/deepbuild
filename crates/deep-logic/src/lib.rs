@@ -18,6 +18,7 @@ pub mod checks;
 pub mod circuit;
 pub mod draws;
 pub mod first_party;
+pub mod fighter;
 mod fixtures;
 pub mod fog;
 mod golden;
@@ -47,7 +48,11 @@ pub mod saves;
 pub mod separation;
 pub mod services;
 pub mod shell;
+mod sight;
 pub mod track;
+pub mod roamer;
+pub mod walker;
+pub mod driver;
 pub mod world;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -487,11 +492,9 @@ impl Logic {
             Some("open") => self.open(line).unwrap_or_else(|e| e),
             Some("step") => self.step(line).unwrap_or_else(|e| e),
             Some("query") => self.query(line).unwrap_or_else(|e| e),
-            Some("provenance") => provenance::provenance(
-                &line["piece"],
-                &line["claim"],
-                self.planted.provenance_passes_sourceless,
-            ),
+            Some("provenance") => {
+                provenance::provenance(line, self.planted.provenance_passes_sourceless)
+            }
             Some("pack_check") => self.pack_check(line).unwrap_or_else(|e| e),
             Some("piece_checks") => json!({"ok": true, "piece_checks": piece::piece_checks()}),
             Some("compiles") => World::compiles_reply(),
@@ -997,7 +1000,7 @@ impl Logic {
                     .map(|e| {
                         let (kind, from, offset) = match &e.read {
                             piece::Read::Control => ("control", Value::Null, 0),
-                            piece::Read::Reading { .. } | piece::Read::World | piece::Read::Count | piece::Read::Centre | piece::Read::Rows | piece::Read::Draws => unreachable!("refused above"),
+                            piece::Read::Reading { .. } | piece::Read::World | piece::Read::Count | piece::Read::Centre | piece::Read::Number | piece::Read::Rows | piece::Read::Draws => unreachable!("refused above"),
                             piece::Read::Array { item, offset } => ("array", json!(item), *offset),
                             piece::Read::Seed => ("seed", Value::Null, 0),
                             piece::Read::Carry => ("carry", Value::Null, 0),

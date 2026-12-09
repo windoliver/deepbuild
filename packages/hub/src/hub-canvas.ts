@@ -158,7 +158,7 @@ export class HubCanvas {
     // The hub slot check.kind@1's fills deep_kinds lists: each check kind a plug-in registered, with its kit at install (#1415).
     const host = this.options.extensions();
     const kits = (await host?.installed() ?? []).flatMap((p) => p.kits).filter((k) => k.slot === 'check.kind@1');
-    const fills = (await host?.checks() ?? []).map((c) => ({ slot: 'check.kind@1', fill: c.kind, codes: c.codes, kit: { verdict: kits.find((k) => k.fill === c.kind)?.verdict ?? null } }));
+    const fills = (await host?.checks() ?? []).map((c) => ({ slot: 'check.kind@1', fill: c.kind, codes: c.codes, params: c.params, kit: { verdict: kits.find((k) => k.fill === c.kind)?.verdict ?? null } }));
     if (fills.length) file.installed = [...(Array.isArray(file.installed) ? file.installed : []), ...fills];
     const sessions = [...this.options.sessions().values()].filter((s) => !s.ended).map((s) => ({ id: s.id, thread: s.thread, name: nameOf(file, s.id, s.agent) }));
     return {
@@ -537,6 +537,12 @@ export class HubCanvas {
     const store = this.options.libraries()!.packs;
     const missing = (Array.isArray(params.document.packs) ? params.document.packs : []).filter((ref) => typeof ref !== 'string' || !store.get(ref));
     if (missing.length) return { status: 'BLOCKED', code: 'pack_missing', packs: missing, cause: `${missing.map(String).join(', ')} is not installed here, and an export draws a pack only at the version its document names` };
+    for (const [key, item] of Object.entries(isObj(params.document.items) ? params.document.items : {})) {
+      const sha = isObj(item) && isObj(item.params) ? item.params.asset : undefined;
+      if (typeof sha !== 'string' || store.byHash(params.document.packs, sha)) continue;
+      const owners = store.owners(sha);
+      if (owners.length) return { status: 'BLOCKED', code: 'asset_other_pack', asset: sha, packs: owners, cause: `${key} names asset ${sha}, which only ${owners.join(', ')} lists; the document names ${(Array.isArray(params.document.packs) ? params.document.packs : []).map(String).join(', ') || 'no pack'}, and an export draws a pack asset only from a version its document names` };
+    }
     const game = await this.gameAssets({ document: params.document });
     if (game.refused) return game.refused;
     const rendered = await renderStill(game.call.document, params.still, this.options.root.evidence, store.all(), store.checks);

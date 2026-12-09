@@ -19,7 +19,7 @@ use serde_json::{json, Map, Value};
 use crate::geom::Mesh;
 use crate::light::{InsetMap, MapSlot, Maps, Wrap};
 use crate::recess::Recess;
-use crate::scene::{Affine3, Camera, Layer3, Refused, Shape};
+use crate::scene::{Affine3, Camera, Layer3, Refused, Shape, Solid};
 use crate::views::{Eye, View};
 
 mod schema;
@@ -489,13 +489,44 @@ fn window_maps(sha: String, inset: InsetMap) -> Arc<Maps> {
     Arc::new(m)
 }
 
+fn window_of(parent: Solid, id: &str, at: Affine3, size: [f64; 2]) -> Solid {
+    let mut window = parent;
+    let mesh = window_mesh(size);
+    window.id = id.to_string();
+    window.shape = Shape::Built(mesh_hash(&mesh));
+    window.model = at;
+    window.mesh = Some(Arc::new(mesh));
+    window.stroke = None;
+    window.lod = None;
+    window.mask = None;
+    window.sway = None;
+    window.cast_shadow = false;
+    window.op = None;
+    window
+}
+
+pub fn face_picture(
+    parent: &Solid,
+    id: &str,
+    at: Affine3,
+    size: [f64; 2],
+    key: &str,
+    look: &crate::look::Look3,
+) -> Result<Solid, Refused> {
+    let mut window = window_of(parent.clone(), id, at, size);
+    window.material = picture_material(look, id, "mask")?.map(Arc::new);
+    window.maps = Some(window_maps(key.to_string(), InsetMap::Map));
+    Ok(window)
+}
+
 /// An unlit white material: a view's picture drawn as it is, for the frame's output to tone map
 /// once.
 fn picture_material(
     look: &crate::look::Look3,
     id: &str,
+    alpha_mode: &str,
 ) -> Result<Option<crate::light::Material>, Refused> {
-    let mat = json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true, "double_sided": true}});
+    let mat = json!({"kind": "material@1", "params": {"base_color": [1, 1, 1, 1], "unlit": true, "double_sided": true, "alpha_mode": alpha_mode}});
     let item = json!({"material": "picture"});
     crate::light::material(&item, |_| Some(&mat), look, id)
 }
@@ -607,20 +638,10 @@ pub(crate) fn evaluate(
             .flat_map(|l| &l.solids)
             .find(|s| s.id == owner)
             .cloned();
-        let Some(mut window) = parent else {
+        let Some(parent) = parent else {
             return refused("ref_unresolved", format!("{path}/face"));
         };
-        let mesh = window_mesh(size);
-        window.id = id.clone();
-        window.shape = Shape::Built(mesh_hash(&mesh));
-        window.model = at;
-        window.mesh = Some(Arc::new(mesh));
-        window.stroke = None;
-        window.lod = None;
-        window.mask = None;
-        window.sway = None;
-        window.cast_shadow = false;
-        window.op = None;
+        let mut window = window_of(parent, id, at, size);
         match (&picture, p.get("view")) {
             (Some((key, _)), None) => {
                 // The content over the face's own shading: a painted face takes a material of
@@ -645,7 +666,7 @@ pub(crate) fn evaluate(
                     .and_then(Value::as_str)
                     .filter(|c| *c != "none");
                 let keep = kept_view(ctx.doc, view);
-                window.material = picture_material(look, id)?.map(Arc::new);
+                window.material = picture_material(look, id, "opaque")?.map(Arc::new);
                 let plant = ctx.planted == Some("eye_inset_centred_frustum");
                 if eye && !plant {
                     let by = match view.get("through").and_then(Value::as_str) {

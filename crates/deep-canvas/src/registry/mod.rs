@@ -17,6 +17,7 @@ mod bare;
 mod check_kinds;
 mod closed_lists;
 pub mod core_lists;
+mod cycles;
 pub mod fields;
 mod implementation;
 mod known;
@@ -24,6 +25,7 @@ pub mod lists;
 mod operators;
 pub mod paths;
 mod priced;
+mod report;
 mod rules;
 mod semver;
 mod shapes;
@@ -40,8 +42,10 @@ use serde_json::{json, Value};
 use bare::BARE_MODULE_KINDS;
 use check_kinds::MODULE_CHECK_KINDS;
 pub use closed_lists::closed_lists;
+use cycles::cycle_among;
 pub use implementation::{Equivalence, Implementation, Pin, StateClass};
 use known::KNOWN_MODULES;
+pub use report::{Report, ReportRun};
 pub use rules::{HostRule, ItemRules, PlantedRule, Services};
 pub use semver::{Range, Semver};
 use shapes::module_shapes;
@@ -417,6 +421,7 @@ pub struct Raised {
     pub path: String,
     pub what: String,
     pub fix_ops: Option<Vec<Value>>,
+    pub actual: Option<Value>,
 }
 
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
@@ -425,6 +430,8 @@ pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
+
+pub type Bytes = fn(&Value) -> f64;
 
 /// The vertices an item of a kind builds, counted from `(document, item ID, item)` without
 /// building it (#1801: the cost model's per-vertex terms); `None` when its params don't say.
@@ -621,18 +628,6 @@ pub type FramesRun = fn(&Value, &Value, &[Frame]) -> Report;
 /// raised issue with the item it names.
 pub type CheckRun = fn(&Value, &Value) -> Vec<(String, Raised)>;
 
-/// What a check kind that measures returns (#453): each raised issue with the item it names and
-/// its `actual`; one result per item it read, as its requirement's row carries it; and one row
-/// per thing it couldn't read, each of which makes the requirement BLOCKED, never PASS.
-#[derive(Debug, Default)]
-pub struct Report {
-    pub raised: Vec<(String, Raised, Value)>,
-    pub results: Vec<Value>,
-    pub blocked: Vec<Value>,
-}
-
-pub type ReportRun = fn(&Value, &Value) -> Report;
-
 pub const CORE_CHECK_KINDS: [&str; 14] = [
     "document.validate",
     "document.budget",
@@ -677,6 +672,7 @@ pub struct Registrar {
     pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
+    pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
@@ -835,6 +831,11 @@ impl Registrar {
     /// The CPU cost of an item of the kind `family.name`.
     pub fn cost(&mut self, kind: &str, cost: Cost) -> &mut Self {
         self.costs.push((kind.into(), cost));
+        self
+    }
+
+    pub fn bytes(&mut self, kind: &str, bytes: Bytes) -> &mut Self {
+        self.bytes.push((kind.into(), bytes));
         self
     }
 
@@ -1145,6 +1146,7 @@ pub enum Fault {
     /// Registers `camera@1` in the scene3d module instead of the core (#493), so a build
     /// without scene3d has no camera.
     CameraInScene3d,
+    AssetImportInCanvas,
     /// Declares `export.target@1` in the media module instead of the core (#501): the core
     /// declares none, so a build without media refuses every other module's target.
     ExportTargetInMedia,
@@ -1545,6 +1547,15 @@ impl Sealed {
         Some(out)
     }
 
+    pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
+        self.modules
+            .iter()
+            .flat_map(|m| m.shapes.bytes.iter())
+            .filter(|(k, _)| k == full)
+            .map(|(_, c)| *c)
+            .collect()
+    }
+
     /// Every module's CPU cost for an item of the kind `family.name`.
     pub fn costs_for(&self, full: &str) -> Vec<Cost> {
         self.modules
@@ -1908,9 +1919,13 @@ impl Registry {
         let mut core_registrar = Registrar::default();
         crate::schedule::core_ops::register(&mut core_registrar);
         shapes.push((CORE.to_string(), core_registrar));
+        let mut asset_import = self.fault == Some(Fault::AssetImportInCanvas);
         for module in &self.modules {
             let mut registrar = Registrar::default();
             (module.register)(&mut registrar);
+            if std::mem::take(&mut asset_import) {
+                registrar.check("asset.import", "any", &[], |_, _| Vec::new());
+            }
             shapes.push((module.manifest.name.clone(), registrar));
         }
         // #2776: every kind a module draws in 3D answers each path.
@@ -3018,11 +3033,7 @@ impl Registry {
             .collect();
         outlines.sort_by(|a, b| (&a.module, &a.entry).cmp(&(&b.module, &b.entry)));
         let fills = crate::contributed::sealed(&shapes[1..]);
-        let costs = self
-            .costs
-            .take()
-            .unwrap_or_else(crate::cost::Coefficients::reference);
-        priced::every_pass(&shapes[1..], &costs)?;
+        let costs = priced::every_pass(&shapes[1..], self.costs.take())?;
         // Digests: each module's own; the core's shapes are no module's. Each module's shapes
         // hash to its interface's digest: its reference's, registered beside it when the module
         // isn't that reference (Canvas module: interface and implementation).
@@ -3387,41 +3398,6 @@ fn missing_owner<'a>(
         .iter()
         .any(|k| k.len() > owner.len() && name.starts_with(&format!("{k}.")));
     (!longer_known).then_some(owner)
-}
-
-/// The nodes on one cycle among `stuck` (nodes Kahn's order left behind, which includes
-/// those merely downstream of a cycle), walking `edges` from the smallest name.
-fn cycle_among<'a>(stuck: &[&'a str], edges: &BTreeMap<&str, Vec<&'a str>>) -> Vec<&'a str> {
-    fn walk<'a>(
-        at: &'a str,
-        stuck: &[&'a str],
-        edges: &BTreeMap<&str, Vec<&'a str>>,
-        stack: &mut Vec<&'a str>,
-        done: &mut BTreeSet<&'a str>,
-    ) -> Option<Vec<&'a str>> {
-        if let Some(start) = stack.iter().position(|s| *s == at) {
-            return Some(stack[start..].to_vec());
-        }
-        if done.contains(at) {
-            return None;
-        }
-        stack.push(at);
-        for to in edges.get(at).into_iter().flatten() {
-            if stuck.contains(to) {
-                if let Some(found) = walk(to, stuck, edges, stack, done) {
-                    return Some(found);
-                }
-            }
-        }
-        stack.pop();
-        done.insert(at);
-        None
-    }
-    let mut done = BTreeSet::new();
-    stuck
-        .iter()
-        .find_map(|start| walk(start, stuck, edges, &mut Vec::new(), &mut done))
-        .expect("a node Kahn's order left behind lies on or behind a cycle")
 }
 
 /// The position of a phase across the closed lists, check phases first.

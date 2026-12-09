@@ -2,11 +2,11 @@
   "wasm_bindgen": "0.2.129",
   "set": "full",
   "files": {
-    "player.js": "6c227d67a0e0959d53b84a2eaeb7429a51b8691d2f8cbe1b27d9a985c4b8bb7b",
-    "player_bg.wasm": "728d7c27e8fb6d1aaafd1c67441366be1a5084fdc756e18687defbd278309ef3"
+    "player.js": "f2def9759dc5b378fdccbf09b1b0a1b57746fb5255c48ae51956619d3d8248d1",
+    "player_bg.wasm": "06c6d6502c36c0c40d0ccbb3df87bcbc9c787b8151419d582e3ca021a86bbb86"
   },
   "core_version": "0.0.0",
-  "set_digest": "7c89bd94cdd353877f562600a638d018fe97004564e24b6b5c2566e1fe353f91",
+  "set_digest": "c23c2f5c509543750cef0c0a01b6d435ab24ac70557c67189d3dce3590455445",
   "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
   "modules": [
     "building",
@@ -23,7 +23,6 @@
     "motion",
     "net",
     "physics",
-    "popup",
     "record",
     "sandbox",
     "scene3d",

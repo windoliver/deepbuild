@@ -1,0 +1,11 @@
+=== before a7378f7b59224a464676b676ea0088a05dcc6cf7
+PICS before render_back at 1.5 s snapshot 70816ed7b8265402d27eb3221ee4527b17340f10246f76acc0d9953d72ebaa17 -> docs/evidence/2133/render-back-1.5s-before.png (left: early item, want green; right: late item, want blue)
+PICS before screen scale "2": exit 0 reply {"ok":true,"width":320,"height":200,"replies":[],"items":[]} | docs/evidence/2133/screen-scale-string-before.png pixelWidth: 320 pixelHeight: 200 
+PICS before screen scale 2: exit 0 reply {"ok":true,"width":640,"height":400,"replies":[],"items":[]} | docs/evidence/2133/screen-scale-number-before.png pixelWidth: 640 pixelHeight: 400 
+=== after c08a4126c3e6c6a22f471da0319fe1e8f4be7dda
+PICS after render_back at 1.5 s snapshot 3a8b4e9af826ca69f0c8d32f2e0d92372910a46f881ce337acf1c89f87ae9547 -> docs/evidence/2133/render-back-1.5s-after.png (left: early item, want green; right: late item, want blue)
+PICS after screen scale "2": exit 0 reply {"ok":false,"code":"bad_input"} | no PNG
+PICS after screen scale 2: exit 0 reply {"ok":true,"width":640,"height":400,"replies":[],"items":[]} | docs/evidence/2133/screen-scale-number-after.png pixelWidth: 640 pixelHeight: 400 
+test render_back_draws_a_video_items_frame_at_the_time_asked ... ok
+test two_items_of_one_video_each_draw_their_own_frame ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.24s

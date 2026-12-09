@@ -12,10 +12,10 @@ import type { HostFill, HostKind, HostLink, HostSpec, TestHost } from './types.j
 export type { HostFill, HostKind, HostLink, HostSpec, Listener, MachineAsk, MachineDraft, MachineSpec, Probe, SettingSpec, TestHost } from './types.js';
 export { draftMachine } from './draft.js';
 
-/** Each kind's budget per run: one SSH call, no cost; a machine check's restart and its settle take the longest. */
+/** Each kind's budget per run: one SSH call, no cost; a machine check's restart, its endpoint answering again and its benchmark take the longest. */
 const BUDGETS: Record<HostKind, KindBudget> = {
   setting: { time_ms: 60_000, cost_usd: 0 },
-  machine: { time_ms: 120_000, cost_usd: 0 },
+  machine: { time_ms: 900_000, cost_usd: 0 },
 };
 
 /** The kind's runner over `link`, as the check.kind@1 fill deep.registerCheck registers. */

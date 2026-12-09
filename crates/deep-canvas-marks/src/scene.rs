@@ -26,9 +26,11 @@ use std::sync::{Arc, OnceLock};
 use serde_json::{json, Map, Value};
 
 use crate::data;
+use crate::dirty::Dirty;
 use crate::ends;
 use crate::grid_rules::frame_box;
 use crate::key::{ContentKey, KeyBuilder};
+use crate::layout::Kept;
 use crate::outline::{self, Star};
 use crate::paint::{self, Adjust, By, Over, Ramp, Span, Steps};
 use crate::path::{self, Mesh, Verb};
@@ -1025,6 +1027,7 @@ impl TextSpec {
             gap: self.gap as f32,
             indent: self.indent as f32,
             flow: self.flow,
+            scope: 0,
         })
     }
 
@@ -1036,39 +1039,6 @@ impl TextSpec {
             deep_text::Flow::Horizontal => None,
         }
     }
-}
-
-/// #1215: a text's `flow`, `upright` and `combine_upright` (canvas primitives: Text `text@1`):
-/// columns are the box's height long; `upright` and `combine_upright` are read in vertical flow
-/// only, and a `combine_upright` above 4, which would set a run wider than its column, is refused.
-fn flow_of(params: &Map<String, Value>, path: &str) -> Result<deep_text::Flow, Refused> {
-    let rl = match params.get("flow") {
-        None => return Ok(deep_text::Flow::Horizontal),
-        Some(Value::String(f)) if f == "horizontal" => return Ok(deep_text::Flow::Horizontal),
-        Some(Value::String(f)) if f == "vertical_rl" => true,
-        Some(Value::String(f)) if f == "vertical_lr" => false,
-        Some(_) => return refuse("bad_doc", format!("{path}/params/flow")),
-    };
-    let upright = match params.get("upright") {
-        None => false,
-        Some(Value::String(u)) if u == "auto" => false,
-        Some(Value::String(u)) if u == "all" => true,
-        Some(_) => return refuse("bad_doc", format!("{path}/params/upright")),
-    };
-    let combine = match params.get("combine_upright") {
-        None => 2,
-        Some(n) => match n.as_u64().filter(|n| *n <= 4) {
-            Some(n) => n as u8,
-            None => return refuse("bad_doc", format!("{path}/params/combine_upright")),
-        },
-    };
-    let height = params.get("box").and_then(|b| num(b.get("h")));
-    Ok(deep_text::Flow::Vertical(deep_text::Columns {
-        rl,
-        upright,
-        combine,
-        height: height.map(|h| h as f32),
-    }))
 }
 
 /// One mark to draw, in logical u at zoom 1.
@@ -1638,7 +1608,7 @@ fn four(v: Option<&Value>) -> Option<[f64; 4]> {
 }
 
 /// The most dashes one path draws (Paint: "at most 10,000 dashes per path").
-const MAX_DASHES: u64 = 10_000;
+pub(crate) const MAX_DASHES: u64 = 10_000;
 
 /// An `opacity` at `path`: 1 when left out, and within 0..1.
 fn opacity(v: Option<&Value>, path: &str) -> Result<f64, Refused> {
@@ -2269,27 +2239,6 @@ fn column_values(
     Ok(Some(values))
 }
 
-/// Each anchor's arc length along `verbs`, by the segments between them.
-fn anchor_lengths(verbs: &[Verb], count: usize) -> Vec<f64> {
-    let mut at = Vec::with_capacity(count);
-    let mut s = 0.0;
-    at.push(0.0);
-    for sub in pathops::subs_of(verbs) {
-        for (i, seg) in sub.segs.iter().enumerate() {
-            let closing = sub.closed && i + 1 == sub.segs.len() && seg.end() == sub.segs[0].start();
-            s += seg.length();
-            if !closing {
-                at.push(s);
-            }
-        }
-    }
-    at.truncate(count);
-    while at.len() < count {
-        at.push(s);
-    }
-    at
-}
-
 /// The outlined group `id` draws inside, if any, with whether a sibling under it carries `name`.
 fn joined_under(ctx: &ItemCtx<'_>, id: &str, name: &str) -> Option<bool> {
     let parent = ctx.items.get(id)?.get("parent").and_then(Value::as_str)?;
@@ -2704,7 +2653,7 @@ pub fn path_report(
             (&bound, &row_readings),
             1.0,
             planted,
-            None,
+            (None, None),
         )?;
         Some(boxes_of(&frame, items))
     } else {
@@ -3743,81 +3692,6 @@ thread_local! {
     static LAYOUT_SHAPER: RefCell<deep_text::Shaper> = RefCell::new(deep_text::Shaper::new());
 }
 
-/// `items` with their frames' auto layout applied (#375): each frame that lays out, and each item
-/// one lays out, moved to its solved box, and a frame or a boxed mark sized to it. A text keeps its
-/// own box, which the layout measured it by.
-pub(crate) fn laid_out<'a>(
-    doc: &Map<String, Value>,
-    items: &'a Map<String, Value>,
-) -> Result<Cow<'a, Map<String, Value>>, Refused> {
-    let lays_out = |id: &str| {
-        items.get(id).is_some_and(|i| {
-            i.get("kind").and_then(Value::as_str) == Some("frame@1")
-                && i.get("params")
-                    .and_then(|p| p.get("layout"))
-                    .is_some_and(|l| l.as_str() != Some("none"))
-        })
-    };
-    if !items.keys().any(|id| lays_out(id)) {
-        return Ok(Cow::Borrowed(items));
-    }
-    let bound = doc.get("bound_values");
-    let boxes = LAYOUT_SHAPER
-        .with(|s| crate::layout::solve_items(items, bound, &mut s.borrow_mut()))
-        .map_err(|r| Refused {
-            code: r.code,
-            path: format!("items/{}", r.item),
-        })?;
-    let mut out = items.clone();
-    let mut moved: BTreeMap<String, [f64; 2]> = BTreeMap::new();
-    for (id, [x, y, w, h]) in boxes {
-        let parent = items
-            .get(&id)
-            .and_then(|i| i.get("parent"))
-            .and_then(Value::as_str);
-        let Some(item) = out.get_mut(&id).and_then(Value::as_object_mut) else {
-            continue;
-        };
-        if !lays_out(&id) && !parent.is_some_and(lays_out) {
-            continue;
-        }
-        let at = item.entry("at").or_insert_with(|| json!({}));
-        let pos = at.get("pos");
-        let was = [0, 1].map(|i| num(pos.and_then(|p| p.get(i))).unwrap_or(0.0));
-        let z = num(pos.and_then(|p| p.get(2))).unwrap_or(0.0);
-        at["pos"] = json!([x, y, z]);
-        moved.insert(id.clone(), [x - was[0], y - was[1]]);
-        if item.get("kind").and_then(Value::as_str) != Some("text@1") {
-            let params = item.entry("params").or_insert_with(|| json!({}));
-            params["box"] = json!([0.0, 0.0, w, h]);
-        }
-    }
-    // What hangs from a laid-out item and isn't laid out itself moves with it (#1162): a chart's
-    // marks ride the chart where the row put it, by its nearest laid-out ancestor's move.
-    let parent_of = |id: &str| items.get(id)?.get("parent")?.as_str();
-    for (id, item) in out.iter_mut() {
-        if moved.contains_key(id) {
-            continue;
-        }
-        let mut up = parent_of(id);
-        let by = loop {
-            match up {
-                None => break None,
-                Some(p) if moved.contains_key(p) => break moved.get(p).copied(),
-                Some(p) => up = parent_of(p),
-            }
-        };
-        let (Some([dx, dy]), Some(item)) = (by, item.as_object_mut()) else {
-            continue;
-        };
-        let at = item.entry("at").or_insert_with(|| json!({}));
-        let pos = at.get("pos");
-        let p = [0, 1, 2].map(|i| num(pos.and_then(|p| p.get(i))).unwrap_or(0.0));
-        at["pos"] = json!([p[0] + dx, p[1] + dy, p[2]]);
-    }
-    Ok(Cow::Owned(out))
-}
-
 /// A module's item the core lowers to a group (a kind that registered nothing to draw as, such
 /// as `vector@1`) keeps its kind and params as the document writes them, so its own box (a
 /// vector's `size`) is read from them (#1162).
@@ -3954,6 +3828,7 @@ pub enum Planted {
     /// #2053's `path` twin: each light's height kept from the frame before.
     LightStaleHeight,
     TrimKeepsLastFrameLength,
+    Vertical(deep_text::vertical::Planted),
 }
 
 /// The draw list for evaluated `items` of `doc`, in `palette`, at `zoom` (which picks each path's
@@ -3979,10 +3854,22 @@ pub fn frame(
 pub fn frame_planted(
     doc: &Map<String, Value>,
     items: &Map<String, Value>,
+    look: (&Palette, &Type),
+    record: &Record,
+    zoom: f64,
+    planted: Planted,
+) -> Result<Frame, Refused> {
+    frame_kept(doc, items, look, record, zoom, planted, None)
+}
+
+pub fn frame_kept(
+    doc: &Map<String, Value>,
+    items: &Map<String, Value>,
     (palette, ty): (&Palette, &Type),
     record: &Record,
     zoom: f64,
     planted: Planted,
+    layout: Option<(&mut Kept, &Dirty)>,
 ) -> Result<Frame, Refused> {
     // #467: parallax groups moved to their offset at the record's time, repeats laid out.
     let moved = crate::fields::apply(doc, items, record.pinned)?;
@@ -3996,6 +3883,7 @@ pub fn frame_planted(
         record.pinned,
         doc.get("locale").and_then(Value::as_str).unwrap_or("en"),
     );
+    let as_stamped = moved.is_none() && tiled.is_none() && copied.is_none();
     let items = copied.as_ref().or(tiled.as_ref()).unwrap_or(items);
     let bound = bound_texts(doc, items, record)?;
     frame_shown(
@@ -4004,8 +3892,8 @@ pub fn frame_planted(
         (palette, ty),
         zoom,
         planted,
-        &bound,
-        &bound_rows(doc, record),
+        (&bound, &bound_rows(doc, record)),
+        layout.filter(|_| as_stamped),
     )
 }
 
@@ -4028,8 +3916,8 @@ pub fn frame_with(
         (palette, ty),
         zoom,
         planted,
-        bound,
-        &row_readings,
+        (bound, &row_readings),
+        None,
     )
 }
 
@@ -4039,8 +3927,8 @@ fn frame_shown(
     (palette, ty): (&Palette, &Type),
     zoom: f64,
     planted: Planted,
-    bound: &BTreeMap<String, Shown>,
-    row_readings: &BTreeMap<String, data::BoundRows>,
+    (bound, row_readings): (&BTreeMap<String, Shown>, &BTreeMap<String, data::BoundRows>),
+    mut layout: Option<(&mut Kept, &Dirty)>,
 ) -> Result<Frame, Refused> {
     let (frame, wants_boxes, _) = build(
         doc,
@@ -4049,7 +3937,7 @@ fn frame_shown(
         (bound, row_readings),
         zoom,
         planted,
-        None,
+        (None, layout.as_mut().map(|(k, d)| (&mut **k, *d))),
     )?;
     if !wants_boxes {
         return Ok(frame);
@@ -4063,7 +3951,7 @@ fn frame_shown(
         (bound, row_readings),
         zoom,
         planted,
-        Some(&boxes),
+        (Some(&boxes), layout),
     )?
     .0)
 }
@@ -4566,7 +4454,7 @@ fn text_marks(
     let tokened = code
         .as_ref()
         .filter(|_| shown.is_none() && !params.contains_key("text"));
-    let spec = text_spec_of(id, params, shown, ctx.ty, text)?;
+    let spec = text_spec_of(id, params, shown, ctx.ty, text)?.planted(ctx.planted);
     let color = role(
         ctx.palette,
         Some(&color_role),
@@ -4630,8 +4518,13 @@ pub(crate) fn shaped_text(spec: &TextSpec) -> Option<Arc<deep_text::Shaped>> {
     Some(LAYOUT_SHAPER.with(|shaper| shaper.borrow_mut().shape(&s)))
 }
 
+mod anchors;
+use anchors::anchor_lengths;
 mod format;
 pub use format::{Format, Marks, Notation};
+mod laid_out;
+pub(crate) use laid_out::laid_out;
+use laid_out::laid_out_by;
 mod kinds;
 mod placed;
 mod scopes;
@@ -4639,6 +4532,7 @@ mod text_reads;
 pub use kinds::{module_of, DATA_KINDS, KINDS};
 use placed::*;
 use scopes::{ancestor_scope, is_under, scopes_of};
+use text_reads::flow_of;
 pub(crate) use text_reads::{counter_of, template_of};
 
 /// #467: an item's marks with what its paint builds from their coverage (Paint: drop; Paint:
@@ -4924,7 +4818,7 @@ pub fn frame_prebuilt(
         (bound, &row_readings),
         zoom,
         planted,
-        None,
+        (None, None),
     )?;
     Ok((!wants_boxes).then_some((frame, places)))
 }
@@ -4951,6 +4845,8 @@ pub fn layer_key(id: &str, size: [f64; 2], zoom: f64, marks: &KeyTree) -> Conten
 }
 
 /// The frame, and whether a paint asked for boxes that `boxes` doesn't yet hold.
+type KeptLayout<'a> = Option<(&'a mut Kept, &'a Dirty)>;
+
 fn build(
     doc: &Map<String, Value>,
     // The items to build, and those built from the item alone (#857), placed as given.
@@ -4960,9 +4856,9 @@ fn build(
     (bound, row_readings): (&BTreeMap<String, Shown>, &BTreeMap<String, data::BoundRows>),
     zoom: f64,
     planted: Planted,
-    boxes: Option<&BTreeMap<String, [f64; 4]>>,
+    (boxes, layout): (Option<&BTreeMap<String, [f64; 4]>>, KeptLayout<'_>),
 ) -> Result<(Frame, bool, Places), Refused> {
-    let items = laid_out(doc, items)?;
+    let items = laid_out_by(doc, items, layout)?;
     let items = &*anchored(items, ty)?;
     let size = pair(doc.get("size")).ok_or(Refused {
         code: "bad_doc",

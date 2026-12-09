@@ -5,6 +5,7 @@
 // words state a number with the query behind it or a speed with its timing check, or whose diff adds a term to a
 // query on its definition's sample (#87, #1863); a work kind where a definition's drafted check names it (#68).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { NumbersSpec, StatedNumber } from '@deepbuild/checks-numbers';
 import type { ChangeSession, PassFinding, PostClosePass, PostCloseReport, ReviewerAnswer, ReviewSpec, Site } from '@deepbuild/checks-review';
@@ -38,6 +39,7 @@ interface Held { fill: CheckRunnerFill; routes: Route[] }
 const PLUGIN_KINDS: Record<string, string> = {
   playtest: 'deepbuild/playtest',
   'lipsync.video': 'deepbuild/lipsync',
+  'asset.import': 'deepbuild/asset-tools',
   ...Object.fromEntries(['catalog.refs', 'catalog.reach', 'catalog.economy', 'catalog.bounds', 'catalog.copy', 'scenario.reach', 'catalog.dominance'].map((k) => [k, 'deepbuild/catalog'])),
 };
 /** #194: the spec field each catalog kind's input sits in, which names its catalog by asset ID (#832: dominance too). */
@@ -58,6 +60,22 @@ function withCatalogs(spec: CheckSpec, evidence: string | undefined): CheckSpec 
     } catch { /* not held: the plug-in names it */ }
   }
   return { ...spec, catalogs } as CheckSpec;
+}
+async function withImports(spec: CheckSpec, o: KindsOptions): Promise<CheckSpec | CheckResult> {
+  const jobs = o.jobs?.();
+  const { tool, files } = spec as unknown as { tool?: unknown; files?: unknown };
+  const listed = (jobs?.list().kinds ?? []) as { kind: string }[];
+  if (spec.kind !== 'asset.import' || !jobs || !o.evidence || !listed.some((k) => k.kind === 'import.headless')) return spec;
+  const read = (sha: string): string => readFileSync(join(o.evidence!, sha.slice(0, 2), sha.slice(2))).toString('base64');
+  const imports: { file?: string; report?: string; log?: string; failed?: string }[] = [];
+  for (const file of Array.isArray(files) ? files.map(String) : []) {
+    const ran = await jobs.run({ op: 'run', kind: 'import.headless', tool, params: '{}', inputs: [{ name: 'file', sha256: file }] }, `asset.import:${file}`);
+    const out = ran.outputs as Record<string, { sha256: string }> | undefined;
+    if (ran.status === 'done' && out?.report && out.log) imports.push({ file: read(file), report: read(out.report.sha256), log: read(out.log.sha256) });
+    else if (ran.status === 'failed') imports.push({ failed: `${file} on ${String(tool)}: ${String(ran.reason)}` });
+    else return result('missing', 'asset.import: run', '', `BLOCKED: the import of ${file} on ${String(tool)} is ${String(ran.status)}: ${String(ran.cause ?? ran.reason ?? '')}`);
+  }
+  return { ...spec, imports } as CheckSpec;
 }
 /** A plug-in kind's deadline when its check names none. */
 const PLUGIN_MS = 3_600_000;
@@ -96,15 +114,17 @@ const result = (outcome: CheckResult['outcome'], test: string, file: string, mes
 const STATED = /\b(\d[\d,]*(?:\.\d+)?)\b([^()`]*?)\(\s*`?((?:SELECT|WITH)\b(?:[^`()]|\([^`()]*\))*?)`?\s+on\s+`?([\w./-]+)`?\s*\)/gi;
 /** Load actual fills at first use; the routing table itself remains part of the core's startup graph. */
 export async function openKinds(o: KindsOptions): Promise<Kinds> {
-  const [{ reviewFill }, { numbersFill }, { workFill, workKinds }] = await Promise.all([
-    import('@deepbuild/checks-review'), import('@deepbuild/checks-numbers'), import('@deepbuild/checks-work'),
+  const [{ reviewFill }, { numbersFill }, { workFill, workKinds }, { hostFill }] = await Promise.all([
+    import('@deepbuild/checks-review'), import('@deepbuild/checks-numbers'), import('@deepbuild/checks-work'), import('@deepbuild/checks-host'),
   ]);
+  const link = { config: join(homedir(), '.ssh', 'config') };
   return new Kinds(o, [
     // Its runs go through runs.ts's own path (#30), with output, attempts and stand-ins the fill's result has no room for.
     [{ slot: 'check.kind@1', revision: 1, kind: 'command', budget: { time_ms: 24 * 3_600_000, cost_usd: 0 }, run: async (spec, ctx) => (await import('@deepbuild/checks-command')).commandCheckKind(o.host()).run(spec, ctx) }, ['spec', 'definition']],
     [reviewFill(() => { throw Error('a review runs only through the hub\'s runner job'); }), ['pr']],
     [numbersFill(), ['number']],
     ...workKinds().map((k): [CheckRunnerFill, Route[]] => [workFill(k), o.plant === 'kind-without-route' && k === 'message' ? [] : ['definition']]),
+    ...(['machine', 'setting'] as const).map((k): [CheckRunnerFill, Route[]] => [hostFill(k, link) as unknown as CheckRunnerFill, ['spec', 'definition']]),
   ]);
 }
 
@@ -222,7 +242,9 @@ class Kinds {
     const held = this.held.get(spec.kind);
     const plugin = PLUGIN_KINDS[spec.kind];
     if (!held && plugin) {
-      const ran = await this.o.extensions()?.runCheck(spec.kind, withCatalogs(spec, this.o.evidence), ctx);
+      const given = await withImports(withCatalogs(spec, this.o.evidence), this.o);
+      if (!('kind' in given)) return given;
+      const ran = await this.o.extensions()?.runCheck(spec.kind, given, ctx);
       if (ran && (ran.outcome !== 'missing' || ran.failures.some((f) => f.message.startsWith('BLOCKED:')))) return ran;
       return result('missing', `${spec.kind}: run`, '', `BLOCKED: the check kind ${spec.kind} is the ${plugin} plug-in's, which isn't loaded`);
     }
@@ -238,6 +260,7 @@ class Kinds {
       };
       return runClaimNumbers(spec, ctx, { supervisor: this.o.supervisor(), store: this.o.store, checkoutOf }, async (s, c) => this.probe(held.fill, s, c), repo.stop);
     }
+    if (spec.runner === 'ssh') return held.fill.run(spec, ctx);
     if (spec.kind !== 'review') return this.probe(held.fill, spec, ctx);
     let job: JobRecord | undefined;
     let waiting: string | undefined;

@@ -1,4 +1,4 @@
-use gpui_kit::{
+use deep_shell::ui::{
     canvas, div, App, Context, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement,
     IntoElement, ParentElement, Render, Styled, Window,
 };
@@ -22,13 +22,13 @@ impl AskPage {
     }
 }
 
-impl gpui_kit::base::dock::Panel for AskPage {
+impl deep_shell::ui::dock::Panel for AskPage {
     fn panel_name(&self) -> &'static str {
         ASK_PAGE
     }
 }
 
-impl EventEmitter<gpui_kit::base::dock::PanelEvent> for AskPage {}
+impl EventEmitter<deep_shell::ui::dock::PanelEvent> for AskPage {}
 
 impl Focusable for AskPage {
     fn focus_handle(&self, _: &App) -> FocusHandle {
@@ -106,6 +106,7 @@ impl Render for AskPage {
                 .flex_col()
                 .pt(sizes().space(4))
                 .text_color(chrome.ink_primary)
+                .children(crate::rows::hub_down_line(crate::views::now(), chrome))
                 .children(card),
             !ended,
         );

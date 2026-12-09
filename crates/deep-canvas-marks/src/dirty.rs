@@ -1,12 +1,12 @@
 //! Dirty classes for 2D (canvas primitives: Dirty classes; Invalidation and damage): per item and
-//! class a change epoch, so a consumer reruns only for what changed since its last run. A change's
-//! paths decide its classes: `at` is transform, `visible` and creation or deletion are presence,
-//! paint and color adjustments are shading, a text's words, font, size, weight and box are text,
-//! any other param is geometry, a bound value's reading is reading, and a change that came only
-//! from the clock is also time. A changed item marks its ancestors, so propagation skips clean
-//! subtrees. Epochs decide only when to recompute and never enter a content key.
+//! class a change epoch, so a consumer reruns only for what changed since its last run. A change
+//! is stamped where it's written (#4426): `at` is transform, `visible` and creation or deletion are
+//! presence, paint and color adjustments are shading, a text's words, font, size, weight and box
+//! are text, any other param is geometry, a bound value's reading is reading, and a change that
+//! came only from the clock is also time. A changed item marks its ancestors, so propagation skips
+//! clean subtrees. Epochs decide only when to recompute and never enter a content key.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use serde_json::{Map, Value};
 
@@ -51,127 +51,147 @@ pub fn class_of(kind: &str, field: &[&str]) -> Class {
     }
 }
 
-/// Every leaf path where `a` and `b` differ, a missing side included.
-fn diff(a: Option<&Value>, b: Option<&Value>, at: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+fn classes<'v>(
+    kind: &str,
+    a: Option<&'v Value>,
+    b: Option<&'v Value>,
+    at: [&'v str; 2],
+    depth: usize,
+    out: &mut impl FnMut(Class),
+) {
     match (a, b) {
         (Some(Value::Object(x)), Some(Value::Object(y))) => {
-            let mut keys: Vec<&String> = x.keys().chain(y.keys()).collect();
-            keys.sort();
-            keys.dedup();
-            for k in keys {
-                at.push(k.clone());
-                diff(x.get(k), y.get(k), at, out);
-                at.pop();
-            }
+            let mut deeper = |k: &'v str| {
+                let mut next = at;
+                if depth < 2 {
+                    next[depth] = k;
+                }
+                classes(kind, x.get(k), y.get(k), next, depth + 1, out);
+            };
+            x.keys().for_each(|k| deeper(k));
+            y.keys()
+                .filter(|k| !x.contains_key(*k))
+                .for_each(|k| deeper(k));
         }
-        (x, y) if x != y => out.push(at.clone()),
+        (x, y) if x != y => out(class_of(kind, &at[..depth.min(2)])),
         _ => {}
     }
 }
 
-/// The change epochs of a session's items.
+/// The classes `old` changing to `new` falls in, either missing when created or deleted.
+pub fn changed(
+    old: Option<&Value>,
+    new: Option<&Value>,
+    by_clock: bool,
+    out: &mut impl FnMut(Class),
+) {
+    if old.is_none() != new.is_none() {
+        return out(Class::Presence);
+    }
+    let kind = new
+        .or(old)
+        .and_then(|i| i.get("kind"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let mut any = false;
+    classes(kind, old, new, ["", ""], 0, &mut |c| {
+        any = true;
+        out(c);
+    });
+    if by_clock && any {
+        out(Class::Time);
+    }
+}
+
+fn ancestors<'a>(items: &'a Map<String, Value>, item: &str) -> impl Iterator<Item = &'a str> {
+    let parent = |id: &str| items.get(id)?.get("parent")?.as_str();
+    std::iter::successors(parent(item), move |p| parent(p)).take(items.len())
+}
+
+const LOG_MARKS: usize = 1 << 14;
+
+type SlotClassEpochOwn = (u32, Class, u32, bool);
+
 #[derive(Clone, Debug, Default)]
 pub struct Dirty {
     epoch: u32,
-    changed_at: BTreeMap<(String, Class), u32>,
-    items: Map<String, Value>,
-    shown: BTreeMap<String, String>,
+    slots: BTreeMap<String, u32>,
+    ids: Vec<String>,
+    changed_at: Vec<[u32; 7]>,
+    log: VecDeque<SlotClassEpochOwn>,
+    dropped: u32,
+    visited: u64,
 }
 
 impl Dirty {
-    /// The epoch of the last [`Dirty::advance`].
     pub fn epoch(&self) -> u32 {
         self.epoch
     }
 
-    /// Takes a frame's evaluated items and each bound value's shown text, stamps what changed at
-    /// a new epoch, and returns it, ancestors included. `by_clock` says no revision, reading or
-    /// view came with this frame, so what changed, changed because time passed.
-    pub fn advance(
-        &mut self,
-        items: &Map<String, Value>,
-        shown: &BTreeMap<String, String>,
-        by_clock: bool,
-    ) -> Vec<(String, Class)> {
+    fn slot(&mut self, id: &str) -> u32 {
+        if let Some(&s) = self.slots.get(id) {
+            return s;
+        }
+        let s = u32::try_from(self.ids.len()).unwrap_or(u32::MAX);
+        self.slots.insert(id.to_string(), s);
+        self.ids.push(id.to_string());
+        self.changed_at.push([0; 7]);
+        s
+    }
+
+    fn mark(&mut self, id: &str, class: Class, own: bool) {
+        let s = self.slot(id);
+        self.changed_at[s as usize][class as usize] = self.epoch;
+        if self.log.capacity() == 0 {
+            self.log.reserve_exact(LOG_MARKS);
+        }
+        if self.log.len() == LOG_MARKS {
+            if let Some((_, _, e, _)) = self.log.pop_front() {
+                self.dropped = e;
+            }
+        }
+        self.log.push_back((s, class, self.epoch, own));
+        self.visited += 1;
+    }
+
+    /// A removal is stamped before its item leaves `items`, an addition after it enters.
+    pub fn stamp(&mut self, items: &Map<String, Value>, item: &str, class: Class) {
         self.epoch += 1;
-        let mut changes: Vec<(String, Class)> = Vec::new();
-        let mut ids: Vec<&String> = items.keys().chain(self.items.keys()).collect();
-        ids.sort();
-        ids.dedup();
-        for id in ids {
-            let (old, new) = (self.items.get(id), items.get(id));
-            let kind = new
-                .or(old)
-                .and_then(|i| i.get("kind"))
-                .and_then(Value::as_str)
-                .unwrap_or("");
-            if old.is_none() || new.is_none() {
-                changes.push((id.clone(), Class::Presence));
-                continue;
-            }
-            let before = changes.len();
-            let mut paths = Vec::new();
-            diff(old, new, &mut Vec::new(), &mut paths);
-            for p in paths {
-                let field: Vec<&str> = p.iter().map(String::as_str).collect();
-                changes.push((id.clone(), class_of(kind, &field)));
-            }
-            if by_clock && changes.len() > before {
-                changes.push((id.clone(), Class::Time));
-            }
+        self.mark(item, class, true);
+        for p in ancestors(items, item) {
+            self.mark(p, class, false);
         }
-        let mut shown_ids: Vec<&String> = shown.keys().chain(self.shown.keys()).collect();
-        shown_ids.sort();
-        shown_ids.dedup();
-        for id in shown_ids {
-            if shown.get(id) != self.shown.get(id) {
-                changes.push((id.clone(), Class::Reading));
-            }
+    }
+
+    /// None once the log no longer reaches back to `epoch`.
+    pub fn since(&self, epoch: u32) -> Option<impl Iterator<Item = (&str, Class, bool)>> {
+        if self.dropped > epoch {
+            return None;
         }
-        // A changed item marks its ancestors with the same class.
-        let parent = |id: &str| {
-            items
-                .get(id)
-                .or(self.items.get(id))
-                .and_then(|i| i.get("parent"))
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        };
-        let direct = changes.clone();
-        for (id, class) in direct {
-            let mut at = parent(&id);
-            let mut hops = 0;
-            while let Some(p) = at {
-                changes.push((p.clone(), class));
-                hops += 1;
-                if hops > items.len() + self.items.len() {
-                    break;
-                }
-                at = parent(&p);
-            }
-        }
-        changes.sort();
-        changes.dedup();
-        for (id, class) in &changes {
-            self.changed_at.insert((id.clone(), *class), self.epoch);
-        }
-        self.items = items.clone();
-        self.shown = shown.clone();
-        changes
+        let from = self.log.partition_point(|m| m.2 <= epoch);
+        Some(
+            self.log
+                .range(from..)
+                .map(|&(s, c, _, own)| (self.ids[s as usize].as_str(), c, own)),
+        )
+    }
+
+    pub fn visited(&self) -> u64 {
+        self.visited
     }
 
     /// Whether `item`'s `class` changed after a consumer's `last_run` epoch.
     pub fn changed_since(&self, item: &str, class: Class, last_run: u32) -> bool {
-        self.changed_at
-            .get(&(item.to_string(), class))
-            .is_some_and(|&e| e > last_run)
+        self.slots
+            .get(item)
+            .is_some_and(|&s| self.changed_at[s as usize][class as usize] > last_run)
     }
 
     /// Whether any class of `item` changed after `last_run`.
     pub fn any_since(&self, item: &str, last_run: u32) -> bool {
-        self.changed_at
-            .range((item.to_string(), Class::Transform)..=(item.to_string(), Class::Time))
-            .any(|(_, &e)| e > last_run)
+        self.slots
+            .get(item)
+            .is_some_and(|&s| self.changed_at[s as usize].iter().any(|&e| e > last_run))
     }
 }
 
@@ -180,8 +200,52 @@ mod tests {
     use super::*;
     use serde_json::json;
 
-    fn items(v: Value) -> Map<String, Value> {
-        v.as_object().cloned().unwrap()
+    #[derive(Default)]
+    struct Frames {
+        dirty: Dirty,
+        items: Map<String, Value>,
+        shown: BTreeMap<String, String>,
+    }
+
+    impl Frames {
+        fn next(
+            &mut self,
+            v: &Value,
+            shown: &[(&str, &str)],
+            by_clock: bool,
+        ) -> Vec<(String, Class)> {
+            let items = v.as_object().cloned().unwrap();
+            let from = self.dirty.epoch();
+            let ids: Vec<String> = items.keys().chain(self.items.keys()).cloned().collect();
+            for id in &ids {
+                let (old, new) = (self.items.get(id), items.get(id));
+                let mut found = Vec::new();
+                changed(old, new, by_clock, &mut |c| found.push(c));
+                let within = if new.is_some() { &items } else { &self.items };
+                for c in found {
+                    self.dirty.stamp(within, id, c);
+                }
+            }
+            let shown: BTreeMap<String, String> = shown
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            for id in shown.keys().chain(self.shown.keys()) {
+                if shown.get(id) != self.shown.get(id) {
+                    self.dirty.stamp(&items, id, Class::Reading);
+                }
+            }
+            (self.items, self.shown) = (items, shown);
+            let mut out: Vec<(String, Class)> = self
+                .dirty
+                .since(from)
+                .unwrap()
+                .map(|(id, c, _)| (id.to_string(), c))
+                .collect();
+            out.sort();
+            out.dedup();
+            out
+        }
     }
 
     #[test]
@@ -190,8 +254,8 @@ mod tests {
             "card": {"kind": "rect@1", "params": {"box": [0, 0, 10, 10], "paint": {"fill": {"role": "ink"}}}, "at": {"pos": [0, 0, 0]}},
             "title": {"kind": "text@1", "params": {"text": "Ready", "size": 13}, "parent": "card"},
         });
-        let mut dirty = Dirty::default();
-        let first = dirty.advance(&items(base.clone()), &BTreeMap::new(), false);
+        let mut frames = Frames::default();
+        let first = frames.next(&base, &[], false);
         assert!(
             first.iter().all(|(_, c)| *c == Class::Presence),
             "everything is new: {first:?}"
@@ -199,61 +263,57 @@ mod tests {
         let mut next = base.clone();
         next["card"]["at"]["pos"][0] = json!(5);
         assert_eq!(
-            dirty.advance(&items(next.clone()), &BTreeMap::new(), false),
+            frames.next(&next, &[], false),
             vec![("card".into(), Class::Transform)]
         );
         next["card"]["params"]["paint"]["fill"]["role"] = json!("accent");
         assert_eq!(
-            dirty.advance(&items(next.clone()), &BTreeMap::new(), false),
+            frames.next(&next, &[], false),
             vec![("card".into(), Class::Shading)]
         );
         next["card"]["params"]["box"][2] = json!(20);
         assert_eq!(
-            dirty.advance(&items(next.clone()), &BTreeMap::new(), false),
+            frames.next(&next, &[], false),
             vec![("card".into(), Class::Geometry)]
         );
-        // A child's text change marks its parent too.
         next["title"]["params"]["text"] = json!("Blocked");
         assert_eq!(
-            dirty.advance(&items(next.clone()), &BTreeMap::new(), false),
+            frames.next(&next, &[], false),
             vec![("card".into(), Class::Text), ("title".into(), Class::Text)]
         );
         next["title"]["params"]["style"] = json!("italic");
         assert_eq!(
-            dirty.advance(&items(next.clone()), &BTreeMap::new(), false),
+            frames.next(&next, &[], false),
             vec![("card".into(), Class::Text), ("title".into(), Class::Text)]
         );
-        let shown: BTreeMap<String, String> = [("title".to_string(), "1,234".to_string())].into();
-        assert!(dirty
-            .advance(&items(next.clone()), &shown, false)
+        assert!(frames
+            .next(&next, &[("title", "1,234")], false)
             .contains(&("title".into(), Class::Reading)));
-        // Moved by the clock alone: transform and time.
         next["card"]["at"]["pos"][0] = json!(6);
-        let by_clock = dirty.advance(&items(next.clone()), &shown, true);
+        let by_clock = frames.next(&next, &[("title", "1,234")], true);
         assert!(
             by_clock.contains(&("card".into(), Class::Transform))
                 && by_clock.contains(&("card".into(), Class::Time))
         );
         let mut gone = next.clone();
         gone.as_object_mut().unwrap().remove("title");
-        assert!(dirty
-            .advance(&items(gone), &BTreeMap::new(), false)
+        assert!(frames
+            .next(&gone, &[], false)
             .contains(&("title".into(), Class::Presence)));
     }
 
     #[test]
     fn an_unchanged_item_is_clean_for_a_consumer_that_ran_after_its_last_change() {
-        let mut dirty = Dirty::default();
-        let a = items(
-            json!({"a": {"kind": "rect@1", "params": {}}, "b": {"kind": "rect@1", "params": {}}}),
-        );
-        dirty.advance(&a, &BTreeMap::new(), false);
-        let ran = dirty.epoch();
+        let mut frames = Frames::default();
+        let a =
+            json!({"a": {"kind": "rect@1", "params": {}}, "b": {"kind": "rect@1", "params": {}}});
+        frames.next(&a, &[], false);
+        let ran = frames.dirty.epoch();
         let mut b = a.clone();
         b["b"]["params"] = json!({"box": [1, 1, 1, 1]});
-        dirty.advance(&b, &BTreeMap::new(), false);
-        assert!(!dirty.any_since("a", ran));
-        assert!(dirty.changed_since("b", Class::Geometry, ran));
-        assert!(!dirty.changed_since("b", Class::Transform, ran));
+        frames.next(&b, &[], false);
+        assert!(!frames.dirty.any_since("a", ran));
+        assert!(frames.dirty.changed_since("b", Class::Geometry, ran));
+        assert!(!frames.dirty.changed_since("b", Class::Transform, ran));
     }
 }

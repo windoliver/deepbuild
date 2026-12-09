@@ -1,0 +1,39 @@
+Runs at the base d80cb4477 (origin/main) plus the first draft, Dec 7, on the reference Mac (18 cores), each under
+node scripts/throttle.mjs test with PATH=/opt/homebrew/opt/rustup/bin:$PATH, CARGO_INCREMENTAL=0,
+CARGO_PROFILE_DEV_DEBUG=0 and this tree's own CARGO_TARGET_DIR. Home folders are written as ~ and temp folders as
+<tmp>.
+
+== The probe: what view3d times for these documents
+A scratch script (not committed) ran the base's debug deep-gpu (`deep-gpu run`) on two view3d calls of the first
+draft's postChainDoc at 480 × 270, unfused then fused, frames 6, fps 30, timings true, capture []:
+
+  unfused, frame 0: gpu_ms 1.546, passes_ms {"op.bloom_composite": 0.0343, "op.depth_ink_outline": 0.0513,
+    "op.film_grain": 0.0443, "op.grade": 0.0459, "op.vignette": 0.0483, "scene3d.geometry": 0.1712,
+    "scene3d.output": 0.0500}
+  fused, frame 0: gpu_ms 0.581, passes_ms {"op.depth_ink_outline": 0.0317, "op.film_grain": 0.0360,
+    "op.grade": 0.0322, "op.vignette+bloom_composite": 0.0332, "scene3d.geometry": 0.1168,
+    "scene3d.output": 0.0357}
+  frames 1 to 5 of both: settled true, gpu_ms 0, passes_ms {}
+
+So frame 0 of a view3d call times each operator pass above 0 ms, under op.<item> (a fused run under
+op.<item>+<item>), and later frames don't draw: the view settles though film_grain reads t. At the base the fused
+document runs four operator passes (vignette and bloom_composite join since #4392), as the first draft's
+BASE-FAILURE.txt expected.
+
+A first version of timing.test.ts that read frames 6 to 45 of one 46-frame view3d call failed at the base on
+"the chain unfused, frame 6: passes_ms times the chain's operator passes above 0 ms ({})"; the committed file reads
+frame 0 of one-frame calls instead.
+
+== timing.test.ts  #4429.9ed70f0e
+env NO_COLOR=1 node node_modules/vitest/vitest.mjs run --root tests/acceptance/4429-redraft-ac3-timing --no-file-parallelism
+exit 1, in 6.1 s after the build.
+
+AC3 #4429.9ed70f0e: fused p50 0.4315 ms vs unfused p50 0.5876 ms over 23 rounds each, a 26.6% cut (line 40%),
+one-minute load 36.29 on 18 cores
+× AssertionError: INCONCLUSIVE: AC3 #4429.9ed70f0e: fused p50 0.4315 ms vs unfused p50 0.5876 ms over 23 rounds
+  each, a 26.6% cut (line 40%), one-minute load 36.29 on 18 cores: under the line with the load at or above half
+  the cores; this is not a pass
+
+Right at the base: every one of the 46 calls timed its operator passes above 0 ms, and four passes against five cut
+26.6%, under the 40% line. The load was above half the cores, so the reading is INCONCLUSIVE rather than FAIL, as
+the load rule says; it is never a pass.
