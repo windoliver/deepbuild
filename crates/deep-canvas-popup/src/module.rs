@@ -106,6 +106,7 @@ fn refusals(doc: &Value, id: &str, _: &Value) -> Vec<Raised> {
         .into_iter()
         .filter(|r| r.card == id)
         .map(|r| Raised {
+            actual: None,
             code: if r.loops {
                 RELATION_CYCLE
             } else {

@@ -20,6 +20,8 @@ use crate::kit::catalog::fix_of;
 use crate::shared::knows;
 
 mod changes;
+mod missing;
+use missing::{missing_packs, missing_rows};
 
 /// A document the hub holds, at its current revision.
 pub(crate) struct Current<'h> {
@@ -87,18 +89,6 @@ pub fn unknown_items(notices: &[Notice]) -> Vec<String> {
     ids.sort();
     ids.dedup();
     ids
-}
-
-/// The check's `pack_missing` notices: a pack version the document names and this build lacks.
-fn missing_packs(notices: &[Notice]) -> impl Iterator<Item = &Notice> {
-    notices.iter().filter(|n| n.code == "pack_missing")
-}
-
-/// Why checks are BLOCKED, one row per missing pack version with its instances (#1958).
-fn missing_rows(notices: &[Notice]) -> Vec<Value> {
-    missing_packs(notices)
-        .map(|n| json!({"code": "pack_missing", "pack": n.actual["pack"], "version": n.actual["version"], "ids": n.ids}))
-        .collect()
 }
 
 /// `doc` without the items `skipped`: what the frame evaluates and draws, so the rest of a

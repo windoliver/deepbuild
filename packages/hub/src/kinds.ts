@@ -5,6 +5,7 @@
 // words state a number with the query behind it or a speed with its timing check, or whose diff adds a term to a
 // query on its definition's sample (#87, #1863); a work kind where a definition's drafted check names it (#68).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import type { NumbersSpec, StatedNumber } from '@deepbuild/checks-numbers';
 import type { ChangeSession, PassFinding, PostClosePass, PostCloseReport, ReviewerAnswer, ReviewSpec, Site } from '@deepbuild/checks-review';
@@ -113,15 +114,17 @@ const result = (outcome: CheckResult['outcome'], test: string, file: string, mes
 const STATED = /\b(\d[\d,]*(?:\.\d+)?)\b([^()`]*?)\(\s*`?((?:SELECT|WITH)\b(?:[^`()]|\([^`()]*\))*?)`?\s+on\s+`?([\w./-]+)`?\s*\)/gi;
 /** Load actual fills at first use; the routing table itself remains part of the core's startup graph. */
 export async function openKinds(o: KindsOptions): Promise<Kinds> {
-  const [{ reviewFill }, { numbersFill }, { workFill, workKinds }] = await Promise.all([
-    import('@deepbuild/checks-review'), import('@deepbuild/checks-numbers'), import('@deepbuild/checks-work'),
+  const [{ reviewFill }, { numbersFill }, { workFill, workKinds }, { hostFill }] = await Promise.all([
+    import('@deepbuild/checks-review'), import('@deepbuild/checks-numbers'), import('@deepbuild/checks-work'), import('@deepbuild/checks-host'),
   ]);
+  const link = { config: join(homedir(), '.ssh', 'config') };
   return new Kinds(o, [
     // Its runs go through runs.ts's own path (#30), with output, attempts and stand-ins the fill's result has no room for.
     [{ slot: 'check.kind@1', revision: 1, kind: 'command', budget: { time_ms: 24 * 3_600_000, cost_usd: 0 }, run: async (spec, ctx) => (await import('@deepbuild/checks-command')).commandCheckKind(o.host()).run(spec, ctx) }, ['spec', 'definition']],
     [reviewFill(() => { throw Error('a review runs only through the hub\'s runner job'); }), ['pr']],
     [numbersFill(), ['number']],
     ...workKinds().map((k): [CheckRunnerFill, Route[]] => [workFill(k), o.plant === 'kind-without-route' && k === 'message' ? [] : ['definition']]),
+    ...(['machine', 'setting'] as const).map((k): [CheckRunnerFill, Route[]] => [hostFill(k, link) as unknown as CheckRunnerFill, ['spec', 'definition']]),
   ]);
 }
 
@@ -257,6 +260,7 @@ class Kinds {
       };
       return runClaimNumbers(spec, ctx, { supervisor: this.o.supervisor(), store: this.o.store, checkoutOf }, async (s, c) => this.probe(held.fill, s, c), repo.stop);
     }
+    if (spec.runner === 'ssh') return held.fill.run(spec, ctx);
     if (spec.kind !== 'review') return this.probe(held.fill, spec, ctx);
     let job: JobRecord | undefined;
     let waiting: string | undefined;
