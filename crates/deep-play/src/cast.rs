@@ -123,4 +123,5 @@ pub fn bound(doc: &Value) -> Vec<Service> {
 pub fn register(r: &mut Registrar) {
     r.entry("logic.service@1", cast::NAME, cast::entry(), "R6");
     r.entry("logic.service@1", cast::SYNC_NAME, cast::sync_entry(), "R6");
+    r.entry_described("ray, sweep and overlap hits a logic item reads during its own step, from the worlds as that step began");
 }
