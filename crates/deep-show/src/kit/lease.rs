@@ -261,6 +261,10 @@ fn table(hub: Hub, mode: Mode, what: &str, deadline: Option<Instant>) -> Held {
                     }
                 }
             },
+            Err(Fail::Refused(error)) if place.is_some() => {
+                place = None;
+                format!("the hub at {} dropped this process's place, so it asks again: {error}", hub.socket.display())
+            }
             Err(Fail::Refused(error)) => {
                 return Held::Nothing {
                     why: format!("the hub at {} refused lease.gpu: {error}", hub.socket.display()),
@@ -302,7 +306,17 @@ fn file_in(dir: &Path, deadline: Option<Instant>) -> Held {
     let path = dir.join("lease");
     let own = dir.join(format!("lease.{}", std::process::id()));
     loop {
-        let lock = locked(&dir.join("lease.lock"));
+        let lock = match locked(&dir.join("lease.lock")) {
+            Ok(lock) => lock,
+            Err(error) => {
+                return Held::Nothing {
+                    why: format!(
+                        "no GPU lease: {} can't be locked: {error}",
+                        dir.join("lease.lock").display()
+                    ),
+                }
+            }
+        };
         let holder: Option<u32> = std::fs::read_to_string(&path)
             .ok()
             .and_then(|s| s.trim().parse().ok());
@@ -340,15 +354,17 @@ fn file_in(dir: &Path, deadline: Option<Instant>) -> Held {
     }
 }
 
-fn locked(path: &Path) -> Option<std::fs::File> {
+fn locked(path: &Path) -> std::io::Result<Option<std::fs::File>> {
     let file = std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
-        .open(path)
-        .ok()?;
-    file.try_lock().ok()?;
-    Some(file)
+        .open(path)?;
+    match file.try_lock() {
+        Ok(()) => Ok(Some(file)),
+        Err(std::fs::TryLockError::WouldBlock) => Ok(None),
+        Err(std::fs::TryLockError::Error(error)) => Err(error),
+    }
 }
 
 enum Fail {
