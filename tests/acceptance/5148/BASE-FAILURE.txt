@@ -1,0 +1,30 @@
+#5148's acceptance tests at the base, f982cff48a (main), 2026-12-09 12:08-12:18 local. Every home folder below is
+written as ~, every temp folder as <tmp>.
+
+Type-check: `node node_modules/typescript/bin/tsc -p tests/acceptance/5148/tsconfig.json` exits 0.
+
+Builds: `npm ci --ignore-scripts`, then under `scripts/lease` (a build grant came): `npm run build --workspaces`,
+`cargo build --locked -q -p deep-hook --bin deep-hook`, and `deep-drive` with `env-plants,deep-app/test-confirm` and
+with `deep-app/test-confirm` (CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0, this checkout's target/). All exit 0.
+
+## fit.test.ts: not run (no test grant)
+
+`node scripts/throttle.mjs test --wait 10 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5148
+--no-file-parallelism --testTimeout=1800000` answered, after 10 minutes, exit 3:
+
+  INCONCLUSIVE no grant: no test grant came within 10 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+So no test reached an assertion here, and none was run bare. Nothing below is observed; it is what the base's code
+says each judge meets (crates/deep-app/src/card/ask_page.rs, card.rs `evidence`, rows.rs `in_lane`):
+
+- AC1 #5148.7a4fb237 should fail: at 960x640 the ask's page gives the lane a fixed 768 pt column beside the evidence,
+  so the evidence column gets 0 pt, the 320 x 200 px picture draws at the small 96 px width (scale 0.300) and the card
+  reads "1 of 1 not shown yet", never armed. Expected messages: `... draws its picture <sha256> whole only at scale
+  0.300, never at half its 320 × 200 px or more for 500 ms; ...` (or `never draws its picture <sha256> whole`), and
+  `...'s accepting option never armed in 3000 ms with its picture <sha256>; ...`.
+- AC2 #5148.de4526fe should fail: the lane node ends at about 1004 pt of 960 (page at 260 pt, 24 pt padding, 720 pt
+  lane), and the box and the send-back option, inside the same column, may end past 960 pt too.
+- AC3 #5148.2d7bfc46 should pass at the base: the planted run (DEEP_HUB_PLANT=ask-page-fixed-lane, which the base
+  doesn't read) draws the base's page, which is what the plant pins, so AC1's judge fails naming the picture. It fails
+  only on a build where the plant is missing and the page is fixed.
