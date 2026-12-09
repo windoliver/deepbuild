@@ -188,14 +188,14 @@
   "marks2d": {
     "version": "1.0.0",
     "digest": "b748193d592d7e6e716ce8ae664e97cc8c462c088e4caf52f5363d18146d610d",
-    "verdict": "FAIL",
+    "verdict": "PASS",
     "parts": {
       "fixtures": "PASS",
       "clean_rebuild": "PASS",
       "patch_fuzz": "PASS",
       "read_set": "PASS",
       "order": "PASS",
-      "schedule": "FAIL",
+      "schedule": "PASS",
       "repair_loop": "PASS",
       "time_order": "PASS",
       "catalog": "PASS"
