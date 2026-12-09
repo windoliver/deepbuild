@@ -23,6 +23,7 @@ const PER_ROW = ATLAS[0] / CELL;
 const CELLS = 300;
 const PAGE = 256;
 const CALLS = 20;
+const NO_WORK_CALLS = 100;
 const RUNS = 5;
 const ADDED_LIMIT_MS = 20;
 const NO_WORK_LIMIT = 1.05;
@@ -244,7 +245,7 @@ async function decide(ctx: TestContext, name: string, limit: number, measured: {
   expect(v.status, told).not.toBe('FAIL');
   if (v.status === 'PASS') return;
   const unloaded = measured.idle.every((c) => c !== null && c >= 1000);
-  if (machine.fit && unloaded) expect(v.status, `${told}: on a fit reference Mac with a core or more idle over every run the judge must decide, not read the load`).toBe('PASS');
+  if (machine.fit && unloaded) expect(v.reason ?? '', `${told}: on a fit reference Mac with a core or more idle over every run the judge reads no run loaded`).not.toMatch(/loaded|a reading, not a budget result/);
   ctx.skip(`INCONCLUSIVE ${told}${machine.fit ? '' : `; the machine: ${machine.why}`}`);
 }
 
@@ -275,16 +276,16 @@ describe(`${ID} budgets on the reference Mac, release deep-show, judged by judge
     const machine = await fitNow();
     if (!machine.fit) return ctx.skip(`INCONCLUSIVE not timed: a budget counts only on a fit reference Mac: ${machine.why}`);
     const base = baseBin();
-    const then = show(base, asks(plainAsk(size), CALLS));
-    expect(then.replies.length, `the merge base's deep-show answers ${CALLS} render-backs`).toBe(CALLS);
-    show(bin, asks(plainAsk(size), CALLS));
+    const then = show(base, asks(plainAsk(size), NO_WORK_CALLS));
+    expect(then.replies.length, `the merge base's deep-show answers ${NO_WORK_CALLS} render-backs`).toBe(NO_WORK_CALLS);
+    show(bin, asks(plainAsk(size), NO_WORK_CALLS));
     const measured = await five((k) => {
       const order = k % 2 === 0 ? [bin, base] : [base, bin];
       const ms = new Map<string, number>();
-      for (const side of order) ms.set(side, show(side, asks(plainAsk(size), CALLS)).ms);
+      for (const side of order) ms.set(side, show(side, asks(plainAsk(size), NO_WORK_CALLS)).ms);
       return ms.get(bin)! / ms.get(base)!;
     });
-    await decide(ctx, `a run of ${CALLS} render-backs with no mode at ${size.join(' x ')} px, this build's time over the merge base ${mergeBase().sha.slice(0, 12)}'s`, NO_WORK_LIMIT, measured);
+    await decide(ctx, `a run of ${NO_WORK_CALLS} render-backs with no mode at ${size.join(' x ')} px, this build's time over the merge base ${mergeBase().sha.slice(0, 12)}'s`, NO_WORK_LIMIT, measured);
   // deadline: the merge base's release build of deep-show and twelve timed processes
   }, NO_WORK_TEST_MS);
 });

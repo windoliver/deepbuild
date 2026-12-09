@@ -200,14 +200,21 @@ function packagesFor(root: string): string[] {
   return [...seen].sort();
 }
 
+const NATIVE = ['deep-journey-cdp', 'deep-evidence'];
+function buildNative(root: string, side: string): void {
+  const target = join(root, 'target');
+  step(`the ${side}'s release journey engine and evidence scrubber build`, 'cargo', ['build', '--locked', '--release', ...NATIVE.flatMap((c) => ['-p', c])], root, { ...process.env, RUSTC_WRAPPER: '', CARGO_TARGET_DIR: target });
+  const now = new Date();
+  for (const program of NATIVE) {
+    const built = join(target, 'release', program);
+    if (!existsSync(built)) throw Error(`BLOCKED: the ${side}'s release ${program} is missing after its build: ${built}`);
+    utimesSync(built, now, now);
+  }
+}
+
 function build(root: string, side: string): void {
   step(`the ${side}'s journey kind and the packages it runs with build`, 'npm', ['run', 'build', ...packagesFor(root).flatMap((p) => ['-w', p])], root, process.env);
-  const target = join(root, 'target');
-  step(`the ${side}'s release journey engine builds`, 'cargo', ['build', '--locked', '--release', '-p', 'deep-journey-cdp'], root, { ...process.env, RUSTC_WRAPPER: '', CARGO_TARGET_DIR: target });
-  const engine = join(target, 'release', 'deep-journey-cdp');
-  if (!existsSync(engine)) throw Error(`BLOCKED: the ${side}'s release journey engine is missing after its build: ${engine}`);
-  const now = new Date();
-  utimesSync(engine, now, now);
+  buildNative(root, side);
 }
 
 let changeBuilt = false;
@@ -228,7 +235,10 @@ export function mergeBase(): string {
 export function mergeBaseTree(sha: string): string {
   const dir = join(REPO, 'target', 'acceptance-3237-redraft-4688-base', sha.slice(0, 12));
   const done = join(dir, '.prepared');
-  if (existsSync(done) && readFileSync(done, 'utf8') === sha) return dir;
+  if (existsSync(done) && readFileSync(done, 'utf8') === sha) {
+    buildNative(dir, 'merge base');
+    return dir;
+  }
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const tar = `${dir}.tar`;

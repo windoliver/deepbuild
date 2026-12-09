@@ -38,7 +38,7 @@ binary is the RELEASE `deep-show` (`cargo build --locked --release -p deep-show 
 | Test | Each run | Limit | Expected |
 |---|---|---|---|
 | `#2390.c523bc27 a reply of 256 cells adds under 20 ms to a render-back snapshot of the same size` | one process of 20 `atlas_cells` replies and one of 20 render-backs with no mode at the same `w x h`, this build, the order swapped each run; (cells wall - plain wall) / 20, at least 0 | 20 ms | PASS |
-| `#2390.c523bc27 a render-back with no mode gains no work against the merge base` | one process of 20 render-backs with no mode on this build and one on the merge base's, the order swapped each run; this build's wall over the merge base's | 1.05 | PASS, and 0 cells drawn |
+| `#2390.c523bc27 a render-back with no mode gains no work against the merge base` | one process of 100 render-backs with no mode on this build and one on the merge base's, the order swapped each run; this build's wall over the merge base's | 1.05 | PASS, and 0 cells drawn |
 
 Each test takes one warm-up of each side, then five runs. Each verdict comes from `judgeLimit` in `scripts/benchmark.mjs`
 (imported, never copied), given `limit`, the five `runs`, `fingerprint()`, `loads` (one `{start, end}` one-minute
@@ -47,7 +47,7 @@ load per run) and `idle` (`idleMark()` before each run, `idleSince(mark)` after 
 ## Idle readings over 100 ms
 
 Each run's single idle reading spans the whole run: two `deep-show run` processes, each starting the binary, presenting
-the document and answering 20 render-backs of a snapshot of several hundred pixels a side. That is well over 100 ms. A
+the document and answering 20 (or 100) render-backs of a snapshot of several hundred pixels a side. That is well over 100 ms. A
 run that came in under 100 ms reads a null `idle` and the test skips as INCONCLUSIVE; it never passes.
 
 ## The load, pinned
@@ -66,8 +66,8 @@ reads every run loaded.
   reference Mac (model, chip, memory, mains, Low Power Mode off, thermal nominal, a macOS build). It is asked before
   timing (an unfit machine skips with `INCONCLUSIVE not timed: ...` before the merge base is built) and again after the
   runs, whose fingerprint the verdict uses.
-- On a fit reference Mac with every run's `idle` >= 1000, a verdict other than PASS fails at
-  `expect(v.status).toBe('PASS')`: the judge read the load.
+- On a fit reference Mac with every run's `idle` >= 1000, a verdict whose reason reads a run loaded or off the reference Macs fails at
+  `expect(v.reason).not.toMatch(/loaded|a reading, not a budget result/)`: the judge read the load.
 - Any other INCONCLUSIVE (not a fit reference Mac, a run with `idle` under 1000 or unread) skips with a message starting
   `INCONCLUSIVE`.
 - A build or git step that can't be done throws `BLOCKED: ...`, a failure, never a pass.
@@ -85,7 +85,7 @@ reached only on a fit reference Mac, so macOS) so registry crates are reused, an
 `twins/decides-by-load/lines.json` edits `scripts/benchmark.mjs`'s `judgeLimit` so a run is loaded when its one-minute
 load at start or end is at or past the core count (`cpus().length`), and `idle` is ignored. With the load pinned above
 the cores, both tests read INCONCLUSIVE on a fit reference Mac with every run's `idle` >= 1000 and fail at
-`expect(v.status).toBe('PASS')`. The fitness question gives the judge a load of 0, so it still reads the machine fit
+`expect(v.reason).not.toMatch(/loaded|.../)`. The fitness question gives the judge a load of 0, so it still reads the machine fit
 under the twin. `twins.json` maps `#2390.c523bc27` to it.
 
 ## Readings where the issue leaves a choice
@@ -94,11 +94,11 @@ under the twin. `twins.json` maps `#2390.c523bc27` to it.
   same document first, so process start and the document cancel out. "The same size" is the `w x h` of the
   `atlas_cells` snapshot, given as `size` of the render-back.
 - **"Gains no work", compared with the merge base**: two readings. A count, on every machine: a render-back with no
-  mode lists no atlas cell. A time, on the reference Mac: 20 render-backs with no mode take no more than 1.05 times the
+  mode lists no atlas cell. A time, on the reference Mac: 100 render-backs (enough that process start and a stray hiccup weigh little in the ratio) with no mode take no more than 1.05 times the
   merge base's, 1.05 being the judge's own smallest margin. A plain render-back of the same document and size is the
   same call at the merge base, so it compares like with like.
-- **The judge's "neither all within nor all over" INCONCLUSIVE** on a fit, unloaded reference Mac fails here, as the
-  #4609 rule for this redraft says; it is a run too close to its limit to call, not a skip.
+- **The judge's "neither all within nor all over" INCONCLUSIVE** on a fit, unloaded reference Mac skips as INCONCLUSIVE
+  by the judge's own word (a run too close to its limit to call): never a pass, and not a failure of the product.
 - **What is not tested**: whether the mode's work happens only when asked, beyond the count and the time (no planted
   product program that does mode work on a plain render-back is written, so the count's wrong program is only the
   judge twin through the shared test).

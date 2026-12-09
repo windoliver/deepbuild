@@ -134,11 +134,52 @@ function built(cwd: string, dir: string, clock: Clock, what: string): Built {
 
 export const ownBuilt = (clock: Clock): Built => built(REPO, target(), clock, 'this checkout\'s deep-show and deep-gpu, in release');
 
+function cargoConfigAbove(path: string): string | null {
+  const home = resolve(process.env['CARGO_HOME'] ?? join(homedir(), '.cargo'));
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    const config = [join(dir, '.cargo', 'config.toml'), join(dir, '.cargo', 'config')].find((f) => existsSync(f));
+    if (config && resolve(dir, '.cargo') !== home) return config;
+    if (dirname(dir) === dir) return null;
+  }
+}
+
+function blob(spec: string, clock: Clock, what: string): Buffer | null {
+  const ms = clock.left(what);
+  // deadline: a child may take what is left of this folder's time, and is stopped there
+  const r = spawnSync('git', ['-C', REPO, 'cat-file', 'blob', spec], { env: childEnv(), maxBuffer: 1 << 30, killSignal: 'SIGKILL', timeout: ms });
+  if (r.error && (r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') throw new Inconclusive(`${what} hadn't ended after ${Math.round(ms / 1000)} s, the rest of this folder's time, and was stopped`);
+  if (r.error) throw blocked(`${what} could not run: ${r.error.message}`);
+  return r.status === 0 ? r.stdout : null;
+}
+
+function layPlayers(path: string, clock: Clock): void {
+  const record = parsed(readFileSync(join(path, 'crates', 'deep-player', 'web', 'dist', 'sets.json'), 'utf8'), 'the merge base\'s player sets.json');
+  const sets = isObject(record) ? record['sets'] : undefined;
+  if (!isObject(sets)) throw blocked(`the merge base's player sets.json names no sets: ${brief(record, 400)}`);
+  for (const [set, entry] of Object.entries(sets)) {
+    for (const part of ['wasm', 'glue']) {
+      const file = isObject(entry) ? entry[part] : undefined;
+      const at = isObject(file) ? file['path'] : undefined;
+      const sha = isObject(file) ? file['sha256'] : undefined;
+      const commit = isObject(file) ? file['commit'] : undefined;
+      if (typeof at !== 'string' || typeof sha !== 'string' || typeof commit !== 'string') throw blocked(`the merge base's player set ${set} names no ${part} file: ${brief(entry, 400)}`);
+      const bytes = blob(`${commit}:${at}`, clock, `git cat-file of the merge base's player set ${set} ${part}`);
+      if (bytes === null) throw blocked(`the merge base's player set ${set} ${part} (${at} at ${commit}) isn't in this checkout; fetch it with git fetch origin refs/player/${set}:refs/player/${set}`);
+      const got = createHash('sha256').update(bytes).digest('hex');
+      if (got !== sha) throw blocked(`the merge base's player set ${set} ${part} at ${commit} has sha256 ${got}, and its sets.json names ${sha}`);
+      mkdirSync(dirname(join(path, at)), { recursive: true });
+      writeFileSync(join(path, at), bytes);
+    }
+  }
+}
+
 export function baseBuilt(clock: Clock): Built {
   const rev = run('git', ['-C', REPO, 'rev-parse', '--verify', `${BASE}^{commit}`], REPO, childEnv(), '', clock, 'git rev-parse of the merge base');
   const commit = rev.stdout.trim();
   if (rev.status !== 0 || !/^[0-9a-f]{40}$/.test(commit)) throw blocked(`git can't name the merge base ${BASE} in this checkout: ${rev.stderr.slice(-800)}`);
-  const path = join(work(), `base-${commit.slice(0, 12)}`);
+  const path = join(tmpdir(), `deep-3507-r4688-base-${commit.slice(0, 12)}`);
+  const inherited = cargoConfigAbove(path);
+  if (inherited !== null) throw blocked(`the merge base's export at ${path} would build under ${inherited}, a cargo config from outside it, and not as the merge base builds; set TMPDIR to a folder no checkout holds`);
   if (!existsSync(join(path, '.exported')) || readFileSync(join(path, '.exported'), 'utf8') !== commit) {
     rmSync(path, { recursive: true, force: true });
     mkdirSync(path, { recursive: true });
@@ -151,6 +192,7 @@ export function baseBuilt(clock: Clock): Built {
     } finally {
       rmSync(tar, { force: true });
     }
+    layPlayers(path, clock);
     writeFileSync(join(path, '.exported'), commit);
   }
   return built(path, join(work(), 'base-target'), clock, `the merge base's (${commit.slice(0, 12)}) deep-show and deep-gpu, in release`);

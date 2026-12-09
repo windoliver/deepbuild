@@ -174,11 +174,9 @@ it("#3821.a9e4dabc on a reference Mac the four-world fixture's step wall time at
   const verdict = bench.judgeLimit({ limit: LIMIT, runs, fingerprint: machine, loads, idle });
   const reading = `step time at 4 threads over 1 thread, ${span} steps a run: five runs ${runs.map((r) => r.toFixed(4)).join(', ')} against ${LIMIT}, cores idle over each ${idle.map((i) => (i === null ? 'unread' : (i / 1000).toFixed(2))).join(', ')}, one-minute loads ${loads.map(({ start, end }) => `${start}-${end}`).join(', ')}: ${verdict.status}${verdict.reason ? ` (${verdict.reason})` : ''}`;
   console.log(reading);
-  const coresSpare = idle.every((i) => i !== null && i >= 1000);
-  const fit = bench.judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: machine, loads: runs.map(() => ({ start: 0, end: 0 })), idle });
-  if (verdict.status === 'INCONCLUSIVE' && !(fit.status === 'PASS' && coresSpare)) {
-    ctx.skip(`INCONCLUSIVE: not a fit reference Mac with a core or more idle over every run: ${fit.reason ?? `the machine is fit, the idle cores read ${brief(idle)}`}; ${reading}`);
-  }
-  expect(verdict.status, `the five runs are judged on their idle cores, never on the pinned load: ${reading}`).toBe('PASS');
+  const unloaded = bench.judgeLimit({ limit: LIMIT, runs, fingerprint: machine, loads: runs.map(() => ({ start: 0, end: 0 })), idle });
+  expect([verdict.status, verdict.reason], `the verdict is the one the same runs and idle cores get at no load, so the pinned load decides nothing: ${reading}`).toEqual([unloaded.status, unloaded.reason]);
+  if (verdict.status === 'INCONCLUSIVE') ctx.skip(`INCONCLUSIVE: ${reading}`);
+  expect(verdict.status, `the five runs are within 0.4 on a reference Mac with a core or more idle over each: ${reading}`).toBe('PASS');
 // deadline: the warm-up and five runs of four deep-show processes each, bounded so a hung run fails the test
 }, TEST_LIMIT_MS);

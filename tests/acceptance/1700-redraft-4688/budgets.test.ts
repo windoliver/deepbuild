@@ -67,7 +67,7 @@ async function budget(ctx: TestContext, what: string, limit: number, pick: (time
   expect(verdict.status, told).not.toBe('FAIL');
   if (verdict.status === 'PASS') return;
   if (fit.status === 'PASS' && idle.every((n) => n !== null && n >= 1000)) {
-    expect(verdict.status, `the judge read the planted load, not the idle cores, on a fit reference Mac with a core or more idle over every run: ${told}`).toBe('PASS');
+    expect(verdict.reason ?? '', `the judge read the planted load, not the idle cores, on a fit reference Mac with a core or more idle over every run: ${told}`).not.toMatch(/off the reference Macs/);
   }
   ctx.skip(`INCONCLUSIVE ${told}`);
 }

@@ -85,8 +85,10 @@ export function num(value: Json | undefined, what: string): number {
   return value as number;
 }
 
-function answer(bin: string, line: JsonObject, calls: number): JsonObject[] {
-  const name = bin.split('/').at(-1) ?? bin;
+const nameOf = (bin: string): string => bin.split('/').at(-1) ?? bin;
+
+function replied(bin: string, line: JsonObject, calls: number): JsonObject[] {
+  const name = nameOf(bin);
   const out = spawnSync(bin, ['run'], { cwd: root, input: `${JSON.stringify(line)}\n`, encoding: 'utf8', maxBuffer: 1024 * 1024 * 1024 });
   if (out.error) throw Error(`${name} run: ${out.error.message}`);
   expect(out.status, `${name} run exits 0 (${out.signal ?? 'no signal'}); stderr: ${(out.stderr ?? '').slice(-3000)}`).toBe(0);
@@ -96,7 +98,11 @@ function answer(bin: string, line: JsonObject, calls: number): JsonObject[] {
   expect(reply['ok'], `${name} run accepted the scenario: ${brief(reply, 3000)}`).toBe(true);
   const replies = arr(reply['replies'], `${name} run: replies`).map((r, k) => obj(r, `${name} run: replies[${k}]`));
   expect(replies.length, `${name} run: one reply per call`).toBe(calls);
-  for (const [k, r] of replies.entries()) expect(r['code'], `${name} run: reply ${k} is not refused: ${brief(r, 2000)}`).toBeUndefined();
+  return replies;
+}
+
+function unrefused(bin: string, replies: JsonObject[]): JsonObject[] {
+  for (const [k, r] of replies.entries()) expect(r['code'], `${nameOf(bin)} run: reply ${k} is not refused: ${brief(r, 2000)}`).toBeUndefined();
   return replies;
 }
 
@@ -112,7 +118,7 @@ function agentForm(doc: JsonObject): JsonObject {
 }
 
 export function show(bin: string, evidence: string, doc: JsonObject, call: JsonObject): JsonObject {
-  const replies = answer(bin, {
+  const replies = replied(bin, {
     evidence,
     sessions: { [SESSION]: { thread: 'thread-a', name: 'agent-a', process: { pid: 4100, start: 1000 } } },
     processes: [{ pid: 1, ppid: 0, start: 0 }, { pid: 4100, ppid: 1, start: 1000 }],
@@ -120,12 +126,12 @@ export function show(bin: string, evidence: string, doc: JsonObject, call: JsonO
     docs: { [DOC]: { panel: 'main' } },
     calls: [{ call: 'deep_show', session: SESSION, doc: DOC, document: agentForm(doc) }, { doc: DOC, ...call }],
   }, 2);
-  expect(replies[0]!['outcome'], `deep_show presented ${String(doc['id'])}: ${brief(replies[0], 2000)}`).toBe('presented');
-  return replies[1]!;
+  expect(replies[0]!['outcome'], `deep_show presented ${String(doc['id'])}: ${brief(replies[0], 4000)}`).toBe('presented');
+  return unrefused(bin, replies)[1]!;
 }
 
 export function gpu(bin: string, out: string, calls: JsonObject[]): JsonObject[] {
-  return answer(bin, { out, calls }, calls.length);
+  return unrefused(bin, replied(bin, { out, calls }, calls.length));
 }
 
 export const look = (): JsonObject => JSON.parse(readFileSync(join(here, 'fixtures/look.json'), 'utf8')) as JsonObject;
@@ -157,13 +163,13 @@ function scene(id: string, size: number[], budget: string, items: JsonObject): J
     requires: { modules: { scene3d: '^1' } }, budget: { class: budget }, layers: { main: { writer: 'agent:alpha', title: 'Main', order: 'a0' } }, items };
 }
 
-export const budgetDoc = (withLoose: boolean): JsonObject => scene(withLoose ? 'budgets-2017-check' : 'budgets-2017', [640, 360], 'work_product', {
+export const budgetDoc = (withLoose: boolean): JsonObject => scene(withLoose ? 'budgets-2017-check' : 'budgets-2017', [640, 360], 'export', {
   cam: camera([0, 30, 150], [0, 0, 0]), sun: sun(), ...materials(),
   prop: prop(PROP_FACES / SPANS_OF_VASE, [0, 0, 0]), mesh: mesh(MESH_FACES / SPANS_OF_VASE, [2, 0, 0]), field: flat([200, 200], [0, 0, 0], 'soil'), ...protos(),
   scatter: scatter('field', true, POINTS), ...(withLoose ? { loose: scatter('field', false, POINTS) } : {}), path: curve(SPANS, [0, 1, 0]),
 });
 
-export const stillDoc = (bare: boolean): JsonObject => scene(bare ? 'still-2017-bare' : 'still-2017', [640, 360], 'showpiece', {
+export const stillDoc = (bare: boolean): JsonObject => scene(bare ? 'still-2017-bare' : 'still-2017', [640, 360], 'export', {
   cam: camera([0, 25, 300], [0, 0, 0]), sky: sky(), sun: sun(), turf: material([0.3, 0.42, 0.2], 0.9), ...materials(),
   ...(bare ? { block: box([1, 1, 1], [0, 12.5, 230], 'clay') } : {
     ground: { kind: 'plate@1', params: { terrain: { ...terrain } }, material: 'turf' },

@@ -52,7 +52,10 @@ The change side is always this checkout's working tree, so a twin laid over it i
 
 - **On a branch** (the merge base, `git merge-base HEAD origin/main`, has no
   `crates/deep-scene3d-render/src/shader_layout.rs`): the working tree against an export of the merge base
-  (`git archive`, kept under `target/acceptance-3256-redraft-4688/<sha12>/`).
+  (`git archive`, kept under the temporary folder's `deep-acceptance-3256-redraft-4688/<sha12>/`, outside any
+  checkout: cargo merges every `.cargo/config.toml` above a build's folder, so an export inside this checkout took its
+  `[patch]` table and could not build under `--locked`; a cargo config above the export, other than cargo's home, is
+  BLOCKED).
 - **On main after the change landed** (the merge base already holds that file): the base is the first parent of the
   first-parent commit that adds it (`git log --first-parent --diff-merges=first-parent --diff-filter=A`), the tree
   #3256 landed on. The budget then also counts what main took after #3256 in the three crates' lanes (the risk
@@ -81,7 +84,7 @@ The change side is always this checkout's working tree, so a twin laid over it i
 `twins.json` maps `#3256.029810e0` to three line-form twins. Each `find` matches once at `8bb1ff2e8`.
 
 - `decides-by-load` (`scripts/benchmark.mjs`): `judgeLimit` reads a run as loaded when its load at start or end is at
-  or above `cpus().length`, and ignores `idle`. The edited file passes `node --check`. The fitness ask still reads PASS
+  or above `cpus().length`, and ignores `idle`. Its lines hold no `$`, backtick or single quote. The edited file passes `node --check`. The fitness ask still reads PASS
   (loads of 0), the planted loads make the verdict INCONCLUSIVE, and on a fit reference Mac with each run's idle at a
   core or more the budget test fails at its last `expect`.
 - `adds-a-dependency` (`crates/deep-groups-render/Cargo.toml`): adds `sha2 = "0.11"` under `[dependencies]`, after

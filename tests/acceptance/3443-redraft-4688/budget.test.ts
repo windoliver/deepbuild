@@ -8,7 +8,7 @@ const LIMIT = 1.05;
 const STEPS = 600;
 const FIRST_CALLS = 4;
 const MAX_CALLS = 400;
-const RUN_TARGET_MS = 600;
+const RUN_TARGET_MS = 3000;
 const RUNS = 5;
 
 const os = process.getBuiltinModule('node:os');
@@ -76,11 +76,11 @@ describe(`${ID} Budget: a step's p95 on the #2012 pile of twelve boxes and a bal
     const base = physicsAtBase('release');
     expect(base.error, `the release deep-physics builds at the merge base ${sha.slice(0, 12)}`).toBe('');
     const world = pile();
-    const at = performance.now();
     ratio(1, here.bin, base.bin, world, FIRST_CALLS);
-    const firstMs = performance.now() - at;
-    const calls = Math.min(MAX_CALLS, Math.max(FIRST_CALLS, Math.ceil((FIRST_CALLS * RUN_TARGET_MS) / Math.max(1, firstMs))));
-    ratio(0, here.bin, base.bin, world, calls);
+    const at = performance.now();
+    ratio(0, here.bin, base.bin, world, FIRST_CALLS);
+    const warmMs = performance.now() - at;
+    const calls = Math.min(MAX_CALLS, Math.max(FIRST_CALLS, Math.ceil((FIRST_CALLS * RUN_TARGET_MS) / Math.max(1, warmMs))));
     const loads: Load[] = [];
     const idle: (number | null)[] = [];
     const runs = Array.from({ length: RUNS }, (_, k) => {

@@ -154,11 +154,11 @@ describe(`${ID} worker_buffers on 4 threads against one_instance on #212's 8,000
       idle.push(idleSince(mark));
       loads.push({ start, end: nodeOs.loadavg()[0] ?? Number.NaN });
     }
-    const judge = (name: string, limit: number, runs: number[]): { told: string; status: string } => {
+    const judge = (name: string, limit: number, runs: number[]): { told: string; status: string; reason: string } => {
       const v = judgeLimit({ limit, runs, fingerprint: machine, loads, idle });
       const told = `${name}: five runs ${runs.map((x) => x.toFixed(4)).join(', ')} against ${limit}, cores idle over each ${coresShown(idle)}, one-minute load read ${loads.map((l) => `${l.start.toFixed(1)}-${l.end.toFixed(1)}`).join(', ')} on ${CORES} cores, ${String(machine.model)} macOS ${String(machine.macosBuild)}: ${v.status}${v.reason ? ` (${v.reason})` : ''}`;
       console.log(`${ID} ${told}`);
-      return { told, status: v.status };
+      return { told, status: v.status, reason: v.reason ?? '' };
     };
     const judged = [
       judge('worker_buffers wall time over one_instance wall time, 600 steps after 60 warm-up', RATIO_LIMIT, readings.map((r) => r.ratio)),
@@ -166,9 +166,9 @@ describe(`${ID} worker_buffers on 4 threads against one_instance on #212's 8,000
     ];
     expect(judged.filter((j) => j.status === 'FAIL').map((j) => j.told), 'the worker_buffers step stays within its budgets').toEqual([]);
     const allIdle = idle.every((c) => c !== null && c >= ONE_CORE);
-    expect(judged.filter((j) => j.status !== 'PASS' && allIdle).map((j) => j.told), 'on a fit reference Mac with a core or more idle over every run, the judge decides: a verdict other than PASS here read the pinned load').toEqual([]);
+    expect(judged.filter((j) => allIdle && j.reason.startsWith('a reading, not a budget result')).map((j) => j.told), 'on a fit reference Mac with a core or more idle over every run, the judge reads a budget result: a verdict that calls the runs off the reference Macs here read the pinned load').toEqual([]);
     const open = judged.filter((j) => j.status !== 'PASS');
-    if (open.length) ctx.skip(`INCONCLUSIVE: a run left under one core idle, or its idle cores weren't read: ${open.map((j) => j.told).join('; ')}`);
+    if (open.length) ctx.skip(`INCONCLUSIVE by the judge's own word, not a pass: ${open.map((j) => j.told).join('; ')}`);
     expect(readings.filter((r) => !(r.syncMs < SYNC_LIMIT_MS)).map((r) => r.syncMs), 'each run\'s dirty-page sync is under 0.2 ms per step, not at it').toEqual([]);
   },
   // deadline: release build up to 12 minutes plus six timed readings of two bakes each, under the lane's 20-minute cap

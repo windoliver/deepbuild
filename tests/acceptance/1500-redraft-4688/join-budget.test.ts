@@ -105,7 +105,10 @@ describe('#1500.d43f7964 a patch carried into a live run of a 64 MiB state, judg
     if (v.status === 'PASS') return;
     const everyRunIdle = idle.every((c) => c !== null && c >= 1000);
     if (fit.status === 'PASS' && everyRunIdle) {
-      expect(v.status, `on a fit reference Mac with a core or more idle over every run the judge read INCONCLUSIVE, so it read the pinned load: ${told}`).toBe('PASS');
+      const spread = Math.max(0.05, (Math.max(...runs) - Math.min(...runs)) / LIMIT_MS);
+      const straddle = !runs.every((r) => r <= LIMIT_MS) && !runs.every((r) => r > LIMIT_MS * (1 + spread));
+      expect([straddle, v.reason ?? ''], `on a fit reference Mac with a core or more idle over every run the judge reads INCONCLUSIVE only when the five runs straddle ${LIMIT_MS}, never by the pinned load: ${told}`)
+        .toEqual([true, `the five runs are neither all within ${LIMIT_MS} nor all over it by more than the ${(spread * 100).toFixed(1)}% margin`]);
     }
     ctx.skip(`INCONCLUSIVE ${told}`);
   },

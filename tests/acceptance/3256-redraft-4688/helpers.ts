@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,8 +46,22 @@ const holdsLane = (sha: string): boolean => spawnSync('git', ['cat-file', '-e', 
   timeout: 60_000,
 }).status === 0;
 
+const ownCargoHomes = (): string[] => [join(homedir(), '.cargo'), ...(process.env['CARGO_HOME'] ? [resolve(process.env['CARGO_HOME'])] : [])];
+
+function inheritedCargoConfigs(dir: string): string[] {
+  const found: string[] = [];
+  for (let at = resolve(dir); ; at = dirname(at)) {
+    const cargo = join(at, '.cargo');
+    if (!ownCargoHomes().includes(cargo)) found.push(...['config.toml', 'config'].map((file) => join(cargo, file)).filter((path) => existsSync(path)));
+    if (dirname(at) === at) return found;
+  }
+}
+
 function exported(name: 'change' | 'base', sha: string, how: string): Side {
-  const dir = join(targetOf(REPO), 'acceptance-3256-redraft-4688', sha.slice(0, 12));
+  const dir = join(tmpdir(), 'deep-acceptance-3256-redraft-4688', sha.slice(0, 12));
+  if (resolve(dir).startsWith(`${resolve(REPO)}/`)) blocked(`the temporary folder ${dir} is inside the checkout ${REPO}, whose .cargo/config.toml would patch the exported ${sha.slice(0, 12)}`);
+  const inherited = inheritedCargoConfigs(dir);
+  if (inherited.length) blocked(`cargo would merge ${inherited.join(', ')} into the exported ${sha.slice(0, 12)}'s own .cargo/config.toml from a folder above ${dir}`);
   const src = join(dir, 'src');
   const done = join(dir, '.exported');
   if (!existsSync(done) || readFileSync(done, 'utf8') !== sha) {

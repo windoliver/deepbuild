@@ -53,8 +53,8 @@ describe('the city walk at 1920 x 1080: occlusion against frustum-only culling, 
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  // deadline: the release build, a warm-up and five runs of two walks end well inside 17 minutes; past that a build or draw has hung
-  }, 1_020_000);
+  // deadline: the release build, a warm-up and five runs of two walks took 16 minutes on the reference Mac and end well inside 30 minutes; past that a build or draw has hung
+  }, 1_800_000);
 
   it('#1637.5eb3096a the perf lane records both, a task naming the criterion whose targets are a GPU fall to 0.7 of frustum-only and a declared cost within 0.25, its runs judged by the lane on a release build', async (ctx) => {
     const text = budgetsText(join(REPO, 'benchmarks', 'budgets.json'));
@@ -71,8 +71,8 @@ describe('the city walk at 1920 x 1080: occlusion against frustum-only culling, 
     const b = await benchmark();
     readyOrSkip(ctx, b, b.fingerprint(), `the perf lane task ${shown(task['id'] ?? null)}`);
     const env = laneEnv();
-    // deadline: the lane command builds and draws a warm-up and five runs well inside 15 minutes; past that it has hung
-    const ran = spawnSync(argv[0] ?? '', argv.slice(1), { cwd: REPO, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, timeout: 900_000, killSignal: 'SIGKILL' });
+    // deadline: the lane command draws a warm-up and five runs of two 301-frame city walks, over 15 minutes on the reference Mac; well inside 45 minutes, past that it has hung
+    const ran = spawnSync(argv[0] ?? '', argv.slice(1), { cwd: REPO, env, encoding: 'utf8', maxBuffer: 512 * 1024 * 1024, timeout: 2_700_000, killSignal: 'SIGKILL' });
     expect([ran.error?.message ?? null, ran.status], `${argv.join(' ')}: ${(ran.stderr ?? '').slice(-3000)}`).toEqual([null, 0]);
     const report = lastJson(ran.stdout ?? '', argv.join(' '));
     const fingerprint = obj(report['fingerprint'], 'the report fingerprint');
@@ -94,6 +94,6 @@ describe('the city walk at 1920 x 1080: occlusion against frustum-only culling, 
     });
     expect(judged.map(([, v]) => Number(v.limit)).sort((x, y) => x - y), 'the lane judges the two targets at 0.25 and 0.7').toEqual([DECLARED_LIMIT, FALL_LIMIT]);
     settle(ctx, b, `the perf lane task ${shown(task['id'] ?? null)} judged by ${argv.slice(0, 2).join(' ')} judge`, judged, fingerprint, loads, idle);
-  // deadline: the lane command and its judge end well inside 17 minutes; past that one has hung
-  }, 1_020_000);
+  // deadline: the lane command and its judge end well inside 48 minutes; past that one has hung
+  }, 2_880_000);
 });

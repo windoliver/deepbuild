@@ -44,10 +44,10 @@ const cargoEnv = (target: string): NodeJS.ProcessEnv => ({
   ...(existsSync(RUSTUP_BIN) ? { PATH: `${RUSTUP_BIN}:${process.env['PATH'] ?? ''}` } : {}),
 });
 
-function git(args: string[]): string {
+function git(args: string[], quiet = false): string {
   const run = spawnSync('git', args, { cwd: REPO, encoding: 'utf8' });
   const out = (run.stdout ?? '').trim();
-  if (run.status !== 0 || !out) blocked(`git ${args.join(' ')} exited ${String(run.status)}: ${(run.stderr ?? '').trim()}`);
+  if (run.status !== 0 || (!out && !quiet)) blocked(`git ${args.join(' ')} exited ${String(run.status)}: ${(run.stderr ?? '').trim()}`);
   return out;
 }
 
@@ -67,7 +67,8 @@ function mergeBaseBin(sha: string): string {
     rmSync(tree, { recursive: true, force: true });
     mkdirSync(tree, { recursive: true });
     const tar = join(dir, `${sha.slice(0, 12)}.tar`);
-    git(['archive', '--format=tar', '-o', tar, sha]);
+    git(['archive', '--format=tar', '-o', tar, sha], true);
+    if (!existsSync(tar)) blocked(`git archive of the merge base ${sha} wrote no ${tar}`);
     const untar = spawnSync('tar', ['-xf', tar, '-C', tree], { encoding: 'utf8' });
     if (untar.status !== 0) blocked(`the merge base ${sha} doesn't unpack: ${(untar.stderr ?? '').trim()}`);
     rmSync(tar, { force: true });

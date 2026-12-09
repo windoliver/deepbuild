@@ -68,15 +68,20 @@ No product code is changed and no product seam is used.
   loaded; one that decides by `idle` does not.
 - Whether this machine can judge is asked of the judge itself: one more `judgeLimit` call with five runs of 0 ms against
   1 ms, `idle` of 1000 each and loads of 0, which passes only on a fit reference Mac.
+- Whether the judge reads these runs by their idle cores is asked of it too: `judgeLimit` with five runs of 0 ms against
+  1 ms and the runs' own `loads` and `idle`, which passes on a fit reference Mac with every run's `idle` at 1000 or more
+  unless the judge decides by something else, such as the pinned load.
 - Verdicts: FAIL fails. PASS passes. INCONCLUSIVE on a fit reference Mac with every run's `idle` at 1000 or more fails
-  at `assert.equal(verdict.status, 'PASS', ...)` (the judge read something other than the idle cores). INCONCLUSIVE for
-  any other reason skips with a message starting `INCONCLUSIVE`. Anything else fails.
+  at `assert.equal(readable.status, 'PASS', ...)` when that second ask is not PASS (the judge read something other than
+  the idle cores). Any other INCONCLUSIVE, such as runs spread too wide for the judge's margin, is the judge's own word
+  and skips with a message starting `INCONCLUSIVE`, never a pass. Anything else fails.
 
 ## Wrong programs (`twins.json`)
 
 - `decides-by-load` (`#2330.c6939f4f`, `#2330.c4ac049d`): `judgeLimit` in `scripts/benchmark.mjs` calls a run loaded
   when its one-minute load at start or end is at or above the core count, and ignores `idle`. Under the pin both timed
-  tests read INCONCLUSIVE and, on a fit reference Mac with the cores idle, fail at the verdict's `assert.equal`.
+  tests read INCONCLUSIVE and, on a fit reference Mac with the cores idle, the second ask reads INCONCLUSIVE too, so they
+  fail at `assert.equal(readable.status, 'PASS', ...)`.
 - `stops-at-close` (`#2330.c4ac049d`): `waitForStop` in `packages/hub/src/service.ts` returns once the connection that
   carried `hub.stop` closes, without asking whether the socket still answers. The held-stop test fails at
   "returned while the hub's socket still answers".

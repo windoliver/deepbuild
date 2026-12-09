@@ -42,9 +42,12 @@ two test timeouts together are 19 minutes.
 
 1. **The keys run under twice the journey's own time.** It builds this checkout's journey kind and the packages it
    runs with (`npm run build -w …`, the dependency closure of `checks-journey`, `asks`, `env-local`, `evidence`,
-   `record` and `supervisor`) and the release `deep-journey-cdp` (`cargo build --locked --release -p deep-journey-cdp`
-   into this checkout's `target/`, its binary's mtime then set to now so `run.ts`'s engine lookup, which takes the
-   newest of `target/release` and `target/debug`, takes the release build). A child process (`rounds.mjs`) opens a
+   `record` and `supervisor`) and the release `deep-journey-cdp` and `deep-evidence` (`cargo build --locked --release
+   -p deep-journey-cdp -p deep-evidence` into the tree's own `target/`, each binary's mtime then set to now so
+   `run.ts`'s engine lookup and `evidence`'s `helperPath`, which take the newest of `target/release` and
+   `target/debug`, take the release builds; the evidence store's scrubber needs `deep-evidence` when a journey's
+   record closes). The merge base's prepared export reruns this cargo step each time, so an export prepared without
+   the scrubber gets it. A child process (`rounds.mjs`) opens a
    record, the supervisor and an evidence store and, on each `go` line, runs the fixture journey through `runJourney`
    and then `readKeys` on its run, timing each call's wall, and prints one line. One warm-up round, then five runs of
    one round each; a run's value is the keys run's wall over the journey's wall in that round. Limit 2.

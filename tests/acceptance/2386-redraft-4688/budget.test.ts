@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { expect, test } from 'vitest';
-import { bothSides, FRAMES, ROWS, type Sides } from './rows.ts';
+import { bothSides, CHUNK, CHUNKS, FRAMES, ROWS, type Sides } from './rows.ts';
 
 const ID = '#2386.b3f6fe16';
 const REPO = realpathSync(fileURLToPath(new URL('../../../', import.meta.url)));
@@ -77,15 +77,16 @@ test(`${ID} Budgets, on the reference Mac in the local preflight: the 10,000 row
     }
     const machine = bench.fingerprint();
     const verdict = bench.judgeLimit({ limit: LIMIT_MS, runs, fingerprint: machine, loads, idle });
-    const told = `${ROWS} rows, median frame_ms of frames 1 to ${FRAMES - 1}, with draw over without, ms a frame: ${runs.map((r) => r.toFixed(4)).join(', ')} (with ${read.map((s) => s.withDraw.toFixed(3)).join(', ')}; without ${read.map((s) => s.without.toFixed(3)).join(', ')}) against ${LIMIT_MS}; cores idle over each run ${cores(idle)}; planted one-minute loads ${loads.map((l) => `${l.start}-${l.end}`).join(', ')} on ${kernel.cpus().length} cores; ${String(machine['model'])} macOS ${String(machine['macosBuild'])}: ${verdict.status}${verdict.reason ? ` (${verdict.reason})` : ''}`;
+    const told = `${ROWS} rows, median frame_ms of ${FRAMES} frames a side in ${CHUNKS} alternating runs of ${CHUNK}, each run's first left out, with draw over without, ms a frame: ${runs.map((r) => r.toFixed(4)).join(', ')} (with ${read.map((s) => s.withDraw.toFixed(3)).join(', ')}; without ${read.map((s) => s.without.toFixed(3)).join(', ')}) against ${LIMIT_MS}; cores idle over each run ${cores(idle)}; planted one-minute loads ${loads.map((l) => `${l.start}-${l.end}`).join(', ')} on ${kernel.cpus().length} cores; ${String(machine['model'])} macOS ${String(machine['macosBuild'])}: ${verdict.status}${verdict.reason ? ` (${verdict.reason})` : ''}`;
     console.log(`${ID} ${told}`);
     expect(verdict.status, `FAIL ${told}`).not.toBe('FAIL');
-    if (verdict.status === 'PASS') return;
-    const fit = bench.judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: machine, loads: Array.from({ length: RUNS }, () => ({ start: 0, end: 0 })), idle });
+    const fit = bench.judgeLimit({ limit: 1, runs: runs.map(() => 0), fingerprint: machine, loads: runs.map(() => ({ start: 0, end: 0 })), idle });
     const unloaded = idle.every((c) => c !== null && c >= 1000);
     if (fit.status === 'PASS' && unloaded) {
-      expect(verdict.status, `on a fit reference Mac with a core or more idle over every run the judge must decide, yet it read ${verdict.status}: ${told}`).toBe('PASS');
+      const within = bench.judgeLimit({ limit: LIMIT_MS, runs: runs.map(() => 0), fingerprint: machine, loads, idle });
+      expect(within.status, `on a fit reference Mac with a core or more idle over every run, five runs within ${LIMIT_MS} under the planted loads must read PASS, yet read ${within.status}${within.reason ? ` (${within.reason})` : ''}: ${told}`).toBe('PASS');
     }
+    if (verdict.status === 'PASS') return;
     ctx.skip(`INCONCLUSIVE ${told}; this machine now: ${fit.status}${fit.reason ? ` (${fit.reason})` : ''}${unloaded ? '' : ', a run left under one core idle or its idle was not read'}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });

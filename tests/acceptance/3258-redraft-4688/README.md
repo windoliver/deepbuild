@@ -42,7 +42,11 @@ merge base's doesn't, so the comparison is between the audit with and without #3
 
 - **Builds.** `cargo build --locked --release -p deep-physics-rapier --bin deep-physics` here (honouring
   `CARGO_TARGET_DIR`), and the same in a `git archive` export of the merge base under
-  `target/acceptance-3258-redraft-4688-base/<sha12>/` with its own `target/`, kept for later runs as #191's helper does.
+  `$TMPDIR/deepbuild-acceptance-3258-redraft-4688-base/<sha12>/` with its own `target/`, kept for later runs as #191's
+  helper does. The export lies outside the checkout: cargo merges every `.cargo/config.toml` above the folder it builds
+  in, and this checkout's own `[patch]` table, laid over the merge base's, made the base's `--locked` build fail its lock
+  file (the reference Mac's first run, exit 101). A folder above the export holding a `.cargo/config.toml` other than
+  `$CARGO_HOME`'s is BLOCKED, named.
   Both with an empty `RUSTC_WRAPPER`, as `benchmark.mjs` builds budgets. No debug build is timed. Both binaries are
   copied to a temporary folder before timing.
 - **The merge base.** The issue names no commit, and the change is on main, where `git merge-base` with main is the

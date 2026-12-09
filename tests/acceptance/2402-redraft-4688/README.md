@@ -43,6 +43,7 @@ no export, or a side that doesn't start fails the test as `BLOCKED`.
   workspace package (record, asks, supervisor, contracts, ...) is this checkout's built one on both sides. So the two
   sides differ in the extension host alone, which is where the change puts its per-call work (the set-aside lookup and
   the count's clearing per handler).
+- **Each side's host home** is a short folder under `/tmp` (`/tmp/d2402-XXXXXX/<side>`): the host puts each package's socket at `<home>/ext-XXXXXX/s`, and under macOS's `$TMPDIR` that path passes the 104-byte socket limit (`listen EINVAL`).
 - **The merge base**: `git merge-base HEAD origin/main`, or `HEAD^1` when HEAD is on origin/main (as
   `../1015-redraft-4644a/` reads it), printed as `the merge base: <sha> (...)`.
 - **A run**: six rounds; each round times one batch of sequential calls on each side, the side that goes first

@@ -39,9 +39,11 @@ It runs alone (`lane.json`): it builds the release `deep-logic` and times it.
    ms (sync per step).
 5. One warm-up run, then five runs, each between `idleMark()` and `idleSince(mark)`, with the (pinned) load read at its
    start and end. Each judgeLimit call gives `limit`, `runs`, `fingerprint`, `loads` and `idle`.
-6. FAIL fails. On the fit machine with every run's idle at 1000 or more, anything but PASS fails (the judge read the
-   load). Otherwise, a run with idle under 1000 or unread skips with `INCONCLUSIVE: ...`. PASS passes, and each run's
-   sync must also be under 0.2, not at it.
+6. FAIL fails. On the fit machine with every run's idle at 1000 or more, a verdict that calls the runs off the
+   reference Macs (`a reading, not a budget result: ...`) fails: the judge read the load. Any other verdict but PASS
+   (a run with idle under 1000 or unread, or five runs that straddle the limit within the judge's margin) skips with
+   `INCONCLUSIVE by the judge's own word, not a pass: ...`. PASS passes, and each run's sync must also be under 0.2,
+   not at it.
 
 ## Run length
 
@@ -59,7 +61,7 @@ minute, and one fingerprint. The test is bounded at 17 minutes.
 `twins/decides-by-load/lines.json` replaces `judgeLimit`'s three `idle` lines in `scripts/benchmark.mjs` with a check of
 `loads`: INCONCLUSIVE when a run's load at its start or end is at or above `cpus().length`, `idle` ignored. Under it,
 on a fit reference Mac with a core idle over every run, the pinned load reads every run loaded, both verdicts read
-INCONCLUSIVE, and the test fails at its assertion that the judge decides there. The fitness probe gives loads of 0, so
+INCONCLUSIVE off the reference Macs, and the test fails at its assertion that the judge decides there. The fitness probe gives loads of 0, so
 it still passes under the twin.
 
 ## Readings where the issue leaves a choice

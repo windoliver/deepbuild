@@ -40,9 +40,9 @@ macOS or Linux, with cargo. `lane.json` runs the folder alone and names `budget.
 2. One process (`deep-show run`): the working agent shows the film (`deep_show`), then `verdict` on a claim whose 8
    requirements each hold the same `film.motion` check of 64 readings over `["0s", "60s"]`. Every row must read PASS,
    with 64 results each `held: true` (so the time is a whole reading's), and give `timing.check_ms`.
-3. One such process is the warm-up. A run is P processes in a row, P = ceil(500 ms / the warm-up's wall), from 1 to 40,
-   so each run lasts about half a second or more, well over the 100 ms `idleSince` needs. A run's number is the mean
-   `check_ms` over its P x 8 rows: one check's read of 64 readings.
+3. One such process is the warm-up. A run is processes in a row until 500 ms have passed since its `idleMark()`, so
+   each run lasts half a second or more, well over the 100 ms `idleSince` needs. A run's number is the mean `check_ms`
+   over its rows, 8 per process: one check's read of 64 readings.
 4. For each of five runs: the one-minute load before and after, `idleMark()` before and `idleSince(mark)` after.
 5. `judgeLimit({ limit: 20, runs, fingerprint: fingerprint(), loads, idle })`.
 

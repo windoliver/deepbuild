@@ -16,7 +16,7 @@ the criterion text and the export of the base. `../1637/` was not read.
   `scripts/lanes.mjs` (`testGlobs`).
 - `benchmarks/canvas.mjs`, `benchmarks/canvas-judge.mjs`, `benchmarks/cities.mjs`,
   `benchmarks/tasks/0100-canvas-occlusion.json`: the perf lane's task for this criterion, its command and its judge.
-- `crates/deep-gpu-layer/src/view3d.rs` and `view3d/parse.rs` (the `view3d` call's `occlusion: "off"`, `timings`,
+- `crates/deep-gpu-layer/src/view3d.rs` and `view3d_args.rs` (the `view3d` call's `occlusion: "off"`, `timings`,
   and each timed frame's `gpu_ms`, `passes_ms` and `declared_ms`).
 - Other suites' conventions: `../1634/` (deep-gpu builds and runs), `../4291-redraft2-merge-base/` (`idle` per run),
   `../103/` (`ctx.skip('INCONCLUSIVE …')`), `../4609/`, `../1832/README.md` (the line form of a twin).
@@ -75,7 +75,7 @@ Both tests in `budgets.test.ts` carry `#1637.5eb3096a`.
 | Twin | Edit | Fails |
 |---|---|---|
 | `decides-by-load` | `scripts/benchmark.mjs`: `judgeLimit` calls a run loaded when its load at start or end is at or above `cpus().length`, and ignores `idle` | both tests, on a fit reference Mac, at the `expect` on the PASS reading asked first |
-| `occlusion-never-on` | `crates/deep-gpu-layer/src/view3d/parse.rs`: a view with no `occlusion` field is culled by the frustum alone | test 1 at the `expect` that the walk times and declares one pyramid pass; test 2 at the lane's FAIL (a ratio of about 1 against 0.7). Only on a reference Mac |
+| `occlusion-never-on` | `crates/deep-gpu-layer/src/view3d_args.rs`: a view with no `occlusion` field is culled by the frustum alone | test 1 at the `expect` that the walk times and declares one pyramid pass; test 2 at the lane's FAIL (a ratio of about 1 against 0.7). Only on a reference Mac |
 | `lane-target-loosened` | `benchmarks/tasks/0100-canvas-occlusion.json`: `gpu_fall` 0.7 → 0.8 | test 2 at the targets `expect`, on any machine |
 
 ## Readings where the issue leaves a choice
@@ -98,9 +98,19 @@ Both tests in `budgets.test.ts` carry `#1637.5eb3096a`.
 
 ## Expected wall time
 
-On a reference Mac: the release build of `deep-gpu` (seconds when fresh, up to about 10 minutes cold), test 1's six
-runs (about 1 to 2 minutes), test 2's six runs (the lane reuses the build; about 2 to 4 minutes). About 15 minutes at
-worst, under the 18-minute bound. Off a reference Mac both tests skip in seconds.
+On the reference Mac (Mac18,1) the first run took 16 minutes for test 1 (the release build and six runs of two
+151-frame walks), and the lane's command ran past its old 15-minute bound: its walks are 301 frames each, about twice
+test 1's draws. Test 1 is bounded at 30 minutes, the lane's command at 45 and test 2 at 48. About an hour for the
+folder at worst. Off a reference Mac both tests skip in seconds.
+
+## The first run on the reference Mac
+
+- Test 1 read the GPU fall as PASS (0.42 to 0.51 against 0.7) and the depth pyramid's declared cost as FAIL: 0.3857 ms
+  declared against 0.558 to 0.569 ms measured, 31% to 32% off against 0.25. The product declares
+  `PYRAMID_NS_PER_PX` from an M5 Max (Mac17,10), and the pass timed is the pyramid build alone, so the gap is the
+  product's, not this fixture's. The test is unchanged.
+- Test 2 timed out at its 15-minute bound before the lane printed its report; its bounds are raised.
+- `occlusion-never-on` named a file that doesn't exist; it now edits `view3d_args.rs`, where the call is parsed.
 
 ## Not tested here
 

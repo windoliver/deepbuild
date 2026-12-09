@@ -6,6 +6,8 @@ import { deflateSync } from 'node:zlib';
 
 export const ROWS = 10_000;
 export const FRAMES = 300;
+export const CHUNK = 30;
+export const CHUNKS = FRAMES / CHUNK;
 const SLIDE = 15;
 const SIZE: [number, number] = [404 + 6 * SLIDE, 408];
 const SESSION = { s1: { thread: 'thread-2386-redraft', name: 'budget', process: { pid: 4100, start: 1000 } } };
@@ -87,11 +89,13 @@ export interface Sides { added: number; withDraw: number; without: number }
 
 export function bothSides(bin: string, cwd: string, evidence: string, drawFirst: boolean): Sides {
   const atlas = storeAtlas(evidence);
-  const order: [string, boolean][] = drawFirst ? [[DOC_DRAW, true], [DOC_PLAIN, false]] : [[DOC_PLAIN, false], [DOC_DRAW, true]];
-  const calls = order.flatMap(([doc, draw]) => [
-    { call: 'deep_show', session: 's1', doc, document: rowsDocument(atlas, draw), include: ['issues'] },
-    { call: 'frames', doc, count: FRAMES, pixels: false },
-  ]);
+  const shows: [string, boolean][] = drawFirst ? [[DOC_DRAW, true], [DOC_PLAIN, false]] : [[DOC_PLAIN, false], [DOC_DRAW, true]];
+  const turns = Array.from({ length: CHUNKS }, (_, c) => (c % 2 === 0 ? shows : [shows[1]!, shows[0]!]).map(([doc, draw]) => ({ doc, draw, from: c * CHUNK })));
+  const chunks = turns.flat();
+  const calls = [
+    ...shows.map(([doc, draw]) => ({ call: 'deep_show', session: 's1', doc, document: rowsDocument(atlas, draw), include: ['issues'] })),
+    ...chunks.map(({ doc, from }) => ({ call: 'frames', doc, count: CHUNK, from: from === 0 ? '0s' : `${from}/60s`, pixels: false })),
+  ];
   const panels = { p1: { rect: [0, 0, 808, 816] }, p2: { rect: [0, 0, 808, 816] } };
   const line = { evidence, sessions: SESSION, processes: PROCESSES, panels, docs: { [DOC_DRAW]: { panel: 'p1' }, [DOC_PLAIN]: { panel: 'p2' } }, calls };
   const out = spawnSync(bin, ['run'], {
@@ -108,14 +112,14 @@ export function bothSides(bin: string, cwd: string, evidence: string, drawFirst:
   }
   const replies = (Array.isArray(answer['replies']) ? answer['replies'] : []) as Json[];
   const framesOf = (k: number): number[] => {
-    const frames = replies[2 * k + 1]?.['frames'];
+    const frames = replies[2 + k]?.['frames'];
     return Array.isArray(frames) ? frames.map((f) => Number((f as Json)['frame_ms'])) : [];
   };
   const shown = `deep-show exited ${out.status}${out.error ? ` (${out.error.message})` : ''}: ${last.slice(0, 1500)} ${(out.stderr ?? '').slice(-1500)}`;
-  const presented = [replies[0]?.['outcome'], replies[2]?.['outcome']];
-  const counted = [framesOf(0), framesOf(1)].map((f) => f.length === FRAMES && f.every((ms) => Number.isFinite(ms) && ms >= 0));
-  if (out.status !== 0 || presented.some((o) => o !== 'presented') || counted.some((ok) => !ok)) throw Error(`BLOCKED: the release deep-show did not present both 10,000-row sets and time ${FRAMES} frames of each: ${shown}`);
-  const ms = (draw: boolean): number => median(framesOf(order.findIndex(([, d]) => d === draw)).slice(1));
+  const presented = [replies[0]?.['outcome'], replies[1]?.['outcome']];
+  const counted = chunks.map((_, k) => framesOf(k)).map((f) => f.length === CHUNK && f.every((ms) => Number.isFinite(ms) && ms >= 0));
+  if (out.status !== 0 || presented.some((o) => o !== 'presented') || counted.some((ok) => !ok)) throw Error(`BLOCKED: the release deep-show did not present both 10,000-row sets and time ${FRAMES} frames of each in ${CHUNKS} alternating runs of ${CHUNK}: ${shown}`);
+  const ms = (draw: boolean): number => median(chunks.flatMap((c, k) => (c.draw === draw ? framesOf(k).slice(1) : [])));
   const [withDraw, without] = [ms(true), ms(false)];
   return { added: Math.max(0, withDraw - without), withDraw, without };
 }

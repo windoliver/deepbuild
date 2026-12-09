@@ -51,7 +51,9 @@ workspace build; the test's own bound is 19 minutes.
   and the plans are alike.
 - **The two sides.** This checkout's `packages/cli/dist/main.js` (BLOCKED when it isn't built) and the merge base's,
   from `git archive` of the merge base into a temp folder, with this checkout's `node_modules` (root and per package)
-  cloned in and `npm run build --workspaces` run there. The merge base is `git merge-base HEAD origin/main`, or
+  cloned in and `npm run build --workspaces` run there. A hub doesn't start without a built `deep-hook`
+  (`packages/hub/src/paths.ts`, `deepHook`), and the exported tree has no `target/`, so this checkout's
+  `target/{release,debug}/deep-hook` is cloned into it (BLOCKED when none is built); the audit doesn't run it. The merge base is `git merge-base HEAD origin/main`, or
   `HEAD^1` when HEAD is on `origin/main`, as `tests/acceptance/1015-redraft-4644a/helpers.ts` reads it. Each side runs
   `deep hub run` in a home of its own, and the test connects to each as the app, with the token the hub wrote.
 - **The audit.** One call is `agents.propose` with `{ via: 'app', agents: ['claude-code'], skill: { repo, commit, path } }`,

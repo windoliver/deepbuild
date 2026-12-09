@@ -25,10 +25,12 @@ async function letGo(h: Held): Promise<void> {
 function timed(label: string, client: Client, method: string, params: JsonObject, what: string): Timed {
   return {
     label,
-    calls: async (k: number): Promise<number> => {
+    once: async (): Promise<number> => {
       const at = performance.now();
-      for (let i = 0; i < k; i++) resultOf(await client.call(method, params), what);
-      return performance.now() - at;
+      const line = await client.call(method, params);
+      const ms = performance.now() - at;
+      resultOf(line, what);
+      return ms;
     },
   };
 }

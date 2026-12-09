@@ -41,6 +41,7 @@ interface Benchmark {
 interface Reply { ready?: boolean; ms?: number; calls?: number; error?: string }
 
 const work = realpathSync(mkdtempSync(join(tmpdir(), 'deep-2402-budget-')));
+const sockets = realpathSync(mkdtempSync('/tmp/d2402-'));
 const sides: Side[] = [];
 
 function cleanEnv(home: string): NodeJS.ProcessEnv {
@@ -104,7 +105,7 @@ class Side {
   constructor(readonly name: string, entry: string, fixture: string) {
     const home = join(work, `${name}-home`);
     mkdirSync(home);
-    this.child = spawn(process.execPath, ['--experimental-transform-types', '--no-warnings', '--import', RESOLVE, SIDE, entry, fixture, join(work, `${name}-world`)], { cwd: REPO, env: cleanEnv(home), stdio: ['pipe', 'pipe', 'pipe'] });
+    this.child = spawn(process.execPath, ['--experimental-transform-types', '--no-warnings', '--import', RESOLVE, SIDE, entry, fixture, join(work, `${name}-world`), join(sockets, name)], { cwd: REPO, env: cleanEnv(home), stdio: ['pipe', 'pipe', 'pipe'] });
     this.child.stdout!.setEncoding('utf8').on('data', (chunk: string) => {
       this.buffer += chunk;
       for (let i = this.buffer.indexOf('\n'); i >= 0; i = this.buffer.indexOf('\n')) {
@@ -181,6 +182,7 @@ class Side {
 afterAll(async () => {
   await Promise.all(sides.map((side) => side.stop()));
   rmSync(work, { recursive: true, force: true });
+  rmSync(sockets, { recursive: true, force: true });
 });
 
 function fitness(machine: Machine, references: Reference[]): string[] {

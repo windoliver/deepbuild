@@ -35,7 +35,8 @@ checkout's `Cargo.lock`) and builds it `cargo build --release` with `RUSTC_WRAPP
 `git archive` into `target/acceptance-3236-redraft-4688-base/<sha>` with `--no-default-features` (frame mode only, so it
 builds on a base that has no value at all).
 
-The fixture is one `marks@1` point set of 100,000 rows: x in seconds, 0 to 99,999; y in metres, 2 + (row mod 39).
+The fixture is one `marks@1` point set of 100,000 rows on the layer `main`: x in seconds, 0 to 99,999; y in metres,
+2 + (row mod 39). The frame is drawn with the roles `ground` and `ink`, both of which `scene::frame` needs.
 
 - **The value** (`probe value 400`): what a tree adds for a mark set's node, as `deep_play::access::tree_with` does it:
   `bound_rows`, then `holds(…, Walk::Reading)` and the value's text, repeated until 400 ms have passed in the timed

@@ -7,14 +7,13 @@ import {
 
 const SWITCHING = '#1634.919ee285';
 const release = useRelease();
-const ALL_ON = 600;
-const HALF_ON = 300;
+const SECOND = SWITCH_FPS;
 
 function switchingCall(out, timings) {
   const doc = nightCity({ id: 'night-city-switching-1634', orbit: false, switching: true });
   assert.equal(countKinds(doc).point + countKinds(doc).spot, LAMPS, 'the switched city holds 2,048 fill lamps');
   assert.equal(litAt(0), 0, 'no lamp is on at the first frame');
-  assert.equal(litAt((1000 * ALL_ON) / SWITCH_FPS), LAMPS, 'every lamp is on at 10 s');
+  assert.equal(litAt(10_000), LAMPS, 'every lamp is on at 10 s');
   assert.equal(litAt((1000 * (SWITCH_FRAMES - 1)) / SWITCH_FPS), 0, 'every lamp is off again at 20 s');
   return { call: 'view3d', doc: writeJson(out, 'switching', doc), look: LOOK, size: SIZE, frames: SWITCH_FRAMES, fps: SWITCH_FPS, capture: [], targets: [], counts: true, timings };
 }
@@ -67,10 +66,11 @@ test(`${SWITCHING} switching fill lamps on one at a time from 0 to 2,048 over 10
   }
   const frames = framesOf(reply, SWITCH_FRAMES, 'the switched city on the reference Mac');
   assert.equal(frames[0]?.frame, 0, 'the reference Mac draws from the first frame');
-  for (const n of [HALF_ON, ALL_ON]) {
-    const declared = frames.find((f) => f?.frame === n)?.declared_ms?.[PASS];
-    assert.ok(typeof declared === 'number' && declared > 0, `frame ${n} (${litAt((1000 * n) / SWITCH_FPS)} lamps on) runs the cluster pass over the lit lamps (declared_ms["${PASS}"]), got ${JSON.stringify(declared)}`);
-  }
+  const ranIn = (s) => frames.filter((f) => f?.frame > s * SECOND && f?.frame <= (s + 1) * SECOND).map((f) => f?.declared_ms?.[PASS]).filter((ms) => typeof ms === 'number' && ms > 0);
+  const seconds = Array.from({ length: (SWITCH_FRAMES - 1) / SECOND }, (_, s) => ranIn(s));
+  assert.deepEqual(seconds.flatMap((ran, s) => (ran.length > 0 ? [] : [`${s} s to ${s + 1} s`])), [], 'in every second of the switching, some frame runs the cluster pass over the lamps that changed (declared_ms["scene3d.light_clusters"])');
+  const [first, last] = [Math.max(...seconds[0]), Math.max(...seconds[9])];
+  assert.ok(last > first, `the cluster pass walks more lamps with nearly all ${LAMPS} on (9 s to 10 s, ${litAt(9500)} lamps on at 9.5 s: declared ${last} ms) than with the first few on (0 s to 1 s: declared ${first} ms)`);
   const problems = compiledAfterFirst(frames, 'the reference Mac');
   console.log(`${SWITCHING} reference Mac: frame 0 compiled ${JSON.stringify(frames[0].compiled)}; later frames that compiled: ${problems.length}`);
   assert.deepEqual(problems, [], 'on the reference Mac, no frame after the first compiles a pipeline while the lamps switch on and off');

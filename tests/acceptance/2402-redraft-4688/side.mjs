@@ -11,7 +11,7 @@ const TAG = '@2402 ';
 const HANDLERS = 4;
 const DEADLINE_MS = 500;
 const say = (message) => process.stdout.write(`${TAG}${JSON.stringify(message)}\n`);
-const [entry, fixture, work] = process.argv.slice(2);
+const [entry, fixture, work, home] = process.argv.slice(2);
 const { openExtensionHost, openTrust, packageDigest } = await import(pathToFileURL(entry).href);
 
 const CODE = `export default function (deep: any): void {
@@ -35,8 +35,7 @@ const made = Array.from({ length: HANDLERS }, (_, k) => {
   writeFileSync(join(folder, 'deepbuild.json'), JSON.stringify(manifest));
   return { folder, entry: { id: manifest.id, version: manifest.version, digest: manifest.digest } };
 });
-const home = join(work, 'home');
-mkdirSync(home);
+mkdirSync(home, { recursive: true });
 const host = await openExtensionHost({ record, supervisor, trust, home, release: made.map((p) => p.entry), now: Date.now });
 await host.ready();
 for (const p of made) {

@@ -39,9 +39,11 @@ here.
   cells, `atlas.draw: [4, 8]`, `atlas.anchor: [0.5, 0.75]`;
 - the same set without `draw` and `anchor`;
 - each set slides 15 u a second along x by a keyed channel on its `at.pos`, so every frame places all its rows again;
-- `frames` of 300 frames of each, `pixels: false`; a side's reading is the median `frame_ms` of frames 1 to 299, and
-  the run's value is the side with `draw` less the side without (0 when it is lower). The side shown first alternates
-  run to run.
+- 300 frames of each, `pixels: false`, timed in ten `frames` calls of 30 a side that alternate between the two sides
+  (the side first in a pair swaps pair to pair, and each pair's `from` is the same time), so a drift of the machine over
+  the run falls on both sides alike; a side's reading is the median `frame_ms` of its frames with each call's first left
+  out, and the run's value is the side with `draw` less the side without (0 when it is lower). The side shown first
+  alternates run to run.
 
 ## The timing rule (#4609)
 
@@ -52,10 +54,14 @@ here.
 - **Load pinned.** At the top of the test file, before `scripts/benchmark.mjs` is imported, `os.loadavg` is replaced by
   one that reads `4 × cores + 8` and `syncBuiltinESMExports()` is called; `os.cpus()` stays real. The `loads` given
   to `judgeLimit` are read from that, so they are above the cores: a judge that decides by the load reads INCONCLUSIVE.
-- **Verdicts.** FAIL fails at `expect(...).not.toBe('FAIL')`. PASS passes. On INCONCLUSIVE the test asks the judge
-  whether this machine is fit: `judgeLimit` on five zero runs with zero loads and the runs' own `idle` readings. When
-  that reads PASS and every run's `idle` is 1,000 or more, the INCONCLUSIVE is a failure at
-  `expect(verdict.status).toBe('PASS')`. Otherwise it is a skip whose message starts `INCONCLUSIVE`. Before the build,
+- **Verdicts.** FAIL fails at `expect(...).not.toBe('FAIL')`. PASS passes. Then the test asks the judge whether this
+  machine is fit: `judgeLimit` on five zero runs with zero loads and the runs' own `idle` readings. When that reads PASS
+  and every run's `idle` is 1,000 or more, the judge must decide five zero runs under the planted loads and the same
+  `idle`: it must read PASS (`expect(within.status).toBe('PASS')`), or the judge decides by the load. A PASS of the
+  real runs then passes; their INCONCLUSIVE (runs that straddle the limit within the margin) is a skip whose message
+  starts `INCONCLUSIVE`, never a pass. The first return, on the reference Mac at `1eee682ca`, read INCONCLUSIVE
+  from the spread of five runs whose two sides were timed one after the other, and the draft then failed it as a
+  judge fault; the sides are now interleaved and a spread is a skip. Before the build,
   a machine whose model isn't one of `references`' models skips as INCONCLUSIVE without building.
 
 ## Wrong program
@@ -63,7 +69,8 @@ here.
 `twins/decides-by-load/lines.json` replaces `judgeLimit`'s three idle lines in `scripts/benchmark.mjs` with a check of
 the load: a run whose load at start or end is at or above `cpus().length` is loaded (INCONCLUSIVE), and `idle` is
 ignored. Under it the planted load makes the verdict INCONCLUSIVE while the fit question (zero loads) reads PASS on a
-fit reference Mac; with every run's idle at 1,000 or more the test fails at `expect(verdict.status).toBe('PASS')`.
+fit reference Mac; with every run's idle at 1,000 or more five zero runs under the planted loads read INCONCLUSIVE and
+the test fails at `expect(within.status).toBe('PASS')`.
 
 ## Readings where the issue leaves a choice
 

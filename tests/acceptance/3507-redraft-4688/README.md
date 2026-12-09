@@ -35,8 +35,12 @@ Run it on macOS, on a Mac of a reference model (`scripts/benchmark.mjs` `referen
 itself:
 
 - **This checkout:** `cargo build --locked --release --bin deep-show --bin deep-gpu`, into `target/release/`.
-- **The merge base:** its sources are `git archive 8bb1ff2e8`, unpacked once under
-  `target/acceptance/3507-redraft-4688/`. The same build runs there, into its own target folder.
+- **The merge base:** its sources are `git archive 8bb1ff2e8`, unpacked once into the temp folder
+  (`deep-3507-r4688-base-<commit>`), outside the checkout, so cargo reads the merge base's own `.cargo/config.toml` and
+  not this checkout's patches. Its player sets' bytes, which the archive lacks, are laid there from this checkout's git
+  objects by the commits its `sets.json` names. The same build runs there, into
+  `target/acceptance/3507-redraft-4688/base-target`. If a cargo config other than `CARGO_HOME`'s sits above the temp
+  folder, the test is BLOCKED.
 
 No debug binary is timed.
 

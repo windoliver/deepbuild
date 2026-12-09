@@ -1,6 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { accessSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync, writeSync, type FSWatcher } from 'node:fs';
+import { accessSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, watch, writeFileSync, writeSync, type FSWatcher } from 'node:fs';
 import net from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -169,11 +169,13 @@ export function appear(dir: string, name: string, ms: number, what: string): Pro
   return new Promise((done, fail) => {
     let watcher: FSWatcher | undefined;
     let timer: NodeJS.Timeout | undefined;
+    let poll: NodeJS.Timeout | undefined;
     let over = false;
     const finish = (error: Error | undefined, value?: Line): void => {
       if (over) return;
       over = true;
       clearTimeout(timer);
+      clearInterval(poll);
       watcher?.close();
       if (error) fail(error);
       else done(value ?? {});
@@ -183,8 +185,10 @@ export function appear(dir: string, name: string, ms: number, what: string): Pro
       else if (existsSync(path)) finish(undefined, parseObject(readFileSync(path, 'utf8')));
     };
     watcher = watch(dir, look);
+    // deadline: looks for the probe's answer every 50 ms as well, in case a watch event is missed; it waits on nothing
+    poll = setInterval(look, 50);
     // deadline: the probe answers within this bound or the test is BLOCKED instead of hanging
-    timer = setTimeout(() => finish(blocked(`${what}: no ${name}.json from the probe within ${ms} ms`)), ms);
+    timer = setTimeout(() => finish(blocked(`${what}: no ${name}.json from the probe within ${ms} ms; the probe's folder holds ${readdirSync(dir).join(', ') || 'nothing'}`)), ms);
     look();
   });
 }

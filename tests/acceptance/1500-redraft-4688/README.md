@@ -54,8 +54,10 @@ copied to a temporary folder before it runs.
 - Whether the machine is fit to judge is asked of the judge itself: one `judgeLimit` call on five runs of 0 against a
   limit of 1, with loads of 0 and every core idle. PASS there means a fit reference Mac.
 - Verdicts: FAIL fails. PASS passes. INCONCLUSIVE on a fit reference Mac with every run leaving 1,000 thousandths of
-  a core or more idle fails at an `expect` on the verdict (the judge read the load). Any other INCONCLUSIVE skips
-  with a message that starts `INCONCLUSIVE`.
+  a core or more idle must be the judge's straddle verdict: the five runs neither all within 200 nor all over it by
+  more than the margin (the larger of 5% and their spread over 200), with the judge's own reason for that. Any other
+  reason there (the judge read the load) fails at an `expect`. An INCONCLUSIVE that passes that check, or any
+  INCONCLUSIVE off a fit reference Mac, skips with a message that starts `INCONCLUSIVE`: it is never a pass.
 
 ## Expected values
 

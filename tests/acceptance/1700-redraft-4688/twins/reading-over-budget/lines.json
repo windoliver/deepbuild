@@ -6,7 +6,7 @@
       ],
       "wrong": [
         "        let start = std::time::Instant::now();",
-        "        std::thread::sleep(std::time::Duration::from_millis(60));"
+        "        std::thread::sleep(std::time::Duration::from_millis(300));"
       ]
     }
   ]

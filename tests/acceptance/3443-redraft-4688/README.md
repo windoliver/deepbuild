@@ -39,8 +39,10 @@ PATH (rustup's at `/opt/homebrew/opt/rustup/bin` is put first when it exists). B
 - A run: each side's binary is sent N `time` calls of 600 steps in one process; the side's reading is the 95th
   percentile of every step's time in it. The run's value is this build's p95 over the merge base's. The two sides
   alternate which goes first, run by run.
-- Over 100 ms: a first warm-up run with N = 4 is timed, and N is set so a run lasts about 600 ms (at least 4, at most
-  400 calls a side). Then a second warm-up at that size, then five timed runs. `idleMark()` is taken before each run
+- Well over `idleSince`'s 100 ms floor: a first warm-up run with N = 4 takes each fresh binary's first launch, a
+  second with N = 4 is timed, and N is set so a run lasts about 3 s (at least 4, at most 400 calls a side), then five
+  timed runs. The Mac run of the first draft timed the first launch, set N = 5, and its runs most likely fell under the floor:
+  every idle reading came back null, so the judge read INCONCLUSIVE. `idleMark()` is taken before each run
   and `idleSince(mark)` after it.
 - The limit: 1.05. Reading: "its margin" is the design's timing margin, whose floor is 5%; `judgeLimit` passes when all
   five ratios are at most 1.05 and fails when all five are over 1.05 by more than its own margin (the larger of 5% and
@@ -56,7 +58,7 @@ PATH (rustup's at `/opt/homebrew/opt/rustup/bin` is put first when it exists). B
 - Wrong program: `twins/decides-by-load/lines.json` makes `judgeLimit` call a run loaded when its load at start or end
   is at or above `cpus().length`, and ignore `idle`. With the planted load every run reads loaded and the verdict is
   INCONCLUSIVE, so on a fit reference Mac with idle cores the test fails at its `expect(...).toBe('PASS')`.
-- Wall time: two release builds (cold, a few minutes each; warm, seconds), then about 5 to 10 s of runs. Test
+- Wall time: two release builds (cold, a few minutes each; warm, seconds), then about 20 to 40 s of runs. Test
   timeout 17 minutes.
 - Reading: on a fit reference Mac with idle cores, a genuinely mixed INCONCLUSIVE (five ratios neither all within 1.05
   nor all over it by the margin) also fails, as the brief's rule says.

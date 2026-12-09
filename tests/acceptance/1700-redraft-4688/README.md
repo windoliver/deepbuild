@@ -66,15 +66,16 @@ makes the verdict INCONCLUSIVE and the test skips.
   the build (to skip the build off a fit machine) and again after the five runs, on the fingerprint the deciding call
   uses.
 - **Verdicts**: FAIL fails. PASS passes. INCONCLUSIVE on a fit reference Mac with every run's `idle` at 1000 or more
-  fails at `expect(verdict.status).toBe('PASS')`: the judge read the load. Any other INCONCLUSIVE skips with a message
-  starting `INCONCLUSIVE`.
+  fails when its reason calls the machine off the reference Macs: the judge read the load. An INCONCLUSIVE whose five
+  runs straddle the limit (some within it, some over, past no margin) is the judge's own word on a mixed set: it, and
+  any other INCONCLUSIVE, skips with a message starting `INCONCLUSIVE`, never a pass.
 
 ## Twins (`twins.json`)
 
 | Twin | Edit | What fails |
 |---|---|---|
 | `decides-by-load` | `scripts/benchmark.mjs`: `judgeLimit` calls a run loaded when its load at start or end is at or above `cpus().length`, and ignores `idle` | Both tests, on a fit reference Mac with a core idle over each run: the planted load makes the verdict INCONCLUSIVE, and each fails at its assertion on the verdict |
-| `reading-over-budget` | `crates/deep-show/src/geometry/shape.rs`: 60 ms of sleep after the reading's clock starts | Both tests: every row's `check_ms` is over 60 ms, so all five runs are over 50 ms and 10 ms past the margin, and `judgeLimit` reads FAIL |
+| `reading-over-budget` | `crates/deep-show/src/geometry/shape.rs`: 300 ms of sleep after the reading's clock starts | Both tests: every row's `check_ms` is over 300 ms, so all five runs are over 50 ms and 10 ms past the margin, even with a spike of 100 ms or more in one run, and `judgeLimit` reads FAIL |
 
 ## Readings where the issue leaves a choice
 

@@ -1,4 +1,4 @@
-import { existsSync, renameSync, watch, writeFileSync } from 'node:fs';
+import { existsSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
 
@@ -52,5 +52,7 @@ parentPort.on('message', (message) => {
   look();
 });
 
-watch(dir, look);
+put('worker', { pid: process.pid });
+// deadline: looks for the test's start and end marks every 10 ms, so a mark is seen without fs.watch in a worker thread; it waits on nothing
+setInterval(look, 10);
 look();

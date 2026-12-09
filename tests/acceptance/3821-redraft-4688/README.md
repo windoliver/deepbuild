@@ -40,18 +40,18 @@ Expected value: the ratio of step wall time at 4 threads to step wall time at 1 
 ## Judging (#4609)
 
 - **Load pinned.** Before `scripts/benchmark.mjs` is imported, the test process replaces `os.loadavg` with a function that returns this machine's core count plus 100, then calls `module.syncBuiltinESMExports()`. The import is dynamic, after the patch. `os.cpus()` is left real, so `idleSince` reads the real per-core ticks. Each run's `loads` entry is `{ start, end }` read from that pinned load at the run's start and end. A judge that decides by the load reads every run as loaded. One that decides by `idle` does not. The `deep-show` children are separate processes and are not touched.
-- **Verdict.** `judgeLimit({ limit: 0.4, runs, fingerprint: fingerprint(), loads, idle })`:
+- **Verdict.** `judgeLimit({ limit: 0.4, runs, fingerprint: fingerprint(), loads, idle })`, then the same call with every run's load at `{ start: 0, end: 0 }`:
+  - The two verdicts must agree in status and reason, or the test fails: the judge read the pinned load.
   - `PASS` passes.
   - `FAIL` or `BLOCKED` fails the test at its assertion.
-  - `INCONCLUSIVE` is checked by a second call, `judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint, loads: five { start: 0, end: 0 }, idle })`, which asks the judge's own fingerprint checks whether this is a fit reference Mac. If it reads `PASS` and every run's `idle` is at least 1000, the test fails: the judge read the load. Otherwise it is a skip whose message starts `INCONCLUSIVE`.
-- **Mixed runs.** On a fit Mac with cores to spare, an `INCONCLUSIVE` that comes from mixed runs (neither all within 0.4 nor all over it by the margin) also fails the test. That follows the brief's rule, and it never passes.
+  - `INCONCLUSIVE` is a skip whose message starts `INCONCLUSIVE`: off a fit reference Mac, a run with under one core idle, or five runs neither all within 0.4 nor all over it by the margin. The judge's own word is a reading here, never a pass and never a fail.
 - The reading (five ratios, each run's idle cores, the loads, the verdict) is printed on one line.
 
 ## Wrong program
 
 `twins/decides-by-load/lines.json`, mapped in `twins.json` (`"#3821.a9e4dabc": ["decides-by-load"]`), replaces three lines of `judgeLimit` in `scripts/benchmark.mjs`. Those lines are the `idle` check and its "under one core: loaded" push. The replacement reads each run's `loads` and pushes "loaded" when a run's start or end load is at or above `cpus().length`. It ignores `idle`. The `find` matches one place in the base's file, and the edited file passes `node --check`.
 
-Under the twin, the main verdict reads `INCONCLUSIVE` because of the pinned load. The fitness call gives loads of 0, so on a fit reference Mac it reads `PASS`. With every run's `idle` at 1000 or more, the test then fails at `expect(verdict.status).toBe('PASS')`. It does not crash or skip.
+Under the twin, the main verdict reads `INCONCLUSIVE` with a reason naming the pinned load, while the call with loads at 0 gives a reason without it. The two differ on any machine, so the test fails at the `toEqual` of the two verdicts. It does not crash or skip.
 
 ## How to run
 

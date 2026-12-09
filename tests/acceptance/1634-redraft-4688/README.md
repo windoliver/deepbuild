@@ -59,8 +59,11 @@ seeking, and the 10 played hashes differ from each other, so no pair of blank fr
 at round(10,000 (n + 1) ÷ 2,048) ms and back to 0 at 10,000 + round(10,000 (2,048 − n) ÷ 2,048) ms, by `hold` keys on
 its `power`: one at a time from none to 2,048 over 10 s, then off again in reverse order over the next 10 s. Drawn for
 1,201 frames at 60 fps with `counts: true`; every frame after the first reports `compiled` empty. Once with
-`--backend noop` (any machine), once on a reference Mac's GPU, where `timings: true` also shows the cluster pass ran at
-frames 300 and 600 (the lamps really were on).
+`--backend noop` (any machine), once on a reference Mac's GPU, where `timings: true` also shows the lamps really
+switched: in each of the 20 seconds some frame ran the cluster pass (`declared_ms["scene3d.light_clusters"]`, present
+only in a frame whose lit lamps or view changed), and its declared cost from 9 s to 10 s exceeds the one from 0 s to 1 s
+(it grows with the lamps the cells walk). A single frame isn't asked for: the lamps switching at that frame may all be
+outside the view, so the pass rightly doesn't run.
 
 ## The timing rule (#4609)
 

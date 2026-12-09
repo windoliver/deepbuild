@@ -97,6 +97,11 @@ meshes, so its counters count.
 - "adds under 0.5 ms of GPU": the difference of the median frame GPU time with sway on and off, clamped at 0, since a
   judge reads no negative run.
 - "at 1080p": 1920 × 1080.
+- The budget and still documents name the `export` budget class, which has no frame GPU or CPU cap. The check's
+  estimate prices each drawn vertex in the geometry and output passes (`crates/deep-canvas/costs.json`), so a
+  10,000-face prop passes a work product's 2 ms and the 513 × 513-sample terrain plate a showpiece's 10 ms: under
+  those classes `deep_show` refuses them `over_budget` and no `geometry` or `frames` call has a revision to read. The
+  criterion times the steps, not the class's caps. The forest stays a showpiece, which it fits.
 
 ## What this folder does not test
 

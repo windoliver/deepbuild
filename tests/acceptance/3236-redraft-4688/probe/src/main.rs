@@ -24,14 +24,15 @@ fn document(missing: bool) -> Map<String, Value> {
             }
         })
         .collect();
-    let set = json!({"id": SET, "kind": "marks@1", "name": "Scatter", "order": "a0",
+    let set = json!({"id": SET, "kind": "marks@1", "name": "Scatter", "layer": "main", "order": "a0",
         "params": {"mark": "point", "n": ROWS,
             "columns": {"x": column(&x, "seconds"), "y": column(&y, "metres")},
             "encode": {"x": {"column": "x"}, "y": {"column": "y"}}}});
     let mut items = Map::new();
     items.insert(SET.to_string(), set);
     let doc = json!({"format": 1, "profile": "figure", "title": "A scatter of 100,000 rows",
-        "description": "x in seconds, y in metres.", "size": [640, 360], "items": Value::Object(items)});
+        "description": "x in seconds, y in metres.", "size": [640, 360],
+        "layers": {"main": {"order": "a0"}}, "items": Value::Object(items)});
     match doc {
         Value::Object(map) => map,
         _ => Map::new(),
@@ -99,7 +100,11 @@ fn value(_: Duration) -> Value {
 fn drawn(target: Duration) -> Value {
     let doc = document(false);
     let items = items_of(&doc);
-    let palette: Palette = [("ink".to_string(), [0u8, 0, 0])].into();
+    let palette: Palette = [
+        ("ground".to_string(), [255u8, 255, 255]),
+        ("ink".to_string(), [0u8, 0, 0]),
+    ]
+    .into();
     let record = Record::default();
     timed(target, || match frame(&doc, &items, &palette, &record, 1.0) {
         Ok(f) => Ok(json!({"layers": black_box(f).layers.len()})),

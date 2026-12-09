@@ -108,8 +108,8 @@ export const BUDGET_TREE: JsonObject = { seed: 1636, levels: 4, length: 4, radiu
   leaves: { per_twig: 6, size: 0.12 }, segments: 12, rings: 10 };
 
 export function budgetDoc(): JsonObject {
-  return sceneDoc('tree-budget-1636', [640, 360], { cam: { kind: 'camera@1', params: { projection: 'perspective', position: [7, 5, 14], target: [0, 4, 0], fov: 60, near: 0.5, far: 2000 } },
-    sun: sun(), ...materials(), tree: tree(BUDGET_TREE) });
+  return { ...sceneDoc('tree-budget-1636', [640, 360], { cam: { kind: 'camera@1', params: { projection: 'perspective', position: [7, 5, 14], target: [0, 4, 0], fov: 60, near: 0.5, far: 2000 } },
+    sun: sun(), ...materials(), tree: tree(BUDGET_TREE) }), budget: { class: 'showpiece' } };
 }
 
 export const INSTANCES = 10_000;

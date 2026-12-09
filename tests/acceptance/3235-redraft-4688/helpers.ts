@@ -108,6 +108,12 @@ export function baseTree(sha: string, dir: string): string {
   });
   const cli = join(root, CLI_PATH);
   if (built.status !== 0 || !existsSync(cli)) blocked(`the merge base ${sha}'s workspaces didn't build: ${String(built.stdout ?? '').slice(-1500)} ${String(built.stderr ?? '').slice(-1500)}`);
+  const hooks = ['release', 'debug'].map((profile) => join('target', profile, 'deep-hook')).filter((rel) => existsSync(join(REPO, rel)));
+  if (!hooks.length) blocked(`no deep-hook is built under ${join(REPO, 'target')}, which both hubs start with: run cargo build -p deep-hook first`);
+  for (const rel of hooks) {
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    cpSync(join(REPO, rel), join(root, rel), { mode: constants.COPYFILE_FICLONE, preserveTimestamps: true });
+  }
   return cli;
 }
 

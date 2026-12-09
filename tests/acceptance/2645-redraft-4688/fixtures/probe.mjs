@@ -134,6 +134,7 @@ async function install(dir, target) {
     worker.postMessage('collected');
   });
   worker.on('error', (error) => fs.writeFileSync(join(dir, 'failed.json'), JSON.stringify({ pid: process.pid, error: String(error) })));
+  worker.on('exit', (code) => fs.writeFileSync(join(dir, 'failed.json'), JSON.stringify({ pid: process.pid, error: `the probe's worker exited with code ${code}` })));
   worker.unref();
   fs.writeFileSync(join(dir, 'ready.tmp'), JSON.stringify({ pid: process.pid }));
   fs.renameSync(join(dir, 'ready.tmp'), join(dir, 'ready.json'));

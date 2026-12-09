@@ -59,7 +59,7 @@ const cores = (c: number | null): string => (c === null ? 'unread' : (c / 1000).
 describe(`${ID} the one-pass fixture's draw-and-finish time on the zero-copy path, judged by judgeLimit on each run's idle cores`, () => {
   it(`${ID} with the one-pass fixture at 1936 x 1584 on the zero-copy path, the draw-and-finish time is under 0.5 ms at p95 over five runs of 300 frames on a reference Mac`, (ctx: TestContext) => {
     if (process.platform !== 'darwin') return ctx.skip(`INCONCLUSIVE: the zero-copy handoff and the reference Macs are macOS's; this is ${process.platform}`);
-    const before = child(['probe'], MEASURE_MS) as Check;
+    const before = child(['probe', REPO], MEASURE_MS) as Check;
     if (!before.fit) return ctx.skip(`INCONCLUSIVE: this machine can't count a budget now: ${before.reason}`);
     const dir = mkdtempSync(join(tmpdir(), 'deep-3617-redraft-'));
     try {

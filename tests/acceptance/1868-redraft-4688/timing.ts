@@ -19,20 +19,26 @@ interface Benchmark {
   idleSince(mark: IdleMark): number | null;
   judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; loads: Load[]; idle: (number | null)[] }): Verdict;
 }
-export interface Timed { label: string; calls(k: number): Promise<number> }
+export interface Timed { label: string; once(): Promise<number> }
 
 const RUNS = 5;
-const WARM_CALLS = 16;
-const SIDE_MS = 300;
-const MOST_CALLS = 65_536;
+const WARM_PAIRS = 16;
+const SIDE_MS = 1000;
+const MOST_CALLS = 262_144;
 
 const benchmark = async (): Promise<Benchmark> => (await import(pathToFileURL(join(REPO, 'scripts', 'benchmark.mjs')).href)) as Benchmark;
 
+const ones = (): number[] => Array.from({ length: RUNS }, () => 1);
+
 function fit(b: Benchmark, machine: Record<string, unknown>): Verdict {
   return b.judgeLimit({
-    limit: 2, runs: Array.from({ length: RUNS }, () => 1), fingerprint: machine,
+    limit: 2, runs: ones(), fingerprint: machine,
     loads: Array.from({ length: RUNS }, () => ({ start: 0, end: 0 })), idle: Array.from({ length: RUNS }, () => 2000),
   });
+}
+
+function counts(b: Benchmark, machine: Record<string, unknown>, loads: Load[], idle: (number | null)[]): Verdict {
+  return b.judgeLimit({ limit: 2, runs: ones(), fingerprint: machine, loads, idle });
 }
 
 export async function onReference(ctx: TestContext, what: string): Promise<void> {
@@ -44,10 +50,25 @@ export async function onReference(ctx: TestContext, what: string): Promise<void>
   ctx.skip(told);
 }
 
-async function sized(reference: Timed): Promise<number> {
+async function pairs(k: number, measured: Timed, reference: Timed): Promise<{ mine: number; theirs: number }> {
+  let mine = 0;
+  let theirs = 0;
+  for (let i = 0; i < k; i++) {
+    if (i % 2 === 0) {
+      mine += await measured.once();
+      theirs += await reference.once();
+    } else {
+      theirs += await reference.once();
+      mine += await measured.once();
+    }
+  }
+  return { mine, theirs };
+}
+
+async function sized(measured: Timed, reference: Timed): Promise<number> {
   for (let k = 4; ; k *= 2) {
-    const ms = await reference.calls(k);
-    if (ms >= SIDE_MS || k >= MOST_CALLS) return k;
+    const { theirs } = await pairs(k, measured, reference);
+    if (theirs >= SIDE_MS || k >= MOST_CALLS) return k;
   }
 }
 
@@ -56,11 +77,9 @@ const coresShown = (cores: number | null): string => (cores === null ? 'idle cor
 
 export async function judgeRatio(ctx: TestContext, what: string, limit: number, measured: Timed, reference: Timed): Promise<void> {
   const b = await benchmark();
-  await reference.calls(WARM_CALLS);
-  await measured.calls(WARM_CALLS);
-  const k = await sized(reference);
-  await measured.calls(k);
-  await reference.calls(k);
+  await pairs(WARM_PAIRS, measured, reference);
+  const k = await sized(measured, reference);
+  await pairs(k, measured, reference);
   const runs: number[] = [];
   const idle: (number | null)[] = [];
   const loads: Load[] = [];
@@ -68,21 +87,13 @@ export async function judgeRatio(ctx: TestContext, what: string, limit: number, 
   for (let r = 0; r < RUNS; r++) {
     const start = os.loadavg()[0]!;
     const mark = b.idleMark();
-    let mine = 0;
-    let theirs = 0;
-    if (r % 2 === 0) {
-      mine = await measured.calls(k);
-      theirs = await reference.calls(k);
-    } else {
-      theirs = await reference.calls(k);
-      mine = await measured.calls(k);
-    }
+    const { mine, theirs } = await pairs(k, measured, reference);
     const cores = b.idleSince(mark);
     const end = os.loadavg()[0]!;
     idle.push(cores);
     loads.push({ start, end });
     runs.push(mine / theirs);
-    shown.push(`run ${r + 1}: ${measured.label} ${perCall(mine, k)} ms a call and ${reference.label} ${perCall(theirs, k)} ms a call over ${k} calls each, ${(mine / theirs).toFixed(3)} times, ${coresShown(cores)}, one-minute load ${start.toFixed(1)} to ${end.toFixed(1)}`);
+    shown.push(`run ${r + 1}: ${measured.label} ${perCall(mine, k)} ms a call and ${reference.label} ${perCall(theirs, k)} ms a call over ${k} calls each, taken in turn, ${(mine / theirs).toFixed(3)} times, ${coresShown(cores)}, one-minute load ${start.toFixed(1)} to ${end.toFixed(1)}`);
   }
   const machine = b.fingerprint();
   const fitNow = fit(b, machine);
@@ -92,7 +103,10 @@ export async function judgeRatio(ctx: TestContext, what: string, limit: number, 
   expect(verdict.status, `FAIL ${told}`).not.toBe('FAIL');
   if (verdict.status === 'PASS') return;
   const counted = fitNow.status === 'PASS' && idle.every((cores) => cores !== null && cores >= 1000);
-  if (counted) expect(verdict.status, `on a fit reference Mac, with a core or more idle over each of the five runs, the judge read ${verdict.status} where it must decide: ${told}`).toBe('PASS');
+  if (counted) {
+    const these = counts(b, machine, loads, idle);
+    expect(these.status, `on a fit reference Mac, with a core or more idle over each of the five runs, the judge counted none of these runs (${these.reason ?? these.status}): ${told}`).toBe('PASS');
+  }
   if (verdict.status !== 'INCONCLUSIVE') throw Error(`BLOCKED: the judge read ${verdict.status}: ${told}`);
   ctx.skip(`INCONCLUSIVE ${told}`);
 }
