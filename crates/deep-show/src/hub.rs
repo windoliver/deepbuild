@@ -817,6 +817,8 @@ pub struct Hub<'a> {
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
+    pub(crate) layer_pictures:
+        std::cell::RefCell<BTreeMap<(String, String), presented::KeptPicture>>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -937,6 +939,7 @@ impl<'a> Hub<'a> {
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
             compares: Default::default(),
+            layer_pictures: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,
