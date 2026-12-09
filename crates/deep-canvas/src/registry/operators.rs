@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::{Applies, Operator, Per, Registrar, StepRate};
+use super::{Operator, Per, Registrar, StepRate};
 
 pub type AppliesIds = fn(&Value) -> std::collections::HashSet<String>;
 pub type AppliesIn<'a> = Box<dyn Fn(&str, &Value) -> bool + Send + Sync + 'a>;
