@@ -373,7 +373,10 @@ mod tests {
             Ok("114.59436798095703".into())
         );
         assert_eq!(parts("{value:.x}"), Ok(vec![Part::Slot("value:.x", None)]));
-        assert_eq!(parts("{value:.12}"), Ok(vec![Part::Slot("value", Some(12))]));
+        assert_eq!(
+            parts("{value:.12}"),
+            Ok(vec![Part::Slot("value", Some(12))])
+        );
         assert_eq!(
             expand_in(&doc, "w", "{value/2:.x}"),
             Err(Some("value/2:.x".into()))
