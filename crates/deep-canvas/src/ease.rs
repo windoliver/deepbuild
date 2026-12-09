@@ -97,6 +97,11 @@ pub fn names() -> Vec<String> {
     entries().into_iter().map(|(n, _)| n).collect()
 }
 
+/// Whether `name` is a first-party ease's, which no pack's table may take.
+pub fn is_first_party(name: &str) -> bool {
+    entries().iter().any(|(n, _)| n == name)
+}
+
 /// Why an ease's params are refused: the param, and its range.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BadParam {

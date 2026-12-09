@@ -134,7 +134,6 @@ impl Entry {
     }
 }
 
-/// `bytes` as lower-case hex: the core's.
 pub fn hex(bytes: &[u8]) -> String {
     deep_canvas::canon::hex(bytes)
 }

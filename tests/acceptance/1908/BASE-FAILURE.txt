@@ -1,6 +1,6 @@
 #1908's acceptance tests at the base, 63fc64847 (main), on this Mac, 2026-12-08, Node 22.22.1, cargo 1.99.1,
 cargo-semver-checks 0.51.0, every cargo step under scripts/throttle.mjs build --wait 30 with CARGO_INCREMENTAL=0
-CARGO_PROFILE_DEV_DEBUG=0 and CARGO_TARGET_DIR=/Users/sophiawj/i1908/target (target/debug of the checkout linked there,
+CARGO_PROFILE_DEV_DEBUG=0 and CARGO_TARGET_DIR=~/i1908/target (target/debug of the checkout linked there,
 so canvas-kit.mjs, which builds into target/, used the same folder). node_modules from npm ci --ignore-scripts.
 Output trimmed to the relevant lines; the home folder is written ~.
 

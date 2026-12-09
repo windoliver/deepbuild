@@ -151,7 +151,6 @@ fn kind_tag(k: LightKind) -> u8 {
     }
 }
 
-/// `b` as lower-case hex: the core's.
 pub fn hex(b: &[u8]) -> String {
     deep_canvas::canon::hex(b)
 }
