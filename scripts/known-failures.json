@@ -2,7 +2,9 @@
   "failures": {
     "cargo -p deep-replica --test acceptance_326_panels › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 1, Needs you lists 0 open asks and the session's page counts 1: the first draft finds rows by node names starting ask:, which rows lost with #1172 and #1459; its redraft awaits a swap. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
     "cargo -p deep-replica --test acceptance_326_panels_redraft › needs_you_and_session_page_share_each_log_pos": "fails on main b6317234f: after the frame at log_pos 7, Needs you shows 6 open asks and the session's page counts 5: #1461 holds an ask answered elsewhere in its slot for 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
-    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)"
+    "cargo -p deep-replica --test acceptance_326_surfaces › ac2_only_one_device_plays_a_sound": "fails on main b6317234f: 0 devices played a sound for ask:…030, the second of two asks 1.5 s apart: #994 sounds once for asks due within 2 s. A later issue's criterion changed what it checks, so it waits on an owner's ruling (#3149, added 2026-11-22)",
+    "cargo -p deep-physics-rapier --test acceptance_4235_redraft4 › acceptance_4235_redraft4::a_world_with_no_acceleration_output_bakes_the_merge_bases_bytes": "fails with #4039's vendor accessors: the bake record's values are byte-identical to the merge base's and only its key differs, since the key folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), which any vendor patch moves. The redraft pins the Dec 5 key, so it fails by construction and waits on an owner's ruling (#5183, added 2026-12-09)",
+    "cargo -p deep-physics-rapier --test acceptance_4235_redraft5 › acceptance_4235_redraft5::ac6_a_world_with_no_acceleration_output_bakes_the_merge_base_bytes": "fails with #4039's vendor accessors: the bake record's values are byte-identical to the merge base's and only its key differs, since the key folds in the carried rapier3d and parry3d sources' digest (crates/deep-physics-rapier/build.rs), which any vendor patch moves. The redraft pins the Dec 5 key, so it fails by construction and waits on an owner's ruling (#5183, added 2026-12-09)"
   },
   "lint": {
     "waits: tests/acceptance/1425-redraft-4375/panels.mjs: a timer is a fixed wait unless it only bounds one, marked // deadline: <why>": 1,
@@ -542,6 +544,20 @@
       "reason": "retired by #4379: the owner amended its fourth criterion twice on 2026-12-08, from a 5x faster roundtrip to one at most 2x the merge base's, then to at least 3.5x smaller on a moving pile with a roundtrip at most 4x the merge base's, and tests/acceptance/4379-redraft-ac4/checkpoint.test.ts is its test; 5x and the faster codec are #5129. It still runs and reads as LISTED.",
       "approval": "#4379, the owner's answers on the session's question cards on 2026-12-08 (\"Keep size, file speed (Recommended)\", then \"Amend to measured (Recommended)\")",
       "redraft": "tests/acceptance/4379-redraft-ac4/checkpoint.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5129/checkpoint.test.ts › AC3 #5129 a restored world steps on as the straight run, bit for bit › AC3 #5129 a planted codec that drops the warm-start impulses (feature test-drops-warmstart-impulses) fails the same judge on the pile and the moving pile",
+      "note": "",
+      "reason": "retired by #5129's blind redraft: the first draft's pile stack(5, 8, 5) is built with sleep on and its bodies sleep by the checkpoint at step 120, so no contact is solved in the 120 steps after a restore and no codec, planted or not, can change them; the plant's moving-pile restore differs at the first step. tests/acceptance/5129-redraft-ac3/checkpoint.test.ts judges the plant on the same pile with every body awake and on the moving pile, and the change on both. It still runs and reads as LISTED.",
+      "approval": "none in words: proposed in PR for #5129 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/5129-redraft-ac3/checkpoint.test.ts"
+    },
+    {
+      "id": "tests/acceptance/5129/checkpoint.test.ts › AC1 #5129 the 200-box pile stack(5, 8, 5) after 120 steps against #4379's merge base › AC1 #5129 on a reference Mac the pile's checkpoint + restore p50 is at most a fifth of the merge base's, and the same judge fails the merge base's own roundtrip",
+      "note": "",
+      "reason": "retired by #5129: the owner amended its first criterion's time clause on 2026-12-09 from a fifth of the merge base's roundtrip to at most 2x (a self-contained, bit-for-bit checkpoint of the pile measured 1.1x to 1.95x the base's), and tests/acceptance/5129-redraft-ac1/checkpoint.test.ts is its test. It still runs and reads as LISTED.",
+      "approval": "#5129, the owner's answer on the session's question card on 2026-12-09 (\"Amend to measured\"), recorded on the issue",
+      "redraft": "tests/acceptance/5129-redraft-ac1/checkpoint.test.ts"
     },
     {
       "id": "tests/acceptance/4075/tree.test.mjs › #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json whose commit holds the same bytes",

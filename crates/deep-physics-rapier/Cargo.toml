@@ -53,6 +53,8 @@ enhanced-determinism = ["rapier3d/enhanced-determinism"]
 # The planted twin of criterion 4 (tests/acceptance/2009): a public re-export and a public function
 # that name Rapier types, which the public-API check must catch.
 test-leaks-rapier = []
+# The planted twin of #5129 criterion 3: the rigid checkpoint writes every warm-start impulse as zero.
+test-drops-warmstart-impulses = ["rapier3d/test-drops-warmstart-impulses"]
 # Issue #1918 criterion 5's test backend (tests/acceptance/1918): Rapier read through its contact
 # pairs and sensor intersections last to first, each from its second collider's side.
 test-reverse-pairs = []
