@@ -1055,9 +1055,9 @@ class Host implements ExtensionHost {
     }
   }
   /** A registered channel as a channel@1 fill the kit judges, its calls going to the package. */
-  private channelFill(ext: Ext, name: string, kind: ChannelKind, revision: number): ChannelFill {
+  private channelFill(ext: Ext, name: string, kind: ChannelKind, provider: string | undefined, revision: number): ChannelFill {
     return {
-      slot: CHANNEL, revision, kind,
+      slot: CHANNEL, revision, kind, ...(provider === undefined ? {} : { provider }),
       deliver: (item, ctx) => this.channelAsk(ext, name, 'deliver', item, ctx) as Promise<ChannelDelivered>,
       receive: (ctx) => this.channelAsk(ext, name, 'receive', null, ctx) as Promise<ChannelReceived>,
     };
@@ -1285,7 +1285,7 @@ class Host implements ExtensionHost {
     // Each channel it registers is held to channel@1's kit (#65), its code running where conformance runs it.
     const kitted: string[] = [];
     try {
-      for (const [name, { kind }] of ext.channels) kitted.push(...await heldToKit(CHANNEL, `channel ${name}`, (revision) => this.channelFill(ext, name, kind, revision)));
+      for (const [name, { kind, provider }] of ext.channels) kitted.push(...await heldToKit(CHANNEL, `channel ${name}`, (revision) => this.channelFill(ext, name, kind, provider, revision)));
       kitted.push(...await this.models.kitted(entry.id, ext.run, [...ext.models.values()]));
     } finally {
       await ext.stop?.();
@@ -1825,14 +1825,15 @@ class Host implements ExtensionHost {
       case 'deep.registerAdapter':
         return this.routing.register(ext, args[0], args[1]);
       case 'deep.registerChannel': {
-        const [name, channel] = args as [unknown, { slot?: unknown; revision?: unknown; kind?: unknown; steps?: unknown } | null | undefined];
+        const [name, channel] = args as [unknown, { slot?: unknown; revision?: unknown; kind?: unknown; steps?: unknown; provider?: unknown } | null | undefined];
         if (typeof name !== 'string' || !ADAPTER_NAME.test(name)) throw Error(`deep.registerChannel takes the channel's name first, one lower-case word, not ${JSON.stringify(name)}`);
         if (channel?.slot !== CHANNEL || !Number.isSafeInteger(channel.revision) || (channel.revision as number) < 1) throw Error(`deep.registerChannel: ${name} declares itself a ${CHANNEL} fill, with the kit revision it was built against`);
         if (!CHANNEL_KINDS.includes(channel.kind as ChannelKind)) throw Error(`deep.registerChannel: ${name}'s kind is one of ${CHANNEL_KINDS.join(', ')}`);
+        if (channel.provider !== undefined && (typeof channel.provider !== 'string' || !ADAPTER_NAME.test(channel.provider))) throw Error(`deep.registerChannel: ${name}'s provider is one lower-case word, the name of its recorded run`);
         const owner = conformance ? undefined : [...this.exts.values()].find((e) => e !== ext && e.channels.has(name));
         if (owner) throw Error(`the channel ${name} is already registered by ${owner.entry.id}`);
         // Only a channel that says it draws a plan's steps gets a card with a plan to answer (#1580).
-        ext.channels.set(name, { kind: channel.kind as ChannelKind, steps: channel.steps === true });
+        ext.channels.set(name, { kind: channel.kind as ChannelKind, steps: channel.steps === true, provider: channel.provider as string | undefined });
         return null;
       }
       case 'deep.registerModel':
