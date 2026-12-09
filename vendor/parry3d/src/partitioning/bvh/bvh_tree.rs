@@ -2137,6 +2137,11 @@ impl Bvh {
         Some(&self.nodes[*idx])
     }
 
+    /// DeepBuild patch (windoliver/deepbuild#4039): a leaf's node slot, which a filtered rollback checkpoint compares.
+    pub fn leaf_node_index(&self, leaf_key: u32) -> Option<usize> {
+        self.leaf_node_indices.get(leaf_key as usize).map(|i| i.0)
+    }
+
     /// Estimates the total memory usage of this BVH in bytes.
     ///
     /// This includes both the stack size of the `Bvh` struct itself and all
@@ -2321,6 +2326,11 @@ impl Bvh {
         } else {
             self.nodes[0].leaf_count()
         }
+    }
+
+    /// DeepBuild patch (windoliver/deepbuild#4039): the node and parent arrays, which a filtered rollback checkpoint compares.
+    pub fn node_arrays(&self) -> (&[BvhNodeWide], &[BvhNodeIndex]) {
+        (&self.nodes, &self.parents)
     }
 
     /// Removes a leaf from the BVH.
