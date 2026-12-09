@@ -3,6 +3,7 @@
 //! operators add to the frame, glow into the bloom place and the rest into the effects chain.
 
 use deep_canvas::kinds::{Entry, Param, ParamType, Version};
+use deep_canvas::refs::{kind as names, Decl, Holds};
 use deep_canvas::registry::{
     Dependency, Manifest, Module, Raised, Range, Registrar, Semver, Services,
 };
@@ -870,6 +871,7 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     // #508: effect@1's film kinds, each number ranged, refused naming its field.
     r.rule("effect", effect_rule);
     r.kind(paint_entry(), &[], "")
+        .refs(&[Decl::new("params/onto", Holds::Item, names::TARGET)])
         .described("A texture over named faces that folds the stamps a piece's logic emits, newest past its edge on top, and folds them again on a seek.");
     r.rule("paint.layer", crate::paint::rule);
     r.bytes("paint.layer", crate::paint::bytes_of);
@@ -924,6 +926,17 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
         r.fixture(&format!("tint-{}", code.replace(['_', '.'], "-")), tint_figure(steps, cost), None)
             .planted()
             .sidecar(json!({"codes": [code], "covers": {"kinds": ["gpu.pass@1"], "fields": ["gpu.pass@1/params/steps"]}}));
+    }
+    for (name, field, code, params) in planted_paints() {
+        let mut doc = paint_figure(params);
+        let mut codes = vec![code];
+        if code == "paint.shape_shrinks" {
+            doc["shapes"] = json!({"fade": {"radius": [[0, 0.3], [1, 0.3], [2, 0.1]]}});
+            codes.push("unknown_field");
+        }
+        r.fixture(name, doc, None)
+            .planted()
+            .sidecar(json!({"codes": codes, "covers": {"kinds": ["paint.layer@1"], "fields": [format!("paint.layer@1/params/{field}")]}}));
     }
     r.fixture("shadowed-box", shadowed_box(), None)
         .sidecar(json!({"codes": [], "covers": {"kinds": ["light.sun@1"], "fields": ["light.sun@1/params/shadow"]}}));
@@ -1288,6 +1301,61 @@ fn shadowed_box() -> Value {
                     "params": {"illuminance": deep_canvas::ops::PI, "shadow": true}, "at": {"rot": [-55, -40, 0]}}
         }
     })
+}
+
+fn planted_paints() -> [(&'static str, &'static str, &'static str, Value); 6] {
+    [
+        (
+            "paint-onto-a-camera",
+            "onto",
+            "paint.onto",
+            json!({"onto": ["cam"]}),
+        ),
+        (
+            "paint-density-zero",
+            "density",
+            "paint.density",
+            json!({"density": 0}),
+        ),
+        (
+            "paint-size-1024",
+            "size",
+            "paint.size",
+            json!({"size": 1024}),
+        ),
+        (
+            "paint-stamps-no-list",
+            "stamps",
+            "paint.stamps",
+            json!({"stamps": {"kind": "splat"}}),
+        ),
+        (
+            "paint-shape-unknown",
+            "shapes",
+            "paint.shapes",
+            json!({"shapes": ["comet"]}),
+        ),
+        (
+            "paint-shape-shrinking",
+            "shapes",
+            "paint.shape_shrinks",
+            json!({"shapes": ["fade"]}),
+        ),
+    ]
+}
+
+fn paint_figure(changed: Value) -> Value {
+    let mut params = json!({
+        "onto": ["block"], "density": 100, "size": 2048,
+        "stamps": {"list": "splats.occurrences", "kind": "splat"}, "shapes": ["blob"]
+    });
+    for (k, v) in changed.as_object().into_iter().flatten() {
+        params[k] = v.clone();
+    }
+    let mut doc = shadowed_box();
+    doc["title"] = json!("A paint layer on a box");
+    doc["items"]["paint"] = json!({"id": "paint", "kind": "paint.layer@1", "name": "Paint", "order": "a4", "params": params});
+    doc
 }
 
 #[cfg(test)]
