@@ -1,0 +1,14 @@
+[
+  {
+    "name": "app-imported-maps.png",
+    "bytes": 783689,
+    "sha256": "be055ef67e9c6e35caa4e109a6c4de0d75119f7ce3da5a0853f4497d2fb39c60",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "layouts-compared.png",
+    "bytes": 734145,
+    "sha256": "fab6060b7a2ddde597aadeaa0879badb34fc8e9c2bb1363d353d6d87f40dbf50",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

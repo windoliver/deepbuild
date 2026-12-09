@@ -1,0 +1,86 @@
+[
+  {
+    "name": "backdrop-group.png",
+    "bytes": 15217,
+    "sha256": "843c60a45a2896740b07c588f8bcb7e984b57b26881274bd37069e488136dc0f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-darker_color.png",
+    "bytes": 37015,
+    "sha256": "fb16bdb766289357e17fb35058b4643133ff48bbeaeedfa1e1ba28a143b8d2a5",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-dissolve.png",
+    "bytes": 73718,
+    "sha256": "494499ed048c13a2f53c9be9adc48c917c1a7396ff5ab463720c276ea5759fb2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-divide.png",
+    "bytes": 42760,
+    "sha256": "ba3a1afb4e58d3964f8775e72050f79b93a26fb5569f5272929090c4ffb7ba94",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-hard_mix.png",
+    "bytes": 28039,
+    "sha256": "c6311f286b046a530bae379a43b7ca01c0168bb3018de91988afd855d1d21f2f",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-lighter_color.png",
+    "bytes": 35959,
+    "sha256": "6ca5b302f00fc474d11a6f42677dcad535a80bbb179fb0e4e4d71e1fbdc1160d",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-linear_burn.png",
+    "bytes": 38530,
+    "sha256": "4c2c836bb0a1a0522c9a51bf48055a298607c2fe01b51d12500692ad50a7e574",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-linear_dodge.png",
+    "bytes": 39791,
+    "sha256": "797cbcf4e6d2d5bac765af808046908580bb5765a5e561f96dfe8a8c540751cc",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-linear_light.png",
+    "bytes": 37894,
+    "sha256": "9389a67a7bcc73d8e1122b30ffd4f52e9d68678bd92a1c0c1c2650ee7a1c419b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-pin_light.png",
+    "bytes": 38173,
+    "sha256": "b8614d0dcf572c55d6357e954ad80b53bee4e86c72977a36d5ca51e3b792cdad",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-subtract.png",
+    "bytes": 36844,
+    "sha256": "e3d1845dde2140e77768fc9d33ec4f6a190f622f5311041be3e32226a2cdac37",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blend-vivid_light.png",
+    "bytes": 41148,
+    "sha256": "a0caed765ce445a1aafd1b2f79ef83d3fc0d9afc06f53998f3c850e333cb5bcf",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "blurred-group.png",
+    "bytes": 9431,
+    "sha256": "d2dafd905265068660ab63ddfdff45a7729f4414294bd160546ca94e658b837e",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "dancing-dissolve.apng",
+    "bytes": 716566,
+    "sha256": "d207ca3f76417d14718d627052ef29a2d978668688b3a62ee4efc91d814b1483",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]

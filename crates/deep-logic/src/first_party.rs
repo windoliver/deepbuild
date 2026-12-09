@@ -1,13 +1,13 @@
-//! The build's first-party packs (#416, #981, #953, #980, #1255, #959, #1181, #3604; canvas primitives: Logic: library
-//! interfaces): `packs/interfaces-1.0.0`, which declares physics2d.lib@1, fsm@1 and nn.mlp@1,
+//! The build's first-party packs (#416, #981, #953, #980, #1255, #959, #1181, #3604, #925; canvas
+//! primitives: Logic: library interfaces): `packs/interfaces-1.0.0` (physics2d.lib@1, fsm@1, nn.mlp@1),
 //! `packs/lanes-1.0.0`, which declares lanes@1 with its reference library,
 //! `packs/modslib-1.0.0`, which declares mods.lib@1 with its reference library mods.tree,
 //! `packs/process-1.0.0`, which declares process@1 with its reference library (#980),
 //! `packs/separation-1.0.0`, which declares separation@1 with its reference library,
 //! `packs/circuit-1.0.0`, which declares circuit@1 with its reference library (#1181),
-//! `packs/circuit-2.0.0`, which declares circuit@2 with its reference library (#3604), and
-//! `packs/sense-1.0.0`, which declares sense.lib@1 with its reference library sense.sight, held in
-//! the binary so every piece's links resolve against them.
+//! `packs/circuit-2.0.0`, which declares circuit@2 with its reference library (#3604), `sense-1.0.0`
+//! (sense.lib@1, its reference sense.sight) and `navlib-1.0.0` (#925: nav.lib@1, its reference
+//! nav.astar), held in the binary so every piece's links resolve against them.
 
 use std::sync::OnceLock;
 
@@ -212,6 +212,37 @@ const PACKS: &[(&str, Files)] = &[
             pack_file!("sense-1.0.0", "data/sight_own.bin"),
             pack_file!("sense-1.0.0", "data/small.f32"),
             pack_file!("sense-1.0.0", "fixtures/sight_own.json"),
+        ],
+    ),
+    (
+        include_str!("../../../packs/navlib-1.0.0/pack.json"),
+        &[
+            pack_file!("navlib-1.0.0", "objects/nav_astar.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_heuristic_1_5.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_funnel_skips_corner.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_follow_never_slows.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_ignores_budget.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_follow_never_reports.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_follow_to_next_waypoint.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_follow_waits_for_arrival.wasm"),
+            pack_file!("navlib-1.0.0", "objects/nav_clamp_end_only.wasm"),
+            pack_file!("navlib-1.0.0", "data/maze.navg"),
+            pack_file!("navlib-1.0.0", "objects/paths.wasm"),
+            pack_file!("navlib-1.0.0", "fixtures/paths.json"),
+            pack_file!("navlib-1.0.0", "data/open.navg"),
+            pack_file!("navlib-1.0.0", "objects/budget.wasm"),
+            pack_file!("navlib-1.0.0", "fixtures/budget.json"),
+            pack_file!("navlib-1.0.0", "data/corridor.navg"),
+            pack_file!("navlib-1.0.0", "objects/funnel.wasm"),
+            pack_file!("navlib-1.0.0", "fixtures/funnel.json"),
+            pack_file!("navlib-1.0.0", "objects/follow.wasm"),
+            pack_file!("navlib-1.0.0", "fixtures/follow.json"),
+            pack_file!("navlib-1.0.0", "data/strip_row.navg"),
+            pack_file!("navlib-1.0.0", "objects/clamp.wasm"),
+            pack_file!("navlib-1.0.0", "fixtures/clamp.json"),
+            pack_file!("navlib-1.0.0", "data/strip.navg"),
+            pack_file!("navlib-1.0.0", "objects/clamp_own.wasm"),
+            pack_file!("navlib-1.0.0", "fixtures/clamp_own.json"),
         ],
     ),
     (

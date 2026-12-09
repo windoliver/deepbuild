@@ -1056,7 +1056,7 @@ fn check_envelope(doc: &Value, issues: &mut Vec<Issue>) {
         }
     }
     for (key, value) in envelope {
-        if !ENVELOPE_KEYS.contains(&key.as_str()) {
+        if !ENVELOPE_KEYS.contains(&key.as_str()) && !held_tables(key, value, issues) {
             issues.push(Issue::envelope(
                 "unknown_field",
                 key.clone(),
@@ -2009,7 +2009,7 @@ use check_assemblies::*;
 mod item_fields;
 use item_fields::{check_adjust, check_at};
 mod members;
-use members::{check_layers, check_ports, check_seed};
+use members::{check_layers, check_ports, check_seed, held_tables};
 mod budget;
 use budget::{check_budget, lights_check};
 mod transport;

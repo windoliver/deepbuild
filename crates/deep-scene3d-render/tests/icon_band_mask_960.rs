@@ -44,6 +44,7 @@ fn unit_with_icon(level: Option<u32>) -> Scene {
         s.mask = level.map(|level| Mask {
             level,
             lower: false,
+            pair: false,
         });
     }
     layer.images.push(Image {
@@ -58,7 +59,11 @@ fn unit_with_icon(level: Option<u32>) -> Scene {
         tint: [255, 0, 255],
         offset: [0.0; 2],
         pick: ImagePick::Whole,
-        mask: level.map(|level| Mask { level, lower: true }),
+        mask: level.map(|level| Mask {
+            level,
+            lower: true,
+            pair: false,
+        }),
     });
     scene
 }

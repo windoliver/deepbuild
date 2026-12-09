@@ -56,13 +56,23 @@ pub(crate) fn status(
     marked(id, state.entry(), text)
 }
 
+pub(crate) fn named(
+    id: impl Into<ElementId>,
+    entry: &str,
+    text: &str,
+) -> ObservedElement<Stateful<Div>> {
+    observed(id)
+        .role(Role::Label)
+        .aria_label(format!("{} {text}", states::glyph(entry)))
+        .aria_value(entry.to_owned())
+}
+
 /// A status mark for a status-map entry, and its words.
 pub(crate) fn marked(
     id: impl Into<ElementId>,
     entry: &str,
     text: String,
 ) -> ObservedElement<Stateful<Div>> {
-    let glyph = states::glyph(entry);
     #[cfg(feature = "plant-row")]
     let text = match ROW_PLANT.get() {
         Some(RowPlant::CutOff) if text.chars().count() > CUT_TO => {
@@ -70,7 +80,6 @@ pub(crate) fn marked(
         }
         _ => text,
     };
-    let name = format!("{glyph} {text}");
     // A length at the end of the words is the row's time, drawn in its own slot at the right edge (#1458): as wide as
     // a step of space at least, so a time ticking a digit longer moves nothing else in the row.
     let (said, time) = states::time_at_end(&text);
@@ -100,10 +109,7 @@ pub(crate) fn marked(
         words
     };
     // Its value is the state's status-map entry, a closed word an agent reads where the eye reads the glyph (#1459).
-    let row = observed(id)
-        .role(Role::Label)
-        .aria_label(name)
-        .aria_value(entry.to_owned())
+    let row = named(id, entry, &text)
         .typed(sizes().body)
         .h(sizes().body.line)
         .flex()
@@ -202,6 +208,14 @@ fn time_of(time: crate::list::Time, now: u64) -> String {
             states::changes_after(left % 1000 + 1);
             states::span(left.div_ceil(1000) * 1000)
         }
+    }
+}
+
+fn applies_in(at: u64, now: u64, keeps_least: impl Fn(&str) -> bool) -> String {
+    let whole = states::moment(at, now);
+    match states::clock_if_tomorrow(at, now) {
+        Some(clock) if !keeps_least(&whole) => clock,
+        _ => whole,
     }
 }
 
@@ -328,6 +342,7 @@ pub(crate) struct RowDrawn {
     sentence: Option<(String, Option<String>)>,
     flag: Option<(String, String)>,
     time: String,
+    applies: String,
     second: Option<String>,
     pub(crate) tall: Pixels,
     /// The title as its slot draws it once the list's width is known: whole, or cut at a whole character (#1808).
@@ -342,6 +357,21 @@ pub(crate) struct RowDrawn {
     under: bool,
     undo: bool,
     pub(crate) place: usize,
+}
+
+fn problem_of(session: &str) -> Option<String> {
+    crate::record::with_view(|view| {
+        let table = view.table();
+        let (happened, next) = crate::plain::problem(&table, session)?;
+        let problem = format!("{happened} {next}");
+        Some(match table.failure(session) {
+            Some(failure) if crate::plain::planted("page-shows-trace") => {
+                format!("{problem}\n{failure}")
+            }
+            _ => problem,
+        })
+    })
+    .flatten()
 }
 
 impl RowDrawn {
@@ -423,6 +453,10 @@ impl RowDrawn {
             Some(flag) => format!("{name} · {}: {}", flag.code, flag.text),
             None => name,
         };
+        let name = match row.id.strip_prefix("session:").and_then(problem_of) {
+            Some(problem) => format!("{name} · {problem}"),
+            None => name,
+        };
         let id = if ask && cfg!(feature = "plant-row-index-ids") {
             format!("ask-{}", row.id.len())
         } else {
@@ -471,17 +505,25 @@ impl RowDrawn {
         // so: an ask's title cut to a few characters would otherwise be fitted to room its slot doesn't have, and lose
         // its ellipsis.
         let slot_wide = |text: &str| wide(text, FontWeight::NORMAL).ceil();
+        let flag = row
+            .flag
+            .as_ref()
+            .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
+        let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
+        let mut least: String = title.chars().take(TITLE_LEAST).collect();
+        if title.chars().count() > TITLE_LEAST {
+            least.push('…');
+        }
+        let time_slot = |time: &str| (s.space(1) + slot_wide(time)).max(s.space(5));
+        let applies = time.clone();
+        let time = match (row.time, shape.width) {
+            (Some(crate::list::Time::At(at)), Some(width)) if ask => applies_in(at, now, |time| {
+                (width - fixed - time_slot(time)).floor() >= wide(&least, weight)
+            }),
+            _ => time,
+        };
         let roomy = shape.width.map(|width| {
-            let flag = row
-                .flag
-                .as_ref()
-                .map_or(px(0.), |flag| s.space(1) + slot_wide(&flag.code));
-            let fixed = s.space(1) * 4. + s.space(3) + slot_wide(&drawn_word) + flag;
-            let time = (s.space(1) + slot_wide(&time)).max(s.space(5));
-            let mut least: String = title.chars().take(TITLE_LEAST).collect();
-            if title.chars().count() > TITLE_LEAST {
-                least.push('…');
-            }
+            let time = time_slot(&time);
             // The title's slot is laid out at whole points too, so it gets the room's whole points: a list dragged to a
             // fractional width never fits a title to room its slot doesn't have.
             let timed = ask || (width - fixed - time).floor() >= wide(&least, weight);
@@ -543,6 +585,7 @@ impl RowDrawn {
             sentence,
             flag: (row.flag.as_ref()).map(|flag| (flag.code.clone(), flag.text.clone())),
             time,
+            applies,
             second,
             tall,
             cut,
@@ -588,7 +631,7 @@ pub(crate) fn row_element(
         row_slot(id, "time", time.clone()).child(
             observed(ElementId::Name(time_name.into()))
                 .role(Role::Label)
-                .aria_label(time.clone())
+                .aria_label(drawn.applies.clone())
                 .child(time),
         )
     } else {
@@ -1072,7 +1115,30 @@ fn mark_name(ask: bool, value: &str, entry: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{mark_name, states};
+    use super::{applies_in, mark_name, states};
+
+    #[test]
+    fn an_asks_row_drops_tomorrow_from_its_time_only_when_the_title_would_lose_its_least() {
+        let now = 1_799_993_000_000;
+        let tomorrow = now + 24 * 3_600_000;
+        let whole = states::moment(tomorrow, now);
+        let clock = states::moment(tomorrow - 24 * 3_600_000, now);
+        assert_ne!(whole, clock);
+        assert_eq!(applies_in(tomorrow, now, |_| true), whole);
+        assert_eq!(
+            applies_in(tomorrow, now, |time| time.len() <= clock.len()),
+            clock
+        );
+        let in_three_days = now + 3 * 24 * 3_600_000;
+        assert_eq!(
+            applies_in(in_three_days, now, |_| false),
+            states::moment(in_three_days, now)
+        );
+        assert_eq!(
+            applies_in(now + 60_000, now, |_| false),
+            states::moment(now + 60_000, now)
+        );
+    }
 
     #[test]
     fn only_an_open_asks_mark_says_needs_you() {

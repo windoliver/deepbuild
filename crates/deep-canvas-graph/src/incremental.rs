@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::route::{self, Ask, Obstacle, Point, Side, Style};
 use crate::{
@@ -16,13 +16,13 @@ pub enum Edit {
 pub struct Incremental {
     graph: Graph,
     layout: Layout,
-    index: HashMap<String, usize>,
+    index: BTreeMap<String, usize>,
     along: Vec<f64>,
     across: Vec<f64>,
     ins: Vec<Vec<(usize, u32)>>,
     outs: Vec<Vec<(usize, u32)>>,
     incident: Vec<Vec<usize>>,
-    edge_index: HashMap<String, usize>,
+    edge_index: BTreeMap<String, usize>,
     ends: Vec<(usize, usize)>,
     routes: Vec<Vec<Point>>,
     long: Vec<usize>,
@@ -45,13 +45,13 @@ impl Incremental {
         let n = graph.nodes.len();
         let mut held = Incremental {
             layout,
-            index: HashMap::with_capacity(n),
+            index: BTreeMap::new(),
             along: Vec::with_capacity(n),
             across: Vec::with_capacity(n),
             ins: vec![Vec::new(); n],
             outs: vec![Vec::new(); n],
             incident: vec![Vec::new(); n],
-            edge_index: HashMap::with_capacity(graph.edges.len()),
+            edge_index: BTreeMap::new(),
             ends: Vec::with_capacity(graph.edges.len()),
             routes: Vec::with_capacity(graph.edges.len()),
             long: Vec::new(),

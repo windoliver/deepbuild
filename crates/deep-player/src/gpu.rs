@@ -8,6 +8,7 @@
 #[cfg(feature = "full")]
 use std::sync::Arc;
 
+#[cfg(feature = "full")]
 use deep_canvas_scene3d::look::Look3;
 #[cfg(feature = "full")]
 use deep_canvas_scene3d::scene::Scene;
@@ -110,10 +111,23 @@ fn limits(needs: &Value) -> wgpu::Limits {
     l
 }
 
+#[cfg(feature = "full")]
+fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.counted_view(&Default::default())
+}
+
+#[cfg(not(feature = "full"))]
+fn view(texture: &wgpu::Texture) -> wgpu::TextureView {
+    texture.create_view(&Default::default())
+}
+
 /// The page's canvas on a WebGPU device.
 #[wasm_bindgen]
 pub struct Gpu {
+    #[cfg(feature = "full")]
     device: deep_gpu::counted::Wgpu,
+    #[cfg(not(feature = "full"))]
+    device: wgpu::Device,
     queue: wgpu::Queue,
     surface: wgpu::Surface<'static>,
     format: wgpu::TextureFormat,
@@ -216,6 +230,7 @@ pub async fn open_gpu(canvas: web_sys::HtmlCanvasElement, needs: String) -> Resu
         })
         .await
         .map_err(|e| fail(format!("the adapter refuses the bundle's gpu_needs: {e}")))?;
+    #[cfg(feature = "full")]
     let device = deep_gpu::counted::Wgpu::new(device, Default::default());
     let caps = surface.get_capabilities(&adapter);
     let format = caps
@@ -422,7 +437,7 @@ impl Gpu {
         let Some(frame) = self.frame() else {
             return false;
         };
-        let target = frame.texture.counted_view(&Default::default());
+        let target = view(&frame.texture);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         self.picture(&mut encoder, &target, rgba, size, false);
         self.queue.submit([encoder.finish()]);
@@ -563,7 +578,7 @@ impl Gpu {
             },
             extent,
         );
-        let view = texture.counted_view(&Default::default());
+        let view = view(&texture);
         let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("frame"),
             layout: &self.layout,

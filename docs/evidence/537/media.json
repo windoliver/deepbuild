@@ -1,0 +1,44 @@
+[
+  {
+    "name": "fog-overlay.png",
+    "bytes": 5938,
+    "sha256": "267bc418e702154b78db51177de0e68ddc5cdaa82858163268c9ec03993ec10b",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "line-segments.png",
+    "bytes": 4085,
+    "sha256": "879c887df190cd323ab78e0690bcc6dc717b16ef3696ed276e7a3c85144ed5c0",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slot-and-fog.apng",
+    "bytes": 50002,
+    "sha256": "77b75f04397df36cf46469544c91f23fd9742f3113a0800e164164e9249f8cf1",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slot3-live-gen1.png",
+    "bytes": 2025,
+    "sha256": "6039f570a63b9a7dbb6cf7129de4fe4c26a68437f04683733f5c5cfbaa009fad",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slot3-live-gen2.png",
+    "bytes": 2025,
+    "sha256": "6039f570a63b9a7dbb6cf7129de4fe4c26a68437f04683733f5c5cfbaa009fad",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "slot3-off.png",
+    "bytes": 1989,
+    "sha256": "e66ae8f4ca16ee083bf8d2ca7d3f3cd436dd8e9561f3ae2b4ad87892fb4ab129",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  },
+  {
+    "name": "tanks-posed-tips.png",
+    "bytes": 37289,
+    "sha256": "8821e5606facda72321a05a3346599cccd07445860252e6c395a92c4fb1f90b2",
+    "commit": "218b175a7fa67ebbbf72561d29d63b3a54706a4c"
+  }
+]
