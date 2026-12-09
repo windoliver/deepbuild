@@ -1,1 +1,1 @@
-{ "alone": true, "why": "builds this checkout's deep-logic with cargo into the shared target/ and runs every nav.lib@1 fixture on a swapped library in one deep-logic process; a parallel lane's cargo build of the same binary would race it", "slow": ["swap.test.ts"] }
+{ "alone": true, "why": "binary: builds this checkout's deep-logic with cargo into the shared target/ and runs every nav.lib@1 fixture on a swapped library in one deep-logic process; a parallel lane's cargo build of the same binary would race it", "slow": ["swap.test.ts"] }
