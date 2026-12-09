@@ -330,7 +330,10 @@ impl DocOps {
             let members: Vec<String> = op.members.iter().map(|m| m.0.clone()).collect();
             let (key, runner) = pool.runner(d, built, op.format, &members);
             match block(scope.pop()) {
-                Some(e) => op.failed = Some(e.to_string()),
+                Some(e) => {
+                    pool.forget(key);
+                    op.failed = Some(e.to_string());
+                }
                 None => {
                     op.key = key;
                     op.runner = Some(runner);
