@@ -18,6 +18,16 @@ const assigned = (idle) => [
   '',
 ].join('\n');
 
+const imported = () => [
+  "import { spawnSync } from 'node:child_process';",
+  "import { patchRun } from './helpers.ts';",
+  "const judged = (report: object) => spawnSync(process.execPath, ['benchmarks/canvas.mjs', 'judge'], { input: JSON.stringify({ current: report, base: null }) });",
+  "const report: Record<string, unknown> = { task: 'canvas-patch-settled', fingerprint: {} };",
+  "report['runs'] = Array.from({ length: 5 }, (_, i) => patchRun(i + 1, () => 9, () => ({ 'core.transform': 1 })));",
+  'judged(report);',
+  '',
+].join('\n');
+
 const suite = (idle) => [
   "import { spawnSync } from 'node:child_process';",
   "const SHOWN = { state: 'shown' };",
@@ -68,4 +78,9 @@ test("the loads lint fails a made-up reading whose runs are assigned after it is
   assert.equal(bare.status, 1, bare.output);
   const given = lint(t, { idle: true, write: assigned });
   assert.equal(given.status, 0, given.output);
+});
+
+test('the loads lint leaves a reading whose assigned runs come from a helper the suite imports, which it cannot read', (t) => {
+  const { status, output } = lint(t, { idle: false, write: imported });
+  assert.equal(status, 0, output);
 });

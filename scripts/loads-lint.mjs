@@ -120,6 +120,10 @@ for (const { path, name, text } of suites) {
   const source = parse(name, text);
   // Each name's declarations, with the block it is declared in; a use follows the innermost one around it.
   const declared = new Map();
+  const imported = new Set(source.statements.filter(ts.isImportDeclaration).flatMap(({ importClause }) => [
+    ...(importClause?.name ? [importClause.name.text] : []),
+    ...(importClause?.namedBindings && ts.isNamedImports(importClause.namedBindings) ? importClause.namedBindings.elements.map(({ name }) => name.text) : []),
+  ]));
   const walk = (node, visit) => { visit(node); ts.forEachChild(node, (child) => walk(child, visit)); };
   const scopeOf = (node) => { let at = node.parent; while (at && !ts.isBlock(at) && !ts.isSourceFile(at) && !ts.isFunctionLike(at)) at = at.parent; return at ?? source; };
   const declare = (key, body, node) => declared.set(key, [...(declared.get(key) ?? []), { body, scope: scopeOf(node) }]);
@@ -132,9 +136,10 @@ for (const { path, name, text } of suites) {
     return inside.length ? [inside.reduce((a, b) => (b.scope.getWidth(source) < a.scope.getWidth(source) ? b : a))] : declared.get(key);
   };
   /** What the runs hold: an object literal, `loadStart`, `loadEnd`, a spread of another value; through what they use. */
-  const reach = (start) => {
+  const reach = (start, assigned) => {
     const seen = new Set(), found = { literal: false, loadStart: false, loadEnd: false, idle: false, copy: false };
     const visit = (node) => {
+      if (assigned && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && imported.has(node.expression.text)) found.copy = true;
       if (ts.isObjectLiteralExpression(node)) {
         found.literal = true;
         for (const property of node.properties) {
@@ -162,7 +167,7 @@ for (const { path, name, text } of suites) {
       if (!runs || !node.properties.some((property) => ts.isSpreadAssignment(property) || ['task', 'fingerprint'].includes(named(property)))) return;
       given = runs.initializer;
     } else return;
-    const found = reach(given);
+    const found = reach(given, given === runs.right);
     if (!found.literal || found.copy) return;
     const line = lineOf(source, runs.getStart(source));
     if (!(found.loadStart && found.loadEnd)) findings.push([name, line, 'made-up']);
