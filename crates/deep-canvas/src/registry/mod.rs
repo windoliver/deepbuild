@@ -419,6 +419,7 @@ pub struct Raised {
     pub path: String,
     pub what: String,
     pub fix_ops: Option<Vec<Value>>,
+    pub actual: Option<Value>,
 }
 
 /// A canvas module's check over one item of its kinds: `(document, item ID, item as the check
@@ -427,6 +428,8 @@ pub type Rule = fn(&Value, &str, &Value) -> Vec<Raised>;
 
 /// One item's CPU time per frame, in ms, for the budget estimate (`document.budget`).
 pub type Cost = fn(&Value) -> f64;
+
+pub type Bytes = fn(&Value) -> f64;
 
 /// The vertices an item of a kind builds, counted from `(document, item ID, item)` without
 /// building it (#1801: the cost model's per-vertex terms); `None` when its params don't say.
@@ -667,6 +670,7 @@ pub struct Registrar {
     pub host_rules: Vec<(String, HostRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
+    pub bytes: Vec<(String, Bytes)>,
     /// The vertices its kinds' items build, by kind (`family.name`; #1801).
     pub vertices: Vec<(String, Vertices)>,
     /// Its builders' elements by part and domain, by kind (`family.name`; #2015).
@@ -825,6 +829,11 @@ impl Registrar {
     /// The CPU cost of an item of the kind `family.name`.
     pub fn cost(&mut self, kind: &str, cost: Cost) -> &mut Self {
         self.costs.push((kind.into(), cost));
+        self
+    }
+
+    pub fn bytes(&mut self, kind: &str, bytes: Bytes) -> &mut Self {
+        self.bytes.push((kind.into(), bytes));
         self
     }
 
@@ -1534,6 +1543,15 @@ impl Sealed {
         out["params"] = params(item.get("params").unwrap_or(&Value::Null));
         out["kind"] = json!(to);
         Some(out)
+    }
+
+    pub fn bytes_for(&self, full: &str) -> Vec<Bytes> {
+        self.modules
+            .iter()
+            .flat_map(|m| m.shapes.bytes.iter())
+            .filter(|(k, _)| k == full)
+            .map(|(_, c)| *c)
+            .collect()
     }
 
     /// Every module's CPU cost for an item of the kind `family.name`.

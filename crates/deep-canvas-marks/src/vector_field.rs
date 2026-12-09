@@ -1214,6 +1214,7 @@ fn rule(doc: &Value, id: &str, item: &Value) -> Vec<Raised> {
         path,
         what,
         fix_ops: None,
+        actual: None,
     };
     let mut out = Vec::new();
     match read_item(id, item, &|_| Some(0.0), Method::Rk4) {

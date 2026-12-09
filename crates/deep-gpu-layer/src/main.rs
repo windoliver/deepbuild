@@ -63,6 +63,7 @@ mod material_at;
 mod op_transition;
 mod opframe;
 mod others;
+mod paint;
 mod parity;
 mod particles;
 mod passes;
@@ -1125,6 +1126,7 @@ impl Planted {
                 Planted::Named(
                     named
                         .chain(particles::PLANTED)
+                        .chain(paint::PLANTED)
                         .chain(frames::PLANTED)
                         .chain(budget::PLANTED)
                         .chain(liveview::PLANTED)

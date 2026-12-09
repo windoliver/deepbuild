@@ -179,6 +179,7 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
                 ),
             };
             let raised = Raised {
+                actual: None,
                 code: CODE,
                 severity: "error",
                 path: path.clone(),
@@ -198,6 +199,7 @@ pub fn report(lowered: &Value, input: &Value, frames: &[Frame]) -> Report {
             if !ok && !done.contains(&s[0]) {
                 done.push(s[0].clone());
                 let raised = Raised {
+                    actual: None,
                     code: CODE,
                     severity: "error",
                     path: format!("items/{}", s[0]),

@@ -535,12 +535,14 @@ fn module_checks(
             continue;
         };
         for (module, raised) in registered.raised(lowered, id, item, planted, &sealed.services) {
-            for r in raised {
+            for mut r in raised {
                 // The value refused at the issue's path, as the document holds it.
-                let actual = lowered
-                    .pointer(&format!("/{}", r.path))
-                    .cloned()
-                    .unwrap_or(Value::Null);
+                let actual = r.actual.take().unwrap_or_else(|| {
+                    lowered
+                        .pointer(&format!("/{}", r.path))
+                        .cloned()
+                        .unwrap_or(Value::Null)
+                });
                 if r.severity == "notice" {
                     notices.push(Notice {
                         code: r.code,
@@ -719,7 +721,11 @@ fn budget_check(
             over.join(", ")
         ),
     );
-    issue.ids = e.top(3);
+    issue.ids = if over.iter().all(|o| o.starts_with("GPU memory")) {
+        e.top_bytes(3)
+    } else {
+        e.top(3)
+    };
     issues.push(issue);
 }
 
