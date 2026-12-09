@@ -9,8 +9,12 @@
     "packages/hub/src/paseo-reading.ts coveredBy('paseo'": 1
   },
   "reasons": {
-    "packages/hub/src/core.ts agent === 'claude'": "folds the legacy agent name claude into claude-code, the name the runner's accounts and a sync's agents use: an alias of one agent, not a decision about what an agent can do; it stays until claude stops being an accepted name (tests/acceptance/1689-core/README.md, Must-keep branches)",
-    "packages/hub/src/paseo-reading.ts coverage('paseo'": "paseo's own install and doctor read paseo's facts: the check of paseo's program (paseo --version against its facts' versions) decides nothing about a session or a line, and the name says whose facts it reads, as readFacts would (tests/acceptance/1689-paseo-rest-2/README.md, Must keep)",
-    "packages/hub/src/paseo-reading.ts coveredBy('paseo'": "paseo's own install and doctor read paseo's facts: whether the installed paseo's version is covered is read from paseo's facts, for paseo's program alone, never for a session or a line (tests/acceptance/1689-paseo-rest-2/README.md, Must keep)"
+    "comparison": {
+      "packages/hub/src/core.ts agent === 'claude'": "folds the legacy agent name claude into claude-code, the name the runner's accounts and a sync's agents use: an alias of one agent, not a decision about what an agent can do; it stays until claude stops being an accepted name (tests/acceptance/1689-core/README.md, Must-keep branches)"
+    },
+    "registry": {
+      "packages/hub/src/paseo-reading.ts coverage('paseo'": "paseo's own install and doctor read paseo's facts: the check of paseo's program (paseo --version against its facts' versions) decides nothing about a session or a line, and the name says whose facts it reads, as readFacts would (tests/acceptance/1689-paseo-rest-2/README.md, Must keep)",
+      "packages/hub/src/paseo-reading.ts coveredBy('paseo'": "paseo's own install and doctor read paseo's facts: whether the installed paseo's version is covered is read from paseo's facts, for paseo's program alone, never for a session or a line (tests/acceptance/1689-paseo-rest-2/README.md, Must keep)"
+    }
   }
 }
