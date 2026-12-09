@@ -29,11 +29,13 @@ use crate::{bound, canvas, cells, chrome, copy, show::CanvasPanel, states, text}
 
 mod context_menu;
 mod decided_page;
+mod keyboard;
 mod layout;
 mod read;
 mod regions;
 mod terminal;
 use decided_page::decided_page;
+use keyboard::{item_at, keyboard_id};
 pub use layout::Layout;
 use read::{count_of, read};
 pub use regions::Regions;
@@ -1608,36 +1610,6 @@ fn keyboard_rows(items: &[crate::list::Item]) -> Vec<ListRow> {
         }
     }
     rows
-}
-
-/// The id the keyboard reaches `item` by: a row's own, a project's heading's `project:<project>` (#1462).
-fn keyboard_id(item: &crate::list::Item) -> Option<String> {
-    match item {
-        crate::list::Item::Row(row) => Some(row.id.clone()),
-        crate::list::Item::Heading { id, .. } if id != crate::list::HEADING => {
-            let name = id.strip_prefix("heading:")?;
-            Some(format!(
-                "project:{}",
-                crate::list::project_id((name != "none").then_some(name))
-            ))
-        }
-        crate::list::Item::Heading { .. } => None,
-    }
-}
-
-/// Where the list's keyboard row `on` is among `items`: a row by its id, a project's heading by `project:<project>`.
-fn item_at(items: &[crate::list::Item], on: &str) -> Option<usize> {
-    items
-        .iter()
-        .position(|item| match (item, on.strip_prefix("project:")) {
-            (crate::list::Item::Heading { id, .. }, Some(project)) => {
-                id.strip_prefix("heading:").is_some_and(|name| {
-                    crate::list::project_id((name != "none").then_some(name)) == project
-                })
-            }
-            (item, None) => item.id() == on,
-            _ => false,
-        })
 }
 
 /// A project's heading (#1461) and, inside it, the row the keyboard reaches it by, `project:<project>`, which opens
