@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from '../asset-tools/check/outside.mjs';
 import { encodeRgba } from '../asset-tools/mesh/png.mjs';
@@ -45,6 +47,39 @@ function glbOf(doc: unknown, bin: Buffer): Buffer {
   return Buffer.concat([head, body]);
 }
 
+function embedded(doc: Record<string, unknown>, images: Buffer[], types: string[]): Buffer {
+  let at = 0;
+  const bufferViews = images.map((b) => { const view = { buffer: 0, byteOffset: at, byteLength: b.length }; at += b.length; return view; });
+  return glbOf({ ...doc, images: images.map((_, i) => ({ bufferView: i, mimeType: types[i] })), bufferViews, buffers: [{ byteLength: at }] }, Buffer.concat(images));
+}
+const sha256 = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+function tilePixels(): Uint8Array {
+  const px = new Uint8Array(16 * 16 * 4);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) px.set([x * 16, y * 16, (x * y) & 255, 255 - x - y], (y * 16 + x) * 4);
+  return px;
+}
+function tiff16(width: number, height: number, rgb: number[]): Buffer {
+  const entries: [number, number, number, number][] = [[256, 3, 1, width], [257, 3, 1, height], [258, 3, 1, 16], [259, 3, 1, 1], [262, 3, 1, 2], [273, 4, 1, 8], [277, 3, 1, 3], [278, 3, 1, height], [279, 4, 1, rgb.length * 2]];
+  const pixels = Buffer.alloc(rgb.length * 2);
+  rgb.forEach((v, k) => pixels.writeUInt16LE(v, k * 2));
+  const ifd = Buffer.alloc(2 + entries.length * 12 + 4);
+  ifd.writeUInt16LE(entries.length, 0);
+  entries.forEach(([tag, type, count, value], i) => { ifd.writeUInt16LE(tag, 2 + i * 12); ifd.writeUInt16LE(type, 4 + i * 12); ifd.writeUInt32LE(count, 6 + i * 12); if (type === 3) ifd.writeUInt16LE(value, 10 + i * 12); else ifd.writeUInt32LE(value, 10 + i * 12); });
+  const head = Buffer.from([0x49, 0x49, 42, 0, 0, 0, 0, 0]);
+  head.writeUInt32LE(8 + pixels.length, 4);
+  return Buffer.concat([head, pixels, ifd]);
+}
+function png16(width: number, height: number, rgb: number[]): Buffer {
+  const chunk = (type: string, data: Buffer) => { const h = Buffer.alloc(8); h.writeUInt32BE(data.length, 0); h.write(type, 4, 'latin1'); return Buffer.concat([h, data, Buffer.alloc(4)]); };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 16;
+  ihdr[9] = 2;
+  const raw = Buffer.alloc(height * (1 + width * 6));
+  for (let y = 0; y < height; y++) for (let k = 0; k < width * 3; k++) raw.writeUInt16BE(rgb[y * width * 3 + k], y * (1 + width * 6) + 1 + k * 2);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
+}
 const MTLX = Buffer.from(`<?xml version="1.0"?>
 <materialx version="1.39">
   <standard_surface name="SR_red" type="surfaceshader">
@@ -121,6 +156,37 @@ describe('the outside jobs\' output checks read the files themselves', () => {
     expect(convertHolds(params, { file: obj, side: [mtl, texture] }, { mesh: holding })).toEqual([]);
     expect(convertHolds(params, { file: obj, side: [mtl] }, { mesh: holding })).toEqual(['the source names the image wood.png, which no side file holds']);
     expect(convertHolds({ ...params, side: [] }, { file: obj, side: [] }, { mesh: holding })).toEqual(['the source names the material library crate.mtl, which no side file holds']);
+  });
+  it('convert.glb holds each WebP and AVIF texture to a PNG of its pixels at that texture, never its fallback, naming the image', () => {
+    const tile = encodeRgba(16, 16, tilePixels());
+    const fallback = encodeRgba(2, 2, new Uint8Array(16).fill(255));
+    const [webp, avif] = ['tile.webp', 'tile.avif'].map((f) => readFileSync(join(import.meta.dirname, 'fixtures', f)));
+    const textures = [{ source: 0, extensions: { EXT_texture_webp: { source: 1 } } }, { source: 0, extensions: { EXT_texture_avif: { source: 2 } } }];
+    const source = embedded({ asset: { version: '2.0' }, extensionsUsed: ['EXT_texture_webp', 'EXT_texture_avif'], textures }, [fallback, webp, avif], ['image/png', 'image/webp', 'image/avif']);
+    const params = { from: 'gltf', to: 'glb' };
+    const decoded = embedded({ asset: { version: '2.0' }, textures: [{ source: 1 }, { source: 1 }] }, [fallback, tile], ['image/png', 'image/png']);
+    expect(convertHolds(params, { file: source, side: [] }, { mesh: decoded })).toEqual([]);
+    const fromFallback = embedded({ asset: { version: '2.0' }, textures: [{ source: 0 }, { source: 0 }] }, [fallback], ['image/png']);
+    expect(convertHolds(params, { file: source, side: [] }, { mesh: fromFallback })).toEqual([
+      `the source's WEBP image image 1 (sha256 ${sha256(webp)}) isn't the mesh output's texture 0 as a PNG of its pixels: that texture's image 0 is 2 × 2, where the source's is 16 × 16`,
+      `the source's AVIF image image 2 (sha256 ${sha256(avif)}) isn't the mesh output's texture 1 as a PNG of its pixels: that texture's image 0 is 2 × 2, where the source's is 16 × 16`,
+    ]);
+  });
+  it('convert.glb holds OBJ and FBX side textures in TGA or TIFF to a PNG of their pixels at full depth, naming one cut to 8 bits', () => {
+    const rgba = tilePixels();
+    const tga = Buffer.concat([Buffer.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 16, 0, 32, 0x28]), Buffer.from(rgba.map((_, k) => rgba[k - (k % 4) + [2, 1, 0, 3][k % 4]]))]);
+    const obj = { file: Buffer.from('mtllib crate.mtl\n'), side: [Buffer.from('map_Kd wood.tga\n'), tga] };
+    const holding = (png: Buffer) => embedded({ asset: { version: '2.0' } }, [png], ['image/png']);
+    expect(convertHolds({ from: 'obj', to: 'glb', side: ['crate.mtl', 'wood.tga'] }, obj, { mesh: holding(encodeRgba(16, 16, rgba)) })).toEqual([]);
+    const deep = Array.from({ length: 16 * 16 * 3 }, (_, k) => (k * 2731) & 0xffff);
+    const tiff = tiff16(16, 16, deep);
+    const fbx = { file: Buffer.from('Kaydara FBX Binary  \0', 'latin1'), side: [tiff] };
+    const params = { from: 'fbx', to: 'glb', side: ['height.tif'] };
+    expect(convertHolds(params, fbx, { mesh: holding(png16(16, 16, deep)) })).toEqual([]);
+    const cut = encodeRgba(16, 16, Uint8Array.from({ length: 16 * 16 * 4 }, (_, k) => (k % 4 === 3 ? 255 : deep[(k >> 2) * 3 + (k % 4)] >> 8)));
+    expect(convertHolds(params, fbx, { mesh: holding(cut) })).toEqual([
+      `the source's TIFF image height.tif (sha256 ${sha256(tiff)}) isn't in the mesh output as a PNG of its pixels: image 0 is 8-bit, where the source's is 16-bit`,
+    ]);
   });
   it('convert.glb refuses an output that requires an extension the probe doesn\'t read, naming it', () => {
     const draco = glbOf({ asset: { version: '2.0' }, extensionsUsed: ['KHR_draco_mesh_compression', 'KHR_texture_basisu'], extensionsRequired: ['KHR_draco_mesh_compression', 'KHR_texture_basisu'] }, Buffer.alloc(0));
