@@ -329,7 +329,7 @@ pub enum Length {
 #[derive(Clone, Debug)]
 pub enum ColorBy {
     Magnitude,
-    Expression(Comp3),
+    Expression(Box<Comp3>),
 }
 
 mod arrows;

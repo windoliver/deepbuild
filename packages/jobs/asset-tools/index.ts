@@ -5,7 +5,7 @@ import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
-import { convertHolds, importHolds, occlusionHolds, videoHolds } from './check/outside.mjs';
+import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
 
 const PARAMS = {
   type: 'object',
@@ -88,6 +88,7 @@ const NAVIGATE = object({
     drop: object({ fall: METRES }, ['fall']),
     wall: object({ on: { type: 'array', items: { type: 'string', minLength: 1 }, minItems: 1, uniqueItems: true }, rise: { type: 'array', items: METRES, minItems: 2, maxItems: 2 }, reach: METRES }, ['on', 'rise']),
     span: METRES,
+    ride: { type: 'array', maxItems: 16, items: object({ platform: { type: 'string', minLength: 1 }, ends: { type: 'array', items: POINT, minItems: 2, maxItems: 2 } }, ['platform', 'ends']) },
   }, []),
   tags: { type: 'object', propertyNames: { pattern: '^[a-z][a-z0-9_]{0,31}$' }, additionalProperties: object({ near_drop: METRES, inside: { type: 'array', items: object({ min: POINT, max: POINT }, ['min', 'max']), minItems: 1 } }, []) },
   shapes: { type: 'boolean' },
@@ -136,7 +137,7 @@ async function meshJobs(deep: any): Promise<void> {
         inputs: { from: fixture('walker.glb'), to: fixture('small.glb'), from_map: expected('walker.bone_map.json'), to_map: expected('small.bone_map.json') },
         expect: { receipt: expected('walker-to-small.retarget.json') },
       }] },
-    { kind: 'navigate', tool: 'deep-navigate@1.0.0', dir: 'nav', entry: 'run-navigate.mjs', triples: ['arm64-darwin', 'x64-linux'], params: NAVIGATE, inputs: { from: { media: 'application/json', keep: { bodies: { kind: ['static'] } } } }, outputs: { graph: { media: 'application/octet-stream' }, receipt: { media: 'application/json' }, shapes: { media: 'application/octet-stream', when: 'shapes' } }, checks: [],
+    { kind: 'navigate', tool: 'deep-navigate@1.0.0', dir: 'nav', entry: 'run-navigate.mjs', triples: ['arm64-darwin', 'x64-linux'], params: NAVIGATE, inputs: { from: { media: 'application/json', keep: { bodies: { kind: ['static', 'kinematic'] } } } }, outputs: { graph: { media: 'application/octet-stream' }, receipt: { media: 'application/json' }, shapes: { media: 'application/octet-stream', when: 'shapes' } }, checks: [],
       fixtures: ['grid', 'mesh'].map((form) => ({ name: `room-${form}`, params: { form, capsule: { radius: 0.3, height: 1.8 }, climb: 0.35, cell: 0.1 }, inputs: { from: expected('room.world.json') }, expect: { receipt: expected(`room-${form}.navigate.json`) } })) },
   ];
   for (const k of kinds) {
@@ -252,11 +253,13 @@ async function cadJob(deep: any): Promise<void> {
 
 const AXES = ['x', '-x', 'y', '-y', 'z', '-z'];
 const CONVERT = object({
-  from: { enum: ['fbx', 'obj', 'stl', 'ply', 'gltf', 'dae', 'kmz', '3ds', '3mf', 'amf', 'wrl', 'md2', 'ldr', 'mpd', 'bvh', 'abc', 'mtlx'] },
+  from: { enum: ['fbx', 'obj', 'stl', 'ply', 'gltf', 'dae', 'kmz', '3ds', '3mf', 'amf', 'wrl', 'md2', 'ldr', 'mpd', 'bvh', 'abc', 'mtlx', 'lwo', 'mdd', 'vtk'] },
   to: { enum: ['glb', 'fbx'] },
   up: { enum: ['y', 'z'] },
   forward: { enum: AXES },
   unit_scale: { type: 'number', minimum: 0 },
+  units: { enum: ['m', 'cm', 'mm', 'in'] },
+  expect: object({ size: { type: 'number', exclusiveMinimum: 0 }, axis: { enum: ['largest', 'x', 'y', 'z'], default: 'largest' } }, ['size']),
   smoothing: { enum: ['face', 'edge', 'none'] },
   embed_textures: { type: 'boolean' },
   collision_prefix: { type: 'string' },
@@ -286,6 +289,26 @@ const OCCLUSION = object({
   engine: { type: 'string', minLength: 1 },
 }, ['size', 'distance', 'engine']);
 const FILE = { media: 'application/octet-stream' };
+const at = (name: string): { base64: string } => fixture(`convert/${name}`);
+const contents = (...entries: [kind: string, path?: string][]) => ({ receipt: { contents: entries.map(([kind, path]) => ({ kind, ...(path !== undefined && { path }) })) } });
+const CONVERT_FIXTURES = [
+  { name: 'gltf-plate', params: { from: 'gltf', to: 'glb' }, inputs: { file: at('plate.gltf') }, expect: {}, rows: contents(['object', 'Plate'], ['material', 'Paint'], ['image', 'label']) },
+  {
+    name: 'obj-bracket', params: { from: 'obj', to: 'glb', side: ['bracket.mtl', 'paint.png'] }, inputs: { file: at('bracket.obj'), side: [at('bracket.mtl'), at('paint.png')] }, expect: {},
+    rows: contents(['object', 'Bracket'], ['object', 'Rail'], ['material', 'Steel'], ['material', 'Paint'], ['image', 'paint.png']),
+  },
+  { name: 'stl-bracket', params: { from: 'stl', to: 'glb' }, inputs: { file: at('bracket.stl') }, expect: {}, rows: contents(['object']) },
+  { name: 'ply-bracket', params: { from: 'ply', to: 'glb' }, inputs: { file: at('bracket.ply') }, expect: {}, rows: contents(['object']) },
+  {
+    name: 'fbx-crate', params: { from: 'fbx', to: 'glb', side: ['wood.png'] }, inputs: { file: at('crate.fbx'), side: [at('wood.png')] }, expect: {},
+    rows: contents(['object', 'Crate'], ['material', 'Wood'], ['image', 'wood.png'], ['clip', 'Idle']),
+  },
+  { name: 'mtlx-tile', params: { from: 'mtlx', to: 'glb', material: 'M_tile', onto: sha('convert/tile.glb'), size: 16 }, inputs: { file: at('tile.mtlx'), onto: [at('tile.glb')] }, expect: {} },
+  { name: 'bvh-walk', params: { from: 'bvh', to: 'glb', up: 'z' }, inputs: { file: at('walk.bvh') }, expect: {}, rows: contents(['clip', 'motion']) },
+  { name: 'lwo-cube', params: { from: 'lwo', to: 'glb' }, inputs: { file: at('cube.lwo') }, expect: {}, rows: contents(['object', 'cube'], ['material', 'Red'], ['material', 'Blue']) },
+  { name: 'mdd-block', params: { from: 'mdd', to: 'glb', onto: sha('block.glb') }, inputs: { file: at('block.mdd'), onto: [fixture('block.glb')] }, expect: {}, rows: contents(['clip', 'mdd']) },
+  { name: 'vtk-sheet', params: { from: 'vtk', to: 'glb' }, inputs: { file: at('sheet.vtk') }, expect: {}, rows: contents(['object', 'sheet']) },
+];
 
 interface Imported { file?: string; report?: string; log?: string; failed?: string }
 function imports(spec: Spec & { imports?: Imported[] }): string[] {
@@ -299,7 +322,10 @@ function imports(spec: Spec & { imports?: Imported[] }): string[] {
 
 async function outsideJobs(deep: any): Promise<void> {
   const outputs = (s: Spec): Record<string, Buffer> => Object.fromEntries(Object.entries(s.outputs ?? {}).map(([n, v]) => [n, bytes(v)]));
-  await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => convertHolds(p, { file: bytes(s.job?.inputs?.file), side: files(s.job?.inputs?.side) }, outputs(s))));
+  const source = (s: Spec) => ({ file: bytes(s.job?.inputs?.file), side: files(s.job?.inputs?.side), onto: files(s.job?.inputs?.onto) });
+  await deep.registerCheck('convert.side', meshCheck('convert.side', (p, s) => sideHolds(p, source(s))));
+  await deep.registerCheck('convert.glb', meshCheck('convert.glb', (p, s) => [...convertHolds(p, source(s), outputs(s)), ...contentsHold(p, source(s), outputs(s))]));
+  await deep.registerCheck('convert.units', meshCheck('convert.units', (p, s) => unitsHold(p, outputs(s))));
   await deep.registerCheck('preview.video', meshCheck('preview.video', (p, s) => videoHolds(p, bytes(s.outputs?.video))));
   await deep.registerCheck('bake.occlusion.map', meshCheck('bake.occlusion.map', (p, s) => occlusionHolds(p, bytes(s.outputs?.occlusion))));
   await deep.registerCheck('asset.import', async (spec: Spec & { imports?: Imported[] }) => {
@@ -308,7 +334,11 @@ async function outsideJobs(deep: any): Promise<void> {
     return { ...verdict('asset.import', found), testsRun: Math.max(1, spec.imports?.length ?? 1) };
   });
   const runner = { key: ['tool', 'params', 'inputs'], qualification: { fixtures: [] }, runner: true };
-  await deep.registerJob('convert', { ...runner, schema: { params: CONVERT, inputs: { file: FILE, side: { ...FILE, many: true }, onto: { ...GLB, many: true }, library: { ...FILE, many: true } } }, outputs: { mesh: GLB, fbx: FILE, receipt: JSON_FILE }, output_checks: ['convert.glb'] });
+  await deep.registerJob('convert', {
+    ...runner, qualification: { fixtures: CONVERT_FIXTURES },
+    schema: { params: CONVERT, inputs: { file: FILE, side: { ...FILE, many: true }, onto: { ...GLB, many: true }, library: { ...FILE, many: true } } },
+    outputs: { mesh: GLB, fbx: FILE, receipt: JSON_FILE }, input_checks: ['convert.side'], output_checks: ['convert.glb', 'convert.units'],
+  });
   await deep.registerJob('preview', { ...runner, schema: { params: PREVIEW, inputs: { scene: GLB } }, outputs: { video: { media: 'video/mp4' }, receipt: JSON_FILE }, output_checks: ['preview.video'] });
   await deep.registerJob('bake.occlusion', { ...runner, schema: { params: OCCLUSION, inputs: { mesh: GLB } }, outputs: { occlusion: { media: 'image/png' }, receipt: JSON_FILE }, output_checks: ['bake.occlusion.map'] });
   await deep.registerJob('import.headless', { ...runner, schema: { params: object({}, []), inputs: { file: GLB } }, outputs: { report: JSON_FILE, log: { media: 'text/plain' } }, output_checks: ['asset.import'] });

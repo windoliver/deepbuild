@@ -35,7 +35,7 @@ mod regions;
 mod terminal;
 use decided_page::decided_page;
 pub use layout::Layout;
-use read::read;
+use read::{count_of, read};
 pub use regions::Regions;
 
 pub const SIDEBAR: &str = "deepbuild/sidebar";
@@ -1877,15 +1877,6 @@ pub fn count() -> usize {
     crate::record::with_view(count_of).unwrap_or(0)
 }
 
-/// The count of what needs you in this view: as many as Needs you draws.
-fn count_of(view: &crate::record::View) -> usize {
-    let table = view.table();
-    if table.listed() {
-        return states::count(&table);
-    }
-    view.needs_you().len()
-}
-
 fn record(kind: Kind, opened: Option<&str>) -> Record {
     crate::record::with_view(|view| read(view, kind, opened))
         .unwrap_or_else(|| read(&crate::record::View::default(), kind, opened))
@@ -2575,13 +2566,33 @@ impl Render for Shipped {
                         )
                     })
                     .unwrap_or_default();
-                let reads = |id: &'static str, name: &str| match &listed {
-                    Some([word, entry, _]) => marked(
-                        id,
+                let said = |name: &str, word: String| match name {
+                    "" => word,
+                    name => format!("{name} · {word}"),
+                };
+                let reading = |name: &str| match &listed {
+                    Some([word, entry, _]) => (
                         states::entry_of(entry),
-                        format!("{name} · {}", states::shown(word)),
+                        said(name, states::shown(word).to_string()),
                     ),
-                    None => status(id, &state, format!("{name} · {}", state.text(now))),
+                    None => (state.entry(), said(name, state.text(now))),
+                };
+                let reads = |id: &'static str, name: &str| {
+                    let (entry, text) = reading(name);
+                    marked(id, entry, text)
+                };
+                let card = Some(shown.clone())
+                    .filter(|shown| *shown != task)
+                    .into_iter()
+                    .chain(unseen)
+                    .collect::<Vec<_>>()
+                    .join(" · ");
+                let card = match card.as_str() {
+                    "" => {
+                        let (entry, text) = reading("");
+                        crate::rows::named("return-card", entry, &text)
+                    }
+                    card => reads("return-card", card),
                 };
                 let why = listed
                     .as_ref()
@@ -2649,19 +2660,11 @@ impl Render for Shipped {
                     .children(placed("line"))
                     // The return card: what came back from the session's last stop, with the
                     // values bound to its runs' assertions (#629).
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .child(reads(
-                                "return-card",
-                                &std::iter::once(shown.clone())
-                                    .chain(unseen)
-                                    .collect::<Vec<_>>()
-                                    .join(" · "),
-                            ))
-                            .children(bound_values(bound::Surface::Card, chrome, false)),
-                    )
+                    .child(div().flex().flex_col().child(card).children(bound_values(
+                        bound::Surface::Card,
+                        chrome,
+                        false,
+                    )))
                     .children(tab)
                     .children(grid)
                     .children(figure.map(|panel| div().flex_1().min_h_0().w_full().child(panel)))
