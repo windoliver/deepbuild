@@ -1455,6 +1455,8 @@ Object.assign(redrafted, Object.fromEntries(redrafted4688b10));
 byHand.push(...redrafted4688b10.map(([path]) => path).filter((path) => !byHand.includes(path)));
 for (const [path, n] of [['3476/heavy/run.ts', '3476'], ['3507/judge.mjs', '3507'], ['3530/judges.ts', '3530'], ['3617/helpers.ts', '3617'], ['4305/helpers.ts', '4305']]) redrafted[`tests/acceptance/${path}`] = `tests/acceptance/${n}-redraft-4688/`;
 const redrafted4688tail = [
+  ['1018', ['1018-redraft-1830/budgets.test.ts']],
+  ['1098', ['1098-redraft-1830-redraft-1894/budgets.test.ts']],
   ['1489', ['1489/ui-thread.test.ts']],
   ['1491', ['1491-redraft-4375/timed.test.mjs']],
   ['1500', ['1500/ac08-join-time.test.ts'], ['1500/helpers.ts']],
