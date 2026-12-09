@@ -1,0 +1,44 @@
+#1844 AC1's blind redraft (b) at its base 16157953f7 (main's f982cff48a plus tests/acceptance/1844/), with only this
+folder added, Dec 9 2026 (UTC), Node 24.22.0, toolchain 1.99.1, on an 18-core Mac shared with other sessions (1-minute
+load 30 at the start, 27 at the end). Screen unlocked (IOConsoleLocked false) before the run. The workspaces were built
+from this checkout. Home folders are written ~, temp folders <tmp>.
+
+  CARGO_TARGET_DIR=<this checkout>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
+    node scripts/throttle.mjs test --wait 60 -- \
+    node node_modules/vitest/vitest.mjs run --root tests/acceptance/1844-redraft-ac1-b --no-file-parallelism --reporter=verbose --testTimeout=600000
+
+One run: about 39 min waiting for the test grant, then 533 s, most of it the one build grant and the builds of
+deep-hook, deep-drive and deep-app (env-plants) into this checkout's target.
+
+Result: AC1 #1844.9469992e BLOCKED, and its planted twin with it. Nothing passed; no criterion was read.
+
+The world started, the app launched, opened ask/<ULID>, read armed, the watch read the card on its page, and the press
+on card-option:files found the control. Then no ask.answer reached the socket that holds it in the 60 s after the press,
+so the hub never refused anything and nothing here could judge the card. Why the app sent none is not known from this
+run: the test keeps neither the press's AX result (probe's "pressed" and "code") nor the card's readings when it stops
+BLOCKED. Two differences from #1806's AC7 run, whose AX press on the same card did send an ask.answer through the same
+kind of socket on the same base, are candidates and neither is proven: this world's hub clock is 11 minutes behind the
+app's, and watch.swift reads the card through the Accessibility API every 20 ms while the press is made. A run that
+records the press's result and the readings around it would tell them apart.
+
+What the base should read once the answer is sent, from its code and not from a run: on the press the card's receipt
+reads "Answered: Plain files" (question.rs, copy question.answered) while the socket holds the answer 4 s, so the test
+fails on "Answered", naming the ask; after the refusal the card prints "Your answer wasn't sent: DeepBuild isn't
+reachable. Answer again to send it." (card/refusal.rs reads the refusal's "message", which the hub never writes; its
+words are in "remediation"), which doesn't hold the hub's reason sentence, so it fails on "says why" too.
+
+The run, as vitest printed it, paths redacted:
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1844-3f5338/<worktree>/tests/acceptance/1844-redraft-ac1-b
+
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why in the hub's words and is presented again unarmed when it says why 532769ms
+   → BLOCKED: the app sent no ask.answer for ask:01M9EG9TTT6NMG48CJH16C1PXC in 60 s after the press
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask 0ms
+   → BLOCKED: the app sent no ask.answer for ask:01M9EG9TTT6NMG48CJH16C1PXC in 60 s after the press
+
+ Each failure's stack ends in blocked (../1806/helpers.ts:22), from theHubsRefusal (helpers.ts:32), from
+ answerTheHubRefuses (refused.test.ts:64).
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  533.43s (tests 100%)
