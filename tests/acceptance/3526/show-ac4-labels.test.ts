@@ -7,15 +7,12 @@ const EFFECTS = 50;
 const OPERATORS = 50;
 const SIZE: [number, number] = [64, 64];
 const LONG = 2_000;
-const LABEL_BYTES_AT_BASE = BATCHES * (EFFECTS * LONG + OPERATORS * 2 * LONG);
+const LABEL_BYTES_AT_BASE = (BATCHES - 1) * (EFFECTS * LONG + OPERATORS * 2 * LONG);
 const LIMIT = LABEL_BYTES_AT_BASE / 2;
 const LOOK = look('labels-3526', { basis: 'physical' });
 const FRAME_COLOR: JsonObject = { type: 'texture', from: { texture: { target: { op: 'core', output: 'color' } } } };
 
-const idOf = (prefix: string, batch: number, k: number, length: number): string => {
-  const id = `${prefix}${batch}_${k}_`;
-  return length > id.length ? id.padEnd(length, 'x') : id;
-};
+const idOf = (prefix: string, batch: number, k: number): string => `${prefix}${batch}_${k}_`.padEnd(LONG, 'x');
 
 function gradePass(order: number): JsonObject {
   return {
@@ -52,14 +49,14 @@ const ripple = (): JsonObject => ({
 });
 
 interface Batch { doc: JsonObject; effects: string[]; operators: string[] }
-function batch(n: number, length: number): Batch {
+function batch(n: number, distinct: boolean): Batch {
   const items: Record<string, JsonObject> = {
     cam: { kind: 'camera@1', params: { projection: 'perspective', position: [0, 2, 6], target: [0, 0.6, 0], fov: 40 } },
     sky: { kind: 'sky@1', params: { top: [0.2, 0.2, 0.25, 1], low: [0.1, 0.1, 0.1, 1], ambient_top: [0.3, 0.3, 0.3], ambient_low: [0.1, 0.1, 0.1] } },
     centre: { kind: 'mark.box@1', params: { size: [0.2, 0.2, 0.2], paint: { fill: { role: 'ink' } } }, at: { pos: [0, 0.1, 0] } },
   };
-  const effects = Array.from({ length: EFFECTS }, (_, k) => idOf('e', n, k, length));
-  const operators = Array.from({ length: OPERATORS }, (_, k) => idOf('o', n, k, length));
+  const effects = Array.from({ length: EFFECTS }, (_, k) => idOf('e', distinct ? n : 0, k));
+  const operators = Array.from({ length: OPERATORS }, (_, k) => idOf('o', distinct ? n : 0, k));
   effects.forEach((id) => { items[id] = ripple(); });
   operators.forEach((id, k) => { items[id] = gradePass(k); });
   const withIds: JsonObject = {};
@@ -76,11 +73,11 @@ function batch(n: number, length: number): Batch {
 }
 
 interface Run { peak: number; missing: string[] }
-function drawBatches(length: number): Run {
+function drawBatches(distinct: boolean): Run {
   const out = scratch();
-  const batches = Array.from({ length: BATCHES }, (_, n) => batch(n, length));
+  const batches = Array.from({ length: BATCHES }, (_, n) => batch(n, distinct));
   const calls = batches.map((b, n) => ({ call: 'view3d', look: LOOK, doc: writeJson(out, `batch-${n}`, b.doc), size: SIZE, frames: 1, fps: 30, timings: true, capture: [] }));
-  const { replies, peakFootprint } = runGpu(bins('deep-gpu'), out, calls, `${BATCHES} batches of ${EFFECTS + OPERATORS} items with ${length}-byte IDs in one deep-gpu process`);
+  const { replies, peakFootprint } = runGpu(bins('deep-gpu'), out, calls, `${BATCHES} batches of ${EFFECTS + OPERATORS} items with ${distinct ? "new" : "the same"} ${LONG}-byte IDs in each, in one deep-gpu process`);
   const missing: string[] = [];
   replies.forEach((reply, n) => {
     const frames = Array.isArray(reply['frames']) ? reply['frames'].filter(isObject) : [];
@@ -99,12 +96,12 @@ function drawBatches(length: number): Run {
 describe(`${ID.ac4} timing labels stay within their bound as item IDs churn`, () => {
   it(`${ID.ac4} one process drawing documents that name 10,000 different effect and operator item IDs, 100 at a time, holds label bytes that don't grow with the IDs drawn, and each frame's pass timings still name every item of that frame`, () => {
     requireMacos('the GPU layer');
-    const long = drawBatches(LONG);
-    none(long.missing.slice(0, 10), `each frame's pass timings name every effect and operator item of that frame (IDs of ${LONG} bytes)`);
-    const shortIds = drawBatches(0);
-    none(shortIds.missing.slice(0, 10), 'each frame\'s pass timings name every effect and operator item of that frame (short IDs)');
-    const grown = long.peak - shortIds.peak;
-    console.log(`PROOF ${ID.ac4} peak memory footprint with ${LONG}-byte IDs ${long.peak} B, with short IDs ${shortIds.peak} B: ${grown} B apart; the base's labels alone hold ${LABEL_BYTES_AT_BASE} B`);
-    expect(grown, `the labels of 10,000 item IDs of ${LONG} bytes hold ${grown} B more than those of short IDs (peak memory footprint ${long.peak} B against ${shortIds.peak} B), past ${LIMIT} B, half what a label kept for every ID takes`).toBeLessThanOrEqual(LIMIT);
+    const churned = drawBatches(true);
+    none(churned.missing.slice(0, 10), 'each frame\'s pass timings name every effect and operator item of that frame, with new IDs in each batch');
+    const same = drawBatches(false);
+    none(same.missing.slice(0, 10), 'each frame\'s pass timings name every effect and operator item of that frame, with the same IDs in each batch');
+    const grown = churned.peak - same.peak;
+    console.log(`PROOF ${ID.ac4} peak memory footprint with 10,000 different ${LONG}-byte IDs ${churned.peak} B, with the same 100 in each batch ${same.peak} B: ${grown} B apart; a label kept for each of the 9,900 more IDs takes ${LABEL_BYTES_AT_BASE} B`);
+    expect(grown, `drawing 10,000 different ${LONG}-byte item IDs holds ${grown} B more than drawing the same 100 in each of the ${BATCHES} batches (peak memory footprint ${churned.peak} B against ${same.peak} B), past ${LIMIT} B, half what a label kept for each ID takes`).toBeLessThanOrEqual(LIMIT);
   }, 7_200_000);
 });
