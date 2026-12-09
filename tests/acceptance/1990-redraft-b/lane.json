@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the private runner on this Mac and a real hub; the file builds an Alembic writer against Homebrew's Alembic, starts a hub that installs asset-tools and the private runner's plug-in, and starts the private runner on 127.0.0.1 behind a proxy", "timed": [], "slow": ["ac2-topology-refused.test.ts"] }

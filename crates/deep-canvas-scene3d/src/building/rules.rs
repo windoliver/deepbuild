@@ -71,7 +71,7 @@ pub fn runs(doc: &Value, planted: Option<&str>) -> Vec<Run> {
     out
 }
 
-pub fn listed(kind: &str, entry: &mut Value) {
+pub fn listed(kind: &str, mut entry: Value) -> Value {
     let full = kind.split('@').next().unwrap_or_default();
     let ruled: Vec<Value> = (CODES.iter().filter(|c| c.0 == full))
         .map(|(_, code, meaning, fix)| json!({"code": code, "meaning": meaning, "fix": fix}))
@@ -79,6 +79,7 @@ pub fn listed(kind: &str, entry: &mut Value) {
     if !ruled.is_empty() {
         entry["kind_rules"] = json!(ruled);
     }
+    entry
 }
 
 pub(super) fn risers(rise: f64, planted: Option<&str>) -> usize {

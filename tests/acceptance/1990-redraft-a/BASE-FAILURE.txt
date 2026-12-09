@@ -1,0 +1,26 @@
+Base run of the #1990 AC2 redraft A tests, Dec 8 2026, at 8be041a6ef with the workspaces and deep-hook/deep-evidence built.
+Command: NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/1990-redraft-a --no-file-parallelism --testTimeout=3600000
+
+Result: NOT RUN. The machine was loaded and the throttle gave no test grant within the 60-minute wait, so the
+suite never started and it was not run bare:
+
+INCONCLUSIVE no grant: no test grant came within 60 min
+  Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Expected at the base: all 3 tests fail BLOCKED, never PASS. The private runner reports abc-convert@1.8.12, but its
+plug-in leaves it out of convert because the base checkout gives convert no Alembic qualification fixture
+(CONVERT_FIXTURES in packages/jobs/asset-tools/index.ts has no from: abc entry), so abcToolOrBlocked throws
+"BLOCKED: the private runner's plug-in leaves abc-convert@1.8.12 out of convert ..." in each test. The first
+draft's base run (tests/acceptance/1990/BASE-FAILURE.txt at e5685b824d) reached that same BLOCKED through the
+same world helpers.
+
+Typecheck: node node_modules/typescript/bin/tsc -p tests/acceptance/1990-redraft-a/tsconfig.json exits 0.
+
+Outside the hub, a scratch script (not part of the suite) built alembic-writer.cpp against /opt/homebrew, wrote the
+blob, read the planted sequence with glb.ts and posted the blob straight to the private runner's /abc-convert:
+
+writer build 0
+writer run 0
+planted probe {"findings":[],"vertices":[[4],[4],[4]]}
+planted answer status 200 [ 'mesh', 'receipt' ]
+real tool on blob 500 {"error":"the Alembic mesh /blob/blobShape's vertex count changes from 4 to 5 at sample 1 (at 0.0416667 s); a mesh sequence holds one topology, so nothing was written (the file, sha256 5bcd9d327ac77df51ec680dd0c42d90456f84a0c56c28f7a344fd0e153886887)"}

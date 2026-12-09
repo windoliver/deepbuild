@@ -711,6 +711,7 @@ fn hand_written(name: &str, planted: Option<Planted>) -> Option<&'static str> {
         "camera@1" => "the camera a 3D view looks through",
         "series@1" => "rows in typed columns over time, drawn as a line or candles, decimated per pixel column",
         "score.music@1" => "original music written as data: instruments and timed notes, looped or split into stems",
+        "anim.layer@1" => "one animation layer on a rig, stacked by order over the layers below it, masked, muted or soloed",
         "test.slab@3" => "a fixture box with a label and a corner radius, kept for migration tests",
         "test.rect@1" => "a fixture rectangle from its top-left corner, with an sRGB fill",
         "test.dot@1" => "a fixture disc about its position in 3D, with an sRGB fill",
@@ -813,7 +814,6 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
         if let Some(d) = description {
             e["description"] = json!(d);
         }
-        deep_canvas_scene3d::building::rules::listed(&name, &mut e);
         if let Some(p) = preview {
             e["tracking"] = json!(p.tracking);
             e["preview_since"] = json!(p.since);
@@ -848,7 +848,7 @@ pub(crate) fn kind_rows(sealed: &Sealed, planted: Option<Planted>) -> Vec<KindRo
                 e["migrations"] = json!(migrations);
             }
         }
-        out.push(KindRow { entry: e, example });
+        out.push(KindRow::of(&name, e, example));
     };
     for entry in registry.entries() {
         let full = entry.full_name();
