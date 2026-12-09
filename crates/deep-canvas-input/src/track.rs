@@ -134,8 +134,9 @@ impl Entry {
     }
 }
 
+/// `bytes` as lower-case hex: the core's.
 pub fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    deep_canvas::canon::hex(bytes)
 }
 
 /// Entries a chunk of the kept track holds: the track grows a chunk at a time, so what it holds
