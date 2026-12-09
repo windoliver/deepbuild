@@ -28,13 +28,13 @@ fn slide_rows() -> Value {
 }
 
 fn slides() -> Vec<Fixture> {
-    let each = BOXES.iter().map(|(id, mu, _)| {
+    let each = BOXES.iter().map(|&(id, mu, _)| {
         fixture(
             format!("contact_pair_slide_{id}_f"),
             slide_world(slide_rows()),
             SLIDE_STEPS,
             Measure::Travel {
-                body: *id,
+                body: id,
                 step: SLIDE_STEPS as usize,
             },
             SPEED * SPEED / (2.0 * mu * G),
