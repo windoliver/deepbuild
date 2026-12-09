@@ -544,6 +544,13 @@
       "redraft": "tests/acceptance/5129-redraft-ac3/checkpoint.test.ts"
     },
     {
+      "id": "tests/acceptance/5129/checkpoint.test.ts › AC1 #5129 the 200-box pile stack(5, 8, 5) after 120 steps against #4379's merge base › AC1 #5129 on a reference Mac the pile's checkpoint + restore p50 is at most a fifth of the merge base's, and the same judge fails the merge base's own roundtrip",
+      "note": "",
+      "reason": "retired by #5129: the owner amended its first criterion's time clause on 2026-12-09 from a fifth of the merge base's roundtrip to at most 2x (a self-contained, bit-for-bit checkpoint of the pile measured 1.1x to 1.95x the base's), and tests/acceptance/5129-redraft-ac1/checkpoint.test.ts is its test. It still runs and reads as LISTED.",
+      "approval": "#5129, the owner's answer on the session's question card on 2026-12-09 (\"Amend to measured\"), recorded on the issue",
+      "redraft": "tests/acceptance/5129-redraft-ac1/checkpoint.test.ts"
+    },
+    {
       "id": "tests/acceptance/4075/tree.test.mjs › #4075.5983a305 every media file the merge base held under docs/evidence that the keep list doesn't name has a row in its folder's media.json whose commit holds the same bytes",
       "note": "",
       "reason": "retired by #4075's blind redraft: the first draft finds a merge-base media file's row by its file name, and the criterion asks for a row whose commit holds the same bytes; four docs/evidence/190 screenshots are listed under names without a studied product's name, which the public-text lane refuses, so their rows hold the same bytes under other names; tests/acceptance/4075-redraft-rows/tree.test.mjs is its test and passes on the work. It still runs and reads as LISTED.",
