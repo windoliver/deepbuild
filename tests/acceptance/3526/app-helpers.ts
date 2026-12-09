@@ -1,6 +1,6 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -43,18 +43,27 @@ function scratch(prefix: string): string {
 
 const TARGET = process.env.CARGO_TARGET_DIR ?? join(REPO, 'target');
 const q = (s: string): string => `'${s.replaceAll("'", "'\\''")}'`;
+const SOURCES = ['Cargo.toml', 'Cargo.lock', '.cargo', 'rust-toolchain.toml', 'crates', 'vendor', 'contracts'];
+function newestMtime(path: string): number {
+  if (!existsSync(path)) return 0;
+  const s = statSync(path);
+  if (!s.isDirectory()) return s.mtimeMs;
+  return readdirSync(path).filter((n) => n !== 'target' && n !== 'node_modules').reduce((m, n) => Math.max(m, newestMtime(join(path, n))), s.mtimeMs);
+}
 let built: string | undefined;
 function driveBin(): string {
   if (process.platform !== 'darwin') inconclusive(`the replica draws with Metal, on macOS only; this is ${process.platform}`);
   if (built) return built;
-  const dir = scratch('d3526-bin-');
-  const copy = join(dir, 'deep-drive');
-  const script = `cargo build --locked -q -p deep-replica --bin deep-drive --features env-plants && cp ${q(join(TARGET, 'debug', 'deep-drive'))} ${q(copy)}`;
-  const r = spawnSync(process.execPath, ['scripts/throttle.mjs', 'build', '--wait', '120', '--', '/bin/sh', '-c', script], {
-    cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0' },
-  });
-  if (r.status !== 0 || !existsSync(copy)) blocked(`the build of deep-drive with env-plants under a build grant didn't finish (exit ${r.status}): ${(r.stderr || r.stdout || '').slice(-2000)}`);
+  const copy = join(TARGET, 'debug', 'deep-drive-env-plants');
+  const sources = Math.max(...SOURCES.map((p) => newestMtime(join(REPO, p))));
+  if (!existsSync(copy) || statSync(copy).mtimeMs <= sources) {
+    const script = `cargo build --locked -q -p deep-replica --bin deep-drive --features env-plants && cp ${q(join(TARGET, 'debug', 'deep-drive'))} ${q(copy)}`;
+    const r = spawnSync(process.execPath, ['scripts/throttle.mjs', 'build', '--wait', '120', '--', '/bin/sh', '-c', script], {
+      cwd: REPO, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+      env: { ...process.env, CARGO_INCREMENTAL: '0', CARGO_PROFILE_DEV_DEBUG: '0' },
+    });
+    if (r.status !== 0 || !existsSync(copy)) blocked(`the build of deep-drive with env-plants under a build grant didn't finish (exit ${r.status}): ${(r.stderr || r.stdout || '').slice(-2000)}`);
+  }
   built = copy;
   return copy;
 }
@@ -277,9 +286,10 @@ export function ownPictureProblems(run: CardsRun): string[] {
 export function pictureGaugeProblems(run: CardsRun): string[] {
   const missing = run.seen.filter((s) => !s.decoded);
   if (missing.length) {
-    const grew = (run.end.heap ?? 0) - (run.start.heap ?? 0);
-    const held = Math.round(grew / MIB);
-    return [`${HOLDER}: the app's reading names no gauge ${HOLDER} after ${missing.length} of the ${run.seen.length} cards; its heap grew ${mib(grew)} over the ${run.seen.length} cards of one 1 MiB picture each, ${held} pictures' worth: ${HOLDER} holds ${held} of ${run.seen.length}`];
+    const grew = (run.end.heap ?? 0) - (run.seen[0]!.reading.heap ?? 0);
+    const n = run.seen.length;
+    const held = Math.min(n, 1 + Math.floor(grew / MIB));
+    return [`${HOLDER}: the app's reading names no gauge ${HOLDER} after ${missing.length} of the ${n} cards, and its heap grew ${mib(grew)} from the first card to the last, each card one 1 MiB picture: ${HOLDER} holds ${held === n ? `all ${n}` : `as many as ${held} of ${n}`}`];
   }
   const out: string[] = [];
   const bound = run.seen[0]!.decoded!.bound;
