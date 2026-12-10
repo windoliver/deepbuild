@@ -1,0 +1,15 @@
+Base f982cff48a, Dec 9 2026, on this Mac, under a test grant (about 21 minutes in the throttle's line first).
+
+node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1606-redraft-1582b
+
+ RUN  v5.0.5 <worktree>/tests/acceptance/1606-redraft-1582b
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  15:33:24
+   Duration  37.61s (tests 99%, transform 1%)
+
+PASS  #1606.692cab52 AC2: the file names the token by handle, the store holds it, a provider call carries it
+PASS  #1606.8cb3635c AC3: 0640 and 0604 each refused, naming the file and its mode
+PASS  #1606.701685ed AC4: no form of the token in the record, the logs or an agent's environment
+PASS  #1606.701685ed AC4 wrong program: the hub with DEEP_HUB_PLANT=logs-channel-header fails the scan, naming the hub's log (the test expects that failure and passed)

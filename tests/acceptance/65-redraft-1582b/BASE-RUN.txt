@@ -1,0 +1,46 @@
+Base f982cff48a, Dec 9 2026, on this Mac (Mac17,10, not a reference Mac), inside one test grant (node scripts/throttle.mjs test --wait 120 -- <a script>) that ran the 65, 1580, 3252, 3827 and 1945 redrafts and 65's twins one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/65-redraft-1582b
+
+ Test Files  1 failed | 9 passed (10)
+      Tests  1 failed | 21 passed | 1 skipped (23)
+   Start at  16:28:25
+   Duration  368.02s (tests 100%)
+
+PASS          answers.test.ts           AC2  #65.c0406413 an approve from your linked chat account on an authority ask is refused naming the trusted path
+PASS          answers.test.ts           AC3  #65.19700b29 the same approve with no signature counts as nothing for the authority ask
+INCONCLUSIVE  budgets.test.ts           AC9  #65.a9fef351 through a real hub, an ask raised while chat is connected reaches chat's provider within 10 s
+              (skipped as INCONCLUSIVE off the reference Mac, as the original does: "not a reference Mac: Mac17,10 / Apple M5 Max / 64 GiB";
+              the reading: ask to chat's provider 1088 ms (limit 10000); 1-minute load 4.0 on 18 cores; plug-ins acceptance/1582b-channel-*, the base's channel code)
+PASS          proofs.test.ts            AC5  #65.bd21c26c a chat answer naming an account the hub holds no link for is refused naming that account
+PASS          proofs.test.ts            AC8  #65.2fec5389 "I did it" by email, with no device key and no account link, is refused and the task stays open
+PASS          routes.test.ts            AC6  #65.fc037c24 the cards every channel carried hold no token, no diff and no evidence hash
+PASS          routes.test.ts            AC7  #65.0a1ebdd7 an urgent authority ask unseen on the phone reaches chat only after its 5-minute wait
+PASS          routes.test.ts            AC7  #65.0a1ebdd7 at 23:00 inside quiet hours the urgent ask goes out and the choice waits, then goes once quiet hours end
+PASS          routes.test.ts            AC14 #65.08d3ff31 on chat, the authority ask raised first arrives view only with the words; the choice arrives answerable, and first
+PASS          sends.test.ts             AC11 #65.af4419b9 a send to chat that fails leaves the ask open in Needs you, on the phone and in email
+PASS          sends.test.ts             AC12 #65.b9ca998f once the chat provider reports a second client, the hub records chat's conflict and calls chat no more
+PASS          sends.test.ts             AC13 #65.fbb68832 the phone silent for 2 minutes: chat gets the item within 10 s, the phone once it's back, nothing twice
+PASS          redraft-1580/answers      AC3  #65.19700b29 the phone's signed approve of a held permission request reaches the session as allow and is saved as a decision
+PASS          redraft-1579-ac11/sends   AC11 #65.af4419b9 answered in the app while chat's card is in flight: chat's card ends showing "Plain files" with no buttons
+PASS          redraft-1579-ac11/sends   AC11 #65.af4419b9 a press on chat's card after its ask closed changes neither the card nor the decision
+PASS          redraft-1579/answers      AC1  #65.82812f3b a choice answered on the paired phone is closed on chat, email and text, and in Needs you, within 10 s
+PASS          redraft-1579/answers      AC10 #65.05709fd8 B on the phone, then C in the app 2 s later: B is the one answer, C refused naming B and the paseo channel
+PASS          redraft-1579/proofs       AC5  #65.bd21c26c an answer marked as signed by the paired phone with another key's signature is refused naming the phone's device
+PASS          redraft-1579/proofs       AC15 #65.fdfea15b unpaired on the trusted path, the phone is told so, and its signed answer is refused naming its device
+PASS          redraft-1579/proofs       AC16 #65.84e09e8f replayed to a second hub, refused there naming hub
+PASS          redraft-1579/proofs       AC16 #65.84e09e8f signed 11 minutes ago, refused naming at
+PASS          redraft-1579/proofs       AC16 #65.84e09e8f signed over a card changed on the way, refused naming card_hash
+FAIL          redraft-1579/proof        AC1 AC2 AC3 the Proof: a task finished on the phone has its check re-run and closes on chat and email; chat's approve of the push is refused
+              Error: timed out after 60000 ms waiting for task-done run again after the phone's "I did it"; the hub's refusals: none
+
+The Proof fails the same way on the original at the same base: tests/acceptance/65/redraft-1579/proof.test.ts, run once under
+its own test grant (node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs run --reporter=verbose
+--testTimeout=600000 --no-file-parallelism --root tests/acceptance/65 redraft-1579/proof.test.ts), Start at 16:57:18:
+
+ × redraft-1579/proof.test.ts > Proof of #65 ... a task finished on the phone has its check re-run and closes on chat and email; chat's approve of the push is refused 68551ms
+   → timed out after 60000 ms waiting for task-done run again after the phone's "I did it"; the hub's refusals: none
+
+So it is the base's failure, not this redraft's: the phone's "I did it" is taken (no refusal), and the hub doesn't run
+task-done again within a minute, with the shipped channels as with this redraft's fixture channels. The redraft keeps the
+case as the original has it and reports it failing, as the original does.

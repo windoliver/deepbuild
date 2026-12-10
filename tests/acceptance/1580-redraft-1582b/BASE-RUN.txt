@@ -1,0 +1,12 @@
+Base f982cff48a, Dec 9 2026, on this Mac, inside one test grant (node scripts/throttle.mjs test --wait 120 -- <a script>) that ran the 65, 1580, 3252, 3827 and 1945 redrafts one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1580-redraft-1582b
+
+ ✓ plan.test.ts > AC1 #1580.c589397a the phone's yes over the plan its card showed is refused naming plan_hash once the plan changed, and the ask stays open; a yes over the card's new plan counts and binds that plan
+ ✓ take-over.test.ts > AC3 #1580.96c9855a once the phone takes the card over, the app's answer from the copy it held before is refused naming the revision and counts for nothing; the phone's answer counts
+ ✓ words.test.ts > AC4 #1580.787b444a the phone's signature over the chat card as it read before your account was linked is refused naming revision and counts for nothing; one over the card as it reads now counts
+
+ Test Files  3 passed (3)
+      Tests  3 passed (3)
+   Start at  16:40:59
+   Duration  22.05s (tests 97%, transform 2%, import 1%)
