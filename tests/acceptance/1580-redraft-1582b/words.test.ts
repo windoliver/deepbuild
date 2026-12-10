@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { AC, MINUTE, YOU, answeredOf, cleanup, describeItem, inboxRow, lastPos, ok, openInNeedsYou, outcomeOf, said, signedAnswer, sleep, waitFor, world } from './helpers.ts';
+import { AC, MINUTE, YOU, answeredOf, cleanup, countedWithin, describeItem, inboxRow, lastPos, ok, openInNeedsYou, outcomeOf, said, signedAnswer, waitFor, world } from './helpers.ts';
 
 afterEach(cleanup, 120_000);
 
@@ -22,7 +22,7 @@ describe(`${AC[4]} A signature over a card whose words changed is refused, namin
     const r = await outcomeOf(w, ask.handle, since, 'the hub refusing or counting the signature over the card as it read before');
     expect(r.kind, `the signature over the card's earlier words is refused: ${said([r])}`).toBe('channel.refused');
     expect(r.data.field, `the refusal names the revision: ${said([r])}`).toBe('revision');
-    await sleep(2000);
+    await countedWithin(w, ask.handle, 2000);
     expect(await answeredOf(w, ask.handle), 'it counted for nothing').toEqual([]);
     expect(openInNeedsYou(await inboxRow(w, ask.handle)), `${ask.handle} is still open in Needs you`).toBe(true);
 

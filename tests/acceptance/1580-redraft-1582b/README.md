@@ -27,4 +27,5 @@ node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs
 - The original's world is private to its helpers, so it is repeated here with only the install changed. The seed, the keys (`#1580 <question>`), the devices' names and the environment are the same.
 - `view.test.ts` (AC2) already installs a planted package of its own and is not disputed; it is not copied.
 - No case here names a planted wrong program, so there is no `TWINS-RUN.txt`.
+- Where the originals sleep 2 s after a refusal before checking it counted for nothing, `countedWithin` waits up to those 2 s for an `ask.answered` or for the ask to leave Needs you, ending early if either comes; the same assertions follow.
 - `tests/acceptance/1580/` has no lane entry of its own; the brief asks every redraft folder for an alone `lane.json`, so this one runs alone for the reason #65's does (`binary`: each test starts a hub).

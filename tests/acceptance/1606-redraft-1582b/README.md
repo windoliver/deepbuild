@@ -26,3 +26,4 @@ node scripts/throttle.mjs test --wait 120 -- node node_modules/vitest/vitest.mjs
 ## Decisions
 
 - The settings file is written through `hubWorld`'s `files` hook, as the original's `channelWorld` does, so the hub reads it at its first start.
+- AC3's 10 s after the hub starts on a readable file is a bounded wait for a provider call carrying the token (`within` from 1606's helpers), not a sleep; it ends early if one comes, and the same findings follow.

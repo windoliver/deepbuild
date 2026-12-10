@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC, MINUTE, YOU, cleanup, inboxRow, live, ofKind, openInNeedsYou, paseoAgent, permission, refusalsOf, said, sleep, turnStarts, waitFor, world,
+  AC, MINUTE, YOU, cleanup, inboxRow, live, ofKind, openInNeedsYou, paseoAgent, permission, refusalsOf, said, settledWithin, turnStarts, waitFor, world,
 } from './helpers.ts';
 
 afterEach(cleanup, 120_000);
@@ -34,7 +34,7 @@ describe(`${AC[3]} An answer given in paseo's phone app, signed with the phone's
     w.phone.answer(relay, ask, 'approve', { sign: 'none' });
     const refused = await waitFor(async () => (await refusalsOf(w, ask))[0], 30_000, `the hub's channel.refused for the unsigned answer to ${ask}`);
     expect(String(refused.data.reason), 'the refusal points to the trusted path').toMatch(/trusted path/i);
-    expect(await Promise.race([held.reply, sleep(10_000).then(() => 'none')]), 'the waiting session got no answer').toBe('none');
+    expect((await settledWithin(held.reply, 10_000))?.value ?? 'none', 'the waiting session got no answer').toBe('none');
     expect(await ofKind(w, 'ask.answered', ask)).toEqual([]);
     expect((await ofKind(w, 'decision.created')).filter((e) => e.data.ask === ask)).toEqual([]);
     expect(openInNeedsYou(await inboxRow(w, ask)), 'the ask is still open in Needs you').toBe(true);

@@ -1,10 +1,12 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll } from 'vitest';
+import { waitFor, within } from '../65/helpers.ts';
 import { channelPackage, removeChannelPackages } from '../65-redraft-1582b/channels.ts';
 import {
-  alive, childEnv, CLI, deep, NODE, openWorld as openWorld1945, own, parse, Provider, redact, REPO, shown, sleep, type Hub, type Line, type Vm, type World, type WorldOptions,
+  childEnv, CLI, deep, NODE, openWorld as openWorld1945, own, parse, Provider, redact, REPO, shown, type Hub, type Line, type Vm, type World, type WorldOptions,
 } from '../1945/helpers.ts';
 
 export * from '../1945/helpers.ts';
@@ -33,15 +35,16 @@ function descendantsOf(root: number): Map<number, string> {
 }
 
 async function stopHubAndChildren(hub: Hub): Promise<void> {
-  const exited = new Promise<void>((resolve) => { if (hub.child.exitCode !== null || hub.child.signalCode !== null) resolve(); else hub.child.once('exit', () => resolve()); });
+  if (hub.child.exitCode !== null || hub.child.signalCode !== null) return;
+  const state = { gone: false };
+  const exited = once(hub.child, 'exit').then(() => { state.gone = true; });
   const tree = descendantsOf(hub.pid);
   signal(hub.pid, 'SIGTERM');
-  const deadline = Date.now() + 20_000;
-  while (alive(hub.pid) && Date.now() < deadline) {
+  await within(20_000, () => {
     for (const [pid, start] of descendantsOf(hub.pid)) tree.set(pid, start);
-    await sleep(100);
-  }
-  if (alive(hub.pid)) signal(hub.pid, 'SIGKILL');
+    return state.gone;
+  });
+  if (!state.gone) signal(hub.pid, 'SIGKILL');
   await exited;
   const now = new Map(processTable().map((r) => [r.pid, r.start] as const));
   for (const [pid, start] of tree) if (now.get(pid) === start) signal(pid, 'SIGKILL');
@@ -57,6 +60,7 @@ async function startHubInto(hub: Hub, home: string, env: Record<string, string |
   child.stderr!.setEncoding('utf8').on('data', keep);
   Object.assign(hub, { pid: child.pid!, child, output });
   const ready = await new Promise<Line | undefined>((resolve) => {
+    // deadline: a hub that never prints its ready line is BLOCKED after three minutes, as the original's start is
     const timer = setTimeout(() => resolve(undefined), 180_000);
     child.stdout!.setEncoding('utf8').on('data', (d: string) => {
       keep(d);
@@ -81,9 +85,8 @@ export async function openWorld(vm: Vm, o: WorldOptions): Promise<World> {
   w.provider = provider;
   const r = await deep(w, ['install', channelPackage('chat')], 600_000);
   if (r.code !== 0) throw Error(`BLOCKED: deep install of the chat channel exited ${r.code}: ${redact(shown(r))}`);
-  for (const deadline = Date.now() + 300_000; !provider.got.length; await sleep(500)) {
-    if (Date.now() > deadline) throw Error('BLOCKED: the chat channel, installed, never called its provider');
-  }
+  await waitFor(() => provider.got.length > 0, 300_000, 'the chat channel\'s first call to its provider')
+    .catch(() => { throw Error('BLOCKED: the chat channel, installed, never called its provider'); });
   return w;
 }
 

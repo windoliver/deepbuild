@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC, MINUTE, cleanup, closed, describeItem, inTime, inboxRow, ofKind, said, sleep, waitFor, world,
+  AC, MINUTE, cleanup, closed, describeItem, inTime, inboxRow, ofKind, said, waitFor, within, world,
 } from '../helpers.ts';
 import { appAnswer, phoneOf } from '../../65/redraft-1579/helpers.ts';
 
@@ -37,12 +37,11 @@ describe(`${AC[10]} One choice ask answered B on the paired phone and C in the a
     expect(first.error, `the app's signed answer counts on an open ask: ${JSON.stringify(first)}`).toBeUndefined();
     const relay = w.providers.paseo!;
     await waitFor(() => relay.latest(ask), MINUTE, `${ask} on the phone`);
-    const t0 = Date.now();
     const b = phone.answer(relay, ask, 'B');
     await waitFor(() => b.picked(), 30_000, 'the paseo channel taking B from the relay');
-    await sleep(Math.max(0, t0 + 2000 - Date.now()));
+    await waitFor(async () => (await ofKind(w, 'channel.answered', ask)).some((e) => e.data.channel === 'paseo' && e.data.answer === 'B'), 30_000, 'the record holding B as the paseo channel\'s answer');
     const c = await appAnswer(w, ask, 'C');
-    await sleep(5000);
+    await within(5000, async () => (await ofKind(w, 'ask.answered', ask)).length > 1);
     const answered = await ofKind(w, 'ask.answered', ask);
     const recorded = answered.map((e) => String(e.data.answer));
     expect(recorded, `one answer, B from the phone (paseo); recorded: ${recorded.join(' then ') || 'none'}, so a hub that took the app's C after the phone's B fails here; the hub's refusals: ${said(await ofKind(w, 'channel.refused', ask))}`).toEqual(['B']);

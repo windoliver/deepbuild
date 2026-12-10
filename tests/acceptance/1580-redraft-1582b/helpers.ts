@@ -6,11 +6,11 @@ import { openRecord } from '../../../packages/record/src/index.ts';
 import { deep, startHub, type Line } from '../16/helpers.ts';
 import { Confirmer } from '../34/helpers.ts';
 import { Provider } from '../65/fixtures/providers.ts';
-import { ok, waitFor } from '../65/helpers.ts';
+import { ok, waitFor, within } from '../65/helpers.ts';
 import { hubOf } from '../65/redraft-1579/helpers.ts';
 import { newOnce } from '../65/redraft-1579/fixtures/phone.ts';
 import { channelPackage, removeChannelPackages } from '../65-redraft-1582b/channels.ts';
-import { cleanup as cleanup1580, MINUTE, type Device, type Seeded, type SeedAsk, type World } from '../1580/helpers.ts';
+import { answeredOf, cleanup as cleanup1580, inboxRow, MINUTE, openInNeedsYou, type Device, type Seeded, type SeedAsk, type World } from '../1580/helpers.ts';
 
 export * from '../1580/helpers.ts';
 
@@ -83,6 +83,10 @@ export async function world(o: WorldOptions): Promise<World> {
   }
   for (const name of o.channels) await waitFor(() => channelRelays[name]!.calls.length > 0, MINUTE, `the ${name} channel's first call to its provider once installed`);
   return w;
+}
+
+export async function countedWithin(w: World, ask: string, ms: number): Promise<void> {
+  await within(ms, async () => (await answeredOf(w, ask)).length > 0 || !openInNeedsYou(await inboxRow(w, ask)));
 }
 
 export async function cleanup(): Promise<void> {

@@ -1,5 +1,7 @@
 import { Provider, type Kind } from '../65/fixtures/providers.ts';
-import { cleanup as cleanup65, install, MINUTE, TOKEN, waitFor, world as world65, type Line, type World, type WorldOptions } from '../65/helpers.ts';
+import {
+  cleanup as cleanup65, inboxRow, install, MINUTE, ofKind, openInNeedsYou, TOKEN, waitFor, within, world as world65, type Line, type World, type WorldOptions,
+} from '../65/helpers.ts';
 import { channelPackage, removeChannelPackages } from './channels.ts';
 
 export * from '../65/helpers.ts';
@@ -30,6 +32,20 @@ export async function world(o: WorldOptions): Promise<World> {
     await waitFor(() => providers[kind]!.calls.length > 0, MINUTE, `the ${kind} channel's first call to its provider once installed (the hub calls receive() at least once a second)`);
   }
   return w;
+}
+
+export async function settledWithin<T>(promise: Promise<T>, ms: number): Promise<{ value: T } | undefined> {
+  let settled: { value: T } | { error: unknown } | undefined;
+  promise.then((value) => { settled = { value }; }, (error: unknown) => { settled = { error }; });
+  const got = await within(ms, () => settled);
+  if (got && 'error' in got) throw got.error;
+  return got;
+}
+
+export async function countedWithin(w: World, ask: string, ms: number): Promise<void> {
+  await within(ms, async () => (await ofKind(w, 'ask.answered', ask)).length > 0
+    || (await ofKind(w, 'decision.created')).some((e) => e.data.ask === ask)
+    || !openInNeedsYou(await inboxRow(w, ask)));
 }
 
 export async function cleanup(): Promise<void> {

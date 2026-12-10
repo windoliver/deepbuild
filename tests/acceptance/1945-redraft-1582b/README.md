@@ -27,4 +27,5 @@ It needs the Lima VM deep-fedora running, as the original.
 ## Decisions
 
 - **One hub restart before any session or channel exists.** The original's world writes `channels.json` before its only hub start and installs the shipped package right after; neither step can be swapped without repeating the original's private world (users, relay, SSH config, approver). The hub reads `channels.json` only at start, so this redraft starts it a second time, with the file in place, before the agent's session, the channel or any ask exists. Nothing the judges read is made before the restart.
+- The restart waits on events: the old hub's `exit` (its children gathered by PID and start time while it stops, SIGKILL after 20 s), the new hub's ready line (bounded at three minutes, the one `// deadline:` timer), and the provider's first request (bounded at 300 s, as the original).
 - The proof files go where the original's do, `$TMPDIR/deep-1945-proof/`, so a run of this redraft rewrites them as a run of the original does.

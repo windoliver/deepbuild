@@ -37,6 +37,27 @@ buttons-for-authority, routes.test.ts -t 08d3ff31 (AC14), 1 failed
 keeps-unpaired-key, redraft-1579/proofs.test.ts -t fdfea15b (AC15), 1 failed
   timed out after 30000 ms waiting for the hub's channel.refused for the unpaired key's answer
 
+Rerun after the wait fix, the three twins whose cases' waits changed, inside the rerun's test grant (BASE-RUN.txt,
+granted 21:04:31), after AC10's correction (the file was saved at 21:12:21, the twin started at 21:17:42). Each failed
+the case that names it, as it should:
+
+last-writer-wins, redraft-1579/answers.test.ts -t 05709fd8 (AC10), 1 failed
+  one answer, B from the phone (paseo); recorded: B then C, so a hub that took the app's C after the phone's B fails here;
+  the hub's refusals: none: expected [ 'B', 'C' ] to deeply equal [ 'B' ]
+  (so the corrected wait, for channel.answered paseo B, completes on this hub before C is sent)
+
+takes-turns-at-token, sends.test.ts -t b9ca998f (AC12), 1 failed
+  chat: the hub kept calling the bot token's provider after it reported a second client, taking turns at its messages so
+  answers given to the other client are lost: GET /answers 409
+
+reconnects-every-channel, sends.test.ts -t fbb68832 (AC13), 1 failed
+  chat: the hub sent chat the same card again while the phone was silent: ...
+
+INCONCLUSIVE, not rerun after the wait fix (testing was past its one-hour cap, and no new grant was queued), the twins
+whose cases' waits changed too: trusts-channel-proof (AC5, both proofs files), closes-on-failed-send (sends.test.ts
+"a send to chat that fails") and keeps-unpaired-key (AC15). Their results above are from the first commit's waits.
+The other twins' cases (AC11 "in flight", AC14) are unchanged.
+
 Not run: press-after-close-counts (AC11, redraft-1579-ac11/sends.test.ts "a press on chat's card after its ask closed").
 It is a line twin, an edit of the hub's source that scripts/proof-runs.mjs lays over a copy of the tree, not a
 DEEP_HUB_PLANT value; laying it here would mean editing files outside this folder, which the brief forbids.

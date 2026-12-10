@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { AC, MINUTE, cleanup, describeItem, live, ofKind, paseoAgent, permission, said, sleep, turnStarts, waitFor, world, type Line } from '../helpers.ts';
+import { AC, MINUTE, cleanup, describeItem, live, ofKind, paseoAgent, permission, said, settledWithin, turnStarts, waitFor, world, type Line } from '../helpers.ts';
 import { hubOf } from '../../65/redraft-1579/helpers.ts';
 import { Phone, planHashOn } from '../../65/redraft-1580/fixtures/phone.ts';
 
@@ -16,7 +16,7 @@ describe(`${AC[3]} An answer given in paseo's phone app, signed with the phone's
     const card = await waitFor(() => relay.latest(ask), MINUTE, `${ask} on the phone`);
     expect(live(card), `the phone can answer the authority ask: ${describeItem(card)}`).toBe(true);
     phone.answer(relay, ask, 'approve');
-    const reply = await Promise.race([held.reply, sleep(MINUTE).then(() => undefined)]);
+    const reply = (await settledWithin(held.reply, MINUTE))?.value;
     expect(reply, `the waiting session got an answer (the phone signed plan_hash ${planHashOn(card) ?? 'none, its card carrying no plan'}); the hub's refusals: ${said(await ofKind(w, 'channel.refused', ask))}`).toBeDefined();
     expect((JSON.parse(String(reply!.stdout)) as Line).decision, `the session's reply: ${JSON.stringify(reply)}`).toBe('allow');
     const decisions = (await ofKind(w, 'decision.created')).filter((e) => e.data.ask === ask);

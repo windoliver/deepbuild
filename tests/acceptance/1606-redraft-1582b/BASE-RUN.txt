@@ -13,3 +13,20 @@ PASS  #1606.692cab52 AC2: the file names the token by handle, the store holds it
 PASS  #1606.8cb3635c AC3: 0640 and 0604 each refused, naming the file and its mode
 PASS  #1606.701685ed AC4: no form of the token in the record, the logs or an agent's environment
 PASS  #1606.701685ed AC4 wrong program: the hub with DEEP_HUB_PLANT=logs-channel-header fails the scan, naming the hub's log (the test expects that failure and passed)
+
+Rerun after the wait fix (AC3's 10 s sleep became a wait of up to 10 s for a provider call), base f982cff48a, Dec 9 2026,
+inside one test grant (node scripts/throttle.mjs test --wait 120 -- <a script>, granted 21:04:31) that reran the changed
+65, 1580, 1606 and 1945 files and three of 65's twins one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1606-redraft-1582b channels.test.ts
+
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Start at  21:11:01
+   Duration  249.20s (tests 100%)
+
+PASS  #1606.692cab52 AC2 (219.6 s: the worktree's target folder had been emptied and rebuilt without deep-app, which
+      ../1606/helpers.ts then built with cargo inside this case; load average about 15 on 18 cores)
+PASS  #1606.8cb3635c AC3 (24.4 s)
+PASS  #1606.701685ed AC4 (2.6 s)
+PASS  #1606.701685ed AC4 wrong program, DEEP_HUB_PLANT=logs-channel-header (2.3 s)

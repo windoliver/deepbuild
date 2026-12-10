@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AC, MINUTE, answeredOf, cleanup, describeItem, inboxRow, lastPos, openInNeedsYou, outcomeOf, planOf, planOn, proposeAgain, restart, said, signedAnswer, sleep, waitFor, world,
+  AC, MINUTE, answeredOf, cleanup, countedWithin, describeItem, inboxRow, lastPos, openInNeedsYou, outcomeOf, planOf, planOn, proposeAgain, restart, said, signedAnswer, waitFor, world,
 } from './helpers.ts';
 
 afterEach(cleanup, 120_000);
@@ -29,7 +29,7 @@ describe(`${AC[1]} A phone's yes on a plan signs that plan's hash, and a plan ch
     const took = first.kind === 'ask.answered' ? `counted it, binding the plan ${String(first.data.plan_hash)}` : said([first]);
     expect(first.kind, `the phone's yes over the card it showed (plan ${planOn(shown)?.hash ?? 'none on the card'}) is refused once the plan changed to ${changed.hash}; the hub ${took}`).toBe('channel.refused');
     expect(first.data.field, `the refusal names the plan's hash: ${said([first])}`).toBe('plan_hash');
-    await sleep(2000);
+    await countedWithin(w, ask.handle, 2000);
     expect(await answeredOf(w, ask.handle), 'the refused yes counted for nothing').toEqual([]);
     expect(openInNeedsYou(await inboxRow(w, ask.handle)), `${ask.handle} is still open in Needs you: ${JSON.stringify(await inboxRow(w, ask.handle))}`).toBe(true);
 

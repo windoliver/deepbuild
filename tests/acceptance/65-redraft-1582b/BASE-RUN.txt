@@ -44,3 +44,36 @@ its own test grant (node scripts/throttle.mjs test --wait 120 -- node node_modul
 So it is the base's failure, not this redraft's: the phone's "I did it" is taken (no refusal), and the hub doesn't run
 task-done again within a minute, with the shipped channels as with this redraft's fixture channels. The redraft keeps the
 case as the original has it and reports it failing, as the original does.
+
+Rerun after the wait fix (each fixed wait replaced by a wait for the record, the stand-in or a promise), base f982cff48a,
+Dec 9 2026, the nine changed files only, inside one test grant (node scripts/throttle.mjs test --wait 120 -- <a script>,
+granted 21:04:31) that reran the changed 65, 1580, 1606 and 1945 files and three of 65's twins one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/65-redraft-1582b answers.test.ts proofs.test.ts routes.test.ts sends.test.ts redraft-1579-ac11/sends.test.ts redraft-1579/answers.test.ts redraft-1579/proof.test.ts redraft-1579/proofs.test.ts redraft-1580/answers.test.ts
+
+ Test Files  2 failed | 7 passed (9)
+      Tests  2 failed | 20 passed (22)
+   Start at  21:04:32
+   Duration  372.38s (tests 99%)
+
+PASS          answers.test.ts           AC2, AC3
+PASS          proofs.test.ts            AC5, AC8
+PASS          routes.test.ts            AC6, AC7 (both), AC14
+PASS          sends.test.ts             AC11, AC12, AC13
+PASS          redraft-1580/answers      AC3
+PASS          redraft-1579-ac11/sends   AC11 (both)
+PASS          redraft-1579/answers      AC1
+PASS          redraft-1579/proofs       AC5, AC15, AC16 (all three)
+FAIL          redraft-1579/proof        the Proof, as before: timed out after 60000 ms waiting for task-done run again after the phone's "I did it"; the hub's refusals: none
+FAIL          redraft-1579/answers      AC10 #65.05709fd8, as the wait fix first had it:
+              the refusal names the channel B came by: expected '{"code":"not_found","retryable":false…' to match /paseo/
+              ("ask:… was already answered B in the app; the first answer stands, so C counts for nothing.")
+
+AC10's failure was the wait fix's, not the base's: it sent C as soon as the record held ask.answered B. The base appends
+ask.answered, then channel.answered, whose contract (packages/contracts/schemas/channel.answered@1.json) says it names the
+channel so a later answer is refused naming it; a C sent between the two is refused "in the app". The first run's 2 s
+gap passed. The case now waits for channel.answered with data.channel paseo and data.answer B before C (README,
+Decisions).
+
+INCONCLUSIVE  redraft-1579/answers      AC10 #65.05709fd8 as corrected, on the base with no plant: not run. Testing was past
+              its one-hour cap and no new grant was queued. Its last-writer-wins twin did run on the corrected file (TWINS-RUN.txt).
