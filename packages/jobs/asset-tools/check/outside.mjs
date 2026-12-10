@@ -44,7 +44,7 @@ function triangleCount(json, primitive) {
 }
 
 function counts(bytes) {
-  const { json } = readGlb(bytes);
+  const { json } = readGltf(bytes);
   const meshes = json.meshes ?? [];
   return {
     meshes: meshes.length,
@@ -66,7 +66,32 @@ function reported(report) {
   };
 }
 
-export function importHolds(file, reportBytes, logBytes) {
+const CORE_SLOTS = [['pbrMetallicRoughness', 'baseColorTexture'], ['pbrMetallicRoughness', 'metallicRoughnessTexture'], [null, 'normalTexture'], [null, 'occlusionTexture'], [null, 'emissiveTexture']];
+
+function referencedTextures(material) {
+  const core = CORE_SLOTS.filter(([under, key]) => (under ? material[under] : material)?.[key]).map(([, key]) => ({ input: key }));
+  const lobes = Object.entries(material.extensions ?? {}).flatMap(([extension, body]) => Object.entries(body ?? {})
+    .filter(([key, info]) => key.endsWith('Texture') && Number.isInteger(info?.index))
+    .map(([key]) => ({ input: `${extension}/${key}`, extension })));
+  return [...core, ...lobes];
+}
+
+function listedHolds(json, report, expect) {
+  const found = [];
+  const listed = (list) => (Array.isArray(list) ? list : []);
+  const admitted = typeof report.code !== 'string';
+  for (const e of json.extensionsRequired ?? []) if (admitted && !READ_BY_PROBE.has(e)) found.push(`the report admits a file that requires ${e}, which the probe doesn't read`);
+  (json.materials ?? []).forEach((material, i) => {
+    for (const t of referencedTextures(material)) {
+      const named = (entry) => entry?.material === i && (entry.input === t.input || (t.extension && entry.input === t.extension));
+      if (!listed(report.kept).some(named) && !listed(report.dropped).some(named)) found.push(`material ${i} (${material.name ?? 'unnamed'}) references ${t.input}, which the report neither keeps nor drops`);
+    }
+  });
+  if (Number.isInteger(expect.dropped)) for (const entry of listed(report.dropped).slice(expect.dropped)) found.push(`the report drops ${JSON.stringify(entry)}, past the ${expect.dropped} expected`);
+  return found;
+}
+
+export function importHolds(file, reportBytes, logBytes, expect) {
   let report;
   try { report = JSON.parse(Buffer.from(reportBytes).toString('utf8')); } catch { return ['the importer\'s report isn\'t JSON']; }
   if (typeof report !== 'object' || report === null) return ['the importer\'s report isn\'t an object'];
@@ -77,6 +102,7 @@ export function importHolds(file, reportBytes, logBytes) {
   for (const e of Array.isArray(report.errors) ? report.errors : []) found.push(`${who} reports the error: ${String(e).slice(0, 300)}`);
   const theirs = reported(report);
   for (const [name, value] of Object.entries(own)) if (theirs[name] !== value) found.push(`${who} imported ${theirs[name] ?? 'no count of'} ${name}, where the file holds ${value}`);
+  if (expect) found.push(...listedHolds(readGltf(file).json, report, expect));
   return found;
 }
 
@@ -103,7 +129,8 @@ function bufferMissing(json, bin) {
 
 const READ_BY_PROBE = new Set([
   'KHR_texture_transform', 'KHR_texture_basisu', 'KHR_mesh_quantization', 'KHR_lights_punctual', 'KHR_materials_emissive_strength', 'KHR_materials_unlit',
-  ...['sheen', 'anisotropy', 'diffuse_transmission', 'transmission', 'ior', 'volume', 'dispersion', 'iridescence', 'specular', 'diffuse_roughness'].map((l) => `KHR_materials_${l}`),
+  'KHR_materials_variants', 'EXT_mesh_gpu_instancing', 'KHR_animation_pointer',
+  ...['sheen', 'anisotropy', 'diffuse_transmission', 'transmission', 'ior', 'volume', 'dispersion', 'iridescence', 'specular', 'diffuse_roughness', 'clearcoat'].map((l) => `KHR_materials_${l}`),
 ]);
 const MTL_MAP = /^(map_\w+|bump|disp|decal|refl|norm)\s+(.+)$/i;
 

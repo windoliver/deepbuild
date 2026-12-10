@@ -10,7 +10,10 @@ use serde_json::{json, Value};
 
 use crate::geom::{add, cross, sub, unit, Mesh, V2, V3};
 
+mod probe;
 mod topology;
+
+pub use probe::{import_ids, plant, probe, Refusal, IMPORTER};
 
 /// The largest asset read, bytes.
 pub const MAX_BYTES: usize = 64 << 20;
@@ -216,7 +219,8 @@ fn numbers_in(
         .and_then(Value::as_u64)
         .ok_or_else(|| bad("a component type"))?;
     // A normalized integer reads as a fraction of its type's largest value (glTF 3.11).
-    let normalized = a.get("normalized").and_then(Value::as_bool) == Some(true);
+    let normalized = a.get("normalized").and_then(Value::as_bool) == Some(true)
+        && !probe::planted("quantized_unnormalized");
     let rows = |at: &Value,
                 count: usize,
                 width: usize,
@@ -818,25 +822,53 @@ pub struct Imported {
     pub images: Vec<(String, Vec<u8>)>,
     pub dropped: Vec<(usize, String)>,
     pub dropped_primitives: Vec<(String, &'static str)>,
+    pub kept: Vec<(usize, String, &'static str)>,
+    pub variants: Vec<String>,
+    pub animations: Vec<Animation>,
 }
 
 pub struct Node {
-    /// Its index in the file, and its name (or its index where it has none): what its pick ID
-    /// ends in.
     pub index: usize,
     pub name: String,
+    pub id: String,
     pub world: [[f64; 4]; 3],
     pub primitives: Vec<Primitive>,
+    pub instances: Vec<[[f64; 4]; 3]>,
 }
 
 pub struct Primitive {
     pub mesh: Mesh,
     pub material: Option<usize>,
+    pub variants: Vec<(usize, Vec<usize>)>,
+}
+
+impl Primitive {
+    pub fn material_under(&self, v: Option<usize>) -> Option<usize> {
+        let mapped = v.and_then(|v| self.variants.iter().find(|(_, vs)| vs.contains(&v)));
+        match mapped {
+            Some((m, _)) if !probe::planted("variants_ignored") => Some(*m),
+            _ => self.material,
+        }
+    }
 }
 
 pub struct ImportedMaterial {
     pub name: Value,
     pub params: Value,
+    pub lobes: Vec<LobeMap>,
+}
+
+pub struct LobeMap {
+    pub output: &'static str,
+    pub input: String,
+    pub map: Value,
+    pub channels: &'static str,
+}
+
+pub struct Animation {
+    pub name: String,
+    pub channels: usize,
+    pub dropped: Vec<String>,
 }
 
 /// A node's local matrix: its `matrix` (column-major), or T × R × S.
@@ -861,6 +893,13 @@ fn local(n: &Value, i: usize) -> Result<[[f64; 4]; 3], Fault> {
         false => Err(bad(&format!("node {i}'s transform isn't finite"))),
     };
     if let Some(c) = read("matrix", 16)? {
+        if probe::planted("matrix_row_major") {
+            return finite([
+                [c[0], c[1], c[2], c[3]],
+                [c[4], c[5], c[6], c[7]],
+                [c[8], c[9], c[10], c[11]],
+            ]);
+        }
         return finite([
             [c[0], c[4], c[8], c[12]],
             [c[1], c[5], c[9], c[13]],
@@ -870,6 +909,10 @@ fn local(n: &Value, i: usize) -> Result<[[f64; 4]; 3], Fault> {
     let t = read("translation", 3)?.unwrap_or_else(|| vec![0.0; 3]);
     let q = read("rotation", 4)?.unwrap_or_else(|| vec![0.0, 0.0, 0.0, 1.0]);
     let sc = read("scale", 3)?.unwrap_or_else(|| vec![1.0; 3]);
+    finite(trs(&t, &q, &sc))
+}
+
+fn trs(t: &[f64], q: &[f64], sc: &[f64]) -> [[f64; 4]; 3] {
     let (x, y, z, w) = (q[0], q[1], q[2], q[3]);
     let r = [
         [
@@ -888,7 +931,7 @@ fn local(n: &Value, i: usize) -> Result<[[f64; 4]; 3], Fault> {
             1.0 - 2.0 * (x * x + y * y),
         ],
     ];
-    finite([0, 1, 2].map(|i| [r[i][0] * sc[0], r[i][1] * sc[1], r[i][2] * sc[2], t[i]]))
+    [0, 1, 2].map(|i| [r[i][0] * sc[0], r[i][1] * sc[1], r[i][2] * sc[2], t[i]])
 }
 
 fn mul(a: &[[f64; 4]; 3], b: &[[f64; 4]; 3]) -> [[f64; 4]; 3] {
@@ -916,23 +959,37 @@ fn wrap_name(v: Option<&Value>) -> &'static str {
 /// each texture).
 const READ: [&str; 2] = ["KHR_materials_emissive_strength", "KHR_materials_unlit"];
 
-const READ_BESIDE_MATERIALS: [&str; 4] = [
+const READ_BESIDE_MATERIALS: [&str; 7] = [
     "KHR_texture_transform",
     "KHR_texture_basisu",
     "KHR_mesh_quantization",
     "KHR_lights_punctual",
+    "KHR_materials_variants",
+    "EXT_mesh_gpu_instancing",
+    "KHR_animation_pointer",
 ];
 
-fn admits_required_extensions(doc: &Value) -> Result<(), Fault> {
-    let unread = doc
-        .get("extensionsRequired")
+fn reads(e: &str) -> bool {
+    match e {
+        "KHR_materials_unlit" if probe::planted("unlit_unread") => false,
+        "KHR_texture_basisu" if probe::planted("basisu_unread") => false,
+        _ => READ.contains(&e) || LOBES.contains(&e) || READ_BESIDE_MATERIALS.contains(&e),
+    }
+}
+
+fn unread_required(doc: &Value) -> Option<(usize, &str)> {
+    doc.get("extensionsRequired")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str)
-        .find(|e| !READ.contains(e) && !LOBES.contains(e) && !READ_BESIDE_MATERIALS.contains(e));
-    match unread {
-        Some(e) => Err(bad(&format!(
+        .enumerate()
+        .filter_map(|(i, e)| Some((i, e.as_str()?)))
+        .find(|(_, e)| !reads(e))
+}
+
+fn admits_required_extensions(doc: &Value) -> Result<(), Fault> {
+    match unread_required(doc).filter(|_| !probe::planted("admits_required_extension")) {
+        Some((_, e)) => Err(bad(&format!(
             "extension_required: the file requires {e}, which the import doesn't read; convert it in with the convert job, whose pinned tool decodes it"
         ))),
         None => Ok(()),
@@ -954,7 +1011,8 @@ pub fn drop_dispersion(im: &mut Imported) {
 
 /// The lobe extensions whose factors the import maps to their fields (#428); a texture inside
 /// one is still listed in `dropped`.
-const LOBES: [&str; 10] = [
+const LOBES: [&str; 11] = [
+    "KHR_materials_clearcoat",
     "KHR_materials_sheen",
     "KHR_materials_anisotropy",
     "KHR_materials_diffuse_transmission",
@@ -973,6 +1031,11 @@ fn lobe_params(m: &Value, p: &mut Value) {
     let f = |e: &str, k: &str, d: f64| x(e, k).and_then(Value::as_f64).unwrap_or(d);
     let c = |e: &str, k: &str, d: [f64; 3]| x(e, k).cloned().unwrap_or_else(|| json!(d));
     let has = |e: &str| m.pointer(&format!("/extensions/{e}")).is_some();
+    if has("KHR_materials_clearcoat") {
+        let e = "KHR_materials_clearcoat";
+        p["coat"] = json!(f(e, "clearcoatFactor", 0.0));
+        p["coat_roughness"] = json!(f(e, "clearcoatRoughnessFactor", 0.0));
+    }
     if has("KHR_materials_sheen") {
         let color = c("KHR_materials_sheen", "sheenColorFactor", [0.0; 3]);
         p["sheen"] = json!({"weight": 1.0, "color": color,
@@ -1024,6 +1087,34 @@ fn lobe_params(m: &Value, p: &mut Value) {
             0.0
         ));
     }
+}
+
+const LOBE_MAPS: [(&str, &str, &str, &str); 14] = [
+    ("KHR_materials_clearcoat", "clearcoatTexture", "coat", "r"),
+    ("KHR_materials_clearcoat", "clearcoatRoughnessTexture", "coat_roughness", "g"),
+    ("KHR_materials_clearcoat", "clearcoatNormalTexture", "coat_normal", "rgb"),
+    ("KHR_materials_sheen", "sheenColorTexture", "sheen_color", "rgb"),
+    ("KHR_materials_sheen", "sheenRoughnessTexture", "sheen_roughness", "a"),
+    ("KHR_materials_transmission", "transmissionTexture", "transmission", "r"),
+    ("KHR_materials_volume", "thicknessTexture", "thickness", "g"),
+    ("KHR_materials_iridescence", "iridescenceTexture", "iridescence", "r"),
+    ("KHR_materials_iridescence", "iridescenceThicknessTexture", "iridescence_thickness", "g"),
+    ("KHR_materials_specular", "specularTexture", "specular_level", "a"),
+    ("KHR_materials_specular", "specularColorTexture", "specular_color", "rgb"),
+    ("KHR_materials_anisotropy", "anisotropyTexture", "anisotropy", "rgb"),
+    ("KHR_materials_diffuse_roughness", "diffuseRoughnessTexture", "diffuse_roughness", "r"),
+    ("KHR_materials_diffuse_transmission", "diffuseTransmissionTexture", "translucency", "a"),
+];
+
+fn lobe_map(e: &str, k: &str) -> Option<(&'static str, &'static str)> {
+    if probe::planted("drops_iridescence_thickness_texture") && k == "iridescenceThicknessTexture"
+    {
+        return None;
+    }
+    LOBE_MAPS
+        .iter()
+        .find(|(x, key, ..)| *x == e && *key == k)
+        .map(|(_, _, output, channels)| (*output, *channels))
 }
 
 /// Whether node `node` (its index or name) has a primitive that names a material.
@@ -1111,6 +1202,21 @@ pub fn import(
 ) -> Result<Imported, Fault> {
     let (doc, bin) = split(bytes)?;
     admits_required_extensions(&doc)?;
+    let roots = doc
+        .pointer(&format!("/scenes/{scene}/nodes"))
+        .filter(|r| r.is_array())
+        .ok_or_else(|| "params/node/scene".to_string())?
+        .clone();
+    import_from(&doc, &bin, sha, &roots, read)
+}
+
+fn import_from(
+    doc: &Value,
+    bin: &[u8],
+    sha: &str,
+    roots: &Value,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Imported, Fault> {
     let list = |k: &str| {
         doc.get(k)
             .and_then(Value::as_array)
@@ -1133,19 +1239,20 @@ pub fn import(
             .pointer(&format!("/bufferViews/{i}"))
             .ok_or_else(|| bad("a missing buffer view"))?;
         let data = buffer(
-            &doc,
-            &bin,
+            doc,
+            bin,
             &ext,
             v.get("buffer").and_then(Value::as_u64).unwrap_or(0) as usize,
         )?;
         let off = v.get("byteOffset").and_then(Value::as_u64).unwrap_or(0) as usize;
         let len = v.get("byteLength").and_then(Value::as_u64).unwrap_or(0) as usize;
-        data.get(off..off + len)
+        off.checked_add(len)
+            .and_then(|end| data.get(off..end))
             .map(<[u8]>::to_vec)
             .ok_or_else(|| bad("a buffer view past its buffer"))
     };
     let mut images = Vec::new();
-    for im in list("images") {
+    for (i, im) in list("images").iter().enumerate() {
         let b = match (
             im.get("uri").and_then(Value::as_str),
             im.get("bufferView").and_then(Value::as_u64),
@@ -1153,10 +1260,10 @@ pub fn import(
             (Some(uri), _) if uri.starts_with("data:") => uri
                 .split_once(";base64,")
                 .and_then(|(_, d)| deep_canvas::base64::decode(d))
-                .ok_or_else(|| bad("an image's base64"))?,
+                .ok_or_else(|| bad(&format!("image {i}'s base64")))?,
             (Some(uri), _) => external(uri)?,
             (None, Some(v)) => view_bytes(v as usize)?,
-            _ => return Err(bad("an image without its bytes")),
+            _ => return Err(bad(&format!("image {i} without its bytes"))),
         };
         images.push((deep_canvas::canon::sha256_hex(&b), b));
     }
@@ -1166,10 +1273,10 @@ pub fn import(
     // names one), uv set, transform and wraps.
     let map = |info: &Value| -> Option<Value> {
         let t = textures.get(info.get("index")?.as_u64()? as usize)?;
-        let source = t
+        let basisu = t
             .pointer("/extensions/KHR_texture_basisu/source")
-            .or_else(|| t.get("source"))?
-            .as_u64()? as usize;
+            .filter(|_| reads("KHR_texture_basisu"));
+        let source = basisu.or_else(|| t.get("source"))?.as_u64()? as usize;
         let sha = &images.get(source)?.0;
         let tt = info.pointer("/extensions/KHR_texture_transform");
         let tex_coord = tt
@@ -1207,18 +1314,24 @@ pub fn import(
     };
     let mut materials = Vec::new();
     let mut dropped = Vec::new();
+    let mut kept = Vec::new();
     for (i, m) in list("materials").iter().enumerate() {
         let pbr = m.get("pbrMetallicRoughness");
         let at = |k: &str| pbr.and_then(|p| p.get(k));
         let mut maps = serde_json::Map::new();
-        for (field, info) in [
-            ("base_color", at("baseColorTexture")),
-            ("metallic_roughness", at("metallicRoughnessTexture")),
-            ("emission", m.get("emissiveTexture")),
-            ("occlusion", m.get("occlusionTexture")),
+        for (field, key, info) in [
+            ("base_color", "baseColorTexture", at("baseColorTexture")),
+            (
+                "metallic_roughness",
+                "metallicRoughnessTexture",
+                at("metallicRoughnessTexture"),
+            ),
+            ("emission", "emissiveTexture", m.get("emissiveTexture")),
+            ("occlusion", "occlusionTexture", m.get("occlusionTexture")),
         ] {
             if let Some(v) = info.and_then(map) {
                 maps.insert(field.into(), v);
+                kept.push((i, key.to_string(), field));
             }
         }
         let mut p = json!({
@@ -1230,12 +1343,13 @@ pub fn import(
             "alpha_mode": m.get("alphaMode").and_then(Value::as_str).unwrap_or("OPAQUE").to_lowercase(),
             "alpha_cutoff": m.get("alphaCutoff").and_then(Value::as_f64).unwrap_or(0.5),
             "double_sided": m.get("doubleSided").and_then(Value::as_bool).unwrap_or(false),
-            "unlit": m.pointer("/extensions/KHR_materials_unlit").is_some(),
+            "unlit": reads("KHR_materials_unlit") && m.pointer("/extensions/KHR_materials_unlit").is_some(),
             "maps": maps,
         });
         if let Some(n) = m.get("normalTexture") {
             if let Some(v) = map(n) {
                 p["normal_map"] = v;
+                kept.push((i, "normalTexture".to_string(), "normal_map"));
             }
             p["normal_scale"] = json!(n.get("scale").and_then(Value::as_f64).unwrap_or(1.0));
         }
@@ -1245,36 +1359,62 @@ pub fn import(
         }
         lobe_params(m, &mut p);
         // Anything else the material uses is listed, never dropped silently: each texture inside
-        // an extension the maps can't hold, and each extension the import doesn't read.
+        // an extension that has no lobe output for it, and each extension the import doesn't read.
+        let mut lobes = Vec::new();
+        let mut first_lobe = true;
         for (name, body) in m
             .get("extensions")
             .and_then(Value::as_object)
             .into_iter()
             .flatten()
         {
-            if READ.contains(&name.as_str()) {
+            if READ.contains(&name.as_str()) && reads(name) {
                 continue;
             }
-            if !LOBES.contains(&name.as_str()) {
+            let lobe = LOBES.contains(&name.as_str());
+            if !lobe {
                 dropped.push((i, name.clone()));
             }
             for (k, v) in body.as_object().into_iter().flatten() {
-                if v.get("index").is_some_and(Value::is_u64) {
-                    dropped.push((i, format!("{name}/{k}")));
+                if !v.get("index").is_some_and(Value::is_u64) {
+                    continue;
+                }
+                let input = format!("{name}/{k}");
+                if probe::planted("skips_clearcoat_normal") && k == "clearcoatNormalTexture" {
+                    continue;
+                }
+                let mapped = lobe.then(|| lobe_map(name, k)).flatten();
+                match mapped.zip(map(v)) {
+                    Some(_) if first_lobe && probe::planted("drops_lobe_texture") => {
+                        first_lobe = false;
+                        dropped.push((i, input));
+                    }
+                    Some(((output, channels), mut mv)) => {
+                        first_lobe = false;
+                        if let Some(s) = v.get("scale").and_then(Value::as_f64) {
+                            mv["scale"] = json!(s);
+                        }
+                        kept.push((i, input.clone(), output));
+                        lobes.push(LobeMap {
+                            output,
+                            input,
+                            map: mv,
+                            channels,
+                        });
+                    }
+                    None => dropped.push((i, input)),
                 }
             }
         }
         materials.push(ImportedMaterial {
             name: m.get("name").cloned().unwrap_or(Value::Null),
             params: p,
+            lobes,
         });
     }
     // Every node of the scene, parent × local, each mesh's triangle primitives.
     let nodes_json = list("nodes");
-    let roots = doc
-        .pointer(&format!("/scenes/{scene}/nodes"))
-        .filter(|r| r.is_array())
-        .ok_or_else(|| "params/node/scene".to_string())?;
+    let ids = import_ids(doc)?;
     let mut reached = BTreeSet::new();
     let roots = listed(Some(roots), &mut reached)?;
     let identity = [
@@ -1319,13 +1459,25 @@ pub fn import(
                 left_out.insert((mesh_i, p, input));
                 continue;
             }
-            topology::read_by_import(&doc, prim, &format!("{mesh_i}/{p}"))?;
+            topology::read_by_import(doc, prim, &format!("{mesh_i}/{p}"))?;
+            let variants = prim
+                .pointer("/extensions/KHR_materials_variants/mappings")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|m| {
+                    let material = m.get("material")?.as_u64()? as usize;
+                    let vs = m.get("variants")?.as_array()?;
+                    Some((material, vs.iter().filter_map(Value::as_u64).map(|v| v as usize).collect()))
+                })
+                .collect();
             primitives.push(Primitive {
-                mesh: primitive(&doc, &bin, &ext, prim)?,
+                mesh: primitive(doc, bin, &ext, prim)?,
                 material: prim
                     .get("material")
                     .and_then(Value::as_u64)
                     .map(|m| m as usize),
+                variants,
             });
         }
         let only = left_out.iter().find(|(mesh, ..)| *mesh == mesh_i);
@@ -1338,10 +1490,13 @@ pub fn import(
                 .get("name")
                 .and_then(Value::as_str)
                 .map_or_else(|| i.to_string(), str::to_string),
+            id: ids.get(i).cloned().unwrap_or_else(|| i.to_string()),
+            instances: instance_rows(doc, bin, &ext, n, i, &world)?,
             world,
             primitives,
         });
     }
+    let animations = probe::animations(doc, &kept);
     Ok(Imported {
         nodes,
         lights,
@@ -1352,7 +1507,57 @@ pub fn import(
             .into_iter()
             .map(|(mesh, p, input)| (format!("{mesh}/{p}"), input))
             .collect(),
+        kept,
+        variants: probe::variants(doc),
+        animations,
     })
+}
+
+fn instance_rows(
+    doc: &Value,
+    bin: &[u8],
+    ext: &[Option<Vec<u8>>],
+    n: &Value,
+    i: usize,
+    world: &[[f64; 4]; 3],
+) -> Result<Vec<[[f64; 4]; 3]>, Fault> {
+    let Some(attrs) = n.pointer("/extensions/EXT_mesh_gpu_instancing/attributes") else {
+        return Ok(Vec::new());
+    };
+    if probe::planted("instancing_ignored") {
+        return Ok(Vec::new());
+    }
+    let column = |k: &str, width: usize| -> Result<Option<Vec<Vec<f64>>>, Fault> {
+        match attrs.get(k).and_then(Value::as_u64) {
+            Some(a) => accessor_in(doc, bin, ext, a as usize, width).map(Some),
+            None => Ok(None),
+        }
+    };
+    let (t, r, s) = (
+        column("TRANSLATION", 3)?,
+        column("ROTATION", 4)?,
+        column("SCALE", 3)?,
+    );
+    let counts: BTreeSet<usize> = [&t, &r, &s].into_iter().flatten().map(Vec::len).collect();
+    if counts.len() > 1 {
+        return Err(bad(&format!(
+            "node {i}'s EXT_mesh_gpu_instancing accessors of {counts:?} rows, not one count"
+        )));
+    }
+    let rows = counts.into_iter().next().unwrap_or(0);
+    Ok((0..rows)
+        .map(|k| {
+            let row = trs(
+                t.as_ref().map_or(&[0.0; 3][..], |c| &c[k]),
+                r.as_ref().map_or(&[0.0, 0.0, 0.0, 1.0][..], |c| &c[k]),
+                s.as_ref().map_or(&[1.0; 3][..], |c| &c[k]),
+            );
+            match probe::planted("instancing_outside_node") {
+                true => row,
+                false => mul(world, &row),
+            }
+        })
+        .collect())
 }
 
 /// One triangle primitive's mesh: positions, normals (made from its faces where it has none),
@@ -1376,10 +1581,15 @@ fn primitive(
         Some(i) => index_rows(doc, bin, ext, i as usize)?,
         None => (0..positions.len() as u32).collect(),
     };
-    if indices.iter().any(|i| *i as usize >= positions.len()) {
+    let trusts_count = probe::planted("trusts_count");
+    if !trusts_count && indices.iter().any(|i| *i as usize >= positions.len()) {
         return Err(bad("an index past its positions"));
     }
-    let indices = topology::triangles(prim, indices);
+    let mut indices = topology::triangles(prim, indices);
+    if trusts_count {
+        let held = |t: &[u32; 3]| t.iter().all(|i| (*i as usize) < positions.len());
+        indices = indices.as_chunks::<3>().0.iter().filter(|t| held(t)).flatten().copied().collect();
+    }
     let normals: Vec<V3> = match attr("NORMAL") {
         Some(i) => accessor_in(doc, bin, ext, i as usize, 3)?
             .into_iter()
@@ -1432,6 +1642,26 @@ fn primitive(
     ] {
         if len != 0 && len != positions.len() {
             return Err(bad(&format!("{k} that doesn't match its positions")));
+        }
+    }
+    if let Some(i) = attr("COLOR_0") {
+        let width = match doc.pointer(&format!("/accessors/{i}/type")) {
+            Some(t) if t.as_str() == Some("VEC3") => 3,
+            _ => 4,
+        };
+        let colors = accessor_in(doc, bin, ext, i as usize, width)?;
+        if colors.len() != positions.len() {
+            return Err(bad("COLOR_0 that doesn't match its positions"));
+        }
+        for (k, name) in ["color.r", "color.g", "color.b", "color.a"].iter().enumerate() {
+            let channel = colors
+                .iter()
+                .map(|c| match k {
+                    3 => c.get(3).copied().unwrap_or(1.0),
+                    _ => deep_canvas::color::srgb_encode(c[k]),
+                })
+                .collect();
+            m.attributes.insert((*name).to_string(), channel);
         }
     }
     Ok(m)

@@ -767,6 +767,19 @@ pub(super) fn asset_scene(
         }
         None => None,
     };
+    let variant = match params.get("variant") {
+        None => None,
+        Some(v) => Some(
+            imported
+                .variants
+                .iter()
+                .position(|n| Some(n.as_str()) == v.as_str())
+                .ok_or_else(|| Refused {
+                    code: "out_of_range",
+                    path: format!("items/{id}/params/variant"),
+                })?,
+        ),
+    };
     // How many of the skinned mesh's vertices the primitives before this one hold.
     let mut before = 0;
     let mut out = Vec::new();
@@ -806,11 +819,11 @@ pub(super) fn asset_scene(
             }
             let pick = match one {
                 Some(_) => id.to_string(),
-                None => format!("{id}#{}", node.name),
+                None => format!("{id}#{}", node.id),
             };
-            let mat_id = format!("{id}#material{}", prim.material.map_or(-1, |m| m as i64));
-            let mat_item = serde_json::json!({"kind": "material@1", "params": prim
-                .material
+            let drawn = prim.material_under(variant);
+            let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
+            let mat_item = serde_json::json!({"kind": "material@1", "params": drawn
                 .and_then(|m| imported.materials.get(m))
                 .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone())});
             let holder = serde_json::json!({"material": mat_id});
