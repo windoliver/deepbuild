@@ -650,13 +650,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
-            let view = match c.get("view") {
-                None => Map::new(),
-                Some(v) => v.as_object()?.clone(),
-            };
-            if view.keys().any(|k| k != "locale" && k != "reduced_motion") {
-                return None;
-            }
+            let view = frames::view_of(c)?;
             return Some(Call::Eval(Box::new(Eval {
                 debug_text: flag("debug_text")?,
                 doc: doc()?,
@@ -680,7 +674,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
         "frames" => {
-            // #856: a whole revision arriving at a frame's latch.
+            let view = frames::view_of(c)?;
             let revise = match c.get("revise") {
                 None => None,
                 Some(r) => Some((
@@ -697,6 +691,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 revise,
                 pixels: flag("pixels")?,
                 timings: flag("timings")?,
+                view,
             })));
         }
         "settle" => {
@@ -1184,7 +1179,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
-                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
+                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)

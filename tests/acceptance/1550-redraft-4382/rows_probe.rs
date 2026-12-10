@@ -43,7 +43,6 @@ fn answer(text_system: &Arc<TextSystem>, call: &Value) -> Result<Value, String> 
     let runs = vec![TextRun {
         len: text.len(),
         font: font(FAMILY),
-        ..Default::default()
     }];
     let rows = widths
         .iter()
