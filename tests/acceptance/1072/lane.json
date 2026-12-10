@@ -1,0 +1,1 @@
+{ "alone": true, "why": "shared: the GPU; web.test.ts plays each input example's web bundle in headless Chrome with WebGPU, and every file builds deep-show or deep-logic with cargo into this checkout's target/, coverage-kind.test.ts also with the Cargo feature test-input-ladder-kind", "slow": ["web.test.ts"] }
