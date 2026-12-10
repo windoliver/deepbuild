@@ -267,19 +267,6 @@ impl Pictures {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A premultiplied half-white pixel turns white at half alpha; opaque and clear ones keep.
-    #[test]
-    fn the_conversion_divides_by_alpha_once() {
-        let mut px = vec![128, 128, 128, 128, 10, 20, 30, 255, 7, 7, 7, 0];
-        straight(&mut px);
-        assert_eq!(px, vec![255, 255, 255, 128, 10, 20, 30, 255, 0, 0, 0, 0]);
-    }
-}
-
 pub fn overlay_pictures(
     pictures: &Pictures,
     composed: &Value,
@@ -323,4 +310,17 @@ pub fn overlay_pictures(
         );
     }
     Ok(shown)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A premultiplied half-white pixel turns white at half alpha; opaque and clear ones keep.
+    #[test]
+    fn the_conversion_divides_by_alpha_once() {
+        let mut px = vec![128, 128, 128, 128, 10, 20, 30, 255, 7, 7, 7, 0];
+        straight(&mut px);
+        assert_eq!(px, vec![255, 255, 255, 128, 10, 20, 30, 255, 0, 0, 0, 0]);
+    }
 }

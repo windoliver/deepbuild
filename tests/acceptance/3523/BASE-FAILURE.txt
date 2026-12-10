@@ -1,0 +1,122 @@
+Base f982cff48a0c1cdc98563f372df7d7b267f1085e (origin/main; detached worktree, tests/acceptance/3523/ the only change),
+Node 26.14.0, Mac17,10 (Apple M5 Max, 64 GB, a reference Mac), Metal, 2026-12-09, one-minute load 37 to 49 on 18 cores.
+Home folders are written ~, temporary folders <tmp>.
+
+SUMMARY
+
+  ac2-pipelines.test.mjs, names test     FAIL at its assertion, first draft of the check (see RUN 1); after the
+                                         correction it was asked again and got no grant: NOT RUN
+  ac2-pipelines.test.mjs, planted twin   FAIL, BLOCKED for the expected reason: deep-gpu refuses
+                                         --planted pipeline_made_twice ({"ok":false,"code":"bad_input"})
+  ac4-ui-thread.test.mjs, both tests     NOT RUN: no grant within the hour (see RUN 2)
+  ac3-hashes.test.mjs, frames test       NOT RUN: no grant within the hour
+  ac3-hashes.test.mjs, kit test          NOT RUN: its debug deep-show build was never started, as it could not
+                                         finish inside the hour
+  ac1-first-frame.test.mjs               NOT RUN: no grant within the hour
+
+What each is expected to meet at the base, where the change is the merge base:
+
+  AC1     FAIL at its assertion: the ratio is about 1, not at most 0.5 (both sides are the merge base).
+  AC2     names test PASS (the merge base against itself); twin BLOCKED, the planted name refused.
+  AC3     frames test PASS (two processes of one binary); kit test PASS (the merge base against itself; the scene3d
+          module's fixtures declare no pixel check, so the kit may judge no golden of it). Criterion 3 has no twin in
+          the owner's brief, so at the base nothing of it fails: a finding for the owner.
+  AC4     opens-and-threads test PASS (every pipeline is made on `deep-gpu render`); twin BLOCKED, the planted name
+          refused.
+
+So the brief's "none passing" can't hold at the base for the names, frames, kit and threads tests: each compares
+the merge base with itself, or reads a property the base already has. Their criteria 2 and 4 rest on their twins.
+
+RUN 1  (11:45 to 12:28; the probe build of the merge base took most of it)
+
+$ PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node --test --test-concurrency=1 tests/acceptance/3523/ac2-pipelines.test.mjs
+
+✖ AC2 #3523.b1b5129f the cold run makes the merge base's 46 pipelines by name, each once, and the device's count equals the probe's rows (7946.998583ms)
+✖ AC2 #3523.b1b5129f a planted renderer that makes scene3d.sky's pipeline twice fails, naming it (261.968542ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 0
+ℹ fail 2
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2656341.161875
+
+✖ failing tests:
+
+test at tests/acceptance/3523/ac2-pipelines.test.mjs:14:1
+✖ AC2 #3523.b1b5129f the cold run makes the merge base's 46 pipelines by name, each once, and the device's count equals the probe's rows (7946.998583ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+
+  + [
+  +   'the merge base made 48 pipelines in its fresh open, not 46',
+  +   "the change's device counted 48 pipelines made, not 46"
+  + ]
+  - []
+
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3523-7ef1b3/agent-a1bd2ed00a1f88beb/tests/acceptance/3523/ac2-pipelines.test.mjs:16:10)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at async startSubtestAfterBootstrap (node:internal/test_runner/harness:358:3) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: [ 'the merge base made 48 pipelines in its fresh open, not 46', "the change's device counted 48 pipelines made, not 46" ],
+    expected: [],
+    operator: 'deepStrictEqual',
+    diff: 'simple'
+  }
+
+test at tests/acceptance/3523/ac2-pipelines.test.mjs:19:1
+✖ AC2 #3523.b1b5129f a planted renderer that makes scene3d.sky's pipeline twice fails, naming it (261.968542ms)
+  Error: BLOCKED: #3444's cold run of <tmp>/deep-3523-pipelines-NhgD8N/deep-gpu-pipeline_made_twice (--planted pipeline_made_twice) exited 1: run.mjs: <tmp>/deep-3523-pipelines-NhgD8N/deep-gpu-pipeline_made_twice refused the scenario: {"ok":false,"code":"bad_input"}
+
+      at blocked (file://~/dev/claude-worktrees/github-issue-3523-7ef1b3/agent-a1bd2ed00a1f88beb/tests/acceptance/3523/helpers.mjs:41:10)
+      at coldRun (file://~/dev/claude-worktrees/github-issue-3523-7ef1b3/agent-a1bd2ed00a1f88beb/tests/acceptance/3523/helpers.mjs:190:31)
+      at TestContext.<anonymous> (file://~/dev/claude-worktrees/github-issue-3523-7ef1b3/agent-a1bd2ed00a1f88beb/tests/acceptance/3523/ac2-pipelines.test.mjs:20:19)
+      at Test.runInAsyncScope (node:internal/test_runner/test:897:14)
+      at Test.run (node:internal/test_runner/test:1447:25)
+      at async Test.processPendingSubtests (node:internal/test_runner/test:1019:7)
+exit 1
+
+The names test's failure is the first draft's, not the expected one: it held the merge base and the change to a
+literal 46, and at this base the every-pass scene's fresh open makes 48. The check was corrected after this run
+(README: The 46): #3444's 46 names must all be made, and the change must make the merge base's names, each once.
+Run on the two kept outputs of RUN 1 as a scratch probe (not a test run), the corrected check gives [] for the merge
+base against itself, and for a copy with scene3d.sky's pipeline made twice it names scene3d.sky
+("scene3d.sky is made 2 times in the fresh open, and 1 on the merge base", among others).
+
+What RUN 1's two cold runs read (one binary, sha256 f6d3b7ceb090e7ab9b1ca0082e1e110754d9b87da90032f3e5a1f92921d92418,
+in two processes; read from the kept outputs, not test results):
+
+  pipelines made in the fresh open   48 and 48; #3444's 46 names plus `draw_count` and
+                                     `scene3d.shadow [mesh_vs+local_shadow_fs]`
+  second open in the same process    0 pipelines on both
+  pipeline create rows by thread     48 on `deep-gpu render`, none on `main`, on both
+  frames 0, 30, 59                   88f4d0db..., a78eb00f..., fb6a2978... on both (equal)
+  first settled frame                6893.13 ms (the merge-base run), 6069.74 ms (the change run): 0.881
+  load                               39.0 to 37.0, then 37.0 to 35.6
+  adapter                            metal, Apple M5 Max
+
+The other planted name, checked on the same binary as a probe (it parses its switches before it opens a device):
+
+$ deep-gpu run --planted pipeline_made_twice < /dev/null
+{"ok":false,"code":"bad_input"}
+exit 2
+$ deep-gpu run --planted warm_up_on_ui_thread < /dev/null
+{"ok":false,"code":"bad_input"}
+exit 2
+
+RUN 2  (after the correction)
+
+One shell, sequentially: ac2-pipelines.test.mjs, ac4-ui-thread.test.mjs, ac3-hashes.test.mjs with
+--test-name-pattern="frames 0, 30 and 59", ac1-first-frame.test.mjs, each under
+`node scripts/throttle.mjs test --wait 60 --`. The first was asked at 12:29:58 and had no grant at 12:44, with the
+one-minute load at 48 and other sessions' test requests queued. At the end of the hour the shell and its throttle
+request were stopped by PID; the other three were never asked. They are NOT RUN, and need only the cached builds
+(<tmp>/deep-3523/<commit>/) and a grant:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3523/ac2-pipelines.test.mjs
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3523/ac4-ui-thread.test.mjs
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3523/ac3-hashes.test.mjs
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 node scripts/throttle.mjs test --wait 60 -- node --test tests/acceptance/3523/ac1-first-frame.test.mjs

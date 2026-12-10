@@ -23,6 +23,7 @@ pub mod pixel_hash;
 pub mod render;
 pub mod ring;
 pub mod seam;
+pub mod side;
 #[cfg(target_os = "linux")]
 pub mod software;
 pub mod spans;
