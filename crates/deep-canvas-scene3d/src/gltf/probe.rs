@@ -139,6 +139,21 @@ pub fn import_ids(doc: &Value) -> Result<Vec<String>, Fault> {
     Ok(ids)
 }
 
+pub(super) fn splats(doc: &Value) -> Option<(usize, usize)> {
+    let meshes = doc.get("meshes").and_then(Value::as_array)?;
+    meshes.iter().enumerate().find_map(|(m, mesh)| {
+        let prims = mesh.get("primitives").and_then(Value::as_array)?;
+        prims
+            .iter()
+            .position(|p| p.pointer("/extensions/KHR_gaussian_splatting").is_some())
+            .map(|p| (m, p))
+    })
+}
+
+pub(super) fn splat_what(m: usize, p: usize) -> String {
+    format!("splat_kind: primitive {m}/{p} holds KHR_gaussian_splatting splats, which come in as splat@1 (#1393), never as a mesh drawn as points")
+}
+
 pub(super) fn variants(doc: &Value) -> Vec<String> {
     doc.pointer("/extensions/KHR_materials_variants/variants")
         .and_then(Value::as_array)
@@ -276,6 +291,9 @@ fn probed(
     image: &dyn Fn(&[u8]) -> Result<(), String>,
 ) -> Result<Value, Refusal> {
     let (doc, bin) = split(bytes).map_err(|f| refusal_of(&f))?;
+    if let Some((m, p)) = splats(&doc) {
+        return Err(refuse("splat_kind", format!("/meshes/{m}/primitives/{p}"), splat_what(m, p)));
+    }
     let admitted = unread_required(&doc).filter(|_| planted("admits_required_extension"));
     if let Some((i, e)) = unread_required(&doc).filter(|_| admitted.is_none()) {
         return Err(refuse(
@@ -285,23 +303,6 @@ fn probed(
         ));
     }
     let list = |k: &str| doc.get(k).and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
-    for (m, mesh) in list("meshes").iter().enumerate() {
-        for (p, prim) in mesh
-            .get("primitives")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .enumerate()
-        {
-            if prim.pointer("/extensions/KHR_gaussian_splatting").is_some() {
-                return Err(refuse(
-                    "splat_kind",
-                    format!("/meshes/{m}/primitives/{p}"),
-                    format!("primitive {m}/{p} holds KHR_gaussian_splatting splats: a scan comes in as the splat kind (#1393), never as a mesh drawn as points"),
-                ));
-            }
-        }
-    }
     let ids = import_ids(&doc).map_err(|f| refusal_of(&f))?;
     let mut ext = Vec::new();
     for (i, b) in list("buffers").iter().enumerate() {

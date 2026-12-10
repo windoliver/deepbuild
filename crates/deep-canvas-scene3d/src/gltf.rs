@@ -1133,7 +1133,7 @@ pub fn node_materials(bytes: &[u8], node: &Value) -> bool {
 }
 
 pub fn code(fault: &str) -> &'static str {
-    ["mode_unread", "node_two_parents", "extension_required"]
+    ["mode_unread", "node_two_parents", "extension_required", "splat_kind"]
         .into_iter()
         .find(|code| fault.contains(&format!(": {code}: ")))
         .unwrap_or("out_of_range")
@@ -1201,6 +1201,9 @@ pub fn import(
     read: &dyn Fn(&str) -> Option<Vec<u8>>,
 ) -> Result<Imported, Fault> {
     let (doc, bin) = split(bytes)?;
+    if let Some((m, p)) = probe::splats(&doc) {
+        return Err(bad(&probe::splat_what(m, p)));
+    }
     admits_required_extensions(&doc)?;
     let roots = doc
         .pointer(&format!("/scenes/{scene}/nodes"))
