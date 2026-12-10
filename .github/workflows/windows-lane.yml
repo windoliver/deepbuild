@@ -1,0 +1,57 @@
+name: windows-lane
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The pushed commit or branch whose acceptance suites run
+        required: true
+      suites:
+        description: Folders under tests/acceptance, separated by spaces
+        required: true
+      args:
+        description: More vitest arguments, separated by spaces
+        required: false
+        default: ''
+permissions:
+  contents: read
+jobs:
+  suites:
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Rust toolchain
+        shell: pwsh
+        run: |
+          if (-not (Get-Command rustup -ErrorAction SilentlyContinue)) {
+            Invoke-WebRequest https://win.rustup.rs/aarch64 -OutFile "$env:RUNNER_TEMP\rustup-init.exe"
+            & "$env:RUNNER_TEMP\rustup-init.exe" -y --default-toolchain none --profile minimal
+            "$env:USERPROFILE\.cargo\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+            $env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"
+          }
+          rustup toolchain install
+          rustc -vV
+          node -v
+          whoami /groups /priv | Select-String -Pattern 'Mandatory Label|SeDebug|Administrators'
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build --workspaces
+      - name: Suites
+        shell: pwsh
+        env:
+          SUITES: ${{ inputs.suites }}
+          ARGS: ${{ inputs.args }}
+        run: |
+          $more = $env:ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)
+          $failed = 0
+          foreach ($suite in $env:SUITES.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) {
+            node node_modules/vitest/vitest.mjs run --no-file-parallelism --testTimeout=600000 "tests/acceptance/$suite" @more
+            if ($LASTEXITCODE -ne 0) { $failed = 1 }
+          }
+          exit $failed
