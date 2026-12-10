@@ -331,7 +331,10 @@ mod lane {
                 .row_of(node)
                 .and_then(|row| row["word"].as_str())
                 .map(str::to_owned);
-            let quiet = node.starts_with("quiet:").then(|| "quiet".to_owned());
+            let quiet = node
+                .strip_prefix("quiet:")
+                .is_some_and(|project| !project.contains(':'))
+                .then(|| "quiet".to_owned());
             node.starts_with("job:")
                 .then_some(word)
                 .flatten()
