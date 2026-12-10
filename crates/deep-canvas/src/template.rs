@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn a_tie_too_long_for_a_float_rounds_away_from_zero() {
         let doc =
-            json!({"data": {"a": 450_359_962_737_050.25, "b": -0.000_000_596_046_447_753_906_25}});
+            json!({"data": {"a": 450_359_962_737_050.25, "b": -0.000_000_596_046_447_753_906_3}});
         assert_eq!(expand(&doc, "{data/a:.1}"), Ok("450359962737050.3".into()));
         assert_eq!(
             expand(&doc, "{data/b:.22}"),
