@@ -174,7 +174,7 @@ pub fn model(key: &str) -> Option<Value> {
 mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixListener;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::time::{Duration, Instant};
 
     use serde_json::{json, Value};
@@ -194,7 +194,8 @@ mod tests {
             writeln!(writer, "{}", json!({ "v": 1, "hello": "deep-hub" })).unwrap();
             for (n, line) in BufReader::new(stream).lines().enumerate() {
                 let said: Value = serde_json::from_str(&line.unwrap()).unwrap();
-                for out in answer(n, said["id"].as_str().unwrap_or_default()) {
+                for mut out in answer(n, said["id"].as_str().unwrap_or_default()) {
+                    out["v"] = json!(1);
                     writeln!(writer, "{out}").unwrap();
                 }
             }
@@ -202,7 +203,7 @@ mod tests {
         socket
     }
 
-    fn agents_after_subscribing(socket: &PathBuf) -> Option<Value> {
+    fn agents_after_subscribing(socket: &Path) -> Option<Value> {
         let client = HubClient::connect(socket).expect("the stand-in hub's hello");
         PUSHED.with(|pushed| {
             let mut pushed = pushed.borrow_mut();
