@@ -3240,7 +3240,7 @@ pub fn text_at(
             match part {
                 template::Part::Words(w) => text.push_str(w),
                 template::Part::Slot(slot, d) => match anchor_of(items, slot)? {
-                    Some(Some((v, p))) => text.push_str(&story::number(v, d.map(u32::from).or(p))),
+                    Some(Some((v, p))) => text.push_str(&story::number_to(v, d, p)),
                     Some(None) => text.push('—'),
                     None => match template::value(&at_t, slot) {
                         Some(shown) => text.push_str(&template::to_decimals(shown, d).text),

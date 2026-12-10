@@ -73,14 +73,25 @@ pub fn to_decimals(shown: Shown, decimals: Option<u8>) -> Shown {
     let Ok(n) = shown.text.parse::<f64>() else {
         return shown;
     };
+    Shown {
+        text: fixed(n, d),
+        ..shown
+    }
+}
+
+pub fn fixed(n: f64, d: u8) -> String {
     let scale = crate::ops::powi(10.0, i32::from(d));
-    let rounded = Some((n * scale).round() / scale).filter(|r| r.is_finite());
-    let text = format!("{:.*}", usize::from(d), rounded.unwrap_or(n));
-    let text = match text.strip_prefix('-') {
+    let whole = !(n * scale).is_finite() || (n * scale).abs() >= 4_503_599_627_370_496.0;
+    let rounded = if whole {
+        n
+    } else {
+        (n * scale).round() / scale
+    };
+    let text = format!("{:.*}", usize::from(d), rounded);
+    match text.strip_prefix('-') {
         Some(abs) if abs.bytes().all(|b| b == b'0' || b == b'.') => abs.to_string(),
         _ => text,
-    };
-    Shown { text, ..shown }
+    }
 }
 
 /// Each slot of `template` that shows a story's own number (a number whose constant's source is
@@ -380,5 +391,13 @@ mod tests {
             expand_in(&doc, "w", "{value/2:.x}"),
             Err(Some("value/2:.x".into()))
         );
+    }
+
+    #[test]
+    fn a_slot_naming_many_decimals_shows_the_number_as_written_to_them() {
+        let doc = json!({"data": {"a": -76.41625926578779, "h": 1e60}});
+        let a = format!("{:.46}", -76.41625926578779);
+        assert_eq!(expand(&doc, "{data/a:.46}"), Ok(a));
+        assert_eq!(expand(&doc, "{data/h:.255}"), Ok(format!("{:.255}", 1e60)));
     }
 }
