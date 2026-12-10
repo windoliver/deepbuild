@@ -8259,6 +8259,25 @@ For: generated and licensed game assets that `mesh.asset` places
 
 **Lands:** R6, with `mesh.asset`
 
+**As built (#435):**
+- **The probe.** deep-gpu's decode worker takes `{call: "probe", files: {<sha256>: <path>}}` and answers one entry per file, built by `deep-canvas-scene3d`'s `gltf::probe`. That entry is also `asset.import`'s report: `importer: "deep-gltf@1.0.0"`, `meshes`, `materials`, `skins`, `animations`, `errors`, `kept`, `dropped`, and `probe.mesh` with `ids`, `instances`, `animations` and `variants`. A file the probe can't hold is refused with a code, the JSON pointer of the part at fault and a sentence:
+  - `splat_kind` for KHR_gaussian_splatting, checked before required extensions;
+  - `extension_required` at `/extensionsRequired/<i>`;
+  - `node_two_parents`;
+  - `out_of_range` for any count, index or accessor the file gets wrong;
+  - an unreadable image at `/images/<i>`.
+
+  A malformed file ends as a refusal, never as a crash of the worker.
+- **Import IDs.** An import ID is its parent's ID, a `/`, then the node's name. Siblings that share a name, and unnamed siblings, take `name~k` or `~k`. The `import ids` release lane (`scripts/import-ids.mjs`) diffs the 12 pinned samples' IDs and probe results against `scripts/import-ids-released.json`.
+- **What an import reads.** An EXT_mesh_gpu_instancing node draws one row per instance, picked as `<item>#<node id>.<row>`, when the item draws the whole scene. KHR_animation_pointer channels that name a material number are kept, and the rest are listed in `dropped`. KHR_materials_variants is chosen with `params.variant`.
+- **Lobe textures.** A material's lobe textures draw through a material operator generated per material (`gltf::lobe_operator`). Each decodes by its role: color maps to BC7 sRGB, normal maps to BC5, single-channel maps to BC4, and other data to BC7, linear. Each counts in the 64 MiB decoded-image cap in that format.
+- **Checked imports.** `asset.import` takes `expect: {dropped}`, and its check fails a report that admits an unread required extension, leaves a referenced texture in neither `kept` nor `dropped`, or drops more than expected.
+- **Updates in deep-show.** deep-show keeps each mesh asset's import IDs across updates, so an override keyed by import ID follows its node. Each update reports `compare: {added, removed, changed}`. An override whose node is gone is a `detached` error that names the update's hash. The same bytes shown again are decoded once.
+- **Not held yet.**
+  - A lobe texture on `texCoord` 1, and KHR_materials_diffuse_transmission's color texture, are listed in `dropped`.
+  - A lobe texture's `nearest` filter is sampled linearly.
+  - COLOR_0's alpha isn't read.
+
 #### Asset: skinned playback
 
 For: films and stills that place licensed or generated characters: posed and walking people in the house and the city, a presenter in an explainer film, the generated walk checked on DeepBuild's own bones; a product's lid, a fan, a door or a fading glow that a file animates without a skin

@@ -264,8 +264,7 @@ fn of_scene3d(kind: &str) -> Option<Spec> {
 }
 
 mod extras;
-use extras::extras;
-
+use extras::{extras, overrides};
 /// `mesh.asset@1 {sha256 (glTF), node}`: a glTF node's mesh from the asset store, one mesh for
 /// every item naming the same asset and node.
 fn mesh_asset() -> Spec {
@@ -279,6 +278,7 @@ fn mesh_asset() -> Spec {
                 .takes("sha256 | {gen: <pack>.<provider>, params}"),
             p("node", "index | name", "", json!(0), G, json!(0), json!(1))
                 .takes("index | name | {scene: index}"),
+            overrides(),
             shade(),
             paint(),
         ],
