@@ -8,9 +8,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { runKit, slotKits, type SlotFill, type SlotKit, type SlotReport } from '../../../packages/conformance/src/index.ts';
 import { packageDigest } from '../../../packages/extension-host/src/index.ts';
 import { childEnv, NODE, own, REPO, tempDir, type Line } from '../16/helpers.ts';
-import { cleanup as cleanup65, deliveriesOf, inboxRow, install, ofKind, ok, openInNeedsYou, sleep, waitFor, world, type Ev, type SeedAsk, type World } from '../65/helpers.ts';
+import { cleanup as cleanup65, deliveriesOf, inboxRow, install, ofKind, ok, openInNeedsYou, waitFor, world, type Ev, type SeedAsk, type World } from '../65/helpers.ts';
 
-export { deliveriesOf, inboxRow, install, ofKind, ok, openInNeedsYou, sleep, waitFor, world, REPO, NODE, tempDir, type Ev, type Line, type SeedAsk, type World };
+export { deliveriesOf, inboxRow, install, ofKind, ok, openInNeedsYou, waitFor, world, REPO, NODE, tempDir, type Ev, type Line, type SeedAsk, type World };
 
 const GIVEN = Object.freeze({
   cli: process.env.DEEP_PASEO_CLI,
@@ -198,6 +198,7 @@ export class Daemon {
       let out = '';
       c.stdout.setEncoding('utf8').on('data', (d: string) => (out += d));
       c.stderr.setEncoding('utf8').on('data', (d: string) => (out += d));
+      // deadline: a paseo command that hangs is killed, so its caller fails instead of hanging
       const timer = setTimeout(() => c.kill('SIGKILL'), timeoutMs);
       c.on('close', (code) => { clearTimeout(timer); resolve({ code, out }); });
     });
@@ -273,6 +274,9 @@ export async function hubItem(w: World, channel: string, ask: string): Promise<I
   return waitFor(async () => (await deliveriesOf(w, channel)).map((e) => e.data.item as Item).filter((i) => i?.thread_key === ask).at(-1), MINUTE, `the ${channel} channel's item for ${ask} in the record`).catch(() => undefined);
 }
 export const answersOf = async (w: World, ask: string): Promise<Ev[]> => ofKind(w, 'ask.answered', ask);
+export const cameWithin = <T>(ms: number, probe: () => Promise<T | undefined | false | null>, what: string): Promise<T | undefined> =>
+  // deadline: a wait for an event that must not come, bounded so the test ends; the event coming ends it at once
+  waitFor(probe, ms, what).catch((e: Error) => { if (e.message.startsWith(`timed out after ${ms} ms`)) return undefined; throw e; });
 
 export async function cleanup(): Promise<void> {
   for (const a of apps.splice(0)) await a.close();

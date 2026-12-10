@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { AC, CHANNELS, CHOICE, MINUTE, answersOf, cleanup, deliveriesOf, given, install, liveSettings, ofKind, ok, say, sleep, waitFor, waitMinutes, world, type Ev, type Line, type World } from './world.ts';
+import { AC, CHANNELS, CHOICE, MINUTE, answersOf, cameWithin, cleanup, deliveriesOf, given, install, liveSettings, ofKind, ok, say, waitFor, waitMinutes, world, type Ev, type Line, type World } from './world.ts';
 
 afterEach(cleanup, 120_000);
 
@@ -48,8 +48,8 @@ describe(`${AC[5]} On a real account of each provider, an ask reaches the chat a
     say(`reply in Slack's thread of "${CHOICE.question}" with: files. Waiting ${waitMinutes(given.liveWait, 15) / MINUTE} minutes.`);
     const answered = await waitFor(async () => (await answersOf(w, ask))[0], waitMinutes(given.liveWait, 15), `your reply to ${ask} in Slack's thread`).catch(() => undefined);
     expect(answered, `the reply in Slack's thread reached the record as ${ask}'s answer`).toBeDefined();
-    await sleep(10_000);
-    expect((await answersOf(w, ask)).length, `${ask} is answered once`).toBe(1);
+    const second = await cameWithin(10_000, async () => (await answersOf(w, ask))[1], `a second answer to ${ask}`);
+    expect(second, `${ask} is answered once`).toBeUndefined();
     expect((await ofKind(w, 'channel.answered', ask)).filter((e) => e.data.channel === 'chat').map((e) => [e.data.answer, e.data.proof]), 'one answer through the chat channel, by your linked Slack account').toEqual([['files', 'account_link']]);
   }, 3_600_000);
 });

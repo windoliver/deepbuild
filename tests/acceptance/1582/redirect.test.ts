@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { AC, CHOICE, MINUTE, cleanup, install, listen, ofKind, plantedPackage, sleep, waitFor, world } from './world.ts';
+import { AC, CHOICE, MINUTE, cameWithin, cleanup, install, listen, ofKind, plantedPackage, waitFor, world } from './world.ts';
 
 afterEach(cleanup, 120_000);
 
@@ -12,11 +12,13 @@ describe(`${AC[4]} A channel call answered with a redirect is refused, naming th
     const w = await world({ channels: [], extra: { redirected: { api: origin } }, seed: [CHOICE] });
     await install(w, plantedPackage('redirected'));
     const refusal = new RegExp(`^deep hub: channel redirected: refused a redirect from ${origin.replace(/[.]/g, '\\.')} to localhost(:${target.port})?$`, 'm');
-    await waitFor(async () => api.heard.length > 0 && (target.heard.length > 0 || refusal.test(w.hub.proc.stderr()) || (await ofKind(w, 'channel.conflict')).length > 0), MINUTE, `the redirected channel's first call to ${origin}`);
-    await sleep(3000);
+    const conflictsOf = async () => (await ofKind(w, 'channel.conflict')).filter((e) => e.data.channel === 'redirected');
+    await waitFor(async () => api.heard.length > 0 && (target.heard.length > 0 || (await conflictsOf()).length > 0), MINUTE, `the redirected channel's first call to ${origin} to end, followed to ${targetHost} or reported by the channel`);
+    await cameWithin(3000, async () => target.heard[0], `a request at ${targetHost}`);
     expect(target.heard, `the hub followed the redirect from ${origin} to ${targetHost}: the redirect's target got ${target.heard.map((h) => `${h.method} ${h.url}`).join(', ')}`).toEqual([]);
+    await waitFor(() => refusal.test(w.hub.proc.stderr()), MINUTE, 'the hub\'s refusal line').catch(() => undefined);
     expect(w.hub.proc.stderr(), `the hub's log has a line naming the refused redirect from ${origin} to localhost`).toMatch(refusal);
-    const conflicts = (await ofKind(w, 'channel.conflict')).filter((e) => e.data.channel === 'redirected');
+    const conflicts = await conflictsOf();
     expect(conflicts.map((e) => String(e.data.conflict)), 'the channel\'s call threw rather than handing it the 302').toEqual([expect.stringMatching(/^threw/)]);
   });
 });
