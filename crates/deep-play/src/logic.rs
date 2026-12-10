@@ -14,9 +14,9 @@ use deep_canvas::registry::Sealed;
 #[cfg(feature = "logic")]
 use deep_canvas::schedule::sha256_hex;
 #[cfg(feature = "logic")]
-use deep_logic::piece::{History, Piece, check_in};
+use deep_logic::piece::{check_in, History, Piece};
 #[cfg(feature = "logic")]
-use deep_logic::world::{Entry, Record, World, track_of};
+use deep_logic::world::{track_of, Entry, Record, World};
 #[cfg(any(feature = "logic", feature = "cells"))]
 use serde_json::json;
 use serde_json::{Map, Value};
