@@ -24,6 +24,6 @@ export function held(kind, inputs, outputs, plant) {
   const answer = defects({ inputs: inputs.map(file), outputs: outputs.map(file), plant });
   const readings = Object.fromEntries([...side('input', answer.input), ...side('output', answer.output)]);
   if (answer.refused) return { found: [`the mesh probe refuses ${kind}'s output ${answer.refused.output}: ${answer.refused.why}, so geometry.shading doesn't read it`], readings };
-  const found = answer.added.map((a) => `${kind}'s output ${a.part === a.output ? a.output : `${a.output} ${a.part}`} adds ${a.defect} ${a.input} → ${a.count}: ${a.ids.join(', ')}`);
+  const found = answer.added.map((a) => `${kind}'s output ${a.part === a.output ? a.output : `${a.output} ${a.part}`} adds ${a.defect} ${a.input} → ${a.count} at ${a.ids.join(', ')}`);
   return { found, readings };
 }

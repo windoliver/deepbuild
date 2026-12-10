@@ -66,7 +66,7 @@ describe('unwrap, remesh and fracture hold their output to geometry.shading on t
 
     const open = await check(spec(outputs(OPEN)));
     expect(open.outcome).toBe('failed');
-    expect(open.failures.map((f) => f.message).join('; ')).toMatch(new RegExp(`^${kind}'s output (mesh|pieces b) adds boundary_edges 0 → 3: `));
+    expect(open.failures.map((f) => f.message).join('; ')).toMatch(new RegExp(`^${kind}'s output (mesh|pieces b) adds boundary_edges 0 → 3 at `));
     expect(open.readings?.['shading.output.boundary_edges']).toBe(3);
   });
 });

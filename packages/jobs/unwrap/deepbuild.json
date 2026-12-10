@@ -1,7 +1,7 @@
 {
   "id": "deepbuild/unwrap",
   "version": "1.0.0",
-  "digest": "d1:e80feeec9fc3adf280d9aebed4e36e5878dd900e3e5c86ddd9c8b1998db50631",
+  "digest": "d1:1dc2da2d0a1971c9894977922291204e9d4d322cec81004f3f8af1add5c261d8",
   "checks": [
     "unwrap.shading",
     "unwrap.charts"
