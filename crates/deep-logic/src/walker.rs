@@ -38,7 +38,11 @@ impl Region {
     pub fn of(v: &Value) -> Option<Region> {
         let corner = |k: &str| -> Option<V3> {
             let a = v.get(k)?.as_array()?;
-            Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+            Some([
+                a.first()?.as_f64()?,
+                a.get(1)?.as_f64()?,
+                a.get(2)?.as_f64()?,
+            ])
         };
         Some(Region {
             lo: corner("min")?,
@@ -112,7 +116,11 @@ fn wrap(deg: f64) -> f64 {
     }
 }
 
-pub(crate) fn space_graph(iface: &Iface, space: &Value, piece: &Piece) -> Result<(usize, Graph), Value> {
+pub(crate) fn space_graph(
+    iface: &Iface,
+    space: &Value,
+    piece: &Piece,
+) -> Result<(usize, Graph), Value> {
     let refuse = |what: String| json!({"ok": false, "code": "bad_input", "what": what});
     let item = iface
         .publisher("units.pos")
@@ -309,7 +317,11 @@ impl Walker {
                     continue;
                 }
                 let link = &g.links[l];
-                let airborne = if matches!(link.kind, JUMP | GAP) { AIRBORNE_COST } else { 1.0 };
+                let airborne = if matches!(link.kind, JUMP | GAP) {
+                    AIRBORNE_COST
+                } else {
+                    1.0
+                };
                 let next = best[s] + (link.cost * airborne).max(1e-6);
                 if next < best[link.b] {
                     best[link.b] = next;
@@ -325,7 +337,10 @@ impl Walker {
         let Some(&first) = self.route.first() else {
             return f64::INFINITY;
         };
-        let (a, b) = (self.centres[self.graph.links[first].a], self.centres[self.graph.links[first].b]);
+        let (a, b) = (
+            self.centres[self.graph.links[first].a],
+            self.centres[self.graph.links[first].b],
+        );
         let to_segment = |a: V3, b: V3| {
             let (ex, ez) = (b[0] - a[0], b[2] - a[2]);
             let (px, pz) = (p[0] - a[0], p[2] - a[2]);
@@ -356,7 +371,11 @@ impl Walker {
     pub fn act(&mut self, k: i64, world: &World, iface: &Iface) -> Vec<(usize, Option<Given>)> {
         let Some(p) = iface.unit(world, "units.pos", self.me).and_then(|v| {
             let a = v.as_array()?;
-            Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+            Some([
+                a.first()?.as_f64()?,
+                a.get(1)?.as_f64()?,
+                a.get(2)?.as_f64()?,
+            ])
         }) else {
             return Vec::new();
         };
@@ -454,14 +473,30 @@ impl Walker {
                 Turn::Look { rate } => {
                     let units = (-want / rate).round() as i32;
                     if units != 0 {
-                        out.push((self.turns, Some(Given::Action { tag: 2, of: 0, values: [units, 0] })));
+                        out.push((
+                            self.turns,
+                            Some(Given::Action {
+                                tag: 2,
+                                of: 0,
+                                values: [units, 0],
+                            }),
+                        ));
                     }
                 }
                 Turn::Stick { rate, right } => {
-                    let x = (-FULL * want * self.step_rate / rate).round().clamp(-FULL, FULL) as i32;
+                    let x = (-FULL * want * self.step_rate / rate)
+                        .round()
+                        .clamp(-FULL, FULL) as i32;
                     if x != self.turned {
                         self.turned = x;
-                        out.push((self.turns, Some(Given::Action { tag: 1, of: u32::from(right), values: [x, 0] })));
+                        out.push((
+                            self.turns,
+                            Some(Given::Action {
+                                tag: 1,
+                                of: u32::from(right),
+                                values: [x, 0],
+                            }),
+                        ));
                     }
                 }
             }
@@ -474,12 +509,24 @@ impl Walker {
         if let Some(&l) = self.route.first() {
             let link = &self.graph.links[l];
             let taking_off = under == Some(link.a);
-            let spent = self.press.as_ref().is_none_or(|q| q.link != l || (q.left == 0 && standing));
+            let spent = self
+                .press
+                .as_ref()
+                .is_none_or(|q| q.link != l || (q.left == 0 && standing));
             if matches!(link.kind, JUMP | GAP) && taking_off && spent {
                 self.taken += 1;
-                let left = if link.kind == GAP && !self.plants.presses_once { link.presses.max(1) } else { 1 };
+                let left = if link.kind == GAP && !self.plants.presses_once {
+                    link.presses.max(1)
+                } else {
+                    1
+                };
                 let delay = self.delay(k);
-                self.press = Some(Press { link: l, due: Some(k + delay), left, delay });
+                self.press = Some(Press {
+                    link: l,
+                    due: Some(k + delay),
+                    left,
+                    delay,
+                });
             }
             if link.kind == WALL && under != Some(link.b) {
                 if let Some(w) = self.walls.filter(|w| listed(*w)) {
@@ -519,6 +566,13 @@ impl Walker {
     }
 
     pub(crate) fn send(&self, out: &mut Vec<(usize, Option<Given>)>, w: [i32; 2]) {
-        out.push((self.moves, Some(Given::Action { tag: 1, of: u32::from(self.move_right), values: w })));
+        out.push((
+            self.moves,
+            Some(Given::Action {
+                tag: 1,
+                of: u32::from(self.move_right),
+                values: w,
+            }),
+        ));
     }
 }

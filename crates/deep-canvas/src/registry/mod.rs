@@ -516,64 +516,7 @@ pub struct Operator {
     /// Its CPU time on one item, in ms, from what the item gives it to work on, charged on top of
     /// its coefficients' terms: an operator whose work grows with its item's params (#1417).
     pub cost: Option<Cost>,
-}
-
-impl Operator {
-    /// Runs once per document.
-    pub fn document(&mut self) -> &mut Self {
-        self.per = Per::Document;
-        self
-    }
-
-    /// Has a node only where `applies` says.
-    pub fn applies(&mut self, applies: Applies) -> &mut Self {
-        self.applies = Some(applies);
-        self
-    }
-
-    /// Its body.
-    pub fn run(&mut self, run: Run) -> &mut Self {
-        self.run = Some(run);
-        self
-    }
-
-    /// Isn't thread-safe: runs only on the scheduler's own thread.
-    pub fn serial(&mut self) -> &mut Self {
-        self.serial = true;
-        self
-    }
-
-    /// Steps in simulate every `flicks`, once per document.
-    pub fn steps(&mut self, flicks: i64) -> &mut Self {
-        self.step = Some(flicks);
-        self.per = Per::Document;
-        self
-    }
-
-    /// Steps in simulate at the step `rate` reads from the document, every `flicks` where it
-    /// reads none, once per document.
-    pub fn steps_at(&mut self, flicks: i64, rate: StepRate) -> &mut Self {
-        self.rate = Some(rate);
-        self.steps(flicks)
-    }
-
-    /// Its determinism class, as its steps compute it: one of [`CLASSES`].
-    pub fn determinism(&mut self, class: &'static str) -> &mut Self {
-        self.determinism = class;
-        self
-    }
-
-    /// Keys its per-item nodes on `keyed`'s value in place of their item and document.
-    pub fn keyed(&mut self, keyed: Keyed) -> &mut Self {
-        self.keyed = Some(keyed);
-        self
-    }
-
-    /// Its CPU time on an item beyond its coefficients' terms (#1417).
-    pub fn cost(&mut self, cost: Cost) -> &mut Self {
-        self.cost = Some(cost);
-        self
-    }
+    pub by_place: bool,
 }
 
 /// The determinism classes, from the one that holds on every machine to the live view's own.
@@ -599,7 +542,11 @@ pub struct Pass {
     pub shader: &'static str,
     /// The `gpu.step@1` steps it compiles from, each resolved at the seal (#200).
     pub steps: Vec<String>,
+    pub declared: Option<crate::cost::Terms>,
+    pub on: Option<PassOn>,
 }
+
+pub type PassOn = fn(&Value, &Value) -> bool;
 
 /// A document check kind a canvas module registers, which joins the core's in the document
 /// check registry `check.kind.doc@1`: its run over a whole document, on request, and the codes
@@ -669,10 +616,10 @@ pub struct Registrar {
     pub fixtures: Vec<Fixture>,
     /// The codes its check can emit, in the check catalog.
     pub catalog: Vec<CatalogEntry>,
-    /// Its check over its kinds' items, by kind (`family.name`).
     pub rules: Vec<(String, Rule)>,
     pub planted_rules: Vec<(String, PlantedRule)>,
     pub host_rules: Vec<(String, HostRule)>,
+    pub issue_rules: Vec<(String, rules::IssueRule)>,
     /// Its kinds' CPU cost per item, by kind (`family.name`).
     pub costs: Vec<(String, Cost)>,
     pub bytes: Vec<(String, Bytes)>,
@@ -1001,7 +948,23 @@ impl Registrar {
             kind: String::new(),
             shader: "",
             steps: Vec::new(),
+            declared: None,
+            on: None,
         });
+        self
+    }
+
+    pub fn pass_declares(&mut self, terms: Option<crate::cost::Terms>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.declared = terms;
+        }
+        self
+    }
+
+    pub fn pass_on(&mut self, on: Option<PassOn>) -> &mut Self {
+        if let Some(last) = self.passes.last_mut() {
+            last.on = on;
+        }
         self
     }
 

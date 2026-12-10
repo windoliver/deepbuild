@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: each file builds deep-show with cargo through scripts/lease into this checkout's target/ and copies it out, so two files at once race on one target folder", "timed": [], "slow": ["ac1-seal.test.ts", "ac2-estimate.test.ts", "ac3-charged.test.ts", "ac4-query.test.ts", "ac5-sources.test.ts"] }

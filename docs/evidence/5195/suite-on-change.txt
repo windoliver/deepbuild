@@ -1,0 +1,10 @@
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/doneright/github-issue-5195-fd00ea/tests/acceptance/5195
+
+
+ Test Files  2 passed (2)
+      Tests  5 passed (5)
+   Start at  22:07:54
+   Duration  21.13s (tests 100%)
+
+suite exit 0

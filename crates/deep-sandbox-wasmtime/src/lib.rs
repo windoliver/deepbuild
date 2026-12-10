@@ -21,9 +21,9 @@ use std::cell::UnsafeCell;
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{mpsc, OnceLock};
-use std::sync::Arc;
 use std::time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -177,6 +177,7 @@ fn config(faults: Faults, pooled: bool) -> Config {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn shared_engine(faults: Faults, pooled: bool) -> Result<Engine, String> {
+    // fixed: four shared engines, one per fuel and pooling choice, made on first use
     static ENGINES: [OnceLock<Result<Engine, String>>; 4] = [const { OnceLock::new() }; 4];
     ENGINES[usize::from(faults.wasmtime_fuel) * 2 + usize::from(pooled)]
         .get_or_init(|| Engine::new(&config(faults, pooled)).map_err(|e| e.to_string()))
@@ -401,8 +402,7 @@ impl Program {
                 .ok_or_else(|| format!("nothing answers the import {}.{}", i.module(), i.name()))?;
             externs.push(Extern::Func(hosted(&mut store, import)));
         }
-        let instance =
-            Instance::new(&mut store, module, &externs).map_err(|e| format!("{e:#}"))?;
+        let instance = Instance::new(&mut store, module, &externs).map_err(|e| format!("{e:#}"))?;
         Ok(Runner {
             backend: Backend::Optimized(Optimized {
                 engine: engine.clone(),

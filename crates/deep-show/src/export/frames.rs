@@ -584,7 +584,7 @@ impl Hub<'_> {
                     } else {
                         "mp4"
                     },
-                    nv12,
+                    nv12: nv12 && !super::wide::is_wide(job),
                     opened: None,
                     spent: [0.0; 2],
                     handoff: None,
@@ -872,7 +872,7 @@ pub(super) struct Run {
     pub(super) size: [u16; 2],
     readback: bool,
     pub(super) back: Vec<String>,
-    chapters: Vec<i64>,
+    pub(super) chapters: Vec<i64>,
     pub(super) kept: Vec<Vec<u8>>,
     /// frames.finite's issues: each frame whose float target held a non-finite value.
     pub(super) nonfinite: Vec<Value>,
@@ -1101,6 +1101,12 @@ fn float_targets(
 pub(super) fn transfer(mut ask: Value, job: &Job) -> Value {
     if job.srgb {
         ask["transfer"] = json!("srgb");
+    }
+    if super::wide::is_wide(job) {
+        ask["color"] = json!(job.color);
+        ask["bit_depth"] = json!(job.bit_depth);
+        ask["mastering"] = job.mastering.clone();
+        ask["format"] = json!(if job.bit_depth > 8 { "p010" } else { "nv12" });
     }
     ask
 }

@@ -1,0 +1,42 @@
+Base 2a80f92155: not run.
+
+The suite needs packages/cli/dist (npm run build --workspaces) and target/debug/deep-hook and deep-evidence
+(cargo build --locked -p deep-hook -p deep-evidence). Both builds waited under scripts/lease for a build grant and
+none came:
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `npm run build --workspaces --if-present` runs under the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-hook -p deep-evidence` runs under the throttle's grant with no lease
+  INCONCLUSIVE no grant: no build grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+So the test run under `node scripts/throttle.mjs test --wait 120 --` was never started, and no file has a result at
+the base. Without the builds every test would end in helpers.ts's `BLOCKED: ... is missing; build it ... first; this
+is not a pass`, which is the harness, not the feature.
+
+What ran instead, at authoring time and outside the hub: every fixture and planted tool, through the right tools'
+own entries at the base (meshoptimizer, gltfpack, manifold-boolean's run-boolean.mjs), read by this suite's own
+code:
+
+  the chest                         1,944 triangles, no defect
+  meshoptimizer, ratio 0.5          972 triangles, no defect
+  flip-face@1.0.0                   1 flipped face (and 3 inconsistent edges)
+  quantize-cm@1.0.0                 1 zero-area face, 0:80, the sliver; no other defect
+  two cubes, manifold               union 1.5, intersect 0.5, difference 0.5 m3, no defect
+  fin@1.0.0                         1 non-manifold edge
+  open-rim@1.0.0                    4 open edges: 0:3/0:4, 0:4/0:9, 0:3/0:11, 0:9/0:11
+  base-unchanged@1.0.0              no defect
+  the slab, manifold                0.0839999983906743 m3, 1.3e-15 relative from its f32 corners' volume
+  one-cut-out@1.0.0                 0.088 m3, every edge shared by two faces
+  block.glb less slot.glb (the qualification fixture) through a plant: the same mesh and receipt bytes as
+  manifold-boolean@3.5.5, so a plant installs
+
+Expected at the base once built (not observed): every test fails. The receipts hold no shading.input.* or
+shading.output.* readings (shadingCounts fails naming the missing key), the done boolean receipts hold no
+boolean.tested or boolean.disagreed, the planted tools' jobs end done or fail on another check without naming the
+defect, the hub ignores DEEP_454_PLANT, and solver: exact either has no runner tool (BLOCKED) or the boolean.result
+check reads no counts.
+
+Type-check: node node_modules/typescript/bin/tsc -p tests/acceptance/454/tsconfig.json exits 0.

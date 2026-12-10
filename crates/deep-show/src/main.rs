@@ -169,7 +169,6 @@ fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
 
-/// A refusal's code.
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }
@@ -367,6 +366,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "close" => return Some(Call::Close(doc()?)),
         "session_table" => return Some(Call::SessionTable),
+        "review_kit" | "kit_run" => return review::parse_call(name, c).map(Call::Review),
         "encode_qualify" => return Some(Call::EncodeQualify(c.get("tool")?.as_str()?.to_string())),
         "frame_hash" | "frame_planes" => {
             let frames = c.get("frames")?.as_array()?.iter().map(|f| {
@@ -650,13 +650,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
             return crate::time::parse_call(name, c)
         }
         "eval" => {
-            let view = match c.get("view") {
-                None => Map::new(),
-                Some(v) => v.as_object()?.clone(),
-            };
-            if view.keys().any(|k| k != "locale" && k != "reduced_motion") {
-                return None;
-            }
+            let view = frames::view_of(c)?;
             return Some(Call::Eval(Box::new(Eval {
                 debug_text: flag("debug_text")?,
                 doc: doc()?,
@@ -680,7 +674,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
         }
         "play_frames" => return joins::parse(c).map(|p| Call::PlayFrames(Box::new(p))),
         "frames" => {
-            // #856: a whole revision arriving at a frame's latch.
+            let view = frames::view_of(c)?;
             let revise = match c.get("revise") {
                 None => None,
                 Some(r) => Some((
@@ -697,6 +691,7 @@ fn call(c: &Map<String, Value>) -> Option<Call> {
                 revise,
                 pixels: flag("pixels")?,
                 timings: flag("timings")?,
+                view,
             })));
         }
         "settle" => {
@@ -1184,7 +1179,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 || deep_canvas_scene3d::pointer::PLANTED.contains(p) || deep_canvas_physics::PLANTED.contains(p)
                 // #538's in the cells, text and motion modules.
                 || *p == deep_canvas_cells::module::GRID_WRAPS_INDEX
-                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p)
+                || deep_canvas_marks::copy::PLANTED.contains(p) || deep_canvas_marks::find::PLANTED.contains(p) || deep_canvas_marks::scene::number_marks::PLANTED.contains(p)
                 || *p == deep_canvas_motion::held::FLIP_HOLDS_LAST
                 // #223's in the marks2d module's warp.
                 || deep_canvas_marks::warp::PLANTED.contains(p) || deep_canvas_marks::trim_twin::PLANTED.contains(p)
@@ -1206,7 +1201,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 // #466's boil and blur in deep-show's frames.
                 || films::PLANTED.contains(p) || sandbox::PLANTED.contains(p) || *p == frames::VALIDATED_PER_FRAME
                 || caption_design::PLANTED.contains(p) || scene3d::PLANTED.contains(p) || scene3d::finite::PLANTED.contains(p) || kit::lease::PLANTED.contains(p) || kit::waits::PLANTED.contains(p) || packs::PLANTED.contains(p) || scene3d::degradations::PLANTED.contains(p)
-                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
+                || packs::checked::PLANTED.iter().any(|(name, _)| name == p) || evidence::PLANTED.contains(p) || review::PLANTED.contains(p) || modes::atlas_cells::PLANTED.contains(p) || *p == export::WEB_SYSTEMS_SWAPPED
         })
         .map(str::to_string);
     // #433's wrong programs are twins of the familiar@1 pack.
@@ -1377,6 +1372,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "refs_read_one_layer" => Planted::RefsReadOneLayer,
                 "cost_without_shared_assets" => Planted::CostWithoutSharedAssets,
                 "prices_pixels_alone" => Planted::PricesPixelsAlone,
+                "charges_every_pass" => Planted::ChargesEveryPass,
                 "frame_index_i64_product" => Planted::FrameIndexI64Product,
                 "frame_index_truncating_division" => Planted::FrameIndexTruncatingDivision,
                 "panel_policy_open" => Planted::PanelPolicyOpen,
@@ -1458,6 +1454,9 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_never_stops" => Planted::LinkNeverStops,
                 "waker_ignores_schedule_frame" => Planted::WakerIgnoresScheduleFrame,
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
+                "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
+                "check_beside_patch" => Planted::CheckBesidePatch,
+                "beside_panics" => Planted::BesidePanics,
                 other => terminal::planted(other)?,
             }),
         },
@@ -1626,11 +1625,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
         installed,
         plugin_entries,
         gallery: optional(input.get("gallery"), |g| Some(PathBuf::from(g.as_str()?)))?,
-        review_model: optional(input.get("review_model"), |m| {
-            m.get("name")?.as_str()?;
-            m.get("replies")?.as_array()?;
-            Some(m.clone())
-        })?,
+        review_model: review::model(input.get("review_model"))?,
         corpus_runs,
         sessions,
         processes,
@@ -1732,6 +1727,7 @@ fn live(startup: &'static Startup, line: &str) -> Value {
             live::show(&mut hub)
         }
         Some(options) => match watch::parse(options, call) {
+            // fixed: the live run's scenario, from the one line it reads
             Some(options) => watch::run(Box::leak(Box::new(scenario)), startup, options),
             None => bad_input(),
         },
@@ -2323,7 +2319,7 @@ fn seal(planted: Option<StartPlanted>, costs: Coefficients) -> Result<Startup, B
         }
     }
     let mut registry = assemble(build_set(), held)
-        .with_costs(costs)
+        .with_costs(kit::modules::priced(costs))
         .timed(clock_ns);
     if let Some(StartPlanted::Seal(fault)) = planted {
         registry = registry.plant(fault);
@@ -2488,6 +2484,7 @@ fn main() {
     let coefficients = costs::coefficients_or_exit(costs.as_deref(), &mut out);
     // The seal runs before the first line is read: a refused set answers no scenario.
     let startup: &'static Startup = match seal(fault, coefficients) {
+        // fixed: the process's startup, sealed once before the first line
         Ok(startup) => Box::leak(Box::new(Startup { cache, ..startup })),
         Err(err) => {
             let mut line = json!({
@@ -2534,8 +2531,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let stdin = io::stdin();
-    let mut lines = stdin.lock().lines();
+    let mut lines = io::stdin().lock().lines();
     if command == "canvas" {
         // A line that is not UTF-8 was read to its end: it is one that can't be read.
         let next = || match lines.next()? {
@@ -2543,10 +2539,8 @@ fn main() {
             Err(e) if e.kind() == io::ErrorKind::InvalidData => Some(None),
             Err(_) => None,
         };
-        canvas_side::serve(startup, next, |reply| {
-            let _ = writeln!(out, "{reply}");
-            let _ = out.flush();
-        });
+        drop(out);
+        canvas_side::serve(startup, next);
         return;
     }
     for line in lines {

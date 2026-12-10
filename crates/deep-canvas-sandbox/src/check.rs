@@ -6,7 +6,7 @@
 //! The parser's features come from [`SUBSET`], an allowlist, never the parser's defaults, so a
 //! proposal a later parser turns on by default stays refused by name.
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use wasmparser::{
     CompositeInnerType, ElementKind, ExternalKind, Operator, Parser, Payload, RefType, TypeRef,
     ValType, Validator, WasmFeatures,
@@ -368,7 +368,11 @@ pub fn check_importing(
             w.out.push(invalid(&e));
         }
     }
-    if w.out.is_empty() { Ok(()) } else { Err(w.out) }
+    if w.out.is_empty() {
+        Ok(())
+    } else {
+        Err(w.out)
+    }
 }
 
 fn walk(bytes: &[u8], w: &mut Walk<'_>) -> wasmparser::Result<()> {

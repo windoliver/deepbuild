@@ -374,6 +374,32 @@ struct Decoded {
     unkept: bool,
     planar: bool,
     wide_read_as_bytes: bool,
+    kept_depth: Option<u32>,
+}
+
+unsafe fn kept_wide(image: CFTypeRef, w: usize, h: usize, depth: u32) -> Vec<u8> {
+    let row = |p: usize, y: usize, n: usize| {
+        let base = CVPixelBufferGetBaseAddressOfPlane(image, p);
+        let stride = CVPixelBufferGetBytesPerRowOfPlane(image, p);
+        std::slice::from_raw_parts(base.add(y * stride), n * 2)
+    };
+    let code = |b: &[u8], i: usize| {
+        (u16::from_le_bytes([b[2 * i], b[2 * i + 1]]) >> (16 - depth)).to_le_bytes()
+    };
+    let mut planes = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        let r = row(0, y, w);
+        planes.extend((0..w).flat_map(|x| code(r, x)));
+    }
+    let (cw, ch) = (w.div_ceil(2), h.div_ceil(2));
+    let rows_per_chroma_row = (CVPixelBufferGetHeightOfPlane(image, 1) / ch).max(1);
+    for side in 0..2 {
+        for y in 0..ch {
+            let r = row(1, y * rows_per_chroma_row, 2 * cw);
+            planes.extend((0..cw).flat_map(|x| code(r, 2 * x + side)));
+        }
+    }
+    planes
 }
 
 unsafe fn reduced_to_8_bits(image: CFTypeRef, w: usize, h: usize, out: &Decoded) -> Vec<u8> {
@@ -436,7 +462,10 @@ extern "C" fn on_picture(
         let count = CVPixelBufferGetPlaneCount(image);
         let wide = [fourcc(b"sv22"), fourcc(b"xf20")];
         if wide.contains(&CVPixelBufferGetPixelFormatType(image)) {
-            let planes = reduced_to_8_bits(image, w, h, out);
+            let planes = match out.kept_depth {
+                Some(depth) => kept_wide(image, w, h, depth),
+                None => reduced_to_8_bits(image, w, h, out),
+            };
             CVPixelBufferUnlockBaseAddress(image, 1);
             out.pictures.push(Picture {
                 sample: frame as usize,
@@ -496,7 +525,7 @@ pub fn decode_video(
     size: (u16, u16),
     samples: &[(usize, Vec<u8>)],
     full_range: bool,
-    (depth, wide_read_as_bytes): (u32, bool),
+    (depth, wide_read_as_bytes, keep_wide): (u32, bool, bool),
 ) -> Result<Vec<Picture>, String> {
     let codec = match &fourcc_ {
         b"avc1" | b"avc3" => fourcc(b"avc1"),
@@ -545,6 +574,7 @@ pub fn decode_video(
             unkept: false,
             planar: true,
             wide_read_as_bytes,
+            kept_depth: (keep_wide && depth > 8).then_some(depth),
         });
         let cb = DecodeCallback {
             callback: on_picture,
@@ -657,6 +687,7 @@ impl LiveDecoder {
                 unkept: false,
                 planar: false,
                 wide_read_as_bytes: false,
+                kept_depth: None,
             });
             let cb = DecodeCallback {
                 callback: on_picture,

@@ -14,6 +14,7 @@
 //! across GPU families (records.rs).
 
 use deep_fonts as _;
+use deep_scene3d_render::ao::Planted as AoPlant;
 
 #[cfg(feature = "test-meter")]
 mod allocations;
@@ -66,6 +67,7 @@ mod merge;
 mod op_transition;
 mod opframe;
 mod others;
+mod over_limit;
 mod paint;
 mod parity;
 mod particles;
@@ -77,6 +79,7 @@ mod probes;
 mod records;
 mod reference;
 mod refusal;
+pub use refusal::refused;
 mod regions;
 mod relation;
 mod reseed;
@@ -225,12 +228,8 @@ pub enum Planted {
     EncodesEveryFrame,
     ReplaysAfterAdd,
     PairsNewestSlot,
-    /// #2516's wrong occlusion estimators and #2704's wrong patterns (tests/acceptance/2516, 2704).
-    AoMainLoop,
-    AoUniformHemisphere,
-    AoFullRadius,
-    AoMainPattern,
-    AoNoSampleIndex,
+    /// #2516's, #2704's and #2706's wrong ao programs (tests/acceptance/2516, 2704, 2706).
+    Ao(AoPlant),
     /// #380's wrong programs (tests/acceptance/380/README.md: Planted programs).
     HostUnclipped,
     SlowGlow,
@@ -416,10 +415,11 @@ pub enum Planted {
     TrustsWriteIndex,
     DropsSwizzleLast,
     NoiseWeightHalved,
+    AddsWholeIntervals,
+    JudgesAddedIntervals,
     SettlesWithFallback,
-    /// #423's wrong programs (tests/acceptance/423/README.md: Planted programs): the
-    /// metallic-roughness map decoded from sRGB; a PNG's gAMA applied as it decodes; every map
-    /// sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
+    /// #423's wrong programs: the metallic-roughness map decoded from sRGB; a PNG's gAMA applied as
+    /// it decodes; every map sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
     MrFromSrgb,
     AppliesImageGamma,
     AnisotropyOne,
@@ -429,8 +429,7 @@ pub enum Planted {
     /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
     /// environment light alone; metallic premixed into one F0 before shading.
     DrawsBlack,
-    /// #463's wrong program (tests/acceptance/463/README.md: Planted programs): `art.halftone_pop`
-    /// drawn with `art.dot`'s passes.
+    /// #463's wrong program: `art.halftone_pop` drawn with `art.dot`'s passes.
     HalftonePopTakesDotPasses,
     InkFillFlat,
     RimKeepsFirst,
@@ -801,11 +800,14 @@ impl Planted {
             "encodes_every_frame" => Planted::EncodesEveryFrame,
             "replays_after_add" => Planted::ReplaysAfterAdd,
             "pairs_newest_slot" => Planted::PairsNewestSlot,
-            "ao_main_loop" => Planted::AoMainLoop,
-            "ao_uniform_hemisphere" => Planted::AoUniformHemisphere,
-            "ao_full_radius" | "ao_points_at_radius" => Planted::AoFullRadius,
-            "ao_main_pattern" => Planted::AoMainPattern,
-            "ao_no_sample_index" => Planted::AoNoSampleIndex,
+            "ao_main_loop" => Planted::Ao(AoPlant::Main),
+            "ao_uniform_hemisphere" => Planted::Ao(AoPlant::Uniform),
+            "ao_full_radius" | "ao_points_at_radius" => Planted::Ao(AoPlant::FullRadius),
+            "ao_main_pattern" => Planted::Ao(AoPlant::MainPattern),
+            "ao_no_sample_index" => Planted::Ao(AoPlant::NoSampleIndex),
+            "ao_contact_blur" => Planted::Ao(AoPlant::ContactBlur),
+            "ao_stale_blur" => Planted::Ao(AoPlant::StaleBlur),
+            "ao_contact_skips_blur" => Planted::Ao(AoPlant::ContactSkipsBlur),
             "host_unclipped" => Planted::HostUnclipped,
             "slow_glow" => Planted::SlowGlow,
             "compares_any_environment" => Planted::ComparesAnyEnvironment,
@@ -966,6 +968,8 @@ impl Planted {
             "trusts_write_index" => Planted::TrustsWriteIndex,
             "drops_swizzle_last" => Planted::DropsSwizzleLast,
             "noise_weight_halved" => Planted::NoiseWeightHalved,
+            "adds_whole_intervals" => Planted::AddsWholeIntervals,
+            "judges_added_intervals" => Planted::JudgesAddedIntervals,
             "settles_with_fallback" => Planted::SettlesWithFallback,
             "mr_from_srgb" => Planted::MrFromSrgb,
             "applies_image_gamma" => Planted::AppliesImageGamma,
@@ -1131,6 +1135,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(budget::PLANTED)
                         .chain(liveview::PLANTED)
+                        .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
@@ -1148,6 +1153,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
+                        .chain(envelope::OPENS_PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
@@ -1194,10 +1200,6 @@ pub struct App {
     /// #458: the adapter the full lane's configuration names, which only the planted lane reads.
     pub lane_adapter: Option<full_lane::Adapter>,
     pub memo: Arc<deep_canvas_scene3d::memo::Memo>,
-}
-
-pub fn refused(code: &str, reason: impl Into<String>) -> Value {
-    json!({"code": code, "reason": reason.into()})
 }
 
 impl App {
@@ -1431,6 +1433,16 @@ fn main() {
     if let Some(n) = fail_reopen {
         worker.run(move |state| state.gpu.fail_reopens(n));
     }
+    let gpu = match worker.call(|state| state.gpu.clone()) {
+        Ok(gpu) => gpu,
+        Err(reason) => {
+            println!(
+                "{}",
+                json!({"ok": false, "code": "no_device", "reason": reason})
+            );
+            std::process::exit(1);
+        }
+    };
     if let Some(Planted::Named(name)) = planted {
         worker.plant(name);
     }
@@ -1457,16 +1469,6 @@ fn main() {
         Path::ZeroCopy
     } else {
         Path::Copy
-    };
-    let gpu = match worker.call(|state| state.gpu.clone()) {
-        Ok(gpu) => gpu,
-        Err(reason) => {
-            println!(
-                "{}",
-                json!({"ok": false, "code": "no_device", "reason": reason})
-            );
-            std::process::exit(1);
-        }
     };
     let mut app = App {
         cx: window::headless_context(gpu),

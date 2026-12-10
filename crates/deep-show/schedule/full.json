@@ -2,8 +2,8 @@
   "uri": "deep://schedule/core@0.0.0",
   "core": "core@0.0.0",
   "build_set": "full",
-  "set_digest": "87203ee5a8f02c4d91373248d6b85508eb8e3a80d7887bca4a3d3b66fde8857e",
-  "runtime_digest": "2edaff13c5c8a5872f120e5760e7accf5419a8aa321bb8677b06a4bdb3e07053",
+  "set_digest": "b67e5b5326e96205f1e1f69980696f66c1f4b9df1a028861415f3099f3c9b78c",
+  "runtime_digest": "520e2bbfbd834e30c031d7c0a2c8f262848fdefa2c34ad28687ad153648bfb5d",
   "interfaces": {
     "building@1": {
       "digest": "839b730dcc8140b811f0fafb620cc586654a2279117b51674fd337fba5a0f072",
@@ -209,7 +209,7 @@
       }
     },
     "logic@1": {
-      "digest": "7fae6a1e354bd4f648af50262e8d09eade4eecc05f97e0d9045946a0134d612b",
+      "digest": "063fe6f596db4431075ef1661353c8b0763a42c7a5934050fdc21b4c30c60a9f",
       "reference": "logic",
       "kit": [
         "fixtures",
@@ -529,11 +529,11 @@
             "features": []
           },
           "vendor/parry3d": {
-            "version": "67952ff1c1db5616",
+            "version": "d180f503913dbc57",
             "features": []
           },
           "vendor/rapier3d": {
-            "version": "29f30295fb18f00f",
+            "version": "d13f473064e550f3",
             "features": []
           },
           "wide": {
@@ -606,7 +606,7 @@
       }
     },
     "sandbox@1": {
-      "digest": "0c842d5a3265e15ef7d3893257552fffcc42de57cf3cb546525e0f2c638ce0b7",
+      "digest": "c11db0f2d8caf60b188419171170bf2aea66360343bcdb0cc82d3cb9c0dea5ec",
       "reference": "sandbox",
       "kit": [
         "fixtures",

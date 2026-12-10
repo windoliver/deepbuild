@@ -519,7 +519,10 @@ pub fn mesh(bytes: &[u8], node: &Value) -> Result<Mesh, Fault> {
             m.tangents = tangents;
         }
         if colors.len() == m.positions.len() && !colors.is_empty() {
-            for (k, name) in ["color.r", "color.g", "color.b", "color.a"].iter().enumerate() {
+            for (k, name) in ["color.r", "color.g", "color.b", "color.a"]
+                .iter()
+                .enumerate()
+            {
                 let encode = |v: f64| match k {
                     3 => v,
                     _ => deep_canvas::color::srgb_encode(v),
@@ -1372,12 +1375,18 @@ fn primitive(
         .into_iter()
         .map(|r| [r[0], r[1], r[2]])
         .collect();
-    let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
+    let index_i = prim.get("indices").and_then(Value::as_u64);
+    let indices: Vec<u32> = match index_i {
         Some(i) => index_rows(doc, bin, ext, i as usize)?,
         None => (0..positions.len() as u32).collect(),
     };
-    if indices.iter().any(|i| *i as usize >= positions.len()) {
-        return Err(bad("an index past its positions"));
+    if let Some(row) = indices.iter().position(|i| *i as usize >= positions.len()) {
+        return Err(bad(&format!(
+            "accessor {} holds index {} at row {row}, past the primitive's {} positions",
+            index_i.unwrap_or_default(),
+            indices[row],
+            positions.len()
+        )));
     }
     let indices = topology::triangles(prim, indices);
     let normals: Vec<V3> = match attr("NORMAL") {

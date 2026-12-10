@@ -13,7 +13,7 @@ function parse(text: string): Obj | undefined {
   try { const value = JSON.parse(text) as unknown; return typeof value === 'object' && value !== null ? value as Obj : undefined; } catch { return undefined; }
 }
 
-const deepRoot = (): string => join(process.env.HOME ?? homedir(), '.deepbuild');
+export const deepRoot = (): string => join(process.env.HOME ?? homedir(), '.deepbuild');
 export function config(): Obj {
   const file = join(deepRoot(), 'config.json');
   if (!existsSync(file)) return {};

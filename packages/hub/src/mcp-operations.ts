@@ -110,7 +110,7 @@ interface McpOperationsOptions {
   delivery: () => Pick<AnswerDeliveryPort, "askWaits" | "deliver" | "routes" | "settling" | "answers" | "binds">;
   events: Pick<HubEvents, "connection" | "appendReading" | "append">;
 kernel: Pick<HubRuntime, "blocked" | "stopping">;
-schedule: Pick<HookSchedule, "replaying" | "queue" | "askingNow" | "wakeable">;
+schedule: Pick<HookSchedule, "replaying" | "replayLate" | "queue" | "askingNow" | "wakeable">;
 
 }
 
@@ -179,6 +179,7 @@ export class McpOperations {
 
   /** A held request's exact call and ask, none for a call that ran before; reserve both before raising the ask yields (#2072). */
   private readonly actionAsks = new Map<string, { digest: string; ask: Promise<string | null> }>();
+  private readonly hostStarts = new Map<string, Promise<Obj>>();
 
   /** The core forgot the session (#1866): its unspent stamps, its held requests' asks and its clients' limits go. */
   forget(session: string): void {
@@ -218,8 +219,9 @@ export class McpOperations {
         return await this.options.services.canvasSide.kinds(args);
       }
       if (loading) throw new Refused({ ...refusal('not_ready', '', `The hub is still loading its plug-ins (${loading.loaded} of ${loading.total}); call again after retry_after_ms.`, '', true), ...loading, retry_after_ms: NOT_READY_RETRY_MS });
-      // What deep-hook spooled ran before this call, as a hook's does: a replay running goes first, so a claim comes
-      // after the call it follows, not before the work it claims.
+      // What deep-hook spooled ran before this call, as a hook's does: the spool is replayed first, so a claim comes
+      // after the call it follows, and a call whose PreToolUse deep-hook let through late binds by its stamp.
+      this.options.schedule.replayLate();
       await (this.options.schedule.replaying ?? Promise.resolve());
       // A call bound to no session still reads what belongs to no session; every other tool needs its session.
       // A deep_show bound to no session is refused by the canvas side with no_session, as its reply (#806).
@@ -926,11 +928,20 @@ export class McpOperations {
     const doc = check ? undefined : this.options.services.canvasSide.docChecksOf(cwd).get(name);
     const deadline = this.deadlineOf(cwd, name);
     const commit = String((JSON.parse(claim.data) as Obj).commit);
-    // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942).
+    // A document check runs on its current revision (#1723); a host check runs at your remote home (#1942), and a call for a check and claim whose start still waits, as on its grant, joins that start (#5145).
     const at = doc && await this.options.services.canvasSide.docRevision(doc.doc);
     let run: unknown;
     if (doc) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', docCommand(doc, at)], command: docCommand(doc, at), spec: docSpec(doc, at) as unknown as Obj, cwd }));
-    else if (check!.host !== undefined) ({ run } = await this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check!.run], host: check!.host, ...(check!.changes !== undefined ? { changes: check!.changes } : {}) }, deadline));
+    else if (check!.host !== undefined) {
+      const key = `claim:${claim.id}|${name}`;
+      let starting = this.hostStarts.get(key);
+      if (!starting) {
+        starting = this.options.services.runs.start({ check: args.check, claim: `claim:${claim.id}`, commit, argv: ['/bin/sh', '-c', check!.run], host: check!.host, ...(check!.changes !== undefined ? { changes: check!.changes } : {}) }, deadline)
+          .finally(() => this.hostStarts.delete(key));
+        this.hostStarts.set(key, starting);
+      }
+      ({ run } = await starting);
+    }
     else {
       const tree = await this.options.services.checkouts.checkout({ worktree: cwd, commit, dependencies: DEPENDENCIES, runs: [`claim:${claim.id}`] });
       const started = this.options.judging().runApproved({ claim: `claim:${claim.id}`, check: String(args.check), approved: null, command: check!.run, commit, cwd: tree.dir, deadline_ms: deadline ?? null });

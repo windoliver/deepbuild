@@ -75,13 +75,17 @@ export function checkFrames(params, outputs) {
   return found;
 }
 
-export function checkCompressed(params, outputs) {
+const vertexAttributes = (json) => new Set((json.meshes ?? []).flatMap((m) => m.primitives.flatMap((p) => Object.keys(p.attributes ?? {}))).filter((n) => !n.startsWith('_')));
+
+export function checkCompressed(params, input, outputs) {
   const { json } = readGlb(outputs.mesh);
   const required = json.extensionsRequired ?? [];
   const found = [];
-  const want = [['EXT_meshopt_compression', params.mesh === 'meshopt'], ['KHR_mesh_quantization', params.quantize === true]];
+  const want = [['EXT_meshopt_compression', params.mesh === 'meshopt'], ['KHR_draco_mesh_compression', params.mesh === 'draco'], ['KHR_mesh_quantization', params.quantize === true]];
   for (const [ext, on] of want) if (required.includes(ext) !== on) found.push(`the mesh ${on ? 'lacks' : 'requires'} ${ext}, which compress {mesh: ${params.mesh}, quantize: ${params.quantize}} ${on ? 'writes' : "doesn't write"}`);
   const triangles = (json.meshes ?? []).flatMap((m) => m.primitives).reduce((n, p) => n + (p.indices !== undefined ? json.accessors[p.indices].count / 3 : 0), 0);
   if (!triangles) found.push('the mesh holds no triangles');
+  const kept = vertexAttributes(json);
+  for (const name of vertexAttributes(readGlb(input).json)) if (!kept.has(name)) found.push(`the mesh lacks ${name}, which the input mesh has`);
   return found;
 }

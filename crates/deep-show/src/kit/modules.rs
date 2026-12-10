@@ -917,6 +917,7 @@ fn keys_value(v: &mut View<'_>) -> Result<(), OpError> {
 
 thread_local! {
     /// The planted twin's kept key index, by item.
+    // cache: entries one per test.kit.keys item the planted twin steps, bytes an ID and an index each
     static KEPT: std::cell::RefCell<BTreeMap<String, usize>> = const { std::cell::RefCell::new(BTreeMap::new()) };
 }
 
@@ -1029,6 +1030,8 @@ pub fn formula() -> Module {
 // `-shifted`: the pass is one code value off in red. `-cpu-ref-fails`: the CPU path draws 4 px
 // narrower.
 
+const GPU_FILL: &str = "fill";
+
 const GPU_PASS: &str = r"
 struct In { @location(0) pos: vec2<f32>, @location(1) color: vec4<f32> };
 struct Out { @builtin(position) pos: vec4<f32>, @location(0) color: vec4<f32> };
@@ -1060,7 +1063,7 @@ fn narrower(params: &Value) -> Value {
 fn gpu_with(r: &mut Registrar, shader: &'static str, draw: fn(&Value) -> Value) {
     r.kind(kind("gpu", vec![boxed()]), &[], "rect@1")
         .drawn(draw);
-    r.gpu_pass("fill", "geometry", "test.kit.gpu", shader);
+    r.gpu_pass(GPU_FILL, "geometry", "test.kit.gpu", shader);
     for (name, b) in [
         ("gpu-pass-a", [40, 40, 80, 50]),
         ("gpu-pass-b", [100, 60, 64, 32]),
@@ -1168,6 +1171,7 @@ pub fn sneak() -> Module {
 // the two run in.
 
 thread_local! {
+    // cache: entries 1, bytes the item ID a test-kit-order build's operator a last ran on
     static LAST_A: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
@@ -1441,6 +1445,23 @@ pub fn selfish_analytic() -> Module {
         manifest: manifest("test.kit.selfish", 1),
         register: register_selfish_analytic,
     }
+}
+
+pub fn priced(costs: deep_canvas::cost::Coefficients) -> deep_canvas::cost::Coefficients {
+    #[cfg(any(
+        feature = "test-kit-gpu-pass",
+        feature = "test-kit-gpu-pass-shifted",
+        feature = "test-kit-gpu-pass-cpu-ref-fails"
+    ))]
+    let costs = {
+        let mut costs = costs;
+        costs
+            .terms
+            .entry(GPU_FILL.into())
+            .or_insert(deep_canvas::cost::Terms::declared(0.0, 1.0, 0.0));
+        costs
+    };
+    costs
 }
 
 /// The kit's test canvas modules this build holds, each under its own feature.

@@ -2875,13 +2875,13 @@
         "miniz_oxide": {
           "spec": "^0.9",
           "why": "Issue #132: a breakable world's checkpoint is its delta against the state as built, deflated, so it stays within 4 KB per active piece; #4379: every other world's checkpoint deflates its Rapier world. Already in the lockfile at 0.9.1."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #524: a soft volume's particles are its source item's welded vertices and a balloon's its geodesic ball's, built by the scene3d builders the skin draws, so the two lattices are one. #2466: in the wasm32 build too; scene3d links no C++ since #2738."
         }
       },
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
-        "deep-canvas-scene3d": {
-          "spec": "* path=../deep-canvas-scene3d",
-          "why": "Issue #524: a soft volume's particles are its source item's welded vertices and a balloon's its geodesic ball's, built by the scene3d builders the skin draws, so the two lattices are one. Native only: scene3d links meshopt, whose C++ doesn't build for wasm32 (#2466)."
-        },
         "deep-cpu-time": {
           "spec": "* path=../deep-cpu-time",
           "why": "Issue #4155: a live view's threads' CPU time on each platform, the Windows clock included, with no libc."
@@ -3227,6 +3227,26 @@
         "serde_json": {
           "spec": "^1",
           "why": "Issue #1912: the bake call's document and points in, as JSON. Already in the workspace tree."
+        }
+      }
+    },
+    "crates/deep-shading-job/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #454: its base64 reader decodes each .glb the check passes in."
+        },
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #454: geometry.shading's own defect count, built to wasm for the mesh jobs' output checks."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #454: the canvas's glTF import as the mesh probe, and geometry.shading's own reader of each node's primitives."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #454: the check's files in and the counts out, as JSON. Already in the workspace tree."
         }
       }
     },

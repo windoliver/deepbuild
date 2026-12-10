@@ -79,6 +79,7 @@ pub(crate) fn divided(doc: &Value) -> Vec<[u32; 4]> {
 }
 
 /// How many times this process has drawn each redraw item's frame.
+// cache: entries one per test.redraw@1 item and frame drawn, bytes 48 each
 static DRAWN: Mutex<BTreeMap<(String, i64), u32>> = Mutex::new(BTreeMap::new());
 
 /// Paints each `test.redraw@1` rect into frame `k`'s straight RGBA rows at `size`, its `box` in

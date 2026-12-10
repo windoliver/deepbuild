@@ -1,14 +1,16 @@
 {
   "id": "deepbuild/engine",
   "version": "1.0.0",
-  "digest": "d1:ab6d4560f2252d83415583354ac04b9c7c5b090901abce9913f9383b90f18b0b",
+  "digest": "d1:82f23a64421cd361184f73524e05ac9c9e90f864b5268e51e74d867800b33c25",
   "checks": [
+    "simplify.shading",
     "simplify.levels",
     "tangents.frame",
     "pack.channels",
     "texture.encode.color",
     "texture.encode.gltf",
     "texture.encode.decode",
+    "compress.shading",
     "compress.mesh"
   ],
   "jobs": [
@@ -38,6 +40,10 @@
     {
       "kind": "compress",
       "tool": "gltfpack@1.3.0"
+    },
+    {
+      "kind": "compress",
+      "tool": "draco3d@1.5.9"
     }
   ],
   "requires": {

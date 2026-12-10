@@ -353,6 +353,7 @@ pub(crate) struct RowDrawn {
     /// (#1808); an ask row's stays (#3282). The list sets it too, for #3282's planted row, since only it knows a row's
     /// place.
     pub(crate) timed: bool,
+    pub(crate) worded: bool,
     /// #1808's planted row draws its title whole, over the slots to its right.
     under: bool,
     undo: bool,
@@ -372,6 +373,46 @@ fn problem_of(session: &str) -> Option<String> {
         })
     })
     .flatten()
+}
+
+pub(crate) struct AskPlants {
+    left: bool,
+    unmeasured: bool,
+    clips: bool,
+}
+
+impl AskPlants {
+    pub(crate) fn read() -> AskPlants {
+        AskPlants {
+            left: crate::plain::planted("ask-time-0-wide"),
+            unmeasured: crate::plain::planted("ask-row-first-unmeasured"),
+            clips: crate::plain::planted("ask-title-clips"),
+        }
+    }
+
+    pub(crate) fn of(
+        &mut self,
+        row: &crate::list::Row,
+        selected: bool,
+        focused: bool,
+        mut shape: Shape,
+        now: u64,
+        window: &Window,
+    ) -> RowDrawn {
+        let ask = row.id.starts_with("ask:");
+        if ask && std::mem::take(&mut self.clips) {
+            shape.width = shape.width.map(|width| width + sizes().space(4));
+        }
+        let mut drawn = RowDrawn::of(row, selected, focused, shape, now, window);
+        if ask && std::mem::take(&mut self.left) {
+            drawn.timed = false;
+        }
+        if ask && std::mem::take(&mut self.unmeasured) {
+            drawn.timed = false;
+            drawn.worded = false;
+        }
+        drawn
+    }
 }
 
 impl RowDrawn {
@@ -596,6 +637,7 @@ impl RowDrawn {
             cut,
             rtl,
             timed,
+            worded: true,
             under,
             undo: matches!(row.time, Some(crate::list::Time::Left(_))),
             place: 0,
@@ -755,7 +797,13 @@ pub(crate) fn row_element(
                 .h_full()
                 .flex()
                 .items_center()
-                .pl(s.space(1))
+                .map(|slot| {
+                    if drawn.worded {
+                        slot.pl(s.space(1))
+                    } else {
+                        slot.w(px(0.)).overflow_hidden()
+                    }
+                })
                 .text_color(chrome.ink_secondary)
                 .child(drawn.drawn_word.clone()),
         )
@@ -836,6 +884,10 @@ pub(crate) fn list_heading(
         .mt(s.space(1))
         .px(s.space(1))
         .flex_none()
+        .when(
+            id != crate::list::HEADING && crate::plain::planted("projects-at-fixed-height"),
+            |h| h.absolute().left_0().right_0().top(s.space(5) * 4.),
+        )
 }
 
 /// The time the views draw by: the virtual clock in a replica, else the system's.

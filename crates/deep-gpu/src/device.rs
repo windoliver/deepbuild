@@ -261,6 +261,7 @@ pub struct Device {
     lost: Arc<AtomicBool>,
     raised: Arc<Mutex<Vec<Raised>>>,
     failures: Failures,
+    pub(crate) unclaimed: crate::failed::Unclaimed,
 }
 
 /// wgpu's noop device, as `wgpu::Device::noop` opens it but with indirect-call validation off:
@@ -397,6 +398,7 @@ impl Device {
             lost,
             raised,
             failures,
+            unclaimed: Default::default(),
         })
     }
 
@@ -437,7 +439,23 @@ impl Device {
 }
 
 #[cfg(test)]
-pub(crate) fn open_gpu_or_blocked() -> Arc<Gpu> {
-    Gpu::open(Backend::Gpu)
-        .unwrap_or_else(|e| panic!("BLOCKED: no GPU device opened to run this test on: {e}"))
+pub(crate) struct GpuAlone {
+    gpu: Arc<Gpu>,
+    _alone: std::sync::MutexGuard<'static, ()>,
+}
+
+#[cfg(test)]
+impl GpuAlone {
+    pub(crate) fn device(&self) -> Arc<Device> {
+        self.gpu.device()
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn open_gpu_or_blocked() -> GpuAlone {
+    static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
+    let alone = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+    let gpu = Gpu::open(Backend::Gpu)
+        .unwrap_or_else(|e| panic!("BLOCKED: no GPU device opened to run this test on: {e}"));
+    GpuAlone { gpu, _alone: alone }
 }

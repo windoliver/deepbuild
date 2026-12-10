@@ -570,6 +570,7 @@ pub struct Compiled {
 }
 
 thread_local! {
+    // cache: entries 64 a thread, bytes 64 compiled sets of at most 1_000_000 rows
     static COMPILED: RefCell<BTreeMap<String, Rc<Compiled>>> = const { RefCell::new(BTreeMap::new()) };
 }
 

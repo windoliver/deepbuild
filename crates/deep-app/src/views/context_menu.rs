@@ -7,6 +7,7 @@ use crate::chrome::{self, sizes};
 use crate::copy;
 
 thread_local! {
+    // cache: entries 1, bytes one row ID and a point
     static CONTEXT: RefCell<Option<(String, Point<Pixels>)>> = const { RefCell::new(None) };
 }
 

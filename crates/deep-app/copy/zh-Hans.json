@@ -655,6 +655,10 @@
     "text": "它说已完成，而它的检查还没有给出结果",
     "source": "fa270cb9d43f154ad1e3c76cc59b24a69197d6788e18daa122e046a276a98bab"
   },
+  "hub.says_done_no_task": {
+    "text": "它说 {0} 已完成，但没有任务叫这个名字，所以它的检查在等一份永远不会来的定义",
+    "source": "7bc79ff64e067af27bd1b8fb19b900afa734de8b7c9d8a2c4f161f2b9ab0e5f3"
+  },
   "hub.sent_back_round": {
     "text": "它的检查把它退回给了它的智能体，第 {0} 轮，共 {1} 轮",
     "source": "ad515c30398658856733a43760e4376c03fe4ffcb16fb854c832db854ddf13f6"
@@ -1446,6 +1450,10 @@
   "question.send": {
     "text": "发送",
     "source": "f6f4688ff23d50c67053963c251fa0ce64a925cf283537cf066b1f362cb9b778"
+  },
+  "question.sending": {
+    "text": "正在发送：{0}…",
+    "source": "48b894fa4912466d6525a6ca5eed34de16731602f4d9a6788a18f82293dc7968"
   },
   "question.sign_in": {
     "text": "登录",

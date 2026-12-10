@@ -11,9 +11,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use deep_canvas_sandbox::rewrite::{
-    Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES, locate, offsets,
+    locate, offsets, Entry, FUEL, PAGES, STACK, STACK_CAP, TRAP, TRAP_FUEL, TRAP_SERVICES,
 };
-use deep_canvas_sandbox::trap::{Trap, raised};
+use deep_canvas_sandbox::trap::{raised, Trap};
 use js_sys::{Array, BigInt, Function, Object, Reflect, Uint8Array, WebAssembly};
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::{JsCast, JsValue};
@@ -126,6 +126,7 @@ fn types(bytes: &[u8]) -> Types {
 thread_local! {
     /// Each program compiled once per page, by its bytes: the player's one thread compiles a
     /// program the first time a world opens it.
+    // cache: entries one per program and size the bundle runs, bytes those programs and modules
     static MODULES: RefCell<HashMap<Vec<u8>, WebAssembly::Module>> = RefCell::new(HashMap::new());
 }
 
