@@ -88,7 +88,7 @@ export function jobRow(job: RunningJob): Row {
   const left = timeLeft(job);
   return {
     id: `job:${job.key}`, title: job.kind, project: null, session: '', agent: null, entry: 'running', word: 'running',
-    why: `${job.tool} runs it, and it keeps running when the app or the session closes`, waits_on: null, since: job.started, actions: [], unread: false,
+    why: `${job.tool} runs it, and it keeps running when the app or its agent closes`, waits_on: null, since: job.started, actions: [], unread: false,
     ...(count ? { progress: left === undefined ? count : `${count} · ${span(left)} left` } : {}),
   };
 }
