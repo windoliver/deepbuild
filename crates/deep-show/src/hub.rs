@@ -2127,13 +2127,15 @@ impl<'a> Hub<'a> {
                     );
                     // #1729: a frame that can't be drawn as its document says (an asset that
                     // isn't in the store) is answered at what it names, never presented.
-                    if let Some(Err(u)) = &drawn3d {
-                        if u.code != "unsupported_platform" {
-                            let issue = snapshot::issue(u);
-                            match reply.get_mut("issues").and_then(Value::as_array_mut) {
-                                Some(list) => list.push(issue),
-                                None => {
-                                    reply.insert("issues".into(), json!([issue]));
+                    let drawn3d = match drawn3d {
+                        Some(Err(u)) => {
+                            if u.code != "unsupported_platform" {
+                                let issue = snapshot::issue(&u);
+                                match reply.get_mut("issues").and_then(Value::as_array_mut) {
+                                    Some(list) => list.push(issue),
+                                    None => {
+                                        reply.insert("issues".into(), json!([issue]));
+                                    }
                                 }
                             }
                             reply.insert("outcome".into(), json!("not_presented"));
@@ -2144,12 +2146,14 @@ impl<'a> Hub<'a> {
                             }
                             return Value::Object(reply);
                         }
-                    }
+                        Some(Ok(raster)) => Some(raster),
+                        None => None,
+                    };
                     if let (true, Some(Err(issue))) = (three, &finite) {
                         return self.refused_frame(issue, show, reply);
                     }
-                    let pixels = match drawn3d {
-                        Some(drawn3d) => drawn3d.ok().map(|(mut rgba, size, mut shown)| {
+                    let (mut rgba, size, shown) = match drawn3d {
+                        Some((mut rgba, size, mut shown)) => {
                             // The 2D items over the 3D frame, with no ground of their own.
                             if let Some(d) = drawn {
                                 let (over, drew) =
@@ -2159,7 +2163,7 @@ impl<'a> Hub<'a> {
                                 shown.over(d.boxes(), d.scale(size), size);
                             }
                             (rgba, size, shown)
-                        }),
+                        }
                         None => {
                             let drawn = drawn.expect("a revision with no error was drawn");
                             let size = show.size.unwrap_or_else(|| snapshot::px(drawn.frame.size));
@@ -2168,16 +2172,8 @@ impl<'a> Hub<'a> {
                                 self.renderer
                                     .raster_batched(drawn, size, Some(ground), &instanced);
                             batches = drew;
-                            Some((rgba, size, Default::default()))
+                            (rgba, size, Default::default())
                         }
-                    };
-                    let Some((mut rgba, size, shown)) = pixels else {
-                        reply.insert("outcome".into(), json!("not_presented"));
-                        reply.insert("reason".into(), json!("timeout"));
-                        if show.check {
-                            reply.insert("result".into(), json!(self.verdict(show, false)));
-                        }
-                        return Value::Object(reply);
                     };
                     if self.scenario.planted == Some(Planted::SeedsNoiseFromClock) {
                         clock_noise(&mut rgba);
