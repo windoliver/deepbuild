@@ -884,6 +884,10 @@ pub(crate) fn list_heading(
         .mt(s.space(1))
         .px(s.space(1))
         .flex_none()
+        .when(
+            id != crate::list::HEADING && crate::plain::planted("projects-at-fixed-height"),
+            |h| h.absolute().left_0().right_0().top(s.space(5) * 4.),
+        )
 }
 
 /// The time the views draw by: the virtual clock in a replica, else the system's.
