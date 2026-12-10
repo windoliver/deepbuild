@@ -42,6 +42,7 @@ jobs:
           whoami /groups /priv | Select-String -Pattern 'Mandatory Label|SeDebug|Administrators'
       - run: npm ci --no-audit --no-fund
       - run: npm run build --workspaces
+      - run: cargo build --locked -p deep-hook
       - name: Suites
         shell: pwsh
         env:
