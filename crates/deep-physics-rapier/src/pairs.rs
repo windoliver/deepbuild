@@ -89,7 +89,7 @@ fn reached(world: &PhysicsWorld, c: &Collider) -> Aabb {
         _ => *c.position(),
     };
     let aabb = c.shape().compute_aabb(&at);
-    let travel = body.map_or(0.0, |rb| {
+    let travel = body.filter(|rb| !rb.is_fixed()).map_or(0.0, |rb| {
         let far = aabb.half_extents().length() + (aabb.center() - rb.center_of_mass()).length();
         let speed = rb.linvel().length() + rb.angvel().length() * far;
         2.0 * speed * dt + rb.soft_ccd_prediction()
