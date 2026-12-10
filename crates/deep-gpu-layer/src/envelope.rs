@@ -326,7 +326,7 @@ impl Display {
 struct Drawn {
     gpu: Option<Result<f64, Invalid>>,
     /// Each pass the frame ran: the item whose operator runs it, its name, its own GPU time.
-    passes: Vec<(Option<String>, &'static str, Option<f64>)>,
+    passes: Vec<(Option<String>, String, Option<f64>)>,
 }
 
 /// A fixture's play: its frames by run (the warm-up first), its class's limits, its peak GPU
@@ -501,7 +501,7 @@ fn draw(
 
 /// Each pass the frame ran, by name and the item whose operator runs it: an `op.` pass is its
 /// operator item's, and the test burns record in their items' order.
-fn passes_of(view: &View, timer: &Timer) -> Vec<(Option<String>, &'static str)> {
+fn passes_of(view: &View, timer: &Timer) -> Vec<(Option<String>, String)> {
     #[cfg(feature = "test-meter")]
     let mut burns = view.test.burn_items();
     #[cfg(not(feature = "test-meter"))]
@@ -510,10 +510,13 @@ fn passes_of(view: &View, timer: &Timer) -> Vec<(Option<String>, &'static str)> 
         .iter()
         .map(|m| {
             #[cfg(feature = "test-meter")]
-            if m.name == deep_canvas_test_modules::TEST_BURN {
-                return (burns.next().map(str::to_string), m.name);
+            if *m.name == *deep_canvas_test_modules::TEST_BURN {
+                return (burns.next().map(str::to_string), m.name.to_string());
             }
-            (item_of_mark(m.name).map(str::to_string), m.name)
+            (
+                item_of_mark(&m.name).map(str::to_string),
+                m.name.to_string(),
+            )
         })
         .collect()
 }
@@ -840,11 +843,11 @@ fn timed(p: &Played) -> Option<Timed> {
 /// A fixture's row: its frame time and GPU memory against its class.
 fn fixture_row(name: &str, p: &Played, reference: bool) -> (Value, Option<Timed>) {
     let t = timed(p);
-    let mut passes: BTreeMap<(Option<String>, &'static str), Vec<f64>> = BTreeMap::new();
-    let mut unread: BTreeSet<(Option<String>, &'static str)> = BTreeSet::new();
+    let mut passes: BTreeMap<(Option<String>, String), Vec<f64>> = BTreeMap::new();
+    let mut unread: BTreeSet<(Option<String>, String)> = BTreeSet::new();
     for d in p.runs[1..].iter().flatten() {
         for (item, pass, ms) in &d.passes {
-            let key = (item.clone(), *pass);
+            let key = (item.clone(), pass.clone());
             match ms {
                 Some(ms) => passes.entry(key).or_default().push(*ms),
                 None => {

@@ -41,6 +41,7 @@ pub struct Gesture {
 }
 
 type Plate = (String, [f64; 3], Arc<Heights>);
+// cache: entries 1, bytes one plate's heights
 static PLATE: Mutex<Option<Plate>> = Mutex::new(None);
 
 pub fn gesture_of(call: &Map<String, Value>) -> Option<Gesture> {

@@ -49,6 +49,7 @@ struct Row {
     twin: String,
 }
 
+// fixed: the pass fixture table, parsed from fixtures/passes.json at first use
 static TABLE: LazyLock<Vec<Row>> = LazyLock::new(|| {
     let table: Value = serde_json::from_str(include_str!("../fixtures/passes.json"))
         .expect("fixtures/passes.json is the fixture table");

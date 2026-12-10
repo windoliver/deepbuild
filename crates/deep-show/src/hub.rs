@@ -770,8 +770,7 @@ pub struct Hub<'a> {
     pub(crate) clips: crate::clip::Clips,
     /// Panels a `panel` call showed or hid.
     pub panels_shown: BTreeMap<String, bool>,
-    /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there
-    /// is none.
+    /// The GPU 3D revisions draw on (#378): unopened until the first, `None` inside where there is none.
     pub gpu3: Option<Option<crate::scene3d::Gpu3>>,
     /// #1719: the looks its 3D frames draw in, kept by their hash.
     pub looks3: BTreeMap<String, crate::scene3d::look::Dressed>,
@@ -818,6 +817,7 @@ pub struct Hub<'a> {
     /// #538's planted lookup: each copy table's key order in its document's first revision.
     pub first_orders: BTreeMap<String, Vec<String>>,
     pub(crate) compares: std::cell::RefCell<BTreeMap<String, Vec<Value>>>,
+    pub(crate) layer_pictures: std::cell::RefCell<presented::LayerPictures>,
     /// The displays, the windows on them and the card's placement (#400).
     pub placement: Placement,
     /// Terminals, streams and session pages (#402).
@@ -834,8 +834,7 @@ pub struct Hub<'a> {
     pub card_rearms: Vec<i64>,
     /// A press down the card holds until its release: its platform stamp and its option (#327).
     pub card_down: Option<(i64, String)>,
-    /// Who sent each document's last whole revision: a revision that arrives at a frame's latch
-    /// comes from them (#856).
+    /// Who sent each document's last whole revision: a revision that arrives at a frame's latch comes from them (#856).
     pub vias: BTreeMap<String, Via>,
     /// The times the shaper shaped each paragraph's key in this process (#856, #1430).
     pub shapings: HashMap<Arc<deep_text::cache::ShapeKey>, u32>,
@@ -938,6 +937,7 @@ impl<'a> Hub<'a> {
             carried_rows: BTreeMap::new(),
             first_orders: BTreeMap::new(),
             compares: Default::default(),
+            layer_pictures: Default::default(),
             placement: Placement::open(
                 scenario.displays.clone(),
                 scenario.window,

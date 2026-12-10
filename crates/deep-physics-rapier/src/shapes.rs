@@ -140,7 +140,6 @@ fn of_asset(bytes: &[u8], who: &str, lod: bool) -> Found {
     Ok(s)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn moving(scene: &Value, id: &str) -> Option<String> {
     deep_canvas_scene3d::shore::moving_member(scene.as_object()?, [id]).map(|m| match m == id {
         true => format!("item {id} has a channel, driver, clip, constraint or logic column on its transform or its vertices"),
@@ -148,7 +147,6 @@ fn moving(scene: &Value, id: &str) -> Option<String> {
     })
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 fn of_item(scene: &Value, id: &str, item: &Value, who: &str) -> Found {
     use deep_canvas_scene3d::{build, scene::placed_at, stack};
     if item.get("kind").and_then(Value::as_str) == Some("mesh.logic@1") {
@@ -218,16 +216,6 @@ fn of_item(scene: &Value, id: &str, item: &Value, who: &str) -> Found {
             .map(|(n, l)| (n.clone(), l.clone()))
             .collect(),
     })
-}
-
-#[cfg(target_arch = "wasm32")]
-fn of_item(_: &Value, _: &str, _: &Value, who: &str) -> Found {
-    Err((
-        "physics.unsupported",
-        format!(
-            "{who} is built by scene3d, which the wasm32 runner doesn't link (#2466); an asset source builds here"
-        ),
-    ))
 }
 
 fn source(scene: Option<&Value>, from: &Value, lod: bool) -> Option<Found> {

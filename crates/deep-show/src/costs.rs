@@ -31,6 +31,7 @@ type Timed = (usize, Option<String>, u64);
 
 thread_local! {
     /// The node running now, and every finished node.
+    // cache: entries one per node the last bench run finished, bytes their item IDs
     static CLOCK: RefCell<(Option<Instant>, Vec<Timed>)> = const { RefCell::new((None, Vec::new())) };
 }
 

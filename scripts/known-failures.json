@@ -555,6 +555,62 @@
       "reason": "retired by #5086's two blind redrafts: the test grows its copy by finding fixed source text that ends at navigate's shapes field, and #3980 (PR 5136) put a tiled field after it, so on main the copy gains nothing and the test stops at its first assertion. tests/acceptance/5086-redraft-a/ (1 of 1) and tests/acceptance/5086-redraft-b/ (2 of 2) add the field from the installed schema at runtime and pass on 38fdb42f5; each fails at its gained-field assertion with its line-form twin laid.",
       "approval": "#5086, the design's Dogfooding rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session on 2026-12-09 under the owner's standing words of 12-09 (\"keep going until finish them. fix any blockers by yourself ... dont stop to ask me\")",
       "redraft": "tests/acceptance/5086-redraft-a/"
+    },
+    {
+      "id": "tests/acceptance/3526/app-taste-cards.test.ts › AC6 #3526.7714021b unaccounted after the taste cards in one app run › AC6 #3526.7714021b: after 200 taste cards in one app run, unaccounted is within 10 MB of its value at the start",
+      "note": "",
+      "reason": "retired by #3526's blind redraft: the first draft reads unaccounted once before the replica's first frame and once after the last card, so it counts the headless renderer's bring-up on the first capture and the device memory the system takes back seconds after the last draw (about 400 MB, on the merge base and the change alike); the redraft reads it at rest on both sides and fails a 22.9 MB ungauged texture",
+      "approval": "none in words: proposed in PR for #3526 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/3526-redraft-ac6/unaccounted.test.ts"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_comb_sample_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_comb_store_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_large_but_finite_f32_sample_is_still_restored",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › an_allpass_sample_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › an_allpass_store_beyond_f32_range_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_from_json › a_sample_or_store_that_json_writes_as_null_for_nan_or_infinity_is_rejected",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
+    },
+    {
+      "id": "cargo -p deep-play --test acceptance_4399_subnormal › reverb_after_an_impulse_and_five_seconds_of_silence_holds_no_subnormal_in_output_or_state",
+      "note": "",
+      "reason": "retired by #4399's two blind redrafts: #4380 (PR 4746) turned reverb::State::to_json into one base64 string of the packed bytes, so the first draft's json[\"combs\"] / json[group][0] reads panic before any check (main 70719e22c). #4399's behavior holds: from_bytes, which from_json reads through, still drops non-finite stores and samples, and the reverb still flushes below 1e-20. tests/acceptance/4399-redraft-a/ (3 of 3) and tests/acceptance/4399-redraft-b/ (2 of 2) read and patch the state through to_bytes and base64 and pass; each fails at an assertion with its line-form twin laid.",
+      "approval": "#4399, the design's Dogfooding swap rule: two blind redrafts that pass decide against the test with no ask. The parent session handed main's blind-test reds to the main-failures session under the owner's standing words of 2026-12-09/10 (\"keep going until merge them. fix any blockers by yourself ... dont stop to ask me\")",
+      "redraft": "tests/acceptance/4399-redraft-a/"
     }
   ]
 }

@@ -699,7 +699,7 @@ impl Hub<'_> {
                           "items": items});
         let session = self.evaluated(&view, 0);
         let painted = crate::frames::drawing_of(&self.sched, &session)?;
-        self.canonical_png(&painted, size).ok()
+        self.canonical_png(&painted, &view, size).ok()
     }
 }
 

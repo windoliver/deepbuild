@@ -1,0 +1,139 @@
+[
+  {
+    "what": "paseo version",
+    "value": "0.17.6"
+  },
+  {
+    "what": "plugin install",
+    "value": [
+      "PLUGIN                STATUS      ENABLED   SOURCE                                                                                 REVISION          DIRECTORY                                                                              ERROR                                   ",
+      "deepbuild             running     yes       ~/dev/claude-worktrees/doneright/github-issue-1582-900f8c/packages/paseo  -                 ~/dev/claude-worktrees/doneright/github-issue-1582-900f8c/packages/paseo"
+    ]
+  },
+  {
+    "what": "plugin",
+    "value": {
+      "id": "deepbuild",
+      "status": "running"
+    }
+  },
+  {
+    "what": "channel",
+    "value": {
+      "name": "paseo",
+      "kind": "chat",
+      "provider": "paseo",
+      "steps": true
+    }
+  },
+  {
+    "what": "deliver choice",
+    "value": {
+      "outcome": "delivered",
+      "ack": "5edc9c37-64f2-4fa1-878d-938ed83d8b57"
+    }
+  },
+  {
+    "what": "deliver authority",
+    "value": {
+      "outcome": "delivered",
+      "ack": "2c00d8d5-cec3-4ba5-9aae-f335ccaa5831"
+    }
+  },
+  {
+    "what": "receive before any answer",
+    "value": {
+      "answers": [],
+      "seen": [],
+      "conflict": null
+    }
+  },
+  {
+    "what": "items the app was shown",
+    "value": [
+      {
+        "items": [
+          {
+            "thread_key": "ask:01KITCHANNEL00000000000001",
+            "summary": "Keep the cache in SQLite?",
+            "link": "deepbuild://ask/01KITCHANNEL00000000000001",
+            "answerable": "answer",
+            "revision": 1,
+            "refused": null,
+            "options": [
+              {
+                "id": "yes",
+                "label": "Yes"
+              },
+              {
+                "id": "no",
+                "label": "No"
+              }
+            ]
+          },
+          {
+            "thread_key": "ask:01KITCHANNEL00000000000002",
+            "summary": "Approve the release of 1.4.0? (answer in the app or on your paired phone)",
+            "link": "deepbuild://ask/01KITCHANNEL00000000000002",
+            "answerable": "view",
+            "revision": 1,
+            "refused": null,
+            "options": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "what": "answer the authority ask",
+    "value": {
+      "taken": false,
+      "reason": "ask:01KITCHANNEL00000000000002 has no answer here: Approve the release of 1.4.0? (answer in the app or on your paired phone)"
+    }
+  },
+  {
+    "what": "answer the choice",
+    "value": {
+      "taken": true
+    }
+  },
+  {
+    "what": "answer the choice again",
+    "value": {
+      "taken": false,
+      "reason": "ask:01KITCHANNEL00000000000001 is answered already"
+    }
+  },
+  {
+    "what": "receive after the answer",
+    "value": {
+      "answers": [
+        {
+          "thread_key": "ask:01KITCHANNEL00000000000001",
+          "answer": "yes",
+          "account_link_id": "srv_…"
+        }
+      ],
+      "seen": [
+        "ask:01KITCHANNEL00000000000001",
+        "ask:01KITCHANNEL00000000000002"
+      ],
+      "conflict": null
+    }
+  },
+  {
+    "what": "receive again",
+    "value": {
+      "answers": [],
+      "seen": [
+        "ask:01KITCHANNEL00000000000001",
+        "ask:01KITCHANNEL00000000000002"
+      ],
+      "conflict": null
+    }
+  },
+  {
+    "what": "server id",
+    "value": "srv_…"
+  }
+]

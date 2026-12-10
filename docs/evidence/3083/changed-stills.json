@@ -1,0 +1,28 @@
+{
+  "changed": [
+    {
+      "still": "print.albumen, #152's test scene in 3D at frame 30, 1920 x 1080, drawn by deep-gpu on this Mac",
+      "was": "362ba82eaae0076c6b39d7e2acb2435dd8f0986cf0116d977eb8a4564e27d340",
+      "now": "7cccabc9545ad42ec1a3ed34e7d1e3d645ddb8c88225d78d14643cf7b2d22b4b",
+      "reason": "1 pixel, 1 level on edges: the geometry pass's color now resolves in color_fs (exact mean, rounded half away from zero) where Metal's own resolve summed the samples with less than exact precision; ADR 0093"
+    },
+    {
+      "still": "print.relief_cut, #152's test scene in 3D at frame 30, 1920 x 1080, drawn by deep-gpu on this Mac",
+      "was": "dc46442e878f1560d5aa1ef8999d756d4b431d5054c32449e79ade1f80487310",
+      "now": "9cbbe6b23d46f85a9e0b325ea01d59d6d23a6599f0a24f255a0b21bede1d5a57",
+      "reason": "5 pixels, up to 3 levels on edges: the geometry pass's color now resolves in color_fs (exact mean, rounded half away from zero) where Metal's own resolve summed the samples with less than exact precision; ADR 0093"
+    },
+    {
+      "still": "print.screen_print, #152's test scene in 3D at frame 30, 1920 x 1080, drawn by deep-gpu on this Mac",
+      "was": "b3d3bc295bc93e857b89327d647d0c5d9ef5cd563a9b738f820b37bbcc9d474d",
+      "now": "d528d7e35d236e538472d85532cf5861cd669b815ecd6d6b8c891fcd7203ebe7",
+      "reason": "14 pixels, 1 level on edges: the geometry pass's color now resolves in color_fs (exact mean, rounded half away from zero) where Metal's own resolve summed the samples with less than exact precision; ADR 0093"
+    },
+    {
+      "still": "print.spray_stencil, #152's test scene in 3D at frame 30, 1920 x 1080, drawn by deep-gpu on this Mac",
+      "was": "a4fa516acd7f320ebf16c0a44d2471250d5c6c482bcc7f44ebee5ef51c662aea",
+      "now": "6f2128ab04bad510b726739f0401549e434dc1457f2ed026f4390e03cb6d5743",
+      "reason": "1 pixel, 1 level on edges: the geometry pass's color now resolves in color_fs (exact mean, rounded half away from zero) where Metal's own resolve summed the samples with less than exact precision; ADR 0093"
+    }
+  ]
+}
