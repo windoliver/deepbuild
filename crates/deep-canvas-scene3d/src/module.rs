@@ -689,6 +689,14 @@ pub fn register_with(r: &mut Registrar, tie: Tie) {
     // arrangement places are this module's and the r1 set holds motion without them.
     r.fixture("arrangement", arrangement(), None)
         .sidecar(json!({"codes": []}));
+    let mut ribbon = figure();
+    ribbon["title"] = json!("Two parts and a ribbon");
+    ribbon["items"]["pour"] =
+        json!({"id": "pour", "kind": "group@1", "name": "Pour", "order": "a5", "params": {}});
+    ribbon["items"]["ribbon"] = json!({"id": "ribbon", "kind": "mesh.ribbon@1", "name": "Ribbon", "order": "a6",
+        "parent": "pour", "params": {"from": "block", "to": "drum", "value": 1, "scale": 0.05}});
+    r.fixture("ribbon", ribbon, None)
+        .sidecar(json!({"codes": ["unknown_kind"]}));
     // #2013: a ball told to rest on a shelf it doesn't stand over, which raises `no_support`.
     r.fixture("rest-no-support", unsupported(), None)
         .planted()
