@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { AC2, AC3, LANE_WAIT_MS, PLANT, PR_LINE, STALE_SENTENCE, STALE_WORDS, UNPUSHED_SENTENCE, UNPUSHED_WORDS, linesNaming, rowsShowing, run, show, tail, words } from './helpers.ts';
+import { AC2, AC3, LANE_WAIT_MS, PLANT, PR_LINE, STALE_SENTENCE, STALE_WORDS, UNPUSHED_SENTENCE, UNPUSHED_WORDS, linesNaming, reached, rowsShowing, run, show, tail, words } from './helpers.ts';
 
 describe('the plain words lane judges the sentences of the rows its run draws', () => {
   it(`${AC2}: with the merge base's sentences, the run fails on the stale row's and the unpushed flag's strings, naming each and its plain words`, async () => {
     const list = words();
     const planted = await run(PLANT.oldSentences);
     show(PLANT.oldSentences, planted, [`DEEP_HUB_PLANT=${PLANT.oldSentences}: the stale row and the unpushed flag say the merge base's sentences`]);
-    expect(rowsShowing(planted.dump, 'states', 'stale', STALE_SENTENCE), `no stale row on the page shows "${STALE_SENTENCE}"; the plant was never drawn`).not.toEqual([]);
+    expect(reached(planted.dump, 'states', 'stale').filter((row) => planted.dump.shown.some((item) => item.row === row && item.text.includes(STALE_SENTENCE))), `no stale row shows "${STALE_SENTENCE}" on the page or in its detail; the plant was never drawn`).not.toEqual([]);
     expect(rowsShowing(planted.dump, 'flags', 'unpushed', UNPUSHED_SENTENCE), `no unpushed row on the page shows "${UNPUSHED_SENTENCE}"; the plant was never drawn`).not.toEqual([]);
     expect(planted.status, `the lane passed the merge base's sentences\n${tail(planted.output)}`).not.toBe(0);
     for (const word of STALE_WORDS) {
