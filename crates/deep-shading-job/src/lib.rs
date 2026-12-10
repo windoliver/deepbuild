@@ -78,13 +78,13 @@ fn placed(glb: &[u8], scene: &gltf::Imported) -> Result<Vec<Placed>, String> {
                         indices,
                     } => Ok(Prim {
                         positions: positions.iter().map(|x| point(&n.world, *x)).collect(),
-                        normals: normals.map(|ns| ns.iter().map(|x| normal(&n.world, *x)).collect()),
+                        normals: normals
+                            .map(|ns| ns.iter().map(|x| normal(&n.world, *x)).collect()),
                         indices,
                     }),
-                    Raw::Unread(why) => Err(format!(
-                        "node {} primitive {p} isn't read ({why})",
-                        n.name
-                    )),
+                    Raw::Unread(why) => {
+                        Err(format!("node {} primitive {p} isn't read ({why})", n.name))
+                    }
                 })
                 .collect::<Result<_, _>>()?;
             Ok(Placed {
@@ -97,7 +97,10 @@ fn placed(glb: &[u8], scene: &gltf::Imported) -> Result<Vec<Placed>, String> {
 
 fn parts(name: &str, placed: Vec<Placed>, each: bool) -> Vec<Part> {
     let groups: Vec<(String, Vec<Placed>)> = if each {
-        placed.into_iter().map(|p| (p.node.clone(), vec![p])).collect()
+        placed
+            .into_iter()
+            .map(|p| (p.node.clone(), vec![p]))
+            .collect()
     } else {
         vec![(name.to_string(), placed)]
     };
@@ -106,7 +109,11 @@ fn parts(name: &str, placed: Vec<Placed>, each: bool) -> Vec<Part> {
         .map(|(name, group)| {
             let prims: Vec<Prim> = group.into_iter().flat_map(|g| g.prims).collect();
             let counts = count::count(&prims.iter().collect::<Vec<_>>(), &OPTS);
-            Part { name, prims, counts }
+            Part {
+                name,
+                prims,
+                counts,
+            }
         })
         .collect()
 }
@@ -146,12 +153,22 @@ impl Part {
         let c = &self.counts;
         let faces = |fs: &[usize]| fs.iter().take(IDS).map(|f| self.face(*f)).collect();
         match defect {
-            "non_manifold_edges" => (c.non_manifold_edges.len(), self.edges(&c.non_manifold_edges)),
+            "non_manifold_edges" => (
+                c.non_manifold_edges.len(),
+                self.edges(&c.non_manifold_edges),
+            ),
             "non_manifold_vertices" => (
                 c.non_manifold_vertices.len(),
-                c.non_manifold_vertices.iter().take(IDS).map(|v| self.vertex(*v)).collect(),
+                c.non_manifold_vertices
+                    .iter()
+                    .take(IDS)
+                    .map(|v| self.vertex(*v))
+                    .collect(),
             ),
-            "inconsistent_edges" => (c.inconsistent_edges.len(), self.edges(&c.inconsistent_edges)),
+            "inconsistent_edges" => (
+                c.inconsistent_edges.len(),
+                self.edges(&c.inconsistent_edges),
+            ),
             "flipped_faces" => (c.flipped_faces.len(), faces(&c.flipped_faces)),
             "degenerate_faces" => (c.degenerate_faces.len(), faces(&c.degenerate_faces)),
             _ => (c.boundary_edges.len(), self.edges(&c.boundary_edges)),
@@ -165,7 +182,9 @@ fn files(call: &Value, key: &str) -> Result<Vec<(String, Vec<u8>, bool)>, String
         .ok_or(format!("{key} is no list"))?
         .iter()
         .map(|f| {
-            let name = f["name"].as_str().ok_or(format!("a file of {key} has no name"))?;
+            let name = f["name"]
+                .as_str()
+                .ok_or(format!("a file of {key} has no name"))?;
             let glb = f["glb"]
                 .as_str()
                 .and_then(deep_canvas::base64::decode)
@@ -176,7 +195,11 @@ fn files(call: &Value, key: &str) -> Result<Vec<(String, Vec<u8>, bool)>, String
 }
 
 fn counted(counts: [usize; DEFECTS.len()]) -> Map<String, Value> {
-    DEFECTS.iter().zip(counts).map(|(d, n)| (d.to_string(), json!(n))).collect()
+    DEFECTS
+        .iter()
+        .zip(counts)
+        .map(|(d, n)| (d.to_string(), json!(n)))
+        .collect()
 }
 
 struct Measured {
@@ -221,7 +244,9 @@ pub fn defects(call: &Value) -> Result<Value, String> {
     let first_measured = call["plant"].as_str() == Some("measure-before-probe");
     if first_measured {
         for (name, glb, each) in &outputs {
-            let read = probe(glb).and_then(|scene| placed(glb, &scene)).unwrap_or_default();
+            let read = probe(glb)
+                .and_then(|scene| placed(glb, &scene))
+                .unwrap_or_default();
             measured.add(name, read, *each);
         }
     }
@@ -240,7 +265,8 @@ pub fn defects(call: &Value) -> Result<Value, String> {
     }
     if !first_measured {
         for (name, glb, each, scene) in scenes {
-            let read = placed(glb, &scene).map_err(|why| format!("the output {name} isn't read: {why}"))?;
+            let read = placed(glb, &scene)
+                .map_err(|why| format!("the output {name} isn't read: {why}"))?;
             measured.add(name, read, each);
         }
     }
