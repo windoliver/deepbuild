@@ -355,10 +355,18 @@ pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::Insta
     (unsafe { wgpu::Instance::from_core(made) }, flags)
 }
 
+fn primary_instance() -> (wgpu::Instance, wgpu::InstanceFlags) {
+    static PRIMARY: std::sync::OnceLock<(wgpu::Instance, wgpu::InstanceFlags)> =
+        std::sync::OnceLock::new();
+    PRIMARY
+        .get_or_init(|| instance(wgpu::Backends::PRIMARY))
+        .clone()
+}
+
 /// Picks the adapter that grants the most of the tier's features, ties to the highest reported
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
-    let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
+    let (instance, instance_flags) = primary_instance();
     let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
     #[cfg(target_os = "linux")]
     let (instance, platform) =
