@@ -4537,7 +4537,7 @@ impl Renderer {
     fn ensure_rows(&mut self, device: &Device) {
         let d = &device.device;
         if self.rows.is_none() {
-            let kernels = cull::Kernels::new(d);
+            let records = cull::records(d);
             let [frame, lights, ao, maps] = &self.row_groups;
             let group = |groups: &[Option<&wgpu::BindGroupLayout>]| {
                 d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -4551,12 +4551,13 @@ impl Renderer {
                 Some(lights),
                 Some(ao),
                 Some(maps),
-                Some(&kernels.records),
+                Some(&records),
             ]);
-            let shadow_layout = group(&[Some(frame), None, None, None, Some(&kernels.records)]);
+            let shadow_layout = group(&[Some(frame), None, None, None, Some(&records)]);
             let (samples, module) = (self.families.samples, &self.scene_module);
             let layouts = [&layout, &shadow_layout];
             let made = lanes::rows(d, samples, module, layouts, self.planted.forward_z);
+            let kernels = cull::Kernels::new(d, records);
             self.rows = Some(Rows {
                 kernels,
                 layout,

@@ -133,8 +133,24 @@ pub struct Kernels {
     still: wgpu::Buffer,
 }
 
+pub fn records(d: &deep_gpu::counted::Wgpu) -> wgpu::BindGroupLayout {
+    d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("scene3d element records"),
+        entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Storage { read_only: true },
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }),
+    })
+}
+
 impl Kernels {
-    pub fn new(d: &deep_gpu::counted::Wgpu) -> Kernels {
+    pub fn new(d: &deep_gpu::counted::Wgpu, records: wgpu::BindGroupLayout) -> Kernels {
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("scene3d cull"),
             source: wgpu::ShaderSource::Wgsl(SOURCE.into()),
@@ -149,19 +165,6 @@ impl Kernels {
                 cache: None,
             })
         };
-        let records = d.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("scene3d element records"),
-            entries: &[0, CYCLE].map(|binding| wgpu::BindGroupLayoutEntry {
-                binding,
-                visibility: wgpu::ShaderStages::VERTEX,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Storage { read_only: true },
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            }),
-        });
         let still = d.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("scene3d still cycle"),
             contents: &[0; 32],
