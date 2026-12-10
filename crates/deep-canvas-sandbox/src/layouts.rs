@@ -920,7 +920,12 @@ const BT_TREE_DOC: &str = "A decision tree (bt@1), little-endian. Header (16 byt
 
 fn bt_tree() -> String {
     let mut b = String::new();
-    b += &fixed(0, 4, "i32.load", "(i32.eq (local.get $v) (i32.const 0x31525442))");
+    b += &fixed(
+        0,
+        4,
+        "i32.load",
+        "(i32.eq (local.get $v) (i32.const 0x31525442))",
+    );
     b += &fixed(4, 4, "i32.load", "(i32.eq (local.get $v) (i32.const 1))");
     b += &fixed(8, 4, "i32.load", "(i32.and (i32.ge_u (local.get $v) (i32.const 1)) (i32.le_u (local.get $v) (i32.const 256)))");
     b += "    (local.set $c (local.get $v))\n";
@@ -1007,7 +1012,13 @@ fn bt_tree_fixture() -> Vec<BtNode> {
 
 fn bt_tree_twins() -> Vec<Vec<u8>> {
     let deep: Vec<BtNode> = (0..17)
-        .map(|i| if i < 16 { (3, i + 1, 1, 0, 0.0, 0) } else { (6, 0, 0, 0, 0.0, 0) })
+        .map(|i| {
+            if i < 16 {
+                (3, i + 1, 1, 0, 0.0, 0)
+            } else {
+                (6, 0, 0, 0, 0.0, 0)
+            }
+        })
         .collect();
     let mut out_of_order = bt_tree_fixture();
     out_of_order[2].1 = 3;
