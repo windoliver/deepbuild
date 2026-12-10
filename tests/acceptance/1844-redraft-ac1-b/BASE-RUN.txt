@@ -42,3 +42,44 @@ The run, as vitest printed it, paths redacted:
  Test Files  1 failed (1)
       Tests  2 failed (2)
    Duration  533.43s (tests 100%)
+
+Run 2, 2026-12-10 04:02Z to 04:44Z, 1-minute load about 8. Rerun by the coordinator in this checkout at the same
+base, the suite unchanged, with Run 1's command (CARGO_TARGET_DIR=<this checkout>/target CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1, node scripts/throttle.mjs test --wait 60 wrapping the same vitest run), Node
+24.22.0. The screen was locked: both tests BLOCKED after the builds, at App.launch's access check. No criterion was read.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1844-3f5338/<worktree>/tests/acceptance/1844-redraft-ac1-b
+
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why in the hub's words and is presented again unarmed when it says why 2561524ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask 0ms
+   → BLOCKED: the screen is locked, so the real window takes no press and draws nothing a person could read
+
+ Each failure's stack ends in blocked (../1806/helpers.ts:22), from realWindowAccess (../1806/helpers.ts:257), from
+ App.launch (../1806/helpers.ts:270), from answerTheHubRefuses (refused.test.ts:54).
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  2561.79s (tests 100%)
+
+Run 3, 2026-12-10 05:42Z, 1-minute load 33 to 43, IOConsoleLocked false. Rerun by the coordinator the same way as Run
+2. Both tests BLOCKED again for Run 1's reason: no ask.answer reached the socket in the 60 s after the press (69 s for
+the clean test). No criterion was read. The coordinator reports, and this record didn't check, that on the same base at
+the same minute the first draft's refused.test.ts, which holds the answer with its own socket and presses the same card,
+did get an ask.answer and read "Answered" 108 ms after the press. If so, the hub's clock and the press itself, which the
+two suites share, are not why this one sends nothing, and what differs here is this suite's watch and the steps around
+the press: unproven.
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-1844-3f5338/<worktree>/tests/acceptance/1844-redraft-ac1-b
+
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e with the hub refusing the answer, the card never reads "Answered", says why in the hub's words and is presented again unarmed when it says why 69144ms
+   → BLOCKED: the app sent no ask.answer for ask:01M9F5VQPX37J3JY668NWW0EWH in 60 s after the press
+ × refused.test.ts > #1844 AC1 #1844.9469992e > #1844.9469992e a planted card that keeps "Answered" after the hub refused (refused-keeps-answered) fails, naming the ask 0ms
+   → BLOCKED: the app sent no ask.answer for ask:01M9F5VQPX37J3JY668NWW0EWH in 60 s after the press
+
+ Each failure's stack ends in blocked (../1806/helpers.ts:22), from theHubsRefusal (helpers.ts:32), from
+ answerTheHubRefuses (refused.test.ts:64).
+
+ Test Files  1 failed (1)
+      Tests  2 failed (2)
+   Duration  70.46s (tests 99%, transform 1%)
