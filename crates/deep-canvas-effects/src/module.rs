@@ -929,14 +929,12 @@ fn register_with(r: &mut Registrar, rule: deep_canvas::registry::HostRule) {
     }
     for (name, field, code, params) in planted_paints() {
         let mut doc = paint_figure(params);
-        let mut codes = vec![code];
         if code == "paint.shape_shrinks" {
             doc["shapes"] = json!({"fade": {"radius": [[0, 0.3], [1, 0.3], [2, 0.1]]}});
-            codes.push("unknown_field");
         }
         r.fixture(name, doc, None)
             .planted()
-            .sidecar(json!({"codes": codes, "covers": {"kinds": ["paint.layer@1"], "fields": [format!("paint.layer@1/params/{field}")]}}));
+            .sidecar(json!({"codes": [code], "covers": {"kinds": ["paint.layer@1"], "fields": [format!("paint.layer@1/params/{field}")]}}));
     }
     r.fixture("shadowed-box", shadowed_box(), None)
         .sidecar(json!({"codes": [], "covers": {"kinds": ["light.sun@1"], "fields": ["light.sun@1/params/shadow"]}}));

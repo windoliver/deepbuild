@@ -248,8 +248,9 @@ const funnelFixture = fixture('funnel', {
 
 const STRAIGHT = [[0, 0, 0], [10, 0, 0]];
 const CORNER = [[0, 0, 0], [5, 0, 0], [5, 0, 5]];
+const HAIRPIN = [[0, 0, 0], [5, 0, 0], [0, 0, 1]];
 const probe = (route, at, next = 1) => ({ route, at, speed: 4, arrival: 1, radius: 0.4, next });
-const probes = [probe(STRAIGHT, [9.5, 0, 0]), probe(STRAIGHT, [5, 0, 1.0]), probe(STRAIGHT, [5, 0, 0.5]), probe(CORNER, [5, 0, 2]), probe(CORNER, [4.1, 0, 0], 2)];
+const probes = [probe(STRAIGHT, [9.5, 0, 0]), probe(STRAIGHT, [5, 0, 1.0]), probe(STRAIGHT, [5, 0, 0.5]), probe(CORNER, [5, 0, 2]), probe(CORNER, [4.1, 0, 0], 2), probe(CORNER, [4.5, 0, 0]), probe(HAIRPIN, [5.05, 0, 0])];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 function nearestOn(route, from, p) {
   let best = { j: from, t: 0, d: Infinity };
@@ -265,8 +266,9 @@ function nearestOn(route, from, p) {
 function followRule(u) {
   const last = u.route.length - 1;
   let at = Math.min(Math.max(u.next, 1), last);
-  const passed = () => { const n = nearestOn(u.route, at - 1, u.at); return n.j > at || (n.j === at && n.t > 0); };
-  while (at < last && (dist(u.at, u.route[at]) <= u.arrival || passed())) at++;
+  const reached = () => u.route[at].reduce((s, w, c) => s + (u.at[c] - w) * (w - u.route[at - 1][c]), 0) >= 0;
+  const passed = () => { const n = nearestOn(u.route, at - 1, u.at); return reached() || n.j > at || (n.j === at && n.t > 0); };
+  while (at < last && passed()) at++;
   const w = u.route[at], d = dist(u.at, w);
   const k = u.speed * (at === last && d < u.arrival ? d / u.arrival : 1) / d;
   let from = at - 1;
@@ -274,9 +276,9 @@ function followRule(u) {
   return { vel: w.map((v, c) => (v - u.at[c]) * k), next: at, off: nearestOn(u.route, from, u.at).d > 2 * u.radius ? 1 : 0 };
 }
 const ruled = probes.map(followRule);
-must(ruled[0].vel[0] === 2 && ruled[1].off === 1 && ruled[2].off === 0 && ruled[3].next === 2 && ruled[3].vel[2] > 0 && ruled[4].next === 2 && ruled[4].off === 0, 'the probes read as the rule says');
+must(ruled[0].vel[0] === 2 && ruled[1].off === 1 && ruled[2].off === 0 && ruled[3].next === 2 && ruled[3].vel[2] > 0 && ruled[4].next === 2 && ruled[4].off === 0 && ruled[5].next === 1 && ruled[5].vel[0] === 4 && ruled[6].next === 2, 'the probes read as the rule says');
 const ROUTE_DATA = DATA_AT, UNITS_DATA = DATA_AT + 4096;
-const routes = [STRAIGHT, CORNER];
+const routes = [STRAIGHT, CORNER, HAIRPIN];
 const routeAt = (r) => ROUTE_DATA + 24 * routes.slice(0, routes.indexOf(r)).reduce((s, x) => s + x.length, 0);
 const unitBytes = (u) => { const b = Buffer.alloc(UNIT); [...u.at, u.speed, u.arrival, u.radius].forEach((x, i) => b.writeDoubleLE(x, 8 * i)); b.writeInt32LE(u.next, 48); return b; };
 const followWrites = { next: { type: 'i32', count: probes.length }, off: { type: 'i32', count: probes.length }, vel: { type: 'f64', count: 3 * probes.length } };
@@ -294,7 +296,7 @@ const followProgram = program('follow', `${head(`lib:${INTERFACE}`, ['follow'])}
 const followFixture = fixture('follow', {
   item: item(followProgram, followWrites, mazeGraph.sha), track: [], steps: 1,
   expect: { arrays: { 0: { next: ruled.map((r) => r.next), off: ruled.map((r) => r.off), vel: ruled.flatMap((r) => r.vel) } }, tolerance: { abs: 1e-9, rel: 0 } },
-  answer: 'Five units at 4 m/s, arrival 1 m, radius 0.4 m: on the straight route (0, 0, 0) to (10, 0, 0), one at (9.5, 0, 0) slows to 2 m/s, one 1.0 m to the side reads off_route and one 0.5 m to the side doesn\'t (the route left to walk, not the next waypoint 5 m on); on the route (0, 0, 0), (5, 0, 0), (5, 0, 5), one at (5, 0, 2) heading for the corner moves on to (5, 0, 5), since the route left to walk lies past the corner, and heads +z; and one at (4.1, 0, 0) already heading for (5, 0, 5) is still rounding the corner 0.9 m off, inside arrival, so the leg into the corner is route left to walk and it doesn\'t read off_route.',
+  answer: 'Seven units at 4 m/s, arrival 1 m, radius 0.4 m: on the straight route (0, 0, 0) to (10, 0, 0), one at (9.5, 0, 0) slows to 2 m/s, one 1.0 m to the side reads off_route and one 0.5 m to the side doesn\'t (the route left to walk, not the next waypoint 5 m on); on the route (0, 0, 0), (5, 0, 0), (5, 0, 5), one at (5, 0, 2) heading for the corner moves on to (5, 0, 5), since the route left to walk lies past the corner, and heads +z; and one at (4.1, 0, 0) already heading for (5, 0, 5) is still rounding the corner 0.9 m off, inside arrival, so the leg into the corner is route left to walk and it doesn\'t read off_route; one at (4.5, 0, 0) heading for the corner keeps heading +x at 4 m/s, since a waypoint short of the goal is left only once the unit reaches it or the route left to walk lies past it, never by coming within arrival, which would cut inside the funnel\'s clearance; and on the hairpin (0, 0, 0), (5, 0, 0), (0, 0, 1) one at (5.05, 0, 0), a step past the turn, moves on to (0, 0, 1), though the route\'s nearest point is still the turn itself.',
 });
 
 const STRIP = { cell: 0.2, wide: 6, long: 50, row: 30 };
@@ -332,7 +334,7 @@ const fixtures = [pathsFixture, budgetFixture, funnelFixture, followFixture, cla
 const planted = PLANTS.map((p) => plants[p]);
 const manifest = {
   name: 'navlib', version: '1.0.0', license: 'Apache-2.0',
-  description: 'nav.lib@1 (#925): paths over a nav.graph@1 or @2 asset as a linked library, outside any genre kit. path(s, g, q, budget) searches by A* with the straight-line heuristic over the links\' costs from a query\'s from to its to, following the link kinds it names, skipping nodes its overlay blocks and wall links its link overlay leaves closed, ties by node index; it expands at most budget nodes a call and keeps its search in the state at s, so a long search splits across steps. funnel turns the route into waypoints on the shared edges of its cells or polygons, kept the graph\'s capsule radius off each corner; follow gives a unit\'s velocity toward its next waypoint, slowing inside arrival of the last, moving on once the route left to walk lies past it, and off_route past twice its radius; clamp cuts a straight move where its centre would leave the walkable nodes. It reads the graph\'s cell, radius and climb as the shortest decimals their binary32 values hold. Its fixtures\' expected values are worked here from first principles (a Dijkstra search, the corridor\'s corner, the follow rule, the strip\'s edges); its eight planted libraries each fail one. Written by scripts/navlib-pack.mjs; the library is src/nav.rs and each program\'s text is in src/.',
+  description: 'nav.lib@1 (#925): paths over a nav.graph@1 or @2 asset as a linked library, outside any genre kit. path(s, g, q, budget) searches by A* with the straight-line heuristic over the links\' costs from a query\'s from to its to, following the link kinds it names, skipping nodes its overlay blocks and wall links its link overlay leaves closed, ties by node index; it expands at most budget nodes a call and keeps its search in the state at s, so a long search splits across steps. funnel turns the route into waypoints on the shared edges of its cells or polygons, kept the graph\'s capsule radius off each corner; follow gives a unit\'s velocity toward its next waypoint, slowing inside arrival of the last, moving on once it reaches a waypoint or the route left to walk lies past it, and off_route past twice its radius; clamp cuts a straight move where its centre would leave the walkable nodes. It reads the graph\'s cell, radius and climb as the shortest decimals their binary32 values hold. Its fixtures\' expected values are worked here from first principles (a Dijkstra search, the corridor\'s corner, the follow rule, the strip\'s edges); its eight planted libraries each fail one. Written by scripts/navlib-pack.mjs; the library is src/nav.rs and each program\'s text is in src/.',
   requires: { core: '>=0.0.0', modules: { logic: '>=0.0.0', sandbox: '>=0.0.0' } },
   interfaces: {
     [INTERFACE]: { exports: EXPORTS, fixtures, planted, plants, digest: sha256(canonical({ exports: EXPORTS, layout: null, fixtures })) },
