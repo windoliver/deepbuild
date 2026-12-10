@@ -828,6 +828,13 @@ impl View {
         }
     }
 
+    pub fn counts(&self) -> Option<crate::flat::Counts> {
+        match &self.frames {
+            Content::Flat(flat) => Some(flat.counts()),
+            Content::Scene(_) => None,
+        }
+    }
+
     /// The slot's pixels, BGRA rows top-down, after its frame finished.
     pub fn pixels(&self) -> Option<Vec<u8>> {
         Some(self.slots[self.shown?].read())
@@ -898,7 +905,7 @@ impl View {
             // #467: a 2D frame that draws what the view last drew records nothing.
             Content::Flat(flat) if !drawing.canonical && drawing.rung != Rung::Placeholder => {
                 let still = flat
-                    .still(t)
+                    .still(t, &drawing.offsets)
                     .map_err(|(code, path)| Refused { code, path })?;
                 if still && self.shown.is_some() {
                     return Ok(false);
@@ -981,7 +988,15 @@ impl View {
                 };
                 let below = below.map(|up| (up, surface));
                 flat.draw(
-                    device, t, self.size, &slot_view, encoder, timer, session, below,
+                    device,
+                    t,
+                    self.size,
+                    &slot_view,
+                    encoder,
+                    timer,
+                    session,
+                    below,
+                    &drawing.offsets,
                 )
                 .map_err(|(code, path)| Refused { code, path })?;
                 self.after(encoder, slot);
