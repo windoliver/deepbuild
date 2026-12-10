@@ -16,7 +16,7 @@ use crate::refused;
 use crate::scene3d::Targets;
 
 /// A render-back's `camera` (a camera item's ID) and `probes` (view px, x right and y down).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Probes {
     pub camera: Option<String>,
     pub at: Vec<[u32; 2]>,
@@ -79,7 +79,8 @@ pub fn draws_3d(doc: &Value) -> bool {
 
 /// The reply to a revision that can't be drawn as it says: what it names, and that as an issue.
 fn undrawn(u: &crate::snapshot::Unfit) -> Value {
-    json!({"code": u.code, "path": u.path, "issues": [crate::snapshot::issue(u)]})
+    json!({"code": u.code, "path": u.path, "outcome": "not_presented", "reason": u.code,
+           "snapshots": [], "issues": [crate::snapshot::issue(u)]})
 }
 
 impl Hub<'_> {
