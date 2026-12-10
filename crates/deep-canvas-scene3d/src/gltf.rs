@@ -1408,6 +1408,7 @@ fn import_from(
                 }
                 let mapped = lobe.then(|| lobe_map(name, k)).flatten();
                 match mapped.zip(map(v)) {
+                    Some((_, mv)) if mv["uv"] == "uv1" => dropped.push((i, input)),
                     Some(_) if first_lobe && probe::planted("drops_lobe_texture") => {
                         first_lobe = false;
                         dropped.push((i, input));
