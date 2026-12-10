@@ -33,6 +33,7 @@ pub struct Selection {
     opens: bool,
     /// When the address shown was opened, by the views' clock.
     opened_at: u64,
+    held: Option<Address>,
     found_lines: std::collections::HashMap<String, String>,
 }
 
@@ -621,6 +622,10 @@ fn push(address: Address, cx: &mut App) {
 /// Opens `address`: shows its page, and it becomes the last address you opened. What the window shows: the address in
 /// full, or what became of the one asked for.
 pub fn open(address: &Address, window: &mut Window, cx: &mut App) -> Result<String, String> {
+    if address.place == Place::Ask && !record::folded() {
+        selection(cx).held = Some(address.clone());
+        return Ok(address.to_string());
+    }
     // Something was opened: the window no longer opens on its own (#1461). What you open shows in a narrow window,
     // where the list hides behind the page; what the window opens on by itself leaves it showing what it showed (#1808).
     let yours = !std::mem::replace(&mut selection(cx).opens, false);
@@ -848,6 +853,9 @@ pub fn tick(now: u64, cx: &mut App) {
         return;
     };
     let _ = window.update(cx, |_, window, cx| {
+        if let Some(held) = selection(cx).held.take() {
+            let _ = open(&held, window, cx);
+        }
         open_first(window, cx);
         let opened_at = selection(cx).opened_at;
         let unread = |row: &str| {
