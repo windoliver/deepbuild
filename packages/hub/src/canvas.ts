@@ -6,7 +6,6 @@
 // the hub's world (the sessions bound, the documents minted, the record's asks and readings, claims), records each
 // revision it makes as doc.patched@2 with the canonical document in evidence, and hands each presented revision to
 // the app over its socket. With no app connected, the reply is the headless worker's all the same.
-import { AsyncResource } from 'node:async_hooks';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -296,7 +295,7 @@ export class Canvas {
       if (revises !== undefined && queue.some((q) => q.revises === revises && q.arrived > arrived && (q.whole || (key !== undefined && q.key === key)))) return resolve(superseded());
       const kept = queue.filter((q) => !supersedes(q) || q.arrived > arrived);
       for (const q of queue) if (!kept.includes(q)) q.answer(superseded().reply);
-      const play = AsyncResource.bind(() => this.play(world, call).then(resolve, reject));
+      const play = () => this.play(world, call).then(resolve, reject);
       kept.splice(kept.filter((q) => q.arrived < arrived).length, 0, { revises, whole, key, doc, alone: !beside, arrived, play, answer: (reply) => resolve({ reply }), reject });
       this.lanes.set(lane, kept);
       this.next();
