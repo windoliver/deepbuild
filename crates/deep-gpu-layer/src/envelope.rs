@@ -36,7 +36,7 @@ use serde_json::{json, Map, Value};
 
 use crate::budget::{is_reference, this_machine};
 use crate::live::{admit, pair, read_payload, Admitted, Plants};
-use crate::liveview::{compile_upscale, Drawing, Kit, Timer, View, SLOTS};
+use crate::liveview::{upscale_lane, Drawing, Kit, Timer, View, SLOTS};
 use crate::{refused, App, Planted};
 
 const FLICKS_PER_SECOND: f64 = 705_600_000.0;
@@ -404,6 +404,7 @@ fn opened(
         fit,
         ..
     } = a;
+    let upscale = (fit.scale < 1.0 && kit.upscale.is_none()).then(|| upscale_lane(device));
     let mut view = View::new(
         device,
         Path::Copy,
@@ -418,9 +419,7 @@ fn opened(
         true,
     )
     .map_err(|e| refused("no_view", e))?;
-    if view.scale < 1.0 && kit.upscale.is_none() {
-        kit.upscale = Some(Arc::new(compile_upscale(device)));
-    }
+    kit.upscale = upscale.map_or(kit.upscale.take(), |u| Some((*u).clone()));
     view.warm(device, look, &warm.scenes);
     // #462: the looks its shots and regions name, each rendered whole and mixed into the frame.
     let independent = planted == Some(Planted::RegionSidesClipIndependently);

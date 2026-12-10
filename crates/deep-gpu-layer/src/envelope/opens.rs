@@ -1,5 +1,7 @@
 use super::*;
 
+pub(crate) const OPENS_PLANTED: [&str; 2] = ["pipeline_made_twice", "warm_up_on_ui_thread"];
+
 /// `envelope_opens`, the fresh process's half of the first frame wait: the scene checked and
 /// opened, closed, then checked and opened again, each timed from the start of its check to its
 /// first presented frame.
@@ -25,15 +27,14 @@ pub fn opens(app: &mut App, call: &Value) -> Value {
     };
     let planted = app.planted;
     let memo = app.memo.clone();
-    app.worker.run(move |state| {
-        let device = match state.gpu.recover() {
-            Ok(d) => d,
-            Err(e) => return refused("no_device", e),
-        };
+    let open = move |device: Arc<Device>| {
         let plants = Plants::of(planted);
         let mut labels = Labels::sharing(memo);
         if let Some(ms) = delay {
             device.device.delay_next_pipeline(ms);
+        }
+        if planted == Some(Planted::Named(OPENS_PLANTED[0])) {
+            device.device.plant_made_twice("scene3d.sky");
         }
         let mut opens = Vec::new();
         for open in ["fresh", "same_process"] {
@@ -76,5 +77,15 @@ pub fn opens(app: &mut App, call: &Value) -> Value {
             );
         }
         json!({"opens": opens})
+    };
+    if planted == Some(Planted::Named(OPENS_PLANTED[1])) {
+        return match app.worker.call(|state| state.gpu.recover()) {
+            Ok(Ok(device)) => open(device),
+            Ok(Err(e)) | Err(e) => refused("no_device", e),
+        };
+    }
+    app.worker.run(move |state| match state.gpu.recover() {
+        Ok(device) => open(device),
+        Err(e) => refused("no_device", e),
     })
 }

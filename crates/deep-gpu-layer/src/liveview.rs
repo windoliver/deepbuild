@@ -28,6 +28,7 @@ use deep_gpu::counted::CountedView as _;
 use deep_gpu::device::Device;
 use deep_gpu::memory;
 use deep_gpu::meter::{Rung, MAX_PASSES};
+use deep_gpu::side::{later, settle, Later};
 use deep_gpu::stamps::{span, Stamps};
 use deep_gpu::surface::{allocate, Handoff, Path};
 use deep_scene3d_render::created::Created;
@@ -70,7 +71,7 @@ pub struct Kit {
     #[cfg_attr(not(feature = "test-meter"), allow(dead_code))]
     pub sampler: wgpu::Sampler,
     /// Frame history's resolve (#173).
-    pub history: deep_scene3d_render::history::Kit,
+    pub history: Later<deep_scene3d_render::history::Kit>,
     /// Adds an effect target into the linear target.
     #[cfg(feature = "test-meter")]
     pub composite: wgpu::RenderPipeline,
@@ -138,6 +139,11 @@ pub fn compile_upscale(device: &Device) -> Upscale {
     Upscale::new(device)
 }
 
+pub fn upscale_lane(device: &Device) -> Later<Arc<Upscale>> {
+    let d = device.device.clone();
+    later(move || Arc::new(Upscale::on(&d)))
+}
+
 impl Kit {
     pub fn new(device: &Device) -> Kit {
         let d = &device.device;
@@ -172,7 +178,10 @@ impl Kit {
         #[cfg(feature = "test-meter")]
         let module = shader(device);
         Kit {
-            history: deep_scene3d_render::history::Kit::new(device),
+            history: {
+                let d = device.device.clone();
+                later(move || deep_scene3d_render::history::Kit::new(&d))
+            },
             #[cfg(feature = "test-meter")]
             composite: pipeline(
                 device,
@@ -600,6 +609,7 @@ impl View {
                 Content::Flat(_) => false,
             };
             renderer.log.warming = false;
+            settle();
             (slots, renderer, frames, prepared)
         });
         Ok(View {
@@ -698,6 +708,7 @@ impl View {
             self.renderer.prepare(device, scene, look);
         }
         self.renderer.log.warming = false;
+        settle();
         self.renderer.forget_encodings();
         self.prepared = false;
     }

@@ -104,7 +104,10 @@ pub struct Upscale {
 
 impl Upscale {
     pub fn new(device: &Device) -> Upscale {
-        let d = &device.device;
+        Upscale::on(&device.device)
+    }
+
+    pub fn on(d: &deep_gpu::counted::Wgpu) -> Upscale {
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("surface upscale"),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
