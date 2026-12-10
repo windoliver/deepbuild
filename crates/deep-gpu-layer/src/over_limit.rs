@@ -10,7 +10,7 @@ const SOURCE: &str = r"
 @compute @workgroup_size(64)
 fn over_limit(@builtin(global_invocation_id) id: vec3<u32>) {
     var x = f32(id.x);
-    for (var i = 0u; i < 10000000u; i = i + 1u) {
+    for (var i = 0u; i < 1000000000u; i = i + 1u) {
         x = fma(x, 0.99999994, 0.5);
         x = fma(x, 0.99999994, 0.5);
         x = fma(x, 0.99999994, 0.5);
@@ -20,7 +20,7 @@ fn over_limit(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 ";
 
-const WORKGROUPS: u32 = 65_535;
+const WORKGROUPS: u32 = 128;
 
 pub fn job() -> PlantedJob {
     Arc::new(|device: &Device| -> Job {
