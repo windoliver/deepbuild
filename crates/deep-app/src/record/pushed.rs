@@ -175,6 +175,7 @@ mod tests {
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
     use std::time::{Duration, Instant};
 
     use serde_json::{json, Value};
@@ -204,7 +205,8 @@ mod tests {
     }
 
     fn agents_after_subscribing(socket: &Path) -> Option<Value> {
-        let client = HubClient::connect(socket).expect("the stand-in hub's hello");
+        let client = HubClient::connect_within(socket, Duration::from_secs(1))
+            .expect("the stand-in hub's hello");
         PUSHED.with(|pushed| {
             let mut pushed = pushed.borrow_mut();
             pushed.client = Some(client);
@@ -248,5 +250,31 @@ mod tests {
             _ => vec![json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 3 } } })],
         });
         assert_eq!(agents_after_subscribing(&socket), Some(json!({ "x": 3 })));
+    }
+
+    #[test]
+    fn a_subscribe_reply_that_comes_after_the_wait_still_seeds_the_model() {
+        let socket = stand_in("late", |n, id| match n {
+            0 => {
+                std::thread::sleep(Duration::from_millis(1500));
+                vec![json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 3 } } })]
+            }
+            _ => vec![],
+        });
+        assert_eq!(agents_after_subscribing(&socket), Some(json!({ "x": 3 })));
+    }
+
+    #[test]
+    fn a_subscribe_the_hub_keeps_refusing_is_asked_less_and_less_often() {
+        static ASKED: Mutex<Vec<Instant>> = Mutex::new(Vec::new());
+        let socket = stand_in("refusing", |_, id| {
+            ASKED.lock().unwrap().push(Instant::now());
+            vec![json!({ "id": id, "error": { "code": "not_found" } })]
+        });
+        assert_eq!(agents_after_subscribing(&socket), None);
+        let asked = ASKED.lock().unwrap().clone();
+        assert!(asked.len() >= 3, "asked {} times", asked.len());
+        let (first, second) = (asked[1] - asked[0], asked[2] - asked[1]);
+        assert!(second >= first + Duration::from_millis(500), "gaps {first:?} then {second:?}");
     }
 }

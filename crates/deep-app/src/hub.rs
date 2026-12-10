@@ -264,7 +264,7 @@ impl HubClient {
         Self::connect_within(path, Duration::from_secs(10))
     }
 
-    fn connect_within(path: &Path, wait: Duration) -> Result<Self, HubError> {
+    pub(crate) fn connect_within(path: &Path, wait: Duration) -> Result<Self, HubError> {
         let stream = Socket::connect(path)?;
         stream.set_read_timeout(Some(wait))?;
         let writer = stream.try_clone()?;
