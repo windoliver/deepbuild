@@ -159,16 +159,35 @@ fn a_ball_on_a_static_plane_in_a_restitution_row_bounces_to_the_rows_height() {
 }
 
 #[test]
-fn a_static_pad_in_a_row_with_the_floor_leaves_a_small_stack_on_that_floor_standing() {
-    use deep_canvas_physics::kit::{self, Planted};
-    let mut f = kit::all()
-        .into_iter()
-        .find(|f| f.name == "small_stack_beside_contact_pairs")
-        .unwrap();
-    f.world["contact_pairs"] = json!([{"between": ["grip", "m"], "friction": 1.2}]);
-    let new = || -> Box<dyn Backend> { Box::new(Rapier::default()) };
-    let rows = kit::run(&new, &[f], Planted::None).results;
-    assert_eq!(rows[0]["result"], "pass", "{}", rows[0]);
+fn a_row_between_a_static_pad_and_the_floor_moves_no_cube_of_the_stack_on_that_floor_by_a_bit() {
+    let path = |between: [&str; 2]| -> Vec<Vec<u64>> {
+        let mut f = deep_canvas_physics::kit::all()
+            .into_iter()
+            .find(|f| f.name == "small_stack_beside_contact_pairs")
+            .unwrap();
+        f.world["contact_pairs"] = json!([{"between": between, "friction": 1.2}]);
+        let w = deep_canvas_physics::check::check(
+            &f.world,
+            &RAPIER3D,
+            &deep_canvas_physics::roles::TABLE,
+        )
+        .unwrap_or_else(|e| panic!("{e:?}"));
+        let mut b = Rapier::default();
+        b.build(&w).unwrap();
+        (0..f.steps)
+            .map(|_| {
+                b.step(&[], &Targets::default()).unwrap();
+                b.read()
+                    .bodies
+                    .iter()
+                    .flat_map(|s| s.pos.iter().chain(&s.rot).map(|v| v.to_bits()))
+                    .collect()
+            })
+            .collect()
+    };
+    let (floor, apart) = (path(["grip", "m"]), path(["grip", "rubber"]));
+    let first = floor.iter().zip(&apart).position(|(a, b)| a != b);
+    assert_eq!(first, None);
 }
 
 fn rollback_yard() -> Value {
