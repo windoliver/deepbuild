@@ -1,5 +1,5 @@
 // Adapter registration and facts shared by the core and parser, without the payload scrubber.
-import { ADAPTERS, FOREIGN, registry as emptyRegistry, shipped, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters';
+import { ADAPTERS, factsFiles, FOREIGN, readFacts, registry as emptyRegistry, shipped, type AdapterRegistry, type JsonObject } from '@deepbuild/adapters';
 import { adapterIn, nameIn, widened } from './socket-adapters.js';
 
 let adapters: AdapterRegistry | undefined;
@@ -21,3 +21,8 @@ export const ownProcess = (agent: string): RegExp[] => {
   const lines = FOREIGN.has(agent) ? undefined : ((adapterOf(agent)?.facts as JsonObject | undefined)?.process as JsonObject | undefined)?.commandLines;
   return Array.isArray(lines) ? lines.map((line) => new RegExp(String(line))) : [];
 };
+let programs: Map<string, string> | undefined;
+export const adapterNamedBy = (agent: string): string => (programs ??= new Map(factsFiles().flatMap((file) => {
+  const named = readFacts<JsonObject>(file).agent;
+  return typeof named === 'string' ? [[named, file.replace(/\.facts\.json$/, '')] as const] : [];
+}))).get(agent) ?? agent;
