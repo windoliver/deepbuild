@@ -1,21 +1,27 @@
 # #5024 acceptance suite at the base, 14e7fcca3c (Merge pull request #5211), before any implementation.
 #
-# INCONCLUSIVE: stopped at the hour (AGENTS.md, Delivery), before any test ran. One run was started:
+# INCONCLUSIVE: both runs were stopped at the hour (AGENTS.md, Delivery) while deep-gpu was still building, before
+# any test ran. Each ran this command in this job's own worktree, with its own target folder:
 #
 #   CARGO_TARGET_DIR=<this tree's own target> CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 NO_COLOR=1 \
 #   PATH=/opt/homebrew/opt/rustup/bin:$PATH \
 #   node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5024 \
 #     --no-file-parallelism --testTimeout=1800000 --hookTimeout=3600000
 #
-# The test grant came after about 53 minutes; the first file's beforeAll then started
-# scripts/lease cargo build --locked --bin deep-gpu into this tree's own, empty target folder. At 62 minutes the build
-# was still compiling, so the run was stopped by PID (the throttle, vitest, its worker, the lease and cargo, all
-# started by this job), exit 143. Its whole output was the vitest banner:
+# Run 1 (Dec 9, about 17:30 to 18:31 PST): the test grant came after about 53 minutes; the first file's beforeAll then
+#   started scripts/lease cargo build --locked --bin deep-gpu into the empty target folder. At 62 minutes cargo was still
+#   compiling, so the run was stopped by PID (the throttle, vitest, its worker, the lease and cargo, all started by this
+#   job), exit 143.
+# Run 2 (Dec 9, 18:32:37 to 19:32:40 PST), asked for by the coordinator: the test grant came after about 52 minutes
+#   (about 19:24); the build resumed in the same target folder and at 60 minutes was still compiling dependencies (its
+#   last artifact libcranelift_codegen's .rmeta). It was stopped by PID the same way, exit 143.
+#
+# Each run's whole output was the vitest banner:
 #
 #   RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-5024-9c6148/agent-a2cb3ce50689e1c4c/tests/acceptance/5024
 #
-# It was not run bare and not run again. The base's failures are therefore INCONCLUSIVE here: the next run of this
-# suite at the base records them.
+# Neither was run bare. The base's failures are therefore INCONCLUSIVE here: the next run of this suite at the base,
+# with a built deep-gpu, records them.
 #
 # What was checked without a test run:
 #   node node_modules/typescript/bin/tsc -p tests/acceptance/5024/tsconfig.json: exit 0.
