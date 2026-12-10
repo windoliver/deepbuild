@@ -344,7 +344,7 @@ fn probed(
         rows.push(read);
     }
     let rows_of = |i: Option<u64>, what: &str| -> Result<&Vec<Vec<f64>>, Refusal> {
-        let i = i.ok_or_else(|| refuse("out_of_range", "", format!("{what} names no accessor")))?;
+        let i = i.ok_or_else(|| refusal_of(&format!("{what} names no accessor")))?;
         rows.get(i as usize).ok_or_else(|| {
             refuse("out_of_range", format!("/accessors/{i}"), format!("{what} names accessor {i}, which the file doesn't hold"))
         })

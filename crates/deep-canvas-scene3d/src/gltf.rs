@@ -1280,7 +1280,12 @@ fn import_from(
                 .and_then(|(_, d)| deep_canvas::base64::decode(d))
                 .ok_or_else(|| bad(&format!("image {i}'s base64")))?,
             (Some(uri), _) => external(uri)?,
-            (None, Some(v)) => view_bytes(v as usize)?,
+            (None, Some(v)) => view_bytes(v as usize).map_err(|f| {
+                bad(&format!(
+                    "image {i}'s {}",
+                    f.trim_start_matches("params/sha256: a ")
+                ))
+            })?,
             _ => return Err(bad(&format!("image {i} without its bytes"))),
         };
         images.push((deep_canvas::canon::sha256_hex(&b), b));
