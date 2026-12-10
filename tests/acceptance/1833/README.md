@@ -36,7 +36,7 @@ Named by the issue or the design, or already at the base:
 - **The installed version** `~/.deepbuild/versions/current/bin/deep` and the hub's socket `~/.deepbuild/hub.sock`
   (design: Starting from nothing); the record `~/.deepbuild/ledger.db`, its `events` table, where an ask is an
   `ask.created` event.
-- **The soak** `benchmarks/hub-soak.mjs`, through `tests/acceptance/41/soak/run-soak.ts`: 30 sessions, its baseline
+- **The soak** `benchmarks/hub-soak.mjs`, as #41 pins it in `tests/acceptance/41/soak`: 30 sessions, its baseline
   the first reading after the first eighth of the run (hour one of eight), and `leak-file-per-session`, a plant
   `packages/hub/src/plant.ts` already has.
 
