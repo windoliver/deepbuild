@@ -414,6 +414,7 @@ pub enum Call {
     Capture(Box<crate::capture::CaptureCall>),
     /// The decode worker's probes, decodes and proxies, an export, and the helpers (#498).
     Media(Box<crate::media::MediaCall>),
+    Review(Box<crate::review::ReviewCall>),
     /// The device gate: documents of strips, Play, the gate's fields, the device's output (#498).
     Gate(Box<crate::gate::GateCall>),
     /// #210: a port's Connect, its state, the shell's mute and a play's seek.
