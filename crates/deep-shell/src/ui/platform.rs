@@ -870,7 +870,9 @@ impl Shell {
                     .update_window(id, |w, cx| w.set_appearance(appearance(theme), cx));
             }
             WindowEvent::SurfaceResized(new) => {
-                if let Some(gpu) = &self.gpu {
+                let resized = [new.width.max(1), new.height.max(1)]
+                    != [native.config.width, native.config.height];
+                if let (true, Some(gpu)) = (resized, &self.gpu) {
                     native.config.width = new.width.max(1);
                     native.config.height = new.height.max(1);
                     configure(&native.surface, &gpu.device.device, &native.config);
