@@ -1,9 +1,13 @@
 {
   "issue": 1844,
   "criterion": "AC3",
-  "verdict": null,
-  "who": null,
-  "when": null,
-  "files": {},
-  "note": "No call yet: a person (or the owner's delegation, AGENTS.md) records looks_right or looks_wrong here on exactly the files one run of shown.test.ts wrote, by SHA-256."
+  "verdict": "looks_right",
+  "who": "the owner's delegation (AGENTS.md: a taste criterion is delegated), judged by the implementing agent",
+  "when": "2026-12-09T17:15:00-08:00",
+  "files": {
+    "card-after-refused-send.png": "0cbcb6c160b35319e8df1d713b47588e96013b7538dd005014b75754c9fc3b32",
+    "receipt-after-answer.png": "917bba7a27c00d2cc1c06fecdbf08320e734f322f0d17bcf190f00eaae77006e",
+    "run.json": "9cd87e48b086a4b07126e1b1d1481aefbab149fb246789c9678ba71e0e355161"
+  },
+  "note": "The receipt reads \"Answered: Plain files\" with no Undo, the hub having taken a plain answer it can't undo. After the hub refused the signed answer, the card is presented again with both options and says why in the hub's own words, ending \"Answer again to send it.\" Outside #1844: the sidebar's project label draws over the last Needs you row, and the hub's reason carries a raw timestamp; both are follow-ups. The owner overrules by reopening."
 }
