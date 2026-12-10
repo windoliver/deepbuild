@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/3222/ac2-held-busy.test.mjs › AC2 #3222.a59f91a3 the spike's harness reads the wait of a call that reaches the hub while the test holds the canvas core busy ahead of it",
+      "note": "",
+      "reason": "retired by #5216's two blind redrafts of #3222's held-busy test: the first draft sends its four held canvas.show calls from one cli connection, and since #3927's turn-taking the harness's revision and patch go between them, so the harness stops its hub while the fourth held call is still in flight; that call reads canvas_core_exited, its cli call never gets a reply, and both tests wait out 600 s on main. tests/acceptance/3222-redraft-5216a/ and tests/acceptance/3222-redraft-5216b/ are its tests (each passes on main and fails on its planted twin, --plant times-from-core-start, Spark run i5216a). It still runs and reads as LISTED.",
+      "approval": "#5216, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/3222-redraft-5216a/"
+    },
+    {
+      "id": "tests/acceptance/3222/ac2-held-busy.test.mjs › AC2 #3222.a59f91a3 a harness that times a call from its start in the core reads no wait, and fails against the core the test holds busy, naming the call",
+      "note": "",
+      "reason": "retired by #5216's two blind redrafts of #3222's held-busy test: the first draft sends its four held canvas.show calls from one cli connection, and since #3927's turn-taking the harness's revision and patch go between them, so the harness stops its hub while the fourth held call is still in flight; that call reads canvas_core_exited, its cli call never gets a reply, and both tests wait out 600 s on main. tests/acceptance/3222-redraft-5216a/ and tests/acceptance/3222-redraft-5216b/ are its tests (each passes on main and fails on its planted twin, --plant times-from-core-start, Spark run i5216a). It still runs and reads as LISTED.",
+      "approval": "#5216, the design's Dogfooding rule: \"When the new draft passes on the work, a third draft settles it, and two that pass decide against the test with no ask\"",
+      "redraft": "tests/acceptance/3222-redraft-5216a/"
+    }
+  ]
+}
