@@ -168,6 +168,15 @@ impl<T: Clone + PartialEq> Echo<T> {
         }
         self.last.truncate(self.marks.len());
     }
+
+    fn hold(&mut self, now: &impl Iterator) -> bool {
+        let held = now.size_hint() == (self.last.len(), Some(self.last.len()));
+        if held {
+            self.marks.clear();
+            self.marks.resize(self.last.len(), false);
+        }
+        held
+    }
 }
 
 const BODIES: [&str; 3] = ["bodies", "bodies", "items"];
@@ -203,15 +212,15 @@ impl Filter for StateFilter {
         } else if path == COLLIDERS {
             Choice::Marked(&self.shapes)
         } else if path == NODES {
-            Choice::Marked(&self.nodes.marks)
+            pick(&self.nodes.marks)
         } else if path == PARENTS {
-            Choice::Marked(&self.parents.marks)
+            pick(&self.parents.marks)
         } else if path == GRAPH {
-            Choice::Marked(&self.graph.marks)
+            pick(&self.graph.marks)
         } else if path == MASKS {
-            Choice::Marked(&self.masks.marks)
+            pick(&self.masks.marks)
         } else if path == PAIRS {
-            Choice::Marked(&self.pairs.marks)
+            pick(&self.pairs.marks)
         } else if path == LEAVES {
             Choice::Marked(&self.leaves)
         } else if path == ISLANDS {
@@ -382,11 +391,22 @@ impl StateFilter {
         let (nodes, parents) = tree.node_arrays();
         self.nodes.compare(nodes, fresh);
         self.parents.compare(parents, fresh);
+        let (frame, mut found) = w.broad_phase.pair_frames();
+        let (count, since) = (found.len(), frame.wrapping_sub(self.frame));
+        let new = found.any(|f| f.wrapping_sub(self.frame).wrapping_sub(1) < since);
+        let same = !fresh && !new && Some(count) == self.pair_count;
+        (self.frame, self.pair_count) = (frame, Some(count));
+        self.pairs_kept = same.then_some(count);
+        let steady = same && touched.shapes.is_empty();
         let (graph, masks) = w.narrow_phase.solver_indices();
-        self.graph.compare(graph, fresh);
+        if !(steady && self.graph.hold(&graph)) {
+            self.graph.compare(graph, fresh);
+        }
         self.masks.compare(masks, fresh);
-        self.pairs
-            .compare(w.broad_phase.pair_adjacency().iter(), fresh);
+        let adjacency = w.broad_phase.pair_adjacency().iter();
+        if !(steady && self.pairs.hold(&adjacency)) {
+            self.pairs.compare(adjacency, fresh);
+        }
         self.slots.resize(w.colliders.len(), None);
         self.leaves.clear();
         self.leaves.resize(w.colliders.len(), false);
@@ -397,28 +417,32 @@ impl StateFilter {
                 *slot = now;
             }
         }
-        self.mark_edges(w, fresh, woken);
+        self.mark_edges(w, fresh, steady, woken);
         (active, changes)
     }
 
-    fn mark_edges(&mut self, w: &PhysicsWorld, fresh: bool, woken: &[RigidBodyHandle]) {
-        let (frame, mut found) = w.broad_phase.pair_frames();
-        let (count, since) = (found.len(), frame.wrapping_sub(self.frame));
-        let new = found.any(|f| f.wrapping_sub(self.frame).wrapping_sub(1) < since);
-        let same = !fresh && !new && Some(count) == self.pair_count;
-        (self.frame, self.pair_count) = (frame, Some(count));
-        self.pairs_kept = same.then_some(count);
+    fn mark_edges(
+        &mut self,
+        w: &PhysicsWorld,
+        fresh: bool,
+        steady: bool,
+        woken: &[RigidBodyHandle],
+    ) {
         let (nodes, links, hints, forces) = w.narrow_phase.contact_graph_words();
-        self.contact_nodes.compare(nodes, fresh);
-        let ends = &mut self.ends;
-        ends.clear();
-        self.links.compare(
-            links.map(|(c, l)| {
-                ends.push(c);
-                l
-            }),
-            fresh,
-        );
+        if !(steady && self.contact_nodes.hold(&nodes)) {
+            self.contact_nodes.compare(nodes, fresh);
+        }
+        if !(steady && self.links.hold(&links)) {
+            let ends = &mut self.ends;
+            ends.clear();
+            self.links.compare(
+                links.map(|(c, l)| {
+                    ends.push(c);
+                    l
+                }),
+                fresh,
+            );
+        }
         self.hints.compare(hints, fresh);
         self.forces.compare(forces, fresh);
         let shapes = &self.shapes;
