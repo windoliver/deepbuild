@@ -1,8 +1,8 @@
 //! Render-back draws the same bytes in any build (#674 AC3: "an image without sampling draws byte
 //! for byte as it does on the base commit"): a build of several packages, such as
 //! `cargo build --workspace`, turns on vello_cpu's u8 pipeline beside the f32 one, and render-back
-//! must still draw on the f32 pipeline. Draws #674's sprite through `deep-show run` as its
-//! acceptance tests do and compares it with the base commit's draw in its fixtures.
+//! must still draw on the f32 pipeline. Draws #674's sprite through `deep-show run` with no crop,
+//! as the base commit drew it (render-back honors `crop` since #499, #3151), against that draw.
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -59,7 +59,7 @@ fn render_back_draws_the_sprite_as_the_base_commit_did() {
         "description": "Images drawn with the sampler their sampling field names.", "size": [32, 24],
         "items": {"sprite": {"id": "sprite", "kind": "image@1", "name": "sprite", "order": "a0",
             "params": {"asset": asset, "box": [3.5, 2.25, 17, 11.5], "fit": "contain",
-                "alt": "A picture for the sampling test", "opacity": 0.6, "crop": [0, 0, 4, 3]}}},
+                "alt": "A picture for the sampling test", "opacity": 0.6}}},
         "assets": {"picture": {"sha256": asset, "license": "CC0-1.0"}}});
     let scenario = json!({
         "evidence": root,
