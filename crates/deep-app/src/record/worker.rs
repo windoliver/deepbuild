@@ -13,7 +13,7 @@ const DRAIN: Duration = Duration::from_millis(8);
 
 pub(super) enum Step {
     Read(Box<View>, bool),
-    Folded(Table, HashMap<String, String>, Vec<Value>),
+    Folded(Box<Table>, HashMap<String, String>, Vec<Value>),
     Event(Value),
     At(u64),
     Up(bool),
@@ -120,7 +120,7 @@ impl Hub {
                     self.keeps = Default::default();
                 }
                 Step::Folded(table, threads, mut kept) => {
-                    self.view.table = table;
+                    self.view.table = *table;
                     self.view.threads = threads;
                     self.keeps = Default::default();
                     for event in kept.iter().chain(self.kept.iter()) {

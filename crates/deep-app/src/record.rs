@@ -499,7 +499,7 @@ impl RecordReader {
         self.owed = false;
         self.tell(|reader| {
             let (table, threads) = (reader.view.table.clone(), reader.view.threads.clone());
-            Step::Folded(table, threads, std::mem::take(&mut reader.kept))
+            Step::Folded(Box::new(table), threads, std::mem::take(&mut reader.kept))
         });
         Ok(())
     }
