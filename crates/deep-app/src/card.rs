@@ -197,9 +197,6 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
     let Some((mut controller, open)) = presented else {
         return;
     };
-    if open {
-        hand_on::offer(ask, &mut controller);
-    }
     if controller.model().kind == crate::kinds::Kind::BatchedAuthority {
         if let Some(files) = sync_diff(ask) {
             controller.diff_read(files, now);
@@ -216,6 +213,9 @@ pub fn present_ask(ask: &str, window: &mut Window, cx: &mut App) {
         );
         card.page = true;
         card.watch(window, cx);
+        if open {
+            card.offer(ask, cx);
+        }
         card
     });
     // An ask opened takes the keyboard to its card, until you move it elsewhere (#1462).
