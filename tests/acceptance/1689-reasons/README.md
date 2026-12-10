@@ -27,9 +27,13 @@ branch may be left out or be `{}`. Nothing else goes in it, so `tests/agent-name
 
 ## Tests (`reasons.test.mjs`)
 
-- `#1689.621001c5 each branch the allowlist keeps has its reason in tests/agent-name-branch-reasons.json, and that file
-  gives none for a branch it doesn't keep`: the reasons file is a JSON object whose form/key pairs equal the
-  allowlist's kept ones, and each reason is a non-empty string.
+- `#1689.621001c5 each branch on an agent's name in the hub's code has its reason in
+  tests/agent-name-branch-reasons.json, and that file gives none for a branch the code doesn't hold`: it takes the
+  branches in `packages/hub/src` from the lint's exported `branches(root)` (imported in a child `node` process, so the
+  lint's own tests aren't added to this run), and requires the reasons file's form/key pairs to equal them, each reason
+  a non-empty string. It reads the code, not only the allowlist, because the proof lane runs it on the merge base with
+  the change's test paths: there the change's reasons file meets the base's code and its `core.ts` and `kinds.ts`
+  branches, and a twin that plants a branch in the code fails it too.
 - `#1689.621001c5 the lint passes on the hub and its allowlist keeps no branch in the hub's own files the issue
   counts`: `node --test tests/agent-name-branches.test.mjs` exits 0 (so the allowlist is exactly the branches in
   `packages/hub/src`), and no kept branch is in `core.ts`, `server.ts`, `hookmap.ts`, `wiki-build.ts`, `doctor.ts`,
@@ -48,8 +52,9 @@ gets the files right but leaves a new branch in the hub's code.
 - `delivery-branches-on-codex`: adds `agent === 'codex'` to `packages/hub/src/answer-delivery.ts`, one it doesn't.
 
 Checked on a scratch right program (core.ts and kinds.ts branches removed, their allowlist entries dropped, a reasons
-file for the two paseo entries; all reverted): both tests pass; with either twin laid, the second test fails at its
-lint assertion and the first passes.
+file for the two paseo entries; all reverted): both tests pass; with either twin laid, both fail: the first at its
+form/key comparison, the second at its lint assertion. With the base's code and that right program's test files (as
+the before lane runs it) both fail at the same assertions.
 
 ## Run
 
