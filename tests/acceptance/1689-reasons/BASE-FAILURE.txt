@@ -1,0 +1,26 @@
+Base 7f4249e00, 2026-12-10T01:10:37Z, load: load averages: 5.51 5.53 7.21
+node --test tests/acceptance/1689-reasons/reasons.test.mjs
+✖ #1689.621001c5 each branch the allowlist keeps has its reason in tests/agent-name-branch-reasons.json, and that file gives none for a branch it doesn't keep (0.580167ms)
+✖ #1689.621001c5 the lint passes on the hub and its allowlist keeps no branch in the hub's own files the issue counts (320.230417ms)
+ℹ pass 0
+ℹ fail 2
+✖ failing tests:
+✖ #1689.621001c5 each branch the allowlist keeps has its reason in tests/agent-name-branch-reasons.json, and that file gives none for a branch it doesn't keep (0.580167ms)
+  AssertionError [ERR_ASSERTION]: tests/agent-name-branch-reasons.json holds a JSON object
+  + actual - expected
+  + 'undefined'
+  - 'object'
+✖ #1689.621001c5 the lint passes on the hub and its allowlist keeps no branch in the hub's own files the issue counts (320.230417ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:
+  + actual - expected
+  + [
+  +   {
+  +     form: 'comparison',
+  +     key: "packages/hub/src/core.ts agent === 'claude'"
+  +   },
+  +   {
+  +     form: 'comparison',
+  +     key: "packages/hub/src/kinds.ts of.agent === 'codex'"
+  +   }
+  + ]
+  - []
