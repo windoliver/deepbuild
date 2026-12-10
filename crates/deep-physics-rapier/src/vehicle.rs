@@ -852,13 +852,13 @@ impl Vehicles {
                 (c.ctl.clone(), c.drive, c.steer, c.brake, t.0, t.1)
             })
             .collect();
-        let body = bincode::serialize(&held).expect("vehicles serialize");
+        let body = crate::frame::encode(&held);
         let out = [TAG, &(body.len() as u64).to_le_bytes(), &body].concat();
         if self.cars.iter().all(|c| c.free == 0.0) {
             return out;
         }
         let free: Vec<f32> = self.cars.iter().map(|c| c.free).collect();
-        let lines = bincode::serialize(&free).expect("vehicle lines serialize");
+        let lines = crate::frame::encode(&free);
         [
             out,
             LINE_TAG.to_vec(),
@@ -876,7 +876,7 @@ impl Vehicles {
         let (len, after) = after.split_at(8.min(after.len()));
         let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
         let (body, after) = after.split_at(len.min(after.len()));
-        let held: Vec<Kept> = bincode::deserialize(body).unwrap_or_default();
+        let held: Vec<Kept> = crate::frame::decode(body).unwrap_or_default();
         for (c, (ctl, drive, steer, brake, turned, touch)) in self.cars.iter_mut().zip(held) {
             (c.ctl, c.drive, c.steer, c.brake) = (ctl, drive, steer, brake);
             (c.turned, c.touch) = (turned, touch);
@@ -891,7 +891,7 @@ impl Vehicles {
         let (len, lines) = lines.split_at(8.min(lines.len()));
         let len = u64::from_le_bytes(len.try_into().unwrap_or([0; 8])) as usize;
         let (body, after) = lines.split_at(len.min(lines.len()));
-        let free: Vec<f32> = bincode::deserialize(body).unwrap_or_default();
+        let free: Vec<f32> = crate::frame::decode(body).unwrap_or_default();
         for (c, free) in self.cars.iter_mut().zip(free) {
             c.free = free;
         }

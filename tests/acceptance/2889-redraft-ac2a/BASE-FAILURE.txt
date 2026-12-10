@@ -1,0 +1,28 @@
+NOT RUN at the base: the build never got a grant.
+
+The base run of tests/acceptance/2889-redraft-ac2a was to build the base's deep-gpu (main at f982cff48a, the worktree
+detached there) and run extent.test.ts once on the noop backend. The build waited on the throttle for more than the
+brief's 20 minutes and never started:
+
+  CARGO_TARGET_DIR=~/dev/claude-worktrees/<worktree>/target CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+    scripts/lease cargo build --locked -p deep-gpu-layer --bin deep-gpu
+
+  Wed Dec  9 12:37:15 PST 2026
+  scripts/lease: no deep on PATH and no built CLI at packages/cli/dist, so `cargo build --locked -p deep-gpu-layer --bin deep-gpu` runs under the throttle's grant with no lease
+  (no cargo line by 12:57:21; stopped by its PID at 12:57)
+
+One reading at the cutoff: load average 22.62 / 27.66 / 34.82 on 18 cores (12:57:36 PST). No test ran and no cargo
+build ran, so nothing here is a pass or a fail: the base run is INCONCLUSIVE.
+
+Only the type-check ran:
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/2889-redraft-ac2a/tsconfig.json
+  tsc exit 0
+
+How it is expected to fail at the base, read from the code and not run: the base's `calibrate`
+(crates/deep-gpu-layer/src/calibrate.rs) has no `recorded` field. It ignores it and times the shipped and fixture
+graphs on the device; on the noop backend the device writes no pass timestamps (`period_ns` is None), so it answers
+`{"code": "no_timestamps", ...}`. Both tests would then fail at "calibrate read the recorded graph, not refused",
+before any check of a charged total: the base reads no recorded run, which is the right reason. Neither can pass
+vacuously: the check fails a row without per-run `charged_total_ns` and `extent_ns`, and the twin expects exactly
+one failure sentence naming run 1.

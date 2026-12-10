@@ -9,14 +9,24 @@
 
 use std::fmt;
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
-use serde_json::{json, Map, Value};
+use deep_sandbox_wasmtime::Import;
 
-use crate::piece::{align8, clash, h64, refusal, Item, PAGE};
+use serde_json::{Map, Value, json};
+
+use crate::piece::{Item, PAGE, align8, clash, h64, refusal};
 
 /// A service's answers to `requests` (each `request` bytes) for the step at `t` flicks: each
 /// request's result, `result` bytes, in order; Err names why it couldn't answer.
 pub type Answer = Rc<dyn Fn(i64, &[u8]) -> Result<Vec<u8>, String>>;
+
+pub trait Frozen: Send + Sync {
+    fn freeze(&self, t: i64);
+    fn query(&self, asker: usize, request: &[u8]) -> Vec<u8>;
+    fn hashes(&self) -> Value;
+}
 
 /// A between-step service as the host binds it: its entry in `logic.service@1` and its answer.
 #[derive(Clone)]
@@ -27,6 +37,7 @@ pub struct Service {
     pub max_per_step: u32,
     pub fuel_per_request: i64,
     pub answer: Answer,
+    pub frozen: Option<Arc<dyn Frozen>>,
 }
 
 impl fmt::Debug for Service {
@@ -57,6 +68,95 @@ impl Asked {
     fn end(&self) -> u32 {
         align8(self.results() + 8 + self.max * self.service.result)
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct Synced {
+    pub service: Service,
+    pub max: u32,
+    pub calls: Arc<AtomicU32>,
+    pub ns: Arc<AtomicU64>,
+}
+
+impl Synced {
+    pub(crate) fn import(&self, asker: usize) -> Import {
+        let Some(frozen) = self.service.frozen.clone() else {
+            unreachable!("an in-step service is frozen")
+        };
+        let (max, calls, ns) = (self.max, self.calls.clone(), self.ns.clone());
+        Import {
+            module: self.service.name.clone(),
+            fuel: self.service.fuel_per_request,
+            request: self.service.request,
+            result: self.service.result,
+            answer: Arc::new(move |asked: &[u8]| {
+                if calls.fetch_add(1, Ordering::Relaxed) >= max {
+                    return None;
+                }
+                let started = web_time::Instant::now();
+                let out = frozen.query(asker, asked);
+                ns.fetch_add(
+                    (started.elapsed().as_nanos() as u64).max(1),
+                    Ordering::Relaxed,
+                );
+                Some(out)
+            }),
+        }
+    }
+
+    pub(crate) fn before(&self, t: i64) {
+        self.calls.store(0, Ordering::Relaxed);
+        self.ns.store(0, Ordering::Relaxed);
+        if let Some(f) = &self.service.frozen {
+            f.freeze(t);
+        }
+    }
+}
+
+pub(crate) fn synced(
+    declared: &[(String, u32)],
+    bound: &[Service],
+) -> (Vec<Synced>, Vec<(String, u32)>, Vec<Value>) {
+    let (mut out, mut rest, mut refused) = (Vec::new(), Vec::new(), Vec::new());
+    for (name, max) in declared {
+        match bound.iter().find(|s| &s.name == name && s.frozen.is_some()) {
+            None => rest.push((name.clone(), *max)),
+            Some(s) if *max > s.max_per_step => refused.push(refusal(
+                "services",
+                format!(
+                    "{name}: max_per_step {max} is past the service's {}",
+                    s.max_per_step
+                ),
+                json!({"service": name}),
+            )),
+            Some(s) => out.push(Synced {
+                service: s.clone(),
+                max: *max,
+                calls: Arc::default(),
+                ns: Arc::default(),
+            }),
+        }
+    }
+    (out, rest, refused)
+}
+
+pub(crate) fn over_in_step(item: &Item) -> Option<(String, u32)> {
+    item.synced.iter().find_map(|s| {
+        let n = s.calls.load(Ordering::Relaxed);
+        (n > s.max).then(|| (s.service.name.clone(), n))
+    })
+}
+
+pub(crate) fn query_ns(item: &Item) -> u64 {
+    item.synced
+        .iter()
+        .map(|s| s.ns.load(Ordering::Relaxed))
+        .sum()
+}
+
+pub(crate) fn world_hashes(item: &Item) -> Option<Value> {
+    let frozen = item.synced.iter().find_map(|s| s.service.frozen.as_ref())?;
+    Some(frozen.hashes())
 }
 
 /// The bytes of an item's services region.
@@ -217,6 +317,13 @@ pub(crate) fn serve(
 /// requests and results start in memory.
 pub(crate) fn listed(item: &Item) -> Value {
     let mut out = Map::new();
+    for s in &item.synced {
+        out.insert(
+            s.service.name.clone(),
+            json!({"max_per_step": s.max, "sync": true, "request": s.service.request,
+                   "result": s.service.result, "fuel_per_request": s.service.fuel_per_request}),
+        );
+    }
     for a in &item.services {
         out.insert(
             a.service.name.clone(),

@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: every file builds deep-gpu with cargo and draws and reads back frames on macOS's Metal device through its live call, and pan-cpu.test.ts takes one reading of CPU per pan frame on the 1,000- and the 10,000-mark board, which another suite beside it would load", "timed": ["pan-cpu.test.ts"], "slow": ["pan-counts.test.ts", "zoom-cull.test.ts"] }

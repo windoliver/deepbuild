@@ -88,7 +88,9 @@ pub fn uncaught(w: &World) -> Vec<Refusal> {
     let winds = w.forces.iter();
     for (id, f) in winds.filter(|(_, f)| matches!(f.kind, ForceKind::Wind(_))) {
         for (i, name) in f.applies_to.iter().enumerate() {
-            let b = &w.bodies[name];
+            let Some(b) = w.bodies.get(name) else {
+                continue;
+            };
             let why = match unboxed(w, b) {
                 _ if b.kind != BodyKind::Dynamic => continue,
                 _ if b.vehicle.is_some() => "is a vehicle body".to_string(),
