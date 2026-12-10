@@ -1311,7 +1311,7 @@ fn extra_lobes(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, s: Surface, a2: f32, df
 // `ior` through the part's thickness (times its scale), the opaque scene's copy read where it
 // leaves, trilinearly at level log2(its larger side) × roughness × clamp(2·ior − 2, 0, 1),
 // attenuated by Beer-Lambert along that path, times what the surface's Fresnel at n·v lets in
-// and its base color, on its dielectric share. With dispersion each channel refracts at its own IOR.
+// (its film's by weight) and base color on its dielectric share; with dispersion, at each channel's IOR.
 fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32> {
     let t3 = lobe(s.k, 3u);
     let sigma = lobe(s.k, 4u).rgb;
@@ -1341,8 +1341,15 @@ fn transmitted(in: MeshOut, n: vec3<f32>, v: vec3<f32>, s: Surface) -> vec3<f32>
             out[c] = seen[c];
         }
     }
-    let f = lobe_weight(s) * schlick3(lobe_f0(s), max(dot(n, v), 0.0));
-    return t3.x * (1.0 - s.metallic) * (1.0 - max3(f)) * s.base * exp(-sigma * path) * out;
+    let nv = max(dot(n, v), 0.0);
+    let f0 = lobe_f0(s);
+    var through = 1.0 - max3(lobe_weight(s) * schlick3(f0, nv));
+    let irid = lobe(s.k, 4u).w;
+    if irid > 0.0 {
+        let film = lobe(s.k, 5u);
+        through = mix(through, 1.0 - max3(iridescence(film.x, nv, film.y, f0)), irid);
+    }
+    return t3.x * (1.0 - s.metallic) * through * s.base * exp(-sigma * path) * out;
 }
 
 // Duff et al.'s orthonormal basis about unit n.
