@@ -189,7 +189,7 @@ enum Event {
     /// #420's fault fixture: the session's frame is encoded as usual and handed to the queue
     /// only once frame `until` is presented, so it is in flight across the frames between.
     Hold(String, u64),
-    Camera(String, f64),
+    Camera(String, Moved),
     Rung(String, Rung),
     Canonical(String, Purpose, u64, [u32; 2]),
     /// A window shown or hidden, focused or not, from this frame on: the headless window has no
@@ -373,10 +373,10 @@ fn parse(call: &Value, out: &str) -> Result<Args, Value> {
             }
             Event::Hold(s.to_string(), until)
         } else if let Some(c) = e.get("camera") {
-            let (Some(s), Some(a)) = (c["session"].as_str(), c["azimuth"].as_f64()) else {
-                return Err(bad("camera is {session, azimuth}"));
+            let (Some(s), Some(moved)) = (c["session"].as_str(), Moved::read(c)) else {
+                return Err(bad(MOVED_SHAPES));
             };
-            Event::Camera(s.to_string(), a)
+            Event::Camera(s.to_string(), moved)
         } else if let Some(r) = e.get("rung") {
             let (Some(s), Some(to)) = (
                 r["session"].as_str(),
@@ -579,7 +579,7 @@ struct Session {
     ring: Ring,
     change: Option<Pending>,
     drawn: Rung,
-    offsets: Offsets,
+    camera: Camera,
     view_changed: bool,
     over_ops: u32,
     ops_resolution: f64,
@@ -842,22 +842,6 @@ fn reader(files: &BTreeMap<String, PathBuf>) -> frames::Reader {
     Arc::new(move |sha: &str| std::fs::read(files.get(sha)?).ok())
 }
 
-/// Whether a channel moves the document's camera: its view then moves, and renders at the
-/// class's scale while moving.
-fn camera_moves(doc: &Value) -> bool {
-    let Some(cam) = doc["camera"].as_str() else {
-        return false;
-    };
-    let prefix = format!("items/{cam}/");
-    doc["channels"].as_object().is_some_and(|c| {
-        c.values().any(|ch| {
-            ch["target"]
-                .as_str()
-                .is_some_and(|t| t.starts_with(&prefix))
-        })
-    })
-}
-
 // ------------------------------------------------------------------------------------------
 // What a frame reports, kept in buffers reserved before the first frame.
 
@@ -884,6 +868,7 @@ struct ViewRow {
     operator_pipelines: usize,
     /// #1561: a 2D document's drawn frame: whether it reused the last frame's marks.
     reused: Option<bool>,
+    flat: Option<([f64; 3], crate::flat::Counts)>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -1188,7 +1173,7 @@ impl Live {
             ring: Ring::default(),
             change: None,
             drawn: Rung::Base,
-            offsets: Offsets::default(),
+            camera: Camera::default(),
             view_changed: false,
             over_ops: 0,
             ops_resolution: 1.0,
@@ -1926,10 +1911,10 @@ impl Live {
                             self.holds.push((s, frame, *until));
                         }
                     }
-                    Event::Camera(id, azimuth) => {
+                    Event::Camera(id, moved) => {
                         if let Some(s) = self.find(id) {
                             let ses = &mut self.sessions[s];
-                            ses.offsets.azimuth += azimuth;
+                            ses.camera.moved(*moved);
                             ses.view_changed = true;
                         }
                     }
@@ -2037,9 +2022,11 @@ impl Live {
                     };
                 let started = Instant::now();
                 let ses = &mut self.sessions[s];
+                let page = (ses.current.as_ref())
+                    .filter(|_| ses.view.as_ref().and_then(|v| v.counts()).is_some());
                 let drawing = Drawing {
                     rung,
-                    offsets: ses.offsets,
+                    offsets: ses.camera.offsets(page.map(|r| &r.doc["size"])),
                     // The climb's full-resolution effects rung (#425) overrides the operator
                     // meter's half resolution.
                     effects_resolution: if rung <= Rung::FullResEffects {
@@ -2122,6 +2109,9 @@ impl Live {
                     .as_ref()
                     .filter(|_| drawn)
                     .and_then(|v| v.reused());
+                let flat = (self.sessions[s].view.as_ref())
+                    .and_then(|v| v.counts())
+                    .map(|c| (self.sessions[s].camera.flat_pose(), c));
                 self.views.push(ViewRow {
                     session: s,
                     binds,
@@ -2138,6 +2128,7 @@ impl Live {
                     created,
                     operator_pipelines,
                     reused,
+                    flat,
                 });
             }
             if self.plants.planted == Some(Planted::Named(crate::liveview::RESOLVES_IN_FRAME)) {
@@ -2667,6 +2658,10 @@ impl Live {
                         if let Some(reused) = v.reused {
                             o["reused"] = json!(reused);
                         }
+                        if let Some(([x, y, zoom], c)) = v.flat {
+                            o["camera"] = json!({"pan": [x, y], "zoom": zoom});
+                            c.report(&mut o);
+                        }
                         o
                     })
                     .collect();
@@ -2844,6 +2839,8 @@ impl Live {
     }
 }
 
+mod camera;
+use camera::{camera_moves, Camera, Moved, MOVED_SHAPES};
 mod canonical;
 pub use canonical::*;
 mod stub;
