@@ -3230,6 +3230,26 @@
         }
       }
     },
+    "crates/deep-shading-job/Cargo.toml": {
+      "dependencies": {
+        "deep-canvas": {
+          "spec": "* path=../deep-canvas",
+          "why": "Issue #454: its base64 reader decodes each .glb the check passes in."
+        },
+        "deep-canvas-loop": {
+          "spec": "* path=../deep-canvas-loop",
+          "why": "Issue #454: geometry.shading's own defect count, built to wasm for the mesh jobs' output checks."
+        },
+        "deep-canvas-scene3d": {
+          "spec": "* path=../deep-canvas-scene3d",
+          "why": "Issue #454: the canvas's glTF import as the mesh probe, and geometry.shading's own reader of each node's primitives."
+        },
+        "serde_json": {
+          "spec": "^1",
+          "why": "Issue #454: the check's files in and the counts out, as JSON. Already in the workspace tree."
+        }
+      }
+    },
     "crates/deep-tangents/Cargo.toml": {
       "dependencies": {
         "mikktspace": {

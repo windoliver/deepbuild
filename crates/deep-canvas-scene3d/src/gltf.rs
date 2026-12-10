@@ -1314,13 +1314,20 @@ fn primitive(
         .into_iter()
         .map(|r| [r[0], r[1], r[2]])
         .collect();
-    let indices: Vec<u32> = match prim.get("indices").and_then(Value::as_u64) {
+    let index_i = prim.get("indices").and_then(Value::as_u64);
+    let indices: Vec<u32> = match index_i {
         Some(i) => index_rows(doc, bin, ext, i as usize)?,
         None => (0..positions.len() as u32).collect(),
     };
     let trusts_count = probe::planted("trusts_count");
-    if !trusts_count && indices.iter().any(|i| *i as usize >= positions.len()) {
-        return Err(bad("an index past its positions"));
+    let past = indices.iter().position(|i| *i as usize >= positions.len());
+    if let (false, Some(row)) = (trusts_count, past) {
+        return Err(bad(&format!(
+            "accessor {} holds index {} at row {row}, past the primitive's {} positions",
+            index_i.unwrap_or_default(),
+            indices[row],
+            positions.len()
+        )));
     }
     let mut indices = topology::triangles(prim, indices);
     if trusts_count {

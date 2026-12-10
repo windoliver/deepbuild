@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { bones, coverage, hulls } from './check/mesh.mjs';
 import { recount } from './check/recount.mjs';
 import { remeshError, remeshQuads } from './check/remesh.mjs';
+import { held } from './check/shading.mjs';
 import { booleanHolds, fractureHolds } from './check/solid.mjs';
 import { frameHolds, lookHolds, meshHolds } from './check/cad.mjs';
 import { contentsHold, convertHolds, importHolds, occlusionHolds, sideHolds, unitsHold, videoHolds } from './check/outside.mjs';
@@ -42,7 +43,7 @@ const FIXTURE_LINEAGE = JSON.stringify({
   rows: { north: { sites: ['n1', 'n2'] }, south: { sites: ['s1'] } },
 });
 
-interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]> } }
+interface Spec { outputs?: Record<string, string>; job?: { params?: Record<string, unknown>; inputs?: Record<string, string | string[]>; plant?: string } }
 const bytes = (v: unknown): Buffer => Buffer.from(String(Array.isArray(v) ? v[0] ?? '' : v ?? ''), 'base64');
 
 const MESH = { mesh: { media: 'model/gltf-binary' } };
@@ -201,26 +202,39 @@ const LIGHT = object({
 }, ['probe', 'rays', 'bounces', 'seed']);
 
 const all = (v: unknown): Buffer[] => (Array.isArray(v) ? v : [v]).map((x) => Buffer.from(String(x ?? ''), 'base64'));
+type Mesh = [string, Buffer, boolean?];
+const shading = (kind: string, inputs: (s: Spec) => Mesh[], outputs: (s: Spec) => Mesh[]) => meshCheck(`${kind}.shading`, (_p, s) => held(kind, inputs(s), outputs(s), s.job?.plant));
+const theMesh = (s: Spec): Mesh[] => [['mesh', bytes(s.job?.inputs?.mesh)]];
 
 async function modelingJobs(deep: any): Promise<void> {
-  await deep.registerCheck('boolean.result', meshCheck('boolean.result', (p, s) => booleanHolds(p, [bytes(s.job?.inputs?.base), ...all(s.job?.inputs?.with)], bytes(s.outputs?.mesh)).found));
+  await deep.registerCheck('boolean.shading', shading('boolean', (s) => [['base', bytes(s.job?.inputs?.base)], ...all(s.job?.inputs?.with).map((b, i): Mesh => [`with[${i}]`, b])], (s) => [['mesh', bytes(s.outputs?.mesh)]]));
+  await deep.registerCheck('remesh.shading', shading('remesh', theMesh, (s) => [['mesh', bytes(s.outputs?.mesh)]]));
+  await deep.registerCheck('fracture.shading', shading('fracture', theMesh, (s) => [['pieces', bytes(s.outputs?.pieces), true], ['source', bytes(s.outputs?.source)]]));
+  await deep.registerCheck('boolean.result', meshCheck('boolean.result', (p, s) => {
+    const solid = booleanHolds(p, [bytes(s.job?.inputs?.base), ...all(s.job?.inputs?.with)], bytes(s.outputs?.mesh));
+    return { found: solid.found, readings: { 'boolean.tested': solid.tested, 'boolean.disagreed': solid.disagreed } };
+  }));
   await deep.registerCheck('remesh.quad_ratio', meshCheck('remesh.quad_ratio', (p, s) => remeshQuads(p, bytes(s.outputs?.mesh))));
   await deep.registerCheck('remesh.error', meshCheck('remesh.error', (p, s) => remeshError(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.mesh))));
   await deep.registerCheck('fracture.hulls', meshCheck('fracture.hulls', (p, s) => fractureHolds(p, bytes(s.job?.inputs?.mesh), bytes(s.outputs?.fracture), bytes(s.outputs?.source))));
   const simple = (name: string, params: Record<string, unknown>, input: Record<string, string | { base64: string }>) => [{ name, params, inputs: input, expect: {} }];
   const kinds = [
-    { kind: 'boolean', tool: 'manifold-boolean@3.5.5', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.result'],
-      fixtures: [{ name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } }] },
-    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.quad_ratio', 'remesh.error'],
+    { kind: 'boolean', tool: 'manifold-boolean@3.5.5', entry: 'run-boolean.mjs', params: BOOLEAN, inputs: { base: GLB, with: { ...GLB, many: true } }, outputs: { mesh: GLB, receipt: JSON_FILE }, checks: ['boolean.shading', 'boolean.result'],
+      toolParams: { ...BOOLEAN, properties: { ...BOOLEAN.properties, solver: { enum: ['manifold'], default: 'manifold' } } },
+      fixtures: [
+        { name: 'block-slot', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }] }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: { receipt: expected('block-slot.boolean.json') } },
+        { name: 'block-slot-exact', params: { base: sha('block.glb'), ops: [{ op: 'difference', with: sha('slot.glb') }], solver: 'exact' }, inputs: { base: fixture('block.glb'), with: [fixture('slot.glb')] }, expect: {} },
+      ] },
+    { kind: 'remesh', tool: 'deep-remesh@1.0.0', entry: 'run-remesh.mjs', params: REMESH, inputs: { mesh: GLB }, outputs: { mesh: GLB, report: JSON_FILE }, checks: ['remesh.shading', 'remesh.quad_ratio', 'remesh.error'],
       fixtures: simple('block-quad', { mode: 'quad', faces: 96 }, { mesh: fixture('block.glb') }) },
-    { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.hulls'],
+    { kind: 'fracture', tool: 'deep-fracture@1.0.0', entry: 'run-fracture.mjs', params: FRACTURE, inputs: { mesh: GLB }, outputs: { pieces: GLB, fracture: JSON_FILE, source: GLB }, checks: ['fracture.shading', 'fracture.hulls'],
       fixtures: simple('block-4', { method: 'voronoi', sites: 4, seed: 1, hulls: { max_points: 16 } }, { mesh: fixture('block.glb') }) },
     { kind: 'light', tool: 'deep-light@1.1.0', entry: 'run-light.mjs', params: LIGHT, inputs: { scene: GLB, probe: JSON_FILE }, outputs: { grid: { media: 'application/octet-stream' } }, checks: [],
       fixtures: simple('block-2', { probe: 'probe', rays: 8, bounces: 1, seed: 1 }, { scene: fixture('block.glb'), probe: expected('block.probe.json') }) },
   ];
   for (const k of kinds) {
     await deep.registerJob(k.kind, { schema: { params: k.params, inputs: k.inputs }, outputs: k.outputs, key: ['tool', 'params', 'inputs'], output_checks: k.checks, qualification: { fixtures: k.fixtures } });
-    await deep.registerJobTool(k.kind, { tool: k.tool, params: k.params, run: { dir: 'mesh', entry: k.entry }, qualification: { same_bytes: true } });
+    await deep.registerJobTool(k.kind, { tool: k.tool, params: 'toolParams' in k ? k.toolParams : k.params, run: { dir: 'mesh', entry: k.entry }, qualification: { same_bytes: true } });
   }
   await deep.registerJob('simulate', { schema: { params: SIMULATE, inputs: { from: GLB } }, outputs: { sequence: GLB }, key: ['tool', 'params', 'inputs'], output_checks: [],
     qualification: { fixtures: simple('block-cloth', { engine: 'ours', sim: 'cloth', span: 1, frame_rate: 24, seed: 1 }, { from: fixture('block.glb') }) } });
