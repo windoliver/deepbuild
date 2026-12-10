@@ -96,7 +96,6 @@ impl Device {
             .ok_or_else(|| HubError::Protocol(format!("no device in {reply}")))?
             .to_owned();
         crate::keystore::set(&json!({ "device": id, "seed": encode(&seed) }).to_string())?;
-        drop(key);
         Ok(Device { id })
     }
 
