@@ -1283,8 +1283,8 @@ class Hub {
         // While the record replays, health says how far it is, at once or as soon as the replay begins (#3544), which a call waits to hear of only until the core is up, so none gathers on a start that replays nothing. Else it waits for the core's start, as calls through the core's queue do (#2801): its readings aren't open before; the process readings come after the core's, whose own checks start short-lived children (the secret store's) that would count as the hub's.
         return void reply((this.coreUp ? Promise.resolve() : Promise.race([this.core.started, replay.begun])).then((): Obj | Promise<Obj> => (replay.at ? { pid: process.pid, start: this.start, off: this.off, parsers: this.parsers.count(), restarts: this.restarts(), rebuilding: replay.at } : this.core.started.then(() => this.core.request({ op: 'health', role: conn.name })).then(async (health) => ({ pid: process.pid, start: this.start, off: this.off, parsers: this.parsers.count(), ...(health as Obj), restarts: this.restarts(), process: await processHealth() })))));
       case 'agents.subscribe': case 'terminal.subscribe': {
-        const sub = `${conn.id}:${method}`;
-        if (this.subs.has(sub)) this.unsubscribe(conn, sub);
+        const sub = `${conn.id}:${method}:${JSON.stringify(id)}`;
+        for (const held of conn.subs) if (held.startsWith(`${conn.id}:${method}:`)) this.unsubscribe(conn, held);
         conn.subs.add(sub);
         this.subs.set(sub, { conn, id, queued: 0, bytes: 0, held: [], next: 0, since: Date.now() });
         return void reply(this.core.request({ op: 'call', method, params, context: { role: conn.name, sub } }));
