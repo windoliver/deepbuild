@@ -423,7 +423,7 @@ impl Hub<'_> {
                 Some(s) => self
                     .film_rgba(&painted, Some(px), s, drawn, (true, None))
                     .map(|r| r.0),
-                None => self.canonical_rgba(&painted, Some(px), true).map(|r| r.0),
+                None => (self.canonical_rgba(&painted, drawn, Some(px), true)).map(|r| r.0),
             };
             let Ok(rgba) = rgba else {
                 ok = false;

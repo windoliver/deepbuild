@@ -111,6 +111,23 @@ impl Groups {
         page: &Page,
         size: [u32; 2],
     ) -> Result<Option<Picture>, Value> {
+        let Some((image, t)) = self.sheet(device, page, size)? else {
+            return Ok(None);
+        };
+        Ok(Some(Picture {
+            image,
+            floats: Some(f32_bytes(&read_texture(device, &t, 0).1)),
+            inputs: Vec::new(),
+            costs: Vec::new(),
+        }))
+    }
+
+    pub fn sheet(
+        &mut self,
+        device: &Device,
+        page: &Page,
+        size: [u32; 2],
+    ) -> Result<Option<(image::RgbaImage, wgpu::Texture)>, Value> {
         let Some(t) = self.passes_on(device).ground(device, page, size, false) else {
             return Ok(None);
         };
@@ -122,12 +139,7 @@ impl Groups {
         self.finish(d, &mut encoder, &t, &view, format, false);
         let image =
             deep_marks_render::gpu::read_back(d, &device.queue, encoder, &out, size, format)?;
-        Ok(Some(Picture {
-            image,
-            floats: Some(f32_bytes(&read_texture(device, &t, 0).1)),
-            inputs: Vec::new(),
-            costs: Vec::new(),
-        }))
+        Ok(Some((image, t)))
     }
 
     /// One writer layer composed alone.
