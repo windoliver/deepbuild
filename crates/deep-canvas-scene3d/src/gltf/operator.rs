@@ -6,6 +6,7 @@ use crate::light::{map_slot, MapSlot, Wrap};
 const UNMOVED: [[f64; 3]; 2] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]];
 const NS_PER_LOBE: f64 = 0.05;
 const LEAST_Z2: f64 = 1e-4;
+const UV_REACH: f64 = 65536.0;
 
 struct Steps(Map<String, Value>);
 
@@ -28,7 +29,7 @@ pub fn lobe_operator(m: &ImportedMaterial) -> Option<Value> {
     let mut steps = Steps(Map::new());
     let mut inputs = Map::new();
     let mut outputs = Map::new();
-    for lobe in m.lobes.iter().filter(|l| lobe_on(&m.params, l.output)) {
+    for lobe in &m.lobes {
         let Ok(slot) = map_slot(&lobe.map, lobe.output) else {
             continue;
         };
@@ -49,20 +50,13 @@ pub fn lobe_operator(m: &ImportedMaterial) -> Option<Value> {
     })
 }
 
-fn lobe_on(params: &Value, output: &str) -> bool {
-    let field = crate::gpu::OUTPUTS
-        .iter()
-        .find(|o| o.0 == output)
-        .and_then(|o| o.2);
-    field.is_none_or(|f| {
-        params
-            .pointer(&format!("/{f}"))
-            .is_some_and(|v| v.as_f64() != Some(0.0))
-    })
-}
-
 fn sampled(s: &mut Steps, o: &str, slot: &MapSlot) -> String {
-    let uv = s.add("uv".into(), "uv0@1", json!({}));
+    let raw = s.add("uv0".into(), "uv0@1", json!({}));
+    let uv = s.add(
+        "uv".into(),
+        "clamp@1",
+        json!({"x": raw, "lo": -UV_REACH, "hi": UV_REACH}),
+    );
     let t = slot.transform;
     let at = match t == UNMOVED {
         true => uv,
