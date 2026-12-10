@@ -80,18 +80,33 @@ pub fn to_decimals(shown: Shown, decimals: Option<u8>) -> Shown {
 }
 
 pub fn fixed(n: f64, d: u8) -> String {
-    let scale = crate::ops::powi(10.0, i32::from(d));
-    let whole = !(n * scale).is_finite() || (n * scale).abs() >= 4_503_599_627_370_496.0;
-    let rounded = if whole {
-        n
-    } else {
-        (n * scale).round() / scale
-    };
-    let text = format!("{:.*}", usize::from(d), rounded);
-    match text.strip_prefix('-') {
-        Some(abs) if abs.bytes().all(|b| b == b'0' || b == b'.') => abs.to_string(),
-        _ => text,
+    let d = usize::from(d);
+    if !n.is_finite() {
+        return format!("{n:.d$}");
     }
+    let exact = format!("{:.1100}", n.abs());
+    let (whole, part) = exact.split_once('.').unwrap_or((&exact, ""));
+    let mut digits: Vec<u8> = whole.bytes().chain(part.bytes().take(d)).collect();
+    if part.as_bytes().get(d).is_some_and(|&b| b >= b'5') {
+        let at = digits.iter().rposition(|&b| b != b'9');
+        digits
+            .iter_mut()
+            .skip(at.map_or(0, |i| i + 1))
+            .for_each(|b| *b = b'0');
+        match at {
+            Some(i) => digits[i] += 1,
+            None => digits.insert(0, b'1'),
+        }
+    }
+    let point = digits.len() - d;
+    let mut text: String = digits.into_iter().map(char::from).collect();
+    if d > 0 {
+        text.insert(point, '.');
+    }
+    if n < 0.0 && text.bytes().any(|b| (b'1'..=b'9').contains(&b)) {
+        text.insert(0, '-');
+    }
+    text
 }
 
 /// Each slot of `template` that shows a story's own number (a number whose constant's source is
@@ -399,5 +414,16 @@ mod tests {
         let a = format!("{:.46}", -76.41625926578779);
         assert_eq!(expand(&doc, "{data/a:.46}"), Ok(a));
         assert_eq!(expand(&doc, "{data/h:.255}"), Ok(format!("{:.255}", 1e60)));
+    }
+
+    #[test]
+    fn a_tie_too_long_for_a_float_rounds_away_from_zero() {
+        let doc =
+            json!({"data": {"a": 450_359_962_737_050.25, "b": -0.000_000_596_046_447_753_906_25}});
+        assert_eq!(expand(&doc, "{data/a:.1}"), Ok("450359962737050.3".into()));
+        assert_eq!(
+            expand(&doc, "{data/b:.22}"),
+            Ok("-0.0000005960464477539063".into())
+        );
     }
 }
