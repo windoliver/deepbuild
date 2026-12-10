@@ -312,4 +312,19 @@ mod tests {
             "gaps {first:?} then {second:?}"
         );
     }
+
+    #[test]
+    fn a_push_that_comes_before_a_late_subscribe_reply_is_applied_after_the_model_it_changes() {
+        let socket = stand_in("late-early", |n, id| match n {
+            0 => {
+                std::thread::sleep(Duration::from_millis(1500));
+                vec![
+                    json!({ "id": id, "agents": { "x": 3 } }),
+                    json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 1 } } }),
+                ]
+            }
+            _ => vec![],
+        });
+        assert_eq!(agents_after_subscribing(&socket), Some(json!({ "x": 3 })));
+    }
 }
