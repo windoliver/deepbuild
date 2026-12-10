@@ -524,6 +524,7 @@ pub enum Planted {
     PluginCodePerFrame,
     TwoCallsOnOneDocument,
     CheckBesidePatch,
+    BesidePanics,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -1338,7 +1339,6 @@ impl<'a> Hub<'a> {
         reply
     }
 
-    /// One call's reply, or the render-back it leaves to draw.
     pub fn reply_or_back(&mut self, call: &Call) -> Played {
         // #502: a caption set for a frame of the last call draws in no frame of this one.
         self.renderer.caption = None;
