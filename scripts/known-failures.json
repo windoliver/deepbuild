@@ -565,6 +565,13 @@
       "note": "",
       "reason": "retired by #927: a world holding a static mesh shape no longer fails the navigate job with shapes: true; the job voxelizes the mesh's triangles and writes static.shapes@2, which carries mesh and convex shapes with their triangles and points, and static.shapes@1 stays byte for byte for a world with no built or mesh shape. tests/acceptance/927/ac05-sources.test.ts holds the test for the new behavior. It still runs and reads as LISTED.",
       "approval": "#927, the owner's words in the issue: \"the job writes `static.shapes@2` (adding `mesh` with its triangles and `convex` with its points, each with its source hash) when a world holds a built or mesh shape\"; proposed in PR for #927 and approved by its merge (#3850)"
+    },
+    {
+      "id": "tests/acceptance/3526/app-taste-cards.test.ts › AC6 #3526.7714021b unaccounted after the taste cards in one app run › AC6 #3526.7714021b: after 200 taste cards in one app run, unaccounted is within 10 MB of its value at the start",
+      "note": "",
+      "reason": "retired by #3526's blind redraft: the first draft reads unaccounted once before the replica's first frame and once after the last card, so it counts the headless renderer's bring-up on the first capture and the device memory the system takes back seconds after the last draw (about 400 MB, on the merge base and the change alike); the redraft reads it at rest on both sides and fails a 22.9 MB ungauged texture",
+      "approval": "none in words: proposed in PR for #3526 and approved by its merge (#3850)",
+      "redraft": "tests/acceptance/3526-redraft-ac6/unaccounted.test.ts"
     }
   ]
 }
