@@ -1,0 +1,9 @@
+{
+  "issue": 5213,
+  "criterion": "AC2",
+  "verdict": null,
+  "who": null,
+  "when": null,
+  "files": {},
+  "note": "Recorded by the implementer against the pictures shown.test.ts writes, by SHA-256: verdict looks_right or looks_wrong. Until then shown.test.ts reads INCONCLUSIVE."
+}
