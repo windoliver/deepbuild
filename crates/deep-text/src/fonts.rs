@@ -160,6 +160,7 @@ pub fn provide(file: &str, bytes: Vec<u8>) {
     };
     let mut held = loader();
     if !matches!(held.slots[at], Slot::Verified(_)) {
+        // fixed: each bundled face the web player provides, once
         held.slots[at] = Slot::Verified(Box::leak(bytes.into_boxed_slice()));
     }
 }

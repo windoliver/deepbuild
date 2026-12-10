@@ -94,6 +94,7 @@ mod live {
     const FRAMES: usize = 8;
     const REACTIVATE: usize = 60;
     const WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+    // cache: entries 1, bytes one reason the capture still waits
     static WAITING: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
     static CAPTURING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

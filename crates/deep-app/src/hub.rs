@@ -172,13 +172,21 @@ pub fn why(error: &HubError) -> String {
         return format!("{error:?}");
     }
     match error {
-        HubError::Refused(refusal) => refusal["message"]
-            .as_str()
+        HubError::Refused(refusal) => refusal_words(refusal)
             .map_or_else(|| copy::text("plain.hub_refused").to_owned(), str::to_owned),
         HubError::Older(screen) => screen.clone(),
         HubError::Io(_) => copy::text("plain.hub_unreachable").to_owned(),
         HubError::Protocol(_) => copy::text("plain.hub_unreadable").to_owned(),
     }
+}
+
+pub fn refusal_words(refusal: &Value) -> Option<&str> {
+    let words = if crate::plain::planted("refusal-reads-message") {
+        "message"
+    } else {
+        "remediation"
+    };
+    refusal[words].as_str()
 }
 
 /// Issue #1462: a replica's own copy of the hub, which takes every call the app makes of it in place of a socket.
@@ -411,6 +419,15 @@ mod tests {
             }
             assert!(said.contains(". "), "{said}");
         }
+    }
+
+    #[test]
+    fn a_refusal_reads_as_the_remediation_the_hub_wrote() {
+        let refused = HubError::Refused(serde_json::json!({
+            "code": "not_found", "retryable": false, "remediation": "No installed view runs tidy.",
+            "path": "/params/action", "actual": "tidy", "evidence": [],
+        }));
+        assert_eq!(why(&refused), "No installed view runs tidy.");
     }
 
     #[test]

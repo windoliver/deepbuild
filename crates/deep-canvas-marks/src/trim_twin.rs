@@ -7,6 +7,7 @@ pub const TRIM_KEEPS_LAST_FRAME_LENGTH: &str = "trim_keeps_last_frame_length";
 pub const PLANTED: [&str; 1] = [TRIM_KEEPS_LAST_FRAME_LENGTH];
 
 type Window = (f64, f64, f64);
+// cache: entries one per item the planted trim draws, bytes its last frame's windows each
 static LAST_TRIMS: std::sync::Mutex<std::collections::BTreeMap<String, Vec<Window>>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 

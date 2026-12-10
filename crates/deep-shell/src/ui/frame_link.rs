@@ -24,6 +24,7 @@ static HOOK: RwLock<Option<Hook>> = RwLock::new(None);
 static PAUSED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 thread_local! {
+    // cache: entries one per window waiting to present, bytes one window id each
     static PRESENTS: RefCell<HashSet<WindowId>> = RefCell::default();
 }
 

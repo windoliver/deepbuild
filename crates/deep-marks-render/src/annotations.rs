@@ -6,7 +6,9 @@ use deep_canvas_marks::annotate::{self, Kept};
 use serde_json::{json, Map, Value};
 
 thread_local! {
+    // cache: entries one per annotation of the document lowered last, bytes their drawn marks
     static KEPT: RefCell<Kept> = RefCell::default();
+    // cache: entries 1, bytes one lowering of rebuilt ids
     static LAST: RefCell<(Vec<String>, f64)> = RefCell::default();
 }
 

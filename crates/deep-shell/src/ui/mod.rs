@@ -171,6 +171,7 @@ pub mod prelude {
 pub(crate) fn planted(name: &str) -> bool {
     #[cfg(feature = "env-plants")]
     {
+        // fixed: the DEEP_SHELL_PLANT variable, read at first use
         static PLANT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
         PLANT
             .get_or_init(|| std::env::var("DEEP_SHELL_PLANT").ok())

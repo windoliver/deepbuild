@@ -865,6 +865,7 @@ impl Warps {
 /// Carried paths kept by their content key, so a warp whose inputs didn't change since a frame
 /// carried them costs a lookup, and a seek finds what playing made.
 #[allow(clippy::type_complexity)]
+// cache: entries 512, bytes 512 carried item paths
 static CARRIED: Mutex<BTreeMap<ContentKey, Arc<(Vec<Vec<Verb>>, usize, u64)>>> =
     Mutex::new(BTreeMap::new());
 /// The most carried paths kept.

@@ -1,0 +1,33 @@
+Base f982cff48a, Dec 9 2026, on this Mac with the Lima VM deep-fedora running, inside one test grant (node scripts/throttle.mjs test --wait 120 -- <a script>) that ran the 65, 1580, 3252, 3827 and 1945 redrafts one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1945-redraft-1582b
+
+ ✓ root-plan.test.ts > #1945.5592231a The sudo password never reaches the record, a log, an agent or a channel > the sudo password you type at the prompt of `deep host run` reaches neither the record, a log, the agent nor the channel 21515ms
+ ✓ root-plan.test.ts > #1945.a62d8bc1 … > a root plan's script changed by one byte where the agent wrote it is refused before anything runs as root, naming both hashes; unchanged, it runs from a copy only root can write, its output and exit code the run's evidence
+ ✓ root-plan.test.ts > #1945.a62d8bc1 … > the planted `deep` that runs the script from the agent's path runs the changed script and fails the judge 121915ms
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  16:41:50
+   Duration  153.16s (tests 100%)
+
+AC1's proof file ($TMPDIR/deep-1945-proof/ac1-password.json) shows the channel searched: 27 requests the fixture chat
+channel sent its provider, holding the control value and no form of the password.
+
+Rerun after the wait fix (the hub's restart waits for its exit and its first provider call, not for time), base
+f982cff48a, Dec 9 2026, with the Lima VM deep-fedora running, inside one test grant (node scripts/throttle.mjs test
+--wait 120 -- <a script>, granted 21:04:31) that reran the changed 65, 1580, 1606 and 1945 files and three of 65's twins
+one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/1945-redraft-1582b root-plan.test.ts
+
+ ✓ root-plan.test.ts > #1945.5592231a … > the sudo password you type at the prompt of `deep host run` reaches neither the record, a log, the agent nor the channel 20386ms
+ ✓ root-plan.test.ts > #1945.a62d8bc1 … > a root plan's script changed by one byte where the agent wrote it is refused before anything runs as root, naming both hashes; unchanged, it runs from a copy only root can write, its output and exit code the run's evidence
+ ✓ root-plan.test.ts > #1945.a62d8bc1 … > the planted `deep` that runs the script from the agent's path runs the changed script and fails the judge
+
+ Test Files  1 passed (1)
+      Tests  3 passed (3)
+   Start at  21:15:10
+   Duration  151.66s (tests 100%)
+
+AC1's proof file from this run lists no failures.
