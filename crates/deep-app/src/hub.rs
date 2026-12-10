@@ -354,6 +354,10 @@ impl HubClient {
         Self::app_within(Duration::from_secs(10))
     }
 
+    pub(crate) fn app_soon() -> Result<Self, HubError> {
+        Self::app_within(SOON)
+    }
+
     fn app_within(wait: Duration) -> Result<Self, HubError> {
         let socket = address();
         let token = std::fs::read_to_string(token(&socket))?;
@@ -387,7 +391,8 @@ impl HubClient {
         self.send(json!({ "v": 1, "id": id, "method": method, "params": params }))?;
         loop {
             let mut line = self.read()?;
-            if line.get("id").and_then(Value::as_str) != Some(id.as_str()) {
+            let own = line.get("id").and_then(Value::as_str) == Some(id.as_str());
+            if !own || !(line.get("result").is_some() || line.get("error").is_some()) {
                 self.pending.push_back(line);
                 continue;
             }

@@ -36,6 +36,7 @@ export class Pushes {
   private readonly agents = new Map<string, Obj>();
   private readonly terminals = new Map<string, { session: string; grid: Obj }>();
   private readonly feedReads = new Map<string, number>();
+  private readonly waiting = new Map<string, object>();
   private readonly files = new FileWatch(() => {
     this.watchAgents();
     this.agentsMoved();
@@ -59,7 +60,11 @@ export class Pushes {
       this.o.played((call) => { if (!READS.has(String(call.call))) this.terminalsMoved(); });
     }
     this.terminals.delete(sub);
+    const turn = {};
+    this.waiting.set(sub, turn);
     const grid = await this.o.cells(session);
+    if (this.waiting.get(sub) !== turn) return { subscribed: true, cells: grid };
+    this.waiting.delete(sub);
     this.terminals.set(sub, { session, grid });
     if (this.o.feed(session) > Number(grid.revision)) this.feedLater();
     return { subscribed: true, cells: grid };
@@ -68,6 +73,7 @@ export class Pushes {
   unsubscribe(sub: string): void {
     this.agents.delete(sub);
     this.terminals.delete(sub);
+    this.waiting.delete(sub);
     if (!this.agents.size) this.files.close();
   }
 

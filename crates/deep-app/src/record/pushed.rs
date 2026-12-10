@@ -1,6 +1,6 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -13,11 +13,14 @@ struct Pushed {
     models: HashMap<String, Value>,
     at: u64,
     moved: bool,
+    retry_at: Option<Instant>,
 }
 
 thread_local! {
     static PUSHED: RefCell<Pushed> = RefCell::new(Pushed::default());
 }
+
+const RETRY: Duration = Duration::from_secs(1);
 
 pub fn terminal_key(session: &str) -> String {
     format!("terminal:{session}")
@@ -53,7 +56,7 @@ fn patch(model: &mut Value, frame: &Value) {
 impl Pushed {
     fn connected(&mut self) -> Option<&mut HubClient> {
         if self.client.is_none() {
-            self.client = HubClient::app().ok();
+            self.client = HubClient::app_soon().ok();
         }
         self.client.as_mut()
     }
@@ -65,6 +68,9 @@ impl Pushed {
         });
         self.subscriptions.retain(|(held, _, _)| *held != method);
         let id = reply.as_ref().map(|(_, id)| id.clone());
+        if id.is_none() {
+            self.retry_at = Some(Instant::now() + RETRY);
+        }
         self.subscriptions.push((method, params.clone(), id));
         let seed = reply.zip(key_of(method, &params));
         if let Some(((reply, _), (key, frame))) = seed {
@@ -78,6 +84,15 @@ impl Pushed {
 
     fn arrived(&mut self, line: &Value) {
         let id = line.get("id").and_then(Value::as_str);
+        if line.get("error").is_some() {
+            for (_, _, held) in &mut self.subscriptions {
+                if held.is_some() && held.as_deref() == id {
+                    *held = None;
+                    self.retry_at = Some(Instant::now() + RETRY);
+                }
+            }
+            return;
+        }
         let keys: Vec<(String, &'static str)> = (self.subscriptions.iter())
             .filter(|(_, _, held)| held.is_some() && held.as_deref() == id)
             .filter_map(|(method, params, _)| key_of(method, params))
@@ -97,9 +112,15 @@ pub(super) fn poll(up: bool) {
     PUSHED.with(|pushed| {
         let mut pushed = pushed.borrow_mut();
         let lost = (pushed.subscriptions.iter()).any(|(_, _, id)| id.is_none());
-        if pushed.client.is_none() && up && lost {
-            for (method, params, _) in std::mem::take(&mut pushed.subscriptions) {
-                pushed.call(method, params);
+        let due = pushed.client.is_none() || pushed.retry_at.is_none_or(|at| Instant::now() >= at);
+        if up && lost && due {
+            pushed.retry_at = None;
+            let subscriptions = std::mem::take(&mut pushed.subscriptions);
+            for (method, params, id) in subscriptions {
+                match id {
+                    Some(id) => pushed.subscriptions.push((method, params, Some(id))),
+                    None => pushed.call(method, params),
+                }
             }
         }
         loop {
