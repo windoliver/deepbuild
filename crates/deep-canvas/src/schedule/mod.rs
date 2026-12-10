@@ -1639,14 +1639,12 @@ impl Session {
                 {
                     return None;
                 }
-                let applies_alike =
-                    s.sealed
-                        .ops
-                        .iter()
-                        .all(|sop| match (sop.op.applies, sop.op.per) {
-                            (Some(f), Per::Item) => f(&l.doc, id, was) == f(doc, id, &value),
-                            _ => true,
-                        });
+                let applies_alike = s.sealed.ops.iter().all(|sop| {
+                    match (sop.op.applies, sop.op.per, sop.op.by_place) {
+                        (Some(f), Per::Item, false) => f(&l.doc, id, was) == f(doc, id, &value),
+                        _ => true,
+                    }
+                });
                 if !applies_alike {
                     return None;
                 }

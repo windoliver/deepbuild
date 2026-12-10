@@ -8,6 +8,26 @@ use super::{label, Shipped, TerminalTab, TERMINAL_TICK};
 use crate::{cells, chrome};
 
 impl Shipped {
+    pub(super) fn read_terminal(&mut self, cx: &mut Context<Self>) {
+        let Some(session) = self.terminal.as_ref().map(|tab| tab.session.clone()) else {
+            return;
+        };
+        crate::record::subscribe(
+            "terminal.subscribe",
+            json!({ "session": session, "tab": "terminal" }),
+        );
+        let call = json!({"call": {"call": "cells", "session": session, "tab": "terminal"}});
+        crate::record::call_off(self, "canvas.user", call, cx, move |this, reply, cx| {
+            let tab = this.terminal.as_mut().filter(|tab| tab.session == session);
+            let screen = reply.as_ref().and_then(cells::Screen::from_reply);
+            let revision = |screen: &Option<cells::Screen>| screen.as_ref().map(|s| s.revision);
+            if let Some(tab) = tab.filter(|tab| revision(&screen) != revision(&tab.screen)) {
+                tab.screen = screen;
+                cx.notify();
+            }
+        });
+    }
+
     pub(super) fn toggle_terminal(
         &mut self,
         session: String,

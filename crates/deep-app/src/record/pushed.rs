@@ -3,18 +3,25 @@ use std::collections::HashMap;
 
 use serde_json::Value;
 
+use super::worker::Step;
+use super::{RecordReader, Source, READER};
 use crate::hub::HubClient;
 
 #[derive(Default)]
-struct Pushed {
+pub(super) struct Held {
     subscriptions: Vec<(&'static str, Value, Option<String>)>,
+    models: HashMap<String, Value>,
+}
+
+#[derive(Default)]
+struct Shown {
     models: HashMap<String, Value>,
     at: u64,
     moved: bool,
 }
 
 thread_local! {
-    static PUSHED: RefCell<Pushed> = RefCell::new(Pushed::default());
+    static SHOWN: RefCell<Shown> = RefCell::new(Shown::default());
 }
 
 pub fn terminal_key(session: &str) -> String {
@@ -48,97 +55,99 @@ fn patch(model: &mut Value, frame: &Value) {
     }
 }
 
-pub(super) fn arrived(line: &Value) {
-    PUSHED.with(|pushed| {
-        let mut pushed = pushed.borrow_mut();
+impl Held {
+    fn hold(&mut self, method: &'static str, params: Value, id: Option<String>) {
+        self.subscriptions.retain(|(held, _, _)| *held != method);
+        self.subscriptions.push((method, params, id));
+    }
+
+    fn call(&mut self, client: &mut HubClient, method: &'static str, params: Value) -> Vec<Step> {
+        let reply = client.call(method, params.clone()).ok();
+        let id = reply.as_ref().map(|_| client.last_id());
+        self.hold(method, params.clone(), id);
+        let seeded = reply
+            .zip(key_of(method, &params))
+            .and_then(|(reply, (key, frame))| {
+                let model = reply.get(frame).filter(|model| !model.is_null())?.clone();
+                self.models.insert(key.clone(), model.clone());
+                Some(Step::Pushed(key, Box::new(model)))
+            });
+        seeded.into_iter().collect()
+    }
+}
+
+impl RecordReader {
+    pub(super) fn subscribe(&mut self, method: &'static str, params: Value) {
+        let live = (self.pushed.subscriptions.iter())
+            .any(|(held, given, id)| *held == method && *given == params && id.is_some());
+        if live {
+            return;
+        }
+        let Some(client) = self.client.as_mut() else {
+            self.pushed.hold(method, params, None);
+            return;
+        };
+        let steps = self.pushed.call(client, method, params);
+        self.tell_all(steps);
+    }
+
+    pub(super) fn subscribe_again(&mut self, client: &mut HubClient) {
+        let mut steps = Vec::new();
+        for (method, params, _) in self.pushed.subscriptions.clone() {
+            steps.extend(self.pushed.call(client, method, params));
+        }
+        self.tell_all(steps);
+    }
+
+    pub(super) fn arrived(&mut self, line: &Value) {
         let id = line.get("id").and_then(Value::as_str);
-        let keys: Vec<(String, &'static str)> = pushed
-            .subscriptions
-            .iter()
+        let keys: Vec<(String, &'static str)> = (self.pushed.subscriptions.iter())
             .filter(|(_, _, held)| held.is_some() && held.as_deref() == id)
             .filter_map(|(method, params, _)| key_of(method, params))
             .filter(|(_, frame)| line.get(*frame).is_some())
             .collect();
+        let mut steps = Vec::new();
         for (key, frame) in keys {
-            if let Some(model) = pushed.models.get_mut(&key) {
+            if let Some(model) = self.pushed.models.get_mut(&key) {
                 patch(model, &line[frame]);
-                pushed.at += 1;
-                pushed.moved = true;
+                steps.push(Step::Pushed(key, Box::new(model.clone())));
             }
         }
-    });
-}
-
-fn seed_from(method: &str, params: &Value, reply: &Value) {
-    if let Some((key, frame)) = key_of(method, params) {
-        seed(key, reply.get(frame));
+        self.tell_all(steps);
     }
-}
 
-fn held(method: &'static str, params: &Value, id: Option<String>) {
-    PUSHED.with(|pushed| {
-        let mut pushed = pushed.borrow_mut();
-        pushed.subscriptions.retain(|(held, _, _)| *held != method);
-        pushed.subscriptions.push((method, params.clone(), id));
-    });
-}
-
-pub(super) fn subscribe_again(client: &mut HubClient) {
-    let subscriptions = PUSHED.with(|pushed| pushed.borrow().subscriptions.clone());
-    for (method, params, _) in subscriptions {
-        let reply = client.call(method, params.clone()).ok();
-        held(method, &params, reply.as_ref().map(|_| client.last_id()));
-        if let Some(reply) = reply {
-            seed_from(method, &params, &reply);
-            PUSHED.with(|pushed| {
-                let mut pushed = pushed.borrow_mut();
-                pushed.at += 1;
-                pushed.moved = true;
-            });
+    fn tell_all(&mut self, steps: Vec<Step>) {
+        for step in steps {
+            self.tell(|_| step);
         }
     }
 }
 
-fn call_with_id(method: &str, params: Value) -> Option<(Value, String)> {
-    super::READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(super::Source::Hub(reader)) => {
-            let client = reader.client.as_mut()?;
-            let reply = client.call(method, params).ok()?;
-            Some((reply, client.last_id()))
-        }
-        _ => None,
-    })
+pub(super) fn shown(key: String, model: Value) {
+    SHOWN.with(|shown| {
+        let mut shown = shown.borrow_mut();
+        shown.models.insert(key, model);
+        shown.at += 1;
+        shown.moved = true;
+    });
 }
 
 pub(super) fn take_moved() -> bool {
-    PUSHED.with(|pushed| std::mem::take(&mut pushed.borrow_mut().moved))
+    SHOWN.with(|shown| std::mem::take(&mut shown.borrow_mut().moved))
 }
 
 pub fn subscribe(method: &'static str, params: Value) {
-    let live = PUSHED.with(|pushed| {
-        (pushed.borrow().subscriptions.iter())
-            .any(|(held, given, id)| *held == method && *given == params && id.is_some())
+    READER.with(|cell| {
+        if let Some(Source::Hub(hub)) = cell.borrow_mut().as_mut() {
+            hub.subscribe(method, params);
+        }
     });
-    if live {
-        return;
-    }
-    let reply = call_with_id(method, params.clone());
-    held(method, &params, reply.as_ref().map(|(_, id)| id.clone()));
-    if let Some((reply, _)) = reply {
-        seed_from(method, &params, &reply);
-    }
-}
-
-pub fn seed(key: String, model: Option<&Value>) {
-    if let Some(model) = model.filter(|model| !model.is_null()) {
-        PUSHED.with(|pushed| pushed.borrow_mut().models.insert(key, model.clone()));
-    }
 }
 
 pub fn pushed_at() -> u64 {
-    PUSHED.with(|pushed| pushed.borrow().at)
+    SHOWN.with(|shown| shown.borrow().at)
 }
 
 pub fn model(key: &str) -> Option<Value> {
-    PUSHED.with(|pushed| pushed.borrow().models.get(key).cloned())
+    SHOWN.with(|shown| shown.borrow().models.get(key).cloned())
 }
