@@ -522,6 +522,8 @@ pub enum Planted {
     ReadoutReadsDefaults,
     /// #504: each frame runs a plug-in's code the seal doesn't hold, listed among its nodes.
     PluginCodePerFrame,
+    TwoCallsOnOneDocument,
+    CheckBesidePatch,
 }
 
 /// The build's sealed canvas-module set, registered and sealed once at startup (#305: Registry
@@ -1336,8 +1338,8 @@ impl<'a> Hub<'a> {
         reply
     }
 
-    /// One call's reply.
-    pub fn call(&mut self, call: &Call) -> Value {
+    /// One call's reply, or the render-back it leaves to draw.
+    pub fn reply_or_back(&mut self, call: &Call) -> Played {
         // #502: a caption set for a frame of the last call draws in no frame of this one.
         self.renderer.caption = None;
         // #856's planted cache per document: each document's runs are keyed apart.
@@ -1360,14 +1362,14 @@ impl<'a> Hub<'a> {
             .and_then(|(d, c)| self.refused_by_state(d, *c))
         {
             self.stamp(&mut refused);
-            return refused;
+            return Played::Answered(refused);
         }
         // #1721: a document whose newest recorded bytes are gone answers with that alone.
         if let Some(issue) = called.as_ref().and_then(|(d, _)| self.unread_issue(d)) {
             let mut refused = json!({"outcome": "refused", "code": issue.code,
                                      "issues": [issue.to_json()], "snapshots": []});
             self.stamp(&mut refused);
-            return refused;
+            return Played::Answered(refused);
         }
         self.wake(call);
         let frozen = called.as_ref().map(|(d, _)| self.session_state(d));
@@ -1596,7 +1598,7 @@ impl<'a> Hub<'a> {
                 rev,
                 size,
                 probes,
-            } => self.render_back(session, doc, *t, *rev, *size, probes),
+            } => return self.played_back(session, doc, *t, *rev, *size, probes),
             Call::Manifest => self.manifest_reply(),
             Call::Catalog => self.catalog_reply(),
             Call::Verdict(claim, against) => self.verdict_call(claim, against.as_ref()),
@@ -1642,11 +1644,9 @@ impl<'a> Hub<'a> {
             Call::Term(t) => self.term_call(t),
         };
         self.after_session_call(called, frozen, &reply);
-        for shaping in deep_text::cache::take_log() {
-            *self.shapings.entry(shaping.key).or_default() += 1;
-        }
+        self.count_shapings();
         self.stamp(&mut reply);
-        reply
+        Played::Answered(reply)
     }
 
     /// Every canvas reply carries the core's version and the module-set digest (#305;

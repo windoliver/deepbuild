@@ -16,7 +16,7 @@ use crate::refused;
 use crate::scene3d::Targets;
 
 /// A render-back's `camera` (a camera item's ID) and `probes` (view px, x right and y down).
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Probes {
     pub camera: Option<String>,
     pub at: Vec<[u32; 2]>,
