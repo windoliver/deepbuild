@@ -117,3 +117,38 @@ fn a_backend_tearing_at_half_the_declared_strain_fails_the_tear_fixture() {
         "{row}"
     );
 }
+
+#[test]
+fn a_ball_on_a_static_plane_in_a_restitution_row_bounces_to_the_rows_height() {
+    let doc = json!({
+        "kind": "physics.world@1", "dimensions": 3, "step_rate": 120, "substeps": 4,
+        "gravity": [0, -9.81, 0], "mode": "dynamic",
+        "capacity": {"bodies": 2, "shapes": 2, "joints": 0, "contacts": 8, "particles": 0},
+        "backend": {"name": "rapier3d", "version": "=0.36.1"},
+        "combine": {"friction": "geometric", "restitution": "max"},
+        "contact_materials": {
+            "a": {"friction": 0.5, "restitution": 0, "density": 1000},
+            "f": {"friction": 0.5, "restitution": 0, "density": 1000}
+        },
+        "contact_pairs": [{"between": ["a", "f"], "restitution": 0.5}],
+        "shapes": {"ball": {"kind": "sphere", "radius": 0.1}, "ground": {"kind": "plane", "normal": [0, 1, 0]}},
+        "bodies": {
+            "ground": {"kind": "static", "shapes": [{"shape": "ground", "contact_material": "f"}]},
+            "ball": {"kind": "dynamic", "shapes": [{"shape": "ball", "contact_material": "a"}],
+                     "pose": {"pos": [0, 1.1, 0]}, "sleep": false}
+        }
+    });
+    let w = deep_canvas_physics::check::check(&doc, &RAPIER3D, &deep_canvas_physics::roles::TABLE)
+        .unwrap_or_else(|e| panic!("{e:?}"));
+    let mut b = Rapier::default();
+    b.build(&w).unwrap();
+    let mut heights = Vec::new();
+    for _ in 0..240 {
+        b.step(&[], &Targets::default()).unwrap();
+        let ball = b.read().bodies.into_iter().find(|s| s.id == "ball").unwrap();
+        heights.push(ball.pos[1] - 0.1);
+    }
+    let landed = heights.iter().position(|&h| h < 0.01).unwrap();
+    let apex = heights[landed..].iter().copied().fold(f64::MIN, f64::max);
+    assert!((apex - 0.25).abs() <= 0.25 * 0.03, "{apex}");
+}
