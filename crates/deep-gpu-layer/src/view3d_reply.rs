@@ -350,7 +350,7 @@ impl Row {
         &mut self,
         (gpu_ms, cpu_ms, passes): (f64, f64, &BTreeMap<String, f64>),
         declared: &[(&'static str, f64)],
-        effects_declared: &[(&'static str, f64)],
+        effects_declared: &[(Arc<str>, f64)],
         op_declared: Option<(String, f64)>,
     ) {
         self.0.insert("gpu_ms".into(), json!(gpu_ms));
@@ -952,7 +952,12 @@ pub(crate) fn captured(
         .and_then(Value::as_object)
         .map(|m| m.keys().cloned().collect())
         .unwrap_or_default();
-    let keys: Vec<String> = args.read.iter().filter(|k| !done.contains(k)).cloned().collect();
+    let keys: Vec<String> = args
+        .read
+        .iter()
+        .filter(|k| !done.contains(k))
+        .cloned()
+        .collect();
     if !keys.is_empty() {
         let (fx2, dir) = (fx.clone(), out.to_string());
         let models = crate::video::models(evaluated);
@@ -982,7 +987,11 @@ pub(crate) fn captured(
             }
             Ok(Value::Object(m))
         })?;
-        let mut all = frame.get("read").and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut all = frame
+            .get("read")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         all.extend(read.as_object().cloned().unwrap_or_default());
         frame.insert("read".into(), Value::Object(all));
     }

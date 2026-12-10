@@ -288,6 +288,7 @@ pub struct Window {
     default_prevented: bool,
     pub(crate) pending_access: HashMap<EntityId, HashSet<EntityId>>,
     pending_click: Option<ClickEvent>,
+    access_press: Option<Option<GlobalElementId>>,
     pointer_inside: bool,
     pub(crate) unseen: super::unseen::Unseen,
     glyphs: Vec<(Bounds<Pixels>, u32, [f32; 4])>,
@@ -384,6 +385,7 @@ impl Window {
             default_prevented: false,
             pending_access: HashMap::new(),
             pending_click: None,
+            access_press: None,
             pointer_inside: false,
             unseen: Default::default(),
             glyphs: Vec::new(),
@@ -828,6 +830,15 @@ impl Window {
             hovered,
             scrollable,
         );
+        if let Some(Some(named)) = &self.access_press {
+            let on_its_line = |id: &HitboxId| {
+                let hitbox = self.rendered.hitboxes.iter().find(|h| h.id == *id);
+                hitbox
+                    .and_then(|h| h.element.as_ref())
+                    .is_none_or(|e| e.0.starts_with(&named.0) || named.0.starts_with(&e.0))
+            };
+            hovered.retain(on_its_line);
+        }
     }
 
     pub fn cursor_style(&self) -> CursorStyle {
@@ -1194,6 +1205,7 @@ impl Window {
     }
 
     pub fn redraw_in_frame(&mut self, view: EntityId) {
+        self.reusable.remove(&view);
         self.dirty_views.insert(view);
     }
 

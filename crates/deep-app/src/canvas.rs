@@ -16,7 +16,9 @@ use serde_json::{json, Value};
 // The items a replica reads (#2661): only its build records them, and the shipped app keeps neither map.
 #[cfg(feature = "fixtures")]
 thread_local! {
+    // cache: entries one per item drawn since the replica last cleared them, bytes those items' IDs and values
     static DRAWN: std::cell::RefCell<BTreeMap<String, Value>> = const { std::cell::RefCell::new(BTreeMap::new()) };
+    // cache: entries one per item drawn since the replica last cleared them, bytes those items' IDs and bounds
     static PLACED: std::cell::RefCell<BTreeMap<String, Bounds<Pixels>>> =
         const { std::cell::RefCell::new(BTreeMap::new()) };
 }

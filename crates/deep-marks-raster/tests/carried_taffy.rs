@@ -64,7 +64,11 @@ fn column_with_a_nested_row() -> Map<String, Value> {
 }
 
 fn resized(items: &mut Map<String, Value>, dirty: &mut Dirty, step: usize) {
-    let id = if step.is_multiple_of(2) { "col.k07" } else { "row.k1" };
+    let id = if step.is_multiple_of(2) {
+        "col.k07"
+    } else {
+        "row.k1"
+    };
     let h = if step % 4 < 2 { 19.5 } else { 12.0 };
     items[id]["params"]["box"] = json!([0, 0, 60, h]);
     dirty.stamp(items, id, Class::Geometry);
@@ -76,10 +80,12 @@ fn a_kept_layout_relays_a_column_and_a_nested_row_after_a_resize_without_allocat
     let mut dirty = Dirty::default();
     let mut kept = Kept::default();
     let mut shaper = Shaper::new();
-    kept.solve(&items, None, &dirty, &mut shaper).expect("the cold solve lays the column out");
+    kept.solve(&items, None, &dirty, &mut shaper)
+        .expect("the cold solve lays the column out");
     for step in 0..16 {
         resized(&mut items, &mut dirty, step);
-        kept.solve(&items, None, &dirty, &mut shaper).expect("a warm-up solve lays the column out");
+        kept.solve(&items, None, &dirty, &mut shaper)
+            .expect("a warm-up solve lays the column out");
     }
     let mut allocations = 0;
     for step in 16..32 {
@@ -89,10 +95,19 @@ fn a_kept_layout_relays_a_column_and_a_nested_row_after_a_resize_without_allocat
         let solved = kept.solve(&items, None, &dirty, &mut shaper).is_ok();
         COUNTING.with(|c| c.set(false));
         allocations += ALLOCATIONS.with(Cell::get);
-        assert!(solved, "the retained solve lays the column out after step {step}");
+        assert!(
+            solved,
+            "the retained solve lays the column out after step {step}"
+        );
     }
-    assert_eq!(allocations, 0, "16 warm resizes allocated {allocations} times");
-    let kept = kept.solve(&items, None, &dirty, &mut shaper).expect("the retained solve lays the column out").clone();
+    assert_eq!(
+        allocations, 0,
+        "16 warm resizes allocated {allocations} times"
+    );
+    let kept = kept
+        .solve(&items, None, &dirty, &mut shaper)
+        .expect("the retained solve lays the column out")
+        .clone();
     let fresh = solve_items(&items, None, &mut shaper).expect("a fresh solve lays the column out");
     assert_eq!(kept, fresh, "the retained boxes are a fresh solve's");
 }

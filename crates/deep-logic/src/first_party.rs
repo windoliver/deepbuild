@@ -6,8 +6,8 @@
 //! `packs/separation-1.0.0`, which declares separation@1 with its reference library,
 //! `packs/circuit-1.0.0`, which declares circuit@1 with its reference library (#1181),
 //! `packs/circuit-2.0.0`, which declares circuit@2 with its reference library (#3604), `sense-1.0.0`
-//! (sense.lib@1, its reference sense.sight) and `navlib-1.0.0` (#925: nav.lib@1, its reference
-//! nav.astar), held in the binary so every piece's links resolve against them.
+//! (sense.lib@1, its reference sense.sight), `navlib-1.0.0` (#925: nav.lib@1, its reference
+//! nav.astar) and `behave-1.0.0` (#1805), held in the binary so every piece's links resolve.
 
 use std::sync::OnceLock;
 
@@ -246,6 +246,59 @@ const PACKS: &[(&str, Files)] = &[
         ],
     ),
     (
+        include_str!("../../../packs/behave-1.0.0/pack.json"),
+        &[
+            pack_file!("behave-1.0.0", "objects/behave_tree.wasm"),
+            pack_file!("behave-1.0.0", "objects/behave_sense.wasm"),
+            pack_file!("behave-1.0.0", "objects/behave_pick.wasm"),
+            pack_file!("behave-1.0.0", "objects/behave_claim.wasm"),
+            pack_file!("behave-1.0.0", "objects/bt_guards_on_leaf_end.wasm"),
+            pack_file!("behave-1.0.0", "objects/bt_counts_frames.wasm"),
+            pack_file!("behave-1.0.0", "objects/bt_hash_order.wasm"),
+            pack_file!("behave-1.0.0", "objects/sense_lose_is_radius.wasm"),
+            pack_file!("behave-1.0.0", "objects/sense_asks_all.wasm"),
+            pack_file!("behave-1.0.0", "objects/pick_skips_unseen.wasm"),
+            pack_file!("behave-1.0.0", "objects/claim_read_order.wasm"),
+            pack_file!("behave-1.0.0", "data/guard.btr"),
+            pack_file!("behave-1.0.0", "data/cooldown.btr"),
+            pack_file!("behave-1.0.0", "objects/guard.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/guard.json"),
+            pack_file!("behave-1.0.0", "objects/cooldown.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/cooldown.json"),
+            pack_file!("behave-1.0.0", "objects/order.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/order.json"),
+            pack_file!("behave-1.0.0", "objects/pace.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/pace.json"),
+            pack_file!("behave-1.0.0", "objects/memory.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/memory.json"),
+            pack_file!("behave-1.0.0", "objects/cap.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/cap.json"),
+            pack_file!("behave-1.0.0", "data/pick.navg"),
+            pack_file!("behave-1.0.0", "objects/behave_tree_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/behave_tree_own.json"),
+            pack_file!("behave-1.0.0", "objects/behave_sense_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/behave_sense_own.json"),
+            pack_file!("behave-1.0.0", "objects/behave_claim_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/behave_claim_own.json"),
+            pack_file!("behave-1.0.0", "objects/behave_pick_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/behave_pick_own.json"),
+            pack_file!("behave-1.0.0", "objects/bt_guards_on_leaf_end_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/bt_guards_on_leaf_end_own.json"),
+            pack_file!("behave-1.0.0", "objects/bt_counts_frames_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/bt_counts_frames_own.json"),
+            pack_file!("behave-1.0.0", "objects/bt_hash_order_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/bt_hash_order_own.json"),
+            pack_file!("behave-1.0.0", "objects/sense_lose_is_radius_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/sense_lose_is_radius_own.json"),
+            pack_file!("behave-1.0.0", "objects/sense_asks_all_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/sense_asks_all_own.json"),
+            pack_file!("behave-1.0.0", "objects/pick_skips_unseen_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/pick_skips_unseen_own.json"),
+            pack_file!("behave-1.0.0", "objects/claim_read_order_own.wasm"),
+            pack_file!("behave-1.0.0", "fixtures/claim_read_order_own.json"),
+        ],
+    ),
+    (
         include_str!("../../../packs/references-1.0.0/pack.json"),
         &[
             pack_file!("references-1.0.0", "objects/physics2d_ref.wasm"),
@@ -269,6 +322,7 @@ const PACKS: &[(&str, Files)] = &[
 /// The first-party packs as a piece's `packs` hold them: name, version, origin `first_party`, and
 /// the interfaces each declares.
 pub fn packs() -> &'static [Value] {
+    // fixed: the first-party packs' listings, read on first use
     static LISTED: OnceLock<Vec<Value>> = OnceLock::new();
     LISTED.get_or_init(|| {
         PACKS
@@ -288,6 +342,7 @@ pub fn packs() -> &'static [Value] {
 
 /// The first-party packs, parsed.
 pub fn parsed() -> &'static [Pack] {
+    // fixed: the first-party packs, parsed on first use
     static PARSED: OnceLock<Vec<Pack>> = OnceLock::new();
     PARSED.get_or_init(|| {
         packs()
@@ -299,6 +354,7 @@ pub fn parsed() -> &'static [Pack] {
 
 /// Every asset the first-party packs carry, by sha256, in base64.
 pub fn assets() -> &'static Map<String, Value> {
+    // fixed: the first-party packs' assets in base64, read on first use
     static ASSETS: OnceLock<Map<String, Value>> = OnceLock::new();
     ASSETS.get_or_init(|| {
         PACKS
@@ -316,6 +372,64 @@ pub fn asset(sha: &str) -> Option<&'static [u8]> {
         .find(|bytes| deep_canvas_sandbox::rewrite::hash(bytes) == sha)
 }
 
+const JUDGED: &str = include_str!("first_party_judged.json");
+
+pub fn interfaces() -> Vec<(String, String, Value)> {
+    let judged: Value = serde_json::from_str(JUDGED).expect("first_party_judged.json is JSON");
+    packs()
+        .iter()
+        .flat_map(|p| {
+            let pack = format!(
+                "{}@{}",
+                p["name"].as_str().unwrap_or_default(),
+                p["version"].as_str().unwrap_or_default()
+            );
+            let judged = judged[&pack].clone();
+            p["interfaces"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(move |(name, v)| {
+                    let mut v = v.clone();
+                    v["judged"] = judged[name].clone();
+                    (pack.clone(), name.clone(), v)
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+pub fn judged_now() -> Value {
+    let mut out = Map::new();
+    for p in packs() {
+        if p["interfaces"].as_object().is_none_or(Map::is_empty) {
+            continue;
+        }
+        let reply = crate::Logic::new(Default::default())
+            .handle(&json!({"call": "pack_check", "pack": p, "assets": assets()}));
+        let judged: Map<String, Value> = reply["interfaces"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|i| {
+                (
+                    i["label"].as_str().unwrap_or_default().to_string(),
+                    i["judged"].clone(),
+                )
+            })
+            .collect();
+        out.insert(
+            format!(
+                "{}@{}",
+                p["name"].as_str().unwrap_or_default(),
+                p["version"].as_str().unwrap_or_default()
+            ),
+            json!(judged),
+        );
+    }
+    Value::Object(out)
+}
+
 /// `{"call": "first_party"}`: the build's first-party packs and their assets.
 pub fn reply() -> Value {
     json!({"ok": true, "packs": packs(), "assets": assets()})
@@ -323,6 +437,31 @@ pub fn reply() -> Value {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_recorded_judgements_are_the_first_party_packs_checks() {
+        let now = super::judged_now();
+        if std::env::var_os("DEEP_FIRST_PARTY_WRITE").is_some() {
+            let path = concat!(env!("CARGO_MANIFEST_DIR"), "/src/first_party_judged.json");
+            std::fs::write(
+                path,
+                format!("{}\n", serde_json::to_string_pretty(&now).unwrap()),
+            )
+            .unwrap();
+        }
+        let recorded: serde_json::Value = serde_json::from_str(super::JUDGED).unwrap();
+        assert_eq!(recorded, now);
+        for (pack, interfaces) in now.as_object().unwrap() {
+            for (name, judged) in interfaces.as_object().unwrap() {
+                for j in judged.as_array().unwrap() {
+                    assert!(
+                        j["fails"].is_string(),
+                        "{pack}'s {name}: each planted library fails a fixture: {j}"
+                    );
+                }
+            }
+        }
+    }
+
     /// Each asset a first-party pack's manifest lists is held here, at its sha256, and nothing else is.
     #[test]
     fn the_binary_holds_every_asset_the_first_party_packs_list() {

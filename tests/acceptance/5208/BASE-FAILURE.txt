@@ -1,0 +1,51 @@
+#5208's acceptance tests on the base e612e94c4 (main, Merge pull request #5210), with only this folder added, Dec 10 2026
+(UTC), Node 24.22.0, toolchain 1.99.1, on a Mac shared with other sessions (1-minute load 17.4 when the run was asked
+for). The workspaces were built from this checkout under scripts/lease. Home folders are written ~, temp folders <tmp>.
+
+  node scripts/throttle.mjs test --wait 60 -- node node_modules/vitest/vitest.mjs run --root tests/acceptance/5208 --no-file-parallelism --reporter=verbose --testTimeout=1800000
+
+The run, asked for at 01:44:44 UTC, ended at 02:44:44 UTC:
+
+  INCONCLUSIVE no grant: no test grant came within 60 min
+    Fix: Wait for the other sessions' builds and proofs on this machine, then run again.
+
+Vitest never started, so no test ran, no binary was built and no window opened. The screen was unlocked when the run was
+asked for (ioreg showed no CGSSessionScreenIsLocked). Per AGENTS.md (Delivery: an hour at most, no second run), the run
+is recorded as not run, never as a pass.
+
+Per test: NOT RUN (no test grant within 60 min).
+
+  note.test.ts
+    #5208.49e76250 with the real hub refusing a view's call (session.note from a session's box), the window shows the
+                   hub's remediation, never the generic line                                              NOT RUN
+    #5208.49e76250 a planted app that reads message (DEEP_HUB_PLANT=refusal-reads-message) fails the view's call,
+                   naming session.note                                                                    NOT RUN
+    #5208.0de2fc5e a replica run shows the same words for its hub copy's refusal of session.note as the real app
+                   shows for the hub's                                                                    NOT RUN
+    #5208.0de2fc5e the replica's hub copy's refusal carries remediation and no message: an app that reads message
+                   (DEEP_HUB_PLANT=refusal-reads-message) shows the generic line for it                   NOT RUN
+  hand-on.test.ts
+    #5208.49e76250 with the real hub refusing a card's hand-on, the card shows the hub's remediation, never the
+                   generic line                                                                           NOT RUN
+    #5208.49e76250 a planted app that reads message (DEEP_HUB_PLANT=refusal-reads-message) fails the card's
+                   hand-on, naming ask.hand_on                                                            NOT RUN
+
+What each should read on the base, from the base's code (a reading, not a run):
+
+  - The box's note: the real hub refuses session.note with only `remediation`; hub::why finds no `message` and the box
+    reads "Your words didn't reach the session: the hub turned it down. Nothing changed, and you can try again.", the
+    generic line, so the clean test fails naming session.note and its plant test stops at the clean precondition.
+  - The hand-on: the card's hand-on finds no `message`, falls to card::why, and reads "Your answer wasn't sent:
+    DeepBuild isn't reachable. Answer again to send it.", the generic line; the clean test fails naming ask.hand_on and
+    its plant test stops at the clean precondition.
+  - The same words: the real app's half shows the generic line, so the test fails there; the replica's half reads its
+    hub copy's `message` ("The hub refused the write.").
+  - No message: the base has no plant, so the planted replica is the base app reading `message`, which the hub copy
+    carries, and it shows "The hub refused the write." rather than the generic line: the test fails for its reason.
+
+Checked without a grant:
+
+  node node_modules/typescript/bin/tsc -p tests/acceptance/5208/tsconfig.json    no error in tests/acceptance/5208
+  node scripts/repo-rules.mjs                                                     secrets PASS; physics-build BLOCKED
+                                                                                  (target/debug/deep-physics unbuilt,
+                                                                                  main's, names no file here)

@@ -1,5 +1,11 @@
 {
-  "failures": {
-    "cargo -p deep-physics-rapier --test acceptance_4240_redraft_kit › every_kit_world_and_recorded_golden_checks_and_steps_as_at_the_merge_base": "fails on main 010bab90b: base-readings.json is frozen at #4240's merge base, so every kit fixture added since has no base reading; #924's character/carry, character/leave and character/rise and #2238's four seam_ fixtures are named, while every world the file holds reads as it did. A later issue's fixtures changed what it checks, so it waits on an owner's ruling (#5156, added 2026-12-09)"
-  }
+  "skips": [
+    {
+      "id": "cargo -p deep-physics-rapier --test acceptance_4240_redraft_kit › acceptance_4240_redraft_kit::every_kit_world_and_recorded_golden_checks_and_steps_as_at_the_merge_base",
+      "note": "",
+      "reason": "retired by #5156: base-readings.json is frozen at its base 1dd40ad06, so every kit fixture added since has no reading and is named (#924's character/carry, character/leave and character/rise; #2238's seam_slide_tiles, seam_slide_mesh, seam_slide_heightfield and seam_raised_tile), and #4379's VBD solver (#5174, #5187) moved the step hashes of the soft worlds rope_sag, balloon_volume, soft_volume and tear on purpose. Two blind redrafts at the same base, 4240-redraft-5156a and 4240-redraft-5156b, leave the added fixtures out and fail on main on the same four soft worlds, so neither landed. tests/acceptance/4240-redraft-fields/ is criterion 3's test: it judges every kit world the runner rates, both recorded goldens and the hoop, and passes on main. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the owner's answer in the #5156 session on 2026-12-09 (\"Retire; fields stands\"), given once after both blind redrafts failed on main on #4379's four soft worlds, as the design's Dogfooding rule asks",
+      "redraft": "tests/acceptance/4240-redraft-fields/"
+    }
+  ]
 }

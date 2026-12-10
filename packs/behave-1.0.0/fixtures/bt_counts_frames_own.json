@@ -1,0 +1,55 @@
+{
+  "name": "bt_counts_frames_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "60a2dac66e7db1a06958945c86c863dc4674f574e4cc65c629cbfabdf927c5cf",
+      "writes": {
+        "leaf": {
+          "type": "i32",
+          "count": 1
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "assets": [
+        "89677e55952748e5b438b9db75ae20ece809ccf453b1ea48c2c1e780d4d15a9e"
+      ],
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "bt_counts_frames@1.0.0",
+          "asset": "9061b713880b9a9d905804a530cf0966cf6eaeb2d542592135e122ab31f48c68"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 121,
+  "expect": {
+    "arrays": {
+      "0": {
+        "leaf": [
+          1
+        ]
+      },
+      "60": {
+        "leaf": [
+          -1
+        ]
+      },
+      "120": {
+        "leaf": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "bt_counts_frames by its own name: a 2.0 s cooldown over a leaf that always succeeds, at 60 Hz, runs it at steps 0 and 120 and nothing at 60."
+}

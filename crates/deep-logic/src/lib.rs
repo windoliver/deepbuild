@@ -11,14 +11,16 @@
 //! and `web/logic.mjs` is the web player's runtime for the same rewritten bytes.
 
 pub mod bake;
+mod behave;
 pub mod bindings;
 pub mod budget;
 pub mod carry;
 pub mod checks;
 pub mod circuit;
 pub mod draws;
-pub mod first_party;
+pub mod driver;
 pub mod fighter;
+pub mod first_party;
 mod fixtures;
 pub mod fog;
 mod golden;
@@ -44,15 +46,14 @@ pub mod probe;
 pub mod process;
 pub mod profile;
 pub mod provenance;
+pub mod roamer;
 pub mod saves;
 pub mod separation;
 pub mod services;
 pub mod shell;
 mod sight;
 pub mod track;
-pub mod roamer;
 pub mod walker;
-pub mod driver;
 pub mod world;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -1394,6 +1395,7 @@ fn adapter(line: &Value) -> String {
         .and_then(Value::as_str)
         .map(str::to_string)
         .unwrap_or_else(|| {
+            // fixed: this host's adapter fingerprint, hashed on first use
             static HOST: std::sync::OnceLock<String> = std::sync::OnceLock::new();
             HOST.get_or_init(|| {
                 let host = format!(

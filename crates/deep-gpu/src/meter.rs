@@ -39,6 +39,17 @@ pub const LADDER: [Rung; 11] = [
     Rung::Placeholder,
 ];
 
+pub fn placeholder_picture(size: [u32; 2]) -> Vec<u8> {
+    let (w, h) = (size[0] as usize, size[1] as usize);
+    let mut bgra = vec![0; w * h * 4];
+    for (i, px) in bgra.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+        let (x, y) = (i % w, i / w);
+        let grey = if (x + y) / 16 % 2 == 0 { 96 } else { 148 };
+        px.copy_from_slice(&[grey, grey, grey, 255]);
+    }
+    bgra
+}
+
 impl Rung {
     pub fn name(self) -> &'static str {
         match self {

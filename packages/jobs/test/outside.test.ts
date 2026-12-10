@@ -77,7 +77,7 @@ function png16(width: number, height: number, rgb: number[]): Buffer {
   ihdr[8] = 16;
   ihdr[9] = 2;
   const raw = Buffer.alloc(height * (1 + width * 6));
-  for (let y = 0; y < height; y++) for (let k = 0; k < width * 3; k++) raw.writeUInt16BE(rgb[y * width * 3 + k], y * (1 + width * 6) + 1 + k * 2);
+  for (let y = 0; y < height; y++) for (let k = 0; k < width * 3; k++) raw.writeUInt16BE(rgb[y * width * 3 + k] ?? 0, y * (1 + width * 6) + 1 + k * 2);
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 const MTLX = Buffer.from(`<?xml version="1.0"?>
@@ -160,7 +160,8 @@ describe('the outside jobs\' output checks read the files themselves', () => {
   it('convert.glb holds each WebP and AVIF texture to a PNG of its pixels at that texture, never its fallback, naming the image', () => {
     const tile = encodeRgba(16, 16, tilePixels());
     const fallback = encodeRgba(2, 2, new Uint8Array(16).fill(255));
-    const [webp, avif] = ['tile.webp', 'tile.avif'].map((f) => readFileSync(join(import.meta.dirname, 'fixtures', f)));
+    const webp = readFileSync(join(import.meta.dirname, 'fixtures', 'tile.webp'));
+    const avif = readFileSync(join(import.meta.dirname, 'fixtures', 'tile.avif'));
     const textures = [{ source: 0, extensions: { EXT_texture_webp: { source: 1 } } }, { source: 0, extensions: { EXT_texture_avif: { source: 2 } } }];
     const source = embedded({ asset: { version: '2.0' }, extensionsUsed: ['EXT_texture_webp', 'EXT_texture_avif'], textures }, [fallback, webp, avif], ['image/png', 'image/webp', 'image/avif']);
     const params = { from: 'gltf', to: 'glb' };
@@ -174,7 +175,7 @@ describe('the outside jobs\' output checks read the files themselves', () => {
   });
   it('convert.glb holds OBJ and FBX side textures in TGA or TIFF to a PNG of their pixels at full depth, naming one cut to 8 bits', () => {
     const rgba = tilePixels();
-    const tga = Buffer.concat([Buffer.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 16, 0, 32, 0x28]), Buffer.from(rgba.map((_, k) => rgba[k - (k % 4) + [2, 1, 0, 3][k % 4]]))]);
+    const tga = Buffer.concat([Buffer.from([0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 0, 16, 0, 32, 0x28]), Buffer.from(rgba.map((_, k) => rgba[k - (k % 4) + ([2, 1, 0, 3][k % 4] ?? 0)] ?? 0))]);
     const obj = { file: Buffer.from('mtllib crate.mtl\n'), side: [Buffer.from('map_Kd wood.tga\n'), tga] };
     const holding = (png: Buffer) => embedded({ asset: { version: '2.0' } }, [png], ['image/png']);
     expect(convertHolds({ from: 'obj', to: 'glb', side: ['crate.mtl', 'wood.tga'] }, obj, { mesh: holding(encodeRgba(16, 16, rgba)) })).toEqual([]);
@@ -183,7 +184,7 @@ describe('the outside jobs\' output checks read the files themselves', () => {
     const fbx = { file: Buffer.from('Kaydara FBX Binary  \0', 'latin1'), side: [tiff] };
     const params = { from: 'fbx', to: 'glb', side: ['height.tif'] };
     expect(convertHolds(params, fbx, { mesh: holding(png16(16, 16, deep)) })).toEqual([]);
-    const cut = encodeRgba(16, 16, Uint8Array.from({ length: 16 * 16 * 4 }, (_, k) => (k % 4 === 3 ? 255 : deep[(k >> 2) * 3 + (k % 4)] >> 8)));
+    const cut = encodeRgba(16, 16, Uint8Array.from({ length: 16 * 16 * 4 }, (_, k) => (k % 4 === 3 ? 255 : (deep[(k >> 2) * 3 + (k % 4)] ?? 0) >> 8)));
     expect(convertHolds(params, fbx, { mesh: holding(cut) })).toEqual([
       `the source's TIFF image height.tif (sha256 ${sha256(tiff)}) isn't in the mesh output as a PNG of its pixels: image 0 is 8-bit, where the source's is 16-bit`,
     ]);

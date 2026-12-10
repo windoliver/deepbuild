@@ -150,6 +150,7 @@ impl CountedView for wgpu::Texture {
     }
 }
 
+// cache: entries one per device alive when the last was made, bytes 16 each
 static DEVICES: Mutex<Vec<(u64, std::sync::Weak<Counts>)>> = Mutex::new(Vec::new());
 
 fn devices() -> std::sync::MutexGuard<'static, Vec<(u64, std::sync::Weak<Counts>)>> {
@@ -174,12 +175,14 @@ pub(crate) fn count_wait(device: &wgpu::Device) {
 /// opened in the process makes none of them again (#1903's `first frame wait`).
 #[derive(Debug, Default)]
 struct Kept {
-    modules: HashMap<u64, wgpu::ShaderModule>,
-    group_layouts: HashMap<u64, wgpu::BindGroupLayout>,
-    layouts: HashMap<u64, wgpu::PipelineLayout>,
-    render: HashMap<u64, wgpu::RenderPipeline>,
-    compute: HashMap<u64, wgpu::ComputePipeline>,
+    modules: HashMap<u64, Slot<wgpu::ShaderModule>>,
+    group_layouts: HashMap<u64, Slot<wgpu::BindGroupLayout>>,
+    layouts: HashMap<u64, Slot<wgpu::PipelineLayout>>,
+    render: HashMap<u64, Slot<wgpu::RenderPipeline>>,
+    compute: HashMap<u64, Slot<wgpu::ComputePipeline>>,
 }
+
+type Slot<T> = Arc<Mutex<Option<T>>>;
 
 fn key(f: impl FnOnce(&mut DefaultHasher)) -> u64 {
     let mut h = DefaultHasher::new();
@@ -202,6 +205,7 @@ pub struct Wgpu {
     kept: Arc<Mutex<Kept>>,
     /// The test shim's delay, in ms, before the next pipeline the device makes (#1903).
     delay_ms: Arc<AtomicU64>,
+    made_twice: Arc<Mutex<Option<String>>>,
 }
 
 impl Deref for Wgpu {
@@ -241,7 +245,17 @@ impl Wgpu {
             counts,
             kept: Arc::default(),
             delay_ms: Arc::default(),
+            made_twice: Arc::default(),
         }
+    }
+
+    pub fn plant_made_twice(&self, label: &str) {
+        *self.made_twice.lock().unwrap_or_else(|e| e.into_inner()) = Some(label.to_string());
+    }
+
+    fn made_twice(&self, label: &str) -> bool {
+        let twice = self.made_twice.lock().unwrap_or_else(|e| e.into_inner());
+        twice.as_deref() == Some(label)
     }
 
     /// The test shim (#1903's first frame wait): the next pipeline the device makes is made
@@ -255,7 +269,7 @@ impl Wgpu {
     /// scope, so the caller's own scope or callback sees its error, and is never kept.
     fn kept<T: Clone>(
         &self,
-        slot: fn(&mut Kept) -> &mut HashMap<u64, T>,
+        slot: fn(&mut Kept) -> &mut HashMap<u64, Slot<T>>,
         key: Option<u64>,
         made: Option<&AtomicU64>,
         compiles: Option<&str>,
@@ -278,9 +292,15 @@ impl Wgpu {
             }
             object
         };
-        let lock = || self.kept.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(found) = key.and_then(|k| slot(&mut lock()).get(&k).cloned()) {
-            return found;
+        let held = key.map(|k| {
+            let mut kept = self.kept.lock().unwrap_or_else(|e| e.into_inner());
+            slot(&mut kept).entry(k).or_default().clone()
+        });
+        let mut held = held
+            .as_ref()
+            .map(|h| h.lock().unwrap_or_else(|e| e.into_inner()));
+        if let Some(found) = held.as_deref().and_then(Option::as_ref) {
+            return found.clone();
         }
         if made.is_some() {
             let ms = self.delay_ms.swap(0, Ordering::SeqCst);
@@ -295,8 +315,8 @@ impl Wgpu {
             made.inspect(|n| add(n, 1));
             return make();
         }
-        if let Some(k) = key {
-            slot(&mut lock()).insert(k, object.clone());
+        if let Some(h) = held.as_mut() {
+            **h = Some(object.clone());
         }
         object
     }
@@ -420,13 +440,12 @@ impl Wgpu {
             (desc.multiview_mask, desc.cache.is_some()).hash(h);
         });
         let label = desc.label.unwrap_or("render pipeline");
-        let made = self.kept(
-            |k| &mut k.render,
-            Some(key),
-            Some(&self.counts.pipelines),
-            Some(label),
-            || self.raw.create_render_pipeline(desc),
-        );
+        let make = || self.raw.create_render_pipeline(desc);
+        let pipelines = Some(&self.counts.pipelines);
+        let mut made = self.kept(|k| &mut k.render, Some(key), pipelines, Some(label), make);
+        if self.made_twice(label) {
+            made = self.kept(|k| &mut k.render, None, pipelines, Some(label), make);
+        }
         crate::degradations::name(&made, label);
         made
     }
@@ -441,13 +460,12 @@ impl Wgpu {
             desc.cache.is_some().hash(h);
         });
         let label = desc.label.unwrap_or("compute pipeline");
-        let made = self.kept(
-            |k| &mut k.compute,
-            Some(key),
-            Some(&self.counts.pipelines),
-            Some(label),
-            || self.raw.create_compute_pipeline(desc),
-        );
+        let make = || self.raw.create_compute_pipeline(desc);
+        let pipelines = Some(&self.counts.pipelines);
+        let mut made = self.kept(|k| &mut k.compute, Some(key), pipelines, Some(label), make);
+        if self.made_twice(label) {
+            made = self.kept(|k| &mut k.compute, None, pipelines, Some(label), make);
+        }
         crate::degradations::name(&made, label);
         made
     }

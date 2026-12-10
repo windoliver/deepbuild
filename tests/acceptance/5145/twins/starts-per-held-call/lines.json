@@ -1,0 +1,12 @@
+{
+  "packages/hub/src/mcp-operations.ts": [
+    {
+      "find": [
+        "      let starting = this.hostStarts.get(key);"
+      ],
+      "wrong": [
+        "      let starting: Promise<Obj> | undefined;"
+      ]
+    }
+  ]
+}

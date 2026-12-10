@@ -16,28 +16,21 @@
   "crates/deep-canvas-marks/src/story.rs": [
     {
       "finding": "a static item",
-      "count": 2,
-      "why": "COMPILED, a set's periods compiled once per content: a memo of a pure function, reused only when its whole input compares equal, at most 64 sets a thread."
-    }
-  ],
-  "crates/deep-canvas-marks/src/trim_twin.rs": [
-    {
-      "finding": "a static item",
       "count": 1,
-      "why": "LAST_TRIMS, the trim windows the last frame drew, by item id, which #77's planted program trim_keeps_last_frame_length reads and nothing else does. The lint is right: a static item here is state a run could carry on. #77's change added it; the owner accepted it on 2026-12-03 as a planted program's static, like #164's three."
+      "why": "COMPILED, a set's periods compiled once per content: a memo of a pure function, reused only when its whole input compares equal, at most 64 sets a thread."
     }
   ],
   "crates/deep-canvas-marks/src/vector_field.rs": [
     {
       "finding": "a static item",
-      "count": 3,
+      "count": 1,
       "why": "INTEGRATED and FOLLOWS, integrated streams and follow tables by a key that holds every input, at most 16 each: memos of pure functions. CLOCK, the clock a binary that times integrations hands in: it sets the milliseconds a reading reports and nothing a frame draws or a check reads."
     }
   ],
   "crates/deep-canvas-marks/src/warp.rs": [
     {
       "finding": "a static item",
-      "count": 3,
+      "count": 2,
       "why": "CARRIED, carried paths by content key, at most 512: a memo of a pure function. CLOCK and MAPPED, the clock a binary that times its frames hands in and the tally of points and milliseconds it takes: a timing reading, which no frame draws and no check reads."
     }
   ],
@@ -60,13 +53,6 @@
       "finding": "a static item",
       "count": 1,
       "why": "LOADED, the bundled New Computer Modern Math parsed once on first use (#4378). It is read-only after that load, so every live formula sets in the same font tables whatever was set before, on every target."
-    }
-  ],
-  "crates/deep-canvas/src/gauge.rs": [
-    {
-      "finding": "a static item",
-      "count": 1,
-      "why": "LISTED, the gauges a process has used (#1431), one entry for each Gauge static. Only the footprint reading reads it."
     }
   ],
   "crates/deep-text/src/fonts.rs": [

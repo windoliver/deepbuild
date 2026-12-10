@@ -50,6 +50,7 @@ pub mod history;
 mod images;
 pub mod inset;
 mod kept;
+mod lanes;
 mod lend;
 mod lights_bind;
 pub mod local;
@@ -1283,8 +1284,8 @@ struct Targets {
 /// (#1173).
 #[derive(Clone)]
 struct Drawn {
-    /// The multisampled color, transient, and the linear target it resolves into; the linear
-    /// target alone at one sample.
+    /// The multisampled color and the linear target it resolves into; the linear target alone
+    /// at one sample.
     color: (wgpu::TextureView, Option<wgpu::TextureView>),
     ids_ms: wgpu::TextureView,
     depth_ms: wgpu::TextureView,
@@ -1299,7 +1300,7 @@ struct Drawn {
         wgpu::Texture,
         Arc<AtomicBool>,
     )>,
-    first_sample: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
+    color_resolve: Option<(wgpu::RenderPipeline, wgpu::BindGroup)>,
 }
 
 /// The key light's shadow map and what draws it.
@@ -1363,12 +1364,12 @@ fn read_back_u32(device: &Device, buffer: &wgpu::Buffer) -> u32 {
 struct Rows {
     kernels: cull::Kernels,
     layout: wgpu::PipelineLayout,
-    opaque: wgpu::RenderPipeline,
-    culled: [wgpu::RenderPipeline; 2],
-    shadow: wgpu::RenderPipeline,
+    opaque: lanes::Made,
+    culled: [lanes::Made; 2],
+    shadow: lanes::Made,
     cut: Option<wgpu::RenderPipeline>,
     /// The occluders' depth prepass (#1637), by the faces it culls: none, back, front.
-    prepass: [wgpu::RenderPipeline; 3],
+    prepass: [lanes::Made; 3],
 }
 
 /// The key sun's cascades (#422): one depth layer each, drawn only when its key changes.
@@ -2185,24 +2186,11 @@ impl Renderer {
             Some(&image_group),
         ]);
         let output_pipeline_layout = layout(&[Some(&output_layout)]);
-        let mesh_buffers = mesh_buffers();
-        let mesh = |cull| {
-            opaque_pipeline(
-                d,
-                samples,
-                &module,
-                &mesh_layout,
-                planted.forward_z,
-                cull,
-                &mesh_buffers,
-                false,
-            )
-        };
         // Opaque material solids have their back faces culled before they shade (front faces for
         // a mirrored one), so no discarded back face shares a pixel quad with a front face's
         // silhouette and moves its derivatives (#425: one view, one picture).
-        let mesh_pipeline = mesh(None);
-        let mesh_culled = [mesh(Some(wgpu::Face::Back)), mesh(Some(wgpu::Face::Front))];
+        let (mesh_pipeline, mesh_culled) =
+            lanes::meshes(d, samples, &module, &mesh_layout, planted.forward_z);
         // The shadow map: the solids' vertex stage under the light's clip matrix, depth only,
         // nearest the light kept.
         // Its fragment stage only discards what a cutaway removes (#424), and a band's texels
@@ -2234,7 +2222,7 @@ impl Renderer {
         };
         let output_pipeline = output_into(FORMAT);
         let output_f32 = output_into(status::FINISHED);
-        let (resolve, accumulate, first_sample) =
+        let (resolve, accumulate, color_resolve) =
             passes::resolve_pipelines(d, samples, first_sample, planted.resolve_accumulates);
         // Thin lines and outlines at full size: output.wgsl's `finish` for their color, the
         // core's depth target to test against (#386).
@@ -2258,52 +2246,8 @@ impl Renderer {
                 },
             ],
         });
-        let outline_pipeline = pipeline(
-            d,
-            OUTLINE_PASS,
-            Some(&layout(&[Some(&output_layout), Some(&outline_layout)])),
-            &outline_module,
-            (
-                "outline_vs",
-                &[Some(instance(
-                    std::mem::size_of::<SegmentRecord>() as u64,
-                    &SEGMENT,
-                ))],
-            ),
-            Some((
-                "outline_fs",
-                &[target(
-                    FORMAT,
-                    Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                )],
-            )),
-            None,
-        );
-        let label_pipeline = pipeline(
-            d,
-            LABEL_PASS,
-            Some(&layout(&[
-                Some(&output_layout),
-                Some(&outline_layout),
-                Some(&mask_layout),
-            ])),
-            &outline_module,
-            (
-                "label_vs",
-                &[Some(instance(
-                    std::mem::size_of::<TextRecord>() as u64,
-                    &TEXT,
-                ))],
-            ),
-            Some((
-                "label_fs",
-                &[target(
-                    FORMAT,
-                    Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
-                )],
-            )),
-            None,
-        );
+        let groups = [&output_layout, &outline_layout, &mask_layout];
+        let (outline_pipeline, label_pipeline) = lanes::outlines(d, &outline_module, groups);
         let outlines = Outlines {
             pipeline: outline_pipeline,
             labels: label_pipeline,
@@ -2491,8 +2435,8 @@ impl Renderer {
             normal: None,
             resolve,
             accumulate,
-            compiled: 2 + u32::from(first_sample.is_some()),
-            first_sample,
+            compiled: 2 + u32::from(color_resolve.is_some()),
+            color_resolve,
             log: created::Log::default(),
             logged: 0,
             made_for: BTreeMap::new(),
@@ -2609,27 +2553,19 @@ impl Renderer {
         let output_bind = self.output_bind(d, &linear_view);
         let depth_view = depth.counted_view(&Default::default());
         let ids_view = ids.counted_view(&Default::default());
-        // The geometry pass's targets at its sample count (#1173): the color resolves in the
-        // pass, so it's never stored; the IDs and depth the resolve pass reads.
+        // The geometry pass's targets at its sample count (#1173), which the resolve passes read.
         let samples = self.families.samples;
         let ms = |label, format, usage| {
             multisampled(d, samples, label, size, format, usage).counted_view(&Default::default())
         };
         let read = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let color = if samples > 1 {
-            let transient =
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TRANSIENT_ATTACHMENT;
-            let usage = if self.first_sample.is_some() {
-                read
-            } else {
-                transient
-            };
-            let ms = ms("scene3d linear ms", LINEAR, usage);
+            let ms = ms("scene3d linear ms", LINEAR, read);
             (ms, Some(linear_view.clone()))
         } else {
             (linear_view.clone(), None)
         };
-        let first_sample = self.first_sample.clone().map(|p| {
+        let color_resolve = self.color_resolve.clone().map(|p| {
             let bind = d.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some(RESOLVE_PASS),
                 layout: &p.get_bind_group_layout(0),
@@ -2680,7 +2616,7 @@ impl Renderer {
             depth: depth_view.clone(),
             resolve: (self.resolve.clone(), resolve_bind),
             accumulates,
-            first_sample,
+            color_resolve,
         };
         let o = &self.outlines;
         self.outlines.binds = Some([&o.display, &o.internal].map(|buffer| {
@@ -4593,7 +4529,7 @@ impl Renderer {
     fn ensure_rows(&mut self, device: &Device) {
         let d = &device.device;
         if self.rows.is_none() {
-            let kernels = cull::Kernels::new(d);
+            let records = cull::records(d);
             let [frame, lights, ao, maps] = &self.row_groups;
             let group = |groups: &[Option<&wgpu::BindGroupLayout>]| {
                 d.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -4607,62 +4543,21 @@ impl Renderer {
                 Some(lights),
                 Some(ao),
                 Some(maps),
-                Some(&kernels.records),
+                Some(&records),
             ]);
-            let shadow_layout = group(&[Some(frame), None, None, None, Some(&kernels.records)]);
-            let module = &self.scene_module;
-            let buffers = row_buffers();
-            let samples = self.families.samples;
-            let mesh = |cull| {
-                draw_pipeline(
-                    d,
-                    samples,
-                    module,
-                    &layout,
-                    self.planted.forward_z,
-                    cull,
-                    "mesh_row_vs",
-                    "mesh_fs",
-                    &buffers,
-                )
-            };
-            let opaque = mesh(None);
-            let prepass = [None, Some(wgpu::Face::Back), Some(wgpu::Face::Front)].map(|cull| {
-                culled(
-                    d,
-                    samples,
-                    OCCLUDER_PASS,
-                    Some(&shadow_layout),
-                    module,
-                    ("mesh_row_vs", &buffers),
-                    Some(("occluder_fs", &[])),
-                    Some(wgpu::DepthStencilState {
-                        format: DEPTH,
-                        depth_write_enabled: Some(true),
-                        depth_compare: Some(wgpu::CompareFunction::GreaterEqual),
-                        stencil: Default::default(),
-                        bias: Default::default(),
-                    }),
-                    cull,
-                )
-            });
-            let culled = [mesh(Some(wgpu::Face::Back)), mesh(Some(wgpu::Face::Front))];
-            let shadow = shadow_pipeline(
-                d,
-                SHADOW_PASS,
-                &shadow_layout,
-                module,
-                ("mesh_row_vs", &buffers),
-                "shadow_fs",
-            );
+            let shadow_layout = group(&[Some(frame), None, None, None, Some(&records)]);
+            let (samples, module) = (self.families.samples, &self.scene_module);
+            let layouts = [&layout, &shadow_layout];
+            let made = lanes::rows(d, samples, module, layouts, self.planted.forward_z);
+            let kernels = cull::Kernels::new(d, records);
             self.rows = Some(Rows {
                 kernels,
                 layout,
-                opaque,
-                culled,
-                shadow,
+                opaque: made.opaque,
+                culled: made.culled,
+                shadow: made.shadow,
                 cut: None,
-                prepass,
+                prepass: made.prepass,
             });
             self.compiled += 7;
             self.names.extend([
@@ -4878,7 +4773,7 @@ impl Renderer {
                 });
                 pass.set_bind_group(0, &frame, &[]);
                 for (faces, (vertices, indices, records, rows, args)) in &occluders {
-                    pass.uses(&pipelines[*faces]);
+                    pass.uses(&*pipelines[*faces]);
                     pass.set_bind_group(4, records, &[]);
                     pass.set_vertex_buffer(0, vertices.slice(..));
                     pass.set_vertex_buffer(1, rows.slice(..));
@@ -6291,9 +6186,9 @@ impl Renderer {
             if let Some((c, view, rows)) = culled {
                 enc.uses(match (&rows.cut, self.capped, *maps >> CULL_SHIFT) {
                     (Some(cut), true, _) => cut,
-                    (_, _, 1) => &rows.culled[0],
-                    (_, _, 2) => &rows.culled[1],
-                    _ => &rows.opaque,
+                    (_, _, 1) => &*rows.culled[0],
+                    (_, _, 2) => &*rows.culled[1],
+                    _ => &*rows.opaque,
                 });
                 enc.set_bind_group(3, self.maps.by_index(index), &[]);
                 enc.set_bind_group(4, &c.records, &[]);
@@ -6315,9 +6210,9 @@ impl Renderer {
                     enc.uses(match (&self.cut_pipeline, self.capped, lobed, cull) {
                         (Some(cut), true, _, _) => cut,
                         (_, _, Some(p), _) => p,
-                        (_, _, _, 1) => &self.mesh_culled[0],
-                        (_, _, _, 2) => &self.mesh_culled[1],
-                        _ => &self.mesh_pipeline,
+                        (_, _, _, 1) => &*self.mesh_culled[0],
+                        (_, _, _, 2) => &*self.mesh_culled[1],
+                        _ => &*self.mesh_pipeline,
                     });
                     enc.set_bind_group(3, self.maps.by_index(index), &[]);
                 }
@@ -6837,7 +6732,7 @@ impl Renderer {
                     pass.draw_indexed(0..d.count, 0, d.range.clone());
                 }
                 if let Some(pipeline) = &row_pipeline {
-                    pass.uses(pipeline);
+                    pass.uses(&**pipeline);
                     for (vertices, indices, records, rows, args) in &rows {
                         pass.set_bind_group(4, records, &[]);
                         pass.set_vertex_buffer(0, vertices.slice(..));
@@ -7715,7 +7610,7 @@ impl Renderer {
             return None;
         }
         Some(OutlineDraw {
-            pipeline: self.outlines.pipeline.clone(),
+            pipeline: (*self.outlines.pipeline).clone(),
             output: t.output_bind.clone(),
             frame: binds[usize::from(early)].clone(),
             atlas: None,
@@ -7744,7 +7639,7 @@ impl Renderer {
             return None;
         }
         Some(OutlineDraw {
-            pipeline: self.outlines.labels.clone(),
+            pipeline: (*self.outlines.labels).clone(),
             output: t.output_bind.clone(),
             frame: binds[0].clone(),
             atlas: Some(self.atlas.as_ref()?.bind.clone()),

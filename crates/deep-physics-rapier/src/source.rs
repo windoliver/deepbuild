@@ -14,12 +14,8 @@ use std::borrow::Cow;
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
 use deep_canvas_physics::doc::Refusal;
-#[cfg(not(target_arch = "wasm32"))]
 use deep_canvas_scene3d::{build, geom::Mesh, gltf, scene::placed_at, scene::Affine3, stack};
 use serde_json::{json, Map, Value};
-
-/// The issue that brings balloons and soft volumes to the wasm32 build, which links no scene3d.
-pub const WASM_LATER: &str = "#2466";
 
 /// Reads a stored asset's bytes by its SHA-256, as a host's asset store answers.
 pub type Assets<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
@@ -84,39 +80,6 @@ pub fn stored(root: &std::path::Path, sha: &str) -> Option<Vec<u8>> {
     (deep_canvas::canon::sha256_hex(&bytes) == sha).then_some(bytes)
 }
 
-/// The wasm32 build: a balloon's or a volume's mesh is built by scene3d, which it doesn't link, so
-/// each is refused, naming the issue that brings it; ropes and cloth run as natively.
-#[cfg(target_arch = "wasm32")]
-pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
-    crate::shapes::built(scene, &soft(doc)?)
-}
-
-#[cfg(target_arch = "wasm32")]
-fn soft(doc: &Value) -> Result<Value, Vec<Refusal>> {
-    let soft = doc
-        .get("soft")
-        .and_then(Value::as_object)
-        .into_iter()
-        .flatten();
-    let closed = soft.filter(|(_, s)| {
-        matches!(
-            s.get("shape").and_then(Value::as_str),
-            Some("balloon" | "volume")
-        )
-    });
-    let refused: Vec<Refusal> = closed
-        .map(|(id, s)| {
-            let what = format!("soft body {id}'s mesh is built by scene3d, which this wasm32 build doesn't link yet; {WASM_LATER} brings it");
-            refusal("physics.unsupported", format!("soft/{id}/shape"), &s["shape"], what)
-        })
-        .collect();
-    if refused.is_empty() {
-        Ok(doc.clone())
-    } else {
-        Err(refused)
-    }
-}
-
 fn refusal(code: &'static str, path: String, actual: &Value, what: String) -> Refusal {
     Refusal {
         code,
@@ -126,7 +89,6 @@ fn refusal(code: &'static str, path: String, actual: &Value, what: String) -> Re
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 /// `m`'s welded vertices placed by `place`, and its triangles over them, a triangle two of whose
 /// corners weld into one left out.
 fn welded(m: &Mesh, place: impl Fn([f64; 3]) -> [f64; 3]) -> Value {
@@ -149,23 +111,19 @@ fn welded(m: &Mesh, place: impl Fn([f64; 3]) -> [f64; 3]) -> Value {
     json!({"vertices": vertices, "triangles": triangles})
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 /// `p` by the 3 × 4 world transform `a`.
 fn placed(a: &Affine3, p: [f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|r| a[r][0] * p[0] + a[r][1] * p[1] + a[r][2] * p[2] + a[r][3])
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 /// The scene's items as evaluated at t = 0 with their world transforms, or why the scene can't be.
 type Placed = Result<Vec<(String, Value, Affine3)>, String>;
 
-#[cfg(not(target_arch = "wasm32"))]
 pub fn expand(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {
     let doc = soft(scene, doc)?;
     crate::shapes::built(scene, &doc)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 /// `doc`, a world document, with each balloon's and each volume's `mesh` built; unchanged when it
 /// has neither. Without a scene a volume is left to the reader, which refuses it.
 fn soft(scene: Option<&Value>, doc: &Value) -> Result<Value, Vec<Refusal>> {

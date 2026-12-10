@@ -1,13 +1,14 @@
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
 
 use deep_shell::actions;
 use deep_shell::ui::prelude::*;
 use deep_shell::ui::{
-    bounds, div, point, px, rgb, size, AnyView, App, Bounds, Context, Dispatcher, Entity,
-    KeyBinding, Modifiers, MouseButton, MouseDownEvent, MouseUpEvent, Pixels, Point, Style, Window,
-    WindowBounds, WindowHandle, WindowOptions,
+    bounds, div, point, px, rgb, size, AnyView, App, BackgroundExecutor, Bounds, Context,
+    Dispatcher, Entity, ForegroundExecutor, KeyBinding, Modifiers, MouseButton, MouseDownEvent,
+    MouseUpEvent, Pixels, Point, Style, Window, WindowBounds, WindowHandle, WindowOptions,
 };
 
 const ROW: f32 = 28.;
@@ -281,6 +282,85 @@ fn a_click_reaches_every_element_under_the_pointer_unless_the_top_one_occludes()
     assert_eq!(clicks(true), (0, 1));
 }
 
+fn access_press_on_the_node_under(top_occludes: bool) -> (u32, u32, bool) {
+    let app = App::start(Dispatcher::test());
+    let cx = &mut *app.borrow_mut();
+    let clicked = Rc::new(Cell::new((0, 0)));
+    let kept = clicked.clone();
+    let keyboard = Rc::new(Cell::new(false));
+    let named = keyboard.clone();
+    let handle = window_of(cx, 200., move |cx| {
+        cx.new(|_| Overlap {
+            top_occludes,
+            clicked: kept,
+            named,
+        })
+    });
+    let id = handle.window_id();
+    cx.draw_window(id);
+    cx.update_window(id, |window, cx| {
+        let under = window
+            .access_nodes()
+            .iter()
+            .find(|node| node.label.as_deref() == Some("Under"))
+            .cloned()
+            .expect("the node named Under");
+        window.press_access_node(&under, cx)
+    });
+    let (under, over) = clicked.get();
+    (under, over, keyboard.get())
+}
+
+struct Overlap {
+    top_occludes: bool,
+    clicked: Rc<Cell<(u32, u32)>>,
+    named: Rc<Cell<bool>>,
+}
+
+impl Render for Overlap {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let (under, over, named) = (
+            self.clicked.clone(),
+            self.clicked.clone(),
+            self.named.clone(),
+        );
+        let top = div()
+            .id("over")
+            .absolute()
+            .top_0()
+            .left_0()
+            .size(px(100.))
+            .on_click(move |_, _, _| over.set((over.get().0, over.get().1 + 1)));
+        div()
+            .size_full()
+            .child(
+                div()
+                    .id("under")
+                    .role(deep_shell::ui::Role::Button)
+                    .aria_label("Under")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size(px(100.))
+                    .on_click(move |_, window, _| {
+                        named.set(window.pressed_by_name());
+                        under.set((under.get().0 + 1, under.get().1))
+                    }),
+            )
+            .child(if self.top_occludes {
+                top.occlude()
+            } else {
+                top
+            })
+    }
+}
+
+#[test]
+fn an_accessibility_press_clicks_the_node_it_names_and_nothing_laid_over_it() {
+    assert_eq!(access_press_on_the_node_under(false), (1, 0, true));
+    assert_eq!(access_press_on_the_node_under(true), (0, 0, false));
+}
+
 actions!(test, [Toggle]);
 
 struct Panel {
@@ -352,6 +432,50 @@ fn a_timer_on_the_test_clock_fires_when_the_clock_reaches_it_and_not_before() {
     assert!(!fired.get(), "the timer fired 1 ms early");
     dispatcher.advance_clock(Duration::from_millis(1));
     assert!(fired.get(), "the timer did not fire at 250 ms");
+}
+
+#[test]
+fn a_timer_a_background_thread_sets_while_the_main_loop_waits_with_none_due_wakes_it_and_fires() {
+    let dispatcher = Dispatcher::real(1);
+    let (wake, woken) = mpsc::channel();
+    dispatcher.set_wake(move || {
+        let _ = wake.send(());
+    });
+    let background = BackgroundExecutor::new(dispatcher.clone());
+    let (open, gate) = mpsc::channel::<()>();
+    background
+        .spawn(async move {
+            let _ = gate.recv();
+        })
+        .detach();
+    let timer = background.timer(Duration::from_millis(20));
+    let fired = Rc::new(Cell::new(false));
+    let kept = fired.clone();
+    ForegroundExecutor::new(dispatcher.clone())
+        .spawn(async move {
+            timer.await;
+            kept.set(true);
+        })
+        .detach();
+    while woken.try_recv().is_ok() {}
+    let given_up = Instant::now() + Duration::from_secs(2);
+    while Instant::now() < given_up {
+        dispatcher.run_foreground();
+        if fired.get() {
+            break;
+        }
+        let wait = dispatcher.next_timer().map_or_else(
+            || given_up.saturating_duration_since(Instant::now()),
+            |due| due.saturating_sub(dispatcher.now()),
+        );
+        let _ = open.send(());
+        let _ = woken.recv_timeout(wait);
+    }
+    dispatcher.stop();
+    assert!(
+        fired.get(),
+        "a 20 ms timer set while the main loop waited with no timer due never fired in 2 s"
+    );
 }
 
 #[test]

@@ -373,7 +373,7 @@ fn timer_of(s: &Value) -> Option<StubTimer> {
 pub(crate) struct Row {
     rung: Rung,
     gpu: Option<Result<f64, Invalid>>,
-    missing: Vec<&'static str>,
+    missing: Vec<String>,
     cpu: f64,
     encode: f64,
 }
@@ -699,7 +699,7 @@ pub(crate) fn measure(
                 let read = timer.read(&device);
                 for e in (args.pass_ends.iter()).filter(|e| e.run == run && e.frame == k) {
                     let marks = timer.marks[..timer.n].iter_mut();
-                    if let Some(m) = marks.into_iter().find(|m| m.name == e.pass) {
+                    if let Some(m) = marks.into_iter().find(|m| *m.name == *e.pass) {
                         m.ticks[1] = m.ticks[0].saturating_sub(u64::from(!e.at_begin));
                     }
                 }
@@ -733,7 +733,7 @@ pub(crate) fn measure(
                     let mut missing = Vec::new();
                     for (i, m) in marks.iter().enumerate() {
                         if m.missing() && flags_missing {
-                            missing.push(m.name);
+                            missing.push(m.name.to_string());
                         }
                         let end = m.ticks[1].max(m.ticks[0]);
                         intervals[i] =
