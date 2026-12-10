@@ -25,6 +25,7 @@ import {
   AC6, REPO, bench, carriedOrFail, cleanup, figures, fixed, mergeBase, mergeBaseSide, pairs, resolution, seed, stopHub, thisSide,
   type Bench, type Idle, type Figures, type PairSample,
 } from '../1018/redraft-ac6/helpers.ts';
+import { coresIdleBetween, readCounters } from '../1018-audit-budgets-redraft-4609/helpers.ts';
 
 const LIMIT_MS = 5;
 const KEYS = 10_000;
@@ -89,9 +90,12 @@ describe(`${AC6} budgets on the reference Mac in the local preflight, compared w
       await pairs(h, b, WARM, 'warm-up', carriedOrFail);
       const runs: PairSample[][] = [];
       const loads: Load[] = [];
+      const idle: Idle[] = [];
       for (let r = 0; r < RUNS; r++) {
         const start = loadavg()[0]!;
+        const counters = readCounters();
         runs.push(await pairs(h, b, N, `run ${r + 1}`, carriedOrFail));
+        idle.push(coresIdleBetween(counters, readCounters()));
         loads.push({ start, end: loadavg()[0]! });
       }
 
@@ -103,7 +107,7 @@ describe(`${AC6} budgets on the reference Mac in the local preflight, compared w
       const results: [string, Judged, number][] = ([['carried', carried], ['ran', ran]] as const).map(([name, fs]) => [
         name,
         // What carrying adds can't be less than nothing: a negative reading is noise, and counts as 0 ms added.
-        judge.judgeLimit({ limit: LIMIT_MS, runs: fs.map((f) => Math.max(0, f.adds)), fingerprint: machine, loads }),
+        judge.judgeLimit({ limit: LIMIT_MS, runs: fs.map((f) => Math.max(0, f.adds)), fingerprint: machine, loads, idle }),
         resolution(fs.map((f) => f.floor)),
       ]);
       const said = results.map(([name, j, res]) => `${name} ${j.status}${j.reason ? ` (${j.reason})` : ''}, resolution ${res.toFixed(2)} ms`).join('; ');
