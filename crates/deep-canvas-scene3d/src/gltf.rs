@@ -15,7 +15,7 @@ mod probe;
 mod topology;
 
 pub use operator::lobe_operator;
-pub use probe::{import_ids, plant, probe, Refusal, IMPORTER, PLANTED};
+pub use probe::{held, import_ids, plant, probe, Held, Refusal, IMPORTER, PLANTED};
 
 /// The largest asset read, bytes.
 pub const MAX_BYTES: usize = 64 << 20;

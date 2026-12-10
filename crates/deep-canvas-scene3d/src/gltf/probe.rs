@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 use serde_json::{json, Value};
 
 use super::{
-    accessor_in, import_from, index_rows, reads, split, topology, unread_required, world,
+    accessor_in, import_from, index_rows, local, reads, split, topology, unread_required, world,
     Animation, Fault, Imported, LOBES, READ,
 };
 
@@ -544,4 +544,92 @@ fn report(
             "variants": im.variants,
         }},
     })
+}
+
+pub struct Held {
+    pub id: String,
+    pub name: Option<String>,
+    pub parent: Option<usize>,
+    pub local: [[f64; 4]; 3],
+    pub clip: String,
+}
+
+pub fn held(
+    bytes: &[u8],
+    sha: &str,
+    read: &dyn Fn(&str) -> Option<Vec<u8>>,
+) -> Result<Vec<Held>, Fault> {
+    let (doc, bin) = split(bytes)?;
+    let ids = import_ids(&doc)?;
+    let list = |k: &str| {
+        doc.get(k)
+            .and_then(Value::as_array)
+            .map_or(&[][..], Vec::as_slice)
+    };
+    let ext: Vec<Option<Vec<u8>>> = list("buffers")
+        .iter()
+        .map(|b| match b.get("uri").and_then(Value::as_str) {
+            Some(uri) if !uri.starts_with("data:") => read(&format!("{sha}/{uri}")),
+            _ => None,
+        })
+        .collect();
+    let mut clips = vec![String::new(); ids.len()];
+    for (a, anim) in list("animations").iter().enumerate() {
+        let channels = anim.get("channels").and_then(Value::as_array);
+        for c in channels.into_iter().flatten() {
+            let pointer = c.pointer("/target/extensions/KHR_animation_pointer/pointer");
+            let target = match (c.pointer("/target/node").and_then(Value::as_u64), pointer) {
+                (Some(n), _) => Some((n as usize, c.pointer("/target/path").cloned())),
+                (None, Some(p)) => p.as_str().and_then(|p| {
+                    let (n, rest) = p.strip_prefix("/nodes/")?.split_once('/')?;
+                    Some((n.parse().ok()?, Some(json!(rest))))
+                }),
+                _ => None,
+            };
+            let Some((node, path)) = target else { continue };
+            let sampler = c.get("sampler").and_then(Value::as_u64);
+            let s = sampler.and_then(|s| anim.pointer(&format!("/samplers/{s}")));
+            let rows = |k: &str| -> Result<Vec<Vec<f64>>, Fault> {
+                let Some(i) = s.and_then(|s| s.get(k)?.as_u64()) else {
+                    return Ok(Vec::new());
+                };
+                let kind = doc
+                    .pointer(&format!("/accessors/{i}/type"))
+                    .and_then(Value::as_str);
+                accessor_in(&doc, &bin, &ext, i as usize, width(kind).unwrap_or(1))
+            };
+            let interpolation = s.and_then(|s| s.get("interpolation"));
+            let line = format!(
+                "{a}:{path:?}:{interpolation:?}:{:?}:{:?};",
+                rows("input")?,
+                rows("output")?
+            );
+            if let Some(clip) = clips.get_mut(node) {
+                clip.push_str(&line);
+            }
+        }
+    }
+    let nodes = list("nodes");
+    let mut parent = vec![None; nodes.len()];
+    for (p, n) in nodes.iter().enumerate() {
+        let children = n.get("children").and_then(Value::as_array);
+        for c in children.into_iter().flatten() {
+            if let Some(slot) = c.as_u64().and_then(|c| parent.get_mut(c as usize)) {
+                *slot = Some(p);
+            }
+        }
+    }
+    nodes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| {
+            Ok(Held {
+                id: ids[i].clone(),
+                name: n.get("name").and_then(Value::as_str).map(str::to_string),
+                parent: parent[i],
+                local: local(n, i)?,
+                clip: std::mem::take(&mut clips[i]),
+            })
+        })
+        .collect()
 }

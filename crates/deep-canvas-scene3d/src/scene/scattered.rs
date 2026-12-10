@@ -812,7 +812,12 @@ pub(super) fn asset_scene(
         .iter()
         .map(|(w, l)| (matmul(model, w), l.clone()))
         .collect();
+    let kept_ids = params.get("import_ids").and_then(Value::as_array);
     for (k, node) in imported.nodes.iter().enumerate() {
+        let node_id = kept_ids
+            .and_then(|ids| ids.get(node.index)?.as_str())
+            .unwrap_or(&node.id);
+        let overrides = params.get("overrides").and_then(|o| o.get(node_id));
         let named = |n: &Value| match n {
             Value::Number(i) => i.as_u64() == Some(node.index as u64),
             Value::String(s) => *s == node.name,
@@ -842,13 +847,17 @@ pub(super) fn asset_scene(
             }
             let pick = match one {
                 Some(_) => id.to_string(),
-                None => format!("{id}#{}", node.id),
+                None => format!("{id}#{node_id}"),
             };
             let drawn = prim.material_under(variant);
             let mat_id = format!("{id}#material{}", drawn.map_or(-1, |m| m as i64));
-            let mat_item = serde_json::json!({"kind": "material@1", "params": drawn
+            let mut fields = drawn
                 .and_then(|m| imported.materials.get(m))
-                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone())});
+                .map_or_else(|| serde_json::json!({"metallic": 1.0, "roughness": 1.0, "base_color": [1, 1, 1, 1]}), |m| m.params.clone());
+            for (field, value) in overrides.and_then(Value::as_object).into_iter().flatten() {
+                fields[field] = value.clone();
+            }
+            let mat_item = serde_json::json!({"kind": "material@1", "params": fields});
             let holder = serde_json::json!({"material": mat_id});
             let named = |n: &str| (n == mat_id).then_some(&mat_item);
             let material = light::material(&holder, named, look, id)?;
