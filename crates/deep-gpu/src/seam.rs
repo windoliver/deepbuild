@@ -337,7 +337,20 @@ fn dxc() -> Option<String> {
 #[cfg(windows)]
 pub const DXC: &str = "dxcompiler.dll";
 
+type Kept = std::sync::OnceLock<(wgpu::Instance, wgpu::InstanceFlags)>;
+
 pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
+    static NOOP: Kept = Kept::new();
+    static PRIMARY: Kept = Kept::new();
+    let kept = if backends == wgpu::Backends::NOOP {
+        &NOOP
+    } else {
+        &PRIMARY
+    };
+    kept.get_or_init(|| new_instance(backends)).clone()
+}
+
+fn new_instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::InstanceFlags) {
     let mut desc = wgpu::InstanceDescriptor::new_without_display_handle();
     desc.backends = backends;
     #[cfg(windows)]
@@ -355,18 +368,10 @@ pub(crate) fn instance(backends: wgpu::Backends) -> (wgpu::Instance, wgpu::Insta
     (unsafe { wgpu::Instance::from_core(made) }, flags)
 }
 
-fn primary_instance() -> (wgpu::Instance, wgpu::InstanceFlags) {
-    static PRIMARY: std::sync::OnceLock<(wgpu::Instance, wgpu::InstanceFlags)> =
-        std::sync::OnceLock::new();
-    PRIMARY
-        .get_or_init(|| instance(wgpu::Backends::PRIMARY))
-        .clone()
-}
-
 /// Picks the adapter that grants the most of the tier's features, ties to the highest reported
 /// memory, then to enumeration order.
 pub fn pick(startup: &Startup) -> Result<Choice, Refusal> {
-    let (instance, instance_flags) = primary_instance();
+    let (instance, instance_flags) = instance(wgpu::Backends::PRIMARY);
     let platform = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::PRIMARY));
     #[cfg(target_os = "linux")]
     let (instance, platform) =
