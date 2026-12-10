@@ -31,7 +31,8 @@ unicode-security = { version = "0.1.3", default-features = false }
 # glyph in, the reader parley and Vello CPU already use.
 skrifa = { version = "0.44", default-features = false, features = ["std"] }
 # Issue #4394: each face's file checked against its SHA-256 before it's shaped, on the CPU's SHA-2
-# instructions: SHA-NI on x86 always, the ARMv8 ones through `asm` below (#4980).
+# instructions: SHA-NI on x86 always, the ARMv8 ones through the `asm` feature deep-images turns
+# on in every binary that links this crate, since a per-platform table here would fail canvas-lint (#4980).
 sha2 = { version = "0.10", default-features = false }
 # Issue #140: the fonts seam's backend names itself as the platform seams name every backend.
 deep-canvas-seams = { path = "../deep-canvas-seams" }
@@ -47,6 +48,3 @@ deep-fonts = { path = "../deep-fonts" }
 # Issue #140: the same fonts backend at its next version and nothing else, for the test that a
 # backend with a new version misses the caches it keyed; no shipped build has it.
 test-fonts-next = []
-
-[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
-sha2 = { version = "0.10", default-features = false, features = ["asm"] }
