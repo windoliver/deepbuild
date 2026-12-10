@@ -687,7 +687,11 @@ impl Replica {
     fn collect(&mut self) {
         for device in 0..self.devices.len() {
             if let Some((answers, usage)) = self.with_card(device, |controller| {
-                (controller.take_answers(), controller.take_usage())
+                let answers = controller.take_answers();
+                if !answers.is_empty() {
+                    controller.sent();
+                }
+                (answers, controller.take_usage())
             }) {
                 self.sent.extend(answers);
                 self.usage.extend(usage);
