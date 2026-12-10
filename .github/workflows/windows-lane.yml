@@ -1,5 +1,7 @@
 name: windows-lane
 on:
+  push:
+    branches: [ci/windows-lane]
   workflow_dispatch:
     inputs:
       ref:
@@ -21,7 +23,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.ref }}
+          ref: ${{ inputs.ref || '1c55869618' }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -45,7 +47,7 @@ jobs:
       - name: Suites
         shell: pwsh
         env:
-          SUITES: ${{ inputs.suites }}
+          SUITES: ${{ inputs.suites || '4270' }}
           ARGS: ${{ inputs.args }}
         run: |
           $more = $env:ARGS.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)
