@@ -166,6 +166,21 @@ impl Diff {
         items + self.tail.as_ref().map_or(0, Vec::len)
     }
 
+    pub(crate) fn forget(&mut self, path: &[&'static str], items: &[bool]) {
+        let key = path_hash(path);
+        for o in self.seqs.iter_mut().filter(|o| o.key == key) {
+            let (mut from, mut kept, mut left) = (0, Vec::new(), Vec::new());
+            for &(i, end) in &o.items {
+                if !items.get(i as usize).copied().unwrap_or(false) {
+                    kept.extend_from_slice(&o.kept[from..end as usize]);
+                    left.push((i, kept.len() as u32));
+                }
+                from = end as usize;
+            }
+            (o.kept, o.items) = (kept, left);
+        }
+    }
+
     pub(crate) fn count_at(&self, path: &[&'static str]) -> u64 {
         let key = path_hash(path);
         self.seqs

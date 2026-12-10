@@ -57,6 +57,7 @@ struct StateFilter {
     hints: Shadow,
     forces: Shadow,
     skipped: Vec<bool>,
+    dropped: Vec<bool>,
     frame: u32,
     pair_count: Option<usize>,
     pairs_kept: Option<usize>,
@@ -435,6 +436,7 @@ impl StateFilter {
                 .zip(&self.ends)
                 .map(|(&m, [a, b])| m || of(a) || of(b)),
         );
+        self.dropped.clear();
         if self.plant != RingPlant::SkipsWokenIslandEdges {
             return;
         }
@@ -449,9 +451,8 @@ impl StateFilter {
         }
         let skipped = &self.skipped;
         let skip = |c: &ColliderHandle| skipped.get(c.into_raw_parts().0 as usize) == Some(&true);
-        for (e, [a, b]) in self.edges.iter_mut().zip(&self.ends) {
-            *e &= !(skip(a) || skip(b));
-        }
+        self.dropped
+            .extend(self.ends.iter().map(|[a, b]| skip(a) || skip(b)));
     }
 }
 
@@ -518,10 +519,13 @@ impl Recorder {
             saved.active_bodies = active;
             saved.state_changes = changes;
             let after = b.state_bytes_of(Vec::new());
-            let diff = self
+            let mut diff = self
                 .image
                 .record(&b.world, &after, &self.filter)
                 .expect("a Rapier world serializes");
+            if self.filter.dropped.contains(&true) {
+                diff.forget(&EDGES, &self.filter.dropped);
+            }
             saved.active_contacts =
                 diff.count_at(&["narrow_phase", "contact_graph", "graph", "edges"]);
             saved.dirty_constraints =
