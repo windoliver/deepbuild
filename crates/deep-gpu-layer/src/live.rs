@@ -42,9 +42,7 @@ use deep_gpu::view::REPEATED_FAILURES;
 use serde_json::{json, Map, Value};
 
 use crate::frames::hex;
-use crate::liveview::{
-    compile_upscale, surface_of, Content, Drawing, Kit, Timer, Upscale, View, SLOTS,
-};
+use crate::liveview::{compile_upscale, Content, Drawing, Kit, Timer, Upscale, View, SLOTS};
 use crate::{refused, App, Planted};
 use deep_scene3d_render::surface::Surface;
 
@@ -286,25 +284,6 @@ pub(crate) fn pair(v: &Value) -> Option<[u32; 2]> {
         u32::try_from(a[0].as_u64()?).ok().filter(|n| *n > 0)?,
         u32::try_from(a[1].as_u64()?).ok().filter(|n| *n > 0)?,
     ])
-}
-
-fn open_of(v: &Value, windows: &[String]) -> Option<Open> {
-    Some(Open {
-        window: match v.get("window") {
-            None | Some(Value::Null) => 0,
-            Some(w) => windows
-                .iter()
-                .position(|id| Some(id.as_str()) == w.as_str())?,
-        },
-        session: v["session"].as_str()?.to_string(),
-        writer: v["writer"].as_str()?.to_string(),
-        doc: PathBuf::from(v["doc"].as_str()?),
-        size: match v.get("size") {
-            None | Some(Value::Null) => None,
-            Some(s) => Some(pair(s)?),
-        },
-        surface: surface_of(v.get("surface")).ok()?,
-    })
 }
 
 // ------------------------------------------------------------------------------------------

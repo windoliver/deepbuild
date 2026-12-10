@@ -1937,7 +1937,7 @@ For: every change the panel makes: checked like an agent's, undone by writer, ne
 - `widest: string | the bound value's range`
 - `paint`; `on_curve: path ID` (optional)
 - `runs: [{from, to: grapheme index, role, font: role, weight: u16, style: normal | italic, size: u, tracking: u, shift: sub | super | u, underline: bool, strike: bool}] ≤ 1,024 = []` (styled spans; what a run doesn't set stays the item's)
-- `template: string` (optional, in place of `text`: each `{path}` shows the evaluated value at that path, such as `{data/k}` or `{items/race#period/by}`, at its own precision)
+- `template: string` (optional, in place of `text`: each `{path}` shows the evaluated value at that path, such as `{data/k}` or `{items/race#period/by}`, at its own precision; `{path:.n}` shows a number at that path to n decimals, rounded, and never as −0, so `{value:.1}` shows 114.59436798095703 as 114.6, while a string shows as written)
 - `reveal: {mode: fade | write, order: reading | seeded, progress: channel 0..1, emits: bool = false}` (optional; with `emits`, each unit's reveal time compiles at check into the occurrence list `<item>.reveal`)
 - `reading: none | lens = none`; `lens: {zoom: f32 = 2, radius: px = 72, card_size: px = the look's minimum}` (on a text item in an inset on a part's face; its blocks are the lines of its source, each `<id>#line:n`)
 
@@ -5422,7 +5422,7 @@ For: a game's third-person follow camera, its death view and its overview, and a
 - `role: eyebrow | title | caption | readout | hint`
 - `font: role`; `template: string over bound values and drivers`; `runs: [{text, role}]`; `max_width: px`; `show: expression` (false at t: it draws nothing at t)
 - In an overlay an `exaggerate` names, the slots `{factor}` and `{shown_at}` read that exaggeration's factor and its part's `shown_at` (Honest numbers: lengths)
-- In an overlay a physics output's `to` names, the slot `{value}` reads what that output writes at the frame, and `{value/i}` its part i (Physics output)
+- In an overlay a physics output's `to` names, the slot `{value}` reads what that output writes at the frame, and `{value/i}` its part i (Physics output); `{value:.n}` and `{value/i:.n}` show them to n decimals (Text `text@1`, `template`)
 - `controls: [control ID]`
 - `leader: {to: ID[#anchor], line: role = ink, width: px = 1.5, dash: bool = false, end: dot | arrow | none = dot, elbow: none | horizontal = horizontal, gap: px = 4}` (optional: a callout's line to the part it names)
 - `hide: off_frame | never = off_frame` (with a leader, or on an overlay anchored to an item's point)
@@ -8259,6 +8259,25 @@ For: generated and licensed game assets that `mesh.asset` places
 
 **Lands:** R6, with `mesh.asset`
 
+**As built (#435):**
+- **The probe.** deep-gpu's decode worker takes `{call: "probe", files: {<sha256>: <path>}}` and answers one entry per file, built by `deep-canvas-scene3d`'s `gltf::probe`. That entry is also `asset.import`'s report: `importer: "deep-gltf@1.0.0"`, `meshes`, `materials`, `skins`, `animations`, `errors`, `kept`, `dropped`, and `probe.mesh` with `ids`, `instances`, `animations` and `variants`. A file the probe can't hold is refused with a code, the JSON pointer of the part at fault and a sentence:
+  - `splat_kind` for KHR_gaussian_splatting, checked before required extensions;
+  - `extension_required` at `/extensionsRequired/<i>`;
+  - `node_two_parents`;
+  - `out_of_range` for any count, index or accessor the file gets wrong;
+  - an unreadable image at `/images/<i>`.
+
+  A malformed file ends as a refusal, never as a crash of the worker.
+- **Import IDs.** An import ID is its parent's ID, a `/`, then the node's name. Siblings that share a name, and unnamed siblings, take `name~k` or `~k`. The `import ids` release lane (`scripts/import-ids.mjs`) diffs the 12 pinned samples' IDs and probe results against `scripts/import-ids-released.json`.
+- **What an import reads.** An EXT_mesh_gpu_instancing node draws one row per instance, picked as `<item>#<node id>.<row>`, when the item draws the whole scene. KHR_animation_pointer channels that name a material number are kept, and the rest are listed in `dropped`. KHR_materials_variants is chosen with `params.variant`.
+- **Lobe textures.** A material's lobe textures draw through a material operator generated per material (`gltf::lobe_operator`). Each decodes by its role: color maps to BC7 sRGB, normal maps to BC5, single-channel maps to BC4, and other data to BC7, linear. Each counts in the 64 MiB decoded-image cap in that format.
+- **Checked imports.** `asset.import` takes `expect: {dropped}`, and its check fails a report that admits an unread required extension, leaves a referenced texture in neither `kept` nor `dropped`, or drops more than expected.
+- **Updates in deep-show.** deep-show keeps each mesh asset's import IDs across updates, so an override keyed by import ID follows its node. Each update reports `compare: {added, removed, changed}`. An override whose node is gone is a `detached` error that names the update's hash. The same bytes shown again are decoded once.
+- **Not held yet.**
+  - A lobe texture on `texCoord` 1, and KHR_materials_diffuse_transmission's color texture, are listed in `dropped`.
+  - A lobe texture's `nearest` filter is sampled linearly.
+  - COLOR_0's alpha isn't read.
+
 #### Asset: skinned playback
 
 For: films and stills that place licensed or generated characters: posed and walking people in the house and the city, a presenter in an explainer film, the generated walk checked on DeepBuild's own bones; a product's lid, a fan, a door or a fading glow that a file animates without a skin
@@ -9128,7 +9147,7 @@ For: turning a work product or a generated mesh into engine-ready files
 
 **As built (#5195):** `compress` keeps the vertex attributes of the mesh it compresses, though a job mesh carries no material to read them: `gltfpack` runs with `-kv`, so `NORMAL`, `TANGENT` and every `TEXCOORD_n` come out byte for byte under `quantize: false`, and `quantize: true` adds `-vtf`, so texture coordinates stay floats on gltfpack's 12-bit grid, since quantized ones are read only through a material's texture transform. Application-specific attributes such as unwrap's `_SOURCE` are dropped, as gltfpack drops them. compress.mesh reads the input mesh too and fails a mesh that lacks a vertex attribute the input has, naming it, application-specific ones aside.
 
-**As built (#454):** `unwrap`, `simplify`, `compress`, `boolean`, `remesh` and `fracture` each run `<kind>.shading` first among their output checks: geometry.shading's six defect counts on the input (a boolean's `base` and every `with`, summed) and on the output, as the readings `shading.input.<defect>` and `shading.output.<defect>`. An output part with more of a defect than the input fails the job, the reason naming the defect, the two counts as `<in> → <out>` and up to eight of the part's items by geometry.shading's IDs. `simplify`'s `lods` and `fracture`'s `pieces` are counted one node at a time, each held to the whole input, and the output reading is the most any part holds; every other output is counted whole in world space, and a `compress` output is decoded first by `engine/check/decode.mjs`. `compress {mesh: draco}` runs on `draco3d@1.5.9` (Draco 1.5.9 as WebAssembly, `scripts/draco-wasm.mjs`, at Draco's glTF quantization: 11 bits for positions, 8 for normals, 10 for texture coordinates), and `gltfpack@1.3.0` takes `none` and `meshopt`. The mesh probe is the canvas's glTF import, which names the accessor whose index reaches past its primitive's positions; an output it refuses fails naming that accessor, with no output reading, and the hub keeps nothing. A failed reply's receipt holds the readings of the checks that ran. `boolean.result`'s readings are `boolean.tested` and `boolean.disagreed`, and a disagreeing point names the op that last changed its expected side, `ops[<i>] (<op>)`. `manifold-boolean@3.5.5` takes only `solver: manifold`, and the kind's fixture `block-slot-exact` (`solver: exact`) qualifies the private runner's `exact-boolean@2025.7.1`. The counting runs in the checks as WebAssembly built from `crates/deep-shading-job` by `node scripts/shading-wasm.mjs`. `DEEP_454_PLANT`, set only by #454's tests, reaches output checks as the spec's `job.plant`. `tessellate` isn't held to geometry.shading: the issue names six kinds and the public plug-in ships no tessellate tool.
+**As built (#454):** `unwrap`, `simplify`, `compress`, `boolean`, `remesh` and `fracture` each run `<kind>.shading` first among their output checks: geometry.shading's six defect counts on the input (a boolean's `base` and every `with`, summed) and on the output, as the readings `shading.input.<defect>` and `shading.output.<defect>`. An output part with more of a defect than the input fails the job, the reason naming the defect, the two counts as `<in> → <out>` and up to eight of the part's items by geometry.shading's IDs. `simplify`'s `lods` and `fracture`'s `pieces` are counted one node at a time, each held to the whole input, and the output reading is the most any part holds; every other output is counted whole in world space, and a `compress` output is decoded first by `engine/check/decode.mjs`. `compress {mesh: draco}` runs on `draco3d@1.5.9` (Draco 1.5.9 as WebAssembly, `scripts/draco-wasm.mjs`, at Draco's glTF quantization: 11 bits for positions, 8 for normals, 10 for texture coordinates), and `gltfpack@1.3.0` takes `none` and `meshopt`. The mesh probe is the canvas's glTF import, which names the accessor whose index reaches past its primitive's positions; an output it refuses fails naming that accessor, with no output reading, and the hub keeps nothing. A failed reply's receipt holds the readings of the checks that ran. `boolean.result`'s readings are `boolean.tested` and `boolean.disagreed`, and a disagreeing point names the op that last changed its expected side, `ops[<i>] (<op>)`. `manifold-boolean@3.5.5` takes only `solver: manifold`, and the kind's fixture `block-slot-exact` (`solver: exact`) qualifies the private runner's `exact-boolean@2025.7.1`. The counting runs in the checks as WebAssembly built from `crates/deep-shading-job` by `node scripts/shading-wasm.mjs`. `DEEP_454_PLANT`, set only by #454's tests, reaches output checks as the spec's `job.plant`. `tessellate` isn't held to geometry.shading: the issue names six kinds and the public extension ships no tessellate tool.
 
 #### Asset job: skin-aware simplify
 

@@ -1,0 +1,6 @@
+{
+  "alone": true,
+  "why": "gpu and shared: each part builds deep-gpu or deep-show into the checkout's target folder and draws on the Metal device; ac14 starts a real hub and the private runner on 127.0.0.1",
+  "timed": [],
+  "slow": ["import/ac8-probe.test.ts", "import/ac9-import-ids.test.ts", "import/ac14-meshopt.test.ts", "materials/lobe-textures.test.ts", "materials/cap.test.ts", "materials/taste.test.ts", "materials/variants.test.ts", "materials/vertex-color-iridescence.test.ts", "updates/update.test.ts", "updates/again.test.ts"]
+}

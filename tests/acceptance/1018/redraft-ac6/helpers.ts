@@ -56,13 +56,13 @@ export function mergeBase(): string {
 }
 /**
  * The merge base, exported whole by `git archive` into this checkout's git-ignored target/ folder and built there as
- * the repo builds itself: `npm ci`, `npm run build --workspaces`, and `cargo build -p deep-hook -p deep-evidence` into its own target
+ * the repo builds itself: `npm ci`, `npm run build --workspaces`, and `cargo build -p deep-hook -p deep-evidence -p deep-js-list` into its own target
  * folder. Kept by commit, so a second run reuses it. A build that fails is BLOCKED, naming the step.
  */
 export function mergeBaseSide(sha: string): Side {
   const dir = join(REPO, 'target', 'acceptance-1018-ac6-base', sha.slice(0, 12));
   const done = join(dir, '.built');
-  if (!existsSync(done) || !existsSync(join(dir, 'target/debug/deep-evidence'))) {
+  if (!existsSync(done) || !existsSync(join(dir, 'target/debug/deep-evidence')) || !existsSync(join(dir, 'target/debug/deep-js-list'))) {
     rmSync(dir, { recursive: true, force: true });
     mkdirSync(dir, { recursive: true });
     const tar = `${dir}.tar`;
@@ -72,7 +72,7 @@ export function mergeBaseSide(sha: string): Side {
     const steps: [string, string[], NodeJS.ProcessEnv][] = [
       ['npm', ['ci', '--no-audit', '--no-fund'], {}],
       ['npm', ['run', 'build', '--workspaces'], {}],
-      ['cargo', ['build', '-p', 'deep-hook', '-p', 'deep-evidence'], { CARGO_TARGET_DIR: join(dir, 'target') }],
+      ['cargo', ['build', '-p', 'deep-hook', '-p', 'deep-evidence', '-p', 'deep-js-list'], { CARGO_TARGET_DIR: join(dir, 'target') }],
     ];
     for (const [command, args, env] of steps) {
       const r = spawnSync(command, args, { cwd: dir, encoding: 'utf8', env: { ...process.env, ...env }, maxBuffer: 256 * 1024 * 1024 });
@@ -85,16 +85,24 @@ export function mergeBaseSide(sha: string): Side {
 
 // ---- The machine.
 export interface Judged { status: 'PASS' | 'FAIL' | 'INCONCLUSIVE' | 'BLOCKED'; margin?: number; reason?: string }
+export type Idle = number | null;
+interface IdleMark { at: number; ticks: unknown }
 interface Benchmark {
   fingerprint(): Record<string, unknown>;
-  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown> }): Judged;
+  idleMark(): IdleMark;
+  idleSince(mark: IdleMark): Idle;
+  judgeLimit(input: { limit: number; runs: number[]; fingerprint: Record<string, unknown>; idle?: Idle[] }): Judged;
 }
+const IDLE_READ_MS = 1_000;
 /** The repo's own fingerprint and judge for a timing result (scripts/benchmark.mjs). */
 export const benchmark = () => import(join(REPO, 'scripts/benchmark.mjs')) as Promise<Benchmark>;
 /** Why this machine can't time a budget now: off a reference Mac (as judgeLimit reads it), or loaded past its core count. Null when it can. */
 export async function machineProblem(): Promise<string | null> {
-  const { fingerprint, judgeLimit } = await benchmark();
-  const off = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: fingerprint() });
+  const { fingerprint, idleMark, idleSince, judgeLimit } = await benchmark();
+  const mark = idleMark();
+  let idle = idleSince(mark);
+  while (idle === null && performance.now() < mark.at + IDLE_READ_MS) idle = idleSince(mark); // deadline: the core counters are read again only until they span the benchmark's 100 ms floor, so unreadable counters end as INCONCLUSIVE rather than a hang
+  const off = judgeLimit({ limit: 1, runs: [0, 0, 0, 0, 0], fingerprint: fingerprint(), idle: [idle, idle, idle, idle, idle] });
   if (off.status === 'INCONCLUSIVE') return off.reason ?? 'off the reference Macs';
   return loadProblem();
 }

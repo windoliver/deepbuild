@@ -16,6 +16,7 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
     ("coat_normal", "vec3<f32>", Some("coat")),
     ("coat_roughness", "f32", Some("coat")),
     ("diffuse_roughness", "f32", Some("diffuse_roughness")),
+    ("iridescence", "f32", Some("iridescence/weight")),
     ("iridescence_thickness", "f32", Some("iridescence/weight")),
     ("normal", "vec3<f32>", None),
     ("occlusion", "f32", None),
@@ -25,6 +26,7 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
     ("specular_color", "vec3<f32>", Some("specular_color")),
     ("specular_level", "f32", None),
     ("subsurface", "f32", Some("subsurface/weight")),
+    ("thickness", "f32", Some("absorption/thickness")),
     ("translucency", "f32", Some("translucency/amount")),
     ("transmission", "f32", Some("transmission")),
 ];
@@ -34,11 +36,13 @@ pub const OUTPUTS: &[(&str, &str, Option<&str>)] = &[
 pub const TABLE_LOBES: &[&str] = &[
     "anisotropy",
     "diffuse_roughness",
+    "iridescence",
     "iridescence_thickness",
     "sheen",
     "sheen_color",
     "sheen_roughness",
     "subsurface",
+    "thickness",
     "translucency",
     "transmission",
 ];
