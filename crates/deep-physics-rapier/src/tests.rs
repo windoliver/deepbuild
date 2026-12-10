@@ -210,7 +210,7 @@ fn filtered_rollbacks_restore_the_whole_state_while_sleeping_bodies_move_and_a_s
     .unwrap_or_else(|e| panic!("{e:?}"));
     let mut b = Rapier::default();
     b.build(&w).unwrap();
-    let mut rec = Recorder::new(9, false, false);
+    let mut rec = Recorder::new(9, false, RingPlant::None);
     let mut history = BTreeMap::new();
     let (mut backs, mut moved) = (0, 0);
     let run = |b: &mut Rapier, rec: &mut Recorder, s: i64, moved: &mut usize| {

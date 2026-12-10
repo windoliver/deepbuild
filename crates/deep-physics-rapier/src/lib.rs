@@ -56,7 +56,7 @@ mod laws;
 mod motor_caps;
 mod occurrences;
 pub mod planted;
-pub use recorder::{Recorder, Saved};
+pub use recorder::{Recorder, RingPlant, Saved};
 mod recorder;
 mod resolved;
 mod rigid_shapes;
