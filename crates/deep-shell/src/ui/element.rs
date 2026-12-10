@@ -485,7 +485,7 @@ impl AnyElement {
     }
 
     pub fn prepaint_at(&mut self, origin: Point<Pixels>, window: &mut Window, cx: &mut App) {
-        window.with_element_offset(origin, |window| self.prepaint(window, cx))
+        window.with_absolute_element_offset(origin, |window| self.prepaint(window, cx))
     }
 
     pub fn prepaint_as_root(
