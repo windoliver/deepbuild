@@ -1,5 +1,53 @@
 [
   {
+    "name": "castle-gate-base-70b48c761.png",
+    "bytes": 144278,
+    "sha256": "1f29f39069fa27528f7ca8f5cd6348ce5c2ad23337b59ece0a2d0c51ad1f735e",
+    "commit": "e67c44f2e2d7e66929398454e0e6a32d603d4966"
+  },
+  {
+    "name": "castle-gate-head-a7feb117a.png",
+    "bytes": 144278,
+    "sha256": "1f29f39069fa27528f7ca8f5cd6348ce5c2ad23337b59ece0a2d0c51ad1f735e",
+    "commit": "e67c44f2e2d7e66929398454e0e6a32d603d4966"
+  },
+  {
+    "name": "castle-t0-base-70b48c761.png",
+    "bytes": 258269,
+    "sha256": "4e7b19892565763b790aa1af701656e89da7eeb616e5cccd8d2377ba5c0ba3dd",
+    "commit": "e67c44f2e2d7e66929398454e0e6a32d603d4966"
+  },
+  {
+    "name": "castle-t0-head-a7feb117a.png",
+    "bytes": 258269,
+    "sha256": "4e7b19892565763b790aa1af701656e89da7eeb616e5cccd8d2377ba5c0ba3dd",
+    "commit": "e67c44f2e2d7e66929398454e0e6a32d603d4966"
+  },
+  {
+    "name": "door-back-base-70b48c761.png",
+    "bytes": 175307,
+    "sha256": "f5734bd774ad52f87ab802f2c0b624a392b0f8c330526169ccf83cfe6323ec86",
+    "commit": "707218d8a4ca516e51f83d5ae789720d2360e610"
+  },
+  {
+    "name": "door-back-head-a7feb117a.png",
+    "bytes": 185976,
+    "sha256": "71f2ef8678d9b38d3aff65a5b4eb6366906f07c6e52ebb93f18b4353d81ab6d8",
+    "commit": "707218d8a4ca516e51f83d5ae789720d2360e610"
+  },
+  {
+    "name": "door-front-base-70b48c761.png",
+    "bytes": 130762,
+    "sha256": "082bd415d1c6268c7dcbb2d4be2c00cc22d4955a533d9fe5ab87561699f4be4b",
+    "commit": "707218d8a4ca516e51f83d5ae789720d2360e610"
+  },
+  {
+    "name": "door-front-head-a7feb117a.png",
+    "bytes": 130822,
+    "sha256": "0a575c68ec49e12cf2119a635dad03cc95617565dab2a27fc1f52ff7663b4e25",
+    "commit": "707218d8a4ca516e51f83d5ae789720d2360e610"
+  },
+  {
     "name": "hand-run-1825-openings.png",
     "bytes": 439548,
     "sha256": "bafc5e0fb2e6142cb62ee607680babccc06df0cd986dfee980bdb4e9a18abbc1",
