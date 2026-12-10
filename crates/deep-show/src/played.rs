@@ -105,6 +105,7 @@ pub(crate) fn load_at(sched: &mut Scheduler<'_>, session: &mut DocSession, form:
 pub(crate) struct ShownBefore {
     pub(crate) rows: deep_canvas_motion::rows::Shown,
     series: deep_canvas_physics::plot::Drawn,
+    pub(crate) number_locales: std::collections::BTreeSet<String>,
 }
 
 fn frame_loads(form: &Value) -> bool {
