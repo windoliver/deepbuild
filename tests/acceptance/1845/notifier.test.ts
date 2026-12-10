@@ -10,7 +10,7 @@ import {
 } from '../667/helpers.ts';
 
 const ID = {
-  key: '#1845.da1644fb',
+  key: '#1845.8dd6a578',
   notKey: '#1845.e254a496',
 } as const;
 
@@ -207,7 +207,7 @@ async function tidy(home: string, app: App, asks: [string, string][]): Promise<v
 
 afterEach(() => cleanup(), 60_000);
 
-test(`${ID.key} In the real app, with session A's page open in the key window, an ask from A posts no notification and one from B posts one`, async () => {
+test(`${ID.key} In the real app, with session A's page open in the key window, an ask from A posts no notification, and while the window stays key neither does one from B`, async () => {
   const proof = new Proof('ac1-key');
   const asks: [string, string][] = [];
   let w: Awaited<ReturnType<typeof world>> | undefined;
@@ -226,16 +226,15 @@ test(`${ID.key} In the real app, with session A's page open in the key window, a
     const askB = `ask:${b.created.id}`;
     asks.push([askB, 'plain']);
     proof.note(`asks: A ${askA}, raised first; B ${askB}, raised after it`);
-    const fromB = await heldFor(tags.B!);
+    const fromA = await heldFor(tags.A!);
     const after = await snapshot(proof, app, `after: ${askA} from A, then ${askB} from B`, tags);
     if (!isKey(after.state, app)) blocked(`the window stopped being key while the asks came due, so this run can't judge A's ask: ${said(after.state)}`);
     const shown = after.state.ids.filter((id) => ADDRESS.test(id));
     if (shown.length && !shown.includes(`session/${tags.A}`)) blocked(`the window left A's page while the asks came due: it shows ${shown.join(', ')}`);
-    if (!fromB.length) unposted(app, tags.B!, askB, 'session B');
-    expect(fromB, `${ID.key}: ${askB} from session B, whose page isn't open, posted no notification within ${POSTED_WITHIN / 1000} s; the app said: ${app.lines.filter((l) => l.includes(askB)).join(' | ') || 'nothing about it'}`).toHaveLength(1);
-    const fromA = after.held.filter((h) => h.tag === tags.A);
     expect(fromA, `${ID.key}: ${askA} from session A, whose page is open in the key window, posted a notification (Notification Center holds ${JSON.stringify(fromA)}; the app said: ${app.lines.filter((l) => l.includes(askA)).join(' | ') || 'nothing about it'})`).toEqual([]);
-    expect(after.held.filter((h) => h.tag === tags.B), `${ID.key}: Notification Center holds one notification for ${askB}`).toHaveLength(1);
+    expect(after.held.filter((h) => h.tag === tags.A), `${ID.key}: Notification Center holds nothing for ${askA}`).toEqual([]);
+    const fromB = after.held.filter((h) => h.tag === tags.B);
+    expect(fromB, `${ID.key}: ${askB} from session B posted a notification while the window was key (Notification Center holds ${JSON.stringify(fromB)}; the app said: ${app.lines.filter((l) => l.includes(askB)).join(' | ') || 'nothing about it'})`).toEqual([]);
   } finally {
     if (w) {
       await tidy(w.home, w.app, asks);

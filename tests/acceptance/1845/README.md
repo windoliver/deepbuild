@@ -23,18 +23,22 @@ surfaces only. Nothing here was read from the fix.
   it waits for you, its first option the default. Each test raises its asks that way (`waiting(…)`), so they are open
   asks the notifier reads and the agent's call stays waiting until the end answers it.
 
+Amended 2026-12-10 at the owner's word ("#4440 wins"): #1845's first criterion was `#1845.da1644fb` ("… one from B
+posts one"), which conflicts with #4440 on main (nothing posts while the window is key). Its text and this test now
+say B's ask posts none too.
+
 ## The tests
 
 `notifier.test.ts`, two tests, each in its own temp home with its own hub, agent stand-ins and app process:
 
-1. **`#1845.da1644fb`**, sessions A and B. Notification Center's list is read (before). `deep open session/<A>` opens
+1. **`#1845.8dd6a578`**, sessions A and B. Notification Center's list is read (before). `deep open session/<A>` opens
    A's page (asked again every 0.5 s for up to 20 s while the app answers `No match`, since it may not have read the
    session from the record yet); `probe.swift front` brings the window forward and the test waits until it reads key: the app is the
    frontmost one (`NSWorkspace`), its Accessibility element says it is frontmost and it has a focused window. A raises
-   an ask through `deep_ask` with no recommendation, then B does. The test waits until Notification Center holds B's notification (at most
-   30 s; A's came due first, so A's delay has passed by then), checks the window is still key and still on A's page,
-   and reads the list again (after). It passes only when the list holds nothing tagged A and exactly one tagged B. A
-   notification for A fails, naming A's ask, with what the list holds and what the app logged about it.
+   an ask through `deep_ask` with no recommendation, then B does. The test waits up to 30 s for Notification Center to hold A's notification
+   (B's came due by then too), checks the window is still key and still on A's page, and reads the list again (after).
+   It passes only when the list holds nothing tagged A and nothing tagged B: while the window is key no ask posts
+   (#4440). A notification for A fails first, naming A's ask, with what the list holds and what the app logged about it.
 2. **`#1845.e254a496`**, session A. Before; `deep open session/<A>`; `open -a Finder`, then the test waits until the
    app isn't the frontmost one. A raises an ask the same way; the test waits up to 30 s for Notification Center to hold one tagged
    A, then reads after. It passes only with exactly one; none fails, naming A's ask.
@@ -65,7 +69,7 @@ and quits the app by its PID.
 
 | Criterion | Test | Wrong program it fails on |
 | --- | --- | --- |
-| `#1845.da1644fb` In the real app, with session A's page open in the key window, an ask from A posts no notification and one from B posts one. The merge base posts both and fails, naming A's ask | `notifier.test.ts`, `#1845.da1644fb …` | The merge base, as the issue describes it: the app's loop hands the notifier no session (`due(view, now, None, …)`), so A's ask posts and the test fails naming A's ask. Also a notifier that posts nothing at all (fails on B). |
+| `#1845.8dd6a578` In the real app, with session A's page open in the key window, an ask from A posts no notification, and while the window stays key neither does one from B (#4440). The merge base posts both and fails, naming A's ask | `notifier.test.ts`, `#1845.8dd6a578 …` | The merge base, as the issue describes it: the app's loop hands the notifier no session (`due(view, now, None, …)`), so A's ask posts and the test fails naming A's ask. Also a notifier that still posts other sessions' asks while the window is key (fails on B). |
 | `#1845.e254a496` With the window not key, an ask from A posts one | `notifier.test.ts`, `#1845.e254a496 …` | A loop that passes the open page's session whether or not the window is key (for example `looking_at` without its key check): A's ask posts nothing and the test fails naming it. A mutant of the key check, or a twin built that way, is that program. |
 
 ## How to run
