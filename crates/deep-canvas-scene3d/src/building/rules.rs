@@ -63,7 +63,7 @@ pub fn runs(doc: &Value, planted: Option<&str>) -> Vec<Run> {
             let at = issues.iter().position(|i| i.code == *code);
             out.push(Run {
                 item: id.clone(),
-                rule: *code,
+                rule: code,
                 issue: at.map(|k| issues.remove(k)),
             });
         }
