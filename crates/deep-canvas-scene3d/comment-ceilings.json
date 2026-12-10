@@ -51,7 +51,7 @@
   "crates/deep-canvas-scene3d/src/module.rs": 108,
   "crates/deep-canvas-scene3d/src/overlay.rs": 10,
   "crates/deep-canvas-scene3d/src/pointer.rs": 64,
-  "crates/deep-canvas-scene3d/src/points.rs": 34,
+  "crates/deep-canvas-scene3d/src/points.rs": 33,
   "crates/deep-canvas-scene3d/src/poly.rs": 125,
   "crates/deep-canvas-scene3d/src/probe.rs": 45,
   "crates/deep-canvas-scene3d/src/refresh.rs": 13,
