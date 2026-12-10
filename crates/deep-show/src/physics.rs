@@ -118,6 +118,7 @@ pub enum Planted {
     CastAnswersLate,
     /// #213: the logic module writes services' results after the checkpoint that follows a step.
     ResultsAfterCheckpoint,
+    QuerySyncReadsLive,
     /// #189: a save whose runtime digest alone differs opens straight, its world's backend bytes
     /// loaded into this build's world, with no re-derivation.
     RestoreLoadsOldWorld,
@@ -132,6 +133,7 @@ pub(crate) fn planted(name: &str) -> Option<crate::hub::Planted> {
         "output_keeps_previous_columns" => Planted::PreviousColumns,
         "cast_answers_after_next_step" => Planted::CastAnswersLate,
         "results_after_checkpoint" => Planted::ResultsAfterCheckpoint,
+        "query_sync_reads_live" => Planted::QuerySyncReadsLive,
         _ => return None,
     }))
 }

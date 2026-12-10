@@ -1,0 +1,61 @@
+{
+  "name": "sense_lose_is_radius_own",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "e283f106c7437f6d28f625af4622f6335fc8d63e2b88831e1edfcd44e253a8d8",
+      "writes": {
+        "seen": {
+          "type": "i32",
+          "count": 1
+        },
+        "age": {
+          "type": "i32",
+          "count": 1
+        },
+        "mem": {
+          "type": "f64",
+          "count": 3
+        },
+        "count": {
+          "type": "i32"
+        },
+        "flips": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      },
+      "links": [
+        {
+          "name": "sense_lose_is_radius@1.0.0",
+          "asset": "b6a13d4e19d1563c88b85a8eb3a11d1f68256bedc970e9413e1e5e8e57fe5b13"
+        }
+      ]
+    }
+  },
+  "track": [],
+  "steps": 300,
+  "expect": {
+    "arrays": {
+      "181": {
+        "seen": [
+          0
+        ]
+      },
+      "182": {
+        "seen": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "sense_lose_is_radius by its own name: a target walking in at 1 m/s from 13.005 m is first seen at step 182, the step after it first reads 10 m or less."
+}

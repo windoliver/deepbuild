@@ -133,6 +133,7 @@ pub const ENVELOPE_KEYS: &[&str] = &[
     "sources",
     // #1217: the tools the document offers its viewer (Selection: `viewer_tools.measure`).
     "viewer_tools",
+    "shapes",
 ];
 
 /// An item's keys (Item and kind), in this slice.

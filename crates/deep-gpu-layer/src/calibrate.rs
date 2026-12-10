@@ -6,7 +6,7 @@
 //! each graph's estimate from the op table to the largest of the five runs' 95th percentiles:
 //! the run passes only when every estimate is within 25% of it, and only then do composed graphs
 //! ship. Times are in ns per pixel (a pass, at [`SIZE`]) or per element (a compute operator, at
-//! [`ELEMENTS`]); a chain's stages each run at that size and their times add.
+//! [`ELEMENTS`]); a frame's time is its stages' charges, as the meter reads a frame (#2889).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -458,10 +458,10 @@ impl Clock {
         }
     }
 
-    /// One run: its frames submitted back to back, so the GPU stays busy through the
-    /// run, each frame each stage in its own pass bracketed by its timestamps; each frame's GPU
-    /// ticks over its stages, or none if any reading is zero or reversed.
-    fn run(&self, device: &Device, stages: &[Ready]) -> Option<Vec<u64>> {
+    /// One run: its frames submitted back to back, so the GPU stays busy through the run, each
+    /// frame each stage in its own pass bracketed by its timestamps; every pass's interval in ns,
+    /// in submission order, or none if any reading is zero or reversed.
+    fn run(&self, device: &Device, stages: &[Ready], period: f64) -> Option<Vec<[f64; 2]>> {
         let d = &device.device;
         let mut q = 0u32;
         for _ in 0..self.count / (2 * stages.len() as u32) {
@@ -495,15 +495,180 @@ impl Clock {
             device.queue.submit([enc.finish()]);
         }
         let spans = (self.stamps).spans(d, &device.queue, self.count / 2, "calibrate::run")?;
-        spans
-            .chunks(stages.len())
-            .map(|f| f.iter().map(|p| p.map(|[b, e]| e - b)).sum::<Option<u64>>())
-            .collect()
+        let spans: Vec<[u64; 2]> = spans.into_iter().collect::<Option<_>>()?;
+        let first = spans.iter().map(|[b, _]| *b).min()?;
+        Some(
+            spans
+                .into_iter()
+                .map(|s| s.map(|t| (t - first) as f64 * period))
+                .collect(),
+        )
     }
 }
 
+struct Reading {
+    added: Vec<f64>,
+    charged: Vec<f64>,
+    total: f64,
+    extent: f64,
+}
+
+fn read_both_ways(intervals: &[[f64; 2]], stages: usize, planted: Option<Planted>) -> Reading {
+    let whole: Vec<f64> = intervals.iter().map(|[a, b]| b - a).collect();
+    let mut charge = whole.clone();
+    if planted != Some(Planted::AddsWholeIntervals) {
+        deep_gpu::meter::charges(intervals, &mut charge);
+    }
+    let frames =
+        |each: &[f64]| -> Vec<f64> { each.chunks(stages).map(|f| f.iter().sum()).collect() };
+    let first = intervals.iter().map(|i| i[0]).fold(f64::INFINITY, f64::min);
+    let last = intervals
+        .iter()
+        .map(|i| i[1])
+        .fold(f64::NEG_INFINITY, f64::max);
+    Reading {
+        added: frames(&whole),
+        charged: frames(&charge),
+        total: charge.iter().sum(),
+        extent: last - first,
+    }
+}
+
+#[derive(Default)]
+struct Readings {
+    charged: Vec<f64>,
+    added: Vec<f64>,
+    totals: Vec<f64>,
+    extents: Vec<f64>,
+    frames: Vec<Vec<f64>>,
+}
+
+impl Readings {
+    fn push(&mut self, r: Reading, per: f64) {
+        let at = |frames: &[f64]| p95(&frames.iter().map(|t| t / per).collect::<Vec<_>>());
+        self.charged.push(at(&r.charged));
+        self.added.push(at(&r.added));
+        self.totals.push(r.total);
+        self.extents.push(r.extent);
+        self.frames.push(r.charged);
+    }
+
+    fn judged(&self, planted: Option<Planted>) -> &[f64] {
+        match planted {
+            Some(Planted::JudgesAddedIntervals) => &self.added,
+            _ => &self.charged,
+        }
+    }
+
+    fn row(&self, planted: Option<Planted>, outside: &mut Outside, graph: Judged) -> Value {
+        let judged = self.judged(planted);
+        let measured = judged.iter().copied().fold(0.0, f64::max);
+        outside.read(
+            graph.name,
+            graph.measured,
+            graph.steps,
+            graph.estimate,
+            measured,
+        );
+        let differ: Vec<f64> = self
+            .added
+            .iter()
+            .zip(&self.charged)
+            .map(|(a, c)| a - c)
+            .collect();
+        json!({
+            "name": graph.name, "estimate_ns": graph.estimate, "measured_ns": measured,
+            "costed_by": if graph.measured { "measurement" } else { "estimate" },
+            "p95_ns": judged, "p95_charged_ns": self.charged, "p95_added_ns": self.added,
+            "p95_differ_ns": differ, "charged_total_ns": self.totals, "extent_ns": self.extents,
+        })
+    }
+}
+
+struct Judged<'a> {
+    name: &'a str,
+    measured: bool,
+    steps: &'a BTreeSet<String>,
+    estimate: f64,
+}
+
+fn verdict(rows: Vec<Value>, outside: Outside) -> Value {
+    let pass = !outside.fails;
+    json!({
+        "result": if pass { "PASS" } else { "FAIL" },
+        "composed": if pass { "ships" } else { "held" },
+        "graphs": rows, "outside": outside.listed, "bound": BOUND,
+    })
+}
+
+struct RecordedGraph<'a> {
+    name: &'a str,
+    stages: usize,
+    estimate: f64,
+    runs: Vec<Vec<[f64; 2]>>,
+}
+
+fn recorded_graph(g: &Value) -> Option<RecordedGraph<'_>> {
+    let pair = |p: &Value| Some([p.get(0)?.as_f64()?, p.get(1)?.as_f64()?]);
+    let run = |r: &Value| r.as_array()?.iter().map(pair).collect::<Option<Vec<_>>>();
+    let stages = usize::try_from(g["stages"].as_u64()?)
+        .ok()
+        .filter(|s| *s > 0)?;
+    let runs = g["runs"]
+        .as_array()?
+        .iter()
+        .map(run)
+        .collect::<Option<Vec<_>>>()?;
+    let whole_frames = |r: &Vec<[f64; 2]>| !r.is_empty() && r.len().is_multiple_of(stages);
+    (!runs.is_empty() && runs.iter().all(whole_frames)).then_some(RecordedGraph {
+        name: g["name"].as_str()?,
+        stages,
+        estimate: g["estimate_ns"].as_f64()?,
+        runs,
+    })
+}
+
+fn recorded(planted: Option<Planted>, graphs: &[Value]) -> Value {
+    let (mut rows, mut outside) = (Vec::new(), Outside::default());
+    for g in graphs {
+        let Some(RecordedGraph {
+            name,
+            stages,
+            estimate,
+            runs,
+        }) = recorded_graph(g)
+        else {
+            return refused(
+                "bad_input",
+                "a recorded graph is {name, stages, estimate_ns, runs: [[[begin_ns, end_ns], …]]}, each run whole frames of `stages` passes",
+            );
+        };
+        let mut readings = Readings::default();
+        for run in &runs {
+            readings.push(read_both_ways(run, stages, planted), 1.0);
+        }
+        let steps = BTreeSet::new();
+        let judged = Judged {
+            name,
+            measured: false,
+            steps: &steps,
+            estimate,
+        };
+        let mut row = readings.row(planted, &mut outside, judged);
+        row["origin"] = json!("recorded");
+        row["stages"] = json!(stages);
+        row["frames_ns"] = json!(readings.frames);
+        rows.push(row);
+    }
+    verdict(rows, outside)
+}
+
 /// `calibrate`: the calibration run (module docs).
-pub fn calibrate(app: &mut App) -> Value {
+pub fn calibrate(app: &mut App, call: &Value) -> Value {
+    if let Some(graphs) = call["recorded"].as_array() {
+        return recorded(app.planted, graphs);
+    }
+    let planted = app.planted;
     let karis = app.planted != Some(Planted::BloomWithoutKaris);
     let (emit, check) = operator_plants(app.planted);
     let mut graphs: Vec<Graph> = shipped::library(karis)
@@ -546,7 +711,10 @@ pub fn calibrate(app: &mut App) -> Value {
         };
         let mut textures = BTreeMap::new();
         for kind in [Tex::Float, Tex::Uint, Tex::Depth] {
-            textures.insert(tex_key(kind), reference::upload(&device, kind, &filled(kind, SIZE)).0);
+            textures.insert(
+                tex_key(kind),
+                reference::upload(&device, kind, &filled(kind, SIZE)).0,
+            );
         }
         let mut rows = Vec::new();
         let mut outside = Outside::default();
@@ -555,12 +723,21 @@ pub fn calibrate(app: &mut App) -> Value {
             let (mut estimate, mut noise, mut names) = (0.0, false, BTreeSet::new());
             let mut per = 1.0;
             for stage in &g.stages {
-                let c = match compile_planted(&at_scale(stage.clone()), &BTreeMap::new(), emit, check) {
+                let c = match compile_planted(
+                    &at_scale(stage.clone()),
+                    &BTreeMap::new(),
+                    emit,
+                    check,
+                ) {
                     Ok(c) => c,
                     Err(issues) => {
                         return refused(
                             "operator_refused",
-                            format!("{}: {:?}", g.name, issues.iter().map(|i| i.message.clone()).collect::<Vec<_>>()),
+                            format!(
+                                "{}: {:?}",
+                                g.name,
+                                issues.iter().map(|i| i.message.clone()).collect::<Vec<_>>()
+                            ),
                         )
                     }
                 };
@@ -579,41 +756,47 @@ pub fn calibrate(app: &mut App) -> Value {
             let n = stages.len() as u32;
             let mut clock = Clock::new(&device.device, n, FRAMES);
             // One warm-up run, then the five timed, each sized from the warm-up's frames.
-            let mut runs = Vec::new();
+            let mut readings = Readings::default();
             for run in 0..=RUNS {
-                let Some(ticks) = clock.run(&device, &stages) else {
-                    return refused("no_timestamps", format!("{}: a pass's timestamps read zero or reversed", g.name));
+                let Some(intervals) = clock.run(&device, &stages, period) else {
+                    return refused(
+                        "no_timestamps",
+                        format!("{}: a pass's timestamps read zero or reversed", g.name),
+                    );
                 };
-                let frames: Vec<f64> = ticks.iter().map(|t| *t as f64 * period / per).collect();
+                let r = read_both_ways(&intervals, stages.len(), planted);
                 if run > 0 {
-                    runs.push(p95(&frames));
+                    readings.push(r, per);
                 } else {
-                    let mut t: Vec<f64> = ticks.iter().map(|t| *t as f64 * period).collect();
+                    let mut t = r.charged;
                     t.sort_by(f64::total_cmp);
                     let frame_ns = t[t.len() / 2].max(1.0);
-                    let frames = ((RUN_NS / frame_ns).ceil() as u32).clamp(FRAMES, QUERIES / (2 * n));
+                    let frames =
+                        ((RUN_NS / frame_ns).ceil() as u32).clamp(FRAMES, QUERIES / (2 * n));
                     clock = Clock::new(&device.device, n, frames);
                 }
             }
-            let measured = runs.iter().copied().fold(0.0, f64::max);
-            outside.read(&g.name, g.measured, &names, estimate, measured);
-            let mut row = json!({
-                "name": g.name, "origin": g.origin, "uses_noise": noise, "own_pass": true, "warmup": true,
-                "p95_ns": runs, "estimate_ns": estimate, "stages": g.stages.len(),
-                "costed_by": if g.measured { "measurement" } else { "estimate" }, "measured_ns": measured,
-            });
+            let judged = Judged {
+                name: &g.name,
+                measured: g.measured,
+                steps: &names,
+                estimate,
+            };
+            let mut row = readings.row(planted, &mut outside, judged);
+            row["origin"] = json!(g.origin);
+            row["uses_noise"] = json!(noise);
+            row["own_pass"] = json!(true);
+            row["warmup"] = json!(true);
+            row["stages"] = json!(g.stages.len());
             if g.origin == "pack" {
                 row["declared_ns"] = g.stages[0]["cost"]["ns_per_px"].clone();
             }
             rows.push(row);
         }
-        let pass = !outside.fails;
-        json!({
-            "result": if pass { "PASS" } else { "FAIL" },
-            "composed": if pass { "ships" } else { "held" },
-            "graphs": rows, "outside": outside.listed,
-            "size": SIZE, "elements": ELEMENTS, "bound": BOUND,
-        })
+        let mut reply = verdict(rows, outside);
+        reply["size"] = json!(SIZE);
+        reply["elements"] = json!(ELEMENTS);
+        reply
     })
 }
 

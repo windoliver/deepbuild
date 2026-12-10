@@ -108,8 +108,6 @@ const RAPIER3D_RATE_MISSES: &[(&str, u32, &str)] = &[
     ),
     ("friction_static_launch", 60, "18.8% past its answer"),
     ("spin_long_axis", 480, "0.17% fast"),
-    ("tear", 240, "a tear with no edge past its strain"),
-    ("tear", 480, "a tear with no edge past its strain"),
 ];
 
 /// Rapier 0.36.1 in 3D, as the design pins it.
@@ -147,7 +145,6 @@ pub const RAPIER3D: Caps = Caps {
         "An inverse-square orbit of radius 2 m strays 1.3% from it at 60 Hz, past the kit's 1% (inverse_square_orbit).",
         "Static friction doesn't hold a block on a 30° slope at 60 Hz: at rest it slides 19.3 m in 5 s and 6.8 m in 3 s, and launched down it it travels 18.8% past its answer (friction_static_rest, friction_static_slope_30, friction_static_launch).",
         "A body spun about its long axis turns 0.17% fast at 480 Hz, past the kit's 0.1% (spin_long_axis).",
-        "A cloth strip pulled at 0.5 m/s tears at step 102 at 240 Hz and step 203 at 480 Hz, the time it tears at 120 Hz, while no step's end shows an edge past its strain of 1.25 × its rest length (tear).",
     ],
     rate_misses: RAPIER3D_RATE_MISSES,
     claims: &CLAIMS,

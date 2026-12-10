@@ -1,0 +1,50 @@
+{
+  "name": "pace",
+  "item": {
+    "kind": "logic@1",
+    "params": {
+      "program": "16040ef4c8373ebb010ad7e7597361d9f0095b0b8411637496b63b2f5955ffa5",
+      "writes": {
+        "seen": {
+          "type": "i32",
+          "count": 1
+        },
+        "age": {
+          "type": "i32",
+          "count": 1
+        },
+        "mem": {
+          "type": "f64",
+          "count": 3
+        },
+        "count": {
+          "type": "i32"
+        },
+        "flips": {
+          "type": "i32"
+        },
+        "ret": {
+          "type": "i32"
+        }
+      },
+      "step_rate": 60,
+      "budget": {
+        "fuel": 10000000,
+        "memory": 16
+      }
+    }
+  },
+  "track": [],
+  "steps": 961,
+  "expect": {
+    "arrays": {
+      "960": {
+        "flips": [
+          1
+        ]
+      }
+    },
+    "tolerance": "exact"
+  },
+  "answer": "One agent at (0, 1, 0) facing +x, radius 10 m, lose_radius 12 m, half_angle 45°, and a target pacing between 9.5037 m and 10.5037 m for 8 round trips in an open world: it is first seen the step after it reads 10 m or less and then stays within 12 m, so seen changes once; with a lose radius of 10 m it would change at every crossing, 16 times."
+}

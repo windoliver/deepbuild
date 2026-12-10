@@ -54,8 +54,7 @@ pub struct Kit {
 }
 
 impl Kit {
-    pub fn new(device: &Device) -> Kit {
-        let d = &device.device;
+    pub fn new(d: &deep_gpu::counted::Wgpu) -> Kit {
         let module = d.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some(RESOLVE_PASS),
             source: wgpu::ShaderSource::Wgsl(SHADER.into()),
@@ -574,7 +573,7 @@ impl Renderer {
             return;
         };
         if self.frame_history.kit.is_none() {
-            self.frame_history.kit = Some(Kit::new(device));
+            self.frame_history.kit = Some(Kit::new(&device.device));
         }
         let mut window = match self.frame_history.window.take() {
             Some(w) if w.size == size && w.layers == f.layers => w,
