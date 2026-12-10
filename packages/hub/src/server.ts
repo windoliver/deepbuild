@@ -46,6 +46,7 @@ import { toolList } from './tools.js';
 import { gatesOff, setGatesOff } from './watch.js';
 import { HostLinks } from './host-link.js';
 import { AUTHORITY, contractOf, EXTENSION_HOLD_MS, FEATURES, line, plantOf, refusal, Refused, refusedLine, STAGE_HOLD_MS, ulid, VERSION, type CoreOptions, type Draft, type ExtensionReply, type Gated, type HookMeta, type Parsed, type Plant, type Refusal, type Scoped, SCREEN_TOOLS, type StageReach, type VfsSettings } from './wire.js';
+import { testHeld } from './test-held.js';
 import { isRecord as isObj } from '@deepbuild/contracts/json';
 import { disk, testVfs } from './vfs.js';
 import { endPromotion, type Notice, settlePromotion, versionsOf } from './promotion.js';
@@ -1409,13 +1410,6 @@ class Hub {
     try { this.lock.release(); } catch { /* the OS drops it at exit anyway */ }
     process.exit(code);
   }
-}
-
-/** Values the hub holds by handle from its start, as tests name them in DEEP_HUB_TEST_HELD: scrubbed from all it writes. */
-function testHeld(): string[] {
-  const file = process.env.DEEP_HUB_TEST_HELD;
-  if (!file) return [];
-  try { return readFileSync(file, 'utf8').split('\n').map((v) => v.trim()).filter(Boolean); } catch { return []; }
 }
 
 /**

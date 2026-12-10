@@ -18,14 +18,12 @@ pub(super) enum Step {
     At(u64),
     Up(bool),
     Refused(Value),
-    Pushed(String, Box<Value>),
 }
 
 enum Ask {
     Try,
     Report(&'static str),
     Focus(bool),
-    Subscribe(&'static str, Value),
 }
 
 pub(super) struct Hub {
@@ -55,7 +53,6 @@ fn run(mut reader: RecordReader, steps: Sender<Step>, asks: Receiver<Ask>) {
                 Ok(Ask::Try) => {}
                 Ok(Ask::Report(setting)) => reader.report(setting),
                 Ok(Ask::Focus(focused)) => reader.report_focus(focused),
-                Ok(Ask::Subscribe(method, params)) => reader.subscribe(method, params),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
             }
@@ -143,7 +140,6 @@ impl Hub {
                 Step::At(at) => self.view.log_pos = self.view.log_pos.max(at),
                 Step::Up(up) => self.up = up,
                 Step::Refused(refusal) => return Err(HubError::Refused(refusal)),
-                Step::Pushed(key, model) => super::pushed::shown(key, *model),
             }
             step = (Instant::now() < until)
                 .then(|| self.steps.try_recv().ok())
@@ -156,13 +152,6 @@ impl Hub {
         match self.inline.as_mut() {
             Some(reader) => reader.report(setting),
             None => drop(self.asks.send(Ask::Report(setting))),
-        }
-    }
-
-    pub(super) fn subscribe(&mut self, method: &'static str, params: Value) {
-        match self.inline.as_mut() {
-            Some(reader) => reader.subscribe(method, params),
-            None => drop(self.asks.send(Ask::Subscribe(method, params))),
         }
     }
 

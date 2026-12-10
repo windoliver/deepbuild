@@ -447,7 +447,6 @@ pub struct RecordReader {
     greeted: bool,
     kept: Vec<Value>,
     out: Option<std::sync::mpsc::Sender<Step>>,
-    pushed: pushed::Held,
     start: String,
 }
 
@@ -614,7 +613,6 @@ impl RecordReader {
             self.tell(|reader| Step::Read(Box::new(reader.view.clone()), reader.owed));
         }
         client.call("stream.subscribe", json!({ "after": self.view.log_pos }))?;
-        self.subscribe_again(&mut client);
         self.client = Some(client);
         self.send_report();
         // A read without rows has nothing to draw first, so its record folds now.
@@ -630,7 +628,6 @@ impl RecordReader {
             self.client = None;
             return self.connect();
         }
-        self.arrived(&line);
         let Some(event) = line.get("event") else {
             return Ok(());
         };
@@ -904,7 +901,11 @@ pub fn feed(event: Value) {
 /// Handles what the hub sends within `timeout`; a record held in memory has nothing to wait for.
 pub fn poll(timeout: Duration) -> Result<(), HubError> {
     READER.with(|cell| match cell.borrow_mut().as_mut() {
-        Some(Source::Hub(hub)) => hub.poll(timeout),
+        Some(Source::Hub(hub)) => {
+            let polled = hub.poll(timeout);
+            pushed::poll(hub.up);
+            polled
+        }
         Some(Source::Local(_, _, LocalHub::Refuses)) => Err(HubError::Refused(json!({}))),
         _ => Ok(()),
     })
