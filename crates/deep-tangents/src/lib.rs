@@ -16,7 +16,11 @@ impl Geometry for Corners<'_> {
     }
     fn position(&self, face: usize, vert: usize) -> [f32; 3] {
         let at = (face * 3 + vert) * 3;
-        [self.positions[at], self.positions[at + 1], self.positions[at + 2]]
+        [
+            self.positions[at],
+            self.positions[at + 1],
+            self.positions[at + 2],
+        ]
     }
     fn normal(&self, face: usize, vert: usize) -> [f32; 3] {
         let at = (face * 3 + vert) * 3;
@@ -34,7 +38,12 @@ impl Geometry for Corners<'_> {
 
 pub fn tangents_of(positions: &[f32], normals: &[f32], uvs: &[f32]) -> Option<Vec<f32>> {
     let mut tangents = vec![0.0; positions.len() / 9 * 12];
-    let mut corners = Corners { positions, normals, uvs, tangents: &mut tangents };
+    let mut corners = Corners {
+        positions,
+        normals,
+        uvs,
+        tangents: &mut tangents,
+    };
     generate_tangents(&mut corners).then_some(tangents)
 }
 
@@ -46,7 +55,13 @@ mod wasm {
     }
 
     #[no_mangle]
-    pub unsafe extern "C" fn deep_tangents_run(faces: usize, positions: *const f32, normals: *const f32, uvs: *const f32, out: *mut f32) -> i32 {
+    pub unsafe extern "C" fn deep_tangents_run(
+        faces: usize,
+        positions: *const f32,
+        normals: *const f32,
+        uvs: *const f32,
+        out: *mut f32,
+    ) -> i32 {
         let n = faces * 3;
         let p = std::slice::from_raw_parts(positions, n * 3);
         let nm = std::slice::from_raw_parts(normals, n * 3);

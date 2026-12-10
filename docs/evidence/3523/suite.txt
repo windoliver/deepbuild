@@ -1,0 +1,21 @@
+2026-12-10T00:19:16Z
+✔ AC1 #3523.6617e8be on a reference Mac the every-pass scene's cold first settled frame is at most half the merge base's, read alternately within one hour, with the merge base's output kept beside it (15062.608042ms)
+ℹ both outputs are kept in <tmp>/deep-3523-cold-2ATG2O
+ℹ {"merge_base_ms":5847.185332999999,"change_ms":2080.0317499999996,"ratio":0.3557321397460825,"spanMs":12138,"sameMachine":true,"alternated":true,"loads":[{"start":9.73974609375,"end":11.36181640625},{"start":11.36181640625,"end":12.05322265625}]}
+✔ AC2 #3523.b1b5129f the cold run makes #3444's 46 pipelines and every other the merge base makes, by name, each once, and the device's count equals the probe's rows (3677.9215ms)
+✔ AC2 #3523.b1b5129f a planted renderer that makes scene3d.sky's pipeline twice fails, naming it (3074.574083ms)
+✔ AC3 #3523.d27783fa the every-pass scene's frames 0, 30 and 59 hash as on the merge base, naming any frame that moves (15015.962583ms)
+✔ AC3 #3523.d27783fa every golden of the scene3d kit hashes as on the merge base (10264.331958ms)
+ℹ the scene3d kit judges 0 goldens on the merge base and 0 on the change
+✔ AC4 #3523.15c2e292 the second open in the same process makes 0 pipelines, and no pipeline is made on the UI thread (3701.986167ms)
+✔ AC4 #3523.15c2e292 a planted warm-up that makes its pipelines on the UI thread fails, naming the thread (3063.360291ms)
+ℹ tests 7
+ℹ suites 0
+ℹ pass 7
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 65140.613292
+exit 0
+2026-12-10T00:45:29Z

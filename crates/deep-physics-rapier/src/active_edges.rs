@@ -101,8 +101,12 @@ fn ends(p: Vector, q: Vector) -> (Vector, Vector) {
     }
 }
 
+type Side = (Vector, Vector, Vec<(usize, Vector)>);
+
+type Mask = (bool, Arc<Vec<[bool; 3]>>);
+
 fn edges(tris: &[Option<[Vector; 3]>]) -> (Vec<Edge>, Vec<Option<[usize; 3]>>) {
-    let mut sides: BTreeMap<(Key, Key), (Vector, Vector, Vec<(usize, Vector)>)> = BTreeMap::new();
+    let mut sides: BTreeMap<(Key, Key), Side> = BTreeMap::new();
     for (i, t) in tris.iter().enumerate() {
         let Some(t) = t.filter(|t| normal(t).is_some()) else {
             continue;
@@ -113,7 +117,7 @@ fn edges(tris: &[Option<[Vector; 3]>]) -> (Vec<Edge>, Vec<Option<[usize; 3]>>) {
             e.2.push((i, t[(k + 2) % 3]));
         }
     }
-    let mut list: Vec<(Vector, Vector, Vec<(usize, Vector)>)> = sides.into_values().collect();
+    let mut list: Vec<Side> = sides.into_values().collect();
     list.sort_by(|x, y| order(x.0, y.0).then(order(x.1, y.1)));
     let mut place = HashMap::new();
     let out = list
@@ -184,7 +188,7 @@ pub(crate) fn report(s: &SharedShape, rule: &EdgeRule, field: bool) -> Value {
 
 #[derive(Default)]
 pub(crate) struct Edges {
-    masks: HashMap<ColliderHandle, (bool, Arc<Vec<[bool; 3]>>)>,
+    masks: HashMap<ColliderHandle, Mask>,
 }
 
 impl Edges {

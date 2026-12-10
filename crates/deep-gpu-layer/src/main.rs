@@ -66,6 +66,7 @@ mod merge;
 mod op_transition;
 mod opframe;
 mod others;
+mod over_limit;
 mod paint;
 mod parity;
 mod particles;
@@ -416,10 +417,11 @@ pub enum Planted {
     TrustsWriteIndex,
     DropsSwizzleLast,
     NoiseWeightHalved,
+    AddsWholeIntervals,
+    JudgesAddedIntervals,
     SettlesWithFallback,
-    /// #423's wrong programs (tests/acceptance/423/README.md: Planted programs): the
-    /// metallic-roughness map decoded from sRGB; a PNG's gAMA applied as it decodes; every map
-    /// sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
+    /// #423's wrong programs: the metallic-roughness map decoded from sRGB; a PNG's gAMA applied as
+    /// it decodes; every map sampled at anisotropy 1; a KTX2 normal map transcoded as sRGB color.
     MrFromSrgb,
     AppliesImageGamma,
     AnisotropyOne,
@@ -429,8 +431,7 @@ pub enum Planted {
     /// environment prefiltered one mip a frame; the specular lobe uncompensated, or compensated on
     /// environment light alone; metallic premixed into one F0 before shading.
     DrawsBlack,
-    /// #463's wrong program (tests/acceptance/463/README.md: Planted programs): `art.halftone_pop`
-    /// drawn with `art.dot`'s passes.
+    /// #463's wrong program: `art.halftone_pop` drawn with `art.dot`'s passes.
     HalftonePopTakesDotPasses,
     InkFillFlat,
     RimKeepsFirst,
@@ -966,6 +967,8 @@ impl Planted {
             "trusts_write_index" => Planted::TrustsWriteIndex,
             "drops_swizzle_last" => Planted::DropsSwizzleLast,
             "noise_weight_halved" => Planted::NoiseWeightHalved,
+            "adds_whole_intervals" => Planted::AddsWholeIntervals,
+            "judges_added_intervals" => Planted::JudgesAddedIntervals,
             "settles_with_fallback" => Planted::SettlesWithFallback,
             "mr_from_srgb" => Planted::MrFromSrgb,
             "applies_image_gamma" => Planted::AppliesImageGamma,
@@ -1131,6 +1134,7 @@ impl Planted {
                         .chain(frames::PLANTED)
                         .chain(budget::PLANTED)
                         .chain(liveview::PLANTED)
+                        .chain(flat::PLANTED)
                         .chain(passes::planted_names())
                         .chain(deep_canvas_effects::source::PLANTED.iter().copied())
                         .chain(deep_scene3d_render::cull::PLANTED)
@@ -1148,6 +1152,7 @@ impl Planted {
                         .chain(deep_canvas_scene3d::bake::PLANTED)
                         .chain(emission::PLANTED)
                         .chain(session3::PLANTED)
+                        .chain(envelope::OPENS_PLANTED)
                         .find(|p| *p == name)?,
                 )
             }
