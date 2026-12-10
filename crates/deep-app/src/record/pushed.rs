@@ -67,13 +67,14 @@ impl Pushed {
     fn call(&mut self, method: &'static str, params: Value) {
         let answer = (self.connected())
             .map(|client| (client.call(method, params.clone()), client.last_id()));
+        let replaced: Vec<String> = (self.subscriptions.iter())
+            .filter(|(held, _, _)| *held == method)
+            .filter_map(|(_, _, id)| id.clone())
+            .collect();
         self.subscriptions.retain(|(held, _, _)| *held != method);
-        let subscriptions = &self.subscriptions;
-        (self.unanswered).retain(|id, _| {
-            subscriptions
-                .iter()
-                .any(|(_, _, held)| held.as_deref() == Some(id.as_str()))
-        });
+        for id in replaced {
+            self.unanswered.remove(&id);
+        }
         let (id, reply) = match answer {
             Some((Ok(reply), id)) => (Some(id), Some(reply)),
             Some((Err(HubError::Io(e)), id)) if e.kind() == io::ErrorKind::TimedOut => {
