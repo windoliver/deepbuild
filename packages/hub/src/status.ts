@@ -78,7 +78,7 @@ export interface Flag { code: FlagCode; text: string; since: number | null; fix?
 export interface Call { kind: string; command: string | null; server: string | null; tool: string | null; args: string | null; outcome: string; exit_code: number | null; signature: string | null; at: Fact }
 
 /** A session's newest claim as the record holds it: its verdict in force, or the stale one, and what it leaves open. */
-interface Claim { made: Fact; outcome: string | null; judged?: Fact; stale?: Fact; sent?: Fact; round: number | null; owner: string | null; evidence: string | null }
+interface Claim { made: Fact; outcome: string | null; judged?: Fact; stale?: Fact; sent?: Fact; round: number | null; owner: string | null; evidence: string | null; untasked?: string }
 /**
  * What the record holds of one session, each value with the event it was read from: everything `decide` reads, so a
  * state and its why come from the same facts (#2018).
@@ -175,7 +175,7 @@ const TABLE: readonly Rule[] = [
   { rule: 'stale', state: 'stale', cause: 'stale', lacks: 'no verdict on a commit that has moved',
     match: (f) => (f.claim?.stale ? { why: say('moved_commit'), since: f.claim.made.ts, waits_on: 'agent', facts: [f.claim.made, f.claim.judged, f.claim.stale] } : undefined) },
   { rule: 'says_done', state: 'says done', cause: 'says_done', lacks: 'no claim still waiting for its verdict',
-    match: (f) => (f.claim && f.claim.outcome === null ? { why: say('says_done'), since: f.claim.made.ts, waits_on: 'its checks', facts: [f.claim.made] } : undefined) },
+    match: (f) => (f.claim && f.claim.outcome === null ? { why: f.claim.untasked ? say('says_done_no_task', f.claim.untasked) : say('says_done'), since: f.claim.made.ts, waits_on: f.claim.untasked ? 'agent' : 'its checks', facts: [f.claim.made] } : undefined) },
   // A session waiting on its monitor (#997) is still at work.
   { rule: 'monitor', state: 'working', cause: 'working', lacks: 'no monitor it waits on',
     match: (f, now) => (f.status === 'finished' && f.watching && recent(f, now) ? { why: f.watching.text, since: f.last_seen, waits_on: 'agent', facts: [f.watching.at, f.statusBy], until: recentUntil(f) } : undefined) },
@@ -484,6 +484,7 @@ async function newestClaims(query: Query, of: (column: string) => string): Promi
     const own = verdicts.filter((v) => v.claim_id === c.id);
     const verdict = own.filter((v) => !v.stale).at(-1) ?? own.at(-1);
     const claim: Claim = { made: c.made, outcome: verdict?.outcome ?? null, round: c.round, owner: null, evidence: null, ...(verdict ? { judged: { kind: 'verdict.made', ts: verdict.ts, log_pos: verdict.log_pos } } : {}) };
+    if (!verdict && c.subject_ref?.startsWith('session:') && !((await query(`SELECT 1 FROM tasks WHERE task_ref = ${quoted(c.subject_ref)} LIMIT 1`).catch(() => [{}])) as unknown[]).length) claim.untasked = c.subject_ref;
     // A FAIL sent back to it (#2019): a watch-only session's FAIL never was.
     if (verdict?.outcome === 'FAIL') {
       const [sent] = (await query(`SELECT ts, log_pos FROM events WHERE kind = 'claim.sent_back' AND subject = ${quoted(`claim:${c.id}`)} ORDER BY log_pos DESC LIMIT 1`)) as { ts: number; log_pos: number }[];

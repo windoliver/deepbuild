@@ -183,6 +183,7 @@
   "hub.process_gone": "its process is gone mid-turn",
   "hub.promised_due": "a promised check is due, waiting for its next prompt or stop: \"{0}\"",
   "hub.says_done": "it says done, and its checks have given no result yet",
+  "hub.says_done_no_task": "it says done for {0}, which no task names, so its checks wait on a definition that never comes",
   "hub.sent_back_round": "its checks sent it back to its agent, round {0} of {1}",
   "hub.state_blocked": "couldn't be checked: something a check needs is missing",
   "hub.state_inconclusive": "couldn't tell: a check didn't finish, or an answer is missing",
