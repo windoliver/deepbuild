@@ -1829,7 +1829,6 @@ class Host implements ExtensionHost {
         if (typeof name !== 'string' || !ADAPTER_NAME.test(name)) throw Error(`deep.registerChannel takes the channel's name first, one lower-case word, not ${JSON.stringify(name)}`);
         if (channel?.slot !== CHANNEL || !Number.isSafeInteger(channel.revision) || (channel.revision as number) < 1) throw Error(`deep.registerChannel: ${name} declares itself a ${CHANNEL} fill, with the kit revision it was built against`);
         if (!CHANNEL_KINDS.includes(channel.kind as ChannelKind)) throw Error(`deep.registerChannel: ${name}'s kind is one of ${CHANNEL_KINDS.join(', ')}`);
-        if (channel.provider !== undefined && (typeof channel.provider !== 'string' || !ADAPTER_NAME.test(channel.provider))) throw Error(`deep.registerChannel: ${name}'s provider is one lower-case word, the name of its recorded run`);
         const owner = conformance ? undefined : [...this.exts.values()].find((e) => e !== ext && e.channels.has(name));
         if (owner) throw Error(`the channel ${name} is already registered by ${owner.entry.id}`);
         // Only a channel that says it draws a plan's steps gets a card with a plan to answer (#1580).
