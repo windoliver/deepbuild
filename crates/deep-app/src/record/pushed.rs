@@ -345,4 +345,33 @@ mod tests {
         });
         assert_eq!(agents_after_subscribing(&socket), Some(json!({ "x": 3 })));
     }
+
+    #[test]
+    fn a_push_held_for_a_late_terminal_reply_survives_another_subscribe_asked_again() {
+        let socket = stand_in("retried", |n, id| match n {
+            0 => vec![json!({ "id": id, "error": { "code": "busy" } })],
+            1 => {
+                std::thread::sleep(Duration::from_millis(1500));
+                vec![
+                    json!({ "id": id, "cells": { "revision": 2 } }),
+                    json!({ "id": id, "result": { "subscribed": true, "cells": { "revision": 1 } } }),
+                ]
+            }
+            _ => vec![json!({ "id": id, "result": { "subscribed": true, "agents": { "x": 1 } } })],
+        });
+        let client = HubClient::connect_within(&socket, Duration::from_secs(1))
+            .expect("the stand-in hub's hello");
+        PUSHED.with(|pushed| {
+            let mut pushed = pushed.borrow_mut();
+            pushed.client = Some(client);
+            pushed.call("agents.subscribe", json!({}));
+            pushed.call("terminal.subscribe", json!({ "session": "s" }));
+        });
+        let until = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < until && model("terminal:s") != Some(json!({ "revision": 2 })) {
+            poll(true);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(model("terminal:s"), Some(json!({ "revision": 2 })));
+    }
 }
