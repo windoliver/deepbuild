@@ -1,0 +1,56 @@
+#3526's AC6 blind redraft (unaccounted.test.ts) at the base, f982cff48a0c1cdc98563f372df7d7b267f1085e, 2026-12-09 19:07 local.
+Machine: Mac17,10, Apple M5 Max, 64 GiB, 18 cores, macOS 27.2. One-minute load about 9 to 11 at the run's end.
+Run from the checkout with `node scripts/throttle.mjs test --wait 120 -- node_modules/.bin/vitest run
+tests/acceptance/3526-redraft-ac6/unaccounted.test.ts --testTimeout=600000 --reporter=verbose`, the 1.99.1 toolchain
+first on PATH, after `cargo build --locked -q -p deep-replica --bin deep-drive --features env-plants` under
+`scripts/lease`. Every home folder below is written as ~, every temp folder as <tmp>.
+
+Type-check: tsc over the two .ts files with the repo's tsconfig reports nothing in them (its three errors are in
+tests/acceptance/63/ and 63-redraft-1894/).
+
+## unaccounted.test.ts: 2 tests, both pass at the base; the base is not a wrong program for this reading
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-3526-628bb5/agent-a35ec5ccff40d8513
+
+stdout | tests/acceptance/3526-redraft-ac6/unaccounted.test.ts > AC6 #3526.7714021b unaccounted after the app run's taste cards > AC6 #3526.7714021b: after 200 taste cards in one app run, each drawing its own 1 MiB picture, unaccounted with nothing drawn is within 10 MB of its value with nothing drawn at the start, once the app's first frame is on its device
+plain run: unaccounted 5.8 MB at launch; at the start, the least of 15 readings a second apart with nothing drawn after its first frame on its device, 36.5 MB (429.7 MB, 403.2 MB, 42.8 MB, 42.8 MB, 42.8 MB, 42.8 MB, 42.8 MB, 42.8 MB, 42.8 MB, 42.8 MB, 42.8 MB, 36.5 MB, 36.5 MB, 36.5 MB, 36.5 MB); while drawing 381.8 MB after card 1, 417.5 MB after card 100, at most 419.0 MB; after the 200 taste cards, the least of 15 readings likewise, 40.0 MB (419.0 MB, 393.8 MB, 46.3 MB, 46.3 MB, 46.3 MB, 46.3 MB, 46.3 MB, 46.3 MB, 46.3 MB, 46.3 MB, 46.3 MB, 40.0 MB, 40.0 MB, 40.0 MB, 40.0 MB); from the start to the end footprint 140.7 MB to 570.4 MB, heap 90.5 MB to 308.1 MB, gauges 13.6 MB to 222.3 MB, device 40.5 MB to 252.5 MB
+
+ ✓ tests/acceptance/3526-redraft-ac6/unaccounted.test.ts > AC6 #3526.7714021b unaccounted after the app run's taste cards > AC6 #3526.7714021b: after 200 taste cards in one app run, each drawing its own 1 MiB picture, unaccounted with nothing drawn is within 10 MB of its value with nothing drawn at the start, once the app's first frame is on its device 45795ms
+stdout | tests/acceptance/3526-redraft-ac6/unaccounted.test.ts > AC6 #3526.7714021b unaccounted after the app run's taste cards > AC6 #3526.7714021b wrong program: an ungauged texture of 100000 B held for each card shown fails, naming how far unaccounted moved
+planted run: unaccounted 5.7 MB at launch; at the start, the least of 15 readings a second apart with nothing drawn after its first frame on its device, 36.7 MB (429.9 MB, 403.4 MB, 43.0 MB, 43.0 MB, 43.0 MB, 43.0 MB, 43.0 MB, 43.0 MB, 43.0 MB, 43.0 MB, 43.0 MB, 36.7 MB, 36.7 MB, 36.7 MB, 36.7 MB); while drawing 406.3 MB after card 1, 429.1 MB after card 100, at most 442.2 MB; after the 200 taste cards, the least of 15 readings likewise, 63.2 MB (442.2 MB, 416.9 MB, 69.5 MB, 69.5 MB, 69.5 MB, 69.5 MB, 69.5 MB, 69.5 MB, 69.5 MB, 69.5 MB, 69.5 MB, 63.2 MB, 63.2 MB, 63.2 MB, 63.2 MB); from the start to the end footprint 141.3 MB to 595.3 MB, heap 90.9 MB to 309.8 MB, gauges 13.6 MB to 222.3 MB, device 40.5 MB to 275.4 MB; 22.9 MB planted on the device with no gauge
+
+ ✓ tests/acceptance/3526-redraft-ac6/unaccounted.test.ts > AC6 #3526.7714021b unaccounted after the app run's taste cards > AC6 #3526.7714021b wrong program: an ungauged texture of 100000 B held for each card shown fails, naming how far unaccounted moved 43291ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Duration  89.86s (tests 100%)
+
+At the base, 200 cards move `unaccounted` at rest by 3.5 MB (36.5 to 40.0 MB). What the base holds for the cards is
+named: the heap grew 217.6 MB (the decoded pictures `DECODED` keeps) and the gauges 208.7 MB (`Renderer::images`, one
+1 MiB texture a card). The wrong program, 22.9 MB of ungauged textures held a card at a time, moved it 26.5 MB (36.7
+to 63.2 MB), and the test's check names it: the twin passes because the plain test fails on it. Every card's picture
+was captured in both runs.
+
+## Why each reading is the least of 15 at rest (a probe, not committed)
+
+A scratch probe ran the same replica on 12 cards and read the footprint and `vmmap --summary` of the process at
+launch, after the window's first capture, after card 1's capture and at the end:
+
+ launched: unaccounted 5.9 footprint 14.0 heap 8.1 gauges 0.0 device 0.1
+ after window capture: unaccounted 403.3 footprint 496.3 heap 79.4 gauges 13.6 device 40.5
+ card 1 opened, no capture: unaccounted 403.3 footprint 496.3 heap 79.4 gauges 13.6 device 40.5
+ card 1 window capture: unaccounted 427.6 footprint 520.7 heap 79.5 gauges 13.6 device 40.5
+ card 12 picture capture true: unaccounted 424.3 footprint 539.9 heap 90.4 gauges 25.2 device 52.2
+ end + 1 s: unaccounted 398.9 footprint 514.6 heap 90.5 gauges 25.2 device 52.2
+ end + 6 s: unaccounted 43.1 footprint 158.8 heap 90.5 gauges 25.2 device 52.2
+ end + 11 s wall: unaccounted 43.0 footprint 158.7 heap 90.5 gauges 25.2 device 52.2
+
+ vmmap after card 1: owned unmapped (graphics)  379.2M size, 377.2M resident, 377.2M dirty
+ vmmap at the end:   owned unmapped (graphics)  134.4M size, 132.4M resident,  52.4M dirty
+
+The ~380 MB comes with the first capture, not the first card, sits outside the heap, every gauge and the device's own
+report (MTLDevice.currentAllocatedSize), and the system takes it back a few seconds after the last draw. Read right
+after a draw it is there; read later it may be gone. An earlier run of this file, reading once 1 s after the window
+capture and once 1 s after the last card, read the start at 43.1 MB both times and the end at 46.5 MB in the plain run
+but 416.6 MB in the planted run: the planted run's catch was this memory, not its 22.9 MB. Reading at rest on both sides
+removes it; what a holder keeps is there at rest too.
