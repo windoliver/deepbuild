@@ -1,10 +1,11 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::io;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-use crate::hub::HubClient;
+use crate::hub::{HubClient, HubError};
 
 #[derive(Default)]
 struct Pushed {
@@ -14,6 +15,7 @@ struct Pushed {
     at: u64,
     moved: bool,
     retry_at: Option<Instant>,
+    refusals: u32,
 }
 
 thread_local! {
@@ -62,34 +64,64 @@ impl Pushed {
     }
 
     fn call(&mut self, method: &'static str, params: Value) {
-        let reply = self.connected().and_then(|client| {
-            let reply = client.call(method, params.clone()).ok()?;
-            Some((reply, client.last_id()))
-        });
+        let answer = (self.connected())
+            .map(|client| (client.call(method, params.clone()), client.last_id()));
         self.subscriptions.retain(|(held, _, _)| *held != method);
-        let id = reply.as_ref().map(|(_, id)| id.clone());
+        let (id, reply) = match answer {
+            Some((Ok(reply), id)) => (Some(id), Some(reply)),
+            Some((Err(HubError::Io(e)), id)) if e.kind() == io::ErrorKind::TimedOut => {
+                (Some(id), None)
+            }
+            _ => (None, None),
+        };
         if id.is_none() {
-            self.retry_at = Some(Instant::now() + RETRY);
+            self.refused();
         }
         self.subscriptions.push((method, params.clone(), id));
-        let seed = reply.zip(key_of(method, &params));
-        if let Some(((reply, _), (key, frame))) = seed {
-            if let Some(model) = reply.get(frame).filter(|model| !model.is_null()) {
-                self.models.insert(key, model.clone());
-                self.at += 1;
-                self.moved = true;
-            }
+        if let Some(reply) = reply {
+            self.seed(method, &params, &reply);
+        }
+    }
+
+    fn refused(&mut self) {
+        self.retry_at = Some(Instant::now() + RETRY * (1 << self.refusals.min(5)));
+        self.refusals += 1;
+    }
+
+    fn seed(&mut self, method: &'static str, params: &Value, reply: &Value) {
+        self.refusals = 0;
+        let Some((key, frame)) = key_of(method, params) else {
+            return;
+        };
+        if let Some(model) = reply.get(frame).filter(|model| !model.is_null()) {
+            self.models.insert(key, model.clone());
+            self.at += 1;
+            self.moved = true;
         }
     }
 
     fn arrived(&mut self, line: &Value) {
         let id = line.get("id").and_then(Value::as_str);
         if line.get("error").is_some() {
+            let mut cut = false;
             for (_, _, held) in &mut self.subscriptions {
                 if held.is_some() && held.as_deref() == id {
                     *held = None;
-                    self.retry_at = Some(Instant::now() + RETRY);
+                    cut = true;
                 }
+            }
+            if cut {
+                self.refused();
+            }
+            return;
+        }
+        if let Some(reply) = line.get("result") {
+            let answered: Vec<(&'static str, Value)> = (self.subscriptions.iter())
+                .filter(|(_, _, held)| held.is_some() && held.as_deref() == id)
+                .map(|(method, params, _)| (*method, params.clone()))
+                .collect();
+            for (method, params) in answered {
+                self.seed(method, &params, reply);
             }
             return;
         }
@@ -275,6 +307,9 @@ mod tests {
         let asked = ASKED.lock().unwrap().clone();
         assert!(asked.len() >= 3, "asked {} times", asked.len());
         let (first, second) = (asked[1] - asked[0], asked[2] - asked[1]);
-        assert!(second >= first + Duration::from_millis(500), "gaps {first:?} then {second:?}");
+        assert!(
+            second >= first + Duration::from_millis(500),
+            "gaps {first:?} then {second:?}"
+        );
     }
 }
