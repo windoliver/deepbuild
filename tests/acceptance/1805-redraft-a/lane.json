@@ -1,0 +1,1 @@
+{ "alone": true, "why": "binary: its files build deep-logic and deep-show with cargo into target/ and #416's assembler; ac3-restores.test.ts also builds deep-logic for linux/amd64 in Docker and starts headless Chrome, and bakes 3,600 steps of 64 agents with a restore from each checkpoint on every host", "timed": [], "slow": ["ac3-restores.test.ts", "ac8-checks.test.ts"] }

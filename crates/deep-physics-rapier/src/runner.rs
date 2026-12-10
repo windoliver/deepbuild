@@ -30,6 +30,7 @@ use deep_canvas_physics::pairs::{pairs, Brief};
 use deep_canvas_physics::ring::{Kept, Ring};
 use deep_canvas_physics::roles::{self, Row};
 use deep_canvas_physics::track::{self, Entry};
+use probe::spatial;
 use serde_json::{json, Map, Value};
 
 mod agree;
@@ -51,6 +52,7 @@ mod live;
 mod nav;
 pub mod net;
 mod posed;
+mod probe;
 mod replay;
 mod rows;
 pub mod through;
@@ -126,7 +128,7 @@ pub struct Run {
     drops_both_ways: bool,
     /// The views this runner holds open, by session (#522).
     #[cfg(not(target_arch = "wasm32"))]
-    views: std::cell::RefCell<BTreeMap<String, live::View>>,
+    views: std::sync::Mutex<BTreeMap<String, live::View>>,
 }
 
 /// A refusal as the check's issue (What holds a document to its rules), its IDs the entry its
@@ -367,7 +369,7 @@ struct Trace {
     particles: Map<String, Value>,
     /// #191: the lint physics.fast_body over the run.
     fast: deep_canvas_physics::fast::FastBodies,
-    limits: Vec<Value>,
+    written: Vec<Value>,
     /// #251: each named vehicle body's own state every `every` steps; each wheel output's
     /// reading after each step, and the wheel each pose output reads (runner/vehicle.rs).
     vehicles: Map<String, Value>,
@@ -407,53 +409,6 @@ enum Stop {
     Refused(Value),
     /// A step started with the control register set otherwise than results assume.
     Register(u64, String),
-}
-
-/// A ray, sweep or overlap probe as the backend interface's query, or the refusals of its shape
-/// and poses.
-fn spatial(kind: &str, p: &Value) -> Result<Query, Vec<Refusal>> {
-    use deep_canvas_physics::doc::{probe_pose, probe_shape};
-    let path = format!("probe/{kind}");
-    let pose = |k: &str| probe_pose(&p[k], &format!("{path}/{k}"));
-    let v3 = |k: &str| -> Option<[f64; 3]> {
-        let a: Vec<f64> = p
-            .get(k)?
-            .as_array()?
-            .iter()
-            .map(Value::as_f64)
-            .collect::<Option<_>>()?;
-        <[f64; 3]>::try_from(a).ok()
-    };
-    let bad = |what: &str| {
-        vec![Refusal {
-            code: "out_of_range",
-            path: path.clone(),
-            actual: p.clone(),
-            what: what.into(),
-        }]
-    };
-    Ok(match kind {
-        "ray" => Query::Ray {
-            from: v3("from").ok_or_else(|| bad("a ray needs from: vec3"))?,
-            dir: v3("dir")
-                .filter(|d| d.iter().any(|x| *x != 0.0))
-                .ok_or_else(|| bad("a ray needs a dir: vec3 other than 0"))?,
-            max: p
-                .get("max")
-                .map_or(Some(100.0), Value::as_f64)
-                .ok_or_else(|| bad("max is m"))?,
-        },
-        "sweep" => Query::Sweep {
-            shape: probe_shape(&p["shape"], &format!("{path}/shape"))?,
-            from: pose("from")?,
-            to: pose("to")?,
-        },
-        "overlap" => Query::Overlap {
-            shape: probe_shape(&p["shape"], &format!("{path}/shape"))?,
-            at: pose("at")?,
-        },
-        _ => return Err(bad("a probe is output, occurrences, ray, sweep or overlap")),
-    })
 }
 
 impl Run {
@@ -498,7 +453,7 @@ impl Run {
             acceleration: deep_canvas_physics::reading::Planted::None,
             drops_both_ways: false,
             #[cfg(not(target_arch = "wasm32"))]
-            views: std::cell::RefCell::default(),
+            views: std::sync::Mutex::default(),
         };
         match planted {
             None => {}
@@ -839,10 +794,7 @@ impl Run {
                 self.module,
                 frame,
             ),
-            limits: deep_canvas_physics::limits::issues(&deep_canvas_physics::limits::past(
-                &w,
-                &b.joints(),
-            )),
+            written: b.written_issues(&w),
             islands: Some(Vec::new()),
             ..Trace::default()
         };
@@ -952,6 +904,22 @@ impl Run {
                 )
             }
             "bake" => self.bake_answer(call, true).map(|(reply, _)| reply),
+            "query_sync" => {
+                let state = call.get("state")?.get("step")?.as_u64()?;
+                let b64 = &base64::engine::general_purpose::STANDARD;
+                let requests = b64.decode(call.get("requests")?.as_str()?).ok()?;
+                let mut l = match self.live(call) {
+                    Ok(l) => l,
+                    Err(e) => return Some(e),
+                };
+                while l.steps < state {
+                    if let Err(e) = l.step() {
+                        return Some(e);
+                    }
+                }
+                let results = crate::cast::query_sync(&l, &requests);
+                Some(json!({"ok": true, "results": b64.encode(results)}))
+            }
             "restore" => {
                 let (world, scene) = match self.subject(call)? {
                     Ok(x) => x,
@@ -1096,7 +1064,7 @@ impl Run {
             "record" => self.recorded(call),
             "query" => self.query(call),
             "reach" => self.reach(call),
-            "built_shapes" | "agree" => self.shaped(call),
+            "built_shapes" | "agree" | "active_edges" => self.shaped(call),
             #[cfg(feature = "test-count-calls")]
             "backend_calls" => {
                 let mut calls = Map::new();
@@ -1258,7 +1226,7 @@ impl Run {
                 deep_canvas_physics::query::Reading {
                     value,
                     step,
-                    ids: Vec::new(),
+                    ..Default::default()
                 }
             }
             "occurrences" => {
@@ -1337,19 +1305,7 @@ impl Run {
                 } else {
                     b.query(&q, groups)
                 };
-                let mut ids: Vec<String> = Vec::new();
-                for hit in &hits {
-                    if !ids.contains(&hit.shape.body) {
-                        ids.push(hit.shape.body.clone());
-                    }
-                }
-                // A ray's or a sweep's value is its nearest hit's distance, an overlap's its count.
-                let value = if kind == "overlap" {
-                    Some(ids.len() as f64)
-                } else {
-                    hits.first().map(|x| x.distance)
-                };
-                deep_canvas_physics::query::Reading { value, step, ids }
+                deep_canvas_physics::query::of_hits(kind, &hits, step)
             }
         };
         let machines = if self.machines_any {
@@ -1368,7 +1324,7 @@ impl Run {
             );
         };
         let t = reading.step as i64 * h;
-        let result = json!({"value": reading.value, "step": reading.step, "t": t, "ids": reading.ids, "machines": machines});
+        let result = json!({"value": reading.value, "step": reading.step, "t": t, "ids": reading.ids, "uses": reading.uses, "machines": machines});
         let what = format!(
             "{kind} read {} at step {} (t = {t} flicks){}; expected {want} within {tolerance}",
             reading.value.map_or("nothing".into(), |v| v.to_string()),
@@ -1466,6 +1422,10 @@ impl Live {
         self.steps = k;
         let rows = occurrence::sorted(k as u32, self.b.occurrences(), &self.rank);
         Ok(occurrence::timed(&occurrence::listed(&rows), &self.w))
+    }
+
+    pub fn hash(&self) -> String {
+        golden::step_hash(&self.b.canonical(), &self.b.joints(), self.document.planted)
     }
 
     /// #213: what `q` meets among `groups` in the state the last step left, through the backend

@@ -208,6 +208,12 @@ impl Hub<'_> {
         let late = self.planted(crate::hub::Planted::Physics(
             crate::physics::Planted::CastAnswersLate,
         ));
+        let planted = &deep_logic::Planted {
+            query_sync_reads_live: self.planted(crate::hub::Planted::Physics(
+                crate::physics::Planted::QuerySyncReadsLive,
+            )),
+            ..*planted
+        };
         deep_play::logic::logic_piece_with(
             &self.startup.sealed,
             form,

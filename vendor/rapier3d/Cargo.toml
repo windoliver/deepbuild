@@ -91,6 +91,7 @@ serde-serialize = [
 ]
 simd8 = ["parry3d/simd8"]
 solver-bounds-checks = []
+test-drops-warmstart-impulses = [] # DeepBuild patch (windoliver/deepbuild#5129)
 std = [
     "alloc",
     "parry3d/std",

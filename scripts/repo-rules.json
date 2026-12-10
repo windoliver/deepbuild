@@ -2844,9 +2844,21 @@
           "spec": "^0.22",
           "why": "Issue #2009: a checkpoint's state travels as base64 in deep-physics's JSON lines. Already in the workspace tree."
         },
-        "bincode": {
+        "postcard": {
+          "spec": "^1.1.3",
+          "why": "Issue #4379: a deep checkpoint's Rapier world, vehicles and lanes as postcard bytes inside the versioned checkpoint frame, retiring the unmaintained bincode 1. Already in the lockfile at 1.1.3 through wasmtime."
+        },
+        "serde": {
           "spec": "^1",
-          "why": "Issue #2009: a deep checkpoint's state as Rapier's own serde bytes, the encoding Rapier's snapshot tests round-trip. Already in the workspace tree at 1.3.3."
+          "why": "Issue #4379: the Serialize and Deserialize bounds the checkpoint frame encodes and decodes through. Already in the workspace tree."
+        },
+        "deep-physics-vbd": {
+          "spec": "* path=../deep-physics-vbd",
+          "why": "Issue #4379: soft@1's solver, vertex block descent over flat particle arrays, behind this backend; Rapier keeps rigid bodies and joints."
+        },
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #4039: a filtered rollback checkpoint walks the world through its own serde Serializer, writing bincode's bytes split per body, collider and contact, so it keeps only what a match step changed. Already in the workspace tree."
         },
         "serde_json": {
           "spec": "^1",
@@ -2858,7 +2870,7 @@
         },
         "miniz_oxide": {
           "spec": "^0.9",
-          "why": "Issue #132: a breakable world's checkpoint is its delta against the state as built, deflated, so it stays within 4 KB per active piece; already in the lockfile at 0.9.1."
+          "why": "Issue #132: a breakable world's checkpoint is its delta against the state as built, deflated, so it stays within 4 KB per active piece; #4379: every other world's checkpoint deflates its Rapier world. Already in the lockfile at 0.9.1."
         }
       },
       "target.'cfg(not(target_arch = \"wasm32\"))'.dependencies": {
@@ -2872,9 +2884,21 @@
         }
       },
       "dev-dependencies": {
+        "bincode": {
+          "spec": "* package=deep-snapshot-bytes path=../deep-snapshot-bytes",
+          "why": "Issue #4379: Rapier's own snapshot tests call bincode::serialize and hold a golden in its fixed-width layout; deep-snapshot-bytes writes and reads that layout under the name they call, so the registry bincode 1 leaves the lockfile."
+        },
         "simba": {
           "spec": "=0.10.2",
           "why": "Issue #2012: Rapier's own tests/simd_backend_parity.rs names simba's SIMD types; the version and feature are the ones rapier3d 0.36.1 resolves, so it adds nothing to the build."
+        }
+      }
+    },
+    "crates/deep-snapshot-bytes/Cargo.toml": {
+      "dependencies": {
+        "serde": {
+          "spec": "^1",
+          "why": "Issue #4379: the serde Serializer and Deserializer that write and read the fixed-width layout Rapier's own snapshot tests hold their golden in. Already in the workspace tree."
         }
       }
     },
@@ -4472,9 +4496,13 @@
           "spec": "=0.36.1",
           "why": "Spike #4284: the backend way steps Rapier's own world, the version and features the wrapper pins; outside the workspace with its own lockfile."
         },
-        "bincode": {
-          "spec": "^1",
-          "why": "Spike #4284: loads the world the wrapper built into Rapier's world for the backend way, as the wrapper stores it."
+        "postcard": {
+          "spec": "^1.1.3",
+          "why": "Spike #4284: loads the world the wrapper built into Rapier's world for the backend way, as the wrapper's checkpoint frame stores it (#4379)."
+        },
+        "miniz_oxide": {
+          "spec": "^0.9",
+          "why": "Spike #4284: inflates the deflated world in the wrapper's checkpoint frame (#4379)."
         },
         "base64": {
           "spec": "^0.22",

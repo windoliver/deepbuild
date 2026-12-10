@@ -1,0 +1,36 @@
+Base 285cdd807b, 2026-12-08, Apple arm64, debug deep-physics. Run, after a 27-minute wait for the grant:
+
+  PATH=/opt/homebrew/opt/rustup/bin:$PATH NO_COLOR=1 node scripts/throttle.mjs test --wait 60 -- \
+    npx vitest run --root tests/acceptance/4037/redraft-ac2-a --no-file-parallelism --testTimeout=3600000 --hookTimeout=3600000
+
+Exit 1. Both tests fail for the expected reason: the base has no `active_edges` call and answers it `bad_input`.
+(Two earlier tries got no grant in 60 min each and weren't run.)
+
+ RUN  v5.0.5 ~/dev/claude-worktrees/github-issue-4037-d009fb/agent-ad75ec00477c451aa/tests/acceptance/4037/redraft-ac2-a
+ ❯ ac2-non-manifold.test.ts (1 test | 1 failed) 1095ms
+   ❯ #4037.a7cc791f a non-manifold mesh edge degrades safely with 0 panics and deterministic flags (1)
+     × #4037.a7cc791f an edge three triangles share is listed active with 3 faces and angle 0, and its flags, hash and a bake of a cube and a sphere sliding across it at 10 m/s, discrete and ccd, answer the same in two runs without a panic or a body through the floor 421ms
+ ❯ ac2-convex-step.test.ts (1 test | 1 failed) 919ms
+   ❯ #4037.a7cc791f a 90-degree convex step edge stays active and stops or deflects a sliding body cleanly (1)
+     × #4037.a7cc791f the step's convex edge is listed active at 90 degrees, and a 1 m cube and a 0.5 m sphere sliding into it at 10 m/s, discrete and ccd, are blocked or deflected without entering the step 358ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  ac2-convex-step.test.ts > #4037.a7cc791f a 90-degree convex step edge stays active and stops or deflects a sliding body cleanly > #4037.a7cc791f the step's convex edge is listed active at 90 degrees, and a 1 m cube and a 0.5 m sphere sliding into it at 10 m/s, discrete and ccd, are blocked or deflected without entering the step
+AssertionError: the step mesh: active_edges answers ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+ ❯ shapeEdgesOf helpers.ts:126:75
+ ❯ ac2-convex-step.test.ts:29:25
+
+ FAIL  ac2-non-manifold.test.ts > #4037.a7cc791f a non-manifold mesh edge degrades safely with 0 panics and deterministic flags > #4037.a7cc791f an edge three triangles share is listed active with 3 faces and angle 0, and its flags, hash and a bake of a cube and a sphere sliding across it at 10 m/s, discrete and ccd, answer the same in two runs without a panic or a body through the floor
+AssertionError: run 1: the non-manifold mesh: active_edges answers ok: {"ok":false,"code":"bad_input"}: expected false to be true // Object.is equality
+ ❯ shapeEdgesOf helpers.ts:126:75
+ ❯ ac2-non-manifold.test.ts:25:55
+ ❯ ac2-non-manifold.test.ts:25:34
+
+ Test Files  2 failed (2)
+      Tests  2 failed (2)
+   Duration  2.46s (tests 96%, transform 2%, import 1%)
+
+Read under a build grant by a probe sending this folder's worlds through helpers.ts, the step world's bake is also
+refused at the base: unknown_field at shapes/ground/active_edge_angle_deg (actual 5) and at
+shapes/ground/enhanced_internal_edge_removal (actual true). The seam world writes neither field and bakes at the base.

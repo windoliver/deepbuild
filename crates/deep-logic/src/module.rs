@@ -49,7 +49,7 @@ const STEP: i64 = 11_760_000;
 /// `fires`, each with the form its reader takes (#1973); `wasm` is the program's bytes, which
 /// whoever holds the evidence store inlines by the program's hash before a frame, as a vector's
 /// outline is.
-const PARAMS: [(&str, &str); 32] = [
+const PARAMS: [(&str, &str); 33] = [
     ("program", "asset ID"),
     ("debug", "asset ID"),
     ("step_rate", "Hz"),
@@ -117,6 +117,10 @@ const PARAMS: [(&str, &str); 32] = [
     ("process", "{kinds: [name]}"),
     // circuit@1's nodes and parts, which the check builds into its table and its kind rules read (#1181).
     ("circuit", "{nodes: [name], parts: [{id, kind, …}]}"),
+    (
+        "behave",
+        "{trees: [{asset: index, state: u32}], sense?: {shapes: index, agents: name, facing: name, targets: name, sight: {radius, lose_radius, half_angle}, max_age: integer}, chosen?: {leaf: name, target: name}}",
+    ),
     (
         "lanes",
         "{graph: {paths: [path ID], two_way?: [path ID], speed: {path ID → m/s}, bays: {name → [x, y]}, join?: m}, vehicle: {length, width, gap, speed, accel, decel, lift?: {max, speed}}}",
@@ -300,6 +304,12 @@ fn register(r: &mut Registrar) {
         issues(tuning(d, i))
     })
     .check_report(tuning);
+    for (kind, description) in [
+        ("behave.reach", "judge's behave.reach {runs, seed}: plays the piece runs times, each with the piece seed hash(seed, run), and fails every node of each tree an item's behave names that no run entered."),
+        ("sense.agree", "judge's sense.agree: every step, a chosen leaf with needs: seen aimed at a target not in that agent's memory, as brute-force f64 segments against the item's static shapes give it one step later, fails naming the agent, the step, the target and the node."),
+    ] {
+        r.entry("check.kind.doc@1", kind, json!({"codes": [], "reads": ["document"], "description": description}), "R6");
+    }
     r.check(provenance::KIND, "any", PROVENANCE_CODES, |d, i| {
         issues(provenance_report(d, i))
     })

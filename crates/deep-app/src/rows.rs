@@ -353,6 +353,7 @@ pub(crate) struct RowDrawn {
     /// (#1808); an ask row's stays (#3282). The list sets it too, for #3282's planted row, since only it knows a row's
     /// place.
     pub(crate) timed: bool,
+    pub(crate) worded: bool,
     /// #1808's planted row draws its title whole, over the slots to its right.
     under: bool,
     undo: bool,
@@ -372,6 +373,46 @@ fn problem_of(session: &str) -> Option<String> {
         })
     })
     .flatten()
+}
+
+pub(crate) struct AskPlants {
+    left: bool,
+    unmeasured: bool,
+    clips: bool,
+}
+
+impl AskPlants {
+    pub(crate) fn read() -> AskPlants {
+        AskPlants {
+            left: crate::plain::planted("ask-time-0-wide"),
+            unmeasured: crate::plain::planted("ask-row-first-unmeasured"),
+            clips: crate::plain::planted("ask-title-clips"),
+        }
+    }
+
+    pub(crate) fn of(
+        &mut self,
+        row: &crate::list::Row,
+        selected: bool,
+        focused: bool,
+        mut shape: Shape,
+        now: u64,
+        window: &Window,
+    ) -> RowDrawn {
+        let ask = row.id.starts_with("ask:");
+        if ask && std::mem::take(&mut self.clips) {
+            shape.width = shape.width.map(|width| width + sizes().space(4));
+        }
+        let mut drawn = RowDrawn::of(row, selected, focused, shape, now, window);
+        if ask && std::mem::take(&mut self.left) {
+            drawn.timed = false;
+        }
+        if ask && std::mem::take(&mut self.unmeasured) {
+            drawn.timed = false;
+            drawn.worded = false;
+        }
+        drawn
+    }
 }
 
 impl RowDrawn {
@@ -411,6 +452,11 @@ impl RowDrawn {
         // show the handle, or are keyed by their place.
         let title = if ask && cfg!(feature = "plant-handle-rows") {
             row.id.clone()
+        } else if crate::plain::planted("quiet-row-draws-id") && row.id.starts_with("session:") {
+            copy::fill(
+                "states.untitled",
+                &[&row.id.chars().skip(8).take(8).collect::<String>()],
+            )
         } else {
             row.title.clone()
         };
@@ -591,6 +637,7 @@ impl RowDrawn {
             cut,
             rtl,
             timed,
+            worded: true,
             under,
             undo: matches!(row.time, Some(crate::list::Time::Left(_))),
             place: 0,
@@ -637,9 +684,13 @@ pub(crate) fn row_element(
     } else {
         row_slot(id, "time", time.clone()).child(time)
     };
+    let time_slot = time_slot.when(crate::plain::planted("quiet-proportional-time"), |slot| {
+        slot.font_features(FontFeatures(std::sync::Arc::new(vec![("tnum".into(), 0)])))
+    });
+    let named = !(crate::plain::planted("quiet-row-drops-name") && id.starts_with("session:"));
     observed(ElementId::Name(id.to_owned().into()))
         .role(Role::Button)
-        .aria_label(drawn.name.clone())
+        .when(named, |row| row.aria_label(drawn.name.clone()))
         .aria_value(drawn.value.clone())
         .when(drawn.focused, |row| row.aria_active_descendant())
         .typed(s.body)
@@ -655,6 +706,9 @@ pub(crate) fn row_element(
         .relative()
         .hover(|style| style.bg(chrome.hover))
         .when(drawn.selected, |r| r.bg(chrome.selected))
+        .when(crate::plain::planted("quiet-row-border"), |r| {
+            r.border(sizes().hairline).border_color(chrome.divider)
+        })
         // The focus ring over the row, taking no room of its own, so the slots sit where they sit focused or not.
         .child(
             div()
@@ -743,7 +797,13 @@ pub(crate) fn row_element(
                 .h_full()
                 .flex()
                 .items_center()
-                .pl(s.space(1))
+                .map(|slot| {
+                    if drawn.worded {
+                        slot.pl(s.space(1))
+                    } else {
+                        slot.w(px(0.)).overflow_hidden()
+                    }
+                })
                 .text_color(chrome.ink_secondary)
                 .child(drawn.drawn_word.clone()),
         )
@@ -874,6 +934,9 @@ fn needs_you_count(
             String::new(),
         ),
         // Every count says the hub isn't answering and since when, in place of a number (#2026).
+        Empty::Unreachable { .. } if crate::plain::planted("quiet-hub-down-counts-0") => {
+            (asks_need_you(0), Some("0".to_owned()), "0".to_owned())
+        }
         Empty::Unreachable { .. } => {
             let words = empty.words("", now);
             (words.clone(), Some(words), String::new())
@@ -924,14 +987,27 @@ pub(crate) fn needs_you_heading(
             .children((!popped).then(|| {
                 // An icon of the set at a row's size (#1592), drawn on hover and named in the tree at rest.
                 let (icon, place) = crate::icons::POP_OUT;
+                let as_text = crate::plain::planted("quiet-pop-out-as-text");
                 control(
                     "needs-you-pop-out",
-                    Control::Icon(icon, place),
+                    if as_text {
+                        Control::Plain
+                    } else {
+                        Control::Icon(icon, place)
+                    },
                     copy::text("views.pop_out"),
                     chrome,
                 )
                 .aria_label(copy::text("views.pop_out_needs_you"))
-                .opacity(0.)
+                .opacity(if as_text { 1. } else { 0. })
+                .when(as_text, |control| {
+                    control
+                        .bg(transparent_black())
+                        .text_color(chrome.ink_secondary)
+                })
+                .when(crate::plain::planted("quiet-target-18"), |control| {
+                    control.min_w(px(18.)).min_h(px(18.)).size(px(18.)) // size-literal-exception: #1464's planted wrong program, in an env-plants build only; review 2027-06-30
+                })
                 .group_hover("needs-you-heading", |style| style.opacity(1.))
                 .on_click(|_, _, cx| {
                     crate::open::pop_out(Address::page("needs-you"), Kind::NeedsYou, cx)
@@ -1023,6 +1099,28 @@ pub(crate) fn page_title(
                 .children(crate::said::new_beside())
         })
         .child(div().flex_1().min_w_0().child(inner))
+        .when(crate::plain::planted("quiet-title-status-color"), |row| {
+            row.text_color(rgb(states::color("needs_you")))
+        })
+        .children(planted_lines(chrome))
+}
+
+fn planted_lines(chrome: &chrome::Chrome) -> Vec<ObservedElement<Stateful<Div>>> {
+    let mut lines = Vec::new();
+    if crate::plain::planted("quiet-subtitle") {
+        lines.push(
+            // copy-exception: #1464's planted wrong program
+            crate::views::label("page-subtitle", "Everything this session did, in one place")
+                .text_color(chrome.ink_secondary),
+        );
+    }
+    if crate::plain::planted("quiet-phrase-three-times") {
+        lines.extend((0usize..3).map(|n| {
+            // copy-exception: #1464's planted wrong program
+            crate::views::label(("page-phrase", n), "Waiting on checks")
+        }));
+    }
+    lines
 }
 
 fn title_carries_count() -> bool {
@@ -1067,6 +1165,15 @@ pub(crate) fn in_lane(
         .flex_col()
         .items_center()
         .px(s.space(4))
+        .children(crate::plain::planted("quiet-status-strip").then(|| {
+            observed("status-strip")
+                .role(Role::Label)
+                .aria_label("3 checks running") // copy-exception: #1464's planted wrong program
+                .w_full()
+                .flex_none()
+                .typed(s.small)
+                .child("3 checks running") // copy-exception: #1464's planted wrong program
+        }))
         .child(
             observed("lane")
                 .role(Role::Group)
