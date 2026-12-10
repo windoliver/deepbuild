@@ -110,6 +110,7 @@ pub enum Drawing {
 /// What the SVG whose atlas tile GPUI keyed by `path` is, when the chrome drew it as an icon, a status mark or the
 /// brand's artwork: a replica reads its frame's sprites by it.
 pub fn drawing(path: &str) -> Option<Drawing> {
+    // fixed: the brand artwork's two tile paths, built on first use
     static BRAND: OnceLock<[String; 2]> = OnceLock::new();
     let brand = BRAND.get_or_init(|| {
         [

@@ -144,7 +144,8 @@ fn property_english_grouping_is_the_thousands_grouping_it_always_was() {
     let mut rng = Seeded(538);
     let en = Format::default();
     for _ in 0..2000 {
-        let v = (rng.next() % 10_000_000_000) as f64 / 10f64.powi(rng.below(4) as i32);
+        let v = (rng.next() % 10_000_000_000) as f64
+            / [1.0, 10.0, 100.0, 1000.0][rng.below(4) as usize];
         let digits = format!("{v}");
         let (int, frac) = digits.split_once('.').unwrap_or((&digits, ""));
         let mut threes = String::new();

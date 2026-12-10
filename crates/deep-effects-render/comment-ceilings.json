@@ -15,7 +15,7 @@
   "crates/deep-effects-render/src/look_ops.rs": 25,
   "crates/deep-effects-render/src/mips.rs": 12,
   "crates/deep-effects-render/src/mips.wgsl": 2,
-  "crates/deep-effects-render/src/particles.rs": 58,
+  "crates/deep-effects-render/src/particles.rs": 56,
   "crates/deep-effects-render/src/particles.wgsl": 44,
   "crates/deep-effects-render/src/planted.rs": 9,
   "crates/deep-effects-render/src/planted.wgsl": 3,

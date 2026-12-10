@@ -136,7 +136,9 @@ fn copy_of(extension: &str, name: &str) -> PathBuf {
 }
 
 thread_local! {
+    // fixed: each installed view's roll-back by its folder, filled once when the hub first answers
     static HOSTED: std::cell::RefCell<std::collections::HashMap<PathBuf, crate::hosted::Fallback>> = Default::default();
+    // fixed: the installed views ⌘K lists, filled once when the hub first answers
     static IN_COMMANDS: std::cell::RefCell<Vec<View>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 

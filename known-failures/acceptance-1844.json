@@ -1,0 +1,18 @@
+{
+  "skips": [
+    {
+      "id": "tests/acceptance/1844/refused.test.ts › #1844 AC1 #1844.9469992e › #1844.9469992e with the hub refusing the answer, the card never reads \"Answered\", says why and is presented again unarmed",
+      "note": "",
+      "reason": "retired by #1844: the first draft's AC1 reads the hub's refusal from error.message, which the hub never writes (a refusal's words are its remediation), so its \"says why\" matches every page; and it judges the first changed reading 150 ms after the hub's reply, so a card that draws the refusal sooner is judged at its re-arm 500 ms later; tests/acceptance/1844-redraft-ac1-a/ and tests/acceptance/1844-redraft-ac1-b/ are its tests. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1844-redraft-ac1-a and 1844-redraft-ac1-b, 2026-12-09)",
+      "redraft": "tests/acceptance/1844-redraft-ac1-a/refused.test.ts"
+    },
+    {
+      "id": "tests/acceptance/1844/refused.test.ts › #1844 AC1 #1844.9469992e › #1844.9469992e a planted card that keeps \"Answered\" after the hub refused (refused-keeps-answered) fails, naming the ask",
+      "note": "",
+      "reason": "retired by #1844: the first draft's AC1 twin first needs its clean run to pass, which no right program can (see its clean test's entry); tests/acceptance/1844-redraft-ac1-a/ and tests/acceptance/1844-redraft-ac1-b/ carry the same planted twin. It still runs, so the entry names its redraft and its run reads LISTED",
+      "approval": "the design's Dogfooding rule: two blind redrafts that pass on the work decide against the test with no ask (1844-redraft-ac1-a and 1844-redraft-ac1-b, 2026-12-09)",
+      "redraft": "tests/acceptance/1844-redraft-ac1-b/refused.test.ts"
+    }
+  ]
+}

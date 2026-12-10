@@ -785,7 +785,7 @@ impl Hub<'_> {
         let drawing = crate::frames::drawing_of(&sched, &session)
             .ok_or_else(|| json!({"code": "no_drawing"}))?;
         let (_, drawn, size) = self
-            .canonical_rgba(&drawing, size, true)
+            .canonical_rgba(&drawing, form, size, true)
             .map_err(|u| json!({"code": u.code, "path": u.path}))?;
         let scale = drawn.scale(size);
         let [w, h] = [usize::from(size[0]), usize::from(size[1])];

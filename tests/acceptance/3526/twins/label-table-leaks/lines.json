@@ -1,0 +1,24 @@
+{
+  "crates/deep-effects-render/src/docops.rs": [
+    {
+      "find": [
+        "    m.insert(key, mark.clone(), bytes);",
+        "    m.evict();"
+      ],
+      "wrong": [
+        "    m.insert(key, mark.clone(), bytes);"
+      ]
+    }
+  ],
+  "crates/deep-effects-render/src/frame.rs": [
+    {
+      "find": [
+        "    held.insert(key, l.clone(), bytes);",
+        "    held.evict();"
+      ],
+      "wrong": [
+        "    held.insert(key, l.clone(), bytes);"
+      ]
+    }
+  ]
+}

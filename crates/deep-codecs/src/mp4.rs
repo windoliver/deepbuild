@@ -109,6 +109,12 @@ pub struct Colr {
     pub full_range: Option<bool>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Light {
+    pub mastering: Option<[u8; 24]>,
+    pub content: Option<[u8; 4]>,
+}
+
 /// The first sample entry of a track.
 #[derive(Clone, Debug, Default)]
 pub struct Entry {
@@ -122,6 +128,7 @@ pub struct Entry {
     /// The codec's configuration box (`avcC`, `hvcC` or `esds`) and its body.
     pub config: Option<([u8; 4], Vec<u8>)>,
     pub colr: Option<Colr>,
+    pub light: Light,
     /// #501: a `tmcd` entry's drop-frame flag and its frames per second, rounded up.
     pub tmcd: Option<(bool, u8)>,
 }
@@ -417,6 +424,8 @@ fn stsd(body: &[u8], audio: bool) -> Option<Entry> {
                     });
                 }
             }
+            b"mdcv" => entry.light.mastering = a.body.get(..24).and_then(|b| b.try_into().ok()),
+            b"clli" => entry.light.content = a.body.get(..4).and_then(|b| b.try_into().ok()),
             _ => {}
         }
     }

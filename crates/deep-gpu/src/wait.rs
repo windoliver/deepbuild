@@ -37,6 +37,8 @@ impl From<Expired> for String {
 }
 
 static FIRST_EXPIRED: OnceLock<Expired> = OnceLock::new();
+const EXPIRED_KEPT: usize = 64;
+// cache: entries 64, bytes 64 expired waits' lines
 static EXPIRED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static POLLS_NEVER_FINISH: AtomicBool = AtomicBool::new(false);
 static SLOTS_NEVER_FREE: AtomicBool = AtomicBool::new(false);
@@ -73,7 +75,12 @@ pub fn expire(wait: &str, limit: Duration) -> Expired {
         limit,
     };
     eprintln!("{expired}");
-    held(&EXPIRED).push(expired.to_string());
+    let mut held = held(&EXPIRED);
+    if held.len() == EXPIRED_KEPT {
+        held.remove(0);
+    }
+    held.push(expired.to_string());
+    drop(held);
     FIRST_EXPIRED.get_or_init(|| expired.clone());
     expired
 }

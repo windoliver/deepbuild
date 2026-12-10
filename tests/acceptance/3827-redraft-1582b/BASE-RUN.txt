@@ -1,0 +1,16 @@
+Base f982cff48a, Dec 9 2026, on this Mac, inside one test grant (node scripts/throttle.mjs test --wait 120 -- <a script>) that ran the 65, 1580, 3252, 3827 and 1945 redrafts one after another:
+
+node node_modules/vitest/vitest.mjs run --reporter=verbose --testTimeout=600000 --no-file-parallelism --root tests/acceptance/3827-redraft-1582b
+
+ ✓ idle.test.ts > #3827.a40dfadf after five idle minutes with no call a process is left for each of the 6 packages that hold a stream source or a listening channel, and for none of the 8 that hold nothing open 15283ms
+ ✓ idle.test.ts > #3827.a40dfadf the reading at five idle minutes lists every one of the 14 packages, with its process's footprint or as asleep 150ms
+ ✓ idle.test.ts > #3827.7ed4f5d1 the summed footprint of package processes on that hub at ten idle minutes has fallen from the 14 processes' by at least what the 8 packages that hold nothing open held 151ms
+ ✓ idle.test.ts > #3827.7ed4f5d1 the summed footprint of the package processes a hub keeps is a row: a task of benchmarks/budgets.json carries this criterion 23ms
+ ✓ idle.test.ts > #3827.00fa5c84 #3827.71ed2410 a package that holds a stream source or a listening channel open keeps its process over an hour with no call 17ms
+
+ Test Files  1 passed (1)
+      Tests  5 passed (5)
+   Start at  16:41:33
+   Duration  16.75s (tests 95%, import 3%, transform 2%)
+
+The readings it notes list the four channels as acceptance/1582b-channel-chat, -email, -paseo and -text, the fixture packages, and no packages/channels path.

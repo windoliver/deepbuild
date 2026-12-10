@@ -108,7 +108,13 @@ impl Shown {
 /// without its cutaway (Hub::shown3d draws that one).
 pub const AS_BOXES: &str = "visible_table_as_boxes";
 pub const BEFORE_CUTAWAY: &str = "visible_picks_before_cutaway";
-pub const PLANTED: [&str; 7] = [
+pub const RAISES_VALIDATION: &str = "renderer_raises_validation_error";
+pub const NO_GPU: &str = "gpu_absent";
+pub const ERRORS_AS_TIMEOUT: &str = "draw3d_errors_as_timeout";
+pub const PLANTED: [&str; 10] = [
+    RAISES_VALIDATION,
+    NO_GPU,
+    ERRORS_AS_TIMEOUT,
     look::DROPS_LOOK,
     AS_BOXES,
     "visible_px_from_box",
@@ -291,7 +297,6 @@ pub struct Gpu3 {
     fills: Vec<deep_canvas::contributed::Sealed>,
     planted: Option<String>,
     /// #1561: Vello GPU and the compositor a drawn look's 2D frames draw through, on this GPU.
-    #[cfg(target_os = "macos")]
     pub(crate) frames2: Option<deep_groups_render::frame2::Frames2>,
 }
 
@@ -315,6 +320,9 @@ impl Gpu3 {
         planted: Option<String>,
         wrong: Planted,
     ) -> Option<Gpu3> {
+        if planted.as_deref() == Some(NO_GPU) {
+            return None;
+        }
         let gpu = Gpu::start(Backend::Gpu, &degradations::startup()).ok()?;
         let device = gpu.recover().ok()?;
         let renderer = Renderer::new(&device, wrong);
@@ -341,7 +349,6 @@ impl Gpu3 {
             outlines: sealed.outlines.clone(),
             fills: sealed.fills.clone(),
             planted,
-            #[cfg(target_os = "macos")]
             frames2: None,
         })
     }
@@ -371,6 +378,14 @@ impl Gpu3 {
         // The plain draw goes last even under readouts, so the ids, picks and light the renderer
         // keeps for `targets`, `picks` and `light` are the frame's own, not its labels'.
         let plain = self.offscreen(scene, look, true)?;
+        if self.planted.as_deref() == Some(RAISES_VALIDATION) {
+            drop(self.device.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some(RAISES_VALIDATION),
+                size: 4,
+                usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::MAP_WRITE,
+                mapped_at_creation: false,
+            }));
+        }
         let bytes = over.unwrap_or(plain);
         // #463: the look's operator finish, over the finished frame.
         let (mut bytes, _) = frame
@@ -381,11 +396,24 @@ impl Gpu3 {
         Some(bytes)
     }
 
+    pub fn raised(&self) -> Result<(), Unfit> {
+        match self.device.take_raised().into_iter().next() {
+            Some(r) => Err(Unfit {
+                code: r.kind,
+                path: String::new(),
+            }),
+            None => Ok(()),
+        }
+    }
+
     pub fn effect_pass(&mut self, frame: &Frame3d, id: &str) -> ItemPass {
         let Some(sp) = frame.staged.settings.sparks.iter().find(|s| s.item == id) else {
             return ItemPass::default();
         };
-        let label = sp.effect.as_deref().map_or(SPARKS, effect_label);
+        let label = sp
+            .effect
+            .as_deref()
+            .map_or_else(|| Arc::from(SPARKS), effect_label);
         let alone = |fx: &mut Effects| fx.settings.sparks.retain(|s| s.item == id);
         let counted = self.draw_edited(frame, |fx| {
             alone(fx);
@@ -405,7 +433,7 @@ impl Gpu3 {
             Some(pass_ms(&self.device, p))
         });
         lock().profiler = None;
-        let gpu_ms = timed.and_then(|ms| ms.get(label).copied());
+        let gpu_ms = timed.and_then(|ms| ms.get(&*label).copied());
         ItemPass { overdraw, gpu_ms }
     }
 

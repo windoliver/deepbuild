@@ -1,0 +1,16 @@
+{
+  "crates/deep-hook/src/main.rs": [
+    {
+      "find": [
+        "    if let Some(why) = contract_mismatch(member(&hello_value, \"contract\")) {",
+        "        return (None, Outcome::Stale(why), hello);",
+        "    }"
+      ],
+      "wrong": [
+        "    if let Some(why) = contract_mismatch(member(&hello_value, \"contract\")) {",
+        "        eprintln!(\"{why}\");",
+        "    }"
+      ]
+    }
+  ]
+}

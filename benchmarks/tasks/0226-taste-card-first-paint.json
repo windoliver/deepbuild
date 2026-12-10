@@ -1,0 +1,16 @@
+{
+  "id": "taste-card-first-paint",
+  "command": [
+    "node",
+    "benchmarks/taste-card.mjs"
+  ],
+  "margin": 0.5,
+  "limits": {},
+  "targets": {
+    "first_paint_ms": 50
+  },
+  "initialReason": "Issue #3526 first measurement (#3526.881343db): the merge base has no such task. A debug deep-drive replica launched on a record of six taste cards, each pinned to its own 512 x 512 picture (1 MiB decoded); each card is opened in turn and first_paint_ms runs from the open call to the first frame that draws that card's picture, the first card a warm-up; each run's idle cores are read over at least 110 ms from its open call, as judgeLimit reads none over less than 100 ms. The bench's judge holds the five readings to 50 ms, about twice the first reading, by scripts/benchmark.mjs's judgeLimit (PASS only on a reference Mac at rest), and tests/acceptance/3526/measure.mjs also judges them against the worst of the merge base's five, with benchmarks/taste-card.mjs copied into the merge-base checkout. First reading at load 18 on the reference Mac (thermal state fair): 21.0 to 23.2 ms. Once main has this task, p50 and peak memory of the whole command get a 50% merge-base margin.",
+  "criteria": [
+    "#3526.881343db"
+  ]
+}

@@ -150,7 +150,11 @@ impl Line {
 
     fn nearest(&self, p: [f64; 2]) -> f64 {
         let h = self.step();
-        let segments = if self.closed { self.at.len() } else { self.at.len() - 1 };
+        let segments = if self.closed {
+            self.at.len()
+        } else {
+            self.at.len() - 1
+        };
         let mut best = (f64::INFINITY, 0.0);
         for i in 0..segments {
             let (a, b) = (self.at[i], self.at[(i + 1) % self.at.len()]);
@@ -241,7 +245,9 @@ impl Driver {
                 .and_then(Value::as_str)
                 .and_then(|name| iface.actions.iter().position(|a| a.name == name))
         };
-        let (Some(throttle), Some(brake), Some(steer)) = (named("throttle"), named("brake"), named("steer")) else {
+        let (Some(throttle), Some(brake), Some(steer)) =
+            (named("throttle"), named("brake"), named("steer"))
+        else {
             return Err(refuse(
                 "the driver bot writes the vehicle form's throttle, brake and steer actions, and the interface declares them not all".into(),
             ));
@@ -257,8 +263,13 @@ impl Driver {
         let line = Line::of(&course.line, course.closed)
             .ok_or_else(|| refuse("the driver bot's line has no length".into()))?;
         let get = |k: &str, d: f64| params.get(k).and_then(Value::as_f64).unwrap_or(d);
-        let (look_ahead, grip_use, wander) = (get("look_ahead", 6.0), get("grip_use", 0.8), get("wander", 0.0));
-        if look_ahead <= 0.0 || !(0.0..=1.0).contains(&grip_use) || grip_use == 0.0 || wander < 0.0 {
+        let (look_ahead, grip_use, wander) = (
+            get("look_ahead", 6.0),
+            get("grip_use", 0.8),
+            get("wander", 0.0),
+        );
+        if look_ahead <= 0.0 || !(0.0..=1.0).contains(&grip_use) || grip_use == 0.0 || wander < 0.0
+        {
             return Err(refuse(
                 "a driver bot's look_ahead is above 0, its grip_use above 0 and at most 1, and its wander 0 or more".into(),
             ));
@@ -305,7 +316,12 @@ impl Driver {
         if self.wander == 0.0 {
             return 0.0;
         }
-        let bytes = [self.seed.to_le_bytes(), self.lap.to_le_bytes(), self.gate.to_le_bytes()].concat();
+        let bytes = [
+            self.seed.to_le_bytes(),
+            self.lap.to_le_bytes(),
+            self.gate.to_le_bytes(),
+        ]
+        .concat();
         let unit = (h64(&bytes) >> 11) as f64 / (1u64 << 53) as f64;
         (2.0 * unit - 1.0) * self.wander
     }
@@ -314,7 +330,11 @@ impl Driver {
         let num = |label: &str| iface.unit(world, label, self.me).and_then(|v| v.as_f64());
         let Some(p) = iface.unit(world, "units.pos", self.me).and_then(|v| {
             let a = v.as_array()?;
-            Some([a.first()?.as_f64()?, a.get(1)?.as_f64()?, a.get(2)?.as_f64()?])
+            Some([
+                a.first()?.as_f64()?,
+                a.get(1)?.as_f64()?,
+                a.get(2)?.as_f64()?,
+            ])
         }) else {
             return Vec::new();
         };
@@ -349,10 +369,19 @@ impl Driver {
         let [tx, tz] = self.line.tangent(ahead);
         let off = self.offset();
         let (dx, dz) = (px + tz * off - p[0], pz - tx * off - p[2]);
-        let psi = if self.plants.world_axes { 0.0 } else { yaw.to_radians() };
-        let (fwd, left) = (dx * psi.sin() + dz * psi.cos(), dx * psi.cos() - dz * psi.sin());
+        let psi = if self.plants.world_axes {
+            0.0
+        } else {
+            yaw.to_radians()
+        };
+        let (fwd, left) = (
+            dx * psi.sin() + dz * psi.cos(),
+            dx * psi.cos() - dz * psi.sin(),
+        );
         let alpha = left.atan2(fwd);
-        let delta = (2.0 * self.course.wheelbase * alpha.sin() / self.look_ahead).atan().to_degrees();
+        let delta = (2.0 * self.course.wheelbase * alpha.sin() / self.look_ahead)
+            .atan()
+            .to_degrees();
         let x = (FULL * delta / self.steer_full).round().clamp(-FULL, FULL) as i32;
         if listed(self.steer) {
             out.push(Act::Stick(
@@ -364,19 +393,33 @@ impl Driver {
                 }),
             ));
         }
-        let grip_use = if self.plants.ignores_grip_use { 1.0 } else { self.grip_use };
+        let grip_use = if self.plants.ignores_grip_use {
+            1.0
+        } else {
+            self.grip_use
+        };
         let target = if self.plants.ignores_curvature {
             f64::INFINITY
         } else {
-            let decel = if self.decel > 0.1 { self.decel } else { grip_use * self.course.grip * self.course.g };
+            let decel = if self.decel > 0.1 {
+                self.decel
+            } else {
+                grip_use * self.course.grip * self.course.g
+            };
             let reach = speed * speed / (2.0 * decel);
             (grip_use * self.course.grip * self.course.g * self.line.least_radius(s, reach)).sqrt()
         };
-        let want = [speed < target, speed > target + OVER || (self.held[1] && speed > target)];
+        let want = [
+            speed < target,
+            speed > target + OVER || (self.held[1] && speed > target),
+        ];
         for (j, action) in [self.throttle, self.brake].into_iter().enumerate() {
             if want[j] != self.held[j] && listed(action) {
                 self.held[j] = want[j];
-                out.push(Act::Hold(action, if want[j] { Hold::Press } else { Hold::Release }));
+                out.push(Act::Hold(
+                    action,
+                    if want[j] { Hold::Press } else { Hold::Release },
+                ));
             }
         }
         out

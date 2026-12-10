@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use deep_canvas::document::frame_rate_of;
+use deep_canvas::gauge::{Gauge, Kept, Place};
 use deep_canvas::grammar::FLICKS_PER_SECOND;
 use deep_canvas::ops;
 use deep_canvas_effects::graph;
@@ -385,18 +386,26 @@ fn sparks_of(
 /// The bloom's lens dirt image (#418) when `seeded`: made from `seed` (the look's, else the
 /// document's), its low 32 bits, once per seed and kept; `None` otherwise.
 fn dirt_of(dirt: &Value, seed: u64) -> Option<Arc<Image>> {
-    static SEEDED: Mutex<BTreeMap<u32, Arc<Image>>> = Mutex::new(BTreeMap::new());
+    static GAUGE: Gauge = Gauge::new("SEEDED", Place::Heap, 4, 4 * DIRT_BYTES);
+    // cache: entries 4, bytes 8_388_608
+    static SEEDED: Mutex<Option<Kept<u32, Arc<Image>>>> = Mutex::new(None);
     if dirt["texture"] != "seeded" {
         return None;
     }
     let seed = seed as u32;
     let mut held = SEEDED.lock().unwrap_or_else(|e| e.into_inner());
-    Some(
-        held.entry(seed)
-            .or_insert_with(|| Arc::new(deep_canvas_effects::dirt::seeded(seed)))
-            .clone(),
-    )
+    let held = held.get_or_insert_with(|| Kept::new(&GAUGE));
+    held.turn();
+    if let Some(image) = held.get(&seed) {
+        return Some(image.clone());
+    }
+    let image = Arc::new(deep_canvas_effects::dirt::seeded(seed));
+    held.insert(seed, image.clone(), DIRT_BYTES);
+    held.evict();
+    Some(image)
 }
+
+const DIRT_BYTES: u64 = (deep_canvas_effects::dirt::SIZE as u64).pow(2) * 32;
 
 /// The settings the look, the scene and the session's selection give a frame at `t`.
 pub fn settings(

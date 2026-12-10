@@ -152,6 +152,16 @@ name = "acceptance_327_ac3_redraft"
 path = "../../tests/acceptance/327/ac3_redraft.rs"
 harness = false
 
+[[test]]
+name = "acceptance_327_redraft_ac13_a"
+path = "../../tests/acceptance/327-redraft-ac13-a/usage.rs"
+harness = false
+
+[[test]]
+name = "acceptance_327_redraft_ac13_b"
+path = "../../tests/acceptance/327-redraft-ac13-b/ac13.rs"
+harness = false
+
 # Issue #883: notifications leave once their ask closes, give the default as a clock time and never
 # repeat after a restart, written blind in tests/acceptance/883, the wrong programs the criteria name
 # planted beside them. No harness, as above.

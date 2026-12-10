@@ -170,13 +170,21 @@ pub fn why(error: &HubError) -> String {
         return format!("{error:?}");
     }
     match error {
-        HubError::Refused(refusal) => refusal["message"]
-            .as_str()
+        HubError::Refused(refusal) => refusal_words(refusal)
             .map_or_else(|| copy::text("plain.hub_refused").to_owned(), str::to_owned),
         HubError::Older(screen) => screen.clone(),
         HubError::Io(_) => copy::text("plain.hub_unreachable").to_owned(),
         HubError::Protocol(_) => copy::text("plain.hub_unreadable").to_owned(),
     }
+}
+
+pub fn refusal_words(refusal: &Value) -> Option<&str> {
+    let words = if crate::plain::planted("refusal-reads-message") {
+        "message"
+    } else {
+        "remediation"
+    };
+    refusal[words].as_str()
 }
 
 /// Issue #1462: a replica's own copy of the hub, which takes every call the app makes of it in place of a socket.
@@ -215,12 +223,46 @@ pub struct HubClient {
     pending: VecDeque<Value>,
     /// What a read that timed out had of its line so far.
     partial: String,
+    wait: Duration,
+}
+
+const SOON: Duration = Duration::from_secs(1);
+static CALLS: std::sync::Mutex<Option<HubClient>> = std::sync::Mutex::new(None);
+
+pub fn call_soon(method: &str, params: Value, queues: bool) -> Option<Result<Value, HubError>> {
+    let mut kept = match CALLS.try_lock() {
+        Ok(kept) => kept,
+        Err(std::sync::TryLockError::Poisoned(kept)) => kept.into_inner(),
+        Err(_) if queues => CALLS.lock().unwrap_or_else(|e| e.into_inner()),
+        Err(_) => return None,
+    };
+    let wait = if queues {
+        Duration::from_secs(10)
+    } else {
+        SOON
+    };
+    let reply = match kept.take().map_or_else(|| HubClient::app_within(wait), Ok) {
+        Ok(mut client) => {
+            client.wait = wait;
+            let reply = client.call(method, params);
+            if matches!(reply, Ok(_) | Err(HubError::Refused(_))) {
+                *kept = Some(client);
+            }
+            reply
+        }
+        Err(error) => Err(error),
+    };
+    Some(reply)
 }
 
 impl HubClient {
     pub fn connect(path: &Path) -> Result<Self, HubError> {
+        Self::connect_within(path, Duration::from_secs(10))
+    }
+
+    fn connect_within(path: &Path, wait: Duration) -> Result<Self, HubError> {
         let stream = Socket::connect(path)?;
-        stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+        stream.set_read_timeout(Some(wait))?;
         let writer = stream.try_clone()?;
         let mut client = HubClient {
             reader: BufReader::new(stream),
@@ -229,6 +271,7 @@ impl HubClient {
             ids: 0,
             pending: VecDeque::new(),
             partial: String::new(),
+            wait,
         };
         client.hello = client.read()?;
         if client.hello.get("hello").and_then(Value::as_str) != Some("deep-hub") {
@@ -241,7 +284,7 @@ impl HubClient {
     }
 
     fn read(&mut self) -> Result<Value, HubError> {
-        self.read_within(Duration::from_secs(10))?
+        self.read_within(self.wait)?
             .ok_or_else(|| HubError::Io(io::ErrorKind::TimedOut.into()))
     }
 
@@ -304,9 +347,13 @@ impl HubClient {
 
     /// A connection of its own to the hub at its address, as the app.
     pub fn app() -> Result<Self, HubError> {
+        Self::app_within(Duration::from_secs(10))
+    }
+
+    fn app_within(wait: Duration) -> Result<Self, HubError> {
         let socket = address();
         let token = std::fs::read_to_string(token(&socket))?;
-        let mut client = HubClient::connect(&socket)?;
+        let mut client = HubClient::connect_within(&socket, wait)?;
         client.hello_app(token.trim())?;
         Ok(client)
     }
@@ -364,6 +411,15 @@ mod tests {
             }
             assert!(said.contains(". "), "{said}");
         }
+    }
+
+    #[test]
+    fn a_refusal_reads_as_the_remediation_the_hub_wrote() {
+        let refused = HubError::Refused(serde_json::json!({
+            "code": "not_found", "retryable": false, "remediation": "No installed view runs tidy.",
+            "path": "/params/action", "actual": "tidy", "evidence": [],
+        }));
+        assert_eq!(why(&refused), "No installed view runs tidy.");
     }
 
     #[test]

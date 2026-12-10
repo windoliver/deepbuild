@@ -887,10 +887,13 @@ fn driven_weights(doc: &Map<String, Value>) -> Vec<String> {
 /// whole unit, is shaped once and kept in the shaped-run cache, so playing shapes nothing. Once
 /// per document per process.
 pub(crate) fn preshape(req: &Request) {
+    use deep_canvas::gauge::{Gauge, Kept, Place};
     use std::collections::HashSet;
     use std::hash::{Hash, Hasher};
-    use std::sync::{LazyLock, Mutex};
-    static SEEN: LazyLock<Mutex<HashSet<u64>>> = LazyLock::new(Mutex::default);
+    use std::sync::Mutex;
+    static GAUGE: Gauge = Gauge::new("SEEN", Place::Heap, 4_096, 65_536);
+    // cache: entries 4_096, bytes 65_536
+    static SEEN: Mutex<Option<Kept<u64, ()>>> = Mutex::new(None);
     let driven = driven_weights(&req.doc);
     if driven.is_empty() {
         return;
@@ -900,11 +903,19 @@ pub(crate) fn preshape(req: &Request) {
         .unwrap_or_default()
         .hash(&mut h);
     (req.snaps_weight, req.view.theme as u8).hash(&mut h);
-    if !SEEN
-        .lock()
-        .map(|mut s| s.insert(h.finish()))
-        .unwrap_or(false)
-    {
+    let hash = h.finish();
+    let first = {
+        let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
+        let seen = seen.get_or_insert_with(|| Kept::new(&GAUGE));
+        seen.turn();
+        let first = !seen.touch(&hash);
+        if first {
+            seen.insert(hash, (), 16);
+            seen.evict();
+        }
+        first
+    };
+    if !first {
         return;
     }
     let transport = req.doc.get("transport").cloned().unwrap_or(Value::Null);
@@ -955,6 +966,7 @@ pub(crate) fn preshape(req: &Request) {
 
 thread_local! {
     /// The images this process's `raster` lines decoded, kept from frame to frame.
+    // cache: entries the images of the last frame and the one drawing, bytes 134_217_728
     static KEPT: RefCell<asset::Kept> = RefCell::default();
 }
 

@@ -214,6 +214,12 @@ impl Hub<'_> {
                 return Err(odd);
             }
         }
+        if let Some(r) = super::wide::is_wide(job)
+            .then(|| super::wide::refused(job, &doc, tool.as_ref()))
+            .flatten()
+        {
+            return Err(r);
+        }
         // #502: the captions asked for: a mode that draws them or sidecars that carry them.
         let cap = &job.captions;
         if !matches!(cap.mode.as_str(), "open" | "closed" | "both")
@@ -618,6 +624,36 @@ impl Hub<'_> {
             Some(Planted::RangeRestartsTimecode) => start_number,
             _ => first,
         };
+        if target == "video" && super::wide::is_wide(job) {
+            let ctx = super::wide::Ctx {
+                job,
+                doc: &doc,
+                shards: &shards,
+                frames: frames.clone(),
+                rate: (p, q),
+                out: &out,
+                temp: &temp,
+                audio: &audio,
+                hz,
+                tc: &tc,
+                tc_start,
+                scratch,
+            };
+            let made = self.export_wide(ctx, sink, &run);
+            let holder = job
+                .session
+                .clone()
+                .unwrap_or_else(|| format!("process {}", std::process::id()));
+            let lease = lease.release(&holder, planted.as_deref());
+            let mut receipt = made?;
+            receipt["lease"] = lease;
+            if mix.is_some() {
+                receipt["sample_rate"] = json!(hz);
+                receipt["audio"] = json!(job.audio_codec);
+                receipt["pcm_hashes"] = json!(pcm_hashes);
+            }
+            return Ok(receipt);
+        }
         for shard in &shards {
             self.export_frames(&doc, shard, &mut run, &mut sink)?;
         }

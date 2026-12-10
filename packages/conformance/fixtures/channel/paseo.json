@@ -1,0 +1,78 @@
+{
+  "provider": "paseo",
+  "ack": "ack",
+  "recorded": "2026-12-09",
+  "of": "http://127.0.0.1:61852",
+  "settings": {},
+  "exchanges": [
+    {
+      "request": {
+        "method": "POST",
+        "path": "/needs-you",
+        "body": {
+          "item": {
+            "thread_key": "ask:01KITCHANNEL00000000000001",
+            "summary": "Keep the cache in SQLite?",
+            "link": "deepbuild://ask/01KITCHANNEL00000000000001",
+            "answerable": "answer",
+            "options": [
+              {
+                "id": "yes",
+                "label": "Yes"
+              },
+              {
+                "id": "no",
+                "label": "No"
+              }
+            ],
+            "revision": 1,
+            "hub": "hub:01KITHUB",
+            "refused": null
+          }
+        }
+      },
+      "reply": {
+        "status": 200,
+        "body": {
+          "ack": "f2ad6002-56f8-4364-96fd-6d388746aa68"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/needs-you/answers"
+      },
+      "reply": {
+        "status": 200,
+        "body": {
+          "answers": [],
+          "seen": [],
+          "cursor": "c758bbcb-99c8-4c6b-9fc8-96dc8018fdbd:0"
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "path": "/needs-you/answers?after=c758bbcb-99c8-4c6b-9fc8-96dc8018fdbd%3A0"
+      },
+      "reply": {
+        "status": 200,
+        "body": {
+          "answers": [
+            {
+              "thread_key": "ask:01KITCHANNEL00000000000001",
+              "answer": "yes",
+              "account": "srv_kitpaseo0001"
+            }
+          ],
+          "seen": [
+            "ask:01KITCHANNEL00000000000001"
+          ],
+          "cursor": "c758bbcb-99c8-4c6b-9fc8-96dc8018fdbd:1"
+        }
+      }
+    }
+  ]
+}

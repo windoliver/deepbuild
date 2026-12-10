@@ -72,3 +72,20 @@ fn a_picture_drawn_in_a_hidden_window_does_not() {
         Some((1, 1))
     );
 }
+
+#[test]
+fn a_refused_answer_says_why_in_the_hubs_own_words() {
+    let refusal = serde_json::json!({
+        "code": "credential",
+        "retryable": false,
+        "remediation": "ask:01M9ECGRS7KECBVJMYC967JMX0 stays open: it was signed at 1800000000000, more than 10 minutes from now.",
+        "path": "/params/signature/signed/at",
+        "actual": "",
+        "evidence": []
+    });
+    let said = super::refusal::why(&crate::hub::HubError::Refused(refusal));
+    assert!(
+        said.contains("it was signed at 1800000000000, more than 10 minutes from now."),
+        "{said}"
+    );
+}

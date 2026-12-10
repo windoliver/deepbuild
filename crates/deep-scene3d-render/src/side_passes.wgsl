@@ -116,3 +116,37 @@ fn see_through(c: vec3<f32>, alpha: f32, mode: u32) -> vec4<f32> {
     }
     return vec4<f32>(c, 1.0);
 }
+
+const CUTOUT_PLANT: u32 = 0u;
+const CUTOUT_FIXED: u32 = 1u;
+const CUTOUT_BY_LEVEL: u32 = 2u;
+const CUTOUT_BY_PIXEL: u32 = 3u;
+
+fn mask_cutoff(in: MeshOut, g: array<vec4<f32>, 2>) -> f32 {
+    let c = maps.values.z;
+    let inset = (maps.has.x & (MAP_OVER | MAP_AT_PIXEL)) != 0u;
+    if ((in.flags >> 7u) & 3u) != MASK || !has_map(0u) || inset || CUTOUT_PLANT == CUTOUT_FIXED {
+        return c;
+    }
+    let size = vec2<f32>(textureDimensions(map_base));
+    let across = length(map_d(0u, g[0]) * size);
+    let down = length(map_d(0u, g[1]) * size);
+    let long = max(across, down);
+    let sampled = log2(max(min(across, down), long / max(maps.values.w, 1.0)));
+    var spread = sqrt(clamp(long - 1.0, 0.0, 1.0));
+    if CUTOUT_PLANT == CUTOUT_BY_LEVEL {
+        spread = clamp(sampled, 0.0, 1.0);
+    }
+    if spread <= 0.0 {
+        return c;
+    }
+    let top = f32(textureNumLevels(map_base) - 1u);
+    let level = u32(clamp(round(sampled), 0.0, top));
+    let texels = vec2<f32>(textureDimensions(map_base, level));
+    var place = bitcast<vec2<u32>>(vec2<i32>(floor(map_uv(0u, in.uv) * texels)));
+    if CUTOUT_PLANT == CUTOUT_BY_PIXEL {
+        place = vec2<u32>(in.pos.xy);
+    }
+    let h = (f32(band_hash(place, level) >> 8u) + 0.5) / 16777216.0;
+    return c + (2.0 * h - 1.0) * min(c, 1.0 - c) * spread;
+}

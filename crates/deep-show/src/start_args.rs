@@ -89,6 +89,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         "control_kind_recompute"
         | "control_kind_reads_modifiers"
         | "control_kind_no_keyboard"
+        // fixed: the planted control kind the start arguments name, once
         | "control_kind_agent_input" => Ok(StartPlanted::ControlKind(Box::leak(
             twin.trim_start_matches("control_kind_")
                 .to_string()
@@ -119,6 +120,7 @@ fn planted_named(twin: &str) -> Result<StartPlanted, ()> {
         }
         _ if twin.starts_with("kit_admits_all:") => {
             let name = twin.trim_start_matches("kit_admits_all:");
+            // fixed: the module kit_admits_all names in the start arguments, once
             Ok(StartPlanted::KitAdmitsAll(Box::leak(
                 name.to_string().into_boxed_str(),
             )))
