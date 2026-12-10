@@ -4,7 +4,7 @@ import { openRecord, toJson } from '@deepbuild/record';
 const [ledger, rows, now, jobs] = process.argv.slice(2);
 const record = await openRecord({ path: ledger, now: Date.now });
 for (const line of readFileSync(rows, 'utf8').split('\n').filter(Boolean)) {
-  const { session_id, event: { writer, actor, scope, ...event } } = JSON.parse(line);
+  const { session_id, event: { writer, actor, scope, log_pos, ...event } } = JSON.parse(line);
   await record.append({ writer, actor, scope, session: session_id }, event);
 }
 if (now) {

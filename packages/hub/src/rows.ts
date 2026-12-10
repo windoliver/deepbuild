@@ -106,7 +106,7 @@ const RANK: Record<Reading['state'], number> = {
 /** An agent by the name a person knows it by, for a session with no task to title it. */
 const AGENTS: Record<string, string> = { 'claude-code': 'Claude Code', codex: 'Codex' };
 /** What kind of ask a row is, in a few words. */
-const KINDS: Record<string, string> = { taste: 'a taste call', authority: 'an approval', unblock: 'something only you can clear', exception: 'an exception', choice: 'a choice', definition: 'a definition to approve' };
+const KINDS: Record<string, string> = { taste: 'how it looks', authority: 'an approval', unblock: 'something only you can clear', exception: 'a problem', choice: 'pick one', definition: 'a definition to approve' };
 /** Each state a session's first sighting is unread in: what ended badly (#1461). */
 const FIRST_UNREAD = new Set(['stuck', 'flagged', 'interrupted']);
 /** How much of a first prompt's first line names a session no one named (#2018). */
