@@ -145,10 +145,28 @@ fn a_ball_on_a_static_plane_in_a_restitution_row_bounces_to_the_rows_height() {
     let mut heights = Vec::new();
     for _ in 0..240 {
         b.step(&[], &Targets::default()).unwrap();
-        let ball = b.read().bodies.into_iter().find(|s| s.id == "ball").unwrap();
+        let ball = b
+            .read()
+            .bodies
+            .into_iter()
+            .find(|s| s.id == "ball")
+            .unwrap();
         heights.push(ball.pos[1] - 0.1);
     }
     let landed = heights.iter().position(|&h| h < 0.01).unwrap();
     let apex = heights[landed..].iter().copied().fold(f64::MIN, f64::max);
     assert!((apex - 0.25).abs() <= 0.25 * 0.03, "{apex}");
+}
+
+#[test]
+fn a_static_pad_in_a_row_with_the_floor_leaves_a_small_stack_on_that_floor_standing() {
+    use deep_canvas_physics::kit::{self, Planted};
+    let mut f = kit::all()
+        .into_iter()
+        .find(|f| f.name == "small_stack_beside_contact_pairs")
+        .unwrap();
+    f.world["contact_pairs"] = json!([{"between": ["grip", "m"], "friction": 1.2}]);
+    let new = || -> Box<dyn Backend> { Box::new(Rapier::default()) };
+    let rows = kit::run(&new, &[f], Planted::None).results;
+    assert_eq!(rows[0]["result"], "pass", "{}", rows[0]);
 }
