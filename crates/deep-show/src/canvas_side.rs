@@ -309,6 +309,9 @@ impl Beside {
         hub.light_cost = self.light_cost;
         hub.now = self.now;
         let reply = match self.work {
+            Work::Back(_) if hub.scenario.planted == Some(Planted::BesidePanics) => {
+                panic!("planted: a render-back panics beside the line")
+            }
             Work::Back(back) => hub.drawn_back(&back),
             Work::Call(call) => hub.call(&call),
         };

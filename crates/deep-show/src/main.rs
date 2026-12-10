@@ -169,7 +169,6 @@ fn bad_input() -> Value {
     json!({"ok": false, "code": "bad_input"})
 }
 
-/// A refusal's code.
 fn refused(code: &str) -> Value {
     json!({"code": code})
 }
@@ -1457,6 +1456,7 @@ fn scenario(input: &Map<String, Value>) -> Option<Scenario> {
                 "link_restarts_a_refresh_late" => Planted::LinkRestartsARefreshLate,
                 "two_calls_on_one_document" => Planted::TwoCallsOnOneDocument,
                 "check_beside_patch" => Planted::CheckBesidePatch,
+                "beside_panics" => Planted::BesidePanics,
                 other => terminal::planted(other)?,
             }),
         },
@@ -2531,8 +2531,7 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let stdin = io::stdin();
-    let mut lines = stdin.lock().lines();
+    let mut lines = io::stdin().lock().lines();
     if command == "canvas" {
         // A line that is not UTF-8 was read to its end: it is one that can't be read.
         let next = || match lines.next()? {
