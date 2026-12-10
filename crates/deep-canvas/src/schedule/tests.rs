@@ -421,6 +421,10 @@ fn is_a_parent(doc: &Value, id: &str, _: &Value) -> bool {
 
 fn parents(doc: &Value) -> std::collections::HashSet<String> {
     PARENTS_FOUND.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    parent_ids(doc)
+}
+
+fn parent_ids(doc: &Value) -> std::collections::HashSet<String> {
     doc["items"]
         .as_object()
         .into_iter()
@@ -471,6 +475,71 @@ fn a_compile_finds_the_items_an_operator_applies_to_in_one_pass_not_one_per_item
             .collect();
         assert_eq!(marked, expected);
     }
+}
+
+thread_local! {
+    static PARENTS_COSTED: Cell<usize> = const { Cell::new(0) };
+}
+
+fn parents_costed(doc: &Value) -> std::collections::HashSet<String> {
+    PARENTS_COSTED.with(|n| n.set(n.get() + 1));
+    parent_ids(doc)
+}
+
+fn is_a_costed_parent(doc: &Value, id: &str, _: &Value) -> bool {
+    parents_costed(doc).contains(id)
+}
+
+fn register_costed_parent_marks(r: &mut Registrar) {
+    r.array("costed.mark", "f64", "item", "geometry", "items");
+    r.operator("mark", "items", &["self"], &["costed.mark"])
+        .applies(is_a_costed_parent)
+        .applies_ids(parents_costed)
+        .run(|v| v.write("costed.mark", Val::typed(1.0f64)));
+}
+
+#[test]
+fn a_cost_estimate_finds_the_items_an_operator_applies_to_in_one_pass_not_one_per_item() {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("costed", register_costed_parent_marks))
+        .seal()
+        .expect("seals");
+    PARENTS_COSTED.with(|n| n.set(0));
+    crate::cost::estimate(&family(300), &sealed, &sealed.costs);
+    let passes = PARENTS_COSTED.with(Cell::get);
+    assert!(passes <= 1, "{passes} passes over 300 items");
+}
+
+fn register_id_only_marks(r: &mut Registrar) {
+    r.array("ids.mark", "f64", "item", "geometry", "items");
+    r.operator("mark", "items", &["self"], &["ids.mark"])
+        .applies_ids(parent_ids)
+        .run(|v| v.write("ids.mark", Val::typed(1.0f64)));
+}
+
+#[test]
+fn an_operator_with_only_applies_ids_has_nodes_on_those_items_alone() {
+    let sealed = Registry::new(BuildSet::Core)
+        .with(module("ids", register_id_only_marks))
+        .seal()
+        .expect("seals");
+    let doc = family(300);
+    let mut s = Scheduler::new(&sealed, Options::default());
+    let mut session = Session::new(0, BTreeMap::new());
+    session.load(&mut s, &doc);
+    session.frame(&mut s, 0, &default_view(&doc));
+    let mut marked: Vec<String> = session
+        .nodes(&s)
+        .into_iter()
+        .filter(|n| n.operator == "ids.mark")
+        .filter_map(|n| n.item)
+        .collect();
+    marked.sort();
+    let expected: Vec<String> = (0..300)
+        .filter(|i| i % 3 == 1)
+        .map(|i| format!("i{i:03}"))
+        .collect();
+    assert_eq!(marked, expected);
 }
 
 thread_local! {

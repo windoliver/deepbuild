@@ -41,6 +41,10 @@ impl Operator {
         self
     }
 
+    pub fn filters_items(&self) -> bool {
+        self.applies.is_some() || self.applies_ids.is_some()
+    }
+
     pub fn applies_in<'a>(&self, doc: &'a Value) -> AppliesIn<'a> {
         match (self.applies_ids, self.applies) {
             (Some(ids), _) => {

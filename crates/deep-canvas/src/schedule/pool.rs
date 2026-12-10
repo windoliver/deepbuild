@@ -55,7 +55,7 @@ pub(super) fn item_filters(
     let filters: Vec<_> = op_order
         .iter()
         .map(|&o| &s.sealed.ops[o].op)
-        .filter(|op| op.run.is_some() && matches!(op.per, Per::Item) && op.applies.is_some())
+        .filter(|op| op.run.is_some() && matches!(op.per, Per::Item) && op.filters_items())
         .map(|op| op.applies_in(doc))
         .collect();
     let keep = |f: usize, i: usize| filters[f](&items[i].id, &items[i].value);
